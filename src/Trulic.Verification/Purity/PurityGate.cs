@@ -97,40 +97,11 @@ internal static class PurityGate
                     case FunctionPointerTypeSyntax:
                         Report(node, "pointer", "extern implementation uses a pointer type, which is outside the purity model.");
                         break;
-                    case FieldDeclarationSyntax field when IsMutableStatic(field):
-                        Report(field.Declaration.Variables.FirstOrDefault() is { } v ? v : (SyntaxNodeOrToken)field,
-                            "mutable-static",
-                            "extern implementation declares a mutable static field, which is hidden, ambient, non-deterministic state. " +
-                            "Use 'const' or 'static readonly' for constant tables, or model the state as a capability.");
-                        break;
-                    case PropertyDeclarationSyntax prop when IsMutableStaticProperty(prop):
-                        Report(prop, "mutable-static-property",
-                            "extern implementation declares a mutable static property, which is hidden, ambient, non-deterministic state. " +
-                            "Use 'const' or 'static readonly' fields for constant tables, or model the state as a capability.");
-                        break;
-                    case EventDeclarationSyntax ev when IsStatic(ev.Modifiers):
-                        Report(ev, "static-event", "extern implementation declares a static event, which is hidden, ambient, mutable state.");
-                        break;
-                    case EventFieldDeclarationSyntax evf when IsStatic(evf.Modifiers):
-                        Report(evf, "static-event", "extern implementation declares a static event, which is hidden, ambient, mutable state.");
-                        break;
                 }
             }
         }
 
         return diagnostics;
-    }
-
-    private static bool IsStatic(SyntaxTokenList modifiers) =>
-        modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword));
-
-    private static bool IsMutableStaticProperty(PropertyDeclarationSyntax prop)
-    {
-        if (!IsStatic(prop.Modifiers)) return false;
-        var accessors = prop.AccessorList?.Accessors;
-        if (accessors is null) return false;
-        return accessors.Value.Any(a =>
-            a.IsKind(SyntaxKind.SetAccessorDeclaration) || a.IsKind(SyntaxKind.InitAccessorDeclaration));
     }
 
     private static bool IsAmbientZonePromotion(
@@ -157,15 +128,6 @@ internal static class PurityGate
 
         return info.Type.ToDisplayString() == "System.DateTime"
             && info.ConvertedType.ToDisplayString() == "System.DateTimeOffset";
-    }
-
-    private static bool IsMutableStatic(FieldDeclarationSyntax field)
-    {
-        var mods = field.Modifiers;
-        if (!IsStatic(mods)) return false;
-        var isConst = mods.Any(m => m.IsKind(SyntaxKind.ConstKeyword));
-        var isReadonly = mods.Any(m => m.IsKind(SyntaxKind.ReadOnlyKeyword));
-        return !isConst && !isReadonly;
     }
 
     private static bool TryMatchBanned(ISymbol symbol, HashSet<string> banned, out string matched)

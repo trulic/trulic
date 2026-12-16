@@ -497,6 +497,12 @@ public static class DiagnosticCodes
 
     public const string ConfigInvalidBoundary = "TRULIC4022";
 
+    public const string ConfigInvalidLayout = "TRULIC4023";
+
+    public const string LibraryUndeclaredHostSource = "TRULIC4024";
+
+    public const string ExternImplUnrelatedDeclaration = "TRULIC4025";
+
     public const string RenameBuiltInSymbol = "TRULIC5001";
 
     public const string RenameOutsideWorkspace = "TRULIC5002";

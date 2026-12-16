@@ -122,7 +122,10 @@ pure ApplyOverride(o: ConfigSeverity): OverrideEffect
 /// to lower, and a member that lowers the report builds on modules that
 /// do not. So is TRULIC4020 ('references' and the .csproj's
 /// <ProjectReference> items disagree): a build that lowers it compiles
-/// another set of modules than `trulic compile`.
+/// another set of modules than `trulic compile`. TRULIC4024 (an undeclared
+/// C# source in a standalone domain library) and TRULIC4025 (an unrelated
+/// host declaration inside a declared extern implementation file) are locked
+/// too: lowering them would reopen the standalone library boundary (ADR-0058).
 pure IsOverridable(band: Integer, code: String): Boolean
   verify "Override bands" {
     (1, "TRULIC1001") == false
@@ -153,6 +156,8 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (3, "TRULIC3012") == false
     (4, "TRULIC4018") == false
     (4, "TRULIC4020") == false
+    (4, "TRULIC4024") == false
+    (4, "TRULIC4025") == false
     (3, "TRULIC3001") == true
     (3, "TRULIC3019") == true
     (3, "TRULIC3005") == true
@@ -179,6 +184,8 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (_, "TRULIC3012") => false
     (_, "TRULIC4018") => false
     (_, "TRULIC4020") => false
+    (_, "TRULIC4024") => false
+    (_, "TRULIC4025") => false
     (_, _) => true
   }
 }

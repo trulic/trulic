@@ -30,6 +30,7 @@
          discovery. -->
     <Content Include="..\..\examples\**\*.trulic" LinkBase="corpus\examples" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.trulic" LinkBase="corpus\stdlib" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\stdlib\**\*.impl.cs" LinkBase="corpus\stdlib" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Trulic.Compiler.Tests\CodeGen\Snapshots\*.trulic" LinkBase="corpus\snapshots" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

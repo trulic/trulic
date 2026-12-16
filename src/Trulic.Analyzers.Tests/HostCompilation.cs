@@ -127,7 +127,15 @@ internal static class HostCompilation
         var modules = modulePaths
             .Select(path => (AdditionalText)new InMemoryAdditionalText(path, File.ReadAllText(path)))
             .ToArray();
-        return Generate(hostSource: "", modules);
+        // A project compiles the extern implementations beside its modules; the
+        // generator rejects a declared impl the compilation lacks (TRULIC3012).
+        var impls = modulePaths
+            .Select(Path.GetDirectoryName)
+            .Distinct(StringComparer.Ordinal)
+            .SelectMany(dir => Directory.GetFiles(dir!, "*.impl.cs"))
+            .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), path: path))
+            .ToArray();
+        return Generate(hostSource: "", modules, impls);
     }
 
     private static ImmutableArray<Diagnostic> Run(Compilation compilation, DiagnosticAnalyzer? analyzer = null)
@@ -195,11 +203,11 @@ internal static class HostCompilation
             ? AnalyzeAgainstReferencedDomain(hostSource, module, new AliasDefaultAnalyzer())
             : Run(Generate(hostSource, [new InMemoryAdditionalText("/domain/Aliases.trulic", module)]), new AliasDefaultAnalyzer());
 
-    private static CSharpCompilation Generate(string hostSource, AdditionalText[]? modules = null)
+    private static CSharpCompilation Generate(string hostSource, AdditionalText[]? modules = null, SyntaxTree[]? impls = null)
     {
         var compilation = CSharpCompilation.Create(
             assemblyName: "Trulic.AnalyzerHost",
-            syntaxTrees: [CSharpSyntaxTree.ParseText(hostSource, path: HostFilePath)],
+            syntaxTrees: [CSharpSyntaxTree.ParseText(hostSource, path: HostFilePath), .. impls ?? []],
             references: References(),
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 

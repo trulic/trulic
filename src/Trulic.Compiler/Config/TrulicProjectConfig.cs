@@ -19,6 +19,8 @@ public sealed record TrulicProjectConfig(
 
     public BoundaryConfig Boundary { get; init; } = BoundaryConfig.Default;
 
+    public ProjectLayout Layout { get; init; } = ProjectLayout.Library;
+
     /// <summary>The member folders of a workspace, relative to its folder; null when the file is a project.</summary>
     public IReadOnlyList<string>? Projects { get; init; }
 
@@ -46,6 +48,12 @@ public sealed record TrulicProjectConfig(
     public static readonly TrulicProjectConfig Empty = new(
         new Dictionary<string, string>(),
         new Dictionary<string, ConfigSeverityOverride>());
+}
+
+public enum ProjectLayout
+{
+    Library,
+    InHost,
 }
 
 public enum ModuleNamesMode

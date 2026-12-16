@@ -71,6 +71,8 @@ describe("trulic.json diagnostics severity overrides", () => {
     { code: "TRULIC4007", overridable: true }, // config — open
     { code: "TRULIC4018", overridable: false }, // a referenced project does not analyze — locked (ADR-0050)
     { code: "TRULIC4020", overridable: false }, // references and ProjectReference items disagree — locked (ADR-0050)
+    { code: "TRULIC4024", overridable: false }, // undeclared host C# source in standalone library — locked (ADR-0058)
+    { code: "TRULIC4025", overridable: false }, // unrelated declaration inside extern impl file — locked (ADR-0058)
     { code: "TRULIC6001", overridable: true }, // refactoring suggestion — open
     { code: "TRULIC9001", overridable: true }, // formatter — open
   ];
@@ -132,5 +134,21 @@ describe("trulic.json projects and references (ADR-0050)", () => {
     expect(isValidConfig({ references: ["/abs"] })).toBe(false);
     expect(isValidConfig({ references: ["C:/abs"] })).toBe(false);
     expect(isValidConfig({ projects: ["a", "a"] })).toBe(false);
+  });
+});
+
+describe("trulic.json layout (ADR-0058)", () => {
+  it("accepts library and in-host layouts", () => {
+    expect(isValidConfig({ layout: "library" })).toBe(true);
+    expect(isValidConfig({ layout: "in-host" })).toBe(true);
+  });
+
+  it("rejects unknown layout values", () => {
+    expect(isValidConfig({ layout: "app" })).toBe(false);
+    expect(isValidConfig({ layout: 123 })).toBe(false);
+  });
+
+  it("rejects layout on a workspace", () => {
+    expect(isValidConfig({ projects: ["src/Domain"], layout: "in-host" })).toBe(false);
   });
 });

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
+using Trulic.Boundary;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
@@ -21,13 +22,26 @@ namespace Trulic.SourceGenerator;
 /// .csproj's direct <c>&lt;ProjectReference&gt;</c> items, separated by <c>;</c>, or null when the build gives none.</summary>
 internal readonly struct BuildOptions : IEquatable<BuildOptions>
 {
-    public BuildOptions(string? projectDir, bool productionEmit, string? projectReferences, bool defaultItems, bool requireSentinel = false)
+    public BuildOptions(
+        string? projectDir,
+        bool productionEmit,
+        string? projectReferences,
+        bool defaultItems,
+        string? sentinelPath = null,
+        string? intermediateOutputPath = null,
+        string? netCoreRoot = null,
+        ImmutableArray<string> sdkFiles = default,
+        ImmutableArray<string> analyzers = default)
     {
         ProjectDir = projectDir;
         ProductionEmit = productionEmit;
         ProjectReferences = projectReferences;
         DefaultItems = defaultItems;
-        RequireSentinel = requireSentinel;
+        SentinelPath = sentinelPath;
+        IntermediateOutputPath = intermediateOutputPath;
+        NetCoreRoot = netCoreRoot;
+        SdkFiles = sdkFiles.IsDefault ? ImmutableArray<string>.Empty : sdkFiles;
+        Analyzers = analyzers.IsDefault ? ImmutableArray<string>.Empty : analyzers;
     }
 
     public string? ProjectDir { get; }
@@ -38,22 +52,207 @@ internal readonly struct BuildOptions : IEquatable<BuildOptions>
 
     public bool DefaultItems { get; }
 
-    public bool RequireSentinel { get; }
+    public string? SentinelPath { get; }
+
+    public string? IntermediateOutputPath { get; }
+
+    public string? NetCoreRoot { get; }
+
+    public ImmutableArray<string> SdkFiles { get; }
+
+    public ImmutableArray<string> Analyzers { get; }
+
+    public bool RequireSentinel => !string.IsNullOrEmpty(SentinelPath);
+
+    public string? ResolvedIntermediateOutputDir()
+    {
+        if (!string.IsNullOrWhiteSpace(IntermediateOutputPath))
+        {
+            if (System.IO.Path.IsPathRooted(IntermediateOutputPath))
+                return System.IO.Path.GetFullPath(IntermediateOutputPath);
+            if (!string.IsNullOrWhiteSpace(ProjectDir))
+                return System.IO.Path.GetFullPath(System.IO.Path.Combine(ProjectDir!, IntermediateOutputPath!));
+        }
+        return !string.IsNullOrEmpty(SentinelPath)
+            ? System.IO.Path.GetDirectoryName(SentinelPath)
+            : null;
+    }
 
     public bool Equals(BuildOptions other) =>
         string.Equals(ProjectDir, other.ProjectDir, StringComparison.Ordinal)
         && ProductionEmit == other.ProductionEmit
         && string.Equals(ProjectReferences, other.ProjectReferences, StringComparison.Ordinal)
         && DefaultItems == other.DefaultItems
-        && RequireSentinel == other.RequireSentinel;
+        && string.Equals(SentinelPath, other.SentinelPath, StringComparison.Ordinal)
+        && string.Equals(IntermediateOutputPath, other.IntermediateOutputPath, StringComparison.Ordinal)
+        && string.Equals(NetCoreRoot, other.NetCoreRoot, StringComparison.Ordinal)
+        && SequenceEqualOrdinal(SdkFiles, other.SdkFiles)
+        && SequenceEqualOrdinal(Analyzers, other.Analyzers);
 
     public override bool Equals(object? obj) => obj is BuildOptions other && Equals(other);
 
+    public override int GetHashCode()
+    {
+        unchecked
+        {
+            var hash = ProjectDir is null ? 0 : StringComparer.Ordinal.GetHashCode(ProjectDir);
+            hash = hash * 397 ^ (ProductionEmit ? 1 : 0);
+            hash = hash * 397 ^ (ProjectReferences is null ? 0 : StringComparer.Ordinal.GetHashCode(ProjectReferences));
+            hash = hash * 397 ^ (DefaultItems ? 2 : 0);
+            hash = hash * 397 ^ (SentinelPath is null ? 0 : StringComparer.Ordinal.GetHashCode(SentinelPath));
+            hash = hash * 397 ^ (IntermediateOutputPath is null ? 0 : StringComparer.Ordinal.GetHashCode(IntermediateOutputPath));
+            hash = hash * 397 ^ (NetCoreRoot is null ? 0 : StringComparer.Ordinal.GetHashCode(NetCoreRoot));
+            hash = hash * 397 ^ SdkFiles.Length;
+            hash = hash * 397 ^ Analyzers.Length;
+            return hash;
+        }
+    }
+
+    private static bool SequenceEqualOrdinal(ImmutableArray<string> a, ImmutableArray<string> b)
+    {
+        if (a.Length != b.Length) return false;
+        for (var i = 0; i < a.Length; i++)
+            if (!string.Equals(a[i], b[i], StringComparison.Ordinal))
+                return false;
+        return true;
+    }
+}
+
+internal sealed class ParsedBuildContext : IEquatable<ParsedBuildContext>
+{
+    public static readonly ParsedBuildContext Empty = new(
+        null, null, null, null, null, null, null,
+        ImmutableArray<string>.Empty,
+        ImmutableArray<string>.Empty);
+
+    public ParsedBuildContext(
+        string? filePath,
+        string? projectDir,
+        string? intermediateOutputPath,
+        bool? productionEmit,
+        bool? defaultItems,
+        string? projectReferences,
+        string? netCoreRoot,
+        ImmutableArray<string> sdkFiles,
+        ImmutableArray<string> analyzers)
+    {
+        FilePath = filePath;
+        ProjectDir = projectDir;
+        IntermediateOutputPath = intermediateOutputPath;
+        ProductionEmit = productionEmit;
+        DefaultItems = defaultItems;
+        ProjectReferences = projectReferences;
+        NetCoreRoot = netCoreRoot;
+        SdkFiles = sdkFiles;
+        Analyzers = analyzers;
+    }
+
+    public string? FilePath { get; }
+    public string? ProjectDir { get; }
+    public string? IntermediateOutputPath { get; }
+    public bool? ProductionEmit { get; }
+    public bool? DefaultItems { get; }
+    public string? ProjectReferences { get; }
+    public string? NetCoreRoot { get; }
+    public ImmutableArray<string> SdkFiles { get; }
+    public ImmutableArray<string> Analyzers { get; }
+
+    public static ParsedBuildContext Parse(string filePath, string? content)
+    {
+        if (string.IsNullOrEmpty(content))
+            return Empty;
+
+        string? projectDir = null;
+        string? intermediate = null;
+        bool? prodEmit = null;
+        bool? defaultItems = null;
+        string? references = null;
+        string? netCoreRoot = null;
+        var sdkFiles = ImmutableArray.CreateBuilder<string>();
+        var analyzers = ImmutableArray.CreateBuilder<string>();
+
+        using var reader = new System.IO.StringReader(content!);
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            var eq = line.IndexOf('=');
+            if (eq <= 0)
+                continue;
+            var key = line.Substring(0, eq).Trim();
+            var value = line.Substring(eq + 1).Trim();
+            switch (key)
+            {
+                case "ProjectDir":
+                    if (value.Length > 0) projectDir = value;
+                    break;
+                case "IntermediateOutputPath":
+                    if (value.Length > 0) intermediate = value;
+                    break;
+                case "ProductionEmit":
+                    if (value.Length > 0) prodEmit = string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+                    break;
+                case "EnableDefaultTrulicItems":
+                    if (value.Length > 0) defaultItems = !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+                    break;
+                case "ProjectReferences":
+                    references = value;
+                    break;
+                case "NetCoreRoot":
+                    if (value.Length > 0) netCoreRoot = value;
+                    break;
+                case "SdkFile":
+                    if (value.Length > 0) sdkFiles.Add(value);
+                    break;
+                case "Analyzer":
+                    if (value.Length > 0) analyzers.Add(value);
+                    break;
+            }
+        }
+
+        return new ParsedBuildContext(
+            filePath,
+            projectDir,
+            intermediate,
+            prodEmit,
+            defaultItems,
+            references,
+            netCoreRoot,
+            sdkFiles.ToImmutable(),
+            analyzers.ToImmutable());
+    }
+
+    public bool Equals(ParsedBuildContext? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        if (!string.Equals(FilePath, other.FilePath, StringComparison.Ordinal)
+            || !string.Equals(ProjectDir, other.ProjectDir, StringComparison.Ordinal)
+            || !string.Equals(IntermediateOutputPath, other.IntermediateOutputPath, StringComparison.Ordinal)
+            || ProductionEmit != other.ProductionEmit
+            || DefaultItems != other.DefaultItems
+            || !string.Equals(ProjectReferences, other.ProjectReferences, StringComparison.Ordinal)
+            || !string.Equals(NetCoreRoot, other.NetCoreRoot, StringComparison.Ordinal)
+            || SdkFiles.Length != other.SdkFiles.Length
+            || Analyzers.Length != other.Analyzers.Length)
+        {
+            return false;
+        }
+        for (var i = 0; i < SdkFiles.Length; i++)
+            if (!string.Equals(SdkFiles[i], other.SdkFiles[i], StringComparison.Ordinal))
+                return false;
+        for (var i = 0; i < Analyzers.Length; i++)
+            if (!string.Equals(Analyzers[i], other.Analyzers[i], StringComparison.Ordinal))
+                return false;
+        return true;
+    }
+
+    public override bool Equals(object? obj) => obj is ParsedBuildContext other && Equals(other);
+
     public override int GetHashCode() =>
-        (ProjectDir is null ? 0 : StringComparer.Ordinal.GetHashCode(ProjectDir))
-        ^ (ProductionEmit ? 1 : 0)
-        ^ (DefaultItems ? 2 : 0)
-        ^ (RequireSentinel ? 4 : 0);
+        (FilePath is null ? 0 : StringComparer.Ordinal.GetHashCode(FilePath))
+        ^ (ProjectDir is null ? 0 : StringComparer.Ordinal.GetHashCode(ProjectDir))
+        ^ SdkFiles.Length
+        ^ (Analyzers.Length << 8);
 }
 
 internal sealed class Reporter(SourceProductionContext context)
@@ -112,6 +311,7 @@ internal static class ProjectBuild
         ImmutableArray<ModuleEntry> modules,
         ImmutableArray<ConfigEntry> configs,
         BuildOptions options,
+        CSharpInputSnapshot csharpInputs,
         CancellationToken cancellationToken)
     {
         var configPath = own.Path;
@@ -175,6 +375,7 @@ internal static class ProjectBuild
         var parsed = new List<ParsedModule>();
         var paths = new List<string>();
         var texts = new List<SourceText?>();
+        var unparsedOwnSources = new List<(string Path, string? Content)>();
         foreach (var path in files)
         {
             var entry = byPath[path];
@@ -182,17 +383,78 @@ internal static class ProjectBuild
                 foreach (var diag in entry.Diagnostics)
                     Report(diag, entry.Path, entry.Text);
             if (entry.Module is null)
+            {
+                if (ownFiles.Contains(path))
+                    unparsedOwnSources.Add((entry.Path, entry.Text?.ToString()));
                 continue;
+            }
             parsed.Add(entry.Module);
             paths.Add(path);
             texts.Add(entry.Text);
         }
+
+        var enforceLibrary = config.Layout == ProjectLayout.Library;
+        var unparsedHeaderImpls = unparsedOwnSources.Count > 0
+            ? ExternImplPaths.CollectRawHeaderImplPaths(unparsedOwnSources)
+            : null;
+
         if (parsed.Count == 0)
+        {
+            if (enforceLibrary)
+            {
+                var emptyImpls = new Dictionary<string, IReadOnlyList<ExternImplTarget>>(ProjectFolders.Comparer);
+                foreach (var boundaryDiag in LibraryBoundary.ValidateInputs(
+                    csharpInputs,
+                    enforceLibraryBoundary: true,
+                    options.SdkFiles,
+                    options.ResolvedIntermediateOutputDir(),
+                    emptyImpls,
+                    unparsedHeaderImpls,
+                    options.Analyzers,
+                    options.NetCoreRoot,
+                    directory))
+                {
+                    Report(boundaryDiag, boundaryDiag.SourceFile, null);
+                }
+            }
             return;
+        }
 
         var analysis = SemanticAnalyzer.Analyze(parsed, config, paths, directory, projects);
         var resolved = analysis.Modules;
         var ownership = projects is null ? null : ReferenceAnalysis.Own(projects, parsed, resolved, paths);
+
+        var ownModules = new List<ParsedModule>();
+        var ownModulePaths = new List<string>();
+        for (var i = 0; i < parsed.Count; i++)
+        {
+            if (!ownFiles.Contains(paths[i]))
+                continue;
+            ownModules.Add(i < resolved.Count ? resolved[i] : parsed[i]);
+            ownModulePaths.Add(paths[i]);
+        }
+        var declaredImpls = ExternImplPaths.CollectDeclaredTargets(ownModules, ownModulePaths);
+        foreach (var implFailure in ExternImplPaths.ResolutionFailures(ownModules, ownModulePaths))
+        {
+            var index = paths.IndexOf(implFailure.SourceFile!);
+            Report(implFailure, implFailure.SourceFile, index >= 0 ? texts[index] : null);
+        }
+        if (enforceLibrary || declaredImpls.Count > 0)
+        {
+            foreach (var boundaryDiag in LibraryBoundary.ValidateInputs(
+                csharpInputs,
+                enforceLibraryBoundary: enforceLibrary,
+                options.SdkFiles,
+                options.ResolvedIntermediateOutputDir(),
+                declaredImpls,
+                unparsedHeaderImpls,
+                options.Analyzers,
+                options.NetCoreRoot,
+                directory))
+            {
+                Report(boundaryDiag, boundaryDiag.SourceFile, null);
+            }
+        }
 
         var moduleSources = new Dictionary<string, (string Path, SourceText? Text)>(StringComparer.Ordinal);
         for (var i = 0; i < parsed.Count; i++)

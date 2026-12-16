@@ -8,6 +8,8 @@ using System.Runtime.Loader;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Boundary;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Internal.Verification;
@@ -72,35 +74,9 @@ internal static class VerificationPipeline
             var baseDir = Path.GetDirectoryName(ResolveSourcePath(modulePaths[i])) ?? ".";
             foreach (var rel in module.ImplPaths)
             {
-                if (Path.IsPathRooted(rel))
+                if (!ExternImplPaths.TryResolveContained(modulePaths[i], rel, out var full, out _, out var failure))
                 {
-                    diags.Add(new CompilerDiagnostic(
-                        DiagnosticCodes.ExternImplFileNotFound,
-                        $"extern module '{module.Name}' binds implementation '{rel}', " +
-                        "but absolute paths are not allowed. " +
-                        "The 'impl' path must be relative to the declaring .trulic file.",
-                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        module.Location)
-                    {
-                        SourceFile = modulePaths[i],
-                    });
-                    continue;
-                }
-
-                var full = Path.GetFullPath(Path.Combine(baseDir, rel));
-
-                if (!IsUnder(baseDir, full))
-                {
-                    diags.Add(new CompilerDiagnostic(
-                        DiagnosticCodes.ExternImplFileNotFound,
-                        $"extern module '{module.Name}' binds implementation '{rel}', " +
-                        "but that path resolves outside the declaring .trulic file's directory. " +
-                        "The 'impl' path must be relative and stay within the library source tree.",
-                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        module.Location)
-                    {
-                        SourceFile = modulePaths[i],
-                    });
+                    diags.Add(ExternImplPaths.FailureDiagnostic(module, modulePaths[i], rel, failure));
                     continue;
                 }
 
@@ -111,22 +87,6 @@ internal static class VerificationPipeline
                         $"extern module '{module.Name}' binds implementation '{rel}', " +
                         $"but no such file was found (looked in '{baseDir}'). " +
                         "The 'impl' path is resolved relative to the declaring .trulic file.",
-                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        module.Location)
-                    {
-                        SourceFile = modulePaths[i],
-                    });
-                    continue;
-                }
-
-                var resolved = ResolveFinalTarget(full);
-                if (!IsUnder(baseDir, resolved))
-                {
-                    diags.Add(new CompilerDiagnostic(
-                        DiagnosticCodes.ExternImplFileNotFound,
-                        $"extern module '{module.Name}' binds implementation '{rel}', " +
-                        "but it resolves (via a symbolic link) to a target outside the " +
-                        "declaring .trulic file's directory.",
                         Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
                         module.Location)
                     {
@@ -165,32 +125,6 @@ internal static class VerificationPipeline
         implHintNames = hints;
         implStamps = stamps;
         return sources;
-    }
-
-    private static string ResolveFinalTarget(string fullPath)
-    {
-        try
-        {
-            var info = new FileInfo(fullPath);
-            var target = info.ResolveLinkTarget(returnFinalTarget: true);
-            return target is null ? fullPath : Path.GetFullPath(target.FullName);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return fullPath;
-        }
-    }
-
-    private static bool IsUnder(string baseDir, string fullPath)
-    {
-        var root = baseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
-        var candidate = fullPath + Path.DirectorySeparatorChar;
-        var caseInsensitive =
-            RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ||
-            RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
-        return candidate.StartsWith(root,
-            caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
     private static readonly Lazy<MetadataReference[]> CachedReferences =
@@ -246,13 +180,47 @@ internal static class VerificationPipeline
         return list.ToArray();
     }
 
+    public static IReadOnlyList<CompilerDiagnostic> ValidateExternImplTrees(
+        IEnumerable<SyntaxTree> implTrees,
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths,
+        CancellationToken cancellationToken)
+    {
+        var declared = ExternImplPaths.CollectDeclaredTargets(modules, modulePaths);
+        var diagnostics = new List<CompilerDiagnostic>();
+        foreach (var tree in implTrees)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrEmpty(tree.FilePath))
+                continue;
+            var canonical = ProjectFolders.CanonicalOrParent(tree.FilePath);
+            if (declared.TryGetValue(canonical, out var targets))
+            {
+                diagnostics.AddRange(LibraryBoundary.ValidateExternImplTree(tree, targets, cancellationToken));
+            }
+            else
+            {
+                diagnostics.Add(new CompilerDiagnostic(
+                    DiagnosticCodes.ExternImplUnrelatedDeclaration,
+                    $"[{Path.GetFileName(tree.FilePath)}] Extern implementation file does not resolve to any declared extern module target.",
+                    Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                    new SourceLocation(1, 1))
+                {
+                    SourceFile = tree.FilePath,
+                });
+            }
+        }
+        return diagnostics;
+    }
+
     public static (Assembly? Assembly, AssemblyLoadContext? LoadContext, IReadOnlyList<CompilerDiagnostic> Diagnostics)
         CompileInMemory(
             IReadOnlyList<(string HintName, string SourceText)> sources,
             MetadataReference[] references,
             CancellationToken cancellationToken,
             IReadOnlySet<string>? purityScopeHintNames = null,
-            bool concurrentBuild = true)
+            bool concurrentBuild = true,
+            IReadOnlyDictionary<string, IReadOnlyList<ExternImplTarget>>? implTargets = null)
     {
         if (sources.Count == 0)
             return (null, null, Array.Empty<CompilerDiagnostic>());
@@ -262,7 +230,7 @@ internal static class VerificationPipeline
                 s.SourceText, path: s.HintName, cancellationToken: cancellationToken))
             .ToArray();
 
-        return CompileTreesInMemory(syntaxTrees, references, cancellationToken, purityScopeHintNames, concurrentBuild);
+        return CompileTreesInMemory(syntaxTrees, references, cancellationToken, purityScopeHintNames, concurrentBuild, implTargets);
     }
 
     public static (Assembly? Assembly, AssemblyLoadContext? LoadContext, IReadOnlyList<CompilerDiagnostic> Diagnostics)
@@ -271,7 +239,8 @@ internal static class VerificationPipeline
             MetadataReference[] references,
             CancellationToken cancellationToken,
             IReadOnlySet<string>? purityScopeHintNames = null,
-            bool concurrentBuild = true)
+            bool concurrentBuild = true,
+            IReadOnlyDictionary<string, IReadOnlyList<ExternImplTarget>>? implTargets = null)
     {
         if (syntaxTrees.Length == 0)
             return (null, null, Array.Empty<CompilerDiagnostic>());
@@ -279,7 +248,7 @@ internal static class VerificationPipeline
         var compilation = CreateCompilation(syntaxTrees, references);
         if (!concurrentBuild || syntaxTrees.Length < 16)
             compilation = compilation.WithOptions(compilation.Options.WithConcurrentBuild(false));
-        return EmitAndLoad(compilation, syntaxTrees, cancellationToken, purityScopeHintNames);
+        return EmitAndLoad(compilation, syntaxTrees, cancellationToken, purityScopeHintNames, implTargets);
     }
 
     internal static (Assembly? Assembly, AssemblyLoadContext? LoadContext, IReadOnlyList<CompilerDiagnostic> Diagnostics)
@@ -287,13 +256,38 @@ internal static class VerificationPipeline
             CSharpCompilation compilation,
             IEnumerable<SyntaxTree> syntaxTrees,
             CancellationToken cancellationToken,
-            IReadOnlySet<string>? purityScopeHintNames = null)
+            IReadOnlySet<string>? purityScopeHintNames = null,
+            IReadOnlyDictionary<string, IReadOnlyList<ExternImplTarget>>? implTargets = null)
     {
         var diagnostics = new List<CompilerDiagnostic>();
 
         if (purityScopeHintNames is { Count: > 0 })
         {
-            var implTrees = syntaxTrees.Where(t => purityScopeHintNames.Contains(t.FilePath));
+            var implTrees = syntaxTrees.Where(t => purityScopeHintNames.Contains(t.FilePath)).ToList();
+            if (implTargets is not null)
+            {
+                foreach (var tree in implTrees)
+                {
+                    if (string.IsNullOrEmpty(tree.FilePath))
+                        continue;
+                    var canonical = ProjectFolders.CanonicalOrParent(tree.FilePath);
+                    if (implTargets.TryGetValue(canonical, out var targets))
+                    {
+                        diagnostics.AddRange(LibraryBoundary.ValidateExternImplTree(tree, targets, cancellationToken));
+                    }
+                    else
+                    {
+                        diagnostics.Add(new CompilerDiagnostic(
+                            DiagnosticCodes.ExternImplUnrelatedDeclaration,
+                            $"[{Path.GetFileName(tree.FilePath)}] Extern implementation file does not resolve to any declared extern module target.",
+                            Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                            new SourceLocation(1, 1))
+                        {
+                            SourceFile = tree.FilePath,
+                        });
+                    }
+                }
+            }
             diagnostics.AddRange(Purity.PurityGate.Analyze(compilation, implTrees, cancellationToken));
         }
 

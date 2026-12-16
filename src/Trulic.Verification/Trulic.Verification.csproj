@@ -50,6 +50,8 @@
        project that needs the solver reaches this one. -->
   <Import Project="$(MSBuildThisFileDirectory)..\Z3Acquisition.targets" />
   <ItemGroup>
+    <!-- Single owner of standalone domain library & extern-impl declaration boundary checks (ADR-0058). -->
+    <Compile Include="..\Trulic.SourceGenerator\LibraryBoundary.cs" Link="Purity\LibraryBoundary.cs" />
     <!-- ADR-0005 purity denylist, embedded so it rides with the toolchain
          (versioned, immutable, not editable in a consumer project). -->
     <EmbeddedResource Include="Purity\BannedSymbols.txt" />

@@ -1372,6 +1372,70 @@ public class TrulicProjectConfigLoaderTests
         Assert.NotNull(config);
     }
 
+    [Fact]
+    public void Load_Layout_DefaultsToLibrary_AndParsesValidValues()
+    {
+        var (defaultCfg, defaultDiags) = TrulicProjectConfigLoader.Parse("{}", "trulic.json");
+        Assert.Empty(defaultDiags);
+        Assert.Equal(ProjectLayout.Library, defaultCfg.Layout);
+
+        var (libCfg, libDiags) = TrulicProjectConfigLoader.Parse("""{ "layout": "library" }""", "trulic.json");
+        Assert.Empty(libDiags);
+        Assert.Equal(ProjectLayout.Library, libCfg.Layout);
+
+        var (hostCfg, hostDiags) = TrulicProjectConfigLoader.Parse("""{ "layout": "in-host" }""", "trulic.json");
+        Assert.Empty(hostDiags);
+        Assert.Equal(ProjectLayout.InHost, hostCfg.Layout);
+    }
+
+    [Theory]
+    [InlineData("""{ "layout": "app" }""")]
+    [InlineData("""{ "layout": 123 }""")]
+    public void Load_InvalidLayout_EmitsTrulic4023(string json)
+    {
+        var (config, diags) = TrulicProjectConfigLoader.Parse(json, "trulic.json");
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigInvalidLayout, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(ProjectLayout.Library, config.Layout);
+    }
+
+    [Fact]
+    public void WorkspaceWithLayout_EmitsTrulic4023_AndInheritKeepsMemberLayout()
+    {
+        var (_, wsBadDiags) = TrulicProjectConfigLoader.Parse("""{ "projects": ["A"], "layout": "in-host" }""", "ws/trulic.json");
+        var diag = Assert.Single(wsBadDiags);
+        Assert.Equal(DiagnosticCodes.ConfigInvalidLayout, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+
+        var (ws, wsDiags) = TrulicProjectConfigLoader.Parse("""{ "projects": ["A", "B"] }""", "ws/trulic.json");
+        Assert.Empty(wsDiags);
+        var syntheticInHostWs = ws with { Layout = ProjectLayout.InHost };
+
+        var (memberDefault, m1Diags) = TrulicProjectConfigLoader.Parse("{}", "ws/A/trulic.json");
+        Assert.Empty(m1Diags);
+        Assert.Equal(ProjectLayout.Library, TrulicProjectConfigLoader.Inherit(syntheticInHostWs, memberDefault).Layout);
+
+        var (memberInHost, m2Diags) = TrulicProjectConfigLoader.Parse("""{ "layout": "in-host" }""", "ws/B/trulic.json");
+        Assert.Empty(m2Diags);
+        Assert.Equal(ProjectLayout.InHost, TrulicProjectConfigLoader.Inherit(ws, memberInHost).Layout);
+    }
+
+    [Theory]
+    [InlineData("TRULIC4024")]
+    [InlineData("TRULIC4025")]
+    public void Load_StandaloneLibraryBoundaryCodes_AreLocked(string code)
+    {
+        Assert.False(TrulicProjectConfigLoader.IsOverridable(code));
+        var (config, diags) = TrulicProjectConfigLoader.Parse(
+            $$"""{ "diagnostics": { "{{code}}": "warning" } }""", "trulic.json");
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, diag.Code);
+        Assert.Empty(config.Diagnostics);
+    }
+
     private sealed class TempFile(string path) : IDisposable
     {
         public string Path { get; } = path;

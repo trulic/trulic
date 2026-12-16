@@ -203,9 +203,91 @@ public sealed class InitCommandTests : IDisposable
         Assert.Equal(
             "Next steps:\n"
             + "  dotnet tool restore      restore the pinned trulic CLI\n"
-            + "  dotnet build             compile every .trulic file into C#\n"
+            + "  dotnet build             compile the standalone domain library (reference it via <ProjectReference>)\n"
             + "  dotnet trulic compile    verify the system and render its docs\n",
             output[output.IndexOf("Next steps:", StringComparison.Ordinal)..]);
+    }
+
+    [Fact]
+    public void InHostFlag_WritesInHostLayout_AndValidatesAgainstSchema()
+    {
+        var (exit, output) = RunInit(_dir, "--name", "Acme.App", "--in-host");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Initialized in-host Trulic project", output, StringComparison.Ordinal);
+        Assert.Equal(
+            "{\n  \"$schema\": \"https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json\",\n  \"layout\": \"in-host\"\n}\n",
+            ReadFile("trulic.json").ReplaceLineEndings("\n"));
+
+        var schemaPath = Path.Combine(
+            TestRepo.RepoRoot(), "vscode-extension", "schemas", "trulic.schema.json");
+        var schema = Json.Schema.JsonSchema.FromText(File.ReadAllText(schemaPath));
+        var result = schema.Evaluate(System.Text.Json.Nodes.JsonNode.Parse(ReadFile("trulic.json")));
+        Assert.True(result.IsValid);
+
+        // Handwritten C# beside .trulic files is permitted in "in-host" layout.
+        File.WriteAllText(PathOf("HostHelper.cs"), "public static class HostHelper { }\n");
+        var (compileExit, compileOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.True(compileExit == 0, compileOutput);
+    }
+
+    [Fact]
+    public void DefaultStandaloneLibraryWithoutProject_RejectsUndeclaredCSharpInCliCompile()
+    {
+        var (initExit, _) = RunInit(_dir, "--no-csproj");
+        Assert.Equal(0, initExit);
+
+        File.WriteAllText(PathOf("SneakyHelper.cs"), "public static class SneakyHelper { }\n");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC4024", output, StringComparison.Ordinal);
+        Assert.Contains("SneakyHelper.cs", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DefaultStandaloneLibraryWithProject_LeavesUndeclaredCSharpToTheBuild()
+    {
+        // Only the compiler sees a project's real C# inputs, so dotnet build owns TRULIC4024 there (ADR-0058).
+        var (initExit, _) = RunInit(_dir);
+        Assert.Equal(0, initExit);
+
+        File.WriteAllText(PathOf("SneakyHelper.cs"), "public static class SneakyHelper { }\n");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("TRULIC4024", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WorkspaceWithInHostFlag_IsRejected()
+    {
+        Directory.CreateDirectory(PathOf("App"));
+        File.WriteAllText(PathOf("App/trulic.json"), "{}");
+
+        var (exit, output) = RunInit(_dir, "--workspace", "--in-host");
+        Assert.Equal(1, exit);
+        Assert.Contains("--in-host cannot be used with --workspace", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DefaultInit_InFolderWithExistingCSharp_PrintsInHostMigrationNote()
+    {
+        File.WriteAllText(PathOf("Existing.cs"), "public class Existing { }\n");
+
+        var (exit, output) = RunInit(_dir, "--no-csproj");
+        Assert.Equal(0, exit);
+        Assert.Contains("existing .cs files", output, StringComparison.Ordinal);
+        Assert.Contains("--in-host", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NameWithDomainSuffix_DoesNotDoubleModuleName()
+    {
+        var (exit, _) = RunInit(_dir, "--name", "Orders.Domain", "--no-csproj");
+        Assert.Equal(0, exit);
+        var module = ReadFile(Path.Combine("domain", "Sample.trulic"));
+        Assert.StartsWith("module Orders.Domain\n", module.ReplaceLineEndings("\n"), StringComparison.Ordinal);
     }
 
     // ---------------------------------------------------------------------
@@ -396,6 +478,8 @@ public sealed class InitCommandTests : IDisposable
 
     [Theory]
     [InlineData("Billing", "Billing.Domain")]
+    [InlineData("Orders.Domain", "Orders.Domain")]
+    [InlineData("Acme.Orders", "Acme.Orders.Domain")]
     [InlineData("order-service", "OrderService.Domain")]
     [InlineData("2fa", "Sample2fa.Domain")]
     [InlineData("---", "Sample.Domain")]

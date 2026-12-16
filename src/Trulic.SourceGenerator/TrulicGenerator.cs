@@ -1,6 +1,8 @@
 using Microsoft.CodeAnalysis;
+using Trulic.Boundary;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using CompilerSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
@@ -129,36 +131,93 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             .WithTrackingName("TrulicConfigParse")
             .Collect();
 
-        var sentinelPresent = context.AdditionalTextsProvider
+        var sentinelPaths = context.AdditionalTextsProvider
             .Where(static file => System.IO.Path.GetFileName(file.Path)
-                .Equals("TrulicGeneratorSentinel.g.cs", System.StringComparison.OrdinalIgnoreCase))
-            .Select(static (_, _) => true)
-            .Collect()
-            .Select(static (flags, _) => !flags.IsEmpty);
+                .Equals(LibraryBoundary.SentinelFileName, System.StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, _) => file.Path)
+            .Collect();
+
+        var buildContexts = context.AdditionalTextsProvider
+            .Where(static file => System.IO.Path.GetFileName(file.Path)
+                .Equals(LibraryBoundary.BuildContextFileName, System.StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, ct) => AdditionalFileSnapshot.Read(file, ct))
+            .WithComparer(AdditionalFileSnapshotComparer.Instance)
+            .Select(static (file, _) => ParsedBuildContext.Parse(file.Path, file.Content))
+            .Collect();
 
         var buildOptions = context.AnalyzerConfigOptionsProvider
-            .Combine(sentinelPresent)
+            .Combine(sentinelPaths.Combine(buildContexts))
             .Select(static (pair, _) =>
             {
-                var (options, requireSentinel) = pair;
+                var (options, (sentinels, ctxList)) = pair;
+                var editorProjectDir = options.GlobalOptions.TryGetValue("build_property.ProjectDir", out var directory)
+                    && !string.IsNullOrWhiteSpace(directory)
+                    ? directory
+                    : null;
+                var editorIntermediate = options.GlobalOptions.TryGetValue("build_property.IntermediateOutputPath", out var intermediate)
+                    && !string.IsNullOrWhiteSpace(intermediate)
+                    ? intermediate
+                    : null;
+
+                var ctx = SelectBuildContext(ctxList, editorProjectDir, editorIntermediate);
+                var projectDir = editorProjectDir ?? ctx.ProjectDir;
+                var intermediatePath = editorIntermediate ?? ctx.IntermediateOutputPath;
+                var sentinel = SelectSentinelPath(sentinels, projectDir, intermediatePath, ctx);
+
+                var productionEmit = options.GlobalOptions.TryGetValue("build_property.TrulicProductionEmit", out var prod)
+                    && !string.IsNullOrWhiteSpace(prod)
+                    ? string.Equals(prod, "true", System.StringComparison.OrdinalIgnoreCase)
+                    : ctx.ProductionEmit ?? false;
+
+                var projectReferences = options.GlobalOptions.TryGetValue("build_property.TrulicProjectReferences", out var references)
+                    ? references
+                    : ctx.ProjectReferences;
+
+                var defaultItems = options.GlobalOptions.TryGetValue("build_property.EnableDefaultTrulicItems", out var defaults)
+                    && !string.IsNullOrWhiteSpace(defaults)
+                    ? !string.Equals(defaults.Trim(), "false", System.StringComparison.OrdinalIgnoreCase)
+                    : ctx.DefaultItems ?? true;
+
                 return new BuildOptions(
-                    options.GlobalOptions.TryGetValue("build_property.ProjectDir", out var directory)
-                        && !string.IsNullOrWhiteSpace(directory)
-                        ? directory
-                        : null,
-                    options.GlobalOptions.TryGetValue("build_property.TrulicProductionEmit", out var prod)
-                        && string.Equals(prod, "true", System.StringComparison.OrdinalIgnoreCase),
-                    options.GlobalOptions.TryGetValue("build_property.TrulicProjectReferences", out var references)
-                        ? references
-                        : null,
-                    !(options.GlobalOptions.TryGetValue("build_property.EnableDefaultTrulicItems", out var defaults)
-                        && string.Equals(defaults?.Trim(), "false", System.StringComparison.OrdinalIgnoreCase)),
-                    requireSentinel);
+                    projectDir,
+                    productionEmit,
+                    projectReferences,
+                    defaultItems,
+                    sentinel,
+                    intermediatePath,
+                    ctx.NetCoreRoot,
+                    ctx.SdkFiles,
+                    ctx.Analyzers);
             });
 
-        context.RegisterSourceOutput(collected.Combine(configs).Combine(buildOptions).WithTrackingName("TrulicProject"), static (spc, input) =>
+        var needsCSharpInspection = collected.Combine(configs).Combine(buildOptions).Select(static (triple, _) =>
         {
-            var ((modules, configEntries), options) = input;
+            var ((moduleEntries, configEntries), options) = triple;
+            if (moduleEntries.Any(static m => m.Module is { IsExtern: true, ImplPaths.Count: > 0 }))
+                return true;
+            if (configEntries.IsEmpty)
+                return false;
+            if (ProjectBuild.OwnConfig(configEntries, options.ProjectDir) is { } ownEntry)
+            {
+                return ownEntry.Config is { IsWorkspace: false, Layout: ProjectLayout.Library }
+                    && !ownEntry.Diagnostics.Any(static d => d.Severity == CompilerSeverity.Error);
+            }
+
+            var rootEntry = SelectFallbackRootConfig(configEntries, options.ProjectDir);
+            return rootEntry.Path is not null
+                && rootEntry.Config is { IsWorkspace: false, Layout: ProjectLayout.Library }
+                && !rootEntry.Diagnostics.Any(static d => d.Severity == CompilerSeverity.Error);
+        });
+
+        var csharpInputs = context.CompilationProvider
+            .Combine(needsCSharpInspection)
+            .Select(static (pair, ct) => pair.Right ? LibraryBoundary.Capture(pair.Left, ct) : CSharpInputSnapshot.Empty);
+
+        context.RegisterSourceOutput(
+            collected.Combine(configs).Combine(buildOptions.Combine(csharpInputs)).WithTrackingName("TrulicProject"),
+            static (spc, input) =>
+        {
+            var ((modules, configEntries), (options, hostCSharp)) = input;
             if (options.RequireSentinel)
             {
                 spc.AddSource(
@@ -169,7 +228,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             var report = new Reporter(spc);
             if (ProjectBuild.OwnConfig(configEntries, projectDir) is { } ownConfig)
             {
-                ProjectBuild.Run(report, ownConfig, modules, configEntries, options, spc.CancellationToken);
+                ProjectBuild.Run(report, ownConfig, modules, configEntries, options, hostCSharp, spc.CancellationToken);
                 return;
             }
 
@@ -178,16 +237,10 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             var modulePaths = new System.Collections.Generic.List<string>();
             var moduleTexts = new System.Collections.Generic.List<Microsoft.CodeAnalysis.Text.SourceText?>();
 
-            Trulic.Compiler.Config.TrulicProjectConfig? config = null;
+            TrulicProjectConfig? config = null;
             string? configDirectory = null;
             string? sourceRoot = null;
-            var eligibleConfigs = configEntries
-                .Where(entry => IsAtOrAboveProject(entry.Path, projectDir));
-            var rootEntry = (projectDir is not null
-                    ? eligibleConfigs.OrderByDescending(static entry => System.IO.Path.GetDirectoryName(entry.Path)?.Length ?? 0)
-                    : eligibleConfigs.OrderBy(static entry => System.IO.Path.GetDirectoryName(entry.Path)?.Length ?? 0))
-                .ThenBy(static entry => entry.Path, System.StringComparer.Ordinal)
-                .FirstOrDefault();
+            var rootEntry = SelectFallbackRootConfig(configEntries, projectDir);
             var nestedConfigs = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             if (rootEntry.Path is not null)
             {
@@ -230,6 +283,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                     DescriptorFor(NoProjectConfig), Location.None, NoProjectConfig.Message));
             }
 
+            var unparsedSources = new System.Collections.Generic.List<(string Path, string? Content)>();
             foreach (var entry in modules)
             {
                 if (sourceRoot is not null
@@ -247,6 +301,10 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                     parsedModules.Add(entry.Module);
                     modulePaths.Add(entry.Path);
                     moduleTexts.Add(entry.Text);
+                }
+                else
+                {
+                    unparsedSources.Add((entry.Path, entry.Text?.ToString()));
                 }
             }
 
@@ -275,6 +333,32 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             }
 
             var hasErrors = rootEntry.Diagnostics?.Any(static d => d.Severity == CompilerSeverity.Error) == true;
+            var enforceLibrary = !hasErrors && config is { Layout: ProjectLayout.Library };
+            var declaredImpls = ExternImplPaths.CollectDeclaredTargets(modulesToEmit, modulePaths);
+            foreach (var implFailure in ExternImplPaths.ResolutionFailures(modulesToEmit, modulePaths))
+            {
+                var index = modulePaths.IndexOf(implFailure.SourceFile!);
+                allDiagnostics.Add((implFailure, implFailure.SourceFile, index >= 0 ? moduleTexts[index] : null));
+            }
+            if (enforceLibrary || declaredImpls.Count > 0)
+            {
+                var unparsedHeaderImpls = unparsedSources.Count > 0
+                    ? ExternImplPaths.CollectRawHeaderImplPaths(unparsedSources)
+                    : null;
+                foreach (var boundaryDiag in LibraryBoundary.ValidateInputs(
+                    hostCSharp,
+                    enforceLibraryBoundary: enforceLibrary,
+                    options.SdkFiles,
+                    options.ResolvedIntermediateOutputDir(),
+                    declaredImpls,
+                    unparsedHeaderImpls,
+                    options.Analyzers,
+                    options.NetCoreRoot,
+                    projectDir ?? configDirectory))
+                {
+                    allDiagnostics.Add((boundaryDiag, boundaryDiag.SourceFile, null));
+                }
+            }
             foreach (var (diag, path, text) in allDiagnostics)
             {
                 var reported = ApplyOverride(diag, config);
@@ -299,5 +383,86 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 spc.AddSource(hintName, sourceText);
             }
         });
+    }
+
+    private static ParsedBuildContext SelectBuildContext(
+        System.Collections.Immutable.ImmutableArray<ParsedBuildContext> contexts,
+        string? editorProjectDir,
+        string? editorIntermediate)
+    {
+        if (contexts.IsDefaultOrEmpty)
+            return ParsedBuildContext.Empty;
+        if (contexts.Length == 1)
+            return contexts[0];
+
+        var expectedDir = ResolveIntermediateDir(editorProjectDir, editorIntermediate);
+        if (expectedDir is not null)
+        {
+            foreach (var c in contexts)
+            {
+                if (c.FilePath is not null
+                    && System.IO.Path.GetDirectoryName(c.FilePath) is { Length: > 0 } dir
+                    && ProjectFolders.SamePath(dir, expectedDir))
+                {
+                    return c;
+                }
+            }
+        }
+        return contexts[0];
+    }
+
+    private static string? SelectSentinelPath(
+        System.Collections.Immutable.ImmutableArray<string> sentinels,
+        string? projectDir,
+        string? intermediatePath,
+        ParsedBuildContext ctx)
+    {
+        if (sentinels.IsDefaultOrEmpty)
+            return null;
+        if (sentinels.Length == 1)
+            return sentinels[0];
+
+        var expectedDir = ResolveIntermediateDir(projectDir, intermediatePath);
+        if (expectedDir is not null)
+        {
+            foreach (var s in sentinels)
+            {
+                if (System.IO.Path.GetDirectoryName(s) is { Length: > 0 } dir
+                    && ProjectFolders.SamePath(dir, expectedDir))
+                {
+                    return s;
+                }
+            }
+        }
+        foreach (var s in sentinels)
+        {
+            if (ctx.SdkFiles.Any(sdk => ProjectFolders.SamePath(sdk, s)))
+                return s;
+        }
+        return sentinels[0];
+    }
+
+    private static string? ResolveIntermediateDir(string? projectDir, string? intermediatePath)
+    {
+        if (string.IsNullOrWhiteSpace(intermediatePath))
+            return null;
+        if (System.IO.Path.IsPathRooted(intermediatePath))
+            return System.IO.Path.GetFullPath(intermediatePath);
+        return string.IsNullOrWhiteSpace(projectDir)
+            ? null
+            : System.IO.Path.GetFullPath(System.IO.Path.Combine(projectDir!, intermediatePath!));
+    }
+
+    private static (TrulicProjectConfig? Config, System.Collections.Generic.IReadOnlyList<CompilerDiagnostic> Diagnostics, string Path, Microsoft.CodeAnalysis.Text.SourceText? Text)
+        SelectFallbackRootConfig(
+            System.Collections.Immutable.ImmutableArray<(TrulicProjectConfig? Config, System.Collections.Generic.IReadOnlyList<CompilerDiagnostic> Diagnostics, string Path, Microsoft.CodeAnalysis.Text.SourceText? Text)> configEntries,
+            string? projectDir)
+    {
+        var eligibleConfigs = configEntries.Where(entry => IsAtOrAboveProject(entry.Path, projectDir));
+        return (projectDir is not null
+                ? eligibleConfigs.OrderByDescending(static entry => System.IO.Path.GetDirectoryName(entry.Path)?.Length ?? 0)
+                : eligibleConfigs.OrderBy(static entry => System.IO.Path.GetDirectoryName(entry.Path)?.Length ?? 0))
+            .ThenBy(static entry => entry.Path, System.StringComparer.Ordinal)
+            .FirstOrDefault();
     }
 }

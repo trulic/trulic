@@ -486,11 +486,19 @@ public partial class CodegenPathParityTests
         if (configFile is { } cf)
             additional.Add(new InMemoryAdditionalText(cf.Path, cf.Source));
 
-        // The generator only reads AdditionalTexts and emits source text, so the
-        // host compilation needs neither syntax trees nor metadata references.
+        // The generator emits source text, so the host needs no metadata
+        // references. It does check that the project compiles each declared
+        // extern impl, so the impl files beside on-disk modules join the host.
+        var impls = trulicFiles
+            .Select(f => Path.GetDirectoryName(f.Path))
+            .Where(Directory.Exists)
+            .Distinct(StringComparer.Ordinal)
+            .SelectMany(dir => Directory.GetFiles(dir!, "*.impl.cs"))
+            .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), path: path))
+            .ToArray();
         var compilation = CSharpCompilation.Create(
             assemblyName: "Trulic.ParityHost",
-            syntaxTrees: Array.Empty<SyntaxTree>(),
+            syntaxTrees: impls,
             references: Array.Empty<MetadataReference>(),
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 

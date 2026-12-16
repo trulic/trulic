@@ -333,7 +333,7 @@ public sealed class Net11PackagedConsumerTests
             // granting InternalsVisibleTo), the partial-method sentinel fails CoreCompile with unsuppressible CS8795.
             var friendDir = Path.Combine(workDir, "FriendLib.Domain");
             Directory.CreateDirectory(friendDir);
-            File.WriteAllText(Path.Combine(friendDir, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(friendDir, "trulic.json"), """{ "layout": "in-host" }""");
             File.WriteAllText(Path.Combine(friendDir, "Friend.trulic"), "module FriendLib.Rules\ntype Count: Integer\n");
             File.WriteAllText(Path.Combine(friendDir, "FriendLib.Domain.csproj"), $"""
                 <Project Sdk="Microsoft.NET.Sdk">

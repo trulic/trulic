@@ -283,6 +283,9 @@
 | TRULIC4020 | ProjectReferenceMismatch |
 | TRULIC4021 | WorkspaceTrackerConflict |
 | TRULIC4022 | ConfigInvalidBoundary |
+| TRULIC4023 | ConfigInvalidLayout |
+| TRULIC4024 | LibraryUndeclaredHostSource |
+| TRULIC4025 | ExternImplUnrelatedDeclaration |
 
 ## 5xxx — Refactoring refusals (rename / move / extract)
 

@@ -4,8 +4,11 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Loader;
 using System.Threading;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Boundary;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -91,12 +94,13 @@ public static class VerifyRunner
         Action<VerifiedProofQuery>? verifiedProofQuerySink,
         CancellationToken cancellationToken,
         bool execute = true,
-        ProjectBoundaries? projects = null)
+        ProjectBoundaries? projects = null,
+        IReadOnlyList<string>? claimedSubdirectories = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         return RunParsedCore(
             sources, cacheRoot,
-            config, configDirectory, verifiedProofQuerySink, cancellationToken, execute, projects);
+            config, configDirectory, verifiedProofQuerySink, cancellationToken, execute, projects, claimedSubdirectories);
     }
 
     private static VerifyRun RunParsedCore(
@@ -107,7 +111,8 @@ public static class VerifyRunner
         Action<VerifiedProofQuery>? verifiedProofQuerySink,
         CancellationToken cancellationToken,
         bool execute = true,
-        ProjectBoundaries? projects = null)
+        ProjectBoundaries? projects = null,
+        IReadOnlyList<string>? claimedSubdirectories = null)
     {
         var diagnostics = new List<CompilerDiagnostic>();
         // The modules of referenced projects, by resolved name, and every name a diagnostic of one may carry.
@@ -219,6 +224,8 @@ public static class VerifyRunner
         }
         if (projects is not null)
             AddAttributedDiagnostics(ReferenceFailures(projects, sources, cancellationToken));
+        ValidateProjectCSharpBoundary(
+            sources, parsedModules, absolutePaths, config, configDirectory, claimedSubdirectories, ReferenceOf, AddDiagnostics, cancellationToken);
         if (HasErrors(diagnostics, config) || !execute) return MakeRun(Array.Empty<VerificationResult>());
 
         // Only the project's own rows, claims and landings run; its references are verified by their own compile.
@@ -338,6 +345,80 @@ public static class VerifyRunner
         cancellationToken.ThrowIfCancellationRequested();
         if (cacheRoot is not null) callerContext?.Save(cacheRoot);
         return MakeRun(results);
+    }
+
+    private static void ValidateProjectCSharpBoundary(
+        IReadOnlyList<ParsedSource> sources,
+        List<ParsedModule> parsedModules,
+        List<string> absolutePaths,
+        TrulicProjectConfig? config,
+        string? configDirectory,
+        IReadOnlyList<string>? claimedSubdirectories,
+        Func<string?, ProjectBoundaries.Project?> referenceOf,
+        Action<string?, IEnumerable<CompilerDiagnostic>> addDiagnostics,
+        CancellationToken cancellationToken)
+    {
+        var ownBoundaryModules = new List<ParsedModule>();
+        var ownModulePaths = new List<string>();
+        for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
+        {
+            if (referenceOf(absolutePaths[i]) is not null)
+                continue;
+            ownBoundaryModules.Add(parsedModules[i]);
+            ownModulePaths.Add(absolutePaths[i]);
+        }
+
+        var declaredImpls = ExternImplPaths.CollectDeclaredTargets(ownBoundaryModules, ownModulePaths);
+        var unparsedOwn = sources
+            .Where(s => referenceOf(s.Path) is null && s.Module is null)
+            .Select(s => (s.Path, Content: TryReadText(s.Path)))
+            .ToList();
+        var unparsedHeaderImpls = unparsedOwn.Count > 0
+            ? ExternImplPaths.CollectRawHeaderImplPaths(unparsedOwn)
+            : null;
+
+        void Emit(IEnumerable<CompilerDiagnostic> diags) => addDiagnostics(null, diags);
+
+        Emit(ExternImplPaths.ResolutionFailures(ownBoundaryModules, ownModulePaths));
+
+        // With a .csproj, dotnet build owns TRULIC4024: only the compiler sees every C# input (ADR-0058).
+        if (config is { Layout: ProjectLayout.Library } && configDirectory is not null && !HasCSharpProject(configDirectory))
+        {
+            foreach (var csPath in TrulicSources.ScanCSharpFiles(configDirectory, config.Exclude, claimedSubdirectories))
+            {
+                var canonical = ProjectFolders.CanonicalOrParent(csPath);
+                if (declaredImpls.ContainsKey(canonical))
+                    continue;
+                if (unparsedHeaderImpls is not null && unparsedHeaderImpls.Contains(canonical))
+                    continue;
+                var display = TrulicSources.RelativeToRoot(configDirectory, csPath) ?? csPath;
+                Emit([LibraryBoundary.UndeclaredHostSourceDiagnostic(csPath, display)]);
+            }
+        }
+
+        // Checked here as well as at load time so that a run without execution still reports TRULIC4025.
+        foreach (var (canonicalImpl, targets) in declaredImpls)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var text = TryReadText(canonicalImpl);
+            if (text is null)
+                continue;
+            var tree = CSharpSyntaxTree.ParseText(
+                text, new CSharpParseOptions(LanguageVersion.CSharp15), canonicalImpl, cancellationToken: cancellationToken);
+            Emit(LibraryBoundary.ValidateExternImplTree(tree, targets, cancellationToken));
+        }
+    }
+
+    private static bool HasCSharpProject(string directory)
+    {
+        try { return Directory.EnumerateFiles(directory, "*.csproj", SearchOption.TopDirectoryOnly).Any(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static string? TryReadText(string path)
+    {
+        try { return File.Exists(path) ? File.ReadAllText(path) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Each referenced project analyzed as its own compile would, and the host implementation files its

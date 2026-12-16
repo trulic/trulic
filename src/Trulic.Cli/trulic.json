@@ -1,1 +1,1 @@
-{ "references": ["../Trulic.Compiler", "../Trulic.Lsp", "../Trulic.Verification"] }
+{ "layout": "in-host", "references": ["../Trulic.Compiler", "../Trulic.Lsp", "../Trulic.Verification"] }

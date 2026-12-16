@@ -47,6 +47,24 @@ public static class ProjectFolders
         }
     }
 
+    /// <summary>Like <see cref="Canonical"/>, but when <paramref name="path"/> does not exist on disk yet (for
+    /// example an in-memory test path under a real temp directory), resolves links on its parent directory.</summary>
+    public static string CanonicalOrParent(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var resolved = Canonical(full);
+        if (!string.Equals(resolved, full, StringComparison.Ordinal))
+            return resolved;
+        var parent = Path.GetDirectoryName(full);
+        var name = Path.GetFileName(full);
+        if (string.IsNullOrEmpty(parent) || string.IsNullOrEmpty(name))
+            return full;
+        var resolvedParent = Canonical(parent!);
+        return string.Equals(resolvedParent, parent, StringComparison.Ordinal)
+            ? full
+            : Path.Combine(resolvedParent, name);
+    }
+
     private static string? RealPath(string path)
     {
         var utf8 = System.Text.Encoding.UTF8.GetBytes(path + "\0");
