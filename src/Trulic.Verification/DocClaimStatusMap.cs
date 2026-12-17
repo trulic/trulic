@@ -62,7 +62,7 @@ public static class DocClaimStatusMap
             if (!rows.TryAdd(key, Example(row)))
                 rows[key] = new DocRowRun(new ClaimResult.NoResult(), DocExecution.Unknown, null);
         }
-        return new DocClaimRun(map, uncertified) { Rows = rows };
+        return new DocClaimRun(map, uncertified, rows);
     }
 
     private static DocRowRun Example(VerificationResult row)

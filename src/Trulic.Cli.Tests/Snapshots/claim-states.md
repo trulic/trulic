@@ -21,7 +21,7 @@
 - **unverified rows** _[unverified]_
   - `4` == 4 _[unverified]_ — returned a value
 - **rows with no result** _[no result]_
-  - `5` == 5 _[no result]_ — effect unknown
+  - `5` == 5 _[no result]_ — execution unknown
 
 **Forall claims:**
 

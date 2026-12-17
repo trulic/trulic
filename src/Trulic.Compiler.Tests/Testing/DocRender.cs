@@ -25,12 +25,13 @@ internal static class DocRender
     /// <summary>A run that answered each claim of <paramref name="results"/>,
     /// keyed by <c>DocVerificationStatus.KeyFor</c>, and no other.</summary>
     public static DocClaimRun Claims(IReadOnlyDictionary<string, ClaimResult> results) =>
-        new(results, new HashSet<string>(StringComparer.Ordinal));
+        new(results, new HashSet<string>(StringComparer.Ordinal), new Dictionary<(DocEvidenceReference, int, int), DocRowRun>());
 
     /// <summary>A run that answered no claim and found each arrow of
     /// <paramref name="arrows"/> uncertified.</summary>
     public static DocClaimRun Uncertified(params string[] arrows) =>
-        new(new Dictionary<string, ClaimResult>(StringComparer.Ordinal), new HashSet<string>(arrows, StringComparer.Ordinal));
+        new(new Dictionary<string, ClaimResult>(StringComparer.Ordinal), new HashSet<string>(arrows, StringComparer.Ordinal),
+            new Dictionary<(DocEvidenceReference, int, int), DocRowRun>());
 
     /// <summary>The page of <paramref name="module"/>, built as a system of its own.</summary>
     public static string Markdown(ParsedModule module) => Markdown(module, config: null, out _);

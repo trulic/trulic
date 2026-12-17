@@ -169,7 +169,7 @@ Total: 120.00
 **Verified transitions:**
 
 - **counts submissions and accumulates payments** _[verified]_ — listed examples checked
-  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 } _(demonstrated sequence)_ _[verified]_ — effect unknown
+  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 } _(demonstrated sequence)_ _[verified]_ — execution unknown
 
 **Evidence:**
 
@@ -213,9 +213,9 @@ Total: 120.00
 **Verified transitions:**
 
 - **accumulates captures made after submission** _[verified]_ — listed examples checked
-  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]` is { Received: 12.50 } _(demonstrated sequence)_ _[verified]_ — effect unknown
+  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]` is { Received: 12.50 } _(demonstrated sequence)_ _[verified]_ — execution unknown
 - **a capture before submission aborts the replay; the later submission never rescues it** _[verified]_ — listed examples checked
-  - `[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission _(demonstrated sequence)_ _[verified]_ — effect unknown
+  - `[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission _(demonstrated sequence)_ _[verified]_ — execution unknown
 
 **Evidence:**
 

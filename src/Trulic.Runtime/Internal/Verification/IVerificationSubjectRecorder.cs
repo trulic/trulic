@@ -22,7 +22,7 @@ public interface IVerificationSubjectRecorder
     /// The row's subject is about to run. <paramref name="function"/> names
     /// the function a function row calls (<c>Module.Function</c>); null for a
     /// transition row, whose subject is the transition the row calls. The
-    /// row's input values are built after this and before the subject begins.
+    /// function row prepares its inputs first. A transition row can still evaluate inputs here.
     /// </summary>
     void BeginSubject(string? function);
 

@@ -153,10 +153,10 @@ domain check before it can become another Amount.
 **Verified construction:**
 
 - **both bounds belong to the range** _[verified]_ — listed examples checked
-  - `-1000000.1` rejects AmountError.OutOfRange _[verified]_ — effect unknown
-  - `-1000000.0` == -1000000.0 _[verified]_ — effect unknown
-  - `1000000.0` == 1000000.0 _[verified]_ — effect unknown
-  - `1000000.1` rejects AmountError.OutOfRange _[verified]_ — effect unknown
+  - `-1000000.1` rejects AmountError.OutOfRange _[verified]_ — execution unknown
+  - `-1000000.0` == -1000000.0 _[verified]_ — execution unknown
+  - `1000000.0` == 1000000.0 _[verified]_ — execution unknown
+  - `1000000.1` rejects AmountError.OutOfRange _[verified]_ — execution unknown
 
 **Evidence:**
 

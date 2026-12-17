@@ -321,14 +321,15 @@ internal sealed class ManifestEmitSession
         var core = row.Expectation;
         var channels = expected.Rejects is null ? null : FunctionEmitter.ChannelsOf(_session, func, Domains());
         var returnType = FunctionEmitter.ReturnTypeOf(_session, func, emits, context: null, Domains(), _hir.Name);
+        // An input can call the same function and then throw before the subject starts.
+        var subject = new RowCall(FunctionCall(row, func), returnType);
         if (expected.Rejects is not null && core.Rejects is { } thrownCore && throwingChecks is not null)
         {
-            var subject = new RowCall(FunctionCall(row, func, prepareInputs: true), returnType);
             EmitThrowingCheckRow(subject, func, expected, thrownCore, throwingChecks);
             return;
         }
 
-        var call = SubjectCall(new RowCall(FunctionCall(row, func), returnType), $"{_hir.Name}.{func.Name}");
+        var call = SubjectCall(subject, $"{_hir.Name}.{func.Name}");
         var returnsResult = func.ReturnsResult;
         var successType = func.SuccessType;
         var subjectType = successType.Type;
@@ -371,7 +372,7 @@ internal sealed class ManifestEmitSession
 
     /// <summary>The call of <paramref name="func"/> a row makes: each input it writes in the order of the slots it
     /// fills, then each capability the row leaves out, from the run.</summary>
-    private string FunctionCall(CoreVerifyRow row, BoundFunctionDecl func, bool prepareInputs = false)
+    private string FunctionCall(CoreVerifyRow row, BoundFunctionDecl func)
     {
         var arguments = new List<string>();
         var capabilities = new List<(string Name, string Value)>();
@@ -381,8 +382,6 @@ internal sealed class ManifestEmitSession
         var next = 0;
         string Prepare(string expression, BoundType? type, TypeName? fallback, List<string> locals)
         {
-            if (!prepareInputs)
-                return expression;
             var name = $"__argument{next++}";
             var resolved = type is not null ? Common.ResolveType(type)
                 : fallback is not null ? Common.ResolveWrittenType(fallback)
@@ -412,7 +411,7 @@ internal sealed class ManifestEmitSession
             {
                 if (provided.Contains(capability) || ManifestSurface.CapabilityContextAccess(capability) is not { } run)
                     continue;
-                capabilities.Add((capability, Prepare(run, type: null, Analysis.Capabilities.DeclaredTypeName(capability), capabilityLocals)));
+                capabilities.Add((capability, run));
             }
         }
 

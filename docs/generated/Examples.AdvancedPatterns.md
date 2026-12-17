@@ -107,8 +107,8 @@ Page<Product> {
 **Verified construction:**
 
 - **not empty** _[verified]_ — listed examples checked
-  - `""` rejects InvalidUserId — inferred: `InvalidUserId: ValidationError` _[verified]_ — effect unknown
-  - `"u"` == "u" _[verified]_ — effect unknown
+  - `""` rejects InvalidUserId — inferred: `InvalidUserId: ValidationError` _[verified]_ — execution unknown
+  - `"u"` == "u" _[verified]_ — execution unknown
 
 **Evidence:**
 

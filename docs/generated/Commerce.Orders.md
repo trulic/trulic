@@ -67,8 +67,8 @@ _Project: `examples`_
 **Verified construction:**
 
 - **zero is money** _[verified]_ — listed examples checked
-  - `-0.01` rejects OrderError.InvalidMoney _[verified]_ — effect unknown
-  - `0.00` == 0.00 _[verified]_ — effect unknown
+  - `-0.01` rejects OrderError.InvalidMoney _[verified]_ — execution unknown
+  - `0.00` == 0.00 _[verified]_ — execution unknown
 
 **Evidence:**
 
@@ -87,9 +87,9 @@ _Project: `examples`_
 **Verified construction:**
 
 - **a rate is a share of the whole** _[verified]_ — listed examples checked
-  - `-0.01` rejects OrderError.InvalidRate _[verified]_ — effect unknown
-  - `1.01` rejects OrderError.InvalidRate _[verified]_ — effect unknown
-  - `1.00` == 1.00 _[verified]_ — effect unknown
+  - `-0.01` rejects OrderError.InvalidRate _[verified]_ — execution unknown
+  - `1.01` rejects OrderError.InvalidRate _[verified]_ — execution unknown
+  - `1.00` == 1.00 _[verified]_ — execution unknown
 
 **Evidence:**
 

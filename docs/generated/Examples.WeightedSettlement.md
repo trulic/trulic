@@ -178,12 +178,12 @@ Storage conversion checks the representation after the domain has settled its am
 **Verified construction:**
 
 - **money** _[verified]_ — listed examples checked
-  - `0.0` == 0.0 _[verified]_ — effect unknown
-  - `10.0` == 10.0 _[verified]_ — effect unknown
-  - `1000000.0` == 1000000.0 _[verified]_ — effect unknown
-  - `-0.01` rejects OutOfRange — inferred: `OutOfRange: ValidationError` _[verified]_ — effect unknown
-  - `1000000.01` rejects OutOfRange — inferred: `OutOfRange: ValidationError` _[verified]_ — effect unknown
-  - `0.001` rejects OffGrid — inferred: `OffGrid: ValidationError` _[verified]_ — effect unknown
+  - `0.0` == 0.0 _[verified]_ — execution unknown
+  - `10.0` == 10.0 _[verified]_ — execution unknown
+  - `1000000.0` == 1000000.0 _[verified]_ — execution unknown
+  - `-0.01` rejects OutOfRange — inferred: `OutOfRange: ValidationError` _[verified]_ — execution unknown
+  - `1000000.01` rejects OutOfRange — inferred: `OutOfRange: ValidationError` _[verified]_ — execution unknown
+  - `0.001` rejects OffGrid — inferred: `OffGrid: ValidationError` _[verified]_ — execution unknown
 
 **Evidence:**
 

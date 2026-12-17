@@ -25,7 +25,7 @@ An independent example keeps its own result when the build fails.
 
 Separate the written expectation from the outcome of the subject call.
 A trace can include calls from the inputs, the subject and the expectation.
-If the trace cannot isolate one subject, report the effect as unknown.
+If the trace cannot isolate one subject, report the execution outcome as unknown.
 Show a returned literal only if the disclosed rule and the recorded return agree.
 
 ## Consequences

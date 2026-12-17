@@ -37,11 +37,8 @@ public sealed record DocRunFacts
 
 public sealed record DocClaimRun(
     IReadOnlyDictionary<string, ClaimResult> Results,
-    IReadOnlyCollection<string> UncertifiedArrows)
-{
-    public IReadOnlyDictionary<(DocEvidenceReference Reference, int Line, int Column), DocRowRun> Rows { get; init; } =
-        new Dictionary<(DocEvidenceReference, int, int), DocRowRun>();
-}
+    IReadOnlyCollection<string> UncertifiedArrows,
+    IReadOnlyDictionary<(DocEvidenceReference Reference, int Line, int Column), DocRowRun> Rows);
 
 public sealed record DocRowRun(ClaimResult Result, DocExecution Execution, string? Returned);
 

@@ -65,6 +65,36 @@ public sealed class LivingDocsAndPerSourceCitationsTests
     }
 
     [Fact]
+    public void InputSubjectAndExpectationOverflowHaveDifferentSubjects()
+    {
+        var run = RunSingleModule("""
+            module Shop.Fees
+            pure Fee(weight: Integer): Integer
+              verify "rates" {
+                (10) == 5
+                (20) == 9
+                (Fee(10) + 9223372036854775807) == 9
+                (9223372036854775807) == 9
+                (10) == Fee(20) + 9223372036854775807
+              }
+            {
+              return weight + 1 > 20 ? 9 : 5
+            }
+            """);
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
+        var system = DocSystemBuilder.Build(run.Modules, run.Analysis, run: new DocRunFacts
+        {
+            EvidenceRevision = DocSystemBuilder.SourceDigest(run.Modules),
+            Claims = DocClaimStatusMap.Build(run.Modules, run.Results),
+        }).System;
+        var rows = system.Modules.Single().Functions.Single().Verifications.Single().Assertions.Select(a => a.Example!).ToList();
+        Assert.Equal(["verified", "verified", "unverified", "unverified", "unverified"], rows.Select(r => r.Result.Label()));
+        Assert.Equal([DocExecution.Returned, DocExecution.Returned, DocExecution.Unknown, DocExecution.Threw, DocExecution.Returned],
+            rows.Select(r => r.Execution));
+        Assert.Equal(["5", "9", null, null, "5"], rows.Select(r => (r.Observed as DocValue.Shown)?.Text));
+    }
+
+    [Fact]
     public void PartialOrDuplicateRowResultsCannotCertifyABlock()
     {
         var run = RunSingleModule(Fees.Replace("(20) == 5", "(20) == 9", StringComparison.Ordinal));
@@ -97,7 +127,7 @@ public sealed class LivingDocsAndPerSourceCitationsTests
         var system = DocSystemBuilder.Build(run.Modules, run.Analysis, run: new DocRunFacts
         {
             EvidenceRevision = DocSystemBuilder.SourceDigest(run.Modules),
-            Claims = new DocClaimRun(claims.Results, claims.UncertifiedArrows),
+            Claims = claims with { Rows = new System.Collections.Generic.Dictionary<(DocEvidenceReference, int, int), DocRowRun>() },
         }).System;
         var module = system.Modules.Single();
         var block = module.Functions.Single().Verifications.Single();
@@ -112,7 +142,7 @@ public sealed class LivingDocsAndPerSourceCitationsTests
         });
         var md = DocumentationMarkdownEmitter.Emit(system, module);
         Assert.Equal(1, md.Split("_[verified]_ — block only").Length - 1);
-        Assert.Equal(3, md.Split("_[no result]_ — effect unknown").Length - 1);
+        Assert.Equal(3, md.Split("_[no result]_ — execution unknown").Length - 1);
     }
 
     [Theory]

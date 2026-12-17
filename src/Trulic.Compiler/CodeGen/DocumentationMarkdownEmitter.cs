@@ -1155,7 +1155,7 @@ public static class DocumentationMarkdownEmitter
                         DocExecution.Returned => "— returned a value",
                         DocExecution.Rejected => "— rejected",
                         DocExecution.Threw => "— threw an exception",
-                        _ => "— effect unknown",
+                        _ => "— execution unknown",
                     };
                     sb.Append(' ').Append(execution);
                 }

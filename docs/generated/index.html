@@ -7169,8 +7169,8 @@ and unions (ADR-0001); Standard.Security imports these.</p>
 <ul>
 <li><strong>the digest has its declared length</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.Empty</code> rejects InvalidSha256Digest — inferred: <code>InvalidSha256Digest: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")</code> == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.Empty</code> rejects InvalidSha256Digest — inferred: <code>InvalidSha256Digest: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")</code> == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7193,8 +7193,8 @@ and unions (ADR-0001); Standard.Security imports these.</p>
 <ul>
 <li><strong>the digest has its declared length</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.Empty</code> rejects InvalidSha512Digest — inferred: <code>InvalidSha512Digest: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")</code> == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.Empty</code> rejects InvalidSha512Digest — inferred: <code>InvalidSha512Digest: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")</code> == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7217,8 +7217,8 @@ and unions (ADR-0001); Standard.Security imports these.</p>
 <ul>
 <li><strong>the digest has its declared length</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.Empty</code> rejects InvalidHmacSha256Tag — inferred: <code>InvalidHmacSha256Tag: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")</code> == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.Empty</code> rejects InvalidHmacSha256Tag — inferred: <code>InvalidHmacSha256Tag: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")</code> == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7241,8 +7241,8 @@ and unions (ADR-0001); Standard.Security imports these.</p>
 <ul>
 <li><strong>the digest has its declared length</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.Empty</code> rejects InvalidHmacSha512Tag — inferred: <code>InvalidHmacSha512Tag: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")</code> == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.Empty</code> rejects InvalidHmacSha512Tag — inferred: <code>InvalidHmacSha512Tag: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")</code> == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7266,8 +7266,8 @@ interoperability, exactly as Standard.Security.Md5 does.</p>
 <ul>
 <li><strong>the digest has its declared length</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.Empty</code> rejects InvalidMd5Digest — inferred: <code>InvalidMd5Digest: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromHex("00000000000000000000000000000000")</code> == Bytes.FromHex("00000000000000000000000000000000") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.Empty</code> rejects InvalidMd5Digest — inferred: <code>InvalidMd5Digest: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromHex("00000000000000000000000000000000")</code> == Bytes.FromHex("00000000000000000000000000000000") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7291,8 +7291,8 @@ interoperability, exactly as Standard.Security.Sha1 does.</p>
 <ul>
 <li><strong>the digest has its declared length</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.Empty</code> rejects InvalidSha1Digest — inferred: <code>InvalidSha1Digest: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromHex("0000000000000000000000000000000000000000")</code> == Bytes.FromHex("0000000000000000000000000000000000000000") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.Empty</code> rejects InvalidSha1Digest — inferred: <code>InvalidSha1Digest: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromHex("0000000000000000000000000000000000000000")</code> == Bytes.FromHex("0000000000000000000000000000000000000000") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7331,8 +7331,8 @@ Used for checksums, binary data display, and debugging.</p>
 <ul>
 <li><strong>RFC 4648 hex encoding</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.Empty</code> == "" <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromString("abc")</code> == "616263" <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.Empty</code> == "" <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromString("abc")</code> == "616263" <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7349,8 +7349,8 @@ Returns error for invalid hex characters or odd-length strings.</p>
 <ul>
 <li><strong>decodes valid hex, rejects invalid</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>"616263"</code> == Bytes.FromString("abc") <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>"0g"</code> rejects EncodingError.InvalidHexCharacter <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>"616263"</code> == Bytes.FromString("abc") <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>"0g"</code> rejects EncodingError.InvalidHexCharacter <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7366,8 +7366,8 @@ Uses standard Base64 alphabet with padding.</p>
 <ul>
 <li><strong>RFC 4648 base64 encoding</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.Empty</code> == "" <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromString("abc")</code> == "YWJj" <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.Empty</code> == "" <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromString("abc")</code> == "YWJj" <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7385,11 +7385,11 @@ or wrong padding counts — each with its own variant.</p>
 <ul>
 <li><strong>decodes valid base64, rejects invalid</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>"YWJj"</code> == Bytes.FromString("abc") <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>"YWJjZA"</code> == Bytes.FromString("abcd") <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>"@@"</code> rejects EncodingError.InvalidBase64Character <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>"AAAAA"</code> rejects EncodingError.InvalidBase64Length <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>"AA="</code> rejects EncodingError.InvalidBase64Padding <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>"YWJj"</code> == Bytes.FromString("abc") <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>"YWJjZA"</code> == Bytes.FromString("abcd") <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>"@@"</code> rejects EncodingError.InvalidBase64Character <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>"AAAAA"</code> rejects EncodingError.InvalidBase64Length <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>"AA="</code> rejects EncodingError.InvalidBase64Padding <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7405,9 +7405,9 @@ All valid Unicode strings can be encoded.</p>
 <ul>
 <li><strong>UTF-8 encoding</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>""</code> == Bytes.Empty <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>"abc"</code> == Bytes.FromHex("616263") <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>"é"</code> == Bytes.FromHex("c3a9") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>""</code> == Bytes.Empty <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>"abc"</code> == Bytes.FromHex("616263") <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>"é"</code> == Bytes.FromHex("c3a9") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7423,8 +7423,8 @@ Returns error for invalid UTF-8 byte sequences.</p>
 <ul>
 <li><strong>decodes valid UTF-8, rejects invalid bytes</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.FromString("abc")</code> == "abc" <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromHex("ff")</code> rejects EncodingError.InvalidUtf8Sequence <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.FromString("abc")</code> == "abc" <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromHex("ff")</code> rejects EncodingError.InvalidUtf8Sequence <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7480,8 +7480,8 @@ Used for data integrity, checksums, and PII masking.</p>
 <ul>
 <li><strong>NIST known-answer vectors</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.Empty</code> == Bytes.FromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromString("abc")</code> == Bytes.FromHex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.Empty</code> == Bytes.FromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromString("abc")</code> == Bytes.FromHex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7497,8 +7497,8 @@ Used for enhanced security requirements.</p>
 <ul>
 <li><strong>NIST known-answer vectors</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.Empty</code> == Bytes.FromHex("cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e") <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromString("abc")</code> == Bytes.FromHex("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.Empty</code> == Bytes.FromHex("cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e") <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromString("abc")</code> == Bytes.FromHex("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7514,7 +7514,7 @@ Used for message authentication and API key generation.</p>
 <ul>
 <li><strong>RFC 4231 test case 1</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))</code> == Bytes.FromHex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))</code> == Bytes.FromHex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7530,7 +7530,7 @@ Used for enhanced message authentication.</p>
 <ul>
 <li><strong>RFC 4231 test case 1</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))</code> == Bytes.FromHex("87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))</code> == Bytes.FromHex("87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7555,14 +7555,14 @@ derivations, not a recommendation; prefer current OWASP guidance
 <ul>
 <li><strong>PBKDF2-HMAC, 100k iterations (floor boundary)</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)</code> == "Dq/FSAE9aDFLhneTCYV8JA1eJS7pdgr51O28euBcxUc=" <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)</code> == "yl9A+WYl/cdMJk4k+cR0duy2+ZSMyis0deswmxZS3+rk9Ecyq2xm8D+bQC3D7yI7xjK0wPjLVr+oqCeyKE9Gpw==" <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)</code> == "Dq/FSAE9aDFLhneTCYV8JA1eJS7pdgr51O28euBcxUc=" <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)</code> == "yl9A+WYl/cdMJk4k+cR0duy2+ZSMyis0deswmxZS3+rk9Ecyq2xm8D+bQC3D7yI7xjK0wPjLVr+oqCeyKE9Gpw==" <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 <li><strong>parameter floors reject</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)</code> rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)</code> rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 } <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)</code> rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)</code> rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 } <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7586,14 +7586,14 @@ Same parameter floors as Pbkdf2: salt &gt;= 8 bytes, iterations &gt;= 100_000.</
 <ul>
 <li><strong>PBKDF2-HMAC, 100k iterations (floor boundary)</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)</code> == Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547") <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)</code> == Bytes.FromHex("ca5f40f96625fdc74c264e24f9c47476ecb6f9948cca2b3475eb309b1652dfeae4f44732ab6c66f03f9b402dc3ef223bc632b4c0f8cb56bfa8a827b2284f46a7") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)</code> == Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547") <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)</code> == Bytes.FromHex("ca5f40f96625fdc74c264e24f9c47476ecb6f9948cca2b3475eb309b1652dfeae4f44732ab6c66f03f9b402dc3ef223bc632b4c0f8cb56bfa8a827b2284f46a7") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 <li><strong>parameter floors reject</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)</code> rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)</code> rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 } <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)</code> rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)</code> rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 } <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7612,8 +7612,8 @@ must remain verifiable; the floors apply where new hashes are created.</p>
 <ul>
 <li><strong>matching hash accepts, mismatching hash rejects</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(storedHash: Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547"), password: "password", salt: Bytes.FromString("saltsalt"), iterations: 100000, hashAlgorithm: HashAlgorithm.SHA256)</code> == true <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>(storedHash: Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000"), password: "password", salt: Bytes.FromString("saltsalt"), iterations: 100000, hashAlgorithm: HashAlgorithm.SHA256)</code> == false <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>(storedHash: Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547"), password: "password", salt: Bytes.FromString("saltsalt"), iterations: 100000, hashAlgorithm: HashAlgorithm.SHA256)</code> == true <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>(storedHash: Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000"), password: "password", salt: Bytes.FromString("saltsalt"), iterations: 100000, hashAlgorithm: HashAlgorithm.SHA256)</code> == false <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7629,7 +7629,7 @@ Not cryptographically secure - use for error detection only.</p>
 <ul>
 <li><strong>canonical check value (0xCBF43926)</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.FromString("123456789")</code> == 3421780262 <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.FromString("123456789")</code> == 3421780262 <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7645,8 +7645,8 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <ul>
 <li><strong>RFC 1321 known-answer vectors</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.Empty</code> == Bytes.FromHex("d41d8cd98f00b204e9800998ecf8427e") <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromString("abc")</code> == Bytes.FromHex("900150983cd24fb0d6963f7d28e17f72") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.Empty</code> == Bytes.FromHex("d41d8cd98f00b204e9800998ecf8427e") <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromString("abc")</code> == Bytes.FromHex("900150983cd24fb0d6963f7d28e17f72") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -7662,8 +7662,8 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <ul>
 <li><strong>known-answer vectors</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>Bytes.Empty</code> == Bytes.FromHex("da39a3ee5e6b4b0d3255bfef95601890afd80709") <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>Bytes.FromString("abc")</code> == Bytes.FromHex("a9993e364706816aba3e25717850c26c9cd0d89d") <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>Bytes.Empty</code> == Bytes.FromHex("da39a3ee5e6b4b0d3255bfef95601890afd80709") <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>Bytes.FromString("abc")</code> == Bytes.FromHex("a9993e364706816aba3e25717850c26c9cd0d89d") <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -8202,8 +8202,8 @@ Page&lt;Product&gt; {
 <ul>
 <li><strong>not empty</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>""</code> rejects InvalidUserId — inferred: <code>InvalidUserId: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>"u"</code> == "u" <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>""</code> rejects InvalidUserId — inferred: <code>InvalidUserId: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>"u"</code> == "u" <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -8331,8 +8331,8 @@ Name: "Widget"
 <ul>
 <li><strong>boundary</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>0</code> rejects RadiusError.NotPositive <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>1</code> == 1 <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>0</code> rejects RadiusError.NotPositive <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>1</code> == 1 <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -9517,7 +9517,7 @@ Total: 120.00
 <ul>
 <li><strong>counts submissions and accumulates payments</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]</code> is { OrdersSubmitted: 1, TotalPaid: 25.50 } <em>(demonstrated sequence)</em> <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]</code> is { OrdersSubmitted: 1, TotalPaid: 25.50 } <em>(demonstrated sequence)</em> <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -9573,12 +9573,12 @@ Total: 120.00
 <ul>
 <li><strong>accumulates captures made after submission</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]</code> is { Received: 12.50 } <em>(demonstrated sequence)</em> <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]</code> is { Received: 12.50 } <em>(demonstrated sequence)</em> <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 <li><strong>a capture before submission aborts the replay; the later submission never rescues it</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]</code> rejects LedgerError.PaymentBeforeSubmission <em>(demonstrated sequence)</em> <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]</code> rejects LedgerError.PaymentBeforeSubmission <em>(demonstrated sequence)</em> <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -10186,8 +10186,8 @@ is overdue once the supplied clock passes its due date.</p>
 <ul>
 <li><strong>zero is money</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>-0.01</code> rejects OrderError.InvalidMoney <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>0.00</code> == 0.00 <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>-0.01</code> rejects OrderError.InvalidMoney <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>0.00</code> == 0.00 <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -10208,9 +10208,9 @@ is overdue once the supplied clock passes its due date.</p>
 <ul>
 <li><strong>a rate is a share of the whole</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>-0.01</code> rejects OrderError.InvalidRate <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>1.01</code> rejects OrderError.InvalidRate <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>1.00</code> == 1.00 <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>-0.01</code> rejects OrderError.InvalidRate <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>1.01</code> rejects OrderError.InvalidRate <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>1.00</code> == 1.00 <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -10511,10 +10511,10 @@ domain check before it can become another Amount.</p>
 <ul>
 <li><strong>both bounds belong to the range</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>-1000000.1</code> rejects AmountError.OutOfRange <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>-1000000.0</code> == -1000000.0 <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>1000000.0</code> == 1000000.0 <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>1000000.1</code> rejects AmountError.OutOfRange <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>-1000000.1</code> rejects AmountError.OutOfRange <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>-1000000.0</code> == -1000000.0 <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>1000000.0</code> == 1000000.0 <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>1000000.1</code> rejects AmountError.OutOfRange <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -10617,8 +10617,8 @@ and avoid repeating core primitives in every file.</p>
 <ul>
 <li><strong>money admits zero and refuses debt</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>-0.01</code> rejects InvalidMoney — inferred: <code>InvalidMoney: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>0.0</code> == 0.0 <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>-0.01</code> rejects InvalidMoney — inferred: <code>InvalidMoney: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>0.0</code> == 0.0 <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -10640,8 +10640,8 @@ and avoid repeating core primitives in every file.</p>
 <ul>
 <li><strong>positive</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>0</code> rejects InvalidQuantity — inferred: <code>InvalidQuantity: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>1</code> == 1 <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>0</code> rejects InvalidQuantity — inferred: <code>InvalidQuantity: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>1</code> == 1 <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -10663,8 +10663,8 @@ and avoid repeating core primitives in every file.</p>
 <ul>
 <li><strong>not empty</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>""</code> rejects InvalidSku — inferred: <code>InvalidSku: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>"A"</code> == "A" <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>""</code> rejects InvalidSku — inferred: <code>InvalidSku: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>"A"</code> == "A" <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -10686,8 +10686,8 @@ and avoid repeating core primitives in every file.</p>
 <ul>
 <li><strong>an address needs its separator</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>"local"</code> rejects InvalidEmail — inferred: <code>InvalidEmail: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>"a@b"</code> == "a@b" <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>"local"</code> rejects InvalidEmail — inferred: <code>InvalidEmail: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>"a@b"</code> == "a@b" <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -10709,8 +10709,8 @@ and avoid repeating core primitives in every file.</p>
 <ul>
 <li><strong>a zip code has five characters</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>"1234"</code> rejects InvalidZipCode — inferred: <code>InvalidZipCode: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>"12345"</code> == "12345" <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>"1234"</code> rejects InvalidZipCode — inferred: <code>InvalidZipCode: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>"12345"</code> == "12345" <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -10732,10 +10732,10 @@ and avoid repeating core primitives in every file.</p>
 <ul>
 <li><strong>both bounds belong to the range</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>-0.1</code> rejects InvalidRate — inferred: <code>InvalidRate: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>0.0</code> == 0.0 <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>1.0</code> == 1.0 <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>1.1</code> rejects InvalidRate — inferred: <code>InvalidRate: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>-0.1</code> rejects InvalidRate — inferred: <code>InvalidRate: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>0.0</code> == 0.0 <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>1.0</code> == 1.0 <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>1.1</code> rejects InvalidRate — inferred: <code>InvalidRate: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
@@ -10976,12 +10976,12 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 <ul>
 <li><strong>money</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>0.0</code> == 0.0 <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>10.0</code> == 10.0 <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>1000000.0</code> == 1000000.0 <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>-0.01</code> rejects OutOfRange — inferred: <code>OutOfRange: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>1000000.01</code> rejects OutOfRange — inferred: <code>OutOfRange: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
-<li><code>0.001</code> rejects OffGrid — inferred: <code>OffGrid: ValidationError</code> <span class="badge verified">verified</span> — effect unknown</li>
+<li><code>0.0</code> == 0.0 <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>10.0</code> == 10.0 <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>1000000.0</code> == 1000000.0 <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>-0.01</code> rejects OutOfRange — inferred: <code>OutOfRange: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>1000000.01</code> rejects OutOfRange — inferred: <code>OutOfRange: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
+<li><code>0.001</code> rejects OffGrid — inferred: <code>OffGrid: ValidationError</code> <span class="badge verified">verified</span> — execution unknown</li>
 </ul>
 </li>
 </ul>
