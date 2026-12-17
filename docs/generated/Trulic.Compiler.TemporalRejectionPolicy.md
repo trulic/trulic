@@ -25,17 +25,17 @@ Whether a built-in constructor rules out all kinds of a temporal rejection.
 **Verified behaviors:**
 
 - **Constructors that rule out rejection** _[verified]_ — listed examples checked
-  - <a id="/functions/RulesOutRejection/verify/1/row/1"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Days", zeroMonthCounts: false)` == true
-  - <a id="/functions/RulesOutRejection/verify/1/row/2"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Of", zeroMonthCounts: true)` == true
-  - <a id="/functions/RulesOutRejection/verify/1/row/3"></a>`(channel: "DaylightSavingFault", constructor: "Zone.Utc", zeroMonthCounts: false)` == true
-  - <a id="/functions/RulesOutRejection/verify/1/row/4"></a>`(channel: "DaylightSavingFault", constructor: "Zone.FixedOffset", zeroMonthCounts: false)` == true
+  - <a id="/functions/RulesOutRejection/verify/1/row/1"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Days", zeroMonthCounts: false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/RulesOutRejection/verify/1/row/2"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Of", zeroMonthCounts: true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/RulesOutRejection/verify/1/row/3"></a>`(channel: "DaylightSavingFault", constructor: "Zone.Utc", zeroMonthCounts: false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/RulesOutRejection/verify/1/row/4"></a>`(channel: "DaylightSavingFault", constructor: "Zone.FixedOffset", zeroMonthCounts: false)` == true _[verified]_ — returned `true`
 - **Arguments that keep the declared channel** _[verified]_ — listed examples checked
-  - <a id="/functions/RulesOutRejection/verify/2/row/1"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Of", zeroMonthCounts: false)` == false
-  - <a id="/functions/RulesOutRejection/verify/2/row/2"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Months", zeroMonthCounts: true)` == false
-  - <a id="/functions/RulesOutRejection/verify/2/row/3"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Years", zeroMonthCounts: true)` == false
-  - <a id="/functions/RulesOutRejection/verify/2/row/4"></a>`(channel: "DaylightSavingFault", constructor: "Zone.Of", zeroMonthCounts: false)` == false
-  - <a id="/functions/RulesOutRejection/verify/2/row/5"></a>`(channel: "CalendarShiftFault", constructor: "Zone.Utc", zeroMonthCounts: false)` == false
-  - <a id="/functions/RulesOutRejection/verify/2/row/6"></a>`(channel: "DaylightSavingFault", constructor: "CalendarDuration.Days", zeroMonthCounts: false)` == false
+  - <a id="/functions/RulesOutRejection/verify/2/row/1"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Of", zeroMonthCounts: false)` == false _[verified]_ — returned `false`
+  - <a id="/functions/RulesOutRejection/verify/2/row/2"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Months", zeroMonthCounts: true)` == false _[verified]_ — returned `false`
+  - <a id="/functions/RulesOutRejection/verify/2/row/3"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Years", zeroMonthCounts: true)` == false _[verified]_ — returned `false`
+  - <a id="/functions/RulesOutRejection/verify/2/row/4"></a>`(channel: "DaylightSavingFault", constructor: "Zone.Of", zeroMonthCounts: false)` == false _[verified]_ — returned `false`
+  - <a id="/functions/RulesOutRejection/verify/2/row/5"></a>`(channel: "CalendarShiftFault", constructor: "Zone.Utc", zeroMonthCounts: false)` == false _[verified]_ — returned `false`
+  - <a id="/functions/RulesOutRejection/verify/2/row/6"></a>`(channel: "DaylightSavingFault", constructor: "CalendarDuration.Days", zeroMonthCounts: false)` == false _[verified]_ — returned `false`
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 

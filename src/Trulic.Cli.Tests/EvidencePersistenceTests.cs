@@ -211,8 +211,8 @@ public sealed class EvidencePersistenceTests : IDisposable
             **Verified construction:**
 
             - **boundary** _[verified]_ — listed examples checked
-              - `0` rejects Fault.Bad
-              - `1` == 1
+              - `0` rejects Fault.Bad _[verified]_ — execution unknown
+              - `1` == 1 _[verified]_ — execution unknown
 
             **Evidence:**
 

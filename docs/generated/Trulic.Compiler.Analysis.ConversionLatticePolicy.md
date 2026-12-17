@@ -37,10 +37,10 @@ for a name that is not a number.
 **Verified behaviors:**
 
 - **numeric ranks** _[verified]_ — listed examples checked
-  - <a id="/functions/RankOf/verify/1/row/1"></a>`"Integer"` == 1
-  - <a id="/functions/RankOf/verify/1/row/2"></a>`"Decimal"` == 2
-  - <a id="/functions/RankOf/verify/1/row/3"></a>`"Rational"` == 3
-  - <a id="/functions/RankOf/verify/1/row/4"></a>`"String"` == 0
+  - <a id="/functions/RankOf/verify/1/row/1"></a>`"Integer"` == 1 _[verified]_ — returned `1`
+  - <a id="/functions/RankOf/verify/1/row/2"></a>`"Decimal"` == 2 _[verified]_ — returned `2`
+  - <a id="/functions/RankOf/verify/1/row/3"></a>`"Rational"` == 3 _[verified]_ — returned `3`
+  - <a id="/functions/RankOf/verify/1/row/4"></a>`"String"` == 0 _[verified]_ — returned `0`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -83,14 +83,14 @@ widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs 
 **Verified behaviors:**
 
 - **scalar steps** _[verified]_ — listed examples checked
-  - `(value: "Integer", slot: "Integer")` == Step.Identity
-  - `(value: "String", slot: "String")` == Step.Identity
-  - <a id="/functions/ScalarStep/verify/1/row/3"></a>`(value: "Integer", slot: "Decimal")` == Step.Widen
-  - <a id="/functions/ScalarStep/verify/1/row/4"></a>`(value: "Decimal", slot: "Integer")` == Step.Refused
-  - <a id="/functions/ScalarStep/verify/1/row/5"></a>`(value: "String", slot: "Integer")` == Step.Refused
-  - <a id="/functions/ScalarStep/verify/1/row/6"></a>`(value: "Integer", slot: "String")` == Step.Refused
-  - <a id="/functions/ScalarStep/verify/1/row/7"></a>`(value: "LocalDateTime", slot: "Instant")` == Step.Refused
-  - <a id="/functions/ScalarStep/verify/1/row/8"></a>`(value: "String", slot: "Uuid")` == Step.Refused
+  - `(value: "Integer", slot: "Integer")` == Step.Identity _[verified]_ — returned a value
+  - `(value: "String", slot: "String")` == Step.Identity _[verified]_ — returned a value
+  - <a id="/functions/ScalarStep/verify/1/row/3"></a>`(value: "Integer", slot: "Decimal")` == Step.Widen _[verified]_ — returned a value
+  - <a id="/functions/ScalarStep/verify/1/row/4"></a>`(value: "Decimal", slot: "Integer")` == Step.Refused _[verified]_ — returned a value
+  - <a id="/functions/ScalarStep/verify/1/row/5"></a>`(value: "String", slot: "Integer")` == Step.Refused _[verified]_ — returned a value
+  - <a id="/functions/ScalarStep/verify/1/row/6"></a>`(value: "Integer", slot: "String")` == Step.Refused _[verified]_ — returned a value
+  - <a id="/functions/ScalarStep/verify/1/row/7"></a>`(value: "LocalDateTime", slot: "Instant")` == Step.Refused _[verified]_ — returned a value
+  - <a id="/functions/ScalarStep/verify/1/row/8"></a>`(value: "String", slot: "Uuid")` == Step.Refused _[verified]_ — returned a value
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 
@@ -119,14 +119,14 @@ The step a value takes to fill a slot, by how the two relate.
 **Verified behaviors:**
 
 - **steps** _[verified]_ — listed examples checked
-  - <a id="/functions/StepOf/verify/1/row/1"></a>`Relation.SameType` == Step.Identity
-  - <a id="/functions/StepOf/verify/1/row/2"></a>`Relation.Scalars { Value: "Integer", Slot: "Decimal" }` == Step.Widen
-  - <a id="/functions/StepOf/verify/1/row/3"></a>`Relation.Scalars { Value: "Decimal", Slot: "Integer" }` == Step.Refused
-  - <a id="/functions/StepOf/verify/1/row/4"></a>`Relation.AlongAliasChain` == Step.ToBase
-  - <a id="/functions/StepOf/verify/1/row/5"></a>`Relation.IntoAliasChain` == Step.ToAlias
-  - <a id="/functions/StepOf/verify/1/row/6"></a>`Relation.DeclaredTrait` == Step.ToTrait
-  - <a id="/functions/StepOf/verify/1/row/7"></a>`Relation.CaseOfUnion` == Step.ToCase
-  - <a id="/functions/StepOf/verify/1/row/8"></a>`Relation.Unrelated` == Step.Refused
+  - <a id="/functions/StepOf/verify/1/row/1"></a>`Relation.SameType` == Step.Identity _[verified]_ — returned a value
+  - <a id="/functions/StepOf/verify/1/row/2"></a>`Relation.Scalars { Value: "Integer", Slot: "Decimal" }` == Step.Widen _[verified]_ — returned a value
+  - <a id="/functions/StepOf/verify/1/row/3"></a>`Relation.Scalars { Value: "Decimal", Slot: "Integer" }` == Step.Refused _[verified]_ — returned a value
+  - <a id="/functions/StepOf/verify/1/row/4"></a>`Relation.AlongAliasChain` == Step.ToBase _[verified]_ — returned a value
+  - <a id="/functions/StepOf/verify/1/row/5"></a>`Relation.IntoAliasChain` == Step.ToAlias _[verified]_ — returned a value
+  - <a id="/functions/StepOf/verify/1/row/6"></a>`Relation.DeclaredTrait` == Step.ToTrait _[verified]_ — returned a value
+  - <a id="/functions/StepOf/verify/1/row/7"></a>`Relation.CaseOfUnion` == Step.ToCase _[verified]_ — returned a value
+  - <a id="/functions/StepOf/verify/1/row/8"></a>`Relation.Unrelated` == Step.Refused _[verified]_ — returned a value
 
 **Evidence:** 7 outcomes · 7 by rows · CC 7
 
@@ -148,13 +148,13 @@ Whether a step lets the value fill the slot.
 **Verified behaviors:**
 
 - **filling steps** _[verified]_ — listed examples checked
-  - <a id="/functions/Fills/verify/1/row/1"></a>`Step.Identity` == true
-  - <a id="/functions/Fills/verify/1/row/2"></a>`Step.Widen` == true
-  - <a id="/functions/Fills/verify/1/row/3"></a>`Step.ToBase` == true
-  - <a id="/functions/Fills/verify/1/row/4"></a>`Step.ToAlias` == true
-  - <a id="/functions/Fills/verify/1/row/5"></a>`Step.ToTrait` == true
-  - <a id="/functions/Fills/verify/1/row/6"></a>`Step.ToCase` == true
-  - <a id="/functions/Fills/verify/1/row/7"></a>`Step.Refused` == false
+  - <a id="/functions/Fills/verify/1/row/1"></a>`Step.Identity` == true _[verified]_ — returned `true`
+  - <a id="/functions/Fills/verify/1/row/2"></a>`Step.Widen` == true _[verified]_ — returned `true`
+  - <a id="/functions/Fills/verify/1/row/3"></a>`Step.ToBase` == true _[verified]_ — returned `true`
+  - <a id="/functions/Fills/verify/1/row/4"></a>`Step.ToAlias` == true _[verified]_ — returned `true`
+  - <a id="/functions/Fills/verify/1/row/5"></a>`Step.ToTrait` == true _[verified]_ — returned `true`
+  - <a id="/functions/Fills/verify/1/row/6"></a>`Step.ToCase` == true _[verified]_ — returned `true`
+  - <a id="/functions/Fills/verify/1/row/7"></a>`Step.Refused` == false _[verified]_ — returned `false`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -195,12 +195,12 @@ it is on (#1120). An empty name is no join.
 **Verified behaviors:**
 
 - **numeric joins** _[verified]_ — listed examples checked
-  - `(left: "Integer", right: "Integer")` == "Integer"
-  - <a id="/functions/NumericJoin/verify/1/row/2"></a>`(left: "Integer", right: "Decimal")` == "Decimal"
-  - <a id="/functions/NumericJoin/verify/1/row/3"></a>`(left: "Decimal", right: "Integer")` == "Decimal"
-  - <a id="/functions/NumericJoin/verify/1/row/4"></a>`(left: "String", right: "Integer")` == ""
-  - <a id="/functions/NumericJoin/verify/1/row/5"></a>`(left: "Integer", right: "String")` == ""
-  - `(left: "String", right: "String")` == "String"
+  - `(left: "Integer", right: "Integer")` == "Integer" _[verified]_ — returned a value
+  - <a id="/functions/NumericJoin/verify/1/row/2"></a>`(left: "Integer", right: "Decimal")` == "Decimal" _[verified]_ — returned a value
+  - <a id="/functions/NumericJoin/verify/1/row/3"></a>`(left: "Decimal", right: "Integer")` == "Decimal" _[verified]_ — returned a value
+  - <a id="/functions/NumericJoin/verify/1/row/4"></a>`(left: "String", right: "Integer")` == "" _[verified]_ — returned a value
+  - <a id="/functions/NumericJoin/verify/1/row/5"></a>`(left: "Integer", right: "String")` == "" _[verified]_ — returned a value
+  - `(left: "String", right: "String")` == "String" _[verified]_ — returned a value
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 
@@ -235,10 +235,10 @@ that names each candidate.
 **Verified behaviors:**
 
 - **join outcomes** _[verified]_ — listed examples checked
-  - `0` == JoinOutcome.NoCandidate
-  - `1` == JoinOutcome.Joined
-  - `2` == JoinOutcome.Ambiguous
-  - `3` == JoinOutcome.Ambiguous
+  - `0` == JoinOutcome.NoCandidate _[verified]_ — returned a value
+  - `1` == JoinOutcome.Joined _[verified]_ — returned a value
+  - `2` == JoinOutcome.Ambiguous _[verified]_ — returned a value
+  - `3` == JoinOutcome.Ambiguous _[verified]_ — returned a value
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
@@ -279,11 +279,11 @@ case is the value's own type.
 **Verified behaviors:**
 
 - **case fits** _[verified]_ — listed examples checked
-  - `(ownType: 1, converting: 0)` == CaseFit.OwnType
-  - `(ownType: 1, converting: 2)` == CaseFit.OwnType
-  - `(ownType: 0, converting: 1)` == CaseFit.Converted
-  - `(ownType: 0, converting: 2)` == CaseFit.Ambiguous
-  - `(ownType: 0, converting: 0)` == CaseFit.NoCase
+  - `(ownType: 1, converting: 0)` == CaseFit.OwnType _[verified]_ — returned a value
+  - `(ownType: 1, converting: 2)` == CaseFit.OwnType _[verified]_ — returned a value
+  - `(ownType: 0, converting: 1)` == CaseFit.Converted _[verified]_ — returned a value
+  - `(ownType: 0, converting: 2)` == CaseFit.Ambiguous _[verified]_ — returned a value
+  - `(ownType: 0, converting: 0)` == CaseFit.NoCase _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
@@ -310,13 +310,13 @@ trait is no landing inside a container.
 **Verified behaviors:**
 
 - **case entries of an element** _[verified]_ — listed examples checked
-  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/1"></a>`Step.Identity` == true
-  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/2"></a>`Step.ToBase` == true
-  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/3"></a>`Step.Widen` == false
-  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/4"></a>`Step.ToAlias` == false
-  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/5"></a>`Step.ToTrait` == false
-  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/6"></a>`Step.ToCase` == false
-  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/7"></a>`Step.Refused` == false
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/1"></a>`Step.Identity` == true _[verified]_ — returned `true`
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/2"></a>`Step.ToBase` == true _[verified]_ — returned `true`
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/3"></a>`Step.Widen` == false _[verified]_ — returned `false`
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/4"></a>`Step.ToAlias` == false _[verified]_ — returned `false`
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/5"></a>`Step.ToTrait` == false _[verified]_ — returned `false`
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/6"></a>`Step.ToCase` == false _[verified]_ — returned `false`
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/7"></a>`Step.Refused` == false _[verified]_ — returned `false`
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
@@ -344,13 +344,13 @@ narrows, so it enters no alias and no trait.
 **Verified behaviors:**
 
 - **type argument steps** _[verified]_ — listed examples checked
-  - <a id="/functions/WidensAsATypeArgument/verify/1/row/1"></a>`Step.Identity` == true
-  - <a id="/functions/WidensAsATypeArgument/verify/1/row/2"></a>`Step.ToBase` == true
-  - <a id="/functions/WidensAsATypeArgument/verify/1/row/3"></a>`Step.Widen` == true
-  - <a id="/functions/WidensAsATypeArgument/verify/1/row/4"></a>`Step.ToCase` == true
-  - <a id="/functions/WidensAsATypeArgument/verify/1/row/5"></a>`Step.ToAlias` == false
-  - <a id="/functions/WidensAsATypeArgument/verify/1/row/6"></a>`Step.ToTrait` == false
-  - <a id="/functions/WidensAsATypeArgument/verify/1/row/7"></a>`Step.Refused` == false
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/1"></a>`Step.Identity` == true _[verified]_ — returned `true`
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/2"></a>`Step.ToBase` == true _[verified]_ — returned `true`
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/3"></a>`Step.Widen` == true _[verified]_ — returned `true`
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/4"></a>`Step.ToCase` == true _[verified]_ — returned `true`
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/5"></a>`Step.ToAlias` == false _[verified]_ — returned `false`
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/6"></a>`Step.ToTrait` == false _[verified]_ — returned `false`
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/7"></a>`Step.Refused` == false _[verified]_ — returned `false`
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
@@ -368,15 +368,15 @@ converts in: a list, an option, a map and either arm of a result.
 **Verified behaviors:**
 
 - **comparison carriers** _[verified]_ — listed examples checked
-  - `"List"` == true
-  - `"Option"` == true
-  - `"Map"` == true
-  - `"Result"` == true
-  - `"Integer"` == false
-  - `"Decimal"` == false
-  - `"Rational"` == false
-  - `"String"` == false
-  - `"Scalar"` == false
+  - `"List"` == true _[verified]_ — returned a value
+  - `"Option"` == true _[verified]_ — returned a value
+  - `"Map"` == true _[verified]_ — returned a value
+  - `"Result"` == true _[verified]_ — returned a value
+  - `"Integer"` == false _[verified]_ — returned a value
+  - `"Decimal"` == false _[verified]_ — returned a value
+  - `"Rational"` == false _[verified]_ — returned a value
+  - `"String"` == false _[verified]_ — returned a value
+  - `"Scalar"` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -395,17 +395,17 @@ Numeric equality compares exact values at their common numeric representation.
 **Verified behaviors:**
 
 - **equality domains** _[verified]_ — listed examples checked
-  - `(left: "Integer", right: "Integer")` == true
-  - <a id="/functions/EqualityAccepts/verify/1/row/2"></a>`(left: "Integer", right: "Decimal")` == true
-  - <a id="/functions/EqualityAccepts/verify/1/row/3"></a>`(left: "Decimal", right: "Rational")` == true
-  - <a id="/functions/EqualityAccepts/verify/1/row/4"></a>`(left: "Rational", right: "Integer")` == true
-  - <a id="/functions/EqualityAccepts/verify/1/row/5"></a>`(left: "Rational", right: "String")` == false
-  - `(left: "String", right: "String")` == true
-  - <a id="/functions/EqualityAccepts/verify/1/row/7"></a>`(left: "", right: "Decimal")` == false
-  - <a id="/functions/EqualityAccepts/verify/1/row/8"></a>`(left: "Decimal", right: "")` == false
-  - <a id="/functions/EqualityAccepts/verify/1/row/9"></a>`(left: "String", right: "Integer")` == false
-  - <a id="/functions/EqualityAccepts/verify/1/row/10"></a>`(left: "Integer", right: "String")` == false
-  - <a id="/functions/EqualityAccepts/verify/1/row/11"></a>`(left: "String", right: "Boolean")` == false
+  - `(left: "Integer", right: "Integer")` == true _[verified]_ — returned a value
+  - <a id="/functions/EqualityAccepts/verify/1/row/2"></a>`(left: "Integer", right: "Decimal")` == true _[verified]_ — returned a value
+  - <a id="/functions/EqualityAccepts/verify/1/row/3"></a>`(left: "Decimal", right: "Rational")` == true _[verified]_ — returned a value
+  - <a id="/functions/EqualityAccepts/verify/1/row/4"></a>`(left: "Rational", right: "Integer")` == true _[verified]_ — returned a value
+  - <a id="/functions/EqualityAccepts/verify/1/row/5"></a>`(left: "Rational", right: "String")` == false _[verified]_ — returned a value
+  - `(left: "String", right: "String")` == true _[verified]_ — returned a value
+  - <a id="/functions/EqualityAccepts/verify/1/row/7"></a>`(left: "", right: "Decimal")` == false _[verified]_ — returned a value
+  - <a id="/functions/EqualityAccepts/verify/1/row/8"></a>`(left: "Decimal", right: "")` == false _[verified]_ — returned a value
+  - <a id="/functions/EqualityAccepts/verify/1/row/9"></a>`(left: "String", right: "Integer")` == false _[verified]_ — returned a value
+  - <a id="/functions/EqualityAccepts/verify/1/row/10"></a>`(left: "Integer", right: "String")` == false _[verified]_ — returned a value
+  - <a id="/functions/EqualityAccepts/verify/1/row/11"></a>`(left: "String", right: "Boolean")` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -423,16 +423,16 @@ the List/Option/Map boundary; existing consumers also walk Result arms.
 **Verified behaviors:**
 
 - **stored carriers** _[verified]_ — listed examples checked
-  - `(name: "List", resultArms: false)` == true
-  - `(name: "Option", resultArms: false)` == true
-  - `(name: "Map", resultArms: false)` == true
-  - `(name: "Result", resultArms: false)` == false
-  - `(name: "String", resultArms: false)` == false
-  - `(name: "List", resultArms: true)` == true
-  - `(name: "Option", resultArms: true)` == true
-  - `(name: "Map", resultArms: true)` == true
-  - `(name: "Result", resultArms: true)` == true
-  - `(name: "String", resultArms: true)` == false
+  - `(name: "List", resultArms: false)` == true _[verified]_ — returned a value
+  - `(name: "Option", resultArms: false)` == true _[verified]_ — returned a value
+  - `(name: "Map", resultArms: false)` == true _[verified]_ — returned a value
+  - `(name: "Result", resultArms: false)` == false _[verified]_ — returned a value
+  - `(name: "String", resultArms: false)` == false _[verified]_ — returned a value
+  - `(name: "List", resultArms: true)` == true _[verified]_ — returned a value
+  - `(name: "Option", resultArms: true)` == true _[verified]_ — returned a value
+  - `(name: "Map", resultArms: true)` == true _[verified]_ — returned a value
+  - `(name: "Result", resultArms: true)` == true _[verified]_ — returned a value
+  - `(name: "String", resultArms: true)` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

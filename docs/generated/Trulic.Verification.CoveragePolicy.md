@@ -56,38 +56,38 @@ row, any of them before a dead path, and a dead path before nothing
 **Verified behaviors:**
 
 - **Evidence precedence over every combination** _[verified]_ — listed examples checked
-  - `(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.SampledOnly
-  - `(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.SampledOnly
-  - `(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.SampledOnly
-  - `(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.SampledOnly
-  - `(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.UnverifiedOnly
-  - `(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.UnverifiedOnly
-  - `(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.Dead
-  - `(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.Unestablished
+  - `(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample _[verified]_ — returned a value
+  - `(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByProofOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByProofOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByProofOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByProofOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByProofOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByProofOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByProofOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByProofOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.SampledOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.SampledOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.SampledOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.SampledOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.UnverifiedOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.UnverifiedOnly _[verified]_ — returned a value
+  - `(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.Dead _[verified]_ — returned a value
+  - `(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.Unestablished _[verified]_ — returned a value
 
 **Evidence:** 10 outcomes · 10 by rows · CC 6
 
@@ -111,12 +111,12 @@ evidence as covered: what ran, ran.
 **Verified behaviors:**
 
 - **Report credit per evidence kind** _[verified]_ — listed examples checked
-  - <a id="/functions/CountsInReport/verify/1/row/1"></a>`OutcomeEvidence.ByExample` == true
-  - <a id="/functions/CountsInReport/verify/1/row/2"></a>`OutcomeEvidence.ByProofOnly` == true
-  - <a id="/functions/CountsInReport/verify/1/row/3"></a>`OutcomeEvidence.SampledOnly` == true
-  - <a id="/functions/CountsInReport/verify/1/row/4"></a>`OutcomeEvidence.UnverifiedOnly` == true
-  - <a id="/functions/CountsInReport/verify/1/row/5"></a>`OutcomeEvidence.Dead` == false
-  - <a id="/functions/CountsInReport/verify/1/row/6"></a>`OutcomeEvidence.Unestablished` == false
+  - <a id="/functions/CountsInReport/verify/1/row/1"></a>`OutcomeEvidence.ByExample` == true _[verified]_ — returned `true`
+  - <a id="/functions/CountsInReport/verify/1/row/2"></a>`OutcomeEvidence.ByProofOnly` == true _[verified]_ — returned `true`
+  - <a id="/functions/CountsInReport/verify/1/row/3"></a>`OutcomeEvidence.SampledOnly` == true _[verified]_ — returned `true`
+  - <a id="/functions/CountsInReport/verify/1/row/4"></a>`OutcomeEvidence.UnverifiedOnly` == true _[verified]_ — returned `true`
+  - <a id="/functions/CountsInReport/verify/1/row/5"></a>`OutcomeEvidence.Dead` == false _[verified]_ — returned `false`
+  - <a id="/functions/CountsInReport/verify/1/row/6"></a>`OutcomeEvidence.Unestablished` == false _[verified]_ — returned `false`
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
@@ -141,12 +141,12 @@ row meets none: a crash is no evidence of the outcome's result.
 **Verified behaviors:**
 
 - **Obligation credit per evidence kind** _[verified]_ — listed examples checked
-  - <a id="/functions/MeetsObligation/verify/1/row/1"></a>`OutcomeEvidence.ByExample` == true
-  - <a id="/functions/MeetsObligation/verify/1/row/2"></a>`OutcomeEvidence.ByProofOnly` == true
-  - <a id="/functions/MeetsObligation/verify/1/row/3"></a>`OutcomeEvidence.SampledOnly` == true
-  - <a id="/functions/MeetsObligation/verify/1/row/4"></a>`OutcomeEvidence.UnverifiedOnly` == false
-  - <a id="/functions/MeetsObligation/verify/1/row/5"></a>`OutcomeEvidence.Dead` == false
-  - <a id="/functions/MeetsObligation/verify/1/row/6"></a>`OutcomeEvidence.Unestablished` == false
+  - <a id="/functions/MeetsObligation/verify/1/row/1"></a>`OutcomeEvidence.ByExample` == true _[verified]_ — returned `true`
+  - <a id="/functions/MeetsObligation/verify/1/row/2"></a>`OutcomeEvidence.ByProofOnly` == true _[verified]_ — returned `true`
+  - <a id="/functions/MeetsObligation/verify/1/row/3"></a>`OutcomeEvidence.SampledOnly` == true _[verified]_ — returned `true`
+  - <a id="/functions/MeetsObligation/verify/1/row/4"></a>`OutcomeEvidence.UnverifiedOnly` == false _[verified]_ — returned `false`
+  - <a id="/functions/MeetsObligation/verify/1/row/5"></a>`OutcomeEvidence.Dead` == false _[verified]_ — returned `false`
+  - <a id="/functions/MeetsObligation/verify/1/row/6"></a>`OutcomeEvidence.Unestablished` == false _[verified]_ — returned `false`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 

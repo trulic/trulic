@@ -36,11 +36,11 @@ Parse a lowercased trulic.json severity token.
 **Verified behaviors:**
 
 - **Recognized tokens** _[verified]_ — listed examples checked
-  - <a id="/functions/ParseSeverityToken/verify/1/row/1"></a>`"error"` == SeverityParse.Recognized(ConfigSeverity.Error)
-  - <a id="/functions/ParseSeverityToken/verify/1/row/2"></a>`"warning"` == SeverityParse.Recognized(ConfigSeverity.Warning)
-  - <a id="/functions/ParseSeverityToken/verify/1/row/3"></a>`"info"` == SeverityParse.Recognized(ConfigSeverity.Info)
-  - <a id="/functions/ParseSeverityToken/verify/1/row/4"></a>`"none"` == SeverityParse.Recognized(ConfigSeverity.Suppressed)
-  - <a id="/functions/ParseSeverityToken/verify/1/row/5"></a>`"silent"` == SeverityParse.Unrecognized
+  - <a id="/functions/ParseSeverityToken/verify/1/row/1"></a>`"error"` == SeverityParse.Recognized(ConfigSeverity.Error) _[verified]_ — returned a value
+  - <a id="/functions/ParseSeverityToken/verify/1/row/2"></a>`"warning"` == SeverityParse.Recognized(ConfigSeverity.Warning) _[verified]_ — returned a value
+  - <a id="/functions/ParseSeverityToken/verify/1/row/3"></a>`"info"` == SeverityParse.Recognized(ConfigSeverity.Info) _[verified]_ — returned a value
+  - <a id="/functions/ParseSeverityToken/verify/1/row/4"></a>`"none"` == SeverityParse.Recognized(ConfigSeverity.Suppressed) _[verified]_ — returned a value
+  - <a id="/functions/ParseSeverityToken/verify/1/row/5"></a>`"silent"` == SeverityParse.Unrecognized _[verified]_ — returned a value
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
@@ -67,10 +67,10 @@ maps to the weakest severity to keep the function total.
 **Verified behaviors:**
 
 - **Severity rendering** _[verified]_ — listed examples checked
-  - <a id="/functions/RenderSeverity/verify/1/row/1"></a>`ConfigSeverity.Error` == RenderedSeverity.Error
-  - <a id="/functions/RenderSeverity/verify/1/row/2"></a>`ConfigSeverity.Warning` == RenderedSeverity.Warning
-  - <a id="/functions/RenderSeverity/verify/1/row/3"></a>`ConfigSeverity.Info` == RenderedSeverity.Info
-  - <a id="/functions/RenderSeverity/verify/1/row/4"></a>`ConfigSeverity.Suppressed` == RenderedSeverity.Info
+  - <a id="/functions/RenderSeverity/verify/1/row/1"></a>`ConfigSeverity.Error` == RenderedSeverity.Error _[verified]_ — returned a value
+  - <a id="/functions/RenderSeverity/verify/1/row/2"></a>`ConfigSeverity.Warning` == RenderedSeverity.Warning _[verified]_ — returned a value
+  - <a id="/functions/RenderSeverity/verify/1/row/3"></a>`ConfigSeverity.Info` == RenderedSeverity.Info _[verified]_ — returned a value
+  - <a id="/functions/RenderSeverity/verify/1/row/4"></a>`ConfigSeverity.Suppressed` == RenderedSeverity.Info _[verified]_ — returned a value
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
@@ -94,10 +94,10 @@ What applying a configured override does to a diagnostic.
 **Verified behaviors:**
 
 - **Override effect** _[verified]_ — listed examples checked
-  - <a id="/functions/ApplyOverride/verify/1/row/1"></a>`ConfigSeverity.Suppressed` == OverrideEffect.Dropped
-  - <a id="/functions/ApplyOverride/verify/1/row/2"></a>`ConfigSeverity.Error` == OverrideEffect.Adjusted(RenderedSeverity.Error)
-  - <a id="/functions/ApplyOverride/verify/1/row/3"></a>`ConfigSeverity.Warning` == OverrideEffect.Adjusted(RenderedSeverity.Warning)
-  - <a id="/functions/ApplyOverride/verify/1/row/4"></a>`ConfigSeverity.Info` == OverrideEffect.Adjusted(RenderedSeverity.Info)
+  - <a id="/functions/ApplyOverride/verify/1/row/1"></a>`ConfigSeverity.Suppressed` == OverrideEffect.Dropped _[verified]_ — returned a value
+  - <a id="/functions/ApplyOverride/verify/1/row/2"></a>`ConfigSeverity.Error` == OverrideEffect.Adjusted(RenderedSeverity.Error) _[verified]_ — returned a value
+  - <a id="/functions/ApplyOverride/verify/1/row/3"></a>`ConfigSeverity.Warning` == OverrideEffect.Adjusted(RenderedSeverity.Warning) _[verified]_ — returned a value
+  - <a id="/functions/ApplyOverride/verify/1/row/4"></a>`ConfigSeverity.Info` == OverrideEffect.Adjusted(RenderedSeverity.Info) _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -169,43 +169,43 @@ too: lowering them would reopen the standalone library boundary (ADR-0058).
 **Verified behaviors:**
 
 - **Override bands** _[verified]_ — listed examples checked
-  - <a id="/functions/IsOverridable/verify/1/row/1"></a>`(1, "TRULIC1001")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/2"></a>`(2, "TRULIC2030")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/3"></a>`(2, "TRULIC2051")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/4"></a>`(2, "TRULIC2086")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/5"></a>`(2, "TRULIC2102")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/6"></a>`(2, "TRULIC2038")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/7"></a>`(2, "TRULIC2101")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/8"></a>`(2, "TRULIC2107")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/9"></a>`(2, "TRULIC2108")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/10"></a>`(2, "TRULIC2114")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/11"></a>`(2, "TRULIC2115")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/12"></a>`(2, "TRULIC2116")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/13"></a>`(2, "TRULIC2117")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/14"></a>`(2, "TRULIC2118")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/15"></a>`(2, "TRULIC2119")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/16"></a>`(2, "TRULIC2120")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/17"></a>`(2, "TRULIC2121")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/18"></a>`(2, "TRULIC2122")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/19"></a>`(3, "TRULIC3002")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/20"></a>`(3, "TRULIC3011")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/21"></a>`(3, "TRULIC3020")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/22"></a>`(3, "TRULIC3021")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/23"></a>`(3, "TRULIC3024")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/24"></a>`(0, "TRULIC0001")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/25"></a>`(3, "TRULIC3004")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/26"></a>`(3, "TRULIC3012")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/27"></a>`(4, "TRULIC4018")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/28"></a>`(4, "TRULIC4020")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/29"></a>`(4, "TRULIC4024")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/30"></a>`(4, "TRULIC4025")` == false
-  - <a id="/functions/IsOverridable/verify/1/row/31"></a>`(3, "TRULIC3001")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/32"></a>`(3, "TRULIC3019")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/33"></a>`(3, "TRULIC3005")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/34"></a>`(3, "TRULIC3018")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/35"></a>`(3, "TRULIC3025")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/36"></a>`(6, "TRULIC6006")` == true
-  - <a id="/functions/IsOverridable/verify/1/row/37"></a>`(9, "TRULIC9001")` == true
+  - <a id="/functions/IsOverridable/verify/1/row/1"></a>`(1, "TRULIC1001")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/2"></a>`(2, "TRULIC2030")` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOverridable/verify/1/row/3"></a>`(2, "TRULIC2051")` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOverridable/verify/1/row/4"></a>`(2, "TRULIC2086")` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOverridable/verify/1/row/5"></a>`(2, "TRULIC2102")` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOverridable/verify/1/row/6"></a>`(2, "TRULIC2038")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/7"></a>`(2, "TRULIC2101")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/8"></a>`(2, "TRULIC2107")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/9"></a>`(2, "TRULIC2108")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/10"></a>`(2, "TRULIC2114")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/11"></a>`(2, "TRULIC2115")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/12"></a>`(2, "TRULIC2116")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/13"></a>`(2, "TRULIC2117")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/14"></a>`(2, "TRULIC2118")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/15"></a>`(2, "TRULIC2119")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/16"></a>`(2, "TRULIC2120")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/17"></a>`(2, "TRULIC2121")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/18"></a>`(2, "TRULIC2122")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/19"></a>`(3, "TRULIC3002")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/20"></a>`(3, "TRULIC3011")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/21"></a>`(3, "TRULIC3020")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/22"></a>`(3, "TRULIC3021")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/23"></a>`(3, "TRULIC3024")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/24"></a>`(0, "TRULIC0001")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/25"></a>`(3, "TRULIC3004")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/26"></a>`(3, "TRULIC3012")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/27"></a>`(4, "TRULIC4018")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/28"></a>`(4, "TRULIC4020")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/29"></a>`(4, "TRULIC4024")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/30"></a>`(4, "TRULIC4025")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/31"></a>`(3, "TRULIC3001")` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOverridable/verify/1/row/32"></a>`(3, "TRULIC3019")` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOverridable/verify/1/row/33"></a>`(3, "TRULIC3005")` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOverridable/verify/1/row/34"></a>`(3, "TRULIC3018")` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOverridable/verify/1/row/35"></a>`(3, "TRULIC3025")` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOverridable/verify/1/row/36"></a>`(6, "TRULIC6006")` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOverridable/verify/1/row/37"></a>`(9, "TRULIC9001")` == true _[verified]_ — returned `true`
 
 **Evidence:** 19 outcomes · 19 by rows · CC 19
 

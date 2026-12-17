@@ -55,24 +55,24 @@ The C# type a Trulic scalar type name emits as.
 **Verified behaviors:**
 
 - **Scalar ABI mapping** _[verified]_ — listed examples checked
-  - <a id="/functions/CsType/verify/1/row/1"></a>`"Integer"` == "long"
-  - <a id="/functions/CsType/verify/1/row/2"></a>`"Decimal"` == "decimal"
-  - <a id="/functions/CsType/verify/1/row/3"></a>`"Rational"` == "Trulic.Runtime.Rational"
-  - <a id="/functions/CsType/verify/1/row/4"></a>`"String"` == "string"
-  - <a id="/functions/CsType/verify/1/row/5"></a>`"Boolean"` == "bool"
-  - <a id="/functions/CsType/verify/1/row/6"></a>`"Uuid"` == "Guid"
-  - <a id="/functions/CsType/verify/1/row/7"></a>`"Instant"` == "DateTimeOffset"
-  - <a id="/functions/CsType/verify/1/row/8"></a>`"LocalDateTime"` == "System.DateTime"
-  - <a id="/functions/CsType/verify/1/row/9"></a>`"Date"` == "DateOnly"
-  - <a id="/functions/CsType/verify/1/row/10"></a>`"Time"` == "TimeOnly"
-  - <a id="/functions/CsType/verify/1/row/11"></a>`"Duration"` == "TimeSpan"
-  - <a id="/functions/CsType/verify/1/row/12"></a>`"CalendarDuration"` == "Trulic.Runtime.CalendarDuration"
-  - <a id="/functions/CsType/verify/1/row/13"></a>`"DayOfWeek"` == "Trulic.Runtime.DayOfWeek"
-  - <a id="/functions/CsType/verify/1/row/14"></a>`"Zone"` == "Trulic.Runtime.Zone"
-  - <a id="/functions/CsType/verify/1/row/15"></a>`"Collation"` == "Trulic.Runtime.Collation"
-  - <a id="/functions/CsType/verify/1/row/16"></a>`"Void"` == "void"
-  - <a id="/functions/CsType/verify/1/row/17"></a>`"Bytes"` == "TrulicBytes"
-  - <a id="/functions/CsType/verify/1/row/18"></a>`"Invoice"` == "Invoice"
+  - <a id="/functions/CsType/verify/1/row/1"></a>`"Integer"` == "long" _[verified]_ — returned `"long"`
+  - <a id="/functions/CsType/verify/1/row/2"></a>`"Decimal"` == "decimal" _[verified]_ — returned `"decimal"`
+  - <a id="/functions/CsType/verify/1/row/3"></a>`"Rational"` == "Trulic.Runtime.Rational" _[verified]_ — returned `"Trulic.Runtime.Rational"`
+  - <a id="/functions/CsType/verify/1/row/4"></a>`"String"` == "string" _[verified]_ — returned `"string"`
+  - <a id="/functions/CsType/verify/1/row/5"></a>`"Boolean"` == "bool" _[verified]_ — returned `"bool"`
+  - <a id="/functions/CsType/verify/1/row/6"></a>`"Uuid"` == "Guid" _[verified]_ — returned `"Guid"`
+  - <a id="/functions/CsType/verify/1/row/7"></a>`"Instant"` == "DateTimeOffset" _[verified]_ — returned `"DateTimeOffset"`
+  - <a id="/functions/CsType/verify/1/row/8"></a>`"LocalDateTime"` == "System.DateTime" _[verified]_ — returned `"System.DateTime"`
+  - <a id="/functions/CsType/verify/1/row/9"></a>`"Date"` == "DateOnly" _[verified]_ — returned `"DateOnly"`
+  - <a id="/functions/CsType/verify/1/row/10"></a>`"Time"` == "TimeOnly" _[verified]_ — returned `"TimeOnly"`
+  - <a id="/functions/CsType/verify/1/row/11"></a>`"Duration"` == "TimeSpan" _[verified]_ — returned `"TimeSpan"`
+  - <a id="/functions/CsType/verify/1/row/12"></a>`"CalendarDuration"` == "Trulic.Runtime.CalendarDuration" _[verified]_ — returned `"Trulic.Runtime.CalendarDuration"`
+  - <a id="/functions/CsType/verify/1/row/13"></a>`"DayOfWeek"` == "Trulic.Runtime.DayOfWeek" _[verified]_ — returned `"Trulic.Runtime.DayOfWeek"`
+  - <a id="/functions/CsType/verify/1/row/14"></a>`"Zone"` == "Trulic.Runtime.Zone" _[verified]_ — returned `"Trulic.Runtime.Zone"`
+  - <a id="/functions/CsType/verify/1/row/15"></a>`"Collation"` == "Trulic.Runtime.Collation" _[verified]_ — returned `"Trulic.Runtime.Collation"`
+  - <a id="/functions/CsType/verify/1/row/16"></a>`"Void"` == "void" _[verified]_ — returned `"void"`
+  - <a id="/functions/CsType/verify/1/row/17"></a>`"Bytes"` == "TrulicBytes" _[verified]_ — returned `"TrulicBytes"`
+  - <a id="/functions/CsType/verify/1/row/18"></a>`"Invoice"` == "Invoice" _[verified]_ — returned a value
 
 **Evidence:** 18 outcomes · 18 by rows · CC 18
 
@@ -105,24 +105,24 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
 **Verified behaviors:**
 
 - **orderable runtime scalars** _[verified]_ — listed examples checked
-  - <a id="/functions/IsOrderable/verify/1/row/1"></a>`"Integer"` == true
-  - <a id="/functions/IsOrderable/verify/1/row/2"></a>`"Decimal"` == true
-  - <a id="/functions/IsOrderable/verify/1/row/3"></a>`"Rational"` == true
-  - <a id="/functions/IsOrderable/verify/1/row/4"></a>`"String"` == true
-  - <a id="/functions/IsOrderable/verify/1/row/5"></a>`"Boolean"` == true
-  - <a id="/functions/IsOrderable/verify/1/row/6"></a>`"Uuid"` == true
-  - <a id="/functions/IsOrderable/verify/1/row/7"></a>`"Instant"` == true
-  - <a id="/functions/IsOrderable/verify/1/row/8"></a>`"LocalDateTime"` == true
-  - <a id="/functions/IsOrderable/verify/1/row/9"></a>`"Date"` == true
-  - <a id="/functions/IsOrderable/verify/1/row/10"></a>`"Time"` == true
-  - <a id="/functions/IsOrderable/verify/1/row/11"></a>`"Duration"` == true
-  - <a id="/functions/IsOrderable/verify/1/row/12"></a>`"Bytes"` == false
-  - <a id="/functions/IsOrderable/verify/1/row/13"></a>`"Locale"` == false
-  - <a id="/functions/IsOrderable/verify/1/row/14"></a>`"DayOfWeek"` == false
-  - <a id="/functions/IsOrderable/verify/1/row/15"></a>`"Zone"` == false
-  - <a id="/functions/IsOrderable/verify/1/row/16"></a>`"CalendarDuration"` == false
-  - <a id="/functions/IsOrderable/verify/1/row/17"></a>`"Collation"` == false
-  - <a id="/functions/IsOrderable/verify/1/row/18"></a>`"ExternFault"` == false
+  - <a id="/functions/IsOrderable/verify/1/row/1"></a>`"Integer"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderable/verify/1/row/2"></a>`"Decimal"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderable/verify/1/row/3"></a>`"Rational"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderable/verify/1/row/4"></a>`"String"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderable/verify/1/row/5"></a>`"Boolean"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderable/verify/1/row/6"></a>`"Uuid"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderable/verify/1/row/7"></a>`"Instant"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderable/verify/1/row/8"></a>`"LocalDateTime"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderable/verify/1/row/9"></a>`"Date"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderable/verify/1/row/10"></a>`"Time"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderable/verify/1/row/11"></a>`"Duration"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderable/verify/1/row/12"></a>`"Bytes"` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOrderable/verify/1/row/13"></a>`"Locale"` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOrderable/verify/1/row/14"></a>`"DayOfWeek"` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOrderable/verify/1/row/15"></a>`"Zone"` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOrderable/verify/1/row/16"></a>`"CalendarDuration"` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOrderable/verify/1/row/17"></a>`"Collation"` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOrderable/verify/1/row/18"></a>`"ExternFault"` == false _[verified]_ — returned `false`
 
 **Evidence:** 12 outcomes · 12 by rows · CC 12
 
@@ -149,23 +149,23 @@ the boundary text rule of a time scalar (IsTimeScalar).
 **Verified behaviors:**
 
 - **wire forms** _[verified]_ — listed examples checked
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/1"></a>`("Map", false)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/2"></a>`("Rational", false)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/3"></a>`("Decimal", false)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/4"></a>`("Instant", false)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/5"></a>`("LocalDateTime", false)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/6"></a>`("Duration", false)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/7"></a>`("Date", false)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/8"></a>`("Time", false)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/9"></a>`("List", false)` == false
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/10"></a>`("String", false)` == false
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/11"></a>`("T", false)` == false
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/12"></a>`("Map", true)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/13"></a>`("Rational", true)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/14"></a>`("Decimal", true)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/15"></a>`("List", true)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/16"></a>`("String", true)` == true
-  - <a id="/functions/NeedsFieldConverter/verify/1/row/17"></a>`("T", true)` == true
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/1"></a>`("Map", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/2"></a>`("Rational", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/3"></a>`("Decimal", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/4"></a>`("Instant", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/5"></a>`("LocalDateTime", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/6"></a>`("Duration", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/7"></a>`("Date", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/8"></a>`("Time", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/9"></a>`("List", false)` == false _[verified]_ — returned a value
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/10"></a>`("String", false)` == false _[verified]_ — returned a value
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/11"></a>`("T", false)` == false _[verified]_ — returned a value
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/12"></a>`("Map", true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/13"></a>`("Rational", true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/14"></a>`("Decimal", true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/15"></a>`("List", true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/16"></a>`("String", true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsFieldConverter/verify/1/row/17"></a>`("T", true)` == true _[verified]_ — returned `true`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -194,22 +194,22 @@ or in a generic union case.
 **Verified behaviors:**
 
 - **host fields** _[verified]_ — listed examples checked
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/1"></a>`("Option", false)` == true
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/2"></a>`("List", false)` == true
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/3"></a>`("String", false)` == true
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/4"></a>`("Integer", false)` == true
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/5"></a>`("Boolean", false)` == true
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/6"></a>`("Uuid", false)` == true
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/7"></a>`("Map", false)` == false
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/8"></a>`("Zone", false)` == false
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/9"></a>`("Option", true)` == true
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/10"></a>`("List", true)` == true
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/11"></a>`("Map", true)` == true
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/12"></a>`("String", true)` == false
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/13"></a>`("Integer", true)` == false
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/14"></a>`("Boolean", true)` == false
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/15"></a>`("Uuid", true)` == false
-  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/16"></a>`("Zone", true)` == false
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/1"></a>`("Option", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/2"></a>`("List", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/3"></a>`("String", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/4"></a>`("Integer", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/5"></a>`("Boolean", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/6"></a>`("Uuid", false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/7"></a>`("Map", false)` == false _[verified]_ — returned `false`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/8"></a>`("Zone", false)` == false _[verified]_ — returned `false`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/9"></a>`("Option", true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/10"></a>`("List", true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/11"></a>`("Map", true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/12"></a>`("String", true)` == false _[verified]_ — returned `false`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/13"></a>`("Integer", true)` == false _[verified]_ — returned `false`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/14"></a>`("Boolean", true)` == false _[verified]_ — returned `false`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/15"></a>`("Uuid", true)` == false _[verified]_ — returned `false`
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/16"></a>`("Zone", true)` == false _[verified]_ — returned `false`
 
 **Evidence:** 8 outcomes · 8 by rows · CC 8
 
@@ -239,14 +239,14 @@ host's own JSON converter does not follow.
 **Verified behaviors:**
 
 - **time scalars** _[verified]_ — listed examples checked
-  - <a id="/functions/IsTimeScalar/verify/1/row/1"></a>`"Instant"` == true
-  - <a id="/functions/IsTimeScalar/verify/1/row/2"></a>`"LocalDateTime"` == true
-  - <a id="/functions/IsTimeScalar/verify/1/row/3"></a>`"Duration"` == true
-  - <a id="/functions/IsTimeScalar/verify/1/row/4"></a>`"Date"` == true
-  - <a id="/functions/IsTimeScalar/verify/1/row/5"></a>`"Time"` == true
-  - <a id="/functions/IsTimeScalar/verify/1/row/6"></a>`"CalendarDuration"` == false
-  - <a id="/functions/IsTimeScalar/verify/1/row/7"></a>`"Zone"` == false
-  - <a id="/functions/IsTimeScalar/verify/1/row/8"></a>`"String"` == false
+  - <a id="/functions/IsTimeScalar/verify/1/row/1"></a>`"Instant"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsTimeScalar/verify/1/row/2"></a>`"LocalDateTime"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsTimeScalar/verify/1/row/3"></a>`"Duration"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsTimeScalar/verify/1/row/4"></a>`"Date"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsTimeScalar/verify/1/row/5"></a>`"Time"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsTimeScalar/verify/1/row/6"></a>`"CalendarDuration"` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsTimeScalar/verify/1/row/7"></a>`"Zone"` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsTimeScalar/verify/1/row/8"></a>`"String"` == false _[verified]_ — returned `false`
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 

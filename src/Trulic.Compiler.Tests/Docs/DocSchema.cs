@@ -168,7 +168,7 @@ internal static class DocSchema
                         Is(nameof(DocObligations.RequiredHappyPaths), 0), Is(nameof(DocObligations.HappyPaths), 0)),
                     otherwise: Inside(nameof(DocFunction.Obligations), Is(nameof(DocObligations.RequiredHappyPaths), 1))),
             ];
-        if (type == typeof(DocVerification))
+        if (type == typeof(DocVerification) || type == typeof(DocExampleEvidence))
             // A verify block of rows is never proven, sampled or skipped.
             return [Inside(nameof(DocVerification.Result), KindIn<ClaimResult>(
                 typeof(ClaimResult.NotRun), typeof(ClaimResult.NoResult), typeof(ClaimResult.Verified),

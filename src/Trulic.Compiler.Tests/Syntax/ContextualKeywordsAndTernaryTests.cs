@@ -317,7 +317,7 @@ public sealed class ContextualKeywordsAndTernaryTests
             new Dictionary<string, DocOwnerEvidence>(StringComparer.Ordinal) { ["Probe.ConditionalDocs.Discount"] = owner },
             new Dictionary<string, DocOwnerEvidence>(StringComparer.Ordinal) { ["Probe.ConditionalDocs"] = owner });
 
-        var build = DocSystemBuilder.Build([module], analysis, run: new DocRunFacts { Evidence = evidence });
+        var build = DocSystemBuilder.Build([module], analysis, run: new DocRunFacts { Evidence = evidence, EvidenceRevision = DocSystemBuilder.SourceDigest([module]) });
         var system = build.System;
         var docMod = Assert.Single(system.Modules);
 

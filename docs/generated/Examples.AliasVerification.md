@@ -19,8 +19,8 @@ _Project: `examples`_
 **Verified construction:**
 
 - **boundary** _[verified]_ — listed examples checked
-  - `0` rejects RadiusError.NotPositive
-  - `1` == 1
+  - `0` rejects RadiusError.NotPositive _[verified]_ — execution unknown
+  - `1` == 1 _[verified]_ — execution unknown
 
 **Evidence:**
 

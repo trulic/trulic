@@ -26,10 +26,10 @@ that crashed or was killed.
 **Verified behaviors:**
 
 - **process and age** _[verified]_ — listed examples checked
-  - `(processRunning: true, secondsSinceUpdate: 0)` == true
-  - `(processRunning: true, secondsSinceUpdate: 30)` == true
-  - `(processRunning: true, secondsSinceUpdate: 31)` == false
-  - `(processRunning: false, secondsSinceUpdate: 0)` == false
+  - `(processRunning: true, secondsSinceUpdate: 0)` == true _[verified]_ — returned a value
+  - `(processRunning: true, secondsSinceUpdate: 30)` == true _[verified]_ — returned a value
+  - `(processRunning: true, secondsSinceUpdate: 31)` == false _[verified]_ — returned a value
+  - `(processRunning: false, secondsSinceUpdate: 0)` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

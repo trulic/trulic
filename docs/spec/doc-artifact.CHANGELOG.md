@@ -18,6 +18,11 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.49 — Evidence for individual examples (#1752)
+
+- Each concrete assertion has an `example` with its reference, source position, result and execution outcome. The optional `observed` value confirms a disclosed literal. A `forall` assertion has no example.
+- `revision.evidenceRevision` must match the source digest. The artifact withholds evidence with an absent or different digest. A workspace combines digests in member order.
+
 ## 0.48 — Rules for statement bodies (#1667)
 
 - `if` is a statement only, so a `conditional` rule now comes from a body that returns `cond ? a : b`, or from an `if` that returns one of two values (`if (c) { return a } else { return b }`, or `if (c) { return a }` then `return b`). The outcomes sit at the `if`. A longer `else if` chain is a `source` rule.

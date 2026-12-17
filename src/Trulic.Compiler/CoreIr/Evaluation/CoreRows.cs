@@ -237,7 +237,6 @@ internal sealed partial class CoreInterpreter
                 .Select(each => (each.Slot.Name, each.Input)).ToList(), frame);
             try
             {
-                var begun = VerificationContext.BeginSubject(function.Target);
                 var arguments = new List<object?>();
                 var stated = new List<(string Name, CoreExpr Value)>();
                 foreach (var (slot, input) in slots)
@@ -255,6 +254,7 @@ internal sealed partial class CoreInterpreter
                     }
                 }
                 var capabilities = RowCapabilities(ctx, function.Declared, stated, frame, row, opened);
+                var begun = VerificationContext.BeginSubject(function.Target);
                 return VerificationContext.EndSubject(begun, InvokeEntry(function, arguments.ToArray(), caller: null, capabilities));
             }
             finally

@@ -31,7 +31,7 @@ which is the order a row's positional capability inputs pair against.
 **Verified behaviors:**
 
 - **the closed set** _[verified]_ — listed examples checked
-  - `()` == ["Moment", "CauseId", "Collation"]
+  - `()` == ["Moment", "CauseId", "Collation"] _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -57,15 +57,15 @@ The declared capability a written spelling names, or "" when it names none.
 **Verified behaviors:**
 
 - **a spelling resolves to the declared name** _[verified]_ — listed examples checked
-  - <a id="/functions/DeclaredCapability/verify/1/row/1"></a>`"Moment"` == "Moment"
-  - <a id="/functions/DeclaredCapability/verify/1/row/2"></a>`"moment"` == ""
-  - <a id="/functions/DeclaredCapability/verify/1/row/3"></a>`"MOMENT"` == ""
-  - <a id="/functions/DeclaredCapability/verify/1/row/4"></a>`"CauseId"` == "CauseId"
-  - <a id="/functions/DeclaredCapability/verify/1/row/5"></a>`"causeid"` == ""
-  - <a id="/functions/DeclaredCapability/verify/1/row/6"></a>`"Collation"` == "Collation"
-  - <a id="/functions/DeclaredCapability/verify/1/row/7"></a>`"collation"` == ""
-  - <a id="/functions/DeclaredCapability/verify/1/row/8"></a>`"Seed"` == ""
-  - <a id="/functions/DeclaredCapability/verify/1/row/9"></a>`"NotACapability"` == ""
+  - <a id="/functions/DeclaredCapability/verify/1/row/1"></a>`"Moment"` == "Moment" _[verified]_ — returned `"Moment"`
+  - <a id="/functions/DeclaredCapability/verify/1/row/2"></a>`"moment"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/DeclaredCapability/verify/1/row/3"></a>`"MOMENT"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/DeclaredCapability/verify/1/row/4"></a>`"CauseId"` == "CauseId" _[verified]_ — returned `"CauseId"`
+  - <a id="/functions/DeclaredCapability/verify/1/row/5"></a>`"causeid"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/DeclaredCapability/verify/1/row/6"></a>`"Collation"` == "Collation" _[verified]_ — returned `"Collation"`
+  - <a id="/functions/DeclaredCapability/verify/1/row/7"></a>`"collation"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/DeclaredCapability/verify/1/row/8"></a>`"Seed"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/DeclaredCapability/verify/1/row/9"></a>`"NotACapability"` == "" _[verified]_ — returned `""`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -93,11 +93,11 @@ parameter's host type is the mapping of.
 **Verified behaviors:**
 
 - **a capability's slot type** _[verified]_ — listed examples checked
-  - <a id="/functions/SlotType/verify/1/row/1"></a>`"Moment"` == "Instant"
-  - <a id="/functions/SlotType/verify/1/row/2"></a>`"moment"` == ""
-  - <a id="/functions/SlotType/verify/1/row/3"></a>`"CauseId"` == "Uuid"
-  - <a id="/functions/SlotType/verify/1/row/4"></a>`"Collation"` == "Collation"
-  - <a id="/functions/SlotType/verify/1/row/5"></a>`"NotACapability"` == ""
+  - <a id="/functions/SlotType/verify/1/row/1"></a>`"Moment"` == "Instant" _[verified]_ — returned `"Instant"`
+  - <a id="/functions/SlotType/verify/1/row/2"></a>`"moment"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/SlotType/verify/1/row/3"></a>`"CauseId"` == "Uuid" _[verified]_ — returned `"Uuid"`
+  - <a id="/functions/SlotType/verify/1/row/4"></a>`"Collation"` == "Collation" _[verified]_ — returned `"Collation"`
+  - <a id="/functions/SlotType/verify/1/row/5"></a>`"NotACapability"` == "" _[verified]_ — returned `""`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -114,10 +114,10 @@ Whether a built-in type exists only as a synthesized capability slot.
 **Verified behaviors:**
 
 - **only Collation is capability-only** _[verified]_ — listed examples checked
-  - `"Collation"` == true
-  - `"Instant"` == false
-  - `"Uuid"` == false
-  - `"String"` == false
+  - `"Collation"` == true _[verified]_ — returned a value
+  - `"Instant"` == false _[verified]_ — returned a value
+  - `"Uuid"` == false _[verified]_ — returned a value
+  - `"String"` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

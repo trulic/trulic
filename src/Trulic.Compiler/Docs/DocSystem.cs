@@ -24,7 +24,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.48";
+    public const string ArtifactVersion = "0.49";
 
     public const string ExactNumericModel = "exact-rational-v1";
 
@@ -48,7 +48,7 @@ public sealed record DocRevision(
     [property: Description("Revision digest recorded by the verification evidence, when supplied.")]
     string? EvidenceRevision,
     [property: DocOptional]
-    [property: Description("True when the supplied evidence revision differs from this revision; stale evidence is excluded rather than mixed with current results.")]
+    [property: Description("True when evidence lacks the matching source digest. The artifact withholds those results.")]
     bool StaleEvidence);
 
 public sealed record DocLifecycle(
@@ -657,7 +657,25 @@ public sealed record DocAssertion(
     [DocOptional]
     [Description("For a transition verification row: `initial` (starts in declared `init`), `demonstrated` (chained through prior transitions or `Replay`), or `assumed` (starts directly from a non-initial example, `with` copy, or literal without exercising prior transitions) (#1767).")]
     public string? StartKind { get; init; }
+
+    [DocOptional]
+    [Description("Evidence for this concrete row only. A forall assertion has no individual run.")]
+    public DocExampleEvidence? Example { get; init; }
 }
+
+public sealed record DocExampleEvidence(
+    DocEvidenceReference Reference,
+    [property: DocRange(1)] int Line,
+    [property: DocRange(1)] int Column,
+    ClaimResult Result,
+    [property: Description("How the subject call ended. Unknown when the trace cannot isolate one subject.")]
+    DocExecution Execution,
+    [property: DocOptional]
+    [property: Description("A disclosed literal confirmed by the subject call. Absence makes no claim about its value.")]
+    DocValue? Observed);
+
+[JsonConverter(typeof(DocEnumConverter<DocExecution>))]
+public enum DocExecution { Unknown, Returned, Rejected, Threw }
 
 public sealed record DocRowInput(
     [property: DocOptional]

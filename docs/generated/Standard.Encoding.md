@@ -29,8 +29,8 @@ Used for checksums, binary data display, and debugging.
 **Verified behaviors:**
 
 - **RFC 4648 hex encoding** _[verified]_ — listed examples checked
-  - `Bytes.Empty` == ""
-  - `Bytes.FromString("abc")` == "616263"
+  - `Bytes.Empty` == "" _[verified]_ — execution unknown
+  - `Bytes.FromString("abc")` == "616263" _[verified]_ — execution unknown
 
 <a id="/declarations/function/46726f6d486578"></a>
 
@@ -47,8 +47,8 @@ Returns error for invalid hex characters or odd-length strings.
 **Verified behaviors:**
 
 - **decodes valid hex, rejects invalid** _[verified]_ — listed examples checked
-  - `"616263"` == Bytes.FromString("abc")
-  - `"0g"` rejects EncodingError.InvalidHexCharacter
+  - `"616263"` == Bytes.FromString("abc") _[verified]_ — execution unknown
+  - `"0g"` rejects EncodingError.InvalidHexCharacter _[verified]_ — execution unknown
 
 <a id="/declarations/function/546f426173653634"></a>
 
@@ -64,8 +64,8 @@ Uses standard Base64 alphabet with padding.
 **Verified behaviors:**
 
 - **RFC 4648 base64 encoding** _[verified]_ — listed examples checked
-  - `Bytes.Empty` == ""
-  - `Bytes.FromString("abc")` == "YWJj"
+  - `Bytes.Empty` == "" _[verified]_ — execution unknown
+  - `Bytes.FromString("abc")` == "YWJj" _[verified]_ — execution unknown
 
 <a id="/declarations/function/46726f6d426173653634"></a>
 
@@ -83,11 +83,11 @@ or wrong padding counts — each with its own variant.
 **Verified behaviors:**
 
 - **decodes valid base64, rejects invalid** _[verified]_ — listed examples checked
-  - `"YWJj"` == Bytes.FromString("abc")
-  - `"YWJjZA"` == Bytes.FromString("abcd")
-  - `"@@"` rejects EncodingError.InvalidBase64Character
-  - `"AAAAA"` rejects EncodingError.InvalidBase64Length
-  - `"AA="` rejects EncodingError.InvalidBase64Padding
+  - `"YWJj"` == Bytes.FromString("abc") _[verified]_ — execution unknown
+  - `"YWJjZA"` == Bytes.FromString("abcd") _[verified]_ — execution unknown
+  - `"@@"` rejects EncodingError.InvalidBase64Character _[verified]_ — execution unknown
+  - `"AAAAA"` rejects EncodingError.InvalidBase64Length _[verified]_ — execution unknown
+  - `"AA="` rejects EncodingError.InvalidBase64Padding _[verified]_ — execution unknown
 
 <a id="/declarations/function/546f55746638"></a>
 
@@ -103,9 +103,9 @@ All valid Unicode strings can be encoded.
 **Verified behaviors:**
 
 - **UTF-8 encoding** _[verified]_ — listed examples checked
-  - `""` == Bytes.Empty
-  - `"abc"` == Bytes.FromHex("616263")
-  - `"é"` == Bytes.FromHex("c3a9")
+  - `""` == Bytes.Empty _[verified]_ — execution unknown
+  - `"abc"` == Bytes.FromHex("616263") _[verified]_ — execution unknown
+  - `"é"` == Bytes.FromHex("c3a9") _[verified]_ — execution unknown
 
 <a id="/declarations/function/46726f6d55746638"></a>
 
@@ -121,8 +121,8 @@ Returns error for invalid UTF-8 byte sequences.
 **Verified behaviors:**
 
 - **decodes valid UTF-8, rejects invalid bytes** _[verified]_ — listed examples checked
-  - `Bytes.FromString("abc")` == "abc"
-  - `Bytes.FromHex("ff")` rejects EncodingError.InvalidUtf8Sequence
+  - `Bytes.FromString("abc")` == "abc" _[verified]_ — execution unknown
+  - `Bytes.FromHex("ff")` rejects EncodingError.InvalidUtf8Sequence _[verified]_ — execution unknown
 
 ## Errors
 

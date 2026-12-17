@@ -38,11 +38,11 @@ are numbers.
 **Verified behaviors:**
 
 - **numeric widths** _[verified]_ — listed examples checked
-  - <a id="/functions/WidthOf/verify/1/row/1"></a>`"Integer"` == NumericWidth.Whole
-  - <a id="/functions/WidthOf/verify/1/row/2"></a>`"Decimal"` == NumericWidth.Real
-  - <a id="/functions/WidthOf/verify/1/row/3"></a>`"Rational"` == NumericWidth.Real
-  - <a id="/functions/WidthOf/verify/1/row/4"></a>`"String"` == NumericWidth.NotNumeric
-  - <a id="/functions/WidthOf/verify/1/row/5"></a>`"Duration"` == NumericWidth.NotNumeric
+  - <a id="/functions/WidthOf/verify/1/row/1"></a>`"Integer"` == NumericWidth.Whole _[verified]_ — returned a value
+  - <a id="/functions/WidthOf/verify/1/row/2"></a>`"Decimal"` == NumericWidth.Real _[verified]_ — returned a value
+  - <a id="/functions/WidthOf/verify/1/row/3"></a>`"Rational"` == NumericWidth.Real _[verified]_ — returned a value
+  - <a id="/functions/WidthOf/verify/1/row/4"></a>`"String"` == NumericWidth.NotNumeric _[verified]_ — returned a value
+  - <a id="/functions/WidthOf/verify/1/row/5"></a>`"Duration"` == NumericWidth.NotNumeric _[verified]_ — returned a value
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -66,9 +66,9 @@ Whether the name is one of the numeric scalars.
 **Verified behaviors:**
 
 - **numeric names** _[verified]_ — listed examples checked
-  - <a id="/functions/IsNumeric/verify/1/row/1"></a>`"Integer"` == true
-  - <a id="/functions/IsNumeric/verify/1/row/2"></a>`"Decimal"` == true
-  - <a id="/functions/IsNumeric/verify/1/row/3"></a>`"Boolean"` == false
+  - <a id="/functions/IsNumeric/verify/1/row/1"></a>`"Integer"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsNumeric/verify/1/row/2"></a>`"Decimal"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsNumeric/verify/1/row/3"></a>`"Boolean"` == false _[verified]_ — returned `false`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -96,12 +96,12 @@ analyzers that read them and the row rule ask one set (#908).
 **Verified behaviors:**
 
 - **ordering operators** _[verified]_ — listed examples checked
-  - <a id="/functions/IsOrderingOperator/verify/1/row/1"></a>`"<"` == true
-  - <a id="/functions/IsOrderingOperator/verify/1/row/2"></a>`"<="` == true
-  - <a id="/functions/IsOrderingOperator/verify/1/row/3"></a>`">"` == true
-  - <a id="/functions/IsOrderingOperator/verify/1/row/4"></a>`">="` == true
-  - <a id="/functions/IsOrderingOperator/verify/1/row/5"></a>`"=="` == false
-  - <a id="/functions/IsOrderingOperator/verify/1/row/6"></a>`"+"` == false
+  - <a id="/functions/IsOrderingOperator/verify/1/row/1"></a>`"<"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderingOperator/verify/1/row/2"></a>`"<="` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderingOperator/verify/1/row/3"></a>`">"` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderingOperator/verify/1/row/4"></a>`">="` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOrderingOperator/verify/1/row/5"></a>`"=="` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOrderingOperator/verify/1/row/6"></a>`"+"` == false _[verified]_ — returned `false`
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
@@ -130,16 +130,16 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.
 **Verified behaviors:**
 
 - **numeric arithmetic** _[verified]_ — listed examples checked
-  - <a id="/functions/NumericResult/verify/1/row/1"></a>`(op: "/", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
-  - <a id="/functions/NumericResult/verify/1/row/2"></a>`(op: "+", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
-  - <a id="/functions/NumericResult/verify/1/row/3"></a>`(op: "-", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
-  - <a id="/functions/NumericResult/verify/1/row/4"></a>`(op: "*", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
-  - <a id="/functions/NumericResult/verify/1/row/5"></a>`(op: "+", left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
-  - <a id="/functions/NumericResult/verify/1/row/6"></a>`(op: "-", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
-  - <a id="/functions/NumericResult/verify/1/row/7"></a>`(op: "*", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
-  - <a id="/functions/NumericResult/verify/1/row/8"></a>`(op: "<", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Boolean")
-  - <a id="/functions/NumericResult/verify/1/row/9"></a>`(op: ">=", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Boolean")
-  - <a id="/functions/NumericResult/verify/1/row/10"></a>`(op: "%", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Refused
+  - <a id="/functions/NumericResult/verify/1/row/1"></a>`(op: "/", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational") _[verified]_ — returned a value
+  - <a id="/functions/NumericResult/verify/1/row/2"></a>`(op: "+", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer") _[verified]_ — returned a value
+  - <a id="/functions/NumericResult/verify/1/row/3"></a>`(op: "-", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer") _[verified]_ — returned a value
+  - <a id="/functions/NumericResult/verify/1/row/4"></a>`(op: "*", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer") _[verified]_ — returned a value
+  - <a id="/functions/NumericResult/verify/1/row/5"></a>`(op: "+", left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational") _[verified]_ — returned a value
+  - <a id="/functions/NumericResult/verify/1/row/6"></a>`(op: "-", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational") _[verified]_ — returned a value
+  - <a id="/functions/NumericResult/verify/1/row/7"></a>`(op: "*", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational") _[verified]_ — returned a value
+  - <a id="/functions/NumericResult/verify/1/row/8"></a>`(op: "<", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Boolean") _[verified]_ — returned a value
+  - <a id="/functions/NumericResult/verify/1/row/9"></a>`(op: ">=", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Boolean") _[verified]_ — returned a value
+  - <a id="/functions/NumericResult/verify/1/row/10"></a>`(op: "%", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Refused _[verified]_ — returned a value
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
@@ -163,9 +163,9 @@ The type a sum, difference or product over two numbers denotes.
 **Verified behaviors:**
 
 - **sum result** _[verified]_ — listed examples checked
-  - <a id="/functions/SumResult/verify/1/row/1"></a>`(left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
-  - <a id="/functions/SumResult/verify/1/row/2"></a>`(left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
-  - <a id="/functions/SumResult/verify/1/row/3"></a>`(left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
+  - <a id="/functions/SumResult/verify/1/row/1"></a>`(left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational") _[verified]_ — returned a value
+  - <a id="/functions/SumResult/verify/1/row/2"></a>`(left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational") _[verified]_ — returned a value
+  - <a id="/functions/SumResult/verify/1/row/3"></a>`(left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer") _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 3
 
@@ -191,8 +191,8 @@ Boolean for an ordering, refused for every other operator.
 **Verified behaviors:**
 
 - **ordering result** _[verified]_ — listed examples checked
-  - <a id="/functions/OrderingResult/verify/1/row/1"></a>`"<"` == ArithmeticResult.Denotes("Boolean")
-  - <a id="/functions/OrderingResult/verify/1/row/2"></a>`"%"` == ArithmeticResult.Refused
+  - <a id="/functions/OrderingResult/verify/1/row/1"></a>`"<"` == ArithmeticResult.Denotes("Boolean") _[verified]_ — returned a value
+  - <a id="/functions/OrderingResult/verify/1/row/2"></a>`"%"` == ArithmeticResult.Refused _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -217,11 +217,11 @@ by code point (section 3.1.2, ADR-0032). There is no String - String.
 **Verified behaviors:**
 
 - **text arithmetic** _[verified]_ — listed examples checked
-  - <a id="/functions/TextResult/verify/1/row/1"></a>`"+"` == ArithmeticResult.Denotes("String")
-  - <a id="/functions/TextResult/verify/1/row/2"></a>`"<"` == ArithmeticResult.Denotes("Boolean")
-  - <a id="/functions/TextResult/verify/1/row/3"></a>`">="` == ArithmeticResult.Denotes("Boolean")
-  - <a id="/functions/TextResult/verify/1/row/4"></a>`"-"` == ArithmeticResult.Refused
-  - <a id="/functions/TextResult/verify/1/row/5"></a>`"*"` == ArithmeticResult.Refused
+  - <a id="/functions/TextResult/verify/1/row/1"></a>`"+"` == ArithmeticResult.Denotes("String") _[verified]_ — returned a value
+  - <a id="/functions/TextResult/verify/1/row/2"></a>`"<"` == ArithmeticResult.Denotes("Boolean") _[verified]_ — returned a value
+  - <a id="/functions/TextResult/verify/1/row/3"></a>`">="` == ArithmeticResult.Denotes("Boolean") _[verified]_ — returned a value
+  - <a id="/functions/TextResult/verify/1/row/4"></a>`"-"` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/TextResult/verify/1/row/5"></a>`"*"` == ArithmeticResult.Refused _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -252,13 +252,13 @@ no date (#798).
 **Verified behaviors:**
 
 - **timeline order** _[verified]_ — listed examples checked
-  - <a id="/functions/OrdersOnTimeline/verify/1/row/1"></a>`"Instant"` == true
-  - <a id="/functions/OrdersOnTimeline/verify/1/row/2"></a>`"Duration"` == true
-  - <a id="/functions/OrdersOnTimeline/verify/1/row/3"></a>`"Date"` == true
-  - <a id="/functions/OrdersOnTimeline/verify/1/row/4"></a>`"Time"` == true
-  - <a id="/functions/OrdersOnTimeline/verify/1/row/5"></a>`"LocalDateTime"` == true
-  - <a id="/functions/OrdersOnTimeline/verify/1/row/6"></a>`"CalendarDuration"` == false
-  - <a id="/functions/OrdersOnTimeline/verify/1/row/7"></a>`"Integer"` == false
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/1"></a>`"Instant"` == true _[verified]_ — returned `true`
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/2"></a>`"Duration"` == true _[verified]_ — returned `true`
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/3"></a>`"Date"` == true _[verified]_ — returned `true`
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/4"></a>`"Time"` == true _[verified]_ — returned `true`
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/5"></a>`"LocalDateTime"` == true _[verified]_ — returned `true`
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/6"></a>`"CalendarDuration"` == false _[verified]_ — returned `false`
+  - <a id="/functions/OrdersOnTimeline/verify/1/row/7"></a>`"Integer"` == false _[verified]_ — returned `false`
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
@@ -293,25 +293,25 @@ Duration / Integer would round with no rounding mode named.
 **Verified behaviors:**
 
 - **temporal arithmetic** _[verified]_ — listed examples checked
-  - <a id="/functions/TemporalResult/verify/1/row/1"></a>`(op: "+", left: "Instant", right: "Duration")` == ArithmeticResult.Denotes("Instant")
-  - <a id="/functions/TemporalResult/verify/1/row/2"></a>`(op: "-", left: "Instant", right: "Duration")` == ArithmeticResult.Denotes("Instant")
-  - <a id="/functions/TemporalResult/verify/1/row/3"></a>`(op: "+", left: "Duration", right: "Duration")` == ArithmeticResult.Denotes("Duration")
-  - <a id="/functions/TemporalResult/verify/1/row/4"></a>`(op: "-", left: "Duration", right: "Duration")` == ArithmeticResult.Denotes("Duration")
-  - <a id="/functions/TemporalResult/verify/1/row/5"></a>`(op: "-", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Duration")
-  - <a id="/functions/TemporalResult/verify/1/row/6"></a>`(op: "*", left: "Duration", right: "Integer")` == ArithmeticResult.Denotes("Duration")
-  - <a id="/functions/TemporalResult/verify/1/row/7"></a>`(op: "*", left: "Integer", right: "Duration")` == ArithmeticResult.Denotes("Duration")
-  - <a id="/functions/TemporalResult/verify/1/row/8"></a>`(op: "<", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Boolean")
-  - <a id="/functions/TemporalResult/verify/1/row/9"></a>`(op: ">=", left: "Date", right: "Date")` == ArithmeticResult.Denotes("Boolean")
-  - <a id="/functions/TemporalResult/verify/1/row/10"></a>`(op: "<", left: "Date", right: "Time")` == ArithmeticResult.Refused
-  - <a id="/functions/TemporalResult/verify/1/row/11"></a>`(op: "<", left: "CalendarDuration", right: "CalendarDuration")` == ArithmeticResult.Refused
-  - <a id="/functions/TemporalResult/verify/1/row/12"></a>`(op: "+", left: "Duration", right: "Instant")` == ArithmeticResult.Refused
-  - <a id="/functions/TemporalResult/verify/1/row/13"></a>`(op: "+", left: "Instant", right: "Instant")` == ArithmeticResult.Refused
-  - <a id="/functions/TemporalResult/verify/1/row/14"></a>`(op: "-", left: "Duration", right: "Instant")` == ArithmeticResult.Refused
-  - <a id="/functions/TemporalResult/verify/1/row/15"></a>`(op: "*", left: "Duration", right: "Decimal")` == ArithmeticResult.Refused
-  - <a id="/functions/TemporalResult/verify/1/row/16"></a>`(op: "*", left: "Duration", right: "Duration")` == ArithmeticResult.Refused
-  - <a id="/functions/TemporalResult/verify/1/row/17"></a>`(op: "*", left: "Decimal", right: "Duration")` == ArithmeticResult.Refused
-  - <a id="/functions/TemporalResult/verify/1/row/18"></a>`(op: "/", left: "Duration", right: "Integer")` == ArithmeticResult.Refused
-  - <a id="/functions/TemporalResult/verify/1/row/19"></a>`(op: "-", left: "Time", right: "Time")` == ArithmeticResult.Refused
+  - <a id="/functions/TemporalResult/verify/1/row/1"></a>`(op: "+", left: "Instant", right: "Duration")` == ArithmeticResult.Denotes("Instant") _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/2"></a>`(op: "-", left: "Instant", right: "Duration")` == ArithmeticResult.Denotes("Instant") _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/3"></a>`(op: "+", left: "Duration", right: "Duration")` == ArithmeticResult.Denotes("Duration") _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/4"></a>`(op: "-", left: "Duration", right: "Duration")` == ArithmeticResult.Denotes("Duration") _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/5"></a>`(op: "-", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Duration") _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/6"></a>`(op: "*", left: "Duration", right: "Integer")` == ArithmeticResult.Denotes("Duration") _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/7"></a>`(op: "*", left: "Integer", right: "Duration")` == ArithmeticResult.Denotes("Duration") _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/8"></a>`(op: "<", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Boolean") _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/9"></a>`(op: ">=", left: "Date", right: "Date")` == ArithmeticResult.Denotes("Boolean") _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/10"></a>`(op: "<", left: "Date", right: "Time")` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/11"></a>`(op: "<", left: "CalendarDuration", right: "CalendarDuration")` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/12"></a>`(op: "+", left: "Duration", right: "Instant")` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/13"></a>`(op: "+", left: "Instant", right: "Instant")` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/14"></a>`(op: "-", left: "Duration", right: "Instant")` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/15"></a>`(op: "*", left: "Duration", right: "Decimal")` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/16"></a>`(op: "*", left: "Duration", right: "Duration")` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/17"></a>`(op: "*", left: "Decimal", right: "Duration")` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/18"></a>`(op: "/", left: "Duration", right: "Integer")` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/TemporalResult/verify/1/row/19"></a>`(op: "-", left: "Time", right: "Time")` == ArithmeticResult.Refused _[verified]_ — returned a value
 
 **Evidence:** 8 outcomes · 8 by rows · CC 8
 
@@ -353,10 +353,10 @@ decision-table encoder cannot read refuses its reachability claims (#751).
 **Verified behaviors:**
 
 - **timeline order result** _[verified]_ — listed examples checked
-  - <a id="/functions/TimelineOrderResult/verify/1/row/1"></a>`(op: "<", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Boolean")
-  - <a id="/functions/TimelineOrderResult/verify/1/row/2"></a>`(op: "<", left: "Date", right: "Time")` == ArithmeticResult.Refused
-  - <a id="/functions/TimelineOrderResult/verify/1/row/3"></a>`(op: "<", left: "CalendarDuration", right: "CalendarDuration")` == ArithmeticResult.Refused
-  - <a id="/functions/TimelineOrderResult/verify/1/row/4"></a>`(op: "%", left: "Instant", right: "Instant")` == ArithmeticResult.Refused
+  - <a id="/functions/TimelineOrderResult/verify/1/row/1"></a>`(op: "<", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Boolean") _[verified]_ — returned a value
+  - <a id="/functions/TimelineOrderResult/verify/1/row/2"></a>`(op: "<", left: "Date", right: "Time")` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/TimelineOrderResult/verify/1/row/3"></a>`(op: "<", left: "CalendarDuration", right: "CalendarDuration")` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/TimelineOrderResult/verify/1/row/4"></a>`(op: "%", left: "Instant", right: "Instant")` == ArithmeticResult.Refused _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
@@ -383,9 +383,9 @@ round, and the language names no rounding mode there.
 **Verified behaviors:**
 
 - **duration factor** _[verified]_ — listed examples checked
-  - <a id="/functions/ScaledDuration/verify/1/row/1"></a>`"Integer"` == ArithmeticResult.Denotes("Duration")
-  - <a id="/functions/ScaledDuration/verify/1/row/2"></a>`"Decimal"` == ArithmeticResult.Refused
-  - <a id="/functions/ScaledDuration/verify/1/row/3"></a>`"Duration"` == ArithmeticResult.Refused
+  - <a id="/functions/ScaledDuration/verify/1/row/1"></a>`"Integer"` == ArithmeticResult.Denotes("Duration") _[verified]_ — returned a value
+  - <a id="/functions/ScaledDuration/verify/1/row/2"></a>`"Decimal"` == ArithmeticResult.Refused _[verified]_ — returned a value
+  - <a id="/functions/ScaledDuration/verify/1/row/3"></a>`"Duration"` == ArithmeticResult.Refused _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -409,10 +409,10 @@ The checked runtime operation for Integer arithmetic.
 **Verified behaviors:**
 
 - **integer operations** _[verified]_ — listed examples checked
-  - <a id="/functions/IntegerMethod/verify/1/row/1"></a>`"+"` == "AddInteger"
-  - <a id="/functions/IntegerMethod/verify/1/row/2"></a>`"-"` == "SubtractInteger"
-  - <a id="/functions/IntegerMethod/verify/1/row/3"></a>`"*"` == "MultiplyInteger"
-  - <a id="/functions/IntegerMethod/verify/1/row/4"></a>`"/"` == ""
+  - <a id="/functions/IntegerMethod/verify/1/row/1"></a>`"+"` == "AddInteger" _[verified]_ — returned `"AddInteger"`
+  - <a id="/functions/IntegerMethod/verify/1/row/2"></a>`"-"` == "SubtractInteger" _[verified]_ — returned `"SubtractInteger"`
+  - <a id="/functions/IntegerMethod/verify/1/row/3"></a>`"*"` == "MultiplyInteger" _[verified]_ — returned `"MultiplyInteger"`
+  - <a id="/functions/IntegerMethod/verify/1/row/4"></a>`"/"` == "" _[verified]_ — returned `""`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -439,25 +439,25 @@ Whether a comparison against the bound's exact sign excludes zero.
 **Verified behaviors:**
 
 - **comparison signs** _[verified]_ — listed examples checked
-  - <a id="/functions/GuardExcludesZero/verify/1/row/1"></a>`(op: "==", boundSign: -1)` == true
-  - <a id="/functions/GuardExcludesZero/verify/1/row/2"></a>`(op: "==", boundSign: 0)` == false
-  - <a id="/functions/GuardExcludesZero/verify/1/row/3"></a>`(op: "==", boundSign: 1)` == true
-  - <a id="/functions/GuardExcludesZero/verify/1/row/4"></a>`(op: "!=", boundSign: -1)` == false
-  - <a id="/functions/GuardExcludesZero/verify/1/row/5"></a>`(op: "!=", boundSign: 0)` == true
-  - <a id="/functions/GuardExcludesZero/verify/1/row/6"></a>`(op: "!=", boundSign: 1)` == false
-  - <a id="/functions/GuardExcludesZero/verify/1/row/7"></a>`(op: "<", boundSign: -1)` == true
-  - <a id="/functions/GuardExcludesZero/verify/1/row/8"></a>`(op: "<", boundSign: 0)` == true
-  - <a id="/functions/GuardExcludesZero/verify/1/row/9"></a>`(op: "<", boundSign: 1)` == false
-  - <a id="/functions/GuardExcludesZero/verify/1/row/10"></a>`(op: "<=", boundSign: -1)` == true
-  - <a id="/functions/GuardExcludesZero/verify/1/row/11"></a>`(op: "<=", boundSign: 0)` == false
-  - <a id="/functions/GuardExcludesZero/verify/1/row/12"></a>`(op: "<=", boundSign: 1)` == false
-  - <a id="/functions/GuardExcludesZero/verify/1/row/13"></a>`(op: ">", boundSign: -1)` == false
-  - <a id="/functions/GuardExcludesZero/verify/1/row/14"></a>`(op: ">", boundSign: 0)` == true
-  - <a id="/functions/GuardExcludesZero/verify/1/row/15"></a>`(op: ">", boundSign: 1)` == true
-  - <a id="/functions/GuardExcludesZero/verify/1/row/16"></a>`(op: ">=", boundSign: -1)` == false
-  - <a id="/functions/GuardExcludesZero/verify/1/row/17"></a>`(op: ">=", boundSign: 0)` == false
-  - <a id="/functions/GuardExcludesZero/verify/1/row/18"></a>`(op: ">=", boundSign: 1)` == true
-  - <a id="/functions/GuardExcludesZero/verify/1/row/19"></a>`(op: "unknown", boundSign: 0)` == false
+  - <a id="/functions/GuardExcludesZero/verify/1/row/1"></a>`(op: "==", boundSign: -1)` == true _[verified]_ — returned a value
+  - <a id="/functions/GuardExcludesZero/verify/1/row/2"></a>`(op: "==", boundSign: 0)` == false _[verified]_ — returned `false`
+  - <a id="/functions/GuardExcludesZero/verify/1/row/3"></a>`(op: "==", boundSign: 1)` == true _[verified]_ — returned a value
+  - <a id="/functions/GuardExcludesZero/verify/1/row/4"></a>`(op: "!=", boundSign: -1)` == false _[verified]_ — returned `false`
+  - <a id="/functions/GuardExcludesZero/verify/1/row/5"></a>`(op: "!=", boundSign: 0)` == true _[verified]_ — returned a value
+  - <a id="/functions/GuardExcludesZero/verify/1/row/6"></a>`(op: "!=", boundSign: 1)` == false _[verified]_ — returned `false`
+  - <a id="/functions/GuardExcludesZero/verify/1/row/7"></a>`(op: "<", boundSign: -1)` == true _[verified]_ — returned a value
+  - <a id="/functions/GuardExcludesZero/verify/1/row/8"></a>`(op: "<", boundSign: 0)` == true _[verified]_ — returned a value
+  - <a id="/functions/GuardExcludesZero/verify/1/row/9"></a>`(op: "<", boundSign: 1)` == false _[verified]_ — returned `false`
+  - <a id="/functions/GuardExcludesZero/verify/1/row/10"></a>`(op: "<=", boundSign: -1)` == true _[verified]_ — returned a value
+  - <a id="/functions/GuardExcludesZero/verify/1/row/11"></a>`(op: "<=", boundSign: 0)` == false _[verified]_ — returned `false`
+  - <a id="/functions/GuardExcludesZero/verify/1/row/12"></a>`(op: "<=", boundSign: 1)` == false _[verified]_ — returned `false`
+  - <a id="/functions/GuardExcludesZero/verify/1/row/13"></a>`(op: ">", boundSign: -1)` == false _[verified]_ — returned `false`
+  - <a id="/functions/GuardExcludesZero/verify/1/row/14"></a>`(op: ">", boundSign: 0)` == true _[verified]_ — returned a value
+  - <a id="/functions/GuardExcludesZero/verify/1/row/15"></a>`(op: ">", boundSign: 1)` == true _[verified]_ — returned a value
+  - <a id="/functions/GuardExcludesZero/verify/1/row/16"></a>`(op: ">=", boundSign: -1)` == false _[verified]_ — returned `false`
+  - <a id="/functions/GuardExcludesZero/verify/1/row/17"></a>`(op: ">=", boundSign: 0)` == false _[verified]_ — returned `false`
+  - <a id="/functions/GuardExcludesZero/verify/1/row/18"></a>`(op: ">=", boundSign: 1)` == true _[verified]_ — returned a value
+  - <a id="/functions/GuardExcludesZero/verify/1/row/19"></a>`(op: "unknown", boundSign: 0)` == false _[verified]_ — returned `false`
 
 **Evidence:** 7 outcomes · 7 by rows · CC 7
 
@@ -482,12 +482,12 @@ The comparison with its operands exchanged.
 **Verified behaviors:**
 
 - **mirrored comparisons** _[verified]_ — listed examples checked
-  - <a id="/functions/MirrorComparison/verify/1/row/1"></a>`"<"` == ">"
-  - <a id="/functions/MirrorComparison/verify/1/row/2"></a>`">"` == "<"
-  - <a id="/functions/MirrorComparison/verify/1/row/3"></a>`"<="` == ">="
-  - <a id="/functions/MirrorComparison/verify/1/row/4"></a>`">="` == "<="
-  - <a id="/functions/MirrorComparison/verify/1/row/5"></a>`"=="` == "=="
-  - <a id="/functions/MirrorComparison/verify/1/row/6"></a>`"!="` == "!="
+  - <a id="/functions/MirrorComparison/verify/1/row/1"></a>`"<"` == ">" _[verified]_ — returned `">"`
+  - <a id="/functions/MirrorComparison/verify/1/row/2"></a>`">"` == "<" _[verified]_ — returned `"<"`
+  - <a id="/functions/MirrorComparison/verify/1/row/3"></a>`"<="` == ">=" _[verified]_ — returned `">="`
+  - <a id="/functions/MirrorComparison/verify/1/row/4"></a>`">="` == "<=" _[verified]_ — returned `"<="`
+  - <a id="/functions/MirrorComparison/verify/1/row/5"></a>`"=="` == "==" _[verified]_ — returned a value
+  - <a id="/functions/MirrorComparison/verify/1/row/6"></a>`"!="` == "!=" _[verified]_ — returned a value
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 

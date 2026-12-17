@@ -64,29 +64,29 @@ Time, and CalendarDuration and Zone join them for the same reason.
 **Verified behaviors:**
 
 - **Scalar classes of type names** _[verified]_ — listed examples checked
-  - <a id="/functions/ClassOfType/verify/1/row/1"></a>`"Boolean"` == ScalarClass.Bool
-  - <a id="/functions/ClassOfType/verify/1/row/2"></a>`"Integer"` == ScalarClass.Integral
-  - <a id="/functions/ClassOfType/verify/1/row/3"></a>`"Decimal"` == ScalarClass.Fractional
-  - <a id="/functions/ClassOfType/verify/1/row/4"></a>`"Rational"` == ScalarClass.Fractional
-  - <a id="/functions/ClassOfType/verify/1/row/5"></a>`"String"` == ScalarClass.Text
-  - <a id="/functions/ClassOfType/verify/1/row/6"></a>`"Date"` == ScalarClass.Opaque
-  - <a id="/functions/ClassOfType/verify/1/row/7"></a>`"Time"` == ScalarClass.Opaque
-  - <a id="/functions/ClassOfType/verify/1/row/8"></a>`"Instant"` == ScalarClass.Opaque
-  - <a id="/functions/ClassOfType/verify/1/row/9"></a>`"LocalDateTime"` == ScalarClass.Opaque
-  - <a id="/functions/ClassOfType/verify/1/row/10"></a>`"Uuid"` == ScalarClass.Opaque
-  - <a id="/functions/ClassOfType/verify/1/row/11"></a>`"Bytes"` == ScalarClass.Opaque
-  - <a id="/functions/ClassOfType/verify/1/row/12"></a>`"Duration"` == ScalarClass.Opaque
-  - <a id="/functions/ClassOfType/verify/1/row/13"></a>`"CalendarDuration"` == ScalarClass.Opaque
-  - <a id="/functions/ClassOfType/verify/1/row/14"></a>`"Zone"` == ScalarClass.Opaque
-  - <a id="/functions/ClassOfType/verify/1/row/15"></a>`"Void"` == ScalarClass.Unclassified
-  - <a id="/functions/ClassOfType/verify/1/row/16"></a>`"Option"` == ScalarClass.Unclassified
-  - <a id="/functions/ClassOfType/verify/1/row/17"></a>`"List"` == ScalarClass.Unclassified
-  - <a id="/functions/ClassOfType/verify/1/row/18"></a>`"Invoice"` == ScalarClass.Unclassified
+  - <a id="/functions/ClassOfType/verify/1/row/1"></a>`"Boolean"` == ScalarClass.Bool _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/2"></a>`"Integer"` == ScalarClass.Integral _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/3"></a>`"Decimal"` == ScalarClass.Fractional _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/4"></a>`"Rational"` == ScalarClass.Fractional _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/5"></a>`"String"` == ScalarClass.Text _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/6"></a>`"Date"` == ScalarClass.Opaque _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/7"></a>`"Time"` == ScalarClass.Opaque _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/8"></a>`"Instant"` == ScalarClass.Opaque _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/9"></a>`"LocalDateTime"` == ScalarClass.Opaque _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/10"></a>`"Uuid"` == ScalarClass.Opaque _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/11"></a>`"Bytes"` == ScalarClass.Opaque _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/12"></a>`"Duration"` == ScalarClass.Opaque _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/13"></a>`"CalendarDuration"` == ScalarClass.Opaque _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/14"></a>`"Zone"` == ScalarClass.Opaque _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/15"></a>`"Void"` == ScalarClass.Unclassified _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/16"></a>`"Option"` == ScalarClass.Unclassified _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/17"></a>`"List"` == ScalarClass.Unclassified _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/1/row/18"></a>`"Invoice"` == ScalarClass.Unclassified _[verified]_ — returned a value
 - **The declined built-ins, so a decline is a decision** _[verified]_ — listed examples checked
-  - <a id="/functions/ClassOfType/verify/2/row/1"></a>`"ExternFault"` == ScalarClass.Unclassified
-  - <a id="/functions/ClassOfType/verify/2/row/2"></a>`"DaylightSavingFault"` == ScalarClass.Unclassified
-  - <a id="/functions/ClassOfType/verify/2/row/3"></a>`"CalendarShiftFault"` == ScalarClass.Unclassified
-  - <a id="/functions/ClassOfType/verify/2/row/4"></a>`"Collation"` == ScalarClass.Unclassified
+  - <a id="/functions/ClassOfType/verify/2/row/1"></a>`"ExternFault"` == ScalarClass.Unclassified _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/2/row/2"></a>`"DaylightSavingFault"` == ScalarClass.Unclassified _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/2/row/3"></a>`"CalendarShiftFault"` == ScalarClass.Unclassified _[verified]_ — returned a value
+  - <a id="/functions/ClassOfType/verify/2/row/4"></a>`"Collation"` == ScalarClass.Unclassified _[verified]_ — returned a value
 
 **Evidence:** 15 outcomes · 15 by rows · CC 15
 
@@ -115,12 +115,12 @@ Integer literal does. None declines because the parser never builds one:
 **Verified behaviors:**
 
 - **Scalar classes of literal kinds** _[verified]_ — listed examples checked
-  - <a id="/functions/ClassOfLiteral/verify/1/row/1"></a>`"Boolean"` == ScalarClass.Bool
-  - <a id="/functions/ClassOfLiteral/verify/1/row/2"></a>`"Integer"` == ScalarClass.Integral
-  - <a id="/functions/ClassOfLiteral/verify/1/row/3"></a>`"HexByte"` == ScalarClass.Integral
-  - <a id="/functions/ClassOfLiteral/verify/1/row/4"></a>`"Decimal"` == ScalarClass.Fractional
-  - <a id="/functions/ClassOfLiteral/verify/1/row/5"></a>`"String"` == ScalarClass.Text
-  - <a id="/functions/ClassOfLiteral/verify/1/row/6"></a>`"None"` == ScalarClass.Unclassified
+  - <a id="/functions/ClassOfLiteral/verify/1/row/1"></a>`"Boolean"` == ScalarClass.Bool _[verified]_ — returned a value
+  - <a id="/functions/ClassOfLiteral/verify/1/row/2"></a>`"Integer"` == ScalarClass.Integral _[verified]_ — returned a value
+  - <a id="/functions/ClassOfLiteral/verify/1/row/3"></a>`"HexByte"` == ScalarClass.Integral _[verified]_ — returned a value
+  - <a id="/functions/ClassOfLiteral/verify/1/row/4"></a>`"Decimal"` == ScalarClass.Fractional _[verified]_ — returned a value
+  - <a id="/functions/ClassOfLiteral/verify/1/row/5"></a>`"String"` == ScalarClass.Text _[verified]_ — returned a value
+  - <a id="/functions/ClassOfLiteral/verify/1/row/6"></a>`"None"` == ScalarClass.Unclassified _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
@@ -163,42 +163,42 @@ second answer, rather than per-width classes squaring this table.
 **Verified behaviors:**
 
 - **Literal pattern fit, all 36 pairs** _[verified]_ — listed examples checked
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/1"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Bool)` == LiteralPatternFit.Compatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/2"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/3"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/4"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/5"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/6"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/7"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/8"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Integral)` == LiteralPatternFit.Compatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/9"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Fractional)` == LiteralPatternFit.Compatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/10"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/11"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/12"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/13"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/14"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/15"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Fractional)` == LiteralPatternFit.Compatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/16"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/17"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/18"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/19"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/20"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/21"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/22"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Text)` == LiteralPatternFit.Compatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/23"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/24"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/25"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/26"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/27"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/28"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/29"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/30"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/31"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Bool)` == LiteralPatternFit.Undetermined
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/32"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Integral)` == LiteralPatternFit.Undetermined
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/33"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Fractional)` == LiteralPatternFit.Undetermined
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/34"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Text)` == LiteralPatternFit.Undetermined
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/35"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Opaque)` == LiteralPatternFit.Undetermined
-  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/36"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/1"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Bool)` == LiteralPatternFit.Compatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/2"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/3"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/4"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/5"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/6"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/7"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/8"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Integral)` == LiteralPatternFit.Compatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/9"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Fractional)` == LiteralPatternFit.Compatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/10"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/11"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/12"></a>`(literal: ScalarClass.Integral, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/13"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/14"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/15"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Fractional)` == LiteralPatternFit.Compatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/16"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/17"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/18"></a>`(literal: ScalarClass.Fractional, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/19"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/20"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/21"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/22"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Text)` == LiteralPatternFit.Compatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/23"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/24"></a>`(literal: ScalarClass.Text, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/25"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/26"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/27"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/28"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/29"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/30"></a>`(literal: ScalarClass.Opaque, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/31"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Bool)` == LiteralPatternFit.Undetermined _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/32"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Integral)` == LiteralPatternFit.Undetermined _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/33"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Fractional)` == LiteralPatternFit.Undetermined _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/34"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Text)` == LiteralPatternFit.Undetermined _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/35"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Opaque)` == LiteralPatternFit.Undetermined _[verified]_ — returned a value
+  - <a id="/functions/ClassifyLiteralPattern/verify/1/row/36"></a>`(literal: ScalarClass.Unclassified, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined _[verified]_ — returned a value
 
 **Evidence:** 8 outcomes · 8 by rows · CC 8
 
@@ -235,12 +235,12 @@ destructuring arm over the subject's own members, for every Opaque name.
 **Verified behaviors:**
 
 - **Which domains the value-match rule owns** _[verified]_ — listed examples checked
-  - <a id="/functions/ClosableByWildcard/verify/1/row/1"></a>`ScalarClass.Bool` == true
-  - <a id="/functions/ClosableByWildcard/verify/1/row/2"></a>`ScalarClass.Integral` == true
-  - <a id="/functions/ClosableByWildcard/verify/1/row/3"></a>`ScalarClass.Fractional` == true
-  - <a id="/functions/ClosableByWildcard/verify/1/row/4"></a>`ScalarClass.Text` == true
-  - <a id="/functions/ClosableByWildcard/verify/1/row/5"></a>`ScalarClass.Opaque` == true
-  - <a id="/functions/ClosableByWildcard/verify/1/row/6"></a>`ScalarClass.Unclassified` == false
+  - <a id="/functions/ClosableByWildcard/verify/1/row/1"></a>`ScalarClass.Bool` == true _[verified]_ — returned `true`
+  - <a id="/functions/ClosableByWildcard/verify/1/row/2"></a>`ScalarClass.Integral` == true _[verified]_ — returned `true`
+  - <a id="/functions/ClosableByWildcard/verify/1/row/3"></a>`ScalarClass.Fractional` == true _[verified]_ — returned `true`
+  - <a id="/functions/ClosableByWildcard/verify/1/row/4"></a>`ScalarClass.Text` == true _[verified]_ — returned `true`
+  - <a id="/functions/ClosableByWildcard/verify/1/row/5"></a>`ScalarClass.Opaque` == true _[verified]_ — returned `true`
+  - <a id="/functions/ClosableByWildcard/verify/1/row/6"></a>`ScalarClass.Unclassified` == false _[verified]_ — returned `false`
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
@@ -269,12 +269,12 @@ subject in each covered class.
 **Verified behaviors:**
 
 - **Which remedies compile, per subject class** _[verified]_ — listed examples checked
-  - <a id="/functions/RemediesFor/verify/1/row/1"></a>`ScalarClass.Bool` == LiteralRemedy.LiteralOnly
-  - <a id="/functions/RemediesFor/verify/1/row/2"></a>`ScalarClass.Text` == LiteralRemedy.LiteralOnly
-  - <a id="/functions/RemediesFor/verify/1/row/3"></a>`ScalarClass.Integral` == LiteralRemedy.LiteralOrComparison
-  - <a id="/functions/RemediesFor/verify/1/row/4"></a>`ScalarClass.Fractional` == LiteralRemedy.LiteralOrComparison
-  - <a id="/functions/RemediesFor/verify/1/row/5"></a>`ScalarClass.Opaque` == LiteralRemedy.NoLiteral
-  - <a id="/functions/RemediesFor/verify/1/row/6"></a>`ScalarClass.Unclassified` == LiteralRemedy.NoLiteral
+  - <a id="/functions/RemediesFor/verify/1/row/1"></a>`ScalarClass.Bool` == LiteralRemedy.LiteralOnly _[verified]_ — returned a value
+  - <a id="/functions/RemediesFor/verify/1/row/2"></a>`ScalarClass.Text` == LiteralRemedy.LiteralOnly _[verified]_ — returned a value
+  - <a id="/functions/RemediesFor/verify/1/row/3"></a>`ScalarClass.Integral` == LiteralRemedy.LiteralOrComparison _[verified]_ — returned a value
+  - <a id="/functions/RemediesFor/verify/1/row/4"></a>`ScalarClass.Fractional` == LiteralRemedy.LiteralOrComparison _[verified]_ — returned a value
+  - <a id="/functions/RemediesFor/verify/1/row/5"></a>`ScalarClass.Opaque` == LiteralRemedy.NoLiteral _[verified]_ — returned a value
+  - <a id="/functions/RemediesFor/verify/1/row/6"></a>`ScalarClass.Unclassified` == LiteralRemedy.NoLiteral _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
@@ -294,11 +294,11 @@ two spellings differ only in case.
 **Verified behaviors:**
 
 - **A binder spells a case when only the case of a letter differs** _[verified]_ — listed examples checked
-  - `(binder: "draft", caseName: "Draft")` == true
-  - `(binder: "inReview", caseName: "InReview")` == true
-  - `(binder: "inreview", caseName: "InReview")` == true
-  - `(binder: "drafts", caseName: "Draft")` == false
-  - `(binder: "in_review", caseName: "InReview")` == false
+  - `(binder: "draft", caseName: "Draft")` == true _[verified]_ — returned a value
+  - `(binder: "inReview", caseName: "InReview")` == true _[verified]_ — returned a value
+  - `(binder: "inreview", caseName: "InReview")` == true _[verified]_ — returned a value
+  - `(binder: "drafts", caseName: "Draft")` == false _[verified]_ — returned a value
+  - `(binder: "in_review", caseName: "InReview")` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -318,12 +318,12 @@ name. Zero edits is SpellsCase, which has its own diagnostic.
 **Verified behaviors:**
 
 - **A near case is one edit away, or one edit for each three letters** _[verified]_ — listed examples checked
-  - `(distance: 0, length: 5)` == false
-  - `(distance: 1, length: 2)` == true
-  - `(distance: 2, length: 6)` == true
-  - `(distance: 2, length: 5)` == false
-  - `(distance: 3, length: 9)` == true
-  - `(distance: 3, length: 8)` == false
+  - `(distance: 0, length: 5)` == false _[verified]_ — returned a value
+  - `(distance: 1, length: 2)` == true _[verified]_ — returned a value
+  - `(distance: 2, length: 6)` == true _[verified]_ — returned a value
+  - `(distance: 2, length: 5)` == false _[verified]_ — returned a value
+  - `(distance: 3, length: 9)` == true _[verified]_ — returned a value
+  - `(distance: 3, length: 8)` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -347,10 +347,10 @@ The word a message uses for a case of each owner.
 **Verified behaviors:**
 
 - **One noun for each owner** _[verified]_ — listed examples checked
-  - <a id="/functions/CaseNoun/verify/1/row/1"></a>`CaseOwner.Variant` == "variant"
-  - <a id="/functions/CaseNoun/verify/1/row/2"></a>`CaseOwner.Member` == "member"
-  - <a id="/functions/CaseNoun/verify/1/row/3"></a>`CaseOwner.TypeCase` == "case"
-  - <a id="/functions/CaseNoun/verify/1/row/4"></a>`CaseOwner.Kind` == "kind"
+  - <a id="/functions/CaseNoun/verify/1/row/1"></a>`CaseOwner.Variant` == "variant" _[verified]_ — returned `"variant"`
+  - <a id="/functions/CaseNoun/verify/1/row/2"></a>`CaseOwner.Member` == "member" _[verified]_ — returned `"member"`
+  - <a id="/functions/CaseNoun/verify/1/row/3"></a>`CaseOwner.TypeCase` == "case" _[verified]_ — returned `"case"`
+  - <a id="/functions/CaseNoun/verify/1/row/4"></a>`CaseOwner.Kind` == "kind" _[verified]_ — returned `"kind"`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 

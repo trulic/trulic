@@ -35,9 +35,9 @@ every widenable refusal reports the documented encoder boundary.
 **Verified behaviors:**
 
 - **Refusal classification** _[verified]_ — listed examples checked
-  - <a id="/functions/RefusalOutcome/verify/1/row/1"></a>`RefusalKind.Operator` == ProofEngineOutcome.Refused
-  - <a id="/functions/RefusalOutcome/verify/1/row/2"></a>`RefusalKind.OutOfModule` == ProofEngineOutcome.Refused
-  - <a id="/functions/RefusalOutcome/verify/1/row/3"></a>`RefusalKind.ExternTaint` == ProofEngineOutcome.ExternTainted
+  - <a id="/functions/RefusalOutcome/verify/1/row/1"></a>`RefusalKind.Operator` == ProofEngineOutcome.Refused _[verified]_ — returned a value
+  - <a id="/functions/RefusalOutcome/verify/1/row/2"></a>`RefusalKind.OutOfModule` == ProofEngineOutcome.Refused _[verified]_ — returned a value
+  - <a id="/functions/RefusalOutcome/verify/1/row/3"></a>`RefusalKind.ExternTaint` == ProofEngineOutcome.ExternTainted _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -64,10 +64,10 @@ and the Z3 tier's refusal both render from here.
 **Verified behaviors:**
 
 - **the phrase per defect kind** _[verified]_ — listed examples checked
-  - <a id="/functions/DefectLabel/verify/1/row/1"></a>`DefectKind.ArithmeticOverflow` == "arithmetic overflow"
-  - <a id="/functions/DefectLabel/verify/1/row/2"></a>`DefectKind.DivisionByZero` == "division by zero"
-  - <a id="/functions/DefectLabel/verify/1/row/3"></a>`DefectKind.OutOfBoundsIndex` == "out-of-bounds indexing"
-  - <a id="/functions/DefectLabel/verify/1/row/4"></a>`DefectKind.NonRepresentableConversion` == "non-representable conversion"
+  - <a id="/functions/DefectLabel/verify/1/row/1"></a>`DefectKind.ArithmeticOverflow` == "arithmetic overflow" _[verified]_ — returned `"arithmetic overflow"`
+  - <a id="/functions/DefectLabel/verify/1/row/2"></a>`DefectKind.DivisionByZero` == "division by zero" _[verified]_ — returned `"division by zero"`
+  - <a id="/functions/DefectLabel/verify/1/row/3"></a>`DefectKind.OutOfBoundsIndex` == "out-of-bounds indexing" _[verified]_ — returned `"out-of-bounds indexing"`
+  - <a id="/functions/DefectLabel/verify/1/row/4"></a>`DefectKind.NonRepresentableConversion` == "non-representable conversion" _[verified]_ — returned `"non-representable conversion"`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -95,10 +95,10 @@ where the platform allows it.
 **Verified behaviors:**
 
 - **TRX outcome per state** _[verified]_ — listed examples checked
-  - <a id="/functions/TrxOutcome/verify/1/row/1"></a>`VerificationState.Verified` == "Passed"
-  - <a id="/functions/TrxOutcome/verify/1/row/2"></a>`VerificationState.Failed` == "Failed"
-  - <a id="/functions/TrxOutcome/verify/1/row/3"></a>`VerificationState.Unverified` == "Failed"
-  - <a id="/functions/TrxOutcome/verify/1/row/4"></a>`VerificationState.Refused` == "NotExecuted"
+  - <a id="/functions/TrxOutcome/verify/1/row/1"></a>`VerificationState.Verified` == "Passed" _[verified]_ — returned `"Passed"`
+  - <a id="/functions/TrxOutcome/verify/1/row/2"></a>`VerificationState.Failed` == "Failed" _[verified]_ — returned `"Failed"`
+  - <a id="/functions/TrxOutcome/verify/1/row/3"></a>`VerificationState.Unverified` == "Failed" _[verified]_ — returned `"Failed"`
+  - <a id="/functions/TrxOutcome/verify/1/row/4"></a>`VerificationState.Refused` == "NotExecuted" _[verified]_ — returned `"NotExecuted"`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -124,10 +124,10 @@ skipped covers Refused.
 **Verified behaviors:**
 
 - **JUnit outcome per state** _[verified]_ — listed examples checked
-  - <a id="/functions/JUnitOutcome/verify/1/row/1"></a>`VerificationState.Verified` == "passed"
-  - <a id="/functions/JUnitOutcome/verify/1/row/2"></a>`VerificationState.Failed` == "failure"
-  - <a id="/functions/JUnitOutcome/verify/1/row/3"></a>`VerificationState.Unverified` == "failure"
-  - <a id="/functions/JUnitOutcome/verify/1/row/4"></a>`VerificationState.Refused` == "skipped"
+  - <a id="/functions/JUnitOutcome/verify/1/row/1"></a>`VerificationState.Verified` == "passed" _[verified]_ — returned `"passed"`
+  - <a id="/functions/JUnitOutcome/verify/1/row/2"></a>`VerificationState.Failed` == "failure" _[verified]_ — returned `"failure"`
+  - <a id="/functions/JUnitOutcome/verify/1/row/3"></a>`VerificationState.Unverified` == "failure" _[verified]_ — returned `"failure"`
+  - <a id="/functions/JUnitOutcome/verify/1/row/4"></a>`VerificationState.Refused` == "skipped" _[verified]_ — returned `"skipped"`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -156,10 +156,10 @@ Error still fails the run.
 **Verified behaviors:**
 
 - **Test node outcome per state** _[verified]_ — listed examples checked
-  - <a id="/functions/TestNodeOutcome/verify/1/row/1"></a>`VerificationState.Verified` == "Passed"
-  - <a id="/functions/TestNodeOutcome/verify/1/row/2"></a>`VerificationState.Failed` == "Failed"
-  - <a id="/functions/TestNodeOutcome/verify/1/row/3"></a>`VerificationState.Unverified` == "Error"
-  - <a id="/functions/TestNodeOutcome/verify/1/row/4"></a>`VerificationState.Refused` == "Skipped"
+  - <a id="/functions/TestNodeOutcome/verify/1/row/1"></a>`VerificationState.Verified` == "Passed" _[verified]_ — returned `"Passed"`
+  - <a id="/functions/TestNodeOutcome/verify/1/row/2"></a>`VerificationState.Failed` == "Failed" _[verified]_ — returned `"Failed"`
+  - <a id="/functions/TestNodeOutcome/verify/1/row/3"></a>`VerificationState.Unverified` == "Error" _[verified]_ — returned `"Error"`
+  - <a id="/functions/TestNodeOutcome/verify/1/row/4"></a>`VerificationState.Refused` == "Skipped" _[verified]_ — returned `"Skipped"`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -183,10 +183,10 @@ outcomes (TRX failed counter, JUnit failures attribute).
 **Verified behaviors:**
 
 - **Failure counting per state** _[verified]_ — listed examples checked
-  - <a id="/functions/CountsAsFailure/verify/1/row/1"></a>`VerificationState.Verified` == false
-  - <a id="/functions/CountsAsFailure/verify/1/row/2"></a>`VerificationState.Failed` == true
-  - <a id="/functions/CountsAsFailure/verify/1/row/3"></a>`VerificationState.Unverified` == true
-  - <a id="/functions/CountsAsFailure/verify/1/row/4"></a>`VerificationState.Refused` == false
+  - <a id="/functions/CountsAsFailure/verify/1/row/1"></a>`VerificationState.Verified` == false _[verified]_ — returned `false`
+  - <a id="/functions/CountsAsFailure/verify/1/row/2"></a>`VerificationState.Failed` == true _[verified]_ — returned `true`
+  - <a id="/functions/CountsAsFailure/verify/1/row/3"></a>`VerificationState.Unverified` == true _[verified]_ — returned `true`
+  - <a id="/functions/CountsAsFailure/verify/1/row/4"></a>`VerificationState.Refused` == false _[verified]_ — returned `false`
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
@@ -209,10 +209,10 @@ JUnit skipped).
 **Verified behaviors:**
 
 - **Skip counting per state** _[verified]_ — listed examples checked
-  - <a id="/functions/CountsAsSkipped/verify/1/row/1"></a>`VerificationState.Verified` == false
-  - <a id="/functions/CountsAsSkipped/verify/1/row/2"></a>`VerificationState.Failed` == false
-  - <a id="/functions/CountsAsSkipped/verify/1/row/3"></a>`VerificationState.Unverified` == false
-  - <a id="/functions/CountsAsSkipped/verify/1/row/4"></a>`VerificationState.Refused` == true
+  - <a id="/functions/CountsAsSkipped/verify/1/row/1"></a>`VerificationState.Verified` == false _[verified]_ — returned `false`
+  - <a id="/functions/CountsAsSkipped/verify/1/row/2"></a>`VerificationState.Failed` == false _[verified]_ — returned `false`
+  - <a id="/functions/CountsAsSkipped/verify/1/row/3"></a>`VerificationState.Unverified` == false _[verified]_ — returned `false`
+  - <a id="/functions/CountsAsSkipped/verify/1/row/4"></a>`VerificationState.Refused` == true _[verified]_ — returned `true`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -238,10 +238,10 @@ The badge of a verify block's outcome in the docs (#407).
 **Verified behaviors:**
 
 - **Doc badge per state** _[verified]_ — listed examples checked
-  - <a id="/functions/DocBadge/verify/1/row/1"></a>`VerificationState.Verified` == ClaimBadge.Verified
-  - <a id="/functions/DocBadge/verify/1/row/2"></a>`VerificationState.Failed` == ClaimBadge.Failed
-  - <a id="/functions/DocBadge/verify/1/row/3"></a>`VerificationState.Unverified` == ClaimBadge.Unverified
-  - <a id="/functions/DocBadge/verify/1/row/4"></a>`VerificationState.Refused` == ClaimBadge.Refused
+  - <a id="/functions/DocBadge/verify/1/row/1"></a>`VerificationState.Verified` == ClaimBadge.Verified _[verified]_ — returned a value
+  - <a id="/functions/DocBadge/verify/1/row/2"></a>`VerificationState.Failed` == ClaimBadge.Failed _[verified]_ — returned a value
+  - <a id="/functions/DocBadge/verify/1/row/3"></a>`VerificationState.Unverified` == ClaimBadge.Unverified _[verified]_ — returned a value
+  - <a id="/functions/DocBadge/verify/1/row/4"></a>`VerificationState.Refused` == ClaimBadge.Refused _[verified]_ — returned a value
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -268,14 +268,14 @@ held; the doc model carries the case count beside Sampled.
 **Verified behaviors:**
 
 - **Forall badge per state** _[verified]_ — listed examples checked
-  - <a id="/functions/ForallDocBadge/verify/1/row/1"></a>`(VerificationState.Verified, false)` == ClaimBadge.Proven
-  - <a id="/functions/ForallDocBadge/verify/1/row/2"></a>`(VerificationState.Verified, true)` == ClaimBadge.Sampled
-  - <a id="/functions/ForallDocBadge/verify/1/row/3"></a>`(VerificationState.Failed, false)` == ClaimBadge.Failed
-  - <a id="/functions/ForallDocBadge/verify/1/row/4"></a>`(VerificationState.Failed, true)` == ClaimBadge.Failed
-  - <a id="/functions/ForallDocBadge/verify/1/row/5"></a>`(VerificationState.Unverified, false)` == ClaimBadge.Unverified
-  - <a id="/functions/ForallDocBadge/verify/1/row/6"></a>`(VerificationState.Unverified, true)` == ClaimBadge.Unverified
-  - <a id="/functions/ForallDocBadge/verify/1/row/7"></a>`(VerificationState.Refused, false)` == ClaimBadge.Refused
-  - <a id="/functions/ForallDocBadge/verify/1/row/8"></a>`(VerificationState.Refused, true)` == ClaimBadge.Refused
+  - <a id="/functions/ForallDocBadge/verify/1/row/1"></a>`(VerificationState.Verified, false)` == ClaimBadge.Proven _[verified]_ — returned a value
+  - <a id="/functions/ForallDocBadge/verify/1/row/2"></a>`(VerificationState.Verified, true)` == ClaimBadge.Sampled _[verified]_ — returned a value
+  - <a id="/functions/ForallDocBadge/verify/1/row/3"></a>`(VerificationState.Failed, false)` == ClaimBadge.Failed _[verified]_ — returned a value
+  - <a id="/functions/ForallDocBadge/verify/1/row/4"></a>`(VerificationState.Failed, true)` == ClaimBadge.Failed _[verified]_ — returned a value
+  - <a id="/functions/ForallDocBadge/verify/1/row/5"></a>`(VerificationState.Unverified, false)` == ClaimBadge.Unverified _[verified]_ — returned a value
+  - <a id="/functions/ForallDocBadge/verify/1/row/6"></a>`(VerificationState.Unverified, true)` == ClaimBadge.Unverified _[verified]_ — returned a value
+  - <a id="/functions/ForallDocBadge/verify/1/row/7"></a>`(VerificationState.Refused, false)` == ClaimBadge.Refused _[verified]_ — returned a value
+  - <a id="/functions/ForallDocBadge/verify/1/row/8"></a>`(VerificationState.Refused, true)` == ClaimBadge.Refused _[verified]_ — returned a value
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
@@ -302,10 +302,10 @@ block-level status: failed > unverified > refused > verified.
 **Verified behaviors:**
 
 - **Precedence ranks** _[verified]_ — listed examples checked
-  - <a id="/functions/SeverityRank/verify/1/row/1"></a>`VerificationState.Failed` == 3
-  - <a id="/functions/SeverityRank/verify/1/row/2"></a>`VerificationState.Unverified` == 2
-  - <a id="/functions/SeverityRank/verify/1/row/3"></a>`VerificationState.Refused` == 1
-  - <a id="/functions/SeverityRank/verify/1/row/4"></a>`VerificationState.Verified` == 0
+  - <a id="/functions/SeverityRank/verify/1/row/1"></a>`VerificationState.Failed` == 3 _[verified]_ — returned `3`
+  - <a id="/functions/SeverityRank/verify/1/row/2"></a>`VerificationState.Unverified` == 2 _[verified]_ — returned `2`
+  - <a id="/functions/SeverityRank/verify/1/row/3"></a>`VerificationState.Refused` == 1 _[verified]_ — returned `1`
+  - <a id="/functions/SeverityRank/verify/1/row/4"></a>`VerificationState.Verified` == 0 _[verified]_ — returned `0`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -331,10 +331,10 @@ Fold two outcomes into the one that dominates the block badge.
 **Verified behaviors:**
 
 - **Worst outcome wins** _[verified]_ — listed examples checked
-  - <a id="/functions/WorstOf/verify/1/row/1"></a>`(a: VerificationState.Verified, b: VerificationState.Failed)` == VerificationState.Failed
-  - <a id="/functions/WorstOf/verify/1/row/2"></a>`(a: VerificationState.Unverified, b: VerificationState.Refused)` == VerificationState.Unverified
-  - <a id="/functions/WorstOf/verify/1/row/3"></a>`(a: VerificationState.Refused, b: VerificationState.Verified)` == VerificationState.Refused
-  - <a id="/functions/WorstOf/verify/1/row/4"></a>`(a: VerificationState.Verified, b: VerificationState.Verified)` == VerificationState.Verified
+  - <a id="/functions/WorstOf/verify/1/row/1"></a>`(a: VerificationState.Verified, b: VerificationState.Failed)` == VerificationState.Failed _[verified]_ — returned a value
+  - <a id="/functions/WorstOf/verify/1/row/2"></a>`(a: VerificationState.Unverified, b: VerificationState.Refused)` == VerificationState.Unverified _[verified]_ — returned a value
+  - <a id="/functions/WorstOf/verify/1/row/3"></a>`(a: VerificationState.Refused, b: VerificationState.Verified)` == VerificationState.Refused _[verified]_ — returned a value
+  - <a id="/functions/WorstOf/verify/1/row/4"></a>`(a: VerificationState.Verified, b: VerificationState.Verified)` == VerificationState.Verified _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -361,14 +361,14 @@ Verified and Refused cannot hide an unanswered claim.
 **Verified behaviors:**
 
 - **Unanswered claim contributes Unverified** _[verified]_ — listed examples checked
-  - <a id="/functions/FoldWithUnanswered/verify/1/row/1"></a>`(answered: VerificationState.Verified, hasUnanswered: false)` == VerificationState.Verified
-  - <a id="/functions/FoldWithUnanswered/verify/1/row/2"></a>`(answered: VerificationState.Refused, hasUnanswered: false)` == VerificationState.Refused
-  - <a id="/functions/FoldWithUnanswered/verify/1/row/3"></a>`(answered: VerificationState.Unverified, hasUnanswered: false)` == VerificationState.Unverified
-  - <a id="/functions/FoldWithUnanswered/verify/1/row/4"></a>`(answered: VerificationState.Failed, hasUnanswered: false)` == VerificationState.Failed
-  - <a id="/functions/FoldWithUnanswered/verify/1/row/5"></a>`(answered: VerificationState.Verified, hasUnanswered: true)` == VerificationState.Unverified
-  - <a id="/functions/FoldWithUnanswered/verify/1/row/6"></a>`(answered: VerificationState.Refused, hasUnanswered: true)` == VerificationState.Unverified
-  - <a id="/functions/FoldWithUnanswered/verify/1/row/7"></a>`(answered: VerificationState.Unverified, hasUnanswered: true)` == VerificationState.Unverified
-  - <a id="/functions/FoldWithUnanswered/verify/1/row/8"></a>`(answered: VerificationState.Failed, hasUnanswered: true)` == VerificationState.Failed
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/1"></a>`(answered: VerificationState.Verified, hasUnanswered: false)` == VerificationState.Verified _[verified]_ — returned a value
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/2"></a>`(answered: VerificationState.Refused, hasUnanswered: false)` == VerificationState.Refused _[verified]_ — returned a value
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/3"></a>`(answered: VerificationState.Unverified, hasUnanswered: false)` == VerificationState.Unverified _[verified]_ — returned a value
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/4"></a>`(answered: VerificationState.Failed, hasUnanswered: false)` == VerificationState.Failed _[verified]_ — returned a value
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/5"></a>`(answered: VerificationState.Verified, hasUnanswered: true)` == VerificationState.Unverified _[verified]_ — returned a value
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/6"></a>`(answered: VerificationState.Refused, hasUnanswered: true)` == VerificationState.Unverified _[verified]_ — returned a value
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/7"></a>`(answered: VerificationState.Unverified, hasUnanswered: true)` == VerificationState.Unverified _[verified]_ — returned a value
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/8"></a>`(answered: VerificationState.Failed, hasUnanswered: true)` == VerificationState.Failed _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -395,11 +395,11 @@ the claim is not discharged and never will be by this route.
 **Verified behaviors:**
 
 - **Engine outcome classification** _[verified]_ — listed examples checked
-  - <a id="/functions/ProofOutcomeState/verify/1/row/1"></a>`ProofEngineOutcome.Verified` == VerificationState.Verified
-  - <a id="/functions/ProofOutcomeState/verify/1/row/2"></a>`ProofEngineOutcome.Failed` == VerificationState.Failed
-  - <a id="/functions/ProofOutcomeState/verify/1/row/3"></a>`ProofEngineOutcome.Refused` == VerificationState.Refused
-  - <a id="/functions/ProofOutcomeState/verify/1/row/4"></a>`ProofEngineOutcome.Unverified` == VerificationState.Unverified
-  - <a id="/functions/ProofOutcomeState/verify/1/row/5"></a>`ProofEngineOutcome.ExternTainted` == VerificationState.Unverified
+  - <a id="/functions/ProofOutcomeState/verify/1/row/1"></a>`ProofEngineOutcome.Verified` == VerificationState.Verified _[verified]_ — returned a value
+  - <a id="/functions/ProofOutcomeState/verify/1/row/2"></a>`ProofEngineOutcome.Failed` == VerificationState.Failed _[verified]_ — returned a value
+  - <a id="/functions/ProofOutcomeState/verify/1/row/3"></a>`ProofEngineOutcome.Refused` == VerificationState.Refused _[verified]_ — returned a value
+  - <a id="/functions/ProofOutcomeState/verify/1/row/4"></a>`ProofEngineOutcome.Unverified` == VerificationState.Unverified _[verified]_ — returned a value
+  - <a id="/functions/ProofOutcomeState/verify/1/row/5"></a>`ProofEngineOutcome.ExternTainted` == VerificationState.Unverified _[verified]_ — returned a value
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
@@ -427,10 +427,10 @@ refusal standing, so the claim stays Refused and still warns.
 **Verified behaviors:**
 
 - **Sampler outcome after a Z3 refusal** _[verified]_ — listed examples checked
-  - <a id="/functions/SampledForallState/verify/1/row/1"></a>`VerificationState.Verified` == VerificationState.Verified
-  - <a id="/functions/SampledForallState/verify/1/row/2"></a>`VerificationState.Failed` == VerificationState.Failed
-  - <a id="/functions/SampledForallState/verify/1/row/3"></a>`VerificationState.Refused` == VerificationState.Refused
-  - <a id="/functions/SampledForallState/verify/1/row/4"></a>`VerificationState.Unverified` == VerificationState.Refused
+  - <a id="/functions/SampledForallState/verify/1/row/1"></a>`VerificationState.Verified` == VerificationState.Verified _[verified]_ — returned a value
+  - <a id="/functions/SampledForallState/verify/1/row/2"></a>`VerificationState.Failed` == VerificationState.Failed _[verified]_ — returned a value
+  - <a id="/functions/SampledForallState/verify/1/row/3"></a>`VerificationState.Refused` == VerificationState.Refused _[verified]_ — returned a value
+  - <a id="/functions/SampledForallState/verify/1/row/4"></a>`VerificationState.Unverified` == VerificationState.Refused _[verified]_ — returned a value
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -452,14 +452,14 @@ Resource loss leaves no completed verification outcome.
 **Verified behaviors:**
 
 - **Reported state** _[verified]_ — listed examples checked
-  - <a id="/functions/StateAfterResourceLoss/verify/1/row/1"></a>`(VerificationState.Verified, false)` == VerificationState.Verified
-  - <a id="/functions/StateAfterResourceLoss/verify/1/row/2"></a>`(VerificationState.Failed, false)` == VerificationState.Failed
-  - <a id="/functions/StateAfterResourceLoss/verify/1/row/3"></a>`(VerificationState.Refused, false)` == VerificationState.Refused
-  - <a id="/functions/StateAfterResourceLoss/verify/1/row/4"></a>`(VerificationState.Unverified, false)` == VerificationState.Unverified
-  - <a id="/functions/StateAfterResourceLoss/verify/1/row/5"></a>`(VerificationState.Verified, true)` == VerificationState.Unverified
-  - <a id="/functions/StateAfterResourceLoss/verify/1/row/6"></a>`(VerificationState.Failed, true)` == VerificationState.Unverified
-  - <a id="/functions/StateAfterResourceLoss/verify/1/row/7"></a>`(VerificationState.Refused, true)` == VerificationState.Unverified
-  - <a id="/functions/StateAfterResourceLoss/verify/1/row/8"></a>`(VerificationState.Unverified, true)` == VerificationState.Unverified
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/1"></a>`(VerificationState.Verified, false)` == VerificationState.Verified _[verified]_ — returned a value
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/2"></a>`(VerificationState.Failed, false)` == VerificationState.Failed _[verified]_ — returned a value
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/3"></a>`(VerificationState.Refused, false)` == VerificationState.Refused _[verified]_ — returned a value
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/4"></a>`(VerificationState.Unverified, false)` == VerificationState.Unverified _[verified]_ — returned a value
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/5"></a>`(VerificationState.Verified, true)` == VerificationState.Unverified _[verified]_ — returned a value
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/6"></a>`(VerificationState.Failed, true)` == VerificationState.Unverified _[verified]_ — returned a value
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/7"></a>`(VerificationState.Refused, true)` == VerificationState.Unverified _[verified]_ — returned a value
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/8"></a>`(VerificationState.Unverified, true)` == VerificationState.Unverified _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -484,10 +484,10 @@ until the logic changes (#392).
 **Verified behaviors:**
 
 - **Cache eligibility per state** _[verified]_ — listed examples checked
-  - <a id="/functions/IsCacheable/verify/1/row/1"></a>`VerificationState.Verified` == true
-  - <a id="/functions/IsCacheable/verify/1/row/2"></a>`VerificationState.Failed` == true
-  - <a id="/functions/IsCacheable/verify/1/row/3"></a>`VerificationState.Refused` == true
-  - <a id="/functions/IsCacheable/verify/1/row/4"></a>`VerificationState.Unverified` == false
+  - <a id="/functions/IsCacheable/verify/1/row/1"></a>`VerificationState.Verified` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsCacheable/verify/1/row/2"></a>`VerificationState.Failed` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsCacheable/verify/1/row/3"></a>`VerificationState.Refused` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsCacheable/verify/1/row/4"></a>`VerificationState.Unverified` == false _[verified]_ — returned `false`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -536,23 +536,23 @@ vacuously.
 **Verified behaviors:**
 
 - **Diagnostic selection** _[verified]_ — listed examples checked
-  - <a id="/functions/DiagnosticFor/verify/1/row/1"></a>`(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.NoDiagnostic
-  - <a id="/functions/DiagnosticFor/verify/1/row/2"></a>`(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.Disputed)` == DiagnosticChoice.Emit { Code: "TRULIC3024", Severity: DiagnosticSeverity.Error }
-  - <a id="/functions/DiagnosticFor/verify/1/row/3"></a>`(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.Disputed)` == DiagnosticChoice.Emit { Code: "TRULIC3024", Severity: DiagnosticSeverity.Error }
-  - <a id="/functions/DiagnosticFor/verify/1/row/4"></a>`(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: true, sampled: false, crossCheck: CrossCheckFinding.EmptyDomain)` == DiagnosticChoice.Emit { Code: "TRULIC3025", Severity: DiagnosticSeverity.Error }
-  - <a id="/functions/DiagnosticFor/verify/1/row/5"></a>`(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: true, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3018", Severity: DiagnosticSeverity.Info }
-  - <a id="/functions/DiagnosticFor/verify/1/row/6"></a>`(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }
-  - <a id="/functions/DiagnosticFor/verify/1/row/7"></a>`(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }
-  - <a id="/functions/DiagnosticFor/verify/1/row/8"></a>`(ClaimKind.ModuleVc, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.NoDiagnostic
-  - <a id="/functions/DiagnosticFor/verify/1/row/9"></a>`(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }
-  - <a id="/functions/DiagnosticFor/verify/1/row/10"></a>`(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }
-  - <a id="/functions/DiagnosticFor/verify/1/row/11"></a>`(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3008", Severity: DiagnosticSeverity.Warning }
-  - <a id="/functions/DiagnosticFor/verify/1/row/12"></a>`(ClaimKind.Forall, VerificationState.Unverified, externTaint: true, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3013", Severity: DiagnosticSeverity.Error }
-  - <a id="/functions/DiagnosticFor/verify/1/row/13"></a>`(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error }
-  - <a id="/functions/DiagnosticFor/verify/1/row/14"></a>`(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: true, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }
-  - <a id="/functions/DiagnosticFor/verify/1/row/15"></a>`(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.NoDiagnostic
-  - <a id="/functions/DiagnosticFor/verify/1/row/16"></a>`(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.NoDiagnostic
-  - <a id="/functions/DiagnosticFor/verify/1/row/17"></a>`(ClaimKind.Verify, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error }
+  - <a id="/functions/DiagnosticFor/verify/1/row/1"></a>`(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.NoDiagnostic _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/2"></a>`(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.Disputed)` == DiagnosticChoice.Emit { Code: "TRULIC3024", Severity: DiagnosticSeverity.Error } _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/3"></a>`(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.Disputed)` == DiagnosticChoice.Emit { Code: "TRULIC3024", Severity: DiagnosticSeverity.Error } _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/4"></a>`(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: true, sampled: false, crossCheck: CrossCheckFinding.EmptyDomain)` == DiagnosticChoice.Emit { Code: "TRULIC3025", Severity: DiagnosticSeverity.Error } _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/5"></a>`(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: true, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3018", Severity: DiagnosticSeverity.Info } _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/6"></a>`(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning } _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/7"></a>`(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning } _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/8"></a>`(ClaimKind.ModuleVc, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.NoDiagnostic _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/9"></a>`(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning } _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/10"></a>`(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning } _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/11"></a>`(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3008", Severity: DiagnosticSeverity.Warning } _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/12"></a>`(ClaimKind.Forall, VerificationState.Unverified, externTaint: true, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3013", Severity: DiagnosticSeverity.Error } _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/13"></a>`(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error } _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/14"></a>`(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: true, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning } _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/15"></a>`(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.NoDiagnostic _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/16"></a>`(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.NoDiagnostic _[verified]_ — returned a value
+  - <a id="/functions/DiagnosticFor/verify/1/row/17"></a>`(ClaimKind.Verify, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error } _[verified]_ — returned a value
 
 **Evidence:** 15 outcomes · 15 by rows · CC 15
 
@@ -584,15 +584,15 @@ unknown is refused with the reason recorded.
 **Verified behaviors:**
 
 - **Rejection discharge tiers** _[verified]_ — listed examples checked
-  - <a id="/functions/RejectionVerdict/verify/1/row/1"></a>`(hasWitness: true, hasSite: true, handedOn: false, prod: Producibility.Producible)` == RejectionDischarge.Witnessed
-  - <a id="/functions/RejectionVerdict/verify/1/row/2"></a>`(hasWitness: true, hasSite: false, handedOn: false, prod: Producibility.Dead)` == RejectionDischarge.Witnessed
-  - <a id="/functions/RejectionVerdict/verify/1/row/3"></a>`(hasWitness: true, hasSite: false, handedOn: true, prod: Producibility.Dead)` == RejectionDischarge.Witnessed
-  - <a id="/functions/RejectionVerdict/verify/1/row/4"></a>`(hasWitness: false, hasSite: false, handedOn: false, prod: Producibility.Dead)` == RejectionDischarge.DeadNoSite
-  - <a id="/functions/RejectionVerdict/verify/1/row/5"></a>`(hasWitness: false, hasSite: false, handedOn: true, prod: Producibility.Dead)` == RejectionDischarge.HandedOnUnwitnessed
-  - <a id="/functions/RejectionVerdict/verify/1/row/6"></a>`(hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Producible)` == RejectionDischarge.SymbolicLive
-  - <a id="/functions/RejectionVerdict/verify/1/row/7"></a>`(hasWitness: false, hasSite: true, handedOn: true, prod: Producibility.Producible)` == RejectionDischarge.SymbolicLive
-  - <a id="/functions/RejectionVerdict/verify/1/row/8"></a>`(hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Dead)` == RejectionDischarge.DeadUnsat
-  - <a id="/functions/RejectionVerdict/verify/1/row/9"></a>`(hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Unknown)` == RejectionDischarge.RefusedUnknown
+  - <a id="/functions/RejectionVerdict/verify/1/row/1"></a>`(hasWitness: true, hasSite: true, handedOn: false, prod: Producibility.Producible)` == RejectionDischarge.Witnessed _[verified]_ — returned a value
+  - <a id="/functions/RejectionVerdict/verify/1/row/2"></a>`(hasWitness: true, hasSite: false, handedOn: false, prod: Producibility.Dead)` == RejectionDischarge.Witnessed _[verified]_ — returned a value
+  - <a id="/functions/RejectionVerdict/verify/1/row/3"></a>`(hasWitness: true, hasSite: false, handedOn: true, prod: Producibility.Dead)` == RejectionDischarge.Witnessed _[verified]_ — returned a value
+  - <a id="/functions/RejectionVerdict/verify/1/row/4"></a>`(hasWitness: false, hasSite: false, handedOn: false, prod: Producibility.Dead)` == RejectionDischarge.DeadNoSite _[verified]_ — returned a value
+  - <a id="/functions/RejectionVerdict/verify/1/row/5"></a>`(hasWitness: false, hasSite: false, handedOn: true, prod: Producibility.Dead)` == RejectionDischarge.HandedOnUnwitnessed _[verified]_ — returned a value
+  - <a id="/functions/RejectionVerdict/verify/1/row/6"></a>`(hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Producible)` == RejectionDischarge.SymbolicLive _[verified]_ — returned a value
+  - <a id="/functions/RejectionVerdict/verify/1/row/7"></a>`(hasWitness: false, hasSite: true, handedOn: true, prod: Producibility.Producible)` == RejectionDischarge.SymbolicLive _[verified]_ — returned a value
+  - <a id="/functions/RejectionVerdict/verify/1/row/8"></a>`(hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Dead)` == RejectionDischarge.DeadUnsat _[verified]_ — returned a value
+  - <a id="/functions/RejectionVerdict/verify/1/row/9"></a>`(hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Unknown)` == RejectionDischarge.RefusedUnknown _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
@@ -618,12 +618,12 @@ The four-state verification outcome for a rejection discharge form.
 **Verified behaviors:**
 
 - **Rejection discharge state** _[verified]_ — listed examples checked
-  - <a id="/functions/RejectionState/verify/1/row/1"></a>`RejectionDischarge.Witnessed` == VerificationState.Verified
-  - <a id="/functions/RejectionState/verify/1/row/2"></a>`RejectionDischarge.SymbolicLive` == VerificationState.Verified
-  - <a id="/functions/RejectionState/verify/1/row/3"></a>`RejectionDischarge.DeadNoSite` == VerificationState.Failed
-  - <a id="/functions/RejectionState/verify/1/row/4"></a>`RejectionDischarge.HandedOnUnwitnessed` == VerificationState.Failed
-  - <a id="/functions/RejectionState/verify/1/row/5"></a>`RejectionDischarge.DeadUnsat` == VerificationState.Failed
-  - <a id="/functions/RejectionState/verify/1/row/6"></a>`RejectionDischarge.RefusedUnknown` == VerificationState.Refused
+  - <a id="/functions/RejectionState/verify/1/row/1"></a>`RejectionDischarge.Witnessed` == VerificationState.Verified _[verified]_ — returned a value
+  - <a id="/functions/RejectionState/verify/1/row/2"></a>`RejectionDischarge.SymbolicLive` == VerificationState.Verified _[verified]_ — returned a value
+  - <a id="/functions/RejectionState/verify/1/row/3"></a>`RejectionDischarge.DeadNoSite` == VerificationState.Failed _[verified]_ — returned a value
+  - <a id="/functions/RejectionState/verify/1/row/4"></a>`RejectionDischarge.HandedOnUnwitnessed` == VerificationState.Failed _[verified]_ — returned a value
+  - <a id="/functions/RejectionState/verify/1/row/5"></a>`RejectionDischarge.DeadUnsat` == VerificationState.Failed _[verified]_ — returned a value
+  - <a id="/functions/RejectionState/verify/1/row/6"></a>`RejectionDischarge.RefusedUnknown` == VerificationState.Refused _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
@@ -659,14 +659,14 @@ so it counts only when `"sampled"` is opted in too.
 **Verified behaviors:**
 
 - **Fail-on selection** _[verified]_ — listed examples checked
-  - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 3
-  - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)` == 6
-  - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: true)` == 10
-  - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: false, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 0
-  - `(failed: 0, unverified: 0, refused: 5, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
-  - `(failed: 0, unverified: 0, refused: 0, sampled: 2, failOnFailed: false, failOnUnverified: false, failOnRefused: false, failOnSampled: true)` == 2
-  - `(failed: 2, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 2
-  - `(failed: 2, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
+  - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 3 _[verified]_ — returned a value
+  - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)` == 6 _[verified]_ — returned a value
+  - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: true)` == 10 _[verified]_ — returned a value
+  - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: false, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 0 _[verified]_ — returned a value
+  - `(failed: 0, unverified: 0, refused: 5, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0 _[verified]_ — returned a value
+  - `(failed: 0, unverified: 0, refused: 0, sampled: 2, failOnFailed: false, failOnUnverified: false, failOnRefused: false, failOnSampled: true)` == 2 _[verified]_ — returned a value
+  - `(failed: 2, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 2 _[verified]_ — returned a value
+  - `(failed: 2, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1 _[verified]_ — returned a value
 
 **Evidence:** 8 outcomes · 8 by rows · CC 5
 
@@ -691,14 +691,14 @@ by the `verify.failOn` policy occurred.
 **Verified behaviors:**
 
 - **Exit code decision** _[verified]_ — listed examples checked
-  - <a id="/functions/VerifyExitCode/verify/1/row/1"></a>`(failed: 0, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
-  - <a id="/functions/VerifyExitCode/verify/1/row/2"></a>`(failed: 1, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
-  - <a id="/functions/VerifyExitCode/verify/1/row/3"></a>`(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
-  - <a id="/functions/VerifyExitCode/verify/1/row/4"></a>`(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)` == 1
-  - <a id="/functions/VerifyExitCode/verify/1/row/5"></a>`(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
-  - <a id="/functions/VerifyExitCode/verify/1/row/6"></a>`(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: true)` == 1
-  - <a id="/functions/VerifyExitCode/verify/1/row/7"></a>`(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 0
-  - <a id="/functions/VerifyExitCode/verify/1/row/8"></a>`(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
+  - <a id="/functions/VerifyExitCode/verify/1/row/1"></a>`(failed: 0, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0 _[verified]_ — returned `0`
+  - <a id="/functions/VerifyExitCode/verify/1/row/2"></a>`(failed: 1, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1 _[verified]_ — returned `1`
+  - <a id="/functions/VerifyExitCode/verify/1/row/3"></a>`(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0 _[verified]_ — returned `0`
+  - <a id="/functions/VerifyExitCode/verify/1/row/4"></a>`(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)` == 1 _[verified]_ — returned `1`
+  - <a id="/functions/VerifyExitCode/verify/1/row/5"></a>`(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0 _[verified]_ — returned `0`
+  - <a id="/functions/VerifyExitCode/verify/1/row/6"></a>`(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: true)` == 1 _[verified]_ — returned `1`
+  - <a id="/functions/VerifyExitCode/verify/1/row/7"></a>`(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 0 _[verified]_ — returned `0`
+  - <a id="/functions/VerifyExitCode/verify/1/row/8"></a>`(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1 _[verified]_ — returned `1`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

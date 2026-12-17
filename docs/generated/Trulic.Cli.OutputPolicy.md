@@ -30,10 +30,10 @@ frame a live display draws.
 **Verified behaviors:**
 
 - **every console** _[verified]_ — listed examples checked
-  - <a id="/functions/ProgressStyleOf/verify/1/row/1"></a>`(outputRedirected: false, consoleInteractive: true)` == ProgressStyle.Live
-  - <a id="/functions/ProgressStyleOf/verify/1/row/2"></a>`(outputRedirected: false, consoleInteractive: false)` == ProgressStyle.Lines
-  - <a id="/functions/ProgressStyleOf/verify/1/row/3"></a>`(outputRedirected: true, consoleInteractive: true)` == ProgressStyle.Lines
-  - <a id="/functions/ProgressStyleOf/verify/1/row/4"></a>`(outputRedirected: true, consoleInteractive: false)` == ProgressStyle.Lines
+  - <a id="/functions/ProgressStyleOf/verify/1/row/1"></a>`(outputRedirected: false, consoleInteractive: true)` == ProgressStyle.Live _[verified]_ — returned a value
+  - <a id="/functions/ProgressStyleOf/verify/1/row/2"></a>`(outputRedirected: false, consoleInteractive: false)` == ProgressStyle.Lines _[verified]_ — returned a value
+  - <a id="/functions/ProgressStyleOf/verify/1/row/3"></a>`(outputRedirected: true, consoleInteractive: true)` == ProgressStyle.Lines _[verified]_ — returned a value
+  - <a id="/functions/ProgressStyleOf/verify/1/row/4"></a>`(outputRedirected: true, consoleInteractive: false)` == ProgressStyle.Lines _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 3
 
@@ -52,12 +52,12 @@ The first 5 seconds get none, so a fast build prints no progress.
 **Verified behaviors:**
 
 - **tenths, the 30-second limit and the quiet start** _[verified]_ — listed examples checked
-  - `(secondsSinceStart: 4, tenthsDone: 5, tenthsAtLastLine: 0, secondsSinceLastLine: 4)` == false
-  - `(secondsSinceStart: 4, tenthsDone: 0, tenthsAtLastLine: 0, secondsSinceLastLine: 30)` == false
-  - `(secondsSinceStart: 5, tenthsDone: 1, tenthsAtLastLine: 0, secondsSinceLastLine: 5)` == true
-  - `(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 29)` == false
-  - `(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 30)` == true
-  - `(secondsSinceStart: 40, tenthsDone: 4, tenthsAtLastLine: 3, secondsSinceLastLine: 0)` == true
+  - `(secondsSinceStart: 4, tenthsDone: 5, tenthsAtLastLine: 0, secondsSinceLastLine: 4)` == false _[verified]_ — returned a value
+  - `(secondsSinceStart: 4, tenthsDone: 0, tenthsAtLastLine: 0, secondsSinceLastLine: 30)` == false _[verified]_ — returned a value
+  - `(secondsSinceStart: 5, tenthsDone: 1, tenthsAtLastLine: 0, secondsSinceLastLine: 5)` == true _[verified]_ — returned a value
+  - `(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 29)` == false _[verified]_ — returned a value
+  - `(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 30)` == true _[verified]_ — returned a value
+  - `(secondsSinceStart: 40, tenthsDone: 4, tenthsAtLastLine: 3, secondsSinceLastLine: 0)` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -81,9 +81,9 @@ source line. GitHub has no info level, so info is a notice.
 **Verified behaviors:**
 
 - **every severity** _[verified]_ — listed examples checked
-  - <a id="/functions/AnnotationCommandOf/verify/1/row/1"></a>`BuildSeverity.Error` == "error"
-  - <a id="/functions/AnnotationCommandOf/verify/1/row/2"></a>`BuildSeverity.Warning` == "warning"
-  - <a id="/functions/AnnotationCommandOf/verify/1/row/3"></a>`BuildSeverity.Info` == "notice"
+  - <a id="/functions/AnnotationCommandOf/verify/1/row/1"></a>`BuildSeverity.Error` == "error" _[verified]_ — returned `"error"`
+  - <a id="/functions/AnnotationCommandOf/verify/1/row/2"></a>`BuildSeverity.Warning` == "warning" _[verified]_ — returned `"warning"`
+  - <a id="/functions/AnnotationCommandOf/verify/1/row/3"></a>`BuildSeverity.Info` == "notice" _[verified]_ — returned `"notice"`
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 

@@ -275,8 +275,8 @@ public static class VerificationContext
     /// Marks that a verify row's subject is about to run (review B6), and
     /// returns true. A row's call spells
     /// <c>EndSubject&lt;T&gt;(BeginSubject(f), call)</c>: C# evaluates the arguments
-    /// in order, so the mark comes before the call's inputs and the end after
-    /// the call returns. <paramref name="function"/> is the function a
+    /// in order. Function rows prepare their inputs before this mark.
+    /// <paramref name="function"/> is the function a
     /// function row calls, or null for a transition row
     /// (<see cref="IVerificationSubjectRecorder.BeginSubject"/>).
     /// </summary>

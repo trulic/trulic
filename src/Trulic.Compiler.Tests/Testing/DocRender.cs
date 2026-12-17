@@ -25,12 +25,13 @@ internal static class DocRender
     /// <summary>A run that answered each claim of <paramref name="results"/>,
     /// keyed by <c>DocVerificationStatus.KeyFor</c>, and no other.</summary>
     public static DocClaimRun Claims(IReadOnlyDictionary<string, ClaimResult> results) =>
-        new(results, new HashSet<string>(StringComparer.Ordinal));
+        new(results, new HashSet<string>(StringComparer.Ordinal), new Dictionary<(DocEvidenceReference, int, int), DocRowRun>());
 
     /// <summary>A run that answered no claim and found each arrow of
     /// <paramref name="arrows"/> uncertified.</summary>
     public static DocClaimRun Uncertified(params string[] arrows) =>
-        new(new Dictionary<string, ClaimResult>(StringComparer.Ordinal), new HashSet<string>(arrows, StringComparer.Ordinal));
+        new(new Dictionary<string, ClaimResult>(StringComparer.Ordinal), new HashSet<string>(arrows, StringComparer.Ordinal),
+            new Dictionary<(DocEvidenceReference, int, int), DocRowRun>());
 
     /// <summary>The page of <paramref name="module"/>, built as a system of its own.</summary>
     public static string Markdown(ParsedModule module) => Markdown(module, config: null, out _);
@@ -55,6 +56,7 @@ internal static class DocRender
         var modules = allModules ?? [module];
         var build = DocSystemBuilder.Build(modules, inferred ?? DocInferredTypes.None, config, new DocRunFacts
         {
+            EvidenceRevision = DocSystemBuilder.SourceDigest(modules),
             Claims = claims,
             BuildTrust = buildTrust,
             Evidence = evidence,
@@ -75,6 +77,7 @@ internal static class DocRender
         DocEvidenceReport? evidence = null) =>
         DocumentationJsonEmitter.Emit(DocSystemBuilder.Build(modules, analysis, config, new DocRunFacts
         {
+            EvidenceRevision = DocSystemBuilder.SourceDigest(modules),
             Claims = claims,
             BuildTrust = buildTrust,
             CallerCredit = callerCredit,
@@ -90,7 +93,7 @@ internal static class DocRender
         IReadOnlyDictionary<string, DocModuleBadge>? moduleBadges = null,
         TrulicProjectConfig? config = null) =>
         DocumentationMarkdownEmitter.EmitIndex(
-            DocSystemBuilder.Build(modules, analysis: null, config, new DocRunFacts { ModuleBadges = moduleBadges }).System,
+            DocSystemBuilder.Build(modules, analysis: null, config, new DocRunFacts { EvidenceRevision = DocSystemBuilder.SourceDigest(modules), ModuleBadges = moduleBadges }).System,
             hasRequirements, hasGovernance);
 
     /// <summary>The Requirements Coverage page of <paramref name="modules"/>.</summary>
@@ -99,7 +102,7 @@ internal static class DocRender
         TrulicProjectConfig? config = null,
         DocClaimRun? claims = null) =>
         DocumentationMarkdownEmitter.EmitRequirements(DocSystemBuilder.Build(
-            modules, analysis: null, config, new DocRunFacts { Claims = claims }).System);
+            modules, analysis: null, config, new DocRunFacts { EvidenceRevision = DocSystemBuilder.SourceDigest(modules), Claims = claims }).System);
 
     /// <summary>The Tag Governance page of <paramref name="modules"/>.</summary>
     public static string? TagGovernance(IReadOnlyList<ParsedModule> modules) =>
@@ -112,7 +115,7 @@ internal static class DocRender
         IReadOnlyList<ModuleTrustEntry>? buildTrust,
         string mermaidScript) =>
         DocumentationHtmlEmitter.Emit(
-            DocSystemBuilder.Build(modules, analysis: null, run: new DocRunFacts { BuildTrust = buildTrust }).System,
+            DocSystemBuilder.Build(modules, analysis: null, run: new DocRunFacts { EvidenceRevision = DocSystemBuilder.SourceDigest(modules), BuildTrust = buildTrust }).System,
             pages,
             mermaidScript);
 

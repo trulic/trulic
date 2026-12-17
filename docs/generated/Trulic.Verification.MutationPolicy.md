@@ -39,18 +39,18 @@ nothing.
 **Verified behaviors:**
 
 - **Row signal per state and reason** _[verified]_ — listed examples checked
-  - <a id="/functions/SignalOf/verify/1/row/1"></a>`(RowState.Verified, RowReason.NotApplicable)` == RowSignal.Agrees
-  - <a id="/functions/SignalOf/verify/1/row/2"></a>`(RowState.Verified, RowReason.Defect)` == RowSignal.Agrees
-  - <a id="/functions/SignalOf/verify/1/row/3"></a>`(RowState.Verified, RowReason.Infrastructure)` == RowSignal.Agrees
-  - <a id="/functions/SignalOf/verify/1/row/4"></a>`(RowState.Failed, RowReason.NotApplicable)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - <a id="/functions/SignalOf/verify/1/row/5"></a>`(RowState.Failed, RowReason.Defect)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - <a id="/functions/SignalOf/verify/1/row/6"></a>`(RowState.Failed, RowReason.Infrastructure)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - <a id="/functions/SignalOf/verify/1/row/7"></a>`(RowState.Unverified, RowReason.Defect)` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
-  - <a id="/functions/SignalOf/verify/1/row/8"></a>`(RowState.Unverified, RowReason.Infrastructure)` == RowSignal.NoEvidence
-  - <a id="/functions/SignalOf/verify/1/row/9"></a>`(RowState.Unverified, RowReason.NotApplicable)` == RowSignal.NoEvidence
-  - <a id="/functions/SignalOf/verify/1/row/10"></a>`(RowState.Refused, RowReason.NotApplicable)` == RowSignal.NoEvidence
-  - <a id="/functions/SignalOf/verify/1/row/11"></a>`(RowState.Refused, RowReason.Defect)` == RowSignal.NoEvidence
-  - <a id="/functions/SignalOf/verify/1/row/12"></a>`(RowState.Refused, RowReason.Infrastructure)` == RowSignal.NoEvidence
+  - <a id="/functions/SignalOf/verify/1/row/1"></a>`(RowState.Verified, RowReason.NotApplicable)` == RowSignal.Agrees _[verified]_ — returned a value
+  - <a id="/functions/SignalOf/verify/1/row/2"></a>`(RowState.Verified, RowReason.Defect)` == RowSignal.Agrees _[verified]_ — returned a value
+  - <a id="/functions/SignalOf/verify/1/row/3"></a>`(RowState.Verified, RowReason.Infrastructure)` == RowSignal.Agrees _[verified]_ — returned a value
+  - <a id="/functions/SignalOf/verify/1/row/4"></a>`(RowState.Failed, RowReason.NotApplicable)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure) _[verified]_ — returned a value
+  - <a id="/functions/SignalOf/verify/1/row/5"></a>`(RowState.Failed, RowReason.Defect)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure) _[verified]_ — returned a value
+  - <a id="/functions/SignalOf/verify/1/row/6"></a>`(RowState.Failed, RowReason.Infrastructure)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure) _[verified]_ — returned a value
+  - <a id="/functions/SignalOf/verify/1/row/7"></a>`(RowState.Unverified, RowReason.Defect)` == RowSignal.Distinguishes(DistinguishedBy.ByDefect) _[verified]_ — returned a value
+  - <a id="/functions/SignalOf/verify/1/row/8"></a>`(RowState.Unverified, RowReason.Infrastructure)` == RowSignal.NoEvidence _[verified]_ — returned a value
+  - <a id="/functions/SignalOf/verify/1/row/9"></a>`(RowState.Unverified, RowReason.NotApplicable)` == RowSignal.NoEvidence _[verified]_ — returned a value
+  - <a id="/functions/SignalOf/verify/1/row/10"></a>`(RowState.Refused, RowReason.NotApplicable)` == RowSignal.NoEvidence _[verified]_ — returned a value
+  - <a id="/functions/SignalOf/verify/1/row/11"></a>`(RowState.Refused, RowReason.Defect)` == RowSignal.NoEvidence _[verified]_ — returned a value
+  - <a id="/functions/SignalOf/verify/1/row/12"></a>`(RowState.Refused, RowReason.Infrastructure)` == RowSignal.NoEvidence _[verified]_ — returned a value
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
@@ -76,15 +76,15 @@ distinguished. The fold's identity is Agrees.
 **Verified behaviors:**
 
 - **Signal fold precedence** _[verified]_ — listed examples checked
-  - <a id="/functions/CombineSignals/verify/1/row/1"></a>`(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.Agrees)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - <a id="/functions/CombineSignals/verify/1/row/2"></a>`(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.NoEvidence)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - <a id="/functions/CombineSignals/verify/1/row/3"></a>`(acc: RowSignal.Distinguishes(DistinguishedBy.ByDefect), next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
-  - <a id="/functions/CombineSignals/verify/1/row/4"></a>`(acc: RowSignal.NoEvidence, next: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
-  - <a id="/functions/CombineSignals/verify/1/row/5"></a>`(acc: RowSignal.NoEvidence, next: RowSignal.NoEvidence)` == RowSignal.NoEvidence
-  - <a id="/functions/CombineSignals/verify/1/row/6"></a>`(acc: RowSignal.NoEvidence, next: RowSignal.Agrees)` == RowSignal.NoEvidence
-  - <a id="/functions/CombineSignals/verify/1/row/7"></a>`(acc: RowSignal.Agrees, next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - <a id="/functions/CombineSignals/verify/1/row/8"></a>`(acc: RowSignal.Agrees, next: RowSignal.NoEvidence)` == RowSignal.NoEvidence
-  - <a id="/functions/CombineSignals/verify/1/row/9"></a>`(acc: RowSignal.Agrees, next: RowSignal.Agrees)` == RowSignal.Agrees
+  - <a id="/functions/CombineSignals/verify/1/row/1"></a>`(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.Agrees)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure) _[verified]_ — returned a value
+  - <a id="/functions/CombineSignals/verify/1/row/2"></a>`(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.NoEvidence)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure) _[verified]_ — returned a value
+  - <a id="/functions/CombineSignals/verify/1/row/3"></a>`(acc: RowSignal.Distinguishes(DistinguishedBy.ByDefect), next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect) _[verified]_ — returned a value
+  - <a id="/functions/CombineSignals/verify/1/row/4"></a>`(acc: RowSignal.NoEvidence, next: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect) _[verified]_ — returned a value
+  - <a id="/functions/CombineSignals/verify/1/row/5"></a>`(acc: RowSignal.NoEvidence, next: RowSignal.NoEvidence)` == RowSignal.NoEvidence _[verified]_ — returned a value
+  - <a id="/functions/CombineSignals/verify/1/row/6"></a>`(acc: RowSignal.NoEvidence, next: RowSignal.Agrees)` == RowSignal.NoEvidence _[verified]_ — returned a value
+  - <a id="/functions/CombineSignals/verify/1/row/7"></a>`(acc: RowSignal.Agrees, next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure) _[verified]_ — returned a value
+  - <a id="/functions/CombineSignals/verify/1/row/8"></a>`(acc: RowSignal.Agrees, next: RowSignal.NoEvidence)` == RowSignal.NoEvidence _[verified]_ — returned a value
+  - <a id="/functions/CombineSignals/verify/1/row/9"></a>`(acc: RowSignal.Agrees, next: RowSignal.Agrees)` == RowSignal.Agrees _[verified]_ — returned a value
 
 **Evidence:** 5 outcomes · 5 by rows · CC 4
 
@@ -125,13 +125,13 @@ Indistinguishable.
 **Verified behaviors:**
 
 - **Variant classification** _[verified]_ — listed examples checked
-  - `(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
-  - `(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
-  - `(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.NoIndependentOracle
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)` == MutationOutcome.Unassessed
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Indistinguishable
+  - `(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) _[verified]_ — returned a value
+  - `(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) _[verified]_ — returned a value
+  - `(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.NoIndependentOracle _[verified]_ — returned a value
+  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure) _[verified]_ — returned a value
+  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == MutationOutcome.Distinguished(DistinguishedBy.ByDefect) _[verified]_ — returned a value
+  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)` == MutationOutcome.Unassessed _[verified]_ — returned a value
+  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Indistinguishable _[verified]_ — returned a value
 
 **Evidence:** 7 outcomes · 7 by rows · CC 5
 
@@ -158,10 +158,10 @@ Verified is no flip at all.
 **Verified behaviors:**
 
 - **Proof flip per variant outcome** _[verified]_ — listed examples checked
-  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/1"></a>`RowState.Verified` == false
-  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/2"></a>`RowState.Failed` == true
-  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/3"></a>`RowState.Refused` == true
-  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/4"></a>`RowState.Unverified` == false
+  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/1"></a>`RowState.Verified` == false _[verified]_ — returned `false`
+  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/2"></a>`RowState.Failed` == true _[verified]_ — returned `true`
+  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/3"></a>`RowState.Refused` == true _[verified]_ — returned `true`
+  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/4"></a>`RowState.Unverified` == false _[verified]_ — returned `false`
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
@@ -186,11 +186,11 @@ entitled channel.
 **Verified behaviors:**
 
 - **Proof tier application** _[verified]_ — listed examples checked
-  - <a id="/functions/ApplyProofTier/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, true)` == MutationOutcome.Distinguished(DistinguishedBy.ByProof)
-  - <a id="/functions/ApplyProofTier/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, false)` == MutationOutcome.Indistinguishable
-  - <a id="/functions/ApplyProofTier/verify/1/row/3"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
-  - <a id="/functions/ApplyProofTier/verify/1/row/4"></a>`(MutationOutcome.NoIndependentOracle, true)` == MutationOutcome.NoIndependentOracle
-  - <a id="/functions/ApplyProofTier/verify/1/row/5"></a>`(MutationOutcome.Unassessed, true)` == MutationOutcome.Unassessed
+  - <a id="/functions/ApplyProofTier/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, true)` == MutationOutcome.Distinguished(DistinguishedBy.ByProof) _[verified]_ — returned a value
+  - <a id="/functions/ApplyProofTier/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, false)` == MutationOutcome.Indistinguishable _[verified]_ — returned a value
+  - <a id="/functions/ApplyProofTier/verify/1/row/3"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure) _[verified]_ — returned a value
+  - <a id="/functions/ApplyProofTier/verify/1/row/4"></a>`(MutationOutcome.NoIndependentOracle, true)` == MutationOutcome.NoIndependentOracle _[verified]_ — returned a value
+  - <a id="/functions/ApplyProofTier/verify/1/row/5"></a>`(MutationOutcome.Unassessed, true)` == MutationOutcome.Unassessed _[verified]_ — returned a value
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
@@ -214,13 +214,13 @@ Select guidance from typed evidence, never from diagnostic prose.
 **Verified behaviors:**
 
 - **Comparison guidance** _[verified]_ — listed examples checked
-  - <a id="/functions/GuidanceForComparison/verify/1/row/1"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Returned, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
-  - <a id="/functions/GuidanceForComparison/verify/1/row/2"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
-  - <a id="/functions/GuidanceForComparison/verify/1/row/3"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Faulted, rowPresent: true)` == SurvivorGuidance.OfferRowNeutral
-  - <a id="/functions/GuidanceForComparison/verify/1/row/4"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.OfferRowNeutral
-  - <a id="/functions/GuidanceForComparison/verify/1/row/5"></a>`(evidence: ComparisonEvidence.SampledEquivalent, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.AdviseDeletion
-  - <a id="/functions/GuidanceForComparison/verify/1/row/6"></a>`(evidence: ComparisonEvidence.Inconclusive, variant: ObservedOutcome.Returned, rowPresent: false)` == SurvivorGuidance.ExplainInconclusive
-  - <a id="/functions/GuidanceForComparison/verify/1/row/7"></a>`(evidence: ComparisonEvidence.OperationalLoss, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.ExplainOperationalLoss
+  - <a id="/functions/GuidanceForComparison/verify/1/row/1"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Returned, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection _[verified]_ — returned a value
+  - <a id="/functions/GuidanceForComparison/verify/1/row/2"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection _[verified]_ — returned a value
+  - <a id="/functions/GuidanceForComparison/verify/1/row/3"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Faulted, rowPresent: true)` == SurvivorGuidance.OfferRowNeutral _[verified]_ — returned a value
+  - <a id="/functions/GuidanceForComparison/verify/1/row/4"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.OfferRowNeutral _[verified]_ — returned a value
+  - <a id="/functions/GuidanceForComparison/verify/1/row/5"></a>`(evidence: ComparisonEvidence.SampledEquivalent, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.AdviseDeletion _[verified]_ — returned a value
+  - <a id="/functions/GuidanceForComparison/verify/1/row/6"></a>`(evidence: ComparisonEvidence.Inconclusive, variant: ObservedOutcome.Returned, rowPresent: false)` == SurvivorGuidance.ExplainInconclusive _[verified]_ — returned a value
+  - <a id="/functions/GuidanceForComparison/verify/1/row/7"></a>`(evidence: ComparisonEvidence.OperationalLoss, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.ExplainOperationalLoss _[verified]_ — returned a value
 
 **Evidence:** 9 outcomes · 9 by rows · CC 7
 
@@ -243,12 +243,12 @@ Indistinguishable candidate is submitted; disproof and refusal leave it.
 **Verified behaviors:**
 
 - **Equivalence application** _[verified]_ — listed examples checked
-  - <a id="/functions/ApplyEquivalence/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.Proved)` == MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
-  - <a id="/functions/ApplyEquivalence/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentBySampling)` == MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)
-  - <a id="/functions/ApplyEquivalence/verify/1/row/3"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.Disproved)` == MutationOutcome.Indistinguishable
-  - <a id="/functions/ApplyEquivalence/verify/1/row/4"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.RefusedCheck)` == MutationOutcome.Indistinguishable
-  - <a id="/functions/ApplyEquivalence/verify/1/row/5"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), EquivalenceVerdict.Proved)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
-  - <a id="/functions/ApplyEquivalence/verify/1/row/6"></a>`(MutationOutcome.NoIndependentOracle, EquivalenceVerdict.Proved)` == MutationOutcome.NoIndependentOracle
+  - <a id="/functions/ApplyEquivalence/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.Proved)` == MutationOutcome.Equivalent(EquivalenceEvidence.Proved) _[verified]_ — returned a value
+  - <a id="/functions/ApplyEquivalence/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentBySampling)` == MutationOutcome.Equivalent(EquivalenceEvidence.Sampled) _[verified]_ — returned a value
+  - <a id="/functions/ApplyEquivalence/verify/1/row/3"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.Disproved)` == MutationOutcome.Indistinguishable _[verified]_ — returned a value
+  - <a id="/functions/ApplyEquivalence/verify/1/row/4"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.RefusedCheck)` == MutationOutcome.Indistinguishable _[verified]_ — returned a value
+  - <a id="/functions/ApplyEquivalence/verify/1/row/5"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), EquivalenceVerdict.Proved)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure) _[verified]_ — returned a value
+  - <a id="/functions/ApplyEquivalence/verify/1/row/6"></a>`(MutationOutcome.NoIndependentOracle, EquivalenceVerdict.Proved)` == MutationOutcome.NoIndependentOracle _[verified]_ — returned a value
 
 **Evidence:** 5 outcomes · 5 by rows · CC 4
 
@@ -274,10 +274,10 @@ the rows, so it is reported separately and excluded (ADR-0019).
 **Verified behaviors:**
 
 - **Channel denominator membership** _[verified]_ — listed examples checked
-  - <a id="/functions/ChannelCountsInDenominator/verify/1/row/1"></a>`DistinguishedBy.ByRowFailure` == true
-  - <a id="/functions/ChannelCountsInDenominator/verify/1/row/2"></a>`DistinguishedBy.ByDefect` == true
-  - <a id="/functions/ChannelCountsInDenominator/verify/1/row/3"></a>`DistinguishedBy.ByProof` == true
-  - <a id="/functions/ChannelCountsInDenominator/verify/1/row/4"></a>`DistinguishedBy.ByAnalysis` == false
+  - <a id="/functions/ChannelCountsInDenominator/verify/1/row/1"></a>`DistinguishedBy.ByRowFailure` == true _[verified]_ — returned `true`
+  - <a id="/functions/ChannelCountsInDenominator/verify/1/row/2"></a>`DistinguishedBy.ByDefect` == true _[verified]_ — returned `true`
+  - <a id="/functions/ChannelCountsInDenominator/verify/1/row/3"></a>`DistinguishedBy.ByProof` == true _[verified]_ — returned `true`
+  - <a id="/functions/ChannelCountsInDenominator/verify/1/row/4"></a>`DistinguishedBy.ByAnalysis` == false _[verified]_ — returned `false`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -324,13 +324,13 @@ reads it, and the build fails on VariantsLost and NothingAssessed.
 **Verified behaviors:**
 
 - **Measurement loss** _[verified]_ — listed examples checked
-  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)` == MutationLoss.NothingDerived
-  - `(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)` == MutationLoss.NoLoss
-  - `(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.VariantsLost
-  - `(unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1)` == MutationLoss.NothingAssessed
-  - `(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)` == MutationLoss.NoLoss
-  - `(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)` == MutationLoss.VariantsLost
-  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.NoLoss
+  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)` == MutationLoss.NothingDerived _[verified]_ — returned a value
+  - `(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)` == MutationLoss.NoLoss _[verified]_ — returned a value
+  - `(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.VariantsLost _[verified]_ — returned a value
+  - `(unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1)` == MutationLoss.NothingAssessed _[verified]_ — returned a value
+  - `(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)` == MutationLoss.NoLoss _[verified]_ — returned a value
+  - `(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)` == MutationLoss.VariantsLost _[verified]_ — returned a value
+  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.NoLoss _[verified]_ — returned a value
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 
@@ -358,13 +358,13 @@ and proved-equivalent variants carry no under-constraint claim.
 **Verified behaviors:**
 
 - **Contract diagnostic surface** _[verified]_ — listed examples checked
-  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, false)` == true
-  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, true)` == false
-  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/3"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), false)` == false
-  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/4"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis), false)` == false
-  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/5"></a>`(MutationOutcome.NoIndependentOracle, false)` == false
-  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/6"></a>`(MutationOutcome.Unassessed, false)` == false
-  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/7"></a>`(MutationOutcome.Equivalent(EquivalenceEvidence.Proved), false)` == false
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, false)` == true _[verified]_ — returned a value
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, true)` == false _[verified]_ — returned `false`
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/3"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), false)` == false _[verified]_ — returned `false`
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/4"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis), false)` == false _[verified]_ — returned `false`
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/5"></a>`(MutationOutcome.NoIndependentOracle, false)` == false _[verified]_ — returned `false`
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/6"></a>`(MutationOutcome.Unassessed, false)` == false _[verified]_ — returned `false`
+  - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/7"></a>`(MutationOutcome.Equivalent(EquivalenceEvidence.Proved), false)` == false _[verified]_ — returned `false`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -393,14 +393,14 @@ nothing either way.
 **Verified behaviors:**
 
 - **Denominator membership** _[verified]_ — listed examples checked
-  - <a id="/functions/CountsInDenominator/verify/1/row/1"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)` == true
-  - <a id="/functions/CountsInDenominator/verify/1/row/2"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByDefect)` == true
-  - <a id="/functions/CountsInDenominator/verify/1/row/3"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByProof)` == true
-  - <a id="/functions/CountsInDenominator/verify/1/row/4"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)` == false
-  - <a id="/functions/CountsInDenominator/verify/1/row/5"></a>`MutationOutcome.Indistinguishable` == true
-  - <a id="/functions/CountsInDenominator/verify/1/row/6"></a>`MutationOutcome.NoIndependentOracle` == false
-  - <a id="/functions/CountsInDenominator/verify/1/row/7"></a>`MutationOutcome.Unassessed` == false
-  - <a id="/functions/CountsInDenominator/verify/1/row/8"></a>`MutationOutcome.Equivalent(EquivalenceEvidence.Proved)` == false
+  - <a id="/functions/CountsInDenominator/verify/1/row/1"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)` == true _[verified]_ — returned `true`
+  - <a id="/functions/CountsInDenominator/verify/1/row/2"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByDefect)` == true _[verified]_ — returned `true`
+  - <a id="/functions/CountsInDenominator/verify/1/row/3"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByProof)` == true _[verified]_ — returned `true`
+  - <a id="/functions/CountsInDenominator/verify/1/row/4"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)` == false _[verified]_ — returned `false`
+  - <a id="/functions/CountsInDenominator/verify/1/row/5"></a>`MutationOutcome.Indistinguishable` == true _[verified]_ — returned `true`
+  - <a id="/functions/CountsInDenominator/verify/1/row/6"></a>`MutationOutcome.NoIndependentOracle` == false _[verified]_ — returned `false`
+  - <a id="/functions/CountsInDenominator/verify/1/row/7"></a>`MutationOutcome.Unassessed` == false _[verified]_ — returned `false`
+  - <a id="/functions/CountsInDenominator/verify/1/row/8"></a>`MutationOutcome.Equivalent(EquivalenceEvidence.Proved)` == false _[verified]_ — returned `false`
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
@@ -422,10 +422,10 @@ Operational failure and missing outcomes carry no mutation evidence.
 **Verified behaviors:**
 
 - **all executed row loss states** _[verified]_ — listed examples checked
-  - <a id="/functions/ExecutedRowReason/verify/1/row/1"></a>`(noOutcome: false, operationalFailure: false)` == RowReason.Defect
-  - <a id="/functions/ExecutedRowReason/verify/1/row/2"></a>`(noOutcome: true, operationalFailure: false)` == RowReason.Infrastructure
-  - <a id="/functions/ExecutedRowReason/verify/1/row/3"></a>`(noOutcome: false, operationalFailure: true)` == RowReason.Infrastructure
-  - <a id="/functions/ExecutedRowReason/verify/1/row/4"></a>`(noOutcome: true, operationalFailure: true)` == RowReason.Infrastructure
+  - <a id="/functions/ExecutedRowReason/verify/1/row/1"></a>`(noOutcome: false, operationalFailure: false)` == RowReason.Defect _[verified]_ — returned a value
+  - <a id="/functions/ExecutedRowReason/verify/1/row/2"></a>`(noOutcome: true, operationalFailure: false)` == RowReason.Infrastructure _[verified]_ — returned a value
+  - <a id="/functions/ExecutedRowReason/verify/1/row/3"></a>`(noOutcome: false, operationalFailure: true)` == RowReason.Infrastructure _[verified]_ — returned a value
+  - <a id="/functions/ExecutedRowReason/verify/1/row/4"></a>`(noOutcome: true, operationalFailure: true)` == RowReason.Infrastructure _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 3
 
@@ -442,22 +442,22 @@ Reuse requires current producer evidence, matching source and a complete assessm
 **Verified behaviors:**
 
 - **all reuse states** _[verified]_ — listed examples checked
-  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: false)` == false
-  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: true)` == false
-  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: false)` == false
-  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: true)` == false
-  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: false)` == false
-  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: true)` == false
-  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: false)` == false
-  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: true)` == false
-  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: false)` == false
-  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: true)` == false
-  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: false)` == false
-  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: true)` == false
-  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: false)` == false
-  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: true)` == false
-  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: false)` == false
-  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: true)` == true
+  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: false)` == false _[verified]_ — returned a value
+  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: true)` == false _[verified]_ — returned a value
+  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: false)` == false _[verified]_ — returned a value
+  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: true)` == false _[verified]_ — returned a value
+  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: false)` == false _[verified]_ — returned a value
+  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: true)` == false _[verified]_ — returned a value
+  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: false)` == false _[verified]_ — returned a value
+  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: true)` == false _[verified]_ — returned a value
+  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: false)` == false _[verified]_ — returned a value
+  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: true)` == false _[verified]_ — returned a value
+  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: false)` == false _[verified]_ — returned a value
+  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: true)` == false _[verified]_ — returned a value
+  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: false)` == false _[verified]_ — returned a value
+  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: true)` == false _[verified]_ — returned a value
+  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: false)` == false _[verified]_ — returned a value
+  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: true)` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -481,15 +481,15 @@ The tally column of a variant's result, for the progress a build shows.
 **Verified behaviors:**
 
 - **every outcome's column** _[verified]_ — listed examples checked
-  - <a id="/functions/ProgressTallyOf/verify/1/row/1"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)` == ProgressTally.Killed
-  - <a id="/functions/ProgressTallyOf/verify/1/row/2"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByDefect)` == ProgressTally.Killed
-  - <a id="/functions/ProgressTallyOf/verify/1/row/3"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByProof)` == ProgressTally.Killed
-  - <a id="/functions/ProgressTallyOf/verify/1/row/4"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)` == ProgressTally.Other
-  - <a id="/functions/ProgressTallyOf/verify/1/row/5"></a>`MutationOutcome.Indistinguishable` == ProgressTally.Survived
-  - <a id="/functions/ProgressTallyOf/verify/1/row/6"></a>`MutationOutcome.NoIndependentOracle` == ProgressTally.Other
-  - <a id="/functions/ProgressTallyOf/verify/1/row/7"></a>`MutationOutcome.Unassessed` == ProgressTally.Other
-  - <a id="/functions/ProgressTallyOf/verify/1/row/8"></a>`MutationOutcome.Equivalent(EquivalenceEvidence.Proved)` == ProgressTally.Equivalent
-  - <a id="/functions/ProgressTallyOf/verify/1/row/9"></a>`MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)` == ProgressTally.Equivalent
+  - <a id="/functions/ProgressTallyOf/verify/1/row/1"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)` == ProgressTally.Killed _[verified]_ — returned a value
+  - <a id="/functions/ProgressTallyOf/verify/1/row/2"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByDefect)` == ProgressTally.Killed _[verified]_ — returned a value
+  - <a id="/functions/ProgressTallyOf/verify/1/row/3"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByProof)` == ProgressTally.Killed _[verified]_ — returned a value
+  - <a id="/functions/ProgressTallyOf/verify/1/row/4"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)` == ProgressTally.Other _[verified]_ — returned a value
+  - <a id="/functions/ProgressTallyOf/verify/1/row/5"></a>`MutationOutcome.Indistinguishable` == ProgressTally.Survived _[verified]_ — returned a value
+  - <a id="/functions/ProgressTallyOf/verify/1/row/6"></a>`MutationOutcome.NoIndependentOracle` == ProgressTally.Other _[verified]_ — returned a value
+  - <a id="/functions/ProgressTallyOf/verify/1/row/7"></a>`MutationOutcome.Unassessed` == ProgressTally.Other _[verified]_ — returned a value
+  - <a id="/functions/ProgressTallyOf/verify/1/row/8"></a>`MutationOutcome.Equivalent(EquivalenceEvidence.Proved)` == ProgressTally.Equivalent _[verified]_ — returned a value
+  - <a id="/functions/ProgressTallyOf/verify/1/row/9"></a>`MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)` == ProgressTally.Equivalent _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 5
 

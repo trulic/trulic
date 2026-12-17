@@ -21,7 +21,7 @@ internal sealed class DocEvidenceLinks
         {
             foreach (var alias in module.Types)
                 links.Add(module.Name, CheckOwners.CheckTarget(module.Name, alias.Name), Base("types", alias.Name), alias.Name,
-                    alias.Verifications, [], VerifyEntryNaming.AliasEntryName);
+                    alias.Verifications, []);
             foreach (var union in module.Unions)
                 links.Add(module.Name, Base("unions", union.Name), union.Name, union.TransitionGraph);
             foreach (var shape in module.Shapes)
@@ -30,7 +30,7 @@ internal sealed class DocEvidenceLinks
                 links.Add(module.Name, Base("entities", entity.Name), entity.Name, entity.TransitionGraph);
             foreach (var function in module.Functions)
                 links.Add(module.Name, module.Name + "." + function.Name, Base("functions", function.Name), function.Name,
-                    function.Verifications, function.ForallClaims, VerifyEntryNaming.EntryName);
+                    function.Verifications, function.ForallClaims);
         }
 
         foreach (var owner in docs.Modules.SelectMany(module => module.OutcomeOwners))
@@ -81,18 +81,18 @@ internal sealed class DocEvidenceLinks
     private void Add(string module, string anchorBase, string host, DocTransitionGraph? graph)
     {
         if (graph is not null)
-            Add(module, module + "." + host, anchorBase, host, graph.Verifications, graph.ForallClaims, VerifyEntryNaming.EntryName);
+            Add(module, module + "." + host, anchorBase, host, graph.Verifications, graph.ForallClaims);
     }
 
     private void Add(string module, string target, string anchorBase, string owner,
-        IReadOnlyList<DocVerification> verifications, IReadOnlyList<DocForallClaim> claims, Func<string, string, int, int, string> entryName)
+        IReadOnlyList<DocVerification> verifications, IReadOnlyList<DocForallClaim> claims)
     {
         for (var block = 0; block < verifications.Count; block++)
         {
             var verification = verifications[block];
             for (var row = 0; row < verification.Assertions.Count; row++)
-                Put(new(target, entryName(owner, verification.Name, row, verification.Assertions.Count), DocEvidenceReferenceKind.Row),
-                    new(module, RowAnchor(anchorBase, block, row), $"\"{verification.Name}\", row {row + 1}"));
+                if (verification.Assertions[row].Example is { } example)
+                    Put(example.Reference, new(module, RowAnchor(anchorBase, block, row), $"\"{verification.Name}\", row {row + 1}"));
         }
         for (var claim = 0; claim < claims.Count; claim++)
         {

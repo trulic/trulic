@@ -70,25 +70,25 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
 **Verified behaviors:**
 
 - **Sort classification** _[verified]_ — listed examples checked
-  - <a id="/functions/SortFamily/verify/1/row/1"></a>`"Integer"` == SmtSort.IntSort
-  - <a id="/functions/SortFamily/verify/1/row/2"></a>`"Boolean"` == SmtSort.BoolSort
-  - <a id="/functions/SortFamily/verify/1/row/3"></a>`"Decimal"` == SmtSort.RealSort
-  - <a id="/functions/SortFamily/verify/1/row/4"></a>`"Rational"` == SmtSort.RealSort
-  - <a id="/functions/SortFamily/verify/1/row/5"></a>`"String"` == SmtSort.Uninterpreted
-  - <a id="/functions/SortFamily/verify/1/row/6"></a>`"Invoice"` == SmtSort.Uninterpreted
-  - <a id="/functions/SortFamily/verify/1/row/7"></a>`"List"` == SmtSort.SeqSort
-  - <a id="/functions/SortFamily/verify/1/row/8"></a>`"Map"` == SmtSort.Uninterpreted
+  - <a id="/functions/SortFamily/verify/1/row/1"></a>`"Integer"` == SmtSort.IntSort _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/1/row/2"></a>`"Boolean"` == SmtSort.BoolSort _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/1/row/3"></a>`"Decimal"` == SmtSort.RealSort _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/1/row/4"></a>`"Rational"` == SmtSort.RealSort _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/1/row/5"></a>`"String"` == SmtSort.Uninterpreted _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/1/row/6"></a>`"Invoice"` == SmtSort.Uninterpreted _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/1/row/7"></a>`"List"` == SmtSort.SeqSort _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/1/row/8"></a>`"Map"` == SmtSort.Uninterpreted _[verified]_ — returned a value
 - **The timeline names count, so they reach the Int sort** _[verified]_ — listed examples checked
-  - <a id="/functions/SortFamily/verify/2/row/1"></a>`"Instant"` == SmtSort.IntSort
-  - <a id="/functions/SortFamily/verify/2/row/2"></a>`"Duration"` == SmtSort.IntSort
-  - <a id="/functions/SortFamily/verify/2/row/3"></a>`"Date"` == SmtSort.IntSort
-  - <a id="/functions/SortFamily/verify/2/row/4"></a>`"Time"` == SmtSort.IntSort
+  - <a id="/functions/SortFamily/verify/2/row/1"></a>`"Instant"` == SmtSort.IntSort _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/2/row/2"></a>`"Duration"` == SmtSort.IntSort _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/2/row/3"></a>`"Date"` == SmtSort.IntSort _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/2/row/4"></a>`"Time"` == SmtSort.IntSort _[verified]_ — returned a value
 - **Calendar, zone and datetime work is not linear, so it refuses** _[verified]_ — listed examples checked
-  - <a id="/functions/SortFamily/verify/3/row/1"></a>`"CalendarShiftFault"` == SmtSort.Uninterpreted
-  - <a id="/functions/SortFamily/verify/3/row/2"></a>`"CalendarDuration"` == SmtSort.Uninterpreted
-  - <a id="/functions/SortFamily/verify/3/row/3"></a>`"Zone"` == SmtSort.Uninterpreted
-  - <a id="/functions/SortFamily/verify/3/row/4"></a>`"DayOfWeek"` == SmtSort.Uninterpreted
-  - <a id="/functions/SortFamily/verify/3/row/5"></a>`"LocalDateTime"` == SmtSort.Uninterpreted
+  - <a id="/functions/SortFamily/verify/3/row/1"></a>`"CalendarShiftFault"` == SmtSort.Uninterpreted _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/3/row/2"></a>`"CalendarDuration"` == SmtSort.Uninterpreted _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/3/row/3"></a>`"Zone"` == SmtSort.Uninterpreted _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/3/row/4"></a>`"DayOfWeek"` == SmtSort.Uninterpreted _[verified]_ — returned a value
+  - <a id="/functions/SortFamily/verify/3/row/5"></a>`"LocalDateTime"` == SmtSort.Uninterpreted _[verified]_ — returned a value
 
 **Evidence:** 10 outcomes · 10 by rows · CC 10
 
@@ -121,14 +121,14 @@ same-named built-in.
 **Verified behaviors:**
 
 - **Declared equality by declaration kind** _[verified]_ — listed examples checked
-  - <a id="/functions/EqualityEncodingFor/verify/1/row/1"></a>`("Order", TypeDeclKind.ShapeType)` == EqualityEncoding.ByFields
-  - <a id="/functions/EqualityEncodingFor/verify/1/row/2"></a>`("Customer", TypeDeclKind.EntityType)` == EqualityEncoding.ByIdentity
-  - <a id="/functions/EqualityEncodingFor/verify/1/row/3"></a>`("Order", TypeDeclKind.Ambiguous)` == EqualityEncoding.Inexpressible
-  - <a id="/functions/EqualityEncodingFor/verify/1/row/4"></a>`("String", TypeDeclKind.Undeclared)` == EqualityEncoding.ByValue
-  - <a id="/functions/EqualityEncodingFor/verify/1/row/5"></a>`("List", TypeDeclKind.Undeclared)` == EqualityEncoding.Inexpressible
+  - <a id="/functions/EqualityEncodingFor/verify/1/row/1"></a>`("Order", TypeDeclKind.ShapeType)` == EqualityEncoding.ByFields _[verified]_ — returned a value
+  - <a id="/functions/EqualityEncodingFor/verify/1/row/2"></a>`("Customer", TypeDeclKind.EntityType)` == EqualityEncoding.ByIdentity _[verified]_ — returned a value
+  - <a id="/functions/EqualityEncodingFor/verify/1/row/3"></a>`("Order", TypeDeclKind.Ambiguous)` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
+  - <a id="/functions/EqualityEncodingFor/verify/1/row/4"></a>`("String", TypeDeclKind.Undeclared)` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/EqualityEncodingFor/verify/1/row/5"></a>`("List", TypeDeclKind.Undeclared)` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
 - **A declared name never reaches the built-in scalar table** _[verified]_ — listed examples checked
-  - <a id="/functions/EqualityEncodingFor/verify/2/row/1"></a>`("Email", TypeDeclKind.NonAggregate)` == EqualityEncoding.Inexpressible
-  - <a id="/functions/EqualityEncodingFor/verify/2/row/2"></a>`("Sku", TypeDeclKind.Hidden)` == EqualityEncoding.Inexpressible
+  - <a id="/functions/EqualityEncodingFor/verify/2/row/1"></a>`("Email", TypeDeclKind.NonAggregate)` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
+  - <a id="/functions/EqualityEncodingFor/verify/2/row/2"></a>`("Sku", TypeDeclKind.Hidden)` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
@@ -165,29 +165,29 @@ else falls to its sort family.
 **Verified behaviors:**
 
 - **Opaque scalars compare by value** _[verified]_ — listed examples checked
-  - <a id="/functions/UndeclaredEquality/verify/1/row/1"></a>`"String"` == EqualityEncoding.ByValue
-  - <a id="/functions/UndeclaredEquality/verify/1/row/2"></a>`"Uuid"` == EqualityEncoding.ByValue
-  - <a id="/functions/UndeclaredEquality/verify/1/row/3"></a>`"Date"` == EqualityEncoding.ByValue
-  - <a id="/functions/UndeclaredEquality/verify/1/row/4"></a>`"Time"` == EqualityEncoding.ByValue
-  - <a id="/functions/UndeclaredEquality/verify/1/row/5"></a>`"Instant"` == EqualityEncoding.ByValue
-  - <a id="/functions/UndeclaredEquality/verify/1/row/6"></a>`"LocalDateTime"` == EqualityEncoding.ByValue
-  - <a id="/functions/UndeclaredEquality/verify/1/row/7"></a>`"Duration"` == EqualityEncoding.ByValue
-  - <a id="/functions/UndeclaredEquality/verify/1/row/8"></a>`"Bytes"` == EqualityEncoding.ByValue
-  - <a id="/functions/UndeclaredEquality/verify/1/row/9"></a>`"Zone"` == EqualityEncoding.ByValue
-  - <a id="/functions/UndeclaredEquality/verify/1/row/10"></a>`"CalendarDuration"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/1/row/1"></a>`"String"` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/1/row/2"></a>`"Uuid"` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/1/row/3"></a>`"Date"` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/1/row/4"></a>`"Time"` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/1/row/5"></a>`"Instant"` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/1/row/6"></a>`"LocalDateTime"` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/1/row/7"></a>`"Duration"` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/1/row/8"></a>`"Bytes"` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/1/row/9"></a>`"Zone"` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/1/row/10"></a>`"CalendarDuration"` == EqualityEncoding.ByValue _[verified]_ — returned a value
 - **Numeric and boolean names reach a primitive sort** _[verified]_ — listed examples checked
-  - <a id="/functions/UndeclaredEquality/verify/2/row/1"></a>`"Integer"` == EqualityEncoding.ByValue
-  - <a id="/functions/UndeclaredEquality/verify/2/row/2"></a>`"Decimal"` == EqualityEncoding.ByValue
-  - <a id="/functions/UndeclaredEquality/verify/2/row/3"></a>`"Boolean"` == EqualityEncoding.ByValue
+  - <a id="/functions/UndeclaredEquality/verify/2/row/1"></a>`"Integer"` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/2/row/2"></a>`"Decimal"` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/2/row/3"></a>`"Boolean"` == EqualityEncoding.ByValue _[verified]_ — returned a value
 - **Containers, envelopes, unions and type parameters refuse** _[verified]_ — listed examples checked
-  - <a id="/functions/UndeclaredEquality/verify/3/row/1"></a>`"List"` == EqualityEncoding.Inexpressible
-  - <a id="/functions/UndeclaredEquality/verify/3/row/2"></a>`"Map"` == EqualityEncoding.Inexpressible
-  - <a id="/functions/UndeclaredEquality/verify/3/row/3"></a>`"Option"` == EqualityEncoding.Inexpressible
-  - <a id="/functions/UndeclaredEquality/verify/3/row/4"></a>`"Result"` == EqualityEncoding.Inexpressible
-  - <a id="/functions/UndeclaredEquality/verify/3/row/5"></a>`"OrderStatus"` == EqualityEncoding.Inexpressible
-  - <a id="/functions/UndeclaredEquality/verify/3/row/6"></a>`"DayOfWeek"` == EqualityEncoding.Inexpressible
-  - <a id="/functions/UndeclaredEquality/verify/3/row/7"></a>`"CalendarShiftFault"` == EqualityEncoding.Inexpressible
-  - <a id="/functions/UndeclaredEquality/verify/3/row/8"></a>`"T"` == EqualityEncoding.Inexpressible
+  - <a id="/functions/UndeclaredEquality/verify/3/row/1"></a>`"List"` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/3/row/2"></a>`"Map"` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/3/row/3"></a>`"Option"` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/3/row/4"></a>`"Result"` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/3/row/5"></a>`"OrderStatus"` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/3/row/6"></a>`"DayOfWeek"` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/3/row/7"></a>`"CalendarShiftFault"` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
+  - <a id="/functions/UndeclaredEquality/verify/3/row/8"></a>`"T"` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
 
 **Evidence:** 11 outcomes · 11 by rows · CC 11
 
@@ -223,11 +223,11 @@ was made for (#729, ADR-0028).
 **Verified behaviors:**
 
 - **Primitive sorts compare by value** _[verified]_ — listed examples checked
-  - <a id="/functions/PrimitiveEquality/verify/1/row/1"></a>`SmtSort.IntSort` == EqualityEncoding.ByValue
-  - <a id="/functions/PrimitiveEquality/verify/1/row/2"></a>`SmtSort.RealSort` == EqualityEncoding.ByValue
-  - <a id="/functions/PrimitiveEquality/verify/1/row/3"></a>`SmtSort.BoolSort` == EqualityEncoding.ByValue
-  - <a id="/functions/PrimitiveEquality/verify/1/row/4"></a>`SmtSort.Uninterpreted` == EqualityEncoding.Inexpressible
-  - <a id="/functions/PrimitiveEquality/verify/1/row/5"></a>`SmtSort.SeqSort` == EqualityEncoding.Inexpressible
+  - <a id="/functions/PrimitiveEquality/verify/1/row/1"></a>`SmtSort.IntSort` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/PrimitiveEquality/verify/1/row/2"></a>`SmtSort.RealSort` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/PrimitiveEquality/verify/1/row/3"></a>`SmtSort.BoolSort` == EqualityEncoding.ByValue _[verified]_ — returned a value
+  - <a id="/functions/PrimitiveEquality/verify/1/row/4"></a>`SmtSort.Uninterpreted` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
+  - <a id="/functions/PrimitiveEquality/verify/1/row/5"></a>`SmtSort.SeqSort` == EqualityEncoding.Inexpressible _[verified]_ — returned a value
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
@@ -261,17 +261,17 @@ from the RESULT's sort without asking here (#910).
 **Verified behaviors:**
 
 - **An integer slot records its obligation only against a whole number** _[verified]_ — listed examples checked
-  - <a id="/functions/CanCarrySlotObligation/verify/1/row/1"></a>`(SmtSort.IntSort, true)` == true
-  - <a id="/functions/CanCarrySlotObligation/verify/1/row/2"></a>`(SmtSort.IntSort, false)` == false
+  - <a id="/functions/CanCarrySlotObligation/verify/1/row/1"></a>`(SmtSort.IntSort, true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/CanCarrySlotObligation/verify/1/row/2"></a>`(SmtSort.IntSort, false)` == false _[verified]_ — returned a value
 - **Every other slot family carries no width obligation to lose** _[verified]_ — listed examples checked
-  - <a id="/functions/CanCarrySlotObligation/verify/2/row/1"></a>`(SmtSort.RealSort, false)` == true
-  - <a id="/functions/CanCarrySlotObligation/verify/2/row/2"></a>`(SmtSort.RealSort, true)` == true
-  - <a id="/functions/CanCarrySlotObligation/verify/2/row/3"></a>`(SmtSort.BoolSort, false)` == true
-  - <a id="/functions/CanCarrySlotObligation/verify/2/row/4"></a>`(SmtSort.BoolSort, true)` == true
-  - <a id="/functions/CanCarrySlotObligation/verify/2/row/5"></a>`(SmtSort.SeqSort, false)` == true
-  - <a id="/functions/CanCarrySlotObligation/verify/2/row/6"></a>`(SmtSort.SeqSort, true)` == true
-  - <a id="/functions/CanCarrySlotObligation/verify/2/row/7"></a>`(SmtSort.Uninterpreted, false)` == true
-  - <a id="/functions/CanCarrySlotObligation/verify/2/row/8"></a>`(SmtSort.Uninterpreted, true)` == true
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/1"></a>`(SmtSort.RealSort, false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/2"></a>`(SmtSort.RealSort, true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/3"></a>`(SmtSort.BoolSort, false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/4"></a>`(SmtSort.BoolSort, true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/5"></a>`(SmtSort.SeqSort, false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/6"></a>`(SmtSort.SeqSort, true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/7"></a>`(SmtSort.Uninterpreted, false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/CanCarrySlotObligation/verify/2/row/8"></a>`(SmtSort.Uninterpreted, true)` == true _[verified]_ — returned `true`
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
@@ -312,23 +312,23 @@ refusal; explicit conversions retain their representability obligations.
 **Verified behaviors:**
 
 - **A missing expression case is the encoder's** _[verified]_ — listed examples checked
-  - <a id="/functions/RefusalOwnershipOf/verify/1/row/1"></a>`RefusalCause.UnencodedMatchExpression` == RefusalOwnership.EncoderOwned
-  - <a id="/functions/RefusalOwnershipOf/verify/1/row/2"></a>`RefusalCause.UnencodedExpressionForm` == RefusalOwnership.EncoderOwned
-  - <a id="/functions/RefusalOwnershipOf/verify/1/row/3"></a>`RefusalCause.UnencodedStoredElementProof` == RefusalOwnership.EncoderOwned
-  - <a id="/functions/RefusalOwnershipOf/verify/1/row/4"></a>`RefusalCause.UnencodedCall` == RefusalOwnership.EncoderOwned
-  - <a id="/functions/RefusalOwnershipOf/verify/1/row/5"></a>`RefusalCause.OpaqueEquality` == RefusalOwnership.EncoderOwned
-  - <a id="/functions/RefusalOwnershipOf/verify/1/row/6"></a>`RefusalCause.UnresolvedRejectionProducibility` == RefusalOwnership.EncoderOwned
+  - <a id="/functions/RefusalOwnershipOf/verify/1/row/1"></a>`RefusalCause.UnencodedMatchExpression` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
+  - <a id="/functions/RefusalOwnershipOf/verify/1/row/2"></a>`RefusalCause.UnencodedExpressionForm` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
+  - <a id="/functions/RefusalOwnershipOf/verify/1/row/3"></a>`RefusalCause.UnencodedStoredElementProof` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
+  - <a id="/functions/RefusalOwnershipOf/verify/1/row/4"></a>`RefusalCause.UnencodedCall` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
+  - <a id="/functions/RefusalOwnershipOf/verify/1/row/5"></a>`RefusalCause.OpaqueEquality` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
+  - <a id="/functions/RefusalOwnershipOf/verify/1/row/6"></a>`RefusalCause.UnresolvedRejectionProducibility` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
 - **A missing collection or string encoding is the encoder's** _[verified]_ — listed examples checked
-  - <a id="/functions/RefusalOwnershipOf/verify/2/row/1"></a>`RefusalCause.UnencodedStringMember` == RefusalOwnership.EncoderOwned
-  - <a id="/functions/RefusalOwnershipOf/verify/2/row/2"></a>`RefusalCause.UnencodedListMember` == RefusalOwnership.EncoderOwned
-  - <a id="/functions/RefusalOwnershipOf/verify/2/row/3"></a>`RefusalCause.UnencodedMapMember` == RefusalOwnership.EncoderOwned
-  - <a id="/functions/RefusalOwnershipOf/verify/2/row/4"></a>`RefusalCause.UnencodedCollectionMember` == RefusalOwnership.EncoderOwned
-  - <a id="/functions/RefusalOwnershipOf/verify/2/row/5"></a>`RefusalCause.UnencodedCapabilityInput` == RefusalOwnership.EncoderOwned
-  - <a id="/functions/RefusalOwnershipOf/verify/2/row/6"></a>`RefusalCause.UnencodableTableColumn` == RefusalOwnership.EncoderOwned
-  - <a id="/functions/RefusalOwnershipOf/verify/2/row/7"></a>`RefusalCause.StringRefinementBeyondEquality` == RefusalOwnership.EncoderOwned
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/1"></a>`RefusalCause.UnencodedStringMember` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/2"></a>`RefusalCause.UnencodedListMember` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/3"></a>`RefusalCause.UnencodedMapMember` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/4"></a>`RefusalCause.UnencodedCollectionMember` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/5"></a>`RefusalCause.UnencodedCapabilityInput` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/6"></a>`RefusalCause.UnencodableTableColumn` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
+  - <a id="/functions/RefusalOwnershipOf/verify/2/row/7"></a>`RefusalCause.StringRefinementBeyondEquality` == RefusalOwnership.EncoderOwned _[verified]_ — returned a value
 - **The language intends an answer a wider encoder would make wrong** _[verified]_ — listed examples checked
-  - <a id="/functions/RefusalOwnershipOf/verify/3/row/1"></a>`RefusalCause.CivilConversion` == RefusalOwnership.LanguageIntended
-  - <a id="/functions/RefusalOwnershipOf/verify/3/row/2"></a>`RefusalCause.DefectFreedomUnproven` == RefusalOwnership.LanguageIntended
+  - <a id="/functions/RefusalOwnershipOf/verify/3/row/1"></a>`RefusalCause.CivilConversion` == RefusalOwnership.LanguageIntended _[verified]_ — returned a value
+  - <a id="/functions/RefusalOwnershipOf/verify/3/row/2"></a>`RefusalCause.DefectFreedomUnproven` == RefusalOwnership.LanguageIntended _[verified]_ — returned a value
 
 **Evidence:** 15 outcomes · 15 by rows · CC 15
 
@@ -345,9 +345,9 @@ A runtime Decimal representation carries bounds; Rational arithmetic does not.
 **Verified behaviors:**
 
 - **representation bounds** _[verified]_ — listed examples checked
-  - `"Decimal"` == true
-  - `"Rational"` == false
-  - `"Integer"` == false
+  - `"Decimal"` == true _[verified]_ — returned a value
+  - `"Rational"` == false _[verified]_ — returned a value
+  - `"Integer"` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -364,14 +364,14 @@ Supplied host collections and text expose a signed 32-bit length.
 **Verified behaviors:**
 
 - **size projection ownership** _[verified]_ — listed examples checked
-  - `(receiver: "String", member: "Length")` == true
-  - `(receiver: "Bytes", member: "Length")` == true
-  - `(receiver: "List", member: "Length")` == true
-  - `(receiver: "Map", member: "Length")` == true
-  - `(receiver: "Set", member: "Length")` == true
-  - `(receiver: "Wallet", member: "Length")` == false
-  - `(receiver: "Rational", member: "Length")` == false
-  - `(receiver: "String", member: "Value")` == false
+  - `(receiver: "String", member: "Length")` == true _[verified]_ — returned a value
+  - `(receiver: "Bytes", member: "Length")` == true _[verified]_ — returned a value
+  - `(receiver: "List", member: "Length")` == true _[verified]_ — returned a value
+  - `(receiver: "Map", member: "Length")` == true _[verified]_ — returned a value
+  - `(receiver: "Set", member: "Length")` == true _[verified]_ — returned a value
+  - `(receiver: "Wallet", member: "Length")` == false _[verified]_ — returned a value
+  - `(receiver: "Rational", member: "Length")` == false _[verified]_ — returned a value
+  - `(receiver: "String", member: "Value")` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

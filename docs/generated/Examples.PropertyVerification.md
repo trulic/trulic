@@ -40,7 +40,7 @@ Bounding the domain proves both the identity and that no defect is reachable.
 **Verified behaviors:**
 
 - **concrete case** _[verified]_ — listed examples checked
-  - `3` == 6
+  - `3` == 6 _[verified]_ — returned a value
 
 **Forall claims:**
 
@@ -63,7 +63,7 @@ The result remains Rational until an explicit representation conversion.
 **Verified behaviors:**
 
 - **concrete case** _[verified]_ — listed examples checked
-  - `(a: 1.50, b: 2.50)` == 4.00
+  - `(a: 1.50, b: 2.50)` == 4.00 _[verified]_ — returned a value
 
 **Forall claims:**
 
@@ -95,7 +95,7 @@ quantify over a type that isn't a parameter of the function.
 **Verified behaviors:**
 
 - **negative input flips sign** _[verified]_ — listed examples checked
-  - <a id="/functions/Abs/verify/1/row/1"></a>`-5` == 5
+  - <a id="/functions/Abs/verify/1/row/1"></a>`-5` == 5 _[verified]_ — returned a value
 
 **Forall claims:**
 
@@ -121,7 +121,7 @@ surfaces on reruns.
 **Verified behaviors:**
 
 - **10% off 100** _[verified]_ — listed examples checked
-  - `(amount: 100.00, rate: 0.10)` == 90.00
+  - `(amount: 100.00, rate: 0.10)` == 90.00 _[verified]_ — returned a value
 
 **Forall claims:**
 
@@ -153,10 +153,10 @@ domain check before it can become another Amount.
 **Verified construction:**
 
 - **both bounds belong to the range** _[verified]_ — listed examples checked
-  - `-1000000.1` rejects AmountError.OutOfRange
-  - `-1000000.0` == -1000000.0
-  - `1000000.0` == 1000000.0
-  - `1000000.1` rejects AmountError.OutOfRange
+  - `-1000000.1` rejects AmountError.OutOfRange _[verified]_ — execution unknown
+  - `-1000000.0` == -1000000.0 _[verified]_ — execution unknown
+  - `1000000.0` == 1000000.0 _[verified]_ — execution unknown
+  - `1000000.1` rejects AmountError.OutOfRange _[verified]_ — execution unknown
 
 **Evidence:**
 

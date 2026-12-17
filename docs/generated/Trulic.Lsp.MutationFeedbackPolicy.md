@@ -52,24 +52,24 @@ tier. A running build measuring the declaration outranks every live state
 **Verified behaviors:**
 
 - **build and live precedence** _[verified]_ — listed examples checked
-  - `(hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured)` == FeedbackDisplay.BuildCurrent
-  - `(hasBuildCurrent: true, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.Current)` == FeedbackDisplay.BuildCurrent
-  - `(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: true, liveState: LiveEvidenceState.Pending)` == FeedbackDisplay.BuildMeasuring
-  - `(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.Current)` == FeedbackDisplay.BuildMeasuring
-  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Current)` == FeedbackDisplay.LiveCurrent
-  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Current)` == FeedbackDisplay.LiveCurrent
-  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Checking)` == FeedbackDisplay.Checking
-  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Pending)` == FeedbackDisplay.Pending
-  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableNoRoot)` == FeedbackDisplay.UnavailableNoRoot
-  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableFolderModuleNames)` == FeedbackDisplay.UnavailableFolderModuleNames
-  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableClosureErrors)` == FeedbackDisplay.UnavailableClosureErrors
-  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableOwnRowsFailed)` == FeedbackDisplay.UnavailableOwnRowsFailed
-  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)` == FeedbackDisplay.UnavailableCheckFailed
-  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.UnavailableCheckFailed)` == FeedbackDisplay.UnavailableCheckFailed
-  - `(hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)` == FeedbackDisplay.BuildCurrent
-  - `(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)` == FeedbackDisplay.BuildMeasuring
-  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Unmeasured)` == FeedbackDisplay.Pending
-  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured)` == FeedbackDisplay.Absent
+  - `(hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured)` == FeedbackDisplay.BuildCurrent _[verified]_ — returned a value
+  - `(hasBuildCurrent: true, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.Current)` == FeedbackDisplay.BuildCurrent _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: true, liveState: LiveEvidenceState.Pending)` == FeedbackDisplay.BuildMeasuring _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.Current)` == FeedbackDisplay.BuildMeasuring _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Current)` == FeedbackDisplay.LiveCurrent _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Current)` == FeedbackDisplay.LiveCurrent _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Checking)` == FeedbackDisplay.Checking _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Pending)` == FeedbackDisplay.Pending _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableNoRoot)` == FeedbackDisplay.UnavailableNoRoot _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableFolderModuleNames)` == FeedbackDisplay.UnavailableFolderModuleNames _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableClosureErrors)` == FeedbackDisplay.UnavailableClosureErrors _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableOwnRowsFailed)` == FeedbackDisplay.UnavailableOwnRowsFailed _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)` == FeedbackDisplay.UnavailableCheckFailed _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.UnavailableCheckFailed)` == FeedbackDisplay.UnavailableCheckFailed _[verified]_ — returned a value
+  - `(hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)` == FeedbackDisplay.BuildCurrent _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)` == FeedbackDisplay.BuildMeasuring _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Unmeasured)` == FeedbackDisplay.Pending _[verified]_ — returned a value
+  - `(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured)` == FeedbackDisplay.Absent _[verified]_ — returned a value
 
 **Evidence:** 15 outcomes · 15 by rows · CC 12
 
@@ -109,14 +109,14 @@ Workspace-level blockers take precedence over closure and row blockers.
 **Verified behaviors:**
 
 - **admission priority** _[verified]_ — listed examples checked
-  - `(hasRoot: false, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false)` == AdmissionKind.UnavailableNoRoot
-  - `(hasRoot: false, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true)` == AdmissionKind.UnavailableNoRoot
-  - `(hasRoot: true, folderModuleNames: true, hasClosureErrors: false, ownRowsFailed: false)` == AdmissionKind.UnavailableFolderModuleNames
-  - `(hasRoot: true, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true)` == AdmissionKind.UnavailableFolderModuleNames
-  - `(hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: false)` == AdmissionKind.UnavailableClosureErrors
-  - `(hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: true)` == AdmissionKind.UnavailableClosureErrors
-  - `(hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: true)` == AdmissionKind.UnavailableOwnRowsFailed
-  - `(hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false)` == AdmissionKind.Admit
+  - `(hasRoot: false, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false)` == AdmissionKind.UnavailableNoRoot _[verified]_ — returned a value
+  - `(hasRoot: false, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true)` == AdmissionKind.UnavailableNoRoot _[verified]_ — returned a value
+  - `(hasRoot: true, folderModuleNames: true, hasClosureErrors: false, ownRowsFailed: false)` == AdmissionKind.UnavailableFolderModuleNames _[verified]_ — returned a value
+  - `(hasRoot: true, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true)` == AdmissionKind.UnavailableFolderModuleNames _[verified]_ — returned a value
+  - `(hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: false)` == AdmissionKind.UnavailableClosureErrors _[verified]_ — returned a value
+  - `(hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: true)` == AdmissionKind.UnavailableClosureErrors _[verified]_ — returned a value
+  - `(hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: true)` == AdmissionKind.UnavailableOwnRowsFailed _[verified]_ — returned a value
+  - `(hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false)` == AdmissionKind.Admit _[verified]_ — returned a value
 
 **Evidence:** 8 outcomes · 8 by rows · CC 5
 
@@ -154,10 +154,10 @@ because host scopes compile the whole system uncached.
 **Verified behaviors:**
 
 - **all four lanes** _[verified]_ — listed examples checked
-  - `(inEditedFile: true, hasHostCode: false)` == SchedulePriority.EditedPure
-  - `(inEditedFile: false, hasHostCode: false)` == SchedulePriority.AffectedPure
-  - `(inEditedFile: true, hasHostCode: true)` == SchedulePriority.EditedHost
-  - `(inEditedFile: false, hasHostCode: true)` == SchedulePriority.AffectedHost
+  - `(inEditedFile: true, hasHostCode: false)` == SchedulePriority.EditedPure _[verified]_ — returned a value
+  - `(inEditedFile: false, hasHostCode: false)` == SchedulePriority.AffectedPure _[verified]_ — returned a value
+  - `(inEditedFile: true, hasHostCode: true)` == SchedulePriority.EditedHost _[verified]_ — returned a value
+  - `(inEditedFile: false, hasHostCode: true)` == SchedulePriority.AffectedHost _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
@@ -176,11 +176,11 @@ match the workspace as it stands now.
 **Verified behaviors:**
 
 - **every freshness axis matters** _[verified]_ — listed examples checked
-  - `(sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true)` == true
-  - `(sameSnapshot: false, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true)` == false
-  - `(sameSnapshot: true, sameLogicHash: false, sameRowsHash: true, sameHostStamp: true)` == false
-  - `(sameSnapshot: true, sameLogicHash: true, sameRowsHash: false, sameHostStamp: true)` == false
-  - `(sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: false)` == false
+  - `(sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true)` == true _[verified]_ — returned a value
+  - `(sameSnapshot: false, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true)` == false _[verified]_ — returned a value
+  - `(sameSnapshot: true, sameLogicHash: false, sameRowsHash: true, sameHostStamp: true)` == false _[verified]_ — returned a value
+  - `(sameSnapshot: true, sameLogicHash: true, sameRowsHash: false, sameHostStamp: true)` == false _[verified]_ — returned a value
+  - `(sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: false)` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

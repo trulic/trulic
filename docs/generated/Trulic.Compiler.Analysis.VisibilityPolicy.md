@@ -17,9 +17,9 @@ Whether another Trulic module can import the declaration.
 **Verified behaviors:**
 
 - **import visibility** _[verified]_ — listed examples checked
-  - `DeclarationVisibility.Public` == true
-  - `DeclarationVisibility.Internal` == true
-  - `DeclarationVisibility.Private` == false
+  - `DeclarationVisibility.Public` == true _[verified]_ — returned a value
+  - `DeclarationVisibility.Internal` == true _[verified]_ — returned a value
+  - `DeclarationVisibility.Private` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -38,9 +38,9 @@ Whether the host can name the emitted declaration.
 **Verified behaviors:**
 
 - **host visibility** _[verified]_ — listed examples checked
-  - `DeclarationVisibility.Public` == true
-  - `DeclarationVisibility.Internal` == false
-  - `DeclarationVisibility.Private` == false
+  - `DeclarationVisibility.Public` == true _[verified]_ — returned a value
+  - `DeclarationVisibility.Internal` == false _[verified]_ — returned a value
+  - `DeclarationVisibility.Private` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -64,9 +64,9 @@ The accessibility keyword of the emitted declaration.
 **Verified behaviors:**
 
 - **emitted accessibility** _[verified]_ — listed examples checked
-  - <a id="/functions/CSharpAccessibility/verify/1/row/1"></a>`DeclarationVisibility.Public` == "public"
-  - <a id="/functions/CSharpAccessibility/verify/1/row/2"></a>`DeclarationVisibility.Internal` == "internal"
-  - <a id="/functions/CSharpAccessibility/verify/1/row/3"></a>`DeclarationVisibility.Private` == "internal"
+  - <a id="/functions/CSharpAccessibility/verify/1/row/1"></a>`DeclarationVisibility.Public` == "public" _[verified]_ — returned `"public"`
+  - <a id="/functions/CSharpAccessibility/verify/1/row/2"></a>`DeclarationVisibility.Internal` == "internal" _[verified]_ — returned `"internal"`
+  - <a id="/functions/CSharpAccessibility/verify/1/row/3"></a>`DeclarationVisibility.Private` == "internal" _[verified]_ — returned `"internal"`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -89,9 +89,9 @@ The visibility recorded in documentation.
 **Verified behaviors:**
 
 - **documented visibility** _[verified]_ — listed examples checked
-  - <a id="/functions/DocName/verify/1/row/1"></a>`DeclarationVisibility.Public` == "public"
-  - <a id="/functions/DocName/verify/1/row/2"></a>`DeclarationVisibility.Internal` == "internal"
-  - <a id="/functions/DocName/verify/1/row/3"></a>`DeclarationVisibility.Private` == "private"
+  - <a id="/functions/DocName/verify/1/row/1"></a>`DeclarationVisibility.Public` == "public" _[verified]_ — returned `"public"`
+  - <a id="/functions/DocName/verify/1/row/2"></a>`DeclarationVisibility.Internal` == "internal" _[verified]_ — returned `"internal"`
+  - <a id="/functions/DocName/verify/1/row/3"></a>`DeclarationVisibility.Private` == "private" _[verified]_ — returned `"private"`
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 

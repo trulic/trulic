@@ -863,8 +863,12 @@ public class TrulicCoverageTests : IDisposable
                 Assert.Equal("failed", jsonModule.GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("result").GetProperty("kind").GetString());
                 // #1384: the page lists the public function before the type of its name.
                 var markdown = DocRender.Markdown(module, null, out _, claims: statuses, allModules: run.Modules);
-                Assert.Equal(new[] { "- **function rows** _[failed]_", "- **type rows** _[verified]_ — listed examples checked" },
-                    markdown.Split('\n').Where(line => line.Contains(" _[", StringComparison.Ordinal)));
+                var badges = markdown.Split('\n').Where(line => line.Contains(" _[", StringComparison.Ordinal)).ToArray();
+                Assert.Equal(new[] { "- **function rows** _[failed]_", "- **type rows** _[verified]_ — block only" },
+                    badges.Where(line => line.StartsWith("- **", StringComparison.Ordinal)));
+                var examples = badges.Where(line => line.StartsWith("  - ", StringComparison.Ordinal)).ToArray();
+                Assert.Equal(functionBlock.Assertions.Count + aliasBlock.Assertions.Count, examples.Length);
+                Assert.All(examples, line => Assert.EndsWith(" _[no result]_ — execution unknown", line, StringComparison.Ordinal));
             }
         }
     }

@@ -35,7 +35,7 @@ attribute. It is not a media channel, so it never ranks.
 **Verified behaviors:**
 
 - **the placeholder key** _[verified]_ — listed examples checked
-  - `()` == "long tail"
+  - `()` == "long tail" _[verified]_ — returned `"long tail"`
 
 **Evidence:** no decision · CC 1
 
@@ -53,7 +53,7 @@ below short enough to read as claims rather than as construction.
 **Verified behaviors:**
 
 - **carries its media and impressions** _[verified]_ — listed examples checked
-  - `("svd.se", 10)` == MediaImpression { Media: "svd.se", Impressions: 10, Clicks: 0 }
+  - `("svd.se", 10)` == MediaImpression { Media: "svd.se", Impressions: 10, Clicks: 0 } _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -76,8 +76,8 @@ it without already knowing how the rule groups.
 **Verified behaviors:**
 
 - **two spellings of one channel share a key** _[verified]_ — listed examples checked
-  - `Row("Aftonbladet.se", 1)` == "aftonbladet.se" — inferred: `Row("Aftonbladet.se", 1): MediaImpression`
-  - `Row("AFTONBLADET.SE", 1)` == "aftonbladet.se" — inferred: `Row("AFTONBLADET.SE", 1): MediaImpression`
+  - `Row("Aftonbladet.se", 1)` == "aftonbladet.se" — inferred: `Row("Aftonbladet.se", 1): MediaImpression` _[verified]_ — returned a value
+  - `Row("AFTONBLADET.SE", 1)` == "aftonbladet.se" — inferred: `Row("AFTONBLADET.SE", 1): MediaImpression` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -99,11 +99,11 @@ must not be the placeholder.
 **Verified behaviors:**
 
 - **a zero-impression row does not count** _[verified]_ — listed examples checked
-  - `Row("expressen.se", 0)` == false — inferred: `Row("expressen.se", 0): MediaImpression`
+  - `Row("expressen.se", 0)` == false — inferred: `Row("expressen.se", 0): MediaImpression` _[verified]_ — returned a value
 - **the placeholder does not count, whatever its case** _[verified]_ — listed examples checked
-  - `Row("Long Tail", 90)` == false — inferred: `Row("Long Tail", 90): MediaImpression`
+  - `Row("Long Tail", 90)` == false — inferred: `Row("Long Tail", 90): MediaImpression` _[verified]_ — returned a value
 - **an ordinary row counts** _[verified]_ — listed examples checked
-  - `Row("expressen.se", 90)` == true — inferred: `Row("expressen.se", 90): MediaImpression`
+  - `Row("expressen.se", 90)` == true — inferred: `Row("expressen.se", 90): MediaImpression` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -129,9 +129,9 @@ A key's running total, or zero when the key is not yet present.
 **Verified behaviors:**
 
 - **an absent key totals zero** _[verified]_ — listed examples checked
-  - <a id="/functions/TotalFor/verify/1/row/1"></a>`(Map<String, Integer> {}, "a")` == 0
+  - <a id="/functions/TotalFor/verify/1/row/1"></a>`(Map<String, Integer> {}, "a")` == 0 _[verified]_ — returned `0`
 - **a present key reads its total** _[verified]_ — listed examples checked
-  - <a id="/functions/TotalFor/verify/2/row/1"></a>`(Map<String, Integer> { "a": 7 }, "a")` == 7
+  - <a id="/functions/TotalFor/verify/2/row/1"></a>`(Map<String, Integer> { "a": 7 }, "a")` == 7 _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -152,7 +152,7 @@ One row folded into the running totals.
 **Verified behaviors:**
 
 - **adds to the key's running total** _[verified]_ — listed examples checked
-  - <a id="/functions/Accumulate/verify/1/row/1"></a>`(Map<String, Integer> { "a": 1 }, Row("A", 4))` == Map<String, Integer> { "a": 5 } — inferred: `Row("A", 4): MediaImpression`
+  - <a id="/functions/Accumulate/verify/1/row/1"></a>`(Map<String, Integer> { "a": 1 }, Row("A", 4))` == Map<String, Integer> { "a": 5 } — inferred: `Row("A", 4): MediaImpression` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -189,9 +189,9 @@ sharing one key order.
 **Verified behaviors:**
 
 - **sums the two spellings into one entry** _[verified]_ — listed examples checked
-  - <a id="/functions/Totals/verify/1/row/1"></a>`[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Integer> { "aftonbladet.se": 100 } — inferred: `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]: List<MediaImpression>`
+  - <a id="/functions/Totals/verify/1/row/1"></a>`[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Integer> { "aftonbladet.se": 100 } — inferred: `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]: List<MediaImpression>` _[verified]_ — returned a value
 - **drops the rows that do not count** _[verified]_ — listed examples checked
-  - `[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Integer> {} — inferred: `[Row("expressen.se", 0), Row("long tail", 500)]: List<MediaImpression>`
+  - `[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Integer> {} — inferred: `[Row("expressen.se", 0), Row("long tail", 500)]: List<MediaImpression>` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -228,11 +228,11 @@ than there are yields everything rather than a defect.
 **Verified behaviors:**
 
 - **ranks descending and cuts to the top n** _[verified]_ — listed examples checked
-  - <a id="/functions/TopMedia/verify/1/row/1"></a>`([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2)` == ["ab", "ex"] — inferred: `[Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)]: List<MediaImpression>`
+  - <a id="/functions/TopMedia/verify/1/row/1"></a>`([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2)` == ["ab", "ex"] — inferred: `[Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)]: List<MediaImpression>` _[verified]_ — returned a value
 - **a cut past the end keeps everything** _[verified]_ — listed examples checked
-  - <a id="/functions/TopMedia/verify/2/row/1"></a>`([Row("sv", 10)], 99)` == ["sv"] — inferred: `[Row("sv", 10)]: List<MediaImpression>`
+  - <a id="/functions/TopMedia/verify/2/row/1"></a>`([Row("sv", 10)], 99)` == ["sv"] — inferred: `[Row("sv", 10)]: List<MediaImpression>` _[verified]_ — returned a value
 - **a cut at zero keeps nothing** _[verified]_ — listed examples checked
-  - <a id="/functions/TopMedia/verify/3/row/1"></a>`([Row("sv", 10)], 0)` == [] — inferred: `[Row("sv", 10)]: List<MediaImpression>`, `[]: List<String>`
+  - <a id="/functions/TopMedia/verify/3/row/1"></a>`([Row("sv", 10)], 0)` == [] — inferred: `[Row("sv", 10)]: List<MediaImpression>`, `[]: List<String>` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

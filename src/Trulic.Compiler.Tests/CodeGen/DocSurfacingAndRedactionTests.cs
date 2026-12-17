@@ -621,10 +621,21 @@ public class DocSurfacingAndRedactionTests
             inputs = new[] { new { value = new { kind = "shown", text = redacted, type = "Integer" } } }, inputTypes = new[] { "Integer" },
             expected = new { kind = "compares", op = "==", value = new { kind = "shown", text = expectedText, type = "Integer" } },
             inferred = new[] { new { value = redacted, type = "Integer" } },
+            example = UnrunExample(12),
         }), JsonSerializer.Serialize(row));
         Assert.DoesNotContain("987654", md, StringComparison.Ordinal);
         Assert.DoesNotContain("987654", doc.RootElement.GetRawText(), StringComparison.Ordinal);
     }
+
+    private static object UnrunExample(int line, int column = 20, string target = "Test.Fields.Login", string entry = "Login_login") =>
+        new
+        {
+            reference = new { target, entry, kind = "row" },
+            line,
+            column,
+            result = new { kind = "notRun" },
+            execution = "unknown",
+        };
 
     [Theory]
     [InlineData(false)]
@@ -654,7 +665,7 @@ public class DocSurfacingAndRedactionTests
         var expectedPayload = tagged
             ? "{\"kind\":\"compares\",\"op\":\"==\",\"value\":{\"kind\":\"shown\",\"text\":\"20\",\"type\":\"Integer\"},\"spelledIs\":true,\"tagged\":{\"tags\":[\"@Mark(N: " + redacted + ")\"]}}"
             : "{\"kind\":\"matches\",\"items\":[{\"kind\":\"predicate\",\"condition\":{\"kind\":\"shown\",\"text\":\"" + redacted + " == 20\",\"type\":\"Boolean\"}}]}";
-        using var expected = JsonDocument.Parse("{\"inputs\":[{\"value\":{\"kind\":\"shown\",\"text\":\"20\",\"type\":\"Integer\"}}],\"inputTypes\":[\"Integer\"],\"expected\":" + expectedPayload + "}");
+        using var expected = JsonDocument.Parse("{\"inputs\":[{\"value\":{\"kind\":\"shown\",\"text\":\"20\",\"type\":\"Integer\"}}],\"inputTypes\":[\"Integer\"],\"expected\":" + expectedPayload + ",\"example\":" + JsonSerializer.Serialize(UnrunExample(10)) + "}");
         using var actual = JsonDocument.Parse(EmitJson(source));
         var row = actual.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("assertions")[0];
         Assert.Equal(JsonSerializer.Serialize(expected.RootElement), JsonSerializer.Serialize(row));
@@ -685,6 +696,7 @@ public class DocSurfacingAndRedactionTests
             inputs = new[] { new { value = new { kind = "shown", text = "User { Pin: [redacted], N: 20 }.N", type = "Integer" } } }, inputTypes = new[] { "Integer" },
             expected = new { kind = "compares", op = "==", value = new { kind = "shown", text = "20", type = "Integer" } },
             inferred = new[] { new { value = "User { Pin: [redacted], N: 20 }.N", type = "Integer" } },
+            example = UnrunExample(9),
         }), JsonSerializer.Serialize(row));
     }
 
@@ -717,7 +729,10 @@ public class DocSurfacingAndRedactionTests
             [{"inputs":[{"value":{"kind":"redacted"}}],"inputTypes":["Integer"],"expected":{"kind":"rejects","value":{"kind":"shown","text":"SecretError.Denied([redacted])","type":"SecretError"}}},
              {"inputs":[{"value":{"kind":"redacted"}}],"inputTypes":["Integer"],"expected":{"kind":"compares","op":"==","value":{"kind":"shown","text":"0","type":"Integer"}}}]
             """);
-        Assert.Equal(JsonSerializer.Serialize(expected.RootElement), JsonSerializer.Serialize(rows));
+        var expectedRows = System.Text.Json.Nodes.JsonNode.Parse(expected.RootElement.GetRawText())!.AsArray();
+        for (var i = 0; i < expectedRows.Count; i++)
+            expectedRows[i]!["example"] = JsonSerializer.SerializeToNode(UnrunExample(7 + i, 5, "Test.ErrorFields.Login", $"Login_login_Case{i + 1}"));
+        Assert.Equal(expectedRows.ToJsonString(), JsonSerializer.Serialize(rows));
     }
 
     [Fact]

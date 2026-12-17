@@ -13,15 +13,15 @@
 **Verified behaviors:**
 
 - **verified rows** _[verified]_ — listed examples checked
-  - `1` == 1
+  - `1` == 1 _[verified]_ — returned a value
 - **failed rows** _[failed]_
-  - `2` == 2
+  - `2` == 2 _[failed]_ — returned a value
 - **refused rows** _[refused]_
-  - `3` == 3
+  - `3` == 3 _[refused]_ — returned a value
 - **unverified rows** _[unverified]_
-  - `4` == 4
+  - `4` == 4 _[unverified]_ — returned a value
 - **rows with no result** _[no result]_
-  - `5` == 5
+  - `5` == 5 _[no result]_ — execution unknown
 
 **Forall claims:**
 
@@ -46,7 +46,7 @@
 **Verified behaviors:**
 
 - **keys** — Author prose (_[proven]_) is no badge. _[verified]_ — listed examples checked
-  - `(key: [redacted], label: "[redacted]")` == true
+  - `(key: [redacted], label: "[redacted]")` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

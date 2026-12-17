@@ -47,8 +47,8 @@ public static partial class DocSystemBuilder
                 HashStrings(revisions.Select(r => r!.SourceDigest)),
                 HashStrings(revisions.Select(r => r!.LogicDigest)),
                 revisions[0]!.Toolchain,
-                revisions.Any(r => r!.EvidenceRevision is not null)
-                    ? string.Join(",", revisions.Select(r => r!.EvidenceRevision ?? ""))
+                revisions.All(r => r!.EvidenceRevision is not null)
+                    ? HashStrings(revisions.Select(r => r!.EvidenceRevision!))
                     : null,
                 revisions.Any(r => r!.StaleEvidence));
 

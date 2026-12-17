@@ -48,15 +48,15 @@ _Project: `examples`_
 **Verified behaviors:**
 
 - **below minimum is clamped up** _[verified]_ — listed examples checked
-  - `(value: 0, min: 10, max: 100)` == 10
+  - `(value: 0, min: 10, max: 100)` == 10 _[verified]_ — returned a value
 - **above maximum is clamped down** _[verified]_ — listed examples checked
-  - `(value: 200, min: 0, max: 100)` == 100
+  - `(value: 200, min: 0, max: 100)` == 100 _[verified]_ — returned a value
 - **value in range is unchanged** _[verified]_ — listed examples checked
-  - `(value: 50, min: 0, max: 100)` == 50
+  - `(value: 50, min: 0, max: 100)` == 50 _[verified]_ — returned a value
 - **equal bounds give that bound** _[verified]_ — listed examples checked
-  - `(value: 0, min: 0, max: 0)` == 0
+  - `(value: 0, min: 0, max: 0)` == 0 _[verified]_ — returned a value
 - **crossed bounds are rejected** _[verified]_ — listed examples checked
-  - `(value: 1, min: 1, max: 0)` rejects ClampError.BoundsCrossed
+  - `(value: 1, min: 1, max: 0)` rejects ClampError.BoundsCrossed _[verified]_ — rejected
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
@@ -79,8 +79,8 @@ _Project: `examples`_
 **Verified construction:**
 
 - **money admits zero and refuses debt** _[verified]_ — listed examples checked
-  - `-0.01` rejects InvalidMoney — inferred: `InvalidMoney: ValidationError`
-  - `0.0` == 0.0
+  - `-0.01` rejects InvalidMoney — inferred: `InvalidMoney: ValidationError` _[verified]_ — execution unknown
+  - `0.0` == 0.0 _[verified]_ — execution unknown
 
 **Evidence:**
 
@@ -101,8 +101,8 @@ _Project: `examples`_
 **Verified construction:**
 
 - **positive** _[verified]_ — listed examples checked
-  - `0` rejects InvalidQuantity — inferred: `InvalidQuantity: ValidationError`
-  - `1` == 1
+  - `0` rejects InvalidQuantity — inferred: `InvalidQuantity: ValidationError` _[verified]_ — execution unknown
+  - `1` == 1 _[verified]_ — execution unknown
 
 **Evidence:**
 
@@ -123,8 +123,8 @@ _Project: `examples`_
 **Verified construction:**
 
 - **not empty** _[verified]_ — listed examples checked
-  - `""` rejects InvalidSku — inferred: `InvalidSku: ValidationError`
-  - `"A"` == "A"
+  - `""` rejects InvalidSku — inferred: `InvalidSku: ValidationError` _[verified]_ — execution unknown
+  - `"A"` == "A" _[verified]_ — execution unknown
 
 **Evidence:**
 
@@ -145,8 +145,8 @@ _Project: `examples`_
 **Verified construction:**
 
 - **an address needs its separator** _[verified]_ — listed examples checked
-  - `"local"` rejects InvalidEmail — inferred: `InvalidEmail: ValidationError`
-  - `"a@b"` == "a@b"
+  - `"local"` rejects InvalidEmail — inferred: `InvalidEmail: ValidationError` _[verified]_ — execution unknown
+  - `"a@b"` == "a@b" _[verified]_ — execution unknown
 
 **Evidence:**
 
@@ -167,8 +167,8 @@ _Project: `examples`_
 **Verified construction:**
 
 - **a zip code has five characters** _[verified]_ — listed examples checked
-  - `"1234"` rejects InvalidZipCode — inferred: `InvalidZipCode: ValidationError`
-  - `"12345"` == "12345"
+  - `"1234"` rejects InvalidZipCode — inferred: `InvalidZipCode: ValidationError` _[verified]_ — execution unknown
+  - `"12345"` == "12345" _[verified]_ — execution unknown
 
 **Evidence:**
 
@@ -189,10 +189,10 @@ _Project: `examples`_
 **Verified construction:**
 
 - **both bounds belong to the range** _[verified]_ — listed examples checked
-  - `-0.1` rejects InvalidRate — inferred: `InvalidRate: ValidationError`
-  - `0.0` == 0.0
-  - `1.0` == 1.0
-  - `1.1` rejects InvalidRate — inferred: `InvalidRate: ValidationError`
+  - `-0.1` rejects InvalidRate — inferred: `InvalidRate: ValidationError` _[verified]_ — execution unknown
+  - `0.0` == 0.0 _[verified]_ — execution unknown
+  - `1.0` == 1.0 _[verified]_ — execution unknown
+  - `1.1` rejects InvalidRate — inferred: `InvalidRate: ValidationError` _[verified]_ — execution unknown
 
 **Evidence:**
 
