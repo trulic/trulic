@@ -1,0 +1,4 @@
+interface:
+  display_name: "Catch up"
+  short_description: "Recover the state of a Trulic task and the next step"
+  default_prompt: "Use $catch-up to tell me what changed in this Trulic task, whether the work still matters, and what to do next."
