@@ -81,8 +81,8 @@ container the alias renames, or at the operands.
 
 | when | result | shown by |
 |---|---|---|
-| `inside` | `AliasAdvice.UnwrapContainedBase` | ["base advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/1), ["base advice", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/2) |
-| _otherwise_ | `container ? AliasAdvice.UnwrapContainerAlias : AliasAdvice.UnwrapBase` | ["base advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/3), ["base advice", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/4) |
+| inside is true (`inside`) | `AliasAdvice.UnwrapContainedBase` | ["base advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/1), ["base advice", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/2) |
+| inside is false | `container ? AliasAdvice.UnwrapContainerAlias : AliasAdvice.UnwrapBase` | ["base advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/3), ["base advice", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/4) |
 
 **Verified behaviors:**
 
@@ -115,8 +115,8 @@ to the target alias.
 
 | when | result | shown by |
 |---|---|---|
-| `!converts` | `AliasAdvice.UseExpected` | ["builder advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/3), ["builder advice", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/4) |
-| _otherwise_ | `sourceAlias ? AliasAdvice.UseOrRevalidate : AliasAdvice.UseOrValidate` | ["builder advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/1), ["builder advice", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/2) |
+| converts is false (`!converts`) | `AliasAdvice.UseExpected` | ["builder advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/3), ["builder advice", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/4) |
+| converts is true | `sourceAlias ? AliasAdvice.UseOrRevalidate : AliasAdvice.UseOrValidate` | ["builder advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/1), ["builder advice", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/2) |
 
 **Verified behaviors:**
 
@@ -150,8 +150,8 @@ parameter's alias, and must reach the alias elements the argument holds.
 
 | when | result | shown by |
 |---|---|---|
-| `!converts` | `AliasAdvice.PassExpected` | ["argument advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/3), ["argument advice", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/4) |
-| _otherwise_ | `elements ? AliasAdvice.PassOrRevalidateElements : AliasAdvice.PassOrRevalidate` | ["argument advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/1), ["argument advice", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/2) |
+| converts is false (`!converts`) | `AliasAdvice.PassExpected` | ["argument advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/3), ["argument advice", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/4) |
+| converts is true | `elements ? AliasAdvice.PassOrRevalidateElements : AliasAdvice.PassOrRevalidate` | ["argument advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/1), ["argument advice", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/2) |
 
 **Verified behaviors:**
 

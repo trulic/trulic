@@ -140,6 +140,7 @@ public static partial class DocSystemBuilder
         {
             Build = context.Run.BuildStatus,
             Revision = revision,
+            Explanations = DocExplanations.English(built),
         };
         return new DocBuild(system, diagnostics) { Linked = linked };
     }

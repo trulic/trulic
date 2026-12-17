@@ -4,7 +4,7 @@
 
 <a id="/declarations/function/54616b65"></a>
 
-### `pure Take`(_a: `Integer`, _n: @Secret `Integer`): `Integer`
+### `pure Take`(\_a: `Integer`, \_n: @Secret `Integer`): `Integer`
 
 **Rule:** `1`
 

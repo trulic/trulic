@@ -31,7 +31,12 @@ public abstract record DocRule
         [property: Description("The outcome taken when the condition holds.")]
         DocOutcomeId ThenOutcome,
         [property: Description("The outcome taken otherwise.")]
-        DocOutcomeId ElseOutcome) : DocRule;
+        DocOutcomeId ElseOutcome) : DocRule
+    {
+        [DocOptional]
+        [Description("A disclosed comparison with a numeric or Boolean literal, with the parameter on the left. The condition retains the exact expression.")]
+        public DocParameterTest? Test { get; init; }
+    }
 
     [Description("A body that returns a decision table: its columns and its rows, in source order.")]
     public sealed record Table(
@@ -54,6 +59,9 @@ public abstract record DocRule
         [property: Description("The whole body as canonical source, braces included.")]
         DocValue Body) : DocRule;
 }
+
+public sealed record DocParameterTest(string Parameter, DocComparison Operator,
+    [property: Description("Canonical literal without digit separators. Numeric precision and trailing zeros are preserved.")] string Literal);
 
 public sealed record DocRuleRow(
     [property: Description("The pattern of each column, as canonical source.")]

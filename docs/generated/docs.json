@@ -1,5 +1,5 @@
 {
-  "version": "0.50",
+  "version": "0.51",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 903,
@@ -61568,6 +61568,11 @@
               "column": 3,
               "kind": "If",
               "ordinal": 0
+            },
+            "test": {
+              "parameter": "inside",
+              "operator": "==",
+              "literal": "true"
             }
           },
           "verifications": [
@@ -61865,6 +61870,11 @@
               "column": 3,
               "kind": "If",
               "ordinal": 0
+            },
+            "test": {
+              "parameter": "converts",
+              "operator": "==",
+              "literal": "false"
             }
           },
           "verifications": [
@@ -62162,6 +62172,11 @@
               "column": 3,
               "kind": "If",
               "ordinal": 0
+            },
+            "test": {
+              "parameter": "converts",
+              "operator": "==",
+              "literal": "false"
             }
           },
           "verifications": [
@@ -122822,6 +122837,11 @@
               "column": 19,
               "kind": "If",
               "ordinal": 0
+            },
+            "test": {
+              "parameter": "isPublic",
+              "operator": "==",
+              "literal": "true"
             }
           },
           "verifications": [
@@ -123342,6 +123362,11 @@
               "column": 3,
               "kind": "If",
               "ordinal": 0
+            },
+            "test": {
+              "parameter": "untakenOutcomes",
+              "operator": ">",
+              "literal": "0"
             }
           },
           "verifications": [
@@ -183857,6 +183882,11 @@
               "column": 24,
               "kind": "If",
               "ordinal": 0
+            },
+            "test": {
+              "parameter": "hasUnanswered",
+              "operator": "==",
+              "literal": "true"
             }
           },
           "verifications": [
@@ -185073,6 +185103,11 @@
               "column": 23,
               "kind": "If",
               "ordinal": 0
+            },
+            "test": {
+              "parameter": "resourceLoss",
+              "operator": "==",
+              "literal": "true"
             }
           },
           "verifications": [
@@ -293096,6 +293131,11 @@
               "column": 24,
               "kind": "If",
               "ordinal": 0
+            },
+            "test": {
+              "parameter": "weightKg",
+              "operator": ">",
+              "literal": "20"
             }
           },
           "verifications": [
@@ -298373,6 +298413,11 @@
               "column": 3,
               "kind": "If",
               "ordinal": 0
+            },
+            "test": {
+              "parameter": "n",
+              "operator": "<",
+              "literal": "0"
             }
           },
           "verifications": [
@@ -309643,6 +309688,47 @@
   ],
   "trackers": {
     "PRIV": "https://example.com/privacy/{id}"
+  },
+  "explanations": {
+    "language": "en",
+    "items": {
+      "Examples.MutationStrengthened.ParcelFee": {
+        "whenTrue": "weightKg is greater than 20",
+        "whenFalse": "weightKg is at most 20"
+      },
+      "Examples.PropertyVerification.Abs": {
+        "whenTrue": "n is less than 0",
+        "whenFalse": "n is at least 0"
+      },
+      "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice": {
+        "whenTrue": "converts is false",
+        "whenFalse": "converts is true"
+      },
+      "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice": {
+        "whenTrue": "inside is true",
+        "whenFalse": "inside is false"
+      },
+      "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice": {
+        "whenTrue": "converts is false",
+        "whenFalse": "converts is true"
+      },
+      "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun": {
+        "whenTrue": "untakenOutcomes is greater than 0",
+        "whenFalse": "untakenOutcomes is at most 0"
+      },
+      "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed": {
+        "whenTrue": "isPublic is true",
+        "whenFalse": "isPublic is false"
+      },
+      "Trulic.Verification.VerificationPolicy.FoldWithUnanswered": {
+        "whenTrue": "hasUnanswered is true",
+        "whenFalse": "hasUnanswered is false"
+      },
+      "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss": {
+        "whenTrue": "resourceLoss is true",
+        "whenFalse": "resourceLoss is false"
+      }
+    }
   },
   "build": {
     "outcome": "passed"

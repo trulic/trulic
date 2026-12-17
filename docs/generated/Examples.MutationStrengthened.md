@@ -25,8 +25,8 @@ Flat shipping fee: parcels over 20 kg pay the bulk rate.
 
 | when | result | shown by |
 |---|---|---|
-| `weightKg > 20` | `12` | ["Bulk and standard rates", row 1](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/1) |
-| _otherwise_ | `5` | ["Bulk and standard rates", row 2](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/2), ["Bulk and standard rates", row 3](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/3) |
+| weightKg is greater than 20 (`weightKg > 20`) | `12` | ["Bulk and standard rates", row 1](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/1) |
+| weightKg is at most 20 | `5` | ["Bulk and standard rates", row 2](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/2), ["Bulk and standard rates", row 3](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/3) |
 
 **Verified behaviors:**
 

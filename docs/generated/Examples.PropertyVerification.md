@@ -93,8 +93,8 @@ quantify over a type that isn't a parameter of the function.
 
 | when | result | shown by |
 |---|---|---|
-| `n < 0` | `0 - n` | ["negative input flips sign", row 1](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/1) |
-| _otherwise_ | `n` | no row; ["non-negative input passes through unchanged", proof](Examples.PropertyVerification.md#/functions/Abs/forall/1) |
+| n is less than 0 (`n < 0`) | `0 - n` | ["negative input flips sign", row 1](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/1) |
+| n is at least 0 | `n` | no row; ["non-negative input passes through unchanged", proof](Examples.PropertyVerification.md#/functions/Abs/forall/1) |
 
 **Verified behaviors:**
 

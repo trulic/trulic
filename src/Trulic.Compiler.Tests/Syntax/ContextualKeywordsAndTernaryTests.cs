@@ -347,8 +347,8 @@ public sealed class ContextualKeywordsAndTernaryTests
 
         var markdown = DocumentationMarkdownEmitter.Emit(system, docMod);
         Assert.Contains("| when | result | shown by |", markdown, StringComparison.Ordinal);
-        Assert.Contains("| `vip` | `0.20` |", markdown, StringComparison.Ordinal);
-        Assert.Contains("| _otherwise_ | `0.00` |", markdown, StringComparison.Ordinal);
+        Assert.Contains("| vip is true (`vip`) | `0.20` |", markdown, StringComparison.Ordinal);
+        Assert.Contains("| vip is false | `0.00` |", markdown, StringComparison.Ordinal);
         Assert.Contains("`1.00 + (vip ? 0.20 : 0.00)`", markdown, StringComparison.Ordinal);
 
         var html = DocumentationHtmlEmitter.Emit(
@@ -356,7 +356,7 @@ public sealed class ContextualKeywordsAndTernaryTests
             [new HtmlDocPage("m-" + docMod.Name, docMod.Name, markdown, docMod.Name)],
             "");
         Assert.Contains("<th>when</th>", html, StringComparison.Ordinal);
-        Assert.Contains("<em>otherwise</em>", html, StringComparison.Ordinal);
+        Assert.Contains("<td>vip is false</td>", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -437,9 +437,10 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.DoesNotContain(reparsed.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
         // Pin each section independently so a regression in either WriteConditionalBranch or CodeCell fails.
-        Assert.Contains("_otherwise_:\n\n``\"a`b`c\"``\n", multilineSection, StringComparison.Ordinal);
-        Assert.Contains("_otherwise_:\n\n```\"a``b\"```\n", doubleSection, StringComparison.Ordinal);
-        Assert.Contains("| _otherwise_ | ``\"a`b`c\"`` |", inlineSection, StringComparison.Ordinal);
+        Assert.Contains("flag is true (`flag`):\n\n", multilineSection, StringComparison.Ordinal);
+        Assert.Contains("flag is false:\n\n``\"a`b`c\"``\n", multilineSection, StringComparison.Ordinal);
+        Assert.Contains("flag is false:\n\n```\"a``b\"```\n", doubleSection, StringComparison.Ordinal);
+        Assert.Contains("| flag is false | ``\"a`b`c\"`` |", inlineSection, StringComparison.Ordinal);
 
         var html = DocumentationHtmlEmitter.Emit(
             system,

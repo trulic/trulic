@@ -79,6 +79,7 @@ public static partial class DocSystemBuilder
         {
             Build = buildStatus,
             Revision = mergedRevision,
+            Explanations = DocExplanations.English(modules),
         };
     }
 

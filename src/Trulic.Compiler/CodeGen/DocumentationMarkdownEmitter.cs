@@ -543,6 +543,10 @@ public static class DocumentationMarkdownEmitter
 
         public DocEvidenceLinks Links { get; } = DocEvidenceLinks.Of(docs);
 
+        public DocBranchLabels? Labels(string owner) =>
+            docs.Explanations is { Language: "en" } layer && layer.Items.TryGetValue(owner, out var labels)
+                ? new(EscapeInline(labels.WhenTrue), EscapeInline(labels.WhenFalse)) : null;
+
         public string Link(string text) => TrackerLinkSubstitution.Apply(text, Trackers);
 
         public string AnchorAt(string anchor) =>
@@ -925,7 +929,7 @@ public static class DocumentationMarkdownEmitter
         foreach (var f in functions)
         {
             page.Declaration("function", f.Name);
-            var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {FormatTagPrefix(p.Tags)}{page.Type(p.Type)}"));
+            var paramList = string.Join(", ", f.Params.Select(p => $"{EscapeInline(p.Name)}: {FormatTagPrefix(p.Tags)}{page.Type(p.Type)}"));
             var returnPart = $"{FormatTagPrefix(f.ReturnTags)}{page.Type(f.Returns)}";
             var visibilityPrefix = f.Visibility switch
             {
@@ -999,6 +1003,7 @@ public static class DocumentationMarkdownEmitter
     {
         var sb = page.Builder;
         var measured = page.Links.Measured(owner);
+        var labels = rule is DocRule.Conditional { Test: not null } ? page.Labels(owner) : null;
         switch (rule)
         {
             case DocRule.Formula { Text: var text } when !ValueText(text).Contains('\n'):
@@ -1013,8 +1018,10 @@ public static class DocumentationMarkdownEmitter
                     || ValueText(conditional.Then).Contains('\n')
                     || ValueText(conditional.Else).Contains('\n'):
                 sb.Append("**Rule:** conditional\n\n");
-                WriteConditionalBranch(sb, page, "**when**", conditional.Condition, conditional.Then, conditional.ThenOutcome, measured);
-                WriteConditionalBranch(sb, page, "_otherwise_", condition: null, conditional.Else, conditional.ElseOutcome, measured);
+                var heading = labels is null ? "**when**" : $"{labels.WhenTrue} ({CodeSpan(conditional.Condition)})";
+                WriteConditionalBranch(sb, page, heading, labels is null ? conditional.Condition : null,
+                    conditional.Then, conditional.ThenOutcome, measured);
+                WriteConditionalBranch(sb, page, labels?.WhenFalse ?? "_otherwise_", condition: null, conditional.Else, conditional.ElseOutcome, measured);
                 if (!measured)
                     sb.Append("_No run joined these outcomes to examples._\n\n");
                 break;
@@ -1023,8 +1030,8 @@ public static class DocumentationMarkdownEmitter
                 WriteTable(sb,
                     [("when", "---", false), ("result", "---", false), ("shown by", "---", true)],
                     [
-                        [CodeCell(conditional.Condition), CodeCell(conditional.Then), measured ? ShownBy(page, conditional.ThenOutcome) : null],
-                        ["_otherwise_", CodeCell(conditional.Else), measured ? ShownBy(page, conditional.ElseOutcome) : null],
+                        [labels is null ? CodeCell(conditional.Condition) : $"{labels.WhenTrue} ({CodeCell(conditional.Condition)})", CodeCell(conditional.Then), measured ? ShownBy(page, conditional.ThenOutcome) : null],
+                        [labels?.WhenFalse ?? "_otherwise_", CodeCell(conditional.Else), measured ? ShownBy(page, conditional.ElseOutcome) : null],
                     ]);
                 if (!measured)
                     sb.Append("_No run joined these outcomes to examples._\n\n");

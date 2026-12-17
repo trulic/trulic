@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -21,21 +22,25 @@ public static partial class DocSystemBuilder
             _ => null,
         };
         if (returned is null && TwoWayReturn(body) is var (decision, whenTrue, otherwise))
-            return new DocRule.Conditional(
-                disclosure.Value(decision.Condition, [], ModuleScope.FormatExpression),
-                disclosure.Result(whenTrue, [], ModuleScope.FormatExpression),
-                disclosure.Result(otherwise, [], ModuleScope.FormatExpression),
-                Outcome(target, decision.Location, BranchSiteKind.If, 1),
-                Outcome(target, decision.Location, BranchSiteKind.If, 0));
+            return Conditional(decision.Condition, whenTrue, otherwise, decision.Location);
+
+        DocRule.Conditional Conditional(BoundExpr condition, BoundExpr yes, BoundExpr no, SourceLocation site)
+        {
+            var shown = disclosure.Value(condition, [], ModuleScope.FormatExpression);
+            return new DocRule.Conditional(shown,
+                disclosure.Result(yes, [], ModuleScope.FormatExpression),
+                disclosure.Result(no, [], ModuleScope.FormatExpression),
+                Outcome(target, site, BranchSiteKind.If, 1),
+                Outcome(target, site, BranchSiteKind.If, 0))
+            {
+                Test = shown is DocValue.Shown ? ParameterTest(condition) : null,
+            };
+        }
+
         switch (returned is null ? null : HirBinder.Unwrap(returned))
         {
             case BoundConditional conditional:
-                return new DocRule.Conditional(
-                    disclosure.Value(conditional.Condition, [], ModuleScope.FormatExpression),
-                    disclosure.Result(conditional.Then, [], ModuleScope.FormatExpression),
-                    disclosure.Result(conditional.Else, [], ModuleScope.FormatExpression),
-                    Outcome(target, conditional.DecisionLocation, BranchSiteKind.If, 1),
-                    Outcome(target, conditional.DecisionLocation, BranchSiteKind.If, 0));
+                return Conditional(conditional.Condition, conditional.Then, conditional.Else, conditional.DecisionLocation);
             case BoundTable table:
             {
                 var hidden = table.Inputs.Select(column => disclosure.Reads(column, [])).ToArray();
@@ -94,6 +99,44 @@ public static partial class DocSystemBuilder
         HirBinder.Unwrap(arm.Body) is BoundBlock { Statements: [BoundReturn returned], Result: null }
             ? arm with { Body = returned.Value }
             : arm;
+
+    private static DocParameterTest? ParameterTest(BoundExpr condition)
+    {
+        switch (condition)
+        {
+            case BoundParameterReference { Type.Identity: BoundTypeIdentity.BuiltIn("Boolean") } flag:
+                return new(flag.Name, DocComparison.Equal, "true");
+            case BoundUnary { Operator: "!", Operand: BoundParameterReference { Type.Identity: BoundTypeIdentity.BuiltIn("Boolean") } flag }:
+                return new(flag.Name, DocComparison.Equal, "false");
+            case BoundBinary { Operator: ">" or ">=" or "<" or "<=" or "==" or "!=" } binary:
+                var op = Comparison(binary.Operator);
+                return (binary.Left, binary.Right) switch
+                {
+                    (BoundParameterReference p, var n) => Numeric(p, op, n),
+                    (var n, BoundParameterReference p) => Numeric(p, op switch
+                    {
+                        DocComparison.Greater => DocComparison.Less,
+                        DocComparison.GreaterOrEqual => DocComparison.LessOrEqual,
+                        DocComparison.Less => DocComparison.Greater,
+                        DocComparison.LessOrEqual => DocComparison.GreaterOrEqual,
+                        _ => op,
+                    }, n),
+                    _ => null,
+                };
+            default:
+                return null;
+        }
+
+        static DocParameterTest? Numeric(BoundParameterReference parameter, DocComparison op, BoundExpr value)
+        {
+            if (parameter.Type?.Identity is not BoundTypeIdentity.BuiltIn("Integer" or "Decimal" or "Rational"))
+                return null;
+            var (sign, operand) = value is BoundUnary { Operator: "-", Operand: var magnitude }
+                ? ("-", magnitude) : ("", value);
+            return operand is BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal or LiteralKind.HexByte } literal
+                ? new(parameter.Name, op, sign + literal.Value) : null;
+        }
+    }
 
     private static DocOutcomeId Outcome(string target, SourceLocation site, BranchSiteKind kind, int ordinal) =>
         new(target, site.Line, site.Column, kind, ordinal);

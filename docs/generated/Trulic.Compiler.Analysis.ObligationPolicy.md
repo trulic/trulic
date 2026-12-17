@@ -31,8 +31,8 @@ none for a private one.
 
 | when | result | shown by |
 |---|---|---|
-| `isPublic` | `1` | ["Own rows before the run", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/1), ["Own rows before the run", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/2), ["Own rows before the run", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/3), ["Own rows per visibility", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/OwnRowsOwed/verify/1/row/1) |
-| _otherwise_ | `0` | ["Own rows before the run", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/4), ["Own rows before the run", row 5](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/5), ["Own rows per visibility", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/OwnRowsOwed/verify/1/row/2) |
+| isPublic is true (`isPublic`) | `1` | ["Own rows before the run", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/1), ["Own rows before the run", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/2), ["Own rows before the run", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/3), ["Own rows per visibility", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/OwnRowsOwed/verify/1/row/1) |
+| isPublic is false | `0` | ["Own rows before the run", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/4), ["Own rows before the run", row 5](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/5), ["Own rows per visibility", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/OwnRowsOwed/verify/1/row/2) |
 
 **Called by Trulic functions:** [Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773)
 
@@ -93,8 +93,8 @@ regardless of visibility or the number of rows that ran the body.
 
 | when | result | shown by |
 |---|---|---|
-| `untakenOutcomes > 0` | `HappyPathObligation.UntakenOutcomes(untakenOutcomes)` | ["Obligation after the rows ran", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/2), ["Obligation after the rows ran", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/3) |
-| _otherwise_ | `HappyPathObligation.Satisfied` | ["Obligation after the rows ran", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/1) |
+| untakenOutcomes is greater than 0 (`untakenOutcomes > 0`) | `HappyPathObligation.UntakenOutcomes(untakenOutcomes)` | ["Obligation after the rows ran", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/2), ["Obligation after the rows ran", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/3) |
+| untakenOutcomes is at most 0 | `HappyPathObligation.Satisfied` | ["Obligation after the rows ran", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/1) |
 
 **Verified behaviors:**
 
