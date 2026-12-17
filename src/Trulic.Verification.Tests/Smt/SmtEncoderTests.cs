@@ -25,6 +25,55 @@ public class SmtEncoderTests
         return ProofDischargeEngine.Discharge(fn.Forall[0], fn, hir);
     }
 
+    [Theory]
+    [InlineData("== n emits [Event.Done]", ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("== n emits []", ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("is n tagged [@PII]", ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("is n not tagged [@PII]", ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("== n", ProofDischargeEngine.Outcome.Verified)]
+    public void EveryExpectation_MustBeEncoded(string clause, ProofDischargeEngine.Outcome expected)
+    {
+        var result = Discharge($$"""
+            module Test.Events
+            tag PII propagates blocks [Logging]
+            union Event { Done }
+            contextual Notify(n: Integer): Integer
+              using [Moment]
+            {
+              emit Event.Done
+              return n
+            }
+            pure Keep(n: Integer): Integer
+              verify "value" forall (n) { (n) {{clause}} }
+            {
+              return n
+            }
+            """);
+        Assert.Equal(expected, result.Outcome);
+    }
+
+    [Theory]
+    [InlineData("match it(n - 1) { _ => n > 0 }", ProofDischargeEngine.Outcome.Unverified)]
+    [InlineData("n > 0 && it(n - 1) >= 0", ProofDischargeEngine.Outcome.Failed)]
+    [InlineData("n == 0 || it(n - 1) >= 0", ProofDischargeEngine.Outcome.Verified)]
+    public void AResultPattern_CannotAssumeItsNestedCallSucceeds(string predicate, ProofDischargeEngine.Outcome expected)
+    {
+        var result = Discharge($$"""
+            module Test.Pattern
+            error E { Negative }
+            pure Keep(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Negative
+              verify "previous" forall (n) where n >= 0 {
+                (n) is { {{predicate}} }
+              }
+            {
+              return n
+            }
+            """);
+        Assert.Equal(expected, result.Outcome);
+    }
+
     // ----------------------------------------------------------------------
     // Literal kinds: Integer, Decimal, Boolean
     // ----------------------------------------------------------------------

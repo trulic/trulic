@@ -95,17 +95,7 @@ public static class ProofRefusalPredicate
                 if (r is not null) return r;
             }
 
-            var expectation = assertion.Expectation;
-            if (expectation.Equality is { } eq)
-            {
-                var r = walker.WalkNode(eq);
-                if (r is not null) return r;
-            }
-            if (expectation.Rejects is { } rej)
-            {
-                var r = walker.WalkNode(rej);
-                if (r is not null) return r;
-            }
+            if (walker.WalkNode(assertion.Expectation) is { } refusal) return refusal;
         }
 
         foreach (var check in enclosingFunction.Checks)
@@ -160,6 +150,12 @@ public static class ProofRefusalPredicate
 
             switch (node)
             {
+                case BoundExpectation { Emits: not null } events when !_taintOnly:
+                    return new Refusal("the SMT tier cannot check an `emits` expectation", events.Location);
+
+                case BoundExpectation tags when !_taintOnly && (tags.TaggedWith is not null || tags.NotTagged):
+                    return new Refusal("the SMT tier cannot check a tag expectation", tags.Location);
+
                 case BoundBinary { Operator: "<" or "<=" or ">" or ">=" } ordering
                     when !_taintOnly
                          && (HirBinder.Unwrap(ordering.Left) is BoundSome or BoundNone

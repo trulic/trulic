@@ -235,6 +235,28 @@ pure Echo(n: Integer): Integer
         Assert.Contains("extern", r.Reason);
     }
 
+    [Theory]
+    [InlineData("Value: Hash(n)")]
+    [InlineData("Value == Hash(n)")]
+    public void AResultPattern_CannotHideAnExtern(string pattern)
+    {
+        var refusal = Check($$"""
+            module Test.Refuse
+            extern Hash(x: Integer): Integer
+            shape Box { Value: Integer }
+            pure Wrap(n: Integer): Box
+              verify "wrapped" forall (n) {
+                (n) is { {{pattern}} }
+              }
+            {
+              return Box { Value: n }
+            }
+            """);
+
+        Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, refusal?.RefusalKind);
+        Assert.Equal("Test.Refuse.Hash", refusal?.ExternFqn);
+    }
+
     [Fact]
     public void ExternTaint_Wins_OverDecimalRefusalThatAppearsEarlierInWalk()
     {

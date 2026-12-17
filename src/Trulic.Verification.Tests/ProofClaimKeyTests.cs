@@ -11,8 +11,7 @@ namespace Trulic.Verification.Tests;
 /// The key a <c>forall</c> claim of a function is cached under. It keys the proof cache and seeds sampling, so a
 /// toolchain that keys the same claim differently proves every claim again and samples other cases. Each claim below
 /// reads a form <see cref="LogicHasher.ClaimHash"/> keys specially: an application of <c>it</c>, bare or applied, in a
-/// value, a field predicate, a branch or an arm, and a receiver call of another function, whose function the key does
-/// not fold.
+/// value, a field predicate, a branch or an arm, and a receiver call of another function, whose target the key folds.
 /// </summary>
 public sealed class ProofClaimKeyTests : IDisposable
 {
@@ -79,8 +78,43 @@ public sealed class ProofClaimKeyTests : IDisposable
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
     }
 
+    [Fact]
+    public void AReceiverEdit_InvalidatesTheClaimOnAWarmBuild()
+    {
+        const string source = """
+            module Test.Receiver
+            shape Box { Size: Integer }
+
+            pure Grow(box: Box): Integer
+              verify "zero" { (Box { Size: 0 }) == 0 }
+            {
+              return box.Size
+            }
+
+            pure Measure(b: Box): Integer
+              verify "zero" { (Box { Size: 0 }) == 0 }
+              verify "same size" forall (b) { (b) == b.Grow() }
+            {
+              return b.Size
+            }
+            """;
+
+        VerificationState Run(string text, ProofCache? cache)
+        {
+            var modules = new[] { TrulicParser.Parse(text) };
+            return Assert.Single(ProofConjectureDispatcher.Run(
+                modules, ["Receiver.trulic"], cache, LogicHasher.ComputeTargetHashes(modules)).Results).State;
+        }
+
+        var warm = ProofCache.ForRoot(_root);
+        Assert.Equal(VerificationState.Verified, Run(source, warm));
+        var changed = source.Replace("return box.Size", "return 0", StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Failed, Run(changed, null));
+        Assert.Equal(VerificationState.Failed, Run(changed, warm));
+    }
+
     [Theory]
-    [InlineData("forall_Measure_a_receiver_call", 6994678947949614438UL)]
+    [InlineData("forall_Measure_a_receiver_call", 2968730437357369212UL)]
     [InlineData("forall_Measure_a_subject_application_in_a_field_predicate", 3324171165055340377UL)]
     [InlineData("forall_Measure_a_construction", 13592712147733542488UL)]
     [InlineData("forall_Measure_applications_under_a_branch", 6097705962399804765UL)]
