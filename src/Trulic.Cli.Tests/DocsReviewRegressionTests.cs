@@ -92,7 +92,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
             ///
             /// - first point
             pure Fee(input: String): Integer
-              /// [Example link](https://example.com/rates) in `cents` <a id="/functions/Fee/verify/1/row/2"></a>
+              /// [Example link](https://example.com/rates) in `cents`. Use `a|b`. <a id="/functions/Fee/verify/1/row/2"></a>
               verify "rates" {
                 ("a") == 12
                 ("ab`c") == 11
@@ -111,25 +111,31 @@ public sealed class DocsReviewRegressionTests : IDisposable
         Assert.Equal(new[] { "\"a\"", "\"ab`c\"" }, rows.Select(r => r.Element("code")!.Value));
         Assert.Contains("<p>The fee in <code>cents</code>, see <a href=\"https://example.com/spec\">the spec</a>.</p>", html);
         Assert.Contains("<li>first point</li>", html);
-        Assert.Contains("<a href=\"https://example.com/rates\">Example link</a> in <code>cents</code>", html);
+        Assert.Contains("<a href=\"https://example.com/rates\">Example link</a> in <code>cents</code>. Use <code>a|b</code>.", html);
     }
 
     [Fact]
     public void RefusedCommandsRetainEveryArgument()
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["markdown","html"]}}""");
         File.WriteAllText(Path.Combine(_root, "Orders.trulic"), """
             module Shop.Orders
             union Status {
               Draft
+              Pending
               Done
               transitions {
-                Pay(n: Integer): Draft => Done
+                Pay(n: Integer): [Draft, Pending] => Done
+                Pay(n: Integer, m: Integer): Pending => Draft
+                Start: Draft => Pending
                 verify "payments" {
                   Pay(Draft, 1) == Done
                   Pay(Done, 12345) rejects NotAllowed
                   Pay(Done, 67890) rejects NotAllowed
+                  Pay(Draft, 1, 2) rejects NotAllowed
+                  Pay(Pending, 1, 2) == Draft
+                  Start(Draft) == Pending
                 }
               }
             }
@@ -139,9 +145,20 @@ public sealed class DocsReviewRegressionTests : IDisposable
         var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
         var rows = html.Split('\n').Where(line => line.StartsWith("<li><a id=\"m-Shop.Orders/unions/Status/verify/", StringComparison.Ordinal))
             .Select(line => XElement.Parse(line)).ToList();
-        string[] calls = ["Pay(Draft, 1)", "Pay(Done, 12345)", "Pay(Done, 67890)"];
+        string[] calls = ["Pay(Draft, 1)", "Pay(Done, 12345)", "Pay(Done, 67890)", "Pay(Draft, 1, 2)", "Pay(Pending, 1, 2)", "Start(Draft)"];
         Assert.Equal(calls, rows.Select(row => row.Element("a")!.Attribute("data-input")!.Value));
         Assert.Equal(calls, rows.Select(row => row.Element("code")!.Value));
+        const string warning = "<p class=\"gap\">This command has multiple signatures. The state table groups them by name. Check each example for the arguments used.</p>";
+        var routes = html.Split("<section class=\"route\">").Skip(1).Select(part => part.Split("</section>")[0]).ToList();
+        Assert.Equal(2, routes.Count);
+        Assert.Single(routes, route => route.Contains("data-command=\"Pay\"") && route.Contains(warning));
+        Assert.Single(routes, route => route.Contains("data-command=\"Start\"") && !route.Contains(warning));
+        string[] refusals = ["Pay(Done, 12345) is not allowed while Done", "Pay(Done, 67890) is not allowed while Done",
+            "Pay(Draft, 1, 2) is not allowed while Draft"];
+        var md = File.ReadAllLines(Path.Combine(_root, "docs", "generated", "Shop.Orders.md"));
+        Assert.Equal(refusals, md.Where(line => line.Contains("is not allowed while"))
+            .Select(line => line.Split(" _(")[0].Trim()[2..].Replace("`", "")));
+        Assert.Equal(refusals, rows.Skip(1).Take(3).Select(row => row.Value.Split("(assumed start)")[0].TrimEnd()));
     }
 
     [Fact]

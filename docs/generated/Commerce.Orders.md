@@ -217,7 +217,7 @@ flowchart LR
   - <a id="/entities/Order/verify/1/row/1"></a>`Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order` _(starts in `init`)_ _[verified]_ — returned a value
   - <a id="/entities/Order/verify/1/row/2"></a>`Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order` _(starts in `init`)_ _[verified]_ — rejected
   - <a id="/entities/Order/verify/1/row/3"></a>`Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order` _(assumed start)_ _[verified]_ — returned a value
-  - `Ship` is not allowed on `Order.Draft` _(starts in `init`)_ _[verified]_ — rejected
+  - `Ship(Order.Draft)` is not allowed on `Order.Draft` _(starts in `init`)_ _[verified]_ — rejected
   - <a id="/entities/Order/verify/1/row/5"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_ _[verified]_ — returned a value
 
 **Evidence:**

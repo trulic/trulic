@@ -1217,9 +1217,7 @@ public static class DocumentationMarkdownEmitter
                 };
                 var anchor = DocEvidenceLinks.RowAnchor(anchorBase, block, row);
                 sb.Append("  - ").Append(page.Reader?.Example(anchor, assertion) ?? page.AnchorAt(anchor));
-                if (assertion.NotAllowed is not null && page.Reader is not null)
-                    sb.Append(InlineCode(InputBlock(assertion))).Append(" — ");
-                sb.Append(NotAllowedSentence(assertion.NotAllowed) ?? FormatVerifyAssertion(assertion)).Append(startBadge);
+                sb.Append(FormatVerifyAssertion(assertion)).Append(startBadge);
                 if (assertion.Example is { Result: not ClaimResult.NotRun } example)
                 {
                     sb.Append(" _[").Append(page.BadgeMark).Append(example.Result.Label()).Append("]_");
@@ -1283,7 +1281,7 @@ public static class DocumentationMarkdownEmitter
     private static void AppendDocSummary(StringBuilder sb, string? docs)
     {
         if (docs is not null)
-            sb.Append(" — ").Append(EscapePipe(FlattenWhitespace(docs)));
+            sb.Append(" — ").Append(FlattenWhitespace(docs));
     }
 
     private static void WriteDoc(Page page, string? docs)
@@ -1673,13 +1671,6 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static string? NotAllowedSentence(DocNotAllowed? notAllowed) => notAllowed switch
-    {
-        null => null,
-        { State: { } state } => $"`{notAllowed.Command}` is not allowed while `{state}`",
-        _ => $"`{notAllowed.Command}` is not allowed on `{notAllowed.Record ?? ""}`",
-    };
-
     internal static string InputBlock(DocAssertion assertion)
     {
         // A row of facts that names its starting state (#744) reads as written.
@@ -1693,6 +1684,10 @@ public static class DocumentationMarkdownEmitter
     private static string FormatVerifyAssertion(DocAssertion assertion)
     {
         var inputBlock = InputBlock(assertion);
+        if (assertion.NotAllowed is { } refusal)
+            return refusal.State is { } state
+                ? $"{InlineCode(inputBlock)} is not allowed while {InlineCode(state)}"
+                : $"{InlineCode(inputBlock)} is not allowed on {InlineCode(refusal.Record ?? "")}";
         var inferred = assertion.Inferred.Select(value => InlineCode($"{value.Value}: {value.Type}")).Distinct(StringComparer.Ordinal).ToList();
         var suffix = inferred.Count == 0 ? "" : " — inferred: " + string.Join(", ", inferred);
         return $"{InlineCode(inputBlock)} {EscapePipe(FormatExpected(assertion.Expected))}{suffix}";

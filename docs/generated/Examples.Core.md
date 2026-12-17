@@ -301,16 +301,16 @@ flowchart LR
 - **review** _[verified]_ — listed examples checked
   - <a id="/unions/DeletionStatus/verify/1/row/1"></a>`MarkForReview(NotAttempted)` == DeletionCandidate — inferred: `MarkForReview(NotAttempted): DeletionStatus`, `DeletionCandidate: DeletionStatus` _(starts in `init`)_ _[verified]_ — returned a value
   - <a id="/unions/DeletionStatus/verify/1/row/2"></a>`Succeed(DeletionCandidate)` == Deleted — inferred: `Succeed(DeletionCandidate): DeletionStatus`, `Deleted: DeletionStatus` _(assumed start)_ _[verified]_ — returned a value
-  - `Succeed` is not allowed while `NotAttempted` _(starts in `init`)_ _[verified]_ — rejected
+  - `Succeed(NotAttempted)` is not allowed while `NotAttempted` _(starts in `init`)_ _[verified]_ — rejected
 - **failures** _[verified]_ — listed examples checked
   - <a id="/unions/DeletionStatus/verify/2/row/1"></a>`Fail(DeletionCandidate, FailureReason.Permanent, 1)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Permanent, 1): DeletionStatus`, `NeedsManualDeletion: DeletionStatus` _(assumed start)_ _[verified]_ — returned a value
   - <a id="/unions/DeletionStatus/verify/2/row/2"></a>`Fail(DeletionCandidate, FailureReason.Transient, 3)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 3): DeletionStatus`, `NeedsManualDeletion: DeletionStatus` _(assumed start)_ _[verified]_ — returned a value
   - <a id="/unions/DeletionStatus/verify/2/row/3"></a>`Fail(DeletionCandidate, FailureReason.Transient, 2)` == Failed — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 2): DeletionStatus`, `Failed: DeletionStatus` _(assumed start)_ _[verified]_ — returned a value
-  - `Fail` is not allowed while `Deleted` _(assumed start)_ _[verified]_ — rejected
+  - `Fail(Deleted, FailureReason.Transient, 1)` is not allowed while `Deleted` _(assumed start)_ _[verified]_ — rejected
 - **retries** _[verified]_ — listed examples checked
   - <a id="/unions/DeletionStatus/verify/3/row/1"></a>`Retry(Failed, 2)` == DeletionCandidate — inferred: `Retry(Failed, 2): DeletionStatus`, `DeletionCandidate: DeletionStatus` _(assumed start)_ _[verified]_ — returned a value
   - <a id="/unions/DeletionStatus/verify/3/row/2"></a>`Retry(Failed, 3)` rejects DeletionError.GaveUp — inferred: `Retry(Failed, 3): DeletionStatus` _(assumed start)_ _[verified]_ — rejected
-  - `Retry` is not allowed while `DeletionCandidate` _(assumed start)_ _[verified]_ — rejected
+  - `Retry(DeletionCandidate, 1)` is not allowed while `DeletionCandidate` _(assumed start)_ _[verified]_ — rejected
 
 **Forall claims:**
 
@@ -578,7 +578,7 @@ flowchart LR
   - <a id="/entities/Order/verify/1/row/5"></a>`Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order` _(assumed start)_ _[verified]_ — returned a value
   - <a id="/entities/Order/verify/1/row/6"></a>`Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order` _(assumed start)_ _[verified]_ — rejected
   - <a id="/entities/Order/verify/1/row/7"></a>`Ship(Order.Paid)` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Paid): Order` _(assumed start)_ _[verified]_ — returned a value
-  - `Ship` is not allowed on `Order.Draft` _(starts in `init`)_ _[verified]_ — rejected
+  - `Ship(Order.Draft)` is not allowed on `Order.Draft` _(starts in `init`)_ _[verified]_ — rejected
   - <a id="/entities/Order/verify/1/row/9"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_ _[verified]_ — returned a value
 
 **Evidence:**
