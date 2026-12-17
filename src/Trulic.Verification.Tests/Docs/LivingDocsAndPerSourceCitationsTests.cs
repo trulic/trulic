@@ -4,8 +4,10 @@ using System.Linq;
 using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
+using Trulic.Verification.Internal;
 using Xunit;
 
 namespace Trulic.Verification.Tests.Docs;
@@ -92,6 +94,11 @@ public sealed class LivingDocsAndPerSourceCitationsTests
         Assert.Equal([DocExecution.Returned, DocExecution.Returned, DocExecution.Unknown, DocExecution.Threw, DocExecution.Returned],
             rows.Select(r => r.Execution));
         Assert.Equal(["5", "9", null, null, "5"], rows.Select(r => (r.Observed as DocValue.Shown)?.Text));
+
+        var evaluator = CoreEvaluator.Build(run.Modules, run.ModuleFiles.Values.ToArray(), config: null);
+        var comparison = CoreEvaluatorParity.Compare(run.Results, run.BranchTables, evaluator,
+            CoreEvaluatorParity.Run(evaluator, filter: null, default));
+        Assert.True(comparison.Compared == 5 && comparison.Mismatches.Count == 0, comparison.Report);
     }
 
     [Fact]
