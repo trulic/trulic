@@ -1509,7 +1509,8 @@ public class DocumentationJsonEmitterTests
         Assert.Equal(
             """{"finalStates":["Shipped"],"transitions":[{"from":"Draft","to":"Active","name":"Activate"},"""
             + """{"from":"Active","to":"Shipped","name":"Ship"}],"never":[{"from":["Shipped"],"to":"Draft","ever":false,"reason":"No revert"},"""
-            + """{"from":["Shipped"],"to":"Active","ever":true}],"states":["Draft","Active","Shipped"]}""",
+            + """{"from":["Shipped"],"to":"Active","ever":true}],"states":["Draft","Active","Shipped"],"stateCommands":["""
+            + """{"name":"Activate","params":[]},{"name":"Ship","params":[]}]}""",
             JsonSerializer.Serialize(graph));
     }
 
@@ -1534,7 +1535,8 @@ public class DocumentationJsonEmitterTests
         var union = doc.RootElement.GetProperty("modules")[0].GetProperty("unions")[0];
         Assert.Equal(
             """{"startStates":["Closed"],"finalStates":["Open"],"transitions":[{"from":"init","to":"Closed","name":"Build"},"""
-            + """{"from":"Closed","to":"Open","name":"Toggle"},{"from":"Open","to":"Open","unchanged":true,"name":"Touch"}],"never":[],"states":["Open","Closed"]}""",
+            + """{"from":"Closed","to":"Open","name":"Toggle"},{"from":"Open","to":"Open","unchanged":true,"name":"Touch"}],"never":[],"states":["Open","Closed"],"stateCommands":["""
+            + """{"name":"Build","params":[]},{"name":"Toggle","params":[]},{"name":"Touch","params":[]}]}""",
             JsonSerializer.Serialize(union.GetProperty("transitionGraph")));
     }
 

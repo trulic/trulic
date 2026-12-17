@@ -294,6 +294,11 @@ public class DocPagePresentationTests
             | `Pay()` | `Draft` | preserved | preserved | changed |
             | `Pay(note: String)` _(keeps status)_ | `Paid` | preserved | preserved | preserved |
 
+            **State commands:**
+
+            - `Pay`
+            - `Pay(note: String)`
+
             **Commands by state:**
 
             | State | `Pay` |

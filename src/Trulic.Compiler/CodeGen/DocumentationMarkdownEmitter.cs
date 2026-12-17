@@ -1197,10 +1197,7 @@ public static class DocumentationMarkdownEmitter
             var v = verifications[block];
             sb.Append("- ");
             page.Label(v.Name);
-            if (page.Reader is not null && v.Docs is { } note)
-                sb.Append(" — ").Append(EscapeInline(FlattenWhitespace(note)));
-            else
-                AppendDocSummary(sb, v.Docs);
+            AppendDocSummary(sb, v.Docs);
             if (v.Result is ClaimResult.Verified && v.Assertions.Any(a => a.Example?.Result is not ClaimResult.Verified))
                 sb.Append(" _[").Append(page.BadgeMark).Append(v.Result.Label()).Append("]_ — block only");
             else
@@ -1219,9 +1216,10 @@ public static class DocumentationMarkdownEmitter
                     _ => "",
                 };
                 var anchor = DocEvidenceLinks.RowAnchor(anchorBase, block, row);
-                sb.Append("  - ").Append(page.Reader?.Example(anchor, assertion) ?? page.AnchorAt(anchor))
-                  .Append(NotAllowedSentence(assertion.NotAllowed) ?? FormatVerifyAssertion(assertion))
-                  .Append(startBadge);
+                sb.Append("  - ").Append(page.Reader?.Example(anchor, assertion) ?? page.AnchorAt(anchor));
+                if (assertion.NotAllowed is not null && page.Reader is not null)
+                    sb.Append(InlineCode(InputBlock(assertion))).Append(" — ");
+                sb.Append(NotAllowedSentence(assertion.NotAllowed) ?? FormatVerifyAssertion(assertion)).Append(startBadge);
                 if (assertion.Example is { Result: not ClaimResult.NotRun } example)
                 {
                     sb.Append(" _[").Append(page.BadgeMark).Append(example.Result.Label()).Append("]_");

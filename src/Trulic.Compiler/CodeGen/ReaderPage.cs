@@ -31,9 +31,7 @@ internal sealed class ReaderPage(string id, DocEvidenceLinks links, string mark)
 
     public string Example(string anchor, DocAssertion row)
     {
-        var input = row.NotAllowed is { } refusal
-            ? $"{refusal.Command}({refusal.State ?? refusal.Record})"
-            : DocumentationMarkdownEmitter.InputBlock(row);
+        var input = DocumentationMarkdownEmitter.InputBlock(row);
         var result = row.Example?.Result.Label() ?? "no result";
         _attributes.Add(anchor, $" data-input=\"{Attribute(input)}\" data-result=\"{Attribute(result)}\"");
         return Anchor(anchor);
@@ -100,6 +98,8 @@ internal sealed class ReaderPage(string id, DocEvidenceLinks links, string mark)
         {
             var html = new StringBuilder("<section class=\"route\">").Append(Heading(anchorBase, command))
                 .Append(Contract(signatures[command]));
+            if (signatures[command].Skip(1).Any())
+                html.Append("<p class=\"gap\">This command has multiple signatures. The state table groups them by name. Check each example for the arguments used.</p>");
             foreach (var cell in cells[command])
             {
                 foreach (var arrow in cell.Arrows)
