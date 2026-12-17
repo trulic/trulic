@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { root, read, version, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
+import { publishedDocs, root, read, version, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
 
 const { modules, build } = JSON.parse(read("docs/generated/docs.json"));
 assert.equal(build.outcome, "passed");
@@ -134,9 +134,8 @@ mkdirSync(join(site, "examples"), { recursive: true });
 for (const path of ["assets", "style.css", "page.js"]) {
   cpSync(join(root, "website", path), join(site, path), { recursive: true });
 }
-for (const file of ["index.html", "docs.json"]) {
-  cpSync(join(root, "docs/generated", file), join(site, "docs", file));
-}
+cpSync(join(root, "docs/generated/docs.json"), join(site, "docs/docs.json"));
+writeFileSync(join(site, "docs/index.html"), publishedDocs(documentation, fields.source));
 for (const file of ["MutationUnderConstrained", "MutationStrengthened", "Orders", "WeightedSettlement", "Core"]) {
   const path = "examples/" + file + ".trulic";
   cpSync(join(root, path), join(site, path));

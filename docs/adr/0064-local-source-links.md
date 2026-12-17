@@ -14,6 +14,8 @@ The same module can appear in the documentation for one project or for its works
 
 Keep the source path relative to the project. Use the project folder in the workspace to resolve that path.
 Only link to a file inside the project. Link to the JSON artifact only when the build writes it.
+The Trulic website and the standalone release page link to source at the published revision.
+The standalone page also links to the JSON at that revision because it travels alone.
 
 ## Consequences
 

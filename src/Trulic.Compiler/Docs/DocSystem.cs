@@ -141,6 +141,12 @@ public sealed record DocModule(
     [Description("The source file relative to the owning project with / between segments. Present when the build can locate the file inside that project.")]
     public string? SourceFile { get; init; }
 
+    internal static bool IsSourceFile(string path) =>
+        path.EndsWith(".trulic", StringComparison.OrdinalIgnoreCase)
+        && !path.Contains('\\') && !path.Any(char.IsControl)
+        && !(path.Length >= 2 && path[1] == ':' && char.IsLetter(path[0]))
+        && path.Split('/').All(part => part is not ("" or "." or ".."));
+
     [Description("Static declaration targets, relationships and displayed type parts, sorted by kind and name. Empty for an empty module.")]
     public IReadOnlyList<DocDeclarationLinks> DeclarationLinks { get; init; } = [];
 }

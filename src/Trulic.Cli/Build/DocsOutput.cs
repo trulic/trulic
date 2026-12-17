@@ -310,10 +310,7 @@ internal static class DocsOutput
             var name = run.Modules[i].Name;
             if (run.ReferenceModules.Contains(name))
                 continue;
-            var file = Path.GetRelativePath(project.Directory, run.ModulePaths[i]).Replace(Path.DirectorySeparatorChar, '/');
-            if (!Path.IsPathRooted(file) && !file.StartsWith("../", StringComparison.Ordinal)
-                && file.EndsWith(".trulic", StringComparison.OrdinalIgnoreCase) && !file.Contains('\\'))
-                files[name] = file;
+            files[name] = Path.GetRelativePath(project.Directory, run.ModulePaths[i]).Replace(Path.DirectorySeparatorChar, '/');
         }
         return files;
     }

@@ -430,9 +430,9 @@ public static class DocumentationMarkdownEmitter
     {
         if (module.SourceFile is not { } file) return null;
         var path = module.Project is { } project ? project + "/" + file : file;
-        var parts = path.Split('/');
-        if (parts.Any(part => part is "" or "." or ".." || part.Contains('\\') || part.Contains(':'))) return null;
-        return "../../" + string.Join("/", parts.Select(Uri.EscapeDataString));
+        if (!DocModule.IsSourceFile(path)) return null;
+        // The CLI writes both formats in docs/generated, two levels below the build root.
+        return "../../" + string.Join("/", path.Split('/').Select(Uri.EscapeDataString));
     }
 
     private static string Emit(DocSystem docs, DocModule module, Page page)

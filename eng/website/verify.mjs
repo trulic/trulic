@@ -10,6 +10,11 @@ export const root = fileURLToPath(new URL("../../", import.meta.url));
 export const read = path => readFileSync(join(root, path), "utf8").replaceAll("\r\n", "\n");
 const cli = process.env.TRULIC_CLI || "trulic";
 
+// The website and the standalone page travel without the source tree.
+export function publishedDocs(html, source) {
+  return html.replaceAll('<a href="../../', () => '<a href="' + source + '/');
+}
+
 function run(cwd, args, expected = 0) {
   const result = spawnSync(cli, args, { cwd, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } });
   if (result.error) throw result.error;

@@ -98,7 +98,7 @@ jobs:
       - name: Package the generated site and documentation
         working-directory: artifacts/site
         run: |
-          cp docs/index.html "../release/trulic-docs-$GITHUB_REF_NAME.html"
+          node ../../eng/website/standalone.mjs > "../release/trulic-docs-$GITHUB_REF_NAME.html"
           zip -qr "../release/trulic-site-$GITHUB_REF_NAME.zip" .
 
       - name: Package VS Code extension
