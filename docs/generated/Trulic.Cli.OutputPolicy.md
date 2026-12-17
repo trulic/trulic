@@ -1,5 +1,7 @@
 # Module: Trulic.Cli.OutputPolicy
 
+[Source file](../../src/Trulic.Cli/OutputPolicy.trulic)
+
 _Project: `src/Trulic.Cli`_
 
 ## Rationale

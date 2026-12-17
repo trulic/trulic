@@ -1,5 +1,7 @@
 # Module: Trulic.Cli.CliPolicy
 
+[Source file](../../src/Trulic.Cli/CliPolicy.trulic)
+
 _Project: `src/Trulic.Cli`_
 
 ## Rationale

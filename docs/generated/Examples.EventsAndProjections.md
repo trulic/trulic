@@ -1,5 +1,7 @@
 # Module: Examples.EventsAndProjections
 
+[Source file](../../examples/EventsAndProjections.trulic)
+
 _Project: `examples`_
 
 **Imports:** [Examples.Core](Examples.Core.md) { ApplyDiscount, Billable }, [Examples.Shared](Examples.Shared.md)

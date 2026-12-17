@@ -1,5 +1,7 @@
 # Extern module: Standard.Security
 
+[Source file](../../stdlib/Security.trulic)
+
 _Project: `stdlib`_
 
 _Implemented by: `Security.impl.cs`_

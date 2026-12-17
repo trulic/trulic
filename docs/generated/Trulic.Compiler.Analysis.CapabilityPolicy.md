@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.CapabilityPolicy
 
+[Source file](../../src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 ## Rationale

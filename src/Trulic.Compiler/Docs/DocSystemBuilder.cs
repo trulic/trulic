@@ -14,6 +14,8 @@ namespace Trulic.Compiler.Docs;
 
 public sealed record DocRunFacts
 {
+    public IReadOnlyDictionary<string, string>? SourceFiles { get; init; }
+
     public DocClaimRun? Claims { get; init; }
 
     public IReadOnlyDictionary<string, DocModuleBadge>? ModuleBadges { get; init; }
@@ -401,7 +403,10 @@ public static partial class DocSystemBuilder
             TrustReport.For(scope.Hir, context.ExternTaint, run.BuildTrust),
             // #407: a module the rollup leaves out declares no claim.
             run.ModuleBadges is null ? null
-                : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims);
+                : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims)
+        {
+            SourceFile = run.SourceFiles is { } files && files.TryGetValue(module.Name, out var file) ? file : null,
+        };
 
         foreach (var isPrivate in new[] { false, true })
             foreach (var kind in isPrivate ? PageKinds : PublicPageKinds)

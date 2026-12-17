@@ -1,5 +1,7 @@
 # Module: Trulic.Verification.CoveragePolicy
 
+[Source file](../../src/Trulic.Verification/CoveragePolicy.trulic)
+
 _Project: `src/Trulic.Verification`_
 
 ## Rationale

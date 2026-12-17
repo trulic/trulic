@@ -1,5 +1,7 @@
 # Module: Examples.Core
 
+[Source file](../../examples/Core.trulic)
+
 _Project: `examples`_
 
 **Imports:** [Examples.Shared](Examples.Shared.md)

@@ -1,5 +1,7 @@
 # Module: Examples.AdvancedPatterns
 
+[Source file](../../examples/AdvancedPatterns.trulic)
+
 _Project: `examples`_
 
 **Imports:** [Examples.Shared](Examples.Shared.md)

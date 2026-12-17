@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Docs.ClaimScopePolicy
 
+[Source file](../../src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 ## Rationale

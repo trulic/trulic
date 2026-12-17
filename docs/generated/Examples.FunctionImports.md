@@ -1,5 +1,7 @@
 # Module: Examples.FunctionImports
 
+[Source file](../../examples/FunctionImports.trulic)
+
 _Project: `examples`_
 
 **Imports:** [Examples.Shared](Examples.Shared.md) as `Shared` { Clamp, ClampError }

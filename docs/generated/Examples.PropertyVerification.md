@@ -1,5 +1,7 @@
 # Module: Examples.PropertyVerification
 
+[Source file](../../examples/PropertyVerification.trulic)
+
 _Project: `examples`_
 
 ## Rationale

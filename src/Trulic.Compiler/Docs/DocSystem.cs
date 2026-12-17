@@ -24,7 +24,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.52";
+    public const string ArtifactVersion = "0.53";
 
     [DocOptional]
     [Description("Optional wording of disclosed rules. The rules and their evidence stand on their own.")]
@@ -136,6 +136,10 @@ public sealed record DocModule(
     [DocOptional]
     [Description("The workspace member that declares the module: its folder relative to the workspace, with `/` between segments. Present only in the docs a workspace compile writes.")]
     public string? Project { get; init; }
+
+    [DocOptional]
+    [Description("The source file relative to the owning project with / between segments. Present when the build can locate the file inside that project.")]
+    public string? SourceFile { get; init; }
 
     [Description("Static declaration targets, relationships and displayed type parts, sorted by kind and name. Empty for an empty module.")]
     public IReadOnlyList<DocDeclarationLinks> DeclarationLinks { get; init; } = [];

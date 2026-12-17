@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.ComplexityPolicy
 
+[Source file](../../src/Trulic.Compiler/Analysis/ComplexityPolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 ## Rationale

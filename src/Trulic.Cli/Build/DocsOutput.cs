@@ -75,7 +75,7 @@ internal static class DocsOutput
     {
         var errors = 0;
         var build = BuildDocs(
-            system.Directory, system.Config, run, verified, evidence, precomputedCoverage,
+            system.Directory, system, run, verified, evidence, precomputedCoverage,
             run.ReferenceModules.Count == 0 ? null : run.OwnModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal),
             linkable: null, buildStatus, ref errors);
         return Write(system.Directory, system.Config.Docs, build.System, errors, hooks, cancellationToken);
@@ -141,7 +141,7 @@ internal static class DocsOutput
                     }
                 }
                 var build = BuildDocs(
-                    workspace.Directory, completed.Project.Config, run, verified, completed.Evidence, completed.Coverage,
+                    workspace.Directory, completed.Project, run, verified, completed.Evidence, completed.Coverage,
                     run.OwnModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal), linkable, completed.BuildStatus, ref errors);
                 builds.Add(new DocMemberBuild(folder, build));
                 if (build.System.Build is { } status)
@@ -302,11 +302,27 @@ internal static class DocsOutput
         return Write(workspace.Directory, workspace.Config.Docs, docs, errors, CurrentHooks.Value, cancellationToken);
     }
 
-    /// <summary>One project's doc model from its run, with its findings reported under <paramref name="config"/>
+    internal static IReadOnlyDictionary<string, string> SourceFiles(TrulicRoot project, VerifyRun run)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < run.Modules.Count && i < run.ModulePaths.Count; i++)
+        {
+            var name = run.Modules[i].Name;
+            if (run.ReferenceModules.Contains(name))
+                continue;
+            var file = Path.GetRelativePath(project.Directory, run.ModulePaths[i]).Replace(Path.DirectorySeparatorChar, '/');
+            if (!Path.IsPathRooted(file) && !file.StartsWith("../", StringComparison.Ordinal)
+                && file.EndsWith(".trulic", StringComparison.OrdinalIgnoreCase) && !file.Contains('\\'))
+                files[name] = file;
+        }
+        return files;
+    }
+
+    /// <summary>One project's doc model from its run, with its findings reported under <paramref name="project"/>
     /// and named from <paramref name="directory"/>.</summary>
     private static DocBuild BuildDocs(
         string directory,
-        TrulicProjectConfig config,
+        TrulicRoot project,
         VerifyRun run,
         bool verified,
         IReadOnlyDictionary<string, MutationRatchet.Entry>? evidence,
@@ -316,6 +332,7 @@ internal static class DocsOutput
         DocBuildStatus? buildStatus,
         ref int errors)
     {
+        var config = project.Config;
         var modules = run.OwnModules.ToList();
         DocClaimRun? claims = null;
         IReadOnlyDictionary<string, DocModuleBadge>? moduleBadges = null;
@@ -340,6 +357,7 @@ internal static class DocsOutput
             config,
             new DocRunFacts
             {
+                SourceFiles = SourceFiles(project, run),
                 EvidenceRevision = verified ? DocSystemBuilder.SourceDigest(run.Modules) : null,
                 Claims = claims,
                 ModuleBadges = moduleBadges,
@@ -421,7 +439,8 @@ internal static class DocsOutput
             Directory.CreateDirectory(stagingDir);
 
 
-            if (formats.Renders(DocsConfig.Json))
+            var json = formats.Renders(DocsConfig.Json);
+            if (json)
                 WriteArtifact("docs.json", DocumentationJsonEmitter.Emit(docs));
 
             var markdown = formats.Renders(DocsConfig.Markdown);
@@ -440,7 +459,7 @@ internal static class DocsOutput
                 var requirements = DocumentationMarkdownEmitter.EmitRequirements(docs);
                 var governance = DocumentationMarkdownEmitter.EmitTagGovernance(docs);
                 var index = DocumentationMarkdownEmitter.EmitIndex(
-                    docs, hasRequirements: requirements is not null, hasGovernance: governance is not null, badgeMark);
+                    docs, hasRequirements: requirements is not null, hasGovernance: governance is not null, badgeMark, hasJson: json);
 
                 if (markdown)
                 {
@@ -458,7 +477,7 @@ internal static class DocsOutput
                         pages.Add(new HtmlDocPage("requirements", "Requirements", requirements, null));
                     if (governance is not null)
                         pages.Add(new HtmlDocPage("governance", "Tag governance", governance, null));
-                    WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(docs, pages, MermaidScript.Text, badgeMark));
+                    WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(docs, pages, MermaidScript.Text, badgeMark, hasJson: json));
                 }
             }
 

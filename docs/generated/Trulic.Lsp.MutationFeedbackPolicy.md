@@ -1,5 +1,7 @@
 # Module: Trulic.Lsp.MutationFeedbackPolicy
 
+[Source file](../../src/Trulic.Lsp/MutationFeedbackPolicy.trulic)
+
 _Project: `src/Trulic.Lsp`_
 
 ## Rationale

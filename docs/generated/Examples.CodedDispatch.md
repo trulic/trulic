@@ -1,5 +1,7 @@
 # Module: Examples.CodedDispatch
 
+[Source file](../../examples/CodedDispatch.trulic)
+
 _Project: `examples`_
 
 ## Rationale

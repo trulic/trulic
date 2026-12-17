@@ -1,5 +1,7 @@
 # Module: Examples.WeightedSettlement
 
+[Source file](../../examples/WeightedSettlement.trulic)
+
 _Project: `examples`_
 
 ## Rationale

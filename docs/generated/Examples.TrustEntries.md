@@ -1,5 +1,7 @@
 # Module: Examples.TrustEntries
 
+[Source file](../../examples/TrustEntries.trulic)
+
 _Project: `examples`_
 
 ## Rationale

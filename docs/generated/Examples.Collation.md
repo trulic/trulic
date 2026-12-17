@@ -1,5 +1,7 @@
 # Module: Examples.Collation
 
+[Source file](../../examples/Collation.trulic)
+
 _Project: `examples`_
 
 ## Rationale

@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Naming.TypeMappingPolicy
 
+[Source file](../../src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 ## Rationale

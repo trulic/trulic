@@ -1,5 +1,7 @@
 # Module: Patterns.Money
 
+[Source file](../../patterns/money.trulic)
+
 _Project: `patterns`_
 
 ## Rationale

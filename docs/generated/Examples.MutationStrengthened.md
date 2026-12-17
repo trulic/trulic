@@ -1,5 +1,7 @@
 # Module: Examples.MutationStrengthened
 
+[Source file](../../examples/MutationStrengthened.trulic)
+
 _Project: `examples`_
 
 ## Rationale

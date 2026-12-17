@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.ScalarArithmeticPolicy
 
+[Source file](../../src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 ## Rationale

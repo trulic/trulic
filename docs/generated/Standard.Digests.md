@@ -1,5 +1,7 @@
 # Module: Standard.Digests
 
+[Source file](../../stdlib/Digests.trulic)
+
 _Project: `stdlib`_
 
 **Used by (imports):** [Standard.Security](Standard.Security.md)
