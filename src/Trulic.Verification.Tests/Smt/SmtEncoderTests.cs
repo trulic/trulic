@@ -56,7 +56,7 @@ public class SmtEncoderTests
     [InlineData("match it(n - 1) { _ => n > 0 }", ProofDischargeEngine.Outcome.Unverified)]
     [InlineData("n > 0 && it(n - 1) >= 0", ProofDischargeEngine.Outcome.Failed)]
     [InlineData("n == 0 || it(n - 1) >= 0", ProofDischargeEngine.Outcome.Verified)]
-    public void AResultPattern_CannotAssumeItsNestedCallSucceeds(string predicate, ProofDischargeEngine.Outcome expected)
+    public void NestedSubjectCallsInResultPatterns_RespectThePathGuard(string predicate, ProofDischargeEngine.Outcome expected)
     {
         var result = Discharge($$"""
             module Test.Pattern

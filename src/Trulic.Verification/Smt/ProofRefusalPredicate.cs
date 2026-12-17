@@ -175,8 +175,10 @@ public static class ProofRefusalPredicate
                         cmp.Location);
 
                 case BoundCall call:
-                    foreach (var arg in call.Arguments)
+                    foreach (var arg in call.AllArguments)
                         if (WalkNode(arg) is { } argRefusal) return argRefusal;
+                    if (call is { IsReceiverCall: true, Target: BoundDeclarationSymbol target })
+                        return WalkCallee(target.Module, target.Name, call.Location, call);
                     return WalkCallTarget(call);
 
                 case BoundIt subject when SubjectApplied(subject) is { } applied:
@@ -291,7 +293,8 @@ public static class ProofRefusalPredicate
                     externName);
             }
 
-            if (!_byName.TryGetValue(name, out var callee))
+            if (call is { IsReceiverCall: true, Target: BoundDeclarationSymbol target } && target.Module != _module
+                || !_byName.TryGetValue(name, out var callee))
             {
                 if (call is not null && _buildsPayloadCase(call)) return null;
                 if (_taintOnly) return null;
