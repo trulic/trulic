@@ -196,9 +196,9 @@ public class DocClaimStatusMapTests
         // One assertion verified, the other failed → the block badge is failed.
         var rows = new[]
         {
-            new VerificationResult("F/cases", "T.trulic", a0.Line, a0.Column,
+            new VerificationResult("F_cases_Case1", "T.trulic", a0.Line, a0.Column,
                 VerificationState.Verified, TargetFunction: "T.F"),
-            new VerificationResult("F/cases", "T.trulic", a1.Line, a1.Column,
+            new VerificationResult("F_cases_Case2", "T.trulic", a1.Line, a1.Column,
                 VerificationState.Failed, TargetFunction: "T.F"),
         };
 
@@ -365,7 +365,7 @@ public class DocClaimStatusMapTests
         var proof = module.Declarations.OfType<FunctionDeclarationSyntax>().Single().ForallBlocks.Single();
         var rows = new[]
         {
-            new VerificationResult("verify_Doc_lifecycle", "T.trulic",
+            new VerificationResult("Doc_lifecycle", "T.trulic",
                 transition.Assertions[0].Location.Line, transition.Assertions[0].Location.Column,
                 VerificationState.Failed, TargetFunction: "T.Doc"),
             new VerificationResult("forall_Id_identity", "T.trulic",
@@ -411,7 +411,7 @@ public class DocClaimStatusMapTests
             }
             """);
         var block = TransitionVerify(module);
-        var row = new VerificationResult("verify_Counter_counts", "T.trulic",
+        var row = new VerificationResult("Counter_counts", "T.trulic",
             block.Assertions[0].Location.Line, block.Assertions[0].Location.Column,
             VerificationState.Failed, TargetFunction: "T.Counter");
 

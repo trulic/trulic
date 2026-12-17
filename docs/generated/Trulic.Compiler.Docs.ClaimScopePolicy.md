@@ -29,16 +29,16 @@ _Project: `src/Trulic.Compiler`_
 **Verified behaviors:**
 
 - **Recorded evidence** _[verified]_ — listed examples checked
-  - <a id="/functions/Describe/verify/1/row/1"></a>`"verified"` == "listed examples checked"
-  - <a id="/functions/Describe/verify/1/row/2"></a>`"proven"` == "proved for every input in the stated scope; value comparisons assume applicable preconditions"
-  - <a id="/functions/Describe/verify/1/row/3"></a>`"sampled"` == "random samples checked; not a proof"
-  - <a id="/functions/Describe/verify/1/row/4"></a>`"not run"` == ""
-  - <a id="/functions/Describe/verify/1/row/5"></a>`"no result"` == ""
-  - <a id="/functions/Describe/verify/1/row/6"></a>`"refused"` == ""
-  - <a id="/functions/Describe/verify/1/row/7"></a>`"unverified"` == ""
-  - <a id="/functions/Describe/verify/1/row/8"></a>`"failed"` == ""
-  - <a id="/functions/Describe/verify/1/row/9"></a>`"skipped: rows failed"` == ""
-  - <a id="/functions/Describe/verify/1/row/10"></a>`"unknown"` == ""
+  - <a id="/functions/Describe/verify/1/row/1"></a>`"verified"` == "listed examples checked" _[verified]_ — returned `"listed examples checked"`
+  - <a id="/functions/Describe/verify/1/row/2"></a>`"proven"` == "proved for every input in the stated scope; value comparisons assume applicable preconditions" _[verified]_ — returned `"proved for every input in the stated scope; value comparisons assume applicable preconditions"`
+  - <a id="/functions/Describe/verify/1/row/3"></a>`"sampled"` == "random samples checked; not a proof" _[verified]_ — returned `"random samples checked; not a proof"`
+  - <a id="/functions/Describe/verify/1/row/4"></a>`"not run"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/Describe/verify/1/row/5"></a>`"no result"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/Describe/verify/1/row/6"></a>`"refused"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/Describe/verify/1/row/7"></a>`"unverified"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/Describe/verify/1/row/8"></a>`"failed"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/Describe/verify/1/row/9"></a>`"skipped: rows failed"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/Describe/verify/1/row/10"></a>`"unknown"` == "" _[verified]_ — returned `""`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -67,19 +67,19 @@ _Project: `src/Trulic.Compiler`_
 **Verified behaviors:**
 
 - **One class for each claim result and module badge** _[verified]_ — listed examples checked
-  - <a id="/functions/BadgeClass/verify/1/row/1"></a>`"verified"` == "verified"
-  - <a id="/functions/BadgeClass/verify/1/row/2"></a>`"proven"` == "proven"
-  - <a id="/functions/BadgeClass/verify/1/row/3"></a>`"sampled"` == "sampled"
-  - <a id="/functions/BadgeClass/verify/1/row/4"></a>`"refused"` == "refused"
-  - <a id="/functions/BadgeClass/verify/1/row/5"></a>`"unverified"` == "unverified"
-  - <a id="/functions/BadgeClass/verify/1/row/6"></a>`"failed"` == "failed"
-  - <a id="/functions/BadgeClass/verify/1/row/7"></a>`"not run"` == "not-run"
-  - <a id="/functions/BadgeClass/verify/1/row/8"></a>`"no result"` == "no-result"
-  - <a id="/functions/BadgeClass/verify/1/row/9"></a>`"skipped: rows failed"` == "skipped"
-  - <a id="/functions/BadgeClass/verify/1/row/10"></a>`"no claims"` == "no-claims"
+  - <a id="/functions/BadgeClass/verify/1/row/1"></a>`"verified"` == "verified" _[verified]_ — returned `"verified"`
+  - <a id="/functions/BadgeClass/verify/1/row/2"></a>`"proven"` == "proven" _[verified]_ — returned `"proven"`
+  - <a id="/functions/BadgeClass/verify/1/row/3"></a>`"sampled"` == "sampled" _[verified]_ — returned `"sampled"`
+  - <a id="/functions/BadgeClass/verify/1/row/4"></a>`"refused"` == "refused" _[verified]_ — returned `"refused"`
+  - <a id="/functions/BadgeClass/verify/1/row/5"></a>`"unverified"` == "unverified" _[verified]_ — returned `"unverified"`
+  - <a id="/functions/BadgeClass/verify/1/row/6"></a>`"failed"` == "failed" _[verified]_ — returned `"failed"`
+  - <a id="/functions/BadgeClass/verify/1/row/7"></a>`"not run"` == "not-run" _[verified]_ — returned `"not-run"`
+  - <a id="/functions/BadgeClass/verify/1/row/8"></a>`"no result"` == "no-result" _[verified]_ — returned `"no-result"`
+  - <a id="/functions/BadgeClass/verify/1/row/9"></a>`"skipped: rows failed"` == "skipped" _[verified]_ — returned `"skipped"`
+  - <a id="/functions/BadgeClass/verify/1/row/10"></a>`"no claims"` == "no-claims" _[verified]_ — returned `"no-claims"`
 - **Other bracketed text is not a badge** _[verified]_ — listed examples checked
-  - <a id="/functions/BadgeClass/verify/2/row/1"></a>`"sic"` == ""
-  - <a id="/functions/BadgeClass/verify/2/row/2"></a>`""` == ""
+  - <a id="/functions/BadgeClass/verify/2/row/1"></a>`"sic"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/BadgeClass/verify/2/row/2"></a>`""` == "" _[verified]_ — returned `""`
 
 **Evidence:** 11 outcomes · 11 by rows · CC 11
 

@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.48",
+      "const": "0.49",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -157,6 +157,10 @@
         "startKind": {
           "type": "string",
           "description": "For a transition verification row: `initial` (starts in declared `init`), `demonstrated` (chained through prior transitions or `Replay`), or `assumed` (starts directly from a non-initial example, `with` copy, or literal without exercising prior transitions) (#1767)."
+        },
+        "example": {
+          "$ref": "#/$defs/exampleEvidence",
+          "description": "Evidence for this concrete row only. A forall assertion has no individual run."
         }
       }
     },
@@ -1130,6 +1134,73 @@
                   "required": [
                     "inferredType"
                   ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "exampleEvidence": {
+      "type": "object",
+      "required": [
+        "reference",
+        "line",
+        "column",
+        "result",
+        "execution"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "reference": {
+          "$ref": "#/$defs/evidenceReference"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "result": {
+          "$ref": "#/$defs/claimResult"
+        },
+        "execution": {
+          "enum": [
+            "unknown",
+            "returned",
+            "rejected",
+            "threw"
+          ],
+          "description": "How the subject call ended. Unknown when the trace cannot isolate one subject."
+        },
+        "observed": {
+          "$ref": "#/$defs/value",
+          "description": "A disclosed literal confirmed by the subject call. Absence makes no claim about its value."
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "result": {
+              "allOf": [
+                {
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "notRun",
+                        "noResult",
+                        "verified",
+                        "refused",
+                        "unverified",
+                        "failed"
+                      ]
+                    }
+                  }
                 }
               ]
             }
@@ -2842,7 +2913,7 @@
         },
         "staleEvidence": {
           "type": "boolean",
-          "description": "True when the supplied evidence revision differs from this revision; stale evidence is excluded rather than mixed with current results."
+          "description": "True when evidence lacks the matching source digest. The artifact withholds those results."
         }
       }
     },

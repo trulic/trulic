@@ -1,5 +1,5 @@
 {
-  "version": "0.48",
+  "version": "0.49",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -155,7 +155,20 @@
                       "value": "InvalidQuantity",
                       "type": "ValidationError"
                     }
-                  ]
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "check:Test.FullCoverage.Quantity",
+                      "entry": "type_Quantity_positive_quantity_Case1",
+                      "kind": "row"
+                    },
+                    "line": 37,
+                    "column": 5,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
+                  }
                 },
                 {
                   "inputs": [
@@ -178,6 +191,19 @@
                       "text": "1",
                       "type": "Integer"
                     }
+                  },
+                  "example": {
+                    "reference": {
+                      "target": "check:Test.FullCoverage.Quantity",
+                      "entry": "type_Quantity_positive_quantity_Case2",
+                      "kind": "row"
+                    },
+                    "line": 38,
+                    "column": 5,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
                   }
                 }
               ],
@@ -542,7 +568,20 @@
                         }
                       ]
                     },
-                    "startKind": "demonstrated"
+                    "startKind": "demonstrated",
+                    "example": {
+                      "reference": {
+                        "target": "Test.FullCoverage.OrderCount",
+                        "entry": "OrderCount_counts_placements",
+                        "kind": "row"
+                      },
+                      "line": 209,
+                      "column": 7,
+                      "result": {
+                        "kind": "notRun"
+                      },
+                      "execution": "unknown"
+                    }
                   }
                 ],
                 "fulfills": [
@@ -714,7 +753,20 @@
                         "type": "Order"
                       }
                     ],
-                    "startKind": "assumed"
+                    "startKind": "assumed",
+                    "example": {
+                      "reference": {
+                        "target": "Test.FullCoverage.Order",
+                        "entry": "Order_lifecycle",
+                        "kind": "row"
+                      },
+                      "line": 123,
+                      "column": 7,
+                      "result": {
+                        "kind": "notRun"
+                      },
+                      "execution": "unknown"
+                    }
                   }
                 ],
                 "fulfills": [
@@ -978,6 +1030,19 @@
                       "text": "true",
                       "type": "Boolean"
                     }
+                  },
+                  "example": {
+                    "reference": {
+                      "target": "Test.FullCoverage.CanCancel",
+                      "entry": "CanCancel_Draft_and_Confirmed_are_cancellable_Case1",
+                      "kind": "row"
+                    },
+                    "line": 143,
+                    "column": 5,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
                   }
                 },
                 {
@@ -1001,6 +1066,19 @@
                       "text": "false",
                       "type": "Boolean"
                     }
+                  },
+                  "example": {
+                    "reference": {
+                      "target": "Test.FullCoverage.CanCancel",
+                      "entry": "CanCancel_Draft_and_Confirmed_are_cancellable_Case2",
+                      "kind": "row"
+                    },
+                    "line": 144,
+                    "column": 5,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
                   }
                 }
               ],
@@ -1156,6 +1234,19 @@
                       ],
                       "not": true
                     }
+                  },
+                  "example": {
+                    "reference": {
+                      "target": "Test.FullCoverage.AnonymizeEmail",
+                      "entry": "AnonymizeEmail_declassified_output",
+                      "kind": "row"
+                    },
+                    "line": 188,
+                    "column": 5,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
                   }
                 }
               ]

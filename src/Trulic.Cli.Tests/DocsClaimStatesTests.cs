@@ -104,8 +104,8 @@ public sealed class DocsClaimStatesTests : IDisposable
         var markdown = Read(Module + ".md");
         foreach (var (claim, badge, _) in Expected)
             Assert.Equal(1, Count(markdown, $"- **{claim}** _[{badge}]_"));
-        // Nine badges: the eight above and the one of `Differs`.
-        Assert.Equal(Expected.Length + 1, Count(markdown, " _["));
+        const int concreteRows = 6;
+        Assert.Equal(Expected.Length + 1 + concreteRows, Count(markdown, " _["));
         Assert.Equal(1, Count(markdown, "  - Assumption evidence: assumptions of the proven claim"));
 
         var html = Read("index.html");
@@ -117,7 +117,7 @@ public sealed class DocsClaimStatesTests : IDisposable
         // Only the result the build recorded is a badge: the one proven claim, not the prose on the rows of `Differs`.
         Assert.Equal(1, Count(html, "class=\"badge proven\""));
         Assert.Equal(1, Count(html, "<em>[proven]</em>"));
-        Assert.Equal(Expected.Length + 2, Count(html, "class=\"badge "));
+        Assert.Equal(Expected.Length + 2 + concreteRows, Count(html, "class=\"badge "));
 
         // The whole page and the whole HTML section of the module: what the
         // counts above leave out, such as a badge's place on its line.
@@ -134,6 +134,8 @@ public sealed class DocsClaimStatesTests : IDisposable
         Assert.Equal(Expected.Length, results.Count);
         foreach (var (claim, _, kind) in Expected)
             Assert.Equal(kind, results[claim]["kind"]!.GetValue<string>());
+        Assert.Equal(Expected.Take(5).Select(e => e.Kind), same["verifications"]!.AsArray()
+            .Select(block => block!["assertions"]![0]!["example"]!["result"]!["kind"]!.GetValue<string>()));
         Assert.Equal(40, results["sampled claim"]["cases"]!.GetValue<int>());
         Assert.Equal("assumptions of the proven claim", results["proven claim"]["assumptions"]!.GetValue<string>());
         // A case that carries no payload holds its kind alone.

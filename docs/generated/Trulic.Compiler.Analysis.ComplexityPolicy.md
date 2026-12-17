@@ -20,12 +20,12 @@ _Project: `src/Trulic.Compiler`_
 **Verified behaviors:**
 
 - **Strict ceiling** _[verified]_ — listed examples checked
-  - `(cc: 5, maximum: 6)` == false
-  - `(cc: 6, maximum: 6)` == false
-  - `(cc: 7, maximum: 6)` == true
-  - `(cc: 1, maximum: 1)` == false
-  - `(cc: 2, maximum: 1)` == true
-  - `(cc: 2147483647, maximum: 2147483647)` == false
+  - `(cc: 5, maximum: 6)` == false _[verified]_ — returned a value
+  - `(cc: 6, maximum: 6)` == false _[verified]_ — returned a value
+  - `(cc: 7, maximum: 6)` == true _[verified]_ — returned a value
+  - `(cc: 1, maximum: 1)` == false _[verified]_ — returned a value
+  - `(cc: 2, maximum: 1)` == true _[verified]_ — returned a value
+  - `(cc: 2147483647, maximum: 2147483647)` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

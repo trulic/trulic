@@ -500,7 +500,7 @@ public class DocPagePresentationTests
         var module = Parse(Owners);
         var evidence = Report(module.Name, OwnerMetadata.Select((owner, index) => (owner.Target, Evidence: Owner(index + 1, [Outcome(DocCoverageKind.ByExample)], [])))
             .ToDictionary(pair => pair.Target, pair => pair.Evidence, StringComparer.Ordinal));
-        var build = DocSystemBuilder.Build([module], analysis: null, run: new DocRunFacts { Evidence = evidence }).System;
+        var build = DocSystemBuilder.Build([module], analysis: null, run: new DocRunFacts { Evidence = evidence, EvidenceRevision = DocSystemBuilder.SourceDigest([module]) }).System;
         var page = DocumentationMarkdownEmitter.Emit(build, build.Modules.Single());
         static string Line(int cc) => $"1 outcomes · 1 by rows · CC {cc}; mutation: no variants";
 
@@ -637,7 +637,7 @@ public class DocPagePresentationTests
         var evidence = new DocEvidenceReport(
             new Dictionary<string, DocOwnerEvidence>(StringComparer.Ordinal) { ["Probe.Links.Light.Flip"] = owner },
             new Dictionary<string, DocOwnerEvidence>(StringComparer.Ordinal));
-        return (DocSystemBuilder.Build(modules, analysis: null, run: new DocRunFacts { Evidence = evidence }).System, modules);
+        return (DocSystemBuilder.Build(modules, analysis: null, run: new DocRunFacts { Evidence = evidence, EvidenceRevision = DocSystemBuilder.SourceDigest(modules) }).System, modules);
     }
 
     [Fact]
@@ -839,7 +839,7 @@ public class DocPagePresentationTests
     {
         var module = Parse(Page);
         var evidence = Report(module.Name, PageEvidence());
-        var build = DocSystemBuilder.Build([module], analysis: null, run: new DocRunFacts { Evidence = evidence }).System;
+        var build = DocSystemBuilder.Build([module], analysis: null, run: new DocRunFacts { Evidence = evidence, EvidenceRevision = DocSystemBuilder.SourceDigest([module]) }).System;
         var page = DocumentationMarkdownEmitter.Emit(build, build.Modules.Single());
         var index = DocumentationMarkdownEmitter.EmitIndex(build, hasRequirements: false, hasGovernance: false);
         var html = DocumentationHtmlEmitter.Emit(build,

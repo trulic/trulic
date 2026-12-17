@@ -1,5 +1,5 @@
 {
-  "version": "0.48",
+  "version": "0.49",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -120,7 +120,20 @@
                         "type": "Seat"
                       }
                     ],
-                    "startKind": "initial"
+                    "startKind": "initial",
+                    "example": {
+                      "reference": {
+                        "target": "Probe.Entry.Seat",
+                        "entry": "Seat_rows",
+                        "kind": "row"
+                      },
+                      "line": 13,
+                      "column": 21,
+                      "result": {
+                        "kind": "notRun"
+                      },
+                      "execution": "unknown"
+                    }
                   }
                 ]
               }
@@ -254,6 +267,19 @@
                       "text": "1",
                       "type": "Integer"
                     }
+                  },
+                  "example": {
+                    "reference": {
+                      "target": "Probe.Entry.Take",
+                      "entry": "Take_own",
+                      "kind": "row"
+                    },
+                    "line": 5,
+                    "column": 18,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
                   }
                 }
               ]

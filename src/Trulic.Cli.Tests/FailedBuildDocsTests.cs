@@ -85,6 +85,55 @@ public sealed class FailedBuildDocsTests : IDisposable
         File.ReadAllText(Path.Combine(root, "docs", "generated", name));
 
     [Fact]
+    public void SameTitleAndLocation_KeepTheResultOfEachModuleAfterAnExpectationEdit()
+    {
+        var root = NewRoot();
+        const string source = """
+            module Shop.East
+            pure Fee(weight: Integer): Integer
+              verify "rates" {
+                (10) == 5
+                (20) == 9
+              }
+            {
+              return weight >= 20 ? 9 : 5
+            }
+            """;
+        var west = source.Replace("Shop.East", "Shop.West", StringComparison.Ordinal);
+        File.WriteAllText(Path.Combine(root, "East.trulic"), source);
+        File.WriteAllText(Path.Combine(root, "West.trulic"), west);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.True(exit == 0, output);
+        using var before = JsonDocument.Parse(ReadGenerated(root, "docs.json"));
+
+        File.WriteAllText(Path.Combine(root, "West.trulic"), west.Replace("(20) == 9", "(20) == 5", StringComparison.Ordinal));
+        var (failed, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, failed);
+        var text = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(text);
+        using var after = JsonDocument.Parse(text);
+        Assert.Equal("failed", after.RootElement.GetProperty("build").GetProperty("outcome").GetString());
+        var revision = after.RootElement.GetProperty("revision");
+        var prior = before.RootElement.GetProperty("revision");
+        Assert.Equal(prior.GetProperty("logicDigest").GetString(), revision.GetProperty("logicDigest").GetString());
+        Assert.NotEqual(prior.GetProperty("sourceDigest").GetString(), revision.GetProperty("sourceDigest").GetString());
+        Assert.Equal(revision.GetProperty("sourceDigest").GetString(), revision.GetProperty("evidenceRevision").GetString());
+        var modules = after.RootElement.GetProperty("modules").EnumerateArray().ToArray();
+        Assert.Equal(2, modules.Length);
+        foreach (var name in new[] { "Shop.East", "Shop.West" })
+        {
+            var module = Assert.Single(modules, m => m.GetProperty("name").GetString() == name);
+            var block = module.GetProperty("functions")[0].GetProperty("verifications")[0];
+            var cases = block.GetProperty("assertions").EnumerateArray().Select(a => a.GetProperty("example")).ToList();
+            var verdict = name == "Shop.West" ? "failed" : "verified";
+            Assert.Equal(verdict, block.GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal(["verified", verdict], cases.Select(c => c.GetProperty("result").GetProperty("kind").GetString()));
+            Assert.All(cases, c => Assert.Equal(name + ".Fee", c.GetProperty("reference").GetProperty("target").GetString()));
+            Assert.Equal(["5", "9"], cases.Select(c => c.GetProperty("observed").GetProperty("text").GetString()));
+        }
+    }
+
+    [Fact]
     public void Orders_ParseError_ReplacesAllPreviousFilesWithDiagnosticsAlone()
     {
         var root = NewRoot();
@@ -181,6 +230,16 @@ public sealed class FailedBuildDocsTests : IDisposable
         var module = Assert.Single(json.RootElement.GetProperty("modules").EnumerateArray());
         Assert.Equal("Commerce.Orders", module.GetProperty("name").GetString());
         Assert.Equal("verified", module.GetProperty("badge").GetString());
+        var rows = module.GetProperty("entities")[0].GetProperty("transitionGraph")
+            .GetProperty("verifications")[0].GetProperty("assertions").EnumerateArray().ToList();
+        Assert.Equal(4, rows.Count);
+        Assert.All(rows, row => Assert.Equal("verified", row.GetProperty("example").GetProperty("result").GetProperty("kind").GetString()));
+        var aliases = module.GetProperty("types").EnumerateArray()
+            .SelectMany(t => t.GetProperty("verifications")[0].GetProperty("assertions").EnumerateArray()).ToArray();
+        Assert.Equal(5, aliases.Length);
+        Assert.All(aliases, row => Assert.Equal("unknown", row.GetProperty("example").GetProperty("execution").GetString()));
+        Assert.Equal(["returned", "returned", "rejected", "returned"],
+            rows.Select(row => row.GetProperty("example").GetProperty("execution").GetString()));
 
         var readme = ReadGenerated(root, "README.md");
         Assert.Contains("Build failed", readme, StringComparison.Ordinal);

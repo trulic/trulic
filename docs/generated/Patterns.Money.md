@@ -37,9 +37,9 @@ MoneyValue {
 **Verified behaviors:**
 
 - **same currency adds** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.TenUsd, b: MoneyValue.TenUsd)` is { Amount: 20.00, Currency: "USD" }
+  - `(a: MoneyValue.TenUsd, b: MoneyValue.TenUsd)` is { Amount: 20.00, Currency: "USD" } _[verified]_ — returned a value
 - **different currency rejects** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
+  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -67,9 +67,9 @@ MoneyValue {
 **Verified behaviors:**
 
 - **subtraction may go negative (signed amounts)** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)` is { Amount: -12.50, Currency: "USD" }
+  - `(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)` is { Amount: -12.50, Currency: "USD" } _[verified]_ — returned a value
 - **different currency rejects** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
+  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -91,7 +91,7 @@ MoneyValue {
 **Verified behaviors:**
 
 - **scaling by a negative factor flips the sign** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, -2.0)` is { Amount: -20.00, Currency: "USD" }
+  - `(MoneyValue.TenUsd, -2.0)` is { Amount: -20.00, Currency: "USD" } _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -112,10 +112,10 @@ MoneyValue {
 **Verified behaviors:**
 
 - **orders by amount** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)` == true
-  - `(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })` == false
+  - `(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)` == true _[verified]_ — returned a value
+  - `(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })` == false _[verified]_ — returned a value
 - **different currency rejects** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
+  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -136,10 +136,10 @@ MoneyValue {
 **Verified behaviors:**
 
 - **orders by amount** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.TenUsd, b: MoneyValue.UsdRefund)` == true
-  - `(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })` == false
+  - `(a: MoneyValue.TenUsd, b: MoneyValue.UsdRefund)` == true _[verified]_ — returned a value
+  - `(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })` == false _[verified]_ — returned a value
 - **different currency rejects** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
+  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -224,20 +224,20 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 **Verified behaviors:**
 
 - **even three-way split gives the extra cent to the first part** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, [1.0, 1.0, 1.0])` == [MoneyValue { Amount: 3.34, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }]
+  - `(MoneyValue.TenUsd, [1.0, 1.0, 1.0])` == [MoneyValue { Amount: 3.34, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }] _[verified]_ — returned a value
 - **largest remainder wins the leftover cent** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, [1.0, 1.0, 7.0])` == [MoneyValue { Amount: 1.11, Currency: "USD" }, MoneyValue { Amount: 1.11, Currency: "USD" }, MoneyValue { Amount: 7.78, Currency: "USD" }]
+  - `(MoneyValue.TenUsd, [1.0, 1.0, 7.0])` == [MoneyValue { Amount: 1.11, Currency: "USD" }, MoneyValue { Amount: 1.11, Currency: "USD" }, MoneyValue { Amount: 7.78, Currency: "USD" }] _[verified]_ — returned a value
 - **negative totals allocate symmetrically** _[verified]_ — listed examples checked
-  - `(MoneyValue.UsdRefund, [1.0, 1.0])` == [MoneyValue { Amount: -1.25, Currency: "USD" }, MoneyValue { Amount: -1.25, Currency: "USD" }]
+  - `(MoneyValue.UsdRefund, [1.0, 1.0])` == [MoneyValue { Amount: -1.25, Currency: "USD" }, MoneyValue { Amount: -1.25, Currency: "USD" }] _[verified]_ — returned a value
 - **zero-weight parts get nothing** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, [1.0, 0.0])` == [MoneyValue { Amount: 10.00, Currency: "USD" }, MoneyValue { Amount: 0.00, Currency: "USD" }]
+  - `(MoneyValue.TenUsd, [1.0, 0.0])` == [MoneyValue { Amount: 10.00, Currency: "USD" }, MoneyValue { Amount: 0.00, Currency: "USD" }] _[verified]_ — returned a value
 - **unusable weights reject** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, [-1.0, 2.0])` rejects AllocationError.InvalidWeights("negative weight")
-  - `(MoneyValue.TenUsd, [0.0, 0.0])` rejects AllocationError.InvalidWeights("weights sum to zero")
+  - `(MoneyValue.TenUsd, [-1.0, 2.0])` rejects AllocationError.InvalidWeights("negative weight") _[verified]_ — rejected
+  - `(MoneyValue.TenUsd, [0.0, 0.0])` rejects AllocationError.InvalidWeights("weights sum to zero") _[verified]_ — rejected
 - **off-grid total rejects** _[verified]_ — listed examples checked
-  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal
-  - `(MoneyValue { Amount: 0.015, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal
-  - `(MoneyValue { Amount: 0.01, Currency: "USD" }, [1.0])` == [MoneyValue { Amount: 0.01, Currency: "USD" }]
+  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal _[verified]_ — rejected
+  - `(MoneyValue { Amount: 0.015, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal _[verified]_ — rejected
+  - `(MoneyValue { Amount: 0.01, Currency: "USD" }, [1.0])` == [MoneyValue { Amount: 0.01, Currency: "USD" }] _[verified]_ — returned a value
 
 **Evidence:** 8 outcomes · 8 by rows · CC 5
 
@@ -262,11 +262,11 @@ Even N-way split: allocation with equal weights.
 **Verified behaviors:**
 
 - **three-way split distributes the extra cent first** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, 3)` == [MoneyValue { Amount: 3.34, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }]
+  - `(MoneyValue.TenUsd, 3)` == [MoneyValue { Amount: 3.34, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }] _[verified]_ — returned a value
 - **zero parts reject** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, 0)` rejects AllocationError.InvalidWeights("no parts")
+  - `(MoneyValue.TenUsd, 0)` rejects AllocationError.InvalidWeights("no parts") _[verified]_ — rejected
 - **off-grid total rejects** _[verified]_ — listed examples checked
-  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 1)` rejects AllocationError.OffGridTotal
+  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 1)` rejects AllocationError.OffGridTotal _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -305,17 +305,17 @@ Kept in the template so the property survives every local edit.
 **Verified behaviors:**
 
 - **parts always sum to the whole** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, [1.0, 1.0, 1.0])` == 0.00
-  - `(MoneyValue.TenUsd, [1.0, 1.0, 7.0])` == 0.00
-  - `(MoneyValue.TenUsd, [0.1, 0.2, 0.7])` == 0.00
-  - `(MoneyValue.UsdRefund, [1.0, 1.0, 1.0])` == 0.00
-  - `(MoneyValue.TenUsd, [99.0, 1.0])` == 0.00
-  - `(MoneyValue.TenUsd, [0.0, 1.0])` == 0.00
+  - `(MoneyValue.TenUsd, [1.0, 1.0, 1.0])` == 0.00 _[verified]_ — returned a value
+  - `(MoneyValue.TenUsd, [1.0, 1.0, 7.0])` == 0.00 _[verified]_ — returned a value
+  - `(MoneyValue.TenUsd, [0.1, 0.2, 0.7])` == 0.00 _[verified]_ — returned a value
+  - `(MoneyValue.UsdRefund, [1.0, 1.0, 1.0])` == 0.00 _[verified]_ — returned a value
+  - `(MoneyValue.TenUsd, [99.0, 1.0])` == 0.00 _[verified]_ — returned a value
+  - `(MoneyValue.TenUsd, [0.0, 1.0])` == 0.00 _[verified]_ — returned a value
 - **unusable weights reject** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, [-1.0])` rejects AllocationError.InvalidWeights("negative weight")
+  - `(MoneyValue.TenUsd, [-1.0])` rejects AllocationError.InvalidWeights("negative weight") _[verified]_ — rejected
 - **off-grid total rejects** _[verified]_ — listed examples checked
-  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal
-  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [-1.0])` rejects AllocationError.InvalidWeights("negative weight")
+  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal _[verified]_ — rejected
+  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [-1.0])` rejects AllocationError.InvalidWeights("negative weight") _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

@@ -31,9 +31,9 @@ Flat shipping fee: parcels over 20 kg pay the bulk rate.
 **Verified behaviors:**
 
 - **Bulk and standard rates** _[verified]_ — listed examples checked
-  - <a id="/functions/ParcelFee/verify/1/row/1"></a>`30` == 12
-  - <a id="/functions/ParcelFee/verify/1/row/2"></a>`20` == 5
-  - <a id="/functions/ParcelFee/verify/1/row/3"></a>`10` == 5
+  - <a id="/functions/ParcelFee/verify/1/row/1"></a>`30` == 12 _[verified]_ — returned `12`
+  - <a id="/functions/ParcelFee/verify/1/row/2"></a>`20` == 5 _[verified]_ — returned `5`
+  - <a id="/functions/ParcelFee/verify/1/row/3"></a>`10` == 5 _[verified]_ — returned `5`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

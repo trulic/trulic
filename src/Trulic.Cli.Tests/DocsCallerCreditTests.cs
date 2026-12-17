@@ -228,8 +228,8 @@ public sealed class DocsCallerCreditTests : IDisposable
             **Verified behaviors:**
 
             - **below zero** _[verified]_ — listed examples checked
-              - <a id="/functions/Clamp/verify/1/row/1"></a>`-5` == 0
-              - `500` rejects GateError.TooBig
+              - <a id="/functions/Clamp/verify/1/row/1"></a>`-5` == 0 _[verified]_ — returned `0`
+              - `500` rejects GateError.TooBig _[verified]_ — rejected
 
             **Verified through callers:** 4 outcomes · 4 by example (1 through callers: Price "Price")
 
@@ -277,7 +277,7 @@ public sealed class DocsCallerCreditTests : IDisposable
             **Verified behaviors:**
 
             - **mask** _[verified]_ — listed examples checked
-              - <a id="/functions/Mask/verify/1/row/1"></a>`([redacted], 5)` == 5
+              - <a id="/functions/Mask/verify/1/row/1"></a>`([redacted], 5)` == 5 _[verified]_ — returned a value
 
             **Verified through callers:** 2 outcomes · 2 by example (1 through callers: Login "login")
 

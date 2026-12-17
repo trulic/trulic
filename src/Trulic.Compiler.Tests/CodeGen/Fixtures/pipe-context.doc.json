@@ -1,5 +1,5 @@
 {
-  "version": "0.48",
+  "version": "0.49",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -80,7 +80,20 @@
                       "value": "InvalidGate",
                       "type": "ValidationError"
                     }
-                  ]
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "check:Probe.Pipes.Gate",
+                      "entry": "type_Gate_gate_Case1",
+                      "kind": "row"
+                    },
+                    "line": 18,
+                    "column": 5,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
+                  }
                 },
                 {
                   "inputs": [
@@ -103,6 +116,19 @@
                       "text": "true",
                       "type": "Boolean"
                     }
+                  },
+                  "example": {
+                    "reference": {
+                      "target": "check:Probe.Pipes.Gate",
+                      "entry": "type_Gate_gate_Case2",
+                      "kind": "row"
+                    },
+                    "line": 19,
+                    "column": 5,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
                   }
                 }
               ]
@@ -184,6 +210,19 @@
                       "text": "false",
                       "type": "Boolean"
                     }
+                  },
+                  "example": {
+                    "reference": {
+                      "target": "Probe.Pipes.Formula",
+                      "entry": "Formula_values_Case1",
+                      "kind": "row"
+                    },
+                    "line": 3,
+                    "column": 21,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
                   }
                 },
                 {
@@ -217,6 +256,19 @@
                       "text": "true",
                       "type": "Boolean"
                     }
+                  },
+                  "example": {
+                    "reference": {
+                      "target": "Probe.Pipes.Formula",
+                      "entry": "Formula_values_Case2",
+                      "kind": "row"
+                    },
+                    "line": 4,
+                    "column": 5,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
                   }
                 }
               ]
@@ -326,6 +378,19 @@
                       "text": "false",
                       "type": "Boolean"
                     }
+                  },
+                  "example": {
+                    "reference": {
+                      "target": "Probe.Pipes.Cases",
+                      "entry": "Cases_arms_Case1",
+                      "kind": "row"
+                    },
+                    "line": 7,
+                    "column": 19,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
                   }
                 },
                 {
@@ -359,6 +424,19 @@
                       "text": "true",
                       "type": "Boolean"
                     }
+                  },
+                  "example": {
+                    "reference": {
+                      "target": "Probe.Pipes.Cases",
+                      "entry": "Cases_arms_Case2",
+                      "kind": "row"
+                    },
+                    "line": 8,
+                    "column": 5,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
                   }
                 }
               ]
@@ -403,6 +481,19 @@
                       "text": "\"a\\\\|b\"",
                       "type": "String"
                     }
+                  },
+                  "example": {
+                    "reference": {
+                      "target": "Probe.Pipes.Literal",
+                      "entry": "Literal_literal",
+                      "kind": "row"
+                    },
+                    "line": 12,
+                    "column": 22,
+                    "result": {
+                      "kind": "notRun"
+                    },
+                    "execution": "unknown"
                   }
                 }
               ]

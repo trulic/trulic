@@ -39,8 +39,8 @@ none for a private one.
 **Verified behaviors:**
 
 - **Own rows per visibility** _[verified]_ — listed examples checked
-  - <a id="/functions/OwnRowsOwed/verify/1/row/1"></a>`true` == 1
-  - <a id="/functions/OwnRowsOwed/verify/1/row/2"></a>`false` == 0
+  - <a id="/functions/OwnRowsOwed/verify/1/row/1"></a>`true` == 1 _[verified]_ — returned `1`
+  - <a id="/functions/OwnRowsOwed/verify/1/row/2"></a>`false` == 0 _[verified]_ — returned `0`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -65,11 +65,11 @@ rows of its own than it owes has nothing guarding it.
 **Verified behaviors:**
 
 - **Own rows before the run** _[verified]_ — listed examples checked
-  - <a id="/functions/JudgeOwnRows/verify/1/row/1"></a>`(true, 0)` == HappyPathObligation.MissingHappyPath
-  - <a id="/functions/JudgeOwnRows/verify/1/row/2"></a>`(true, 1)` == HappyPathObligation.Satisfied
-  - <a id="/functions/JudgeOwnRows/verify/1/row/3"></a>`(true, 3)` == HappyPathObligation.Satisfied
-  - <a id="/functions/JudgeOwnRows/verify/1/row/4"></a>`(false, 0)` == HappyPathObligation.Satisfied
-  - <a id="/functions/JudgeOwnRows/verify/1/row/5"></a>`(false, 2)` == HappyPathObligation.Satisfied
+  - <a id="/functions/JudgeOwnRows/verify/1/row/1"></a>`(true, 0)` == HappyPathObligation.MissingHappyPath _[verified]_ — returned a value
+  - <a id="/functions/JudgeOwnRows/verify/1/row/2"></a>`(true, 1)` == HappyPathObligation.Satisfied _[verified]_ — returned a value
+  - <a id="/functions/JudgeOwnRows/verify/1/row/3"></a>`(true, 3)` == HappyPathObligation.Satisfied _[verified]_ — returned a value
+  - <a id="/functions/JudgeOwnRows/verify/1/row/4"></a>`(false, 0)` == HappyPathObligation.Satisfied _[verified]_ — returned a value
+  - <a id="/functions/JudgeOwnRows/verify/1/row/5"></a>`(false, 2)` == HappyPathObligation.Satisfied _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -92,9 +92,9 @@ regardless of visibility or the number of rows that ran the body.
 **Verified behaviors:**
 
 - **Obligation after the rows ran** _[verified]_ — listed examples checked
-  - <a id="/functions/JudgeRun/verify/1/row/1"></a>`0` == HappyPathObligation.Satisfied
-  - <a id="/functions/JudgeRun/verify/1/row/2"></a>`1` == HappyPathObligation.UntakenOutcomes(1)
-  - <a id="/functions/JudgeRun/verify/1/row/3"></a>`2` == HappyPathObligation.UntakenOutcomes(2)
+  - <a id="/functions/JudgeRun/verify/1/row/1"></a>`0` == HappyPathObligation.Satisfied _[verified]_ — returned a value
+  - <a id="/functions/JudgeRun/verify/1/row/2"></a>`1` == HappyPathObligation.UntakenOutcomes(1) _[verified]_ — returned a value
+  - <a id="/functions/JudgeRun/verify/1/row/3"></a>`2` == HappyPathObligation.UntakenOutcomes(2) _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -111,14 +111,14 @@ An alias or record rejection outside a function's clause is not a false claim.
 **Verified behaviors:**
 
 - **Row owner boundary** _[verified]_ — listed examples checked
-  - `(isFunction: false, isForeign: false, isOwned: false)` == false
-  - `(isFunction: false, isForeign: false, isOwned: true)` == false
-  - `(isFunction: false, isForeign: true, isOwned: false)` == false
-  - `(isFunction: false, isForeign: true, isOwned: true)` == false
-  - `(isFunction: true, isForeign: false, isOwned: false)` == false
-  - `(isFunction: true, isForeign: false, isOwned: true)` == false
-  - `(isFunction: true, isForeign: true, isOwned: false)` == false
-  - `(isFunction: true, isForeign: true, isOwned: true)` == true
+  - `(isFunction: false, isForeign: false, isOwned: false)` == false _[verified]_ — returned a value
+  - `(isFunction: false, isForeign: false, isOwned: true)` == false _[verified]_ — returned a value
+  - `(isFunction: false, isForeign: true, isOwned: false)` == false _[verified]_ — returned a value
+  - `(isFunction: false, isForeign: true, isOwned: true)` == false _[verified]_ — returned a value
+  - `(isFunction: true, isForeign: false, isOwned: false)` == false _[verified]_ — returned a value
+  - `(isFunction: true, isForeign: false, isOwned: true)` == false _[verified]_ — returned a value
+  - `(isFunction: true, isForeign: true, isOwned: false)` == false _[verified]_ — returned a value
+  - `(isFunction: true, isForeign: true, isOwned: true)` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -135,10 +135,10 @@ A rejection value must be an error whose members the clause carries.
 **Verified behaviors:**
 
 - **Value rejection boundary** _[verified]_ — listed examples checked
-  - `(isError: false, carriesEveryMember: false)` == false
-  - `(isError: false, carriesEveryMember: true)` == false
-  - `(isError: true, carriesEveryMember: false)` == false
-  - `(isError: true, carriesEveryMember: true)` == true
+  - `(isError: false, carriesEveryMember: false)` == false _[verified]_ — returned a value
+  - `(isError: false, carriesEveryMember: true)` == false _[verified]_ — returned a value
+  - `(isError: true, carriesEveryMember: false)` == false _[verified]_ — returned a value
+  - `(isError: true, carriesEveryMember: true)` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -155,10 +155,10 @@ Function checks read members of bound values without admitting bare parameter he
 **Verified behaviors:**
 
 - **Function check member values** _[verified]_ — listed examples checked
-  - `(isMemberAccess: false, isBoundValuePath: false)` == false
-  - `(isMemberAccess: false, isBoundValuePath: true)` == true
-  - `(isMemberAccess: true, isBoundValuePath: false)` == true
-  - `(isMemberAccess: true, isBoundValuePath: true)` == true
+  - `(isMemberAccess: false, isBoundValuePath: false)` == false _[verified]_ — returned a value
+  - `(isMemberAccess: false, isBoundValuePath: true)` == true _[verified]_ — returned a value
+  - `(isMemberAccess: true, isBoundValuePath: false)` == true _[verified]_ — returned a value
+  - `(isMemberAccess: true, isBoundValuePath: true)` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

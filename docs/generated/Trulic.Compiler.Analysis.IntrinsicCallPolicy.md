@@ -43,24 +43,24 @@ _Project: `src/Trulic.Compiler`_
 **Verified behaviors:**
 
 - **all intrinsic contracts** _[verified]_ — listed examples checked
-  - <a id="/functions/Lookup/verify/1/row/1"></a>`"toIntegerExact"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NumericReceiver, Arguments: [], Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
-  - <a id="/functions/Lookup/verify/1/row/2"></a>`"toDecimalExact"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NumericReceiver, Arguments: [], Returns: ResultContract.Exact("Decimal"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
-  - <a id="/functions/Lookup/verify/1/row/3"></a>`"mod"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("Integer"), Arguments: [ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("rem") })
-  - <a id="/functions/Lookup/verify/1/row/4"></a>`"rem"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("Integer"), Arguments: [ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("mod") })
-  - <a id="/functions/Lookup/verify/1/row/5"></a>`"startsWith"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith") })
-  - <a id="/functions/Lookup/verify/1/row/6"></a>`"endsWith"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith") })
-  - <a id="/functions/Lookup/verify/1/row/7"></a>`"equalsIgnoringCase"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithEquality })
-  - <a id="/functions/Lookup/verify/1/row/8"></a>`"slice"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
-  - <a id="/functions/Lookup/verify/1/row/9"></a>`"Trim"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [], Returns: ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
-  - <a id="/functions/Lookup/verify/1/row/10"></a>`"replace"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String"), ArgumentContract.Exact("String")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
-  - <a id="/functions/Lookup/verify/1/row/11"></a>`"join"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.StringListReceiver, Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseReceiver })
-  - <a id="/functions/Lookup/verify/1/row/12"></a>`"Last"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead })
-  - <a id="/functions/Lookup/verify/1/row/13"></a>`"Head"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last") })
-  - <a id="/functions/Lookup/verify/1/row/14"></a>`"FirstOrNone"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last") })
-  - <a id="/functions/Lookup/verify/1/row/15"></a>`"Distinct"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver })
-  - <a id="/functions/Lookup/verify/1/row/16"></a>`"Flatten"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NestedListReceiver, Arguments: [], Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult })
-  - <a id="/functions/Lookup/verify/1/row/17"></a>`"remove"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.MapReceiver, Arguments: [ArgumentContract.MapKey], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
-  - <a id="/functions/Lookup/verify/1/row/18"></a>`"sort"` == SignatureLookup.Unknown
+  - <a id="/functions/Lookup/verify/1/row/1"></a>`"toIntegerExact"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NumericReceiver, Arguments: [], Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/2"></a>`"toDecimalExact"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NumericReceiver, Arguments: [], Returns: ResultContract.Exact("Decimal"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/3"></a>`"mod"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("Integer"), Arguments: [ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("rem") }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/4"></a>`"rem"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("Integer"), Arguments: [ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("mod") }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/5"></a>`"startsWith"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith") }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/6"></a>`"endsWith"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith") }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/7"></a>`"equalsIgnoringCase"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithEquality }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/8"></a>`"slice"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/9"></a>`"Trim"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [], Returns: ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/10"></a>`"replace"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String"), ArgumentContract.Exact("String")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/11"></a>`"join"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.StringListReceiver, Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseReceiver }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/12"></a>`"Last"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/13"></a>`"Head"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last") }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/14"></a>`"FirstOrNone"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last") }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/15"></a>`"Distinct"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/16"></a>`"Flatten"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NestedListReceiver, Arguments: [], Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/17"></a>`"remove"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.MapReceiver, Arguments: [ArgumentContract.MapKey], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver }) _[verified]_ — returned a value
+  - <a id="/functions/Lookup/verify/1/row/18"></a>`"sort"` == SignatureLookup.Unknown _[verified]_ — returned a value
 
 **Evidence:** 18 outcomes · 18 by rows · CC 18
 
@@ -103,31 +103,31 @@ _Project: `src/Trulic.Compiler`_
 **Verified behaviors:**
 
 - **all emitted collection contracts** _[verified]_ — listed examples checked
-  - <a id="/functions/CollectionOperationOf/verify/1/row/1"></a>`"add"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/2"></a>`"set"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/3"></a>`"filter"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/4"></a>`"sort"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/5"></a>`"take"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/6"></a>`"drop"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/7"></a>`"Reverse"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/8"></a>`"Distinct"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/9"></a>`"map"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/10"></a>`"split"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.StringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.StringList, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/11"></a>`"Keys"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/12"></a>`"Values"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/13"></a>`"fold"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }, Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/14"></a>`"reduce"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/15"></a>`"any"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/16"></a>`"exists"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/17"></a>`"some"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/18"></a>`"all"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/19"></a>`"forall"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/20"></a>`"every"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/21"></a>`"sum"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/22"></a>`"count"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/23"></a>`"min"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/24"></a>`"max"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })
-  - <a id="/functions/CollectionOperationOf/verify/1/row/25"></a>`"Last"` == CollectionOperationLookup.Unknown
+  - <a id="/functions/CollectionOperationOf/verify/1/row/1"></a>`"add"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/2"></a>`"set"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/3"></a>`"filter"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/4"></a>`"sort"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/5"></a>`"take"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/6"></a>`"drop"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/7"></a>`"Reverse"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/8"></a>`"Distinct"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/9"></a>`"map"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/10"></a>`"split"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.StringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.StringList, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/11"></a>`"Keys"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/12"></a>`"Values"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/13"></a>`"fold"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }, Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/14"></a>`"reduce"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/15"></a>`"any"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/16"></a>`"exists"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/17"></a>`"some"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/18"></a>`"all"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/19"></a>`"forall"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/20"></a>`"every"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/21"></a>`"sum"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/22"></a>`"count"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/23"></a>`"min"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/24"></a>`"max"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false }) _[verified]_ — returned a value
+  - <a id="/functions/CollectionOperationOf/verify/1/row/25"></a>`"Last"` == CollectionOperationLookup.Unknown _[verified]_ — returned a value
 
 **Evidence:** 25 outcomes · 25 by rows · CC 25
 
@@ -144,9 +144,9 @@ Whether this call shape is the contextual linguistic sort overload.
 **Verified behaviors:**
 
 - **only the collated sort form** _[verified]_ — listed examples checked
-  - `("sort", 2)` == true
-  - `("sort", 1)` == false
-  - `("map", 2)` == false
+  - `("sort", 2)` == true _[verified]_ — returned a value
+  - `("sort", 1)` == false _[verified]_ — returned a value
+  - `("map", 2)` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -205,45 +205,45 @@ kind does not carry, or one whose argument is a callback, is Unknown.
 **Verified behaviors:**
 
 - **every argument-taking member of every kind** _[verified]_ — listed examples checked
-  - <a id="/functions/ArgumentsOf/verify/1/row/1"></a>`(kind: "Integer", member: "toIntegerExact")` == ArgumentLookup.Found([])
-  - <a id="/functions/ArgumentsOf/verify/1/row/2"></a>`(kind: "Decimal", member: "toIntegerExact")` == ArgumentLookup.Found([])
-  - <a id="/functions/ArgumentsOf/verify/1/row/3"></a>`(kind: "Rational", member: "toIntegerExact")` == ArgumentLookup.Found([])
-  - <a id="/functions/ArgumentsOf/verify/1/row/4"></a>`(kind: "Integer", member: "toDecimalExact")` == ArgumentLookup.Found([])
-  - <a id="/functions/ArgumentsOf/verify/1/row/5"></a>`(kind: "Decimal", member: "toDecimalExact")` == ArgumentLookup.Found([])
-  - <a id="/functions/ArgumentsOf/verify/1/row/6"></a>`(kind: "Rational", member: "toDecimalExact")` == ArgumentLookup.Found([])
-  - <a id="/functions/ArgumentsOf/verify/1/row/7"></a>`(kind: "Integer", member: "mod")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/8"></a>`(kind: "Integer", member: "rem")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/9"></a>`(kind: "String", member: "contains")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/10"></a>`(kind: "String", member: "startsWith")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/11"></a>`(kind: "String", member: "endsWith")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/12"></a>`(kind: "String", member: "slice")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/13"></a>`(kind: "String", member: "replace")` == ArgumentLookup.Found([ArgumentContract.Exact("String"), ArgumentContract.Exact("String")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/14"></a>`(kind: "String", member: "equalsIgnoringCase")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/15"></a>`(kind: "String", member: "split")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/16"></a>`(kind: "String", member: "take")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/17"></a>`(kind: "String", member: "drop")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/18"></a>`(kind: "String", member: "toLower")` == ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/19"></a>`(kind: "String", member: "toUpper")` == ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/20"></a>`(kind: "List", member: "add")` == ArgumentLookup.Found([ArgumentContract.Element])
-  - <a id="/functions/ArgumentsOf/verify/1/row/21"></a>`(kind: "List", member: "contains")` == ArgumentLookup.Found([ArgumentContract.Element])
-  - <a id="/functions/ArgumentsOf/verify/1/row/22"></a>`(kind: "List", member: "get")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/23"></a>`(kind: "List", member: "set")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Element])
-  - <a id="/functions/ArgumentsOf/verify/1/row/24"></a>`(kind: "List", member: "take")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/25"></a>`(kind: "List", member: "drop")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/26"></a>`(kind: "List", member: "join")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/27"></a>`(kind: "Map", member: "containsKey")` == ArgumentLookup.Found([ArgumentContract.MapKey])
-  - <a id="/functions/ArgumentsOf/verify/1/row/28"></a>`(kind: "Map", member: "get")` == ArgumentLookup.Found([ArgumentContract.MapKey])
-  - <a id="/functions/ArgumentsOf/verify/1/row/29"></a>`(kind: "Map", member: "set")` == ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])
-  - <a id="/functions/ArgumentsOf/verify/1/row/30"></a>`(kind: "Map", member: "remove")` == ArgumentLookup.Found([ArgumentContract.MapKey])
-  - <a id="/functions/ArgumentsOf/verify/1/row/31"></a>`(kind: "Map", member: "take")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/32"></a>`(kind: "Map", member: "drop")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/33"></a>`(kind: "Instant", member: "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/34"></a>`(kind: "LocalDateTime", member: "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/35"></a>`(kind: "Time", member: "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/36"></a>`(kind: "Duration", member: "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-  - <a id="/functions/ArgumentsOf/verify/1/row/37"></a>`(kind: "Map", member: "contains")` == ArgumentLookup.Unknown
-  - <a id="/functions/ArgumentsOf/verify/1/row/38"></a>`(kind: "List", member: "map")` == ArgumentLookup.Unknown
-  - <a id="/functions/ArgumentsOf/verify/1/row/39"></a>`(kind: "Bytes", member: "take")` == ArgumentLookup.Unknown
+  - <a id="/functions/ArgumentsOf/verify/1/row/1"></a>`(kind: "Integer", member: "toIntegerExact")` == ArgumentLookup.Found([]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/2"></a>`(kind: "Decimal", member: "toIntegerExact")` == ArgumentLookup.Found([]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/3"></a>`(kind: "Rational", member: "toIntegerExact")` == ArgumentLookup.Found([]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/4"></a>`(kind: "Integer", member: "toDecimalExact")` == ArgumentLookup.Found([]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/5"></a>`(kind: "Decimal", member: "toDecimalExact")` == ArgumentLookup.Found([]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/6"></a>`(kind: "Rational", member: "toDecimalExact")` == ArgumentLookup.Found([]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/7"></a>`(kind: "Integer", member: "mod")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/8"></a>`(kind: "Integer", member: "rem")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/9"></a>`(kind: "String", member: "contains")` == ArgumentLookup.Found([ArgumentContract.Exact("String")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/10"></a>`(kind: "String", member: "startsWith")` == ArgumentLookup.Found([ArgumentContract.Exact("String")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/11"></a>`(kind: "String", member: "endsWith")` == ArgumentLookup.Found([ArgumentContract.Exact("String")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/12"></a>`(kind: "String", member: "slice")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/13"></a>`(kind: "String", member: "replace")` == ArgumentLookup.Found([ArgumentContract.Exact("String"), ArgumentContract.Exact("String")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/14"></a>`(kind: "String", member: "equalsIgnoringCase")` == ArgumentLookup.Found([ArgumentContract.Exact("String")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/15"></a>`(kind: "String", member: "split")` == ArgumentLookup.Found([ArgumentContract.Exact("String")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/16"></a>`(kind: "String", member: "take")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/17"></a>`(kind: "String", member: "drop")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/18"></a>`(kind: "String", member: "toLower")` == ArgumentLookup.Found([ArgumentContract.Exact("Locale")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/19"></a>`(kind: "String", member: "toUpper")` == ArgumentLookup.Found([ArgumentContract.Exact("Locale")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/20"></a>`(kind: "List", member: "add")` == ArgumentLookup.Found([ArgumentContract.Element]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/21"></a>`(kind: "List", member: "contains")` == ArgumentLookup.Found([ArgumentContract.Element]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/22"></a>`(kind: "List", member: "get")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/23"></a>`(kind: "List", member: "set")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Element]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/24"></a>`(kind: "List", member: "take")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/25"></a>`(kind: "List", member: "drop")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/26"></a>`(kind: "List", member: "join")` == ArgumentLookup.Found([ArgumentContract.Exact("String")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/27"></a>`(kind: "Map", member: "containsKey")` == ArgumentLookup.Found([ArgumentContract.MapKey]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/28"></a>`(kind: "Map", member: "get")` == ArgumentLookup.Found([ArgumentContract.MapKey]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/29"></a>`(kind: "Map", member: "set")` == ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/30"></a>`(kind: "Map", member: "remove")` == ArgumentLookup.Found([ArgumentContract.MapKey]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/31"></a>`(kind: "Map", member: "take")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/32"></a>`(kind: "Map", member: "drop")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/33"></a>`(kind: "Instant", member: "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/34"></a>`(kind: "LocalDateTime", member: "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/35"></a>`(kind: "Time", member: "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/36"></a>`(kind: "Duration", member: "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")]) _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/37"></a>`(kind: "Map", member: "contains")` == ArgumentLookup.Unknown _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/38"></a>`(kind: "List", member: "map")` == ArgumentLookup.Unknown _[verified]_ — returned a value
+  - <a id="/functions/ArgumentsOf/verify/1/row/39"></a>`(kind: "Bytes", member: "take")` == ArgumentLookup.Unknown _[verified]_ — returned a value
 
 **Evidence:** 37 outcomes · 37 by rows · CC 37
 
@@ -285,27 +285,27 @@ collection operation states one. A member a kind does not carry is Unknown.
 **Verified behaviors:**
 
 - **every result the keyed rows state** _[verified]_ — listed examples checked
-  - <a id="/functions/ResultOf/verify/1/row/1"></a>`(kind: "Integer", member: "toIntegerExact")` == ResultLookup.Found(ResultContract.Exact("Integer"))
-  - <a id="/functions/ResultOf/verify/1/row/2"></a>`(kind: "Decimal", member: "toIntegerExact")` == ResultLookup.Found(ResultContract.Exact("Integer"))
-  - <a id="/functions/ResultOf/verify/1/row/3"></a>`(kind: "Rational", member: "toIntegerExact")` == ResultLookup.Found(ResultContract.Exact("Integer"))
-  - <a id="/functions/ResultOf/verify/1/row/4"></a>`(kind: "Integer", member: "toDecimalExact")` == ResultLookup.Found(ResultContract.Exact("Decimal"))
-  - <a id="/functions/ResultOf/verify/1/row/5"></a>`(kind: "Decimal", member: "toDecimalExact")` == ResultLookup.Found(ResultContract.Exact("Decimal"))
-  - <a id="/functions/ResultOf/verify/1/row/6"></a>`(kind: "Rational", member: "toDecimalExact")` == ResultLookup.Found(ResultContract.Exact("Decimal"))
-  - <a id="/functions/ResultOf/verify/1/row/7"></a>`(kind: "Integer", member: "mod")` == ResultLookup.Found(ResultContract.Exact("Integer"))
-  - <a id="/functions/ResultOf/verify/1/row/8"></a>`(kind: "Integer", member: "rem")` == ResultLookup.Found(ResultContract.Exact("Integer"))
-  - <a id="/functions/ResultOf/verify/1/row/9"></a>`(kind: "String", member: "contains")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
-  - <a id="/functions/ResultOf/verify/1/row/10"></a>`(kind: "String", member: "toLower")` == ResultLookup.Found(ResultContract.Exact("String"))
-  - <a id="/functions/ResultOf/verify/1/row/11"></a>`(kind: "String", member: "toUpper")` == ResultLookup.Found(ResultContract.Exact("String"))
-  - <a id="/functions/ResultOf/verify/1/row/12"></a>`(kind: "List", member: "contains")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
-  - <a id="/functions/ResultOf/verify/1/row/13"></a>`(kind: "List", member: "get")` == ResultLookup.Found(ResultContract.OptionOfElement)
-  - <a id="/functions/ResultOf/verify/1/row/14"></a>`(kind: "Map", member: "containsKey")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
-  - <a id="/functions/ResultOf/verify/1/row/15"></a>`(kind: "Map", member: "get")` == ResultLookup.Found(ResultContract.OptionOfMapValue)
-  - <a id="/functions/ResultOf/verify/1/row/16"></a>`(kind: "Instant", member: "add")` == ResultLookup.Found(ResultContract.Exact("Instant"))
-  - <a id="/functions/ResultOf/verify/1/row/17"></a>`(kind: "LocalDateTime", member: "add")` == ResultLookup.Found(ResultContract.Exact("LocalDateTime"))
-  - <a id="/functions/ResultOf/verify/1/row/18"></a>`(kind: "Time", member: "add")` == ResultLookup.Found(ResultContract.Exact("Time"))
-  - <a id="/functions/ResultOf/verify/1/row/19"></a>`(kind: "Duration", member: "add")` == ResultLookup.Found(ResultContract.Exact("Duration"))
-  - <a id="/functions/ResultOf/verify/1/row/20"></a>`(kind: "Map", member: "contains")` == ResultLookup.Unknown
-  - <a id="/functions/ResultOf/verify/1/row/21"></a>`(kind: "String", member: "get")` == ResultLookup.Unknown
+  - <a id="/functions/ResultOf/verify/1/row/1"></a>`(kind: "Integer", member: "toIntegerExact")` == ResultLookup.Found(ResultContract.Exact("Integer")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/2"></a>`(kind: "Decimal", member: "toIntegerExact")` == ResultLookup.Found(ResultContract.Exact("Integer")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/3"></a>`(kind: "Rational", member: "toIntegerExact")` == ResultLookup.Found(ResultContract.Exact("Integer")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/4"></a>`(kind: "Integer", member: "toDecimalExact")` == ResultLookup.Found(ResultContract.Exact("Decimal")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/5"></a>`(kind: "Decimal", member: "toDecimalExact")` == ResultLookup.Found(ResultContract.Exact("Decimal")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/6"></a>`(kind: "Rational", member: "toDecimalExact")` == ResultLookup.Found(ResultContract.Exact("Decimal")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/7"></a>`(kind: "Integer", member: "mod")` == ResultLookup.Found(ResultContract.Exact("Integer")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/8"></a>`(kind: "Integer", member: "rem")` == ResultLookup.Found(ResultContract.Exact("Integer")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/9"></a>`(kind: "String", member: "contains")` == ResultLookup.Found(ResultContract.Exact("Boolean")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/10"></a>`(kind: "String", member: "toLower")` == ResultLookup.Found(ResultContract.Exact("String")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/11"></a>`(kind: "String", member: "toUpper")` == ResultLookup.Found(ResultContract.Exact("String")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/12"></a>`(kind: "List", member: "contains")` == ResultLookup.Found(ResultContract.Exact("Boolean")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/13"></a>`(kind: "List", member: "get")` == ResultLookup.Found(ResultContract.OptionOfElement) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/14"></a>`(kind: "Map", member: "containsKey")` == ResultLookup.Found(ResultContract.Exact("Boolean")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/15"></a>`(kind: "Map", member: "get")` == ResultLookup.Found(ResultContract.OptionOfMapValue) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/16"></a>`(kind: "Instant", member: "add")` == ResultLookup.Found(ResultContract.Exact("Instant")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/17"></a>`(kind: "LocalDateTime", member: "add")` == ResultLookup.Found(ResultContract.Exact("LocalDateTime")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/18"></a>`(kind: "Time", member: "add")` == ResultLookup.Found(ResultContract.Exact("Time")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/19"></a>`(kind: "Duration", member: "add")` == ResultLookup.Found(ResultContract.Exact("Duration")) _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/20"></a>`(kind: "Map", member: "contains")` == ResultLookup.Unknown _[verified]_ — returned a value
+  - <a id="/functions/ResultOf/verify/1/row/21"></a>`(kind: "String", member: "get")` == ResultLookup.Unknown _[verified]_ — returned a value
 
 **Evidence:** 20 outcomes · 20 by rows · CC 20
 
@@ -354,32 +354,32 @@ the Trulic member's job: `Replace` is ordinal and case-sensitive, and
 **Verified behaviors:**
 
 - **every host spelling** _[verified]_ — listed examples checked
-  - <a id="/functions/HostSpelling/verify/1/row/1"></a>`(name: "Select", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("map")
-  - <a id="/functions/HostSpelling/verify/1/row/2"></a>`(name: "Where", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("filter")
-  - <a id="/functions/HostSpelling/verify/1/row/3"></a>`(name: "Aggregate", comparison: "", arguments: 2, onString: false)` == HostSpellingLookup.Found("fold")
-  - <a id="/functions/HostSpelling/verify/1/row/4"></a>`(name: "First", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Found("Head")
-  - <a id="/functions/HostSpelling/verify/1/row/5"></a>`(name: "FirstOrDefault", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Found("FirstOrNone")
-  - <a id="/functions/HostSpelling/verify/1/row/6"></a>`(name: "OrderBy", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("sort")
-  - <a id="/functions/HostSpelling/verify/1/row/7"></a>`(name: "Count", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Found("Length")
-  - <a id="/functions/HostSpelling/verify/1/row/8"></a>`(name: "Append", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("add")
-  - <a id="/functions/HostSpelling/verify/1/row/9"></a>`(name: "Sum", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("sum")
-  - <a id="/functions/HostSpelling/verify/1/row/10"></a>`(name: "Min", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("min")
-  - <a id="/functions/HostSpelling/verify/1/row/11"></a>`(name: "MinBy", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("min")
-  - <a id="/functions/HostSpelling/verify/1/row/12"></a>`(name: "Max", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("max")
-  - <a id="/functions/HostSpelling/verify/1/row/13"></a>`(name: "MaxBy", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("max")
-  - <a id="/functions/HostSpelling/verify/1/row/14"></a>`(name: "Replace", comparison: "", arguments: 2, onString: false)` == HostSpellingLookup.Found("replace")
-  - <a id="/functions/HostSpelling/verify/1/row/15"></a>`(name: "Replace", comparison: "Ordinal", arguments: 3, onString: false)` == HostSpellingLookup.Found("replace")
-  - <a id="/functions/HostSpelling/verify/1/row/16"></a>`(name: "Replace", comparison: "OrdinalIgnoreCase", arguments: 3, onString: false)` == HostSpellingLookup.NoTrulicMember
-  - <a id="/functions/HostSpelling/verify/1/row/17"></a>`(name: "Replace", comparison: "CurrentCulture", arguments: 3, onString: false)` == HostSpellingLookup.NoTrulicMember
-  - <a id="/functions/HostSpelling/verify/1/row/18"></a>`(name: "Replace", comparison: "", arguments: 4, onString: false)` == HostSpellingLookup.NoTrulicMember
-  - <a id="/functions/HostSpelling/verify/1/row/19"></a>`(name: "Join", comparison: "", arguments: 2, onString: true)` == HostSpellingLookup.Found("join")
-  - <a id="/functions/HostSpelling/verify/1/row/20"></a>`(name: "Join", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("join")
-  - <a id="/functions/HostSpelling/verify/1/row/21"></a>`(name: "Join", comparison: "", arguments: 4, onString: false)` == HostSpellingLookup.NoTrulicMember
-  - <a id="/functions/HostSpelling/verify/1/row/22"></a>`(name: "EqualsIgnoreCase", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("equalsIgnoringCase")
-  - <a id="/functions/HostSpelling/verify/1/row/23"></a>`(name: "Equals", comparison: "OrdinalIgnoreCase", arguments: 2, onString: false)` == HostSpellingLookup.Found("equalsIgnoringCase")
-  - <a id="/functions/HostSpelling/verify/1/row/24"></a>`(name: "Equals", comparison: "Ordinal", arguments: 2, onString: false)` == HostSpellingLookup.Unknown
-  - <a id="/functions/HostSpelling/verify/1/row/25"></a>`(name: "Equals", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Unknown
-  - <a id="/functions/HostSpelling/verify/1/row/26"></a>`(name: "Distinct", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Unknown
+  - <a id="/functions/HostSpelling/verify/1/row/1"></a>`(name: "Select", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("map") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/2"></a>`(name: "Where", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("filter") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/3"></a>`(name: "Aggregate", comparison: "", arguments: 2, onString: false)` == HostSpellingLookup.Found("fold") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/4"></a>`(name: "First", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Found("Head") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/5"></a>`(name: "FirstOrDefault", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Found("FirstOrNone") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/6"></a>`(name: "OrderBy", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("sort") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/7"></a>`(name: "Count", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Found("Length") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/8"></a>`(name: "Append", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("add") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/9"></a>`(name: "Sum", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("sum") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/10"></a>`(name: "Min", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("min") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/11"></a>`(name: "MinBy", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("min") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/12"></a>`(name: "Max", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("max") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/13"></a>`(name: "MaxBy", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("max") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/14"></a>`(name: "Replace", comparison: "", arguments: 2, onString: false)` == HostSpellingLookup.Found("replace") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/15"></a>`(name: "Replace", comparison: "Ordinal", arguments: 3, onString: false)` == HostSpellingLookup.Found("replace") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/16"></a>`(name: "Replace", comparison: "OrdinalIgnoreCase", arguments: 3, onString: false)` == HostSpellingLookup.NoTrulicMember _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/17"></a>`(name: "Replace", comparison: "CurrentCulture", arguments: 3, onString: false)` == HostSpellingLookup.NoTrulicMember _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/18"></a>`(name: "Replace", comparison: "", arguments: 4, onString: false)` == HostSpellingLookup.NoTrulicMember _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/19"></a>`(name: "Join", comparison: "", arguments: 2, onString: true)` == HostSpellingLookup.Found("join") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/20"></a>`(name: "Join", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("join") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/21"></a>`(name: "Join", comparison: "", arguments: 4, onString: false)` == HostSpellingLookup.NoTrulicMember _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/22"></a>`(name: "EqualsIgnoreCase", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("equalsIgnoringCase") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/23"></a>`(name: "Equals", comparison: "OrdinalIgnoreCase", arguments: 2, onString: false)` == HostSpellingLookup.Found("equalsIgnoringCase") _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/24"></a>`(name: "Equals", comparison: "Ordinal", arguments: 2, onString: false)` == HostSpellingLookup.Unknown _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/25"></a>`(name: "Equals", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Unknown _[verified]_ — returned a value
+  - <a id="/functions/HostSpelling/verify/1/row/26"></a>`(name: "Distinct", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Unknown _[verified]_ — returned a value
 
 **Evidence:** 22 outcomes · 22 by rows · CC 22
 

@@ -22,7 +22,7 @@ _Project: `examples`_
 **Verified behaviors:**
 
 - **Extract domain keeps PII tag** _[verified]_ — listed examples checked
-  - `"alice@example.com"` is "example.com" tagged [@PII]
+  - `"alice@example.com"` is "example.com" tagged [@PII] _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -41,7 +41,7 @@ _Project: `examples`_
 **Verified behaviors:**
 
 - **Redaction declassifies** _[verified]_ — listed examples checked — fulfills [PRIV-14](https://example.com/privacy/14)
-  - `"alice@example.com"` is "***" not tagged [@PII]
+  - `"alice@example.com"` is "***" not tagged [@PII] _[verified]_ — returned `"***"`
 
 **Evidence:** no decision · CC 1
 
@@ -58,7 +58,7 @@ _Project: `examples`_
 **Verified behaviors:**
 
 - **Name redaction declassifies** _[verified]_ — listed examples checked
-  - `"Alice Smith"` is "Member" not tagged [@PII]
+  - `"Alice Smith"` is "Member" not tagged [@PII] _[verified]_ — returned `"Member"`
 
 **Evidence:** no decision · CC 1
 
@@ -85,7 +85,7 @@ PublicProfile {
 **Verified behaviors:**
 
 - **Sanitize profile** _[verified]_ — listed examples checked
-  - `User.Standard` is { DisplayName: "Member", EmailDomain: "***" }
+  - `User.Standard` is { DisplayName: "Member", EmailDomain: "***" } _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

@@ -17,14 +17,14 @@ Concrete Rational evidence requires a complete query and rational assignments.
 **Verified behaviors:**
 
 - **all model evidence states** _[verified]_ — listed examples checked
-  - `(algebraic: false, realQuantifier: false, completeQuery: true)` == true
-  - `(algebraic: true, realQuantifier: false, completeQuery: true)` == false
-  - `(algebraic: false, realQuantifier: true, completeQuery: true)` == false
-  - `(algebraic: true, realQuantifier: true, completeQuery: true)` == false
-  - `(algebraic: false, realQuantifier: false, completeQuery: false)` == false
-  - `(algebraic: true, realQuantifier: false, completeQuery: false)` == false
-  - `(algebraic: false, realQuantifier: true, completeQuery: false)` == false
-  - `(algebraic: true, realQuantifier: true, completeQuery: false)` == false
+  - `(algebraic: false, realQuantifier: false, completeQuery: true)` == true _[verified]_ — returned a value
+  - `(algebraic: true, realQuantifier: false, completeQuery: true)` == false _[verified]_ — returned a value
+  - `(algebraic: false, realQuantifier: true, completeQuery: true)` == false _[verified]_ — returned a value
+  - `(algebraic: true, realQuantifier: true, completeQuery: true)` == false _[verified]_ — returned a value
+  - `(algebraic: false, realQuantifier: false, completeQuery: false)` == false _[verified]_ — returned a value
+  - `(algebraic: true, realQuantifier: false, completeQuery: false)` == false _[verified]_ — returned a value
+  - `(algebraic: false, realQuantifier: true, completeQuery: false)` == false _[verified]_ — returned a value
+  - `(algebraic: true, realQuantifier: true, completeQuery: false)` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -41,10 +41,10 @@ An absence query must also prove that excluded operational defects cannot occur.
 **Verified behaviors:**
 
 - **all absence evidence states** _[verified]_ — listed examples checked
-  - `(unsatisfiable: false, hasOperations: false)` == false
-  - `(unsatisfiable: false, hasOperations: true)` == false
-  - `(unsatisfiable: true, hasOperations: false)` == false
-  - `(unsatisfiable: true, hasOperations: true)` == true
+  - `(unsatisfiable: false, hasOperations: false)` == false _[verified]_ — returned a value
+  - `(unsatisfiable: false, hasOperations: true)` == false _[verified]_ — returned a value
+  - `(unsatisfiable: true, hasOperations: false)` == false _[verified]_ — returned a value
+  - `(unsatisfiable: true, hasOperations: true)` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -61,12 +61,12 @@ Bounds backend numeral work, not the mathematical value or runtime precision.
 **Verified behaviors:**
 
 - **encoding allocation boundary** _[verified]_ — listed examples checked
-  - `0` == true
-  - `28` == true
-  - `1024` == true
-  - `1025` == false
-  - `10000000` == false
-  - `2147483647` == false
+  - `0` == true _[verified]_ — returned a value
+  - `28` == true _[verified]_ — returned a value
+  - `1024` == true _[verified]_ — returned a value
+  - `1025` == false _[verified]_ — returned a value
+  - `10000000` == false _[verified]_ — returned a value
+  - `2147483647` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

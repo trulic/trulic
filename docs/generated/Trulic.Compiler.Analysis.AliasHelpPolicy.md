@@ -46,12 +46,12 @@ equality, and it must reach the aliases the unwrapped values still hold.
 **Verified behaviors:**
 
 - **sibling advice** _[verified]_ — listed examples checked
-  - `(inside: false, elements: false, comparable: true)` == AliasAdvice.UnwrapOperands
-  - `(inside: false, elements: true, comparable: true)` == AliasAdvice.UnwrapOperandsAndElements
-  - `(inside: true, elements: false, comparable: true)` == AliasAdvice.UnwrapContained
-  - `(inside: true, elements: true, comparable: true)` == AliasAdvice.UnwrapContainedAndElements
-  - `(inside: false, elements: false, comparable: false)` == AliasAdvice.NoEquality
-  - `(inside: true, elements: true, comparable: false)` == AliasAdvice.NoEquality
+  - `(inside: false, elements: false, comparable: true)` == AliasAdvice.UnwrapOperands _[verified]_ — returned a value
+  - `(inside: false, elements: true, comparable: true)` == AliasAdvice.UnwrapOperandsAndElements _[verified]_ — returned a value
+  - `(inside: true, elements: false, comparable: true)` == AliasAdvice.UnwrapContained _[verified]_ — returned a value
+  - `(inside: true, elements: true, comparable: true)` == AliasAdvice.UnwrapContainedAndElements _[verified]_ — returned a value
+  - `(inside: false, elements: false, comparable: false)` == AliasAdvice.NoEquality _[verified]_ — returned a value
+  - `(inside: true, elements: true, comparable: false)` == AliasAdvice.NoEquality _[verified]_ — returned a value
 
 **Evidence:** 8 outcomes · 8 by rows · CC 5
 
@@ -74,10 +74,10 @@ container the alias renames, or at the operands.
 **Verified behaviors:**
 
 - **base advice** _[verified]_ — listed examples checked
-  - <a id="/functions/BaseAdvice/verify/1/row/1"></a>`(inside: true, container: false)` == AliasAdvice.UnwrapContainedBase
-  - <a id="/functions/BaseAdvice/verify/1/row/2"></a>`(inside: true, container: true)` == AliasAdvice.UnwrapContainedBase
-  - <a id="/functions/BaseAdvice/verify/1/row/3"></a>`(inside: false, container: true)` == AliasAdvice.UnwrapContainerAlias
-  - <a id="/functions/BaseAdvice/verify/1/row/4"></a>`(inside: false, container: false)` == AliasAdvice.UnwrapBase
+  - <a id="/functions/BaseAdvice/verify/1/row/1"></a>`(inside: true, container: false)` == AliasAdvice.UnwrapContainedBase _[verified]_ — returned a value
+  - <a id="/functions/BaseAdvice/verify/1/row/2"></a>`(inside: true, container: true)` == AliasAdvice.UnwrapContainedBase _[verified]_ — returned a value
+  - <a id="/functions/BaseAdvice/verify/1/row/3"></a>`(inside: false, container: true)` == AliasAdvice.UnwrapContainerAlias _[verified]_ — returned a value
+  - <a id="/functions/BaseAdvice/verify/1/row/4"></a>`(inside: false, container: false)` == AliasAdvice.UnwrapBase _[verified]_ — returned a value
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
@@ -101,10 +101,10 @@ to the target alias.
 **Verified behaviors:**
 
 - **builder advice** _[verified]_ — listed examples checked
-  - <a id="/functions/BuilderAdvice/verify/1/row/1"></a>`(sourceAlias: true, converts: true)` == AliasAdvice.UseOrRevalidate
-  - <a id="/functions/BuilderAdvice/verify/1/row/2"></a>`(sourceAlias: false, converts: true)` == AliasAdvice.UseOrValidate
-  - <a id="/functions/BuilderAdvice/verify/1/row/3"></a>`(sourceAlias: true, converts: false)` == AliasAdvice.UseExpected
-  - <a id="/functions/BuilderAdvice/verify/1/row/4"></a>`(sourceAlias: false, converts: false)` == AliasAdvice.UseExpected
+  - <a id="/functions/BuilderAdvice/verify/1/row/1"></a>`(sourceAlias: true, converts: true)` == AliasAdvice.UseOrRevalidate _[verified]_ — returned a value
+  - <a id="/functions/BuilderAdvice/verify/1/row/2"></a>`(sourceAlias: false, converts: true)` == AliasAdvice.UseOrValidate _[verified]_ — returned a value
+  - <a id="/functions/BuilderAdvice/verify/1/row/3"></a>`(sourceAlias: true, converts: false)` == AliasAdvice.UseExpected _[verified]_ — returned a value
+  - <a id="/functions/BuilderAdvice/verify/1/row/4"></a>`(sourceAlias: false, converts: false)` == AliasAdvice.UseExpected _[verified]_ — returned a value
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
@@ -128,10 +128,10 @@ parameter's alias, and must reach the alias elements the argument holds.
 **Verified behaviors:**
 
 - **argument advice** _[verified]_ — listed examples checked
-  - <a id="/functions/ArgumentAdvice/verify/1/row/1"></a>`(elements: false, converts: true)` == AliasAdvice.PassOrRevalidate
-  - <a id="/functions/ArgumentAdvice/verify/1/row/2"></a>`(elements: true, converts: true)` == AliasAdvice.PassOrRevalidateElements
-  - <a id="/functions/ArgumentAdvice/verify/1/row/3"></a>`(elements: false, converts: false)` == AliasAdvice.PassExpected
-  - <a id="/functions/ArgumentAdvice/verify/1/row/4"></a>`(elements: true, converts: false)` == AliasAdvice.PassExpected
+  - <a id="/functions/ArgumentAdvice/verify/1/row/1"></a>`(elements: false, converts: true)` == AliasAdvice.PassOrRevalidate _[verified]_ — returned a value
+  - <a id="/functions/ArgumentAdvice/verify/1/row/2"></a>`(elements: true, converts: true)` == AliasAdvice.PassOrRevalidateElements _[verified]_ — returned a value
+  - <a id="/functions/ArgumentAdvice/verify/1/row/3"></a>`(elements: false, converts: false)` == AliasAdvice.PassExpected _[verified]_ — returned a value
+  - <a id="/functions/ArgumentAdvice/verify/1/row/4"></a>`(elements: true, converts: false)` == AliasAdvice.PassExpected _[verified]_ — returned a value
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
@@ -168,21 +168,21 @@ PassExpected. Every other advice reads no reason.
 **Verified behaviors:**
 
 - **advice texts** _[verified]_ — listed examples checked
-  - <a id="/functions/Text/verify/1/row/1"></a>`(AliasAdvice.UnwrapOperands, "")` == "unwrap every alias layer on both operands before comparing the underlying values"
-  - <a id="/functions/Text/verify/1/row/2"></a>`(AliasAdvice.UnwrapOperandsAndElements, "")` == "unwrap every alias layer on both operands and on each element they hold before comparing the underlying values"
-  - <a id="/functions/Text/verify/1/row/3"></a>`(AliasAdvice.UnwrapContained, "")` == "unwrap the contained alias chains to their raw bases before comparing the containers"
-  - <a id="/functions/Text/verify/1/row/4"></a>`(AliasAdvice.UnwrapContainedAndElements, "")` == "unwrap the contained alias chains, and the alias elements inside them, to their raw bases before comparing the containers"
-  - <a id="/functions/Text/verify/1/row/5"></a>`(AliasAdvice.NoEquality, "an `Integer` and a `String`")` == "these values cannot be compared: their raw values are an `Integer` and a `String`, which have no equality"
-  - <a id="/functions/Text/verify/1/row/6"></a>`(AliasAdvice.UnwrapBase, "")` == "unwrap every alias layer before comparing the underlying values"
-  - <a id="/functions/Text/verify/1/row/7"></a>`(AliasAdvice.UnwrapContainedBase, "")` == "unwrap the contained alias values through every alias layer before comparing the containers"
-  - <a id="/functions/Text/verify/1/row/8"></a>`(AliasAdvice.UnwrapContainerAlias, "")` == "unwrap every layer of the container alias before comparing the containers"
-  - <a id="/functions/Text/verify/1/row/9"></a>`(AliasAdvice.UnwrapBuilderSource, "")` == "unwrap every alias layer on the source value before building the operand"
-  - <a id="/functions/Text/verify/1/row/10"></a>`(AliasAdvice.UseOrValidate, "")` == "use a value of the expected alias, or validate the source value for that alias"
-  - <a id="/functions/Text/verify/1/row/11"></a>`(AliasAdvice.UseOrRevalidate, "")` == "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"
-  - <a id="/functions/Text/verify/1/row/12"></a>`(AliasAdvice.UseExpected, "a `String` does not convert to `UserId`")` == "use a value of the expected alias; a `String` does not convert to `UserId`"
-  - <a id="/functions/Text/verify/1/row/13"></a>`(AliasAdvice.PassOrRevalidate, "")` == "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"
-  - <a id="/functions/Text/verify/1/row/14"></a>`(AliasAdvice.PassOrRevalidateElements, "")` == "pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"
-  - <a id="/functions/Text/verify/1/row/15"></a>`(AliasAdvice.PassExpected, "a `String` does not convert to `UserId`")` == "pass a value of the parameter's alias; a `String` does not convert to `UserId`"
+  - <a id="/functions/Text/verify/1/row/1"></a>`(AliasAdvice.UnwrapOperands, "")` == "unwrap every alias layer on both operands before comparing the underlying values" _[verified]_ — returned `"unwrap every alias layer on both operands before comparing the underlying values"`
+  - <a id="/functions/Text/verify/1/row/2"></a>`(AliasAdvice.UnwrapOperandsAndElements, "")` == "unwrap every alias layer on both operands and on each element they hold before comparing the underlying values" _[verified]_ — returned `"unwrap every alias layer on both operands and on each element they hold before comparing the underlying values"`
+  - <a id="/functions/Text/verify/1/row/3"></a>`(AliasAdvice.UnwrapContained, "")` == "unwrap the contained alias chains to their raw bases before comparing the containers" _[verified]_ — returned `"unwrap the contained alias chains to their raw bases before comparing the containers"`
+  - <a id="/functions/Text/verify/1/row/4"></a>`(AliasAdvice.UnwrapContainedAndElements, "")` == "unwrap the contained alias chains, and the alias elements inside them, to their raw bases before comparing the containers" _[verified]_ — returned `"unwrap the contained alias chains, and the alias elements inside them, to their raw bases before comparing the containers"`
+  - <a id="/functions/Text/verify/1/row/5"></a>`(AliasAdvice.NoEquality, "an `Integer` and a `String`")` == "these values cannot be compared: their raw values are an `Integer` and a `String`, which have no equality" _[verified]_ — returned a value
+  - <a id="/functions/Text/verify/1/row/6"></a>`(AliasAdvice.UnwrapBase, "")` == "unwrap every alias layer before comparing the underlying values" _[verified]_ — returned `"unwrap every alias layer before comparing the underlying values"`
+  - <a id="/functions/Text/verify/1/row/7"></a>`(AliasAdvice.UnwrapContainedBase, "")` == "unwrap the contained alias values through every alias layer before comparing the containers" _[verified]_ — returned `"unwrap the contained alias values through every alias layer before comparing the containers"`
+  - <a id="/functions/Text/verify/1/row/8"></a>`(AliasAdvice.UnwrapContainerAlias, "")` == "unwrap every layer of the container alias before comparing the containers" _[verified]_ — returned `"unwrap every layer of the container alias before comparing the containers"`
+  - <a id="/functions/Text/verify/1/row/9"></a>`(AliasAdvice.UnwrapBuilderSource, "")` == "unwrap every alias layer on the source value before building the operand" _[verified]_ — returned `"unwrap every alias layer on the source value before building the operand"`
+  - <a id="/functions/Text/verify/1/row/10"></a>`(AliasAdvice.UseOrValidate, "")` == "use a value of the expected alias, or validate the source value for that alias" _[verified]_ — returned `"use a value of the expected alias, or validate the source value for that alias"`
+  - <a id="/functions/Text/verify/1/row/11"></a>`(AliasAdvice.UseOrRevalidate, "")` == "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias" _[verified]_ — returned `"use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"`
+  - <a id="/functions/Text/verify/1/row/12"></a>`(AliasAdvice.UseExpected, "a `String` does not convert to `UserId`")` == "use a value of the expected alias; a `String` does not convert to `UserId`" _[verified]_ — returned a value
+  - <a id="/functions/Text/verify/1/row/13"></a>`(AliasAdvice.PassOrRevalidate, "")` == "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias" _[verified]_ — returned `"pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"`
+  - <a id="/functions/Text/verify/1/row/14"></a>`(AliasAdvice.PassOrRevalidateElements, "")` == "pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias" _[verified]_ — returned `"pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"`
+  - <a id="/functions/Text/verify/1/row/15"></a>`(AliasAdvice.PassExpected, "a `String` does not convert to `UserId`")` == "pass a value of the parameter's alias; a `String` does not convert to `UserId`" _[verified]_ — returned a value
 
 **Evidence:** 15 outcomes · 15 by rows · CC 15
 

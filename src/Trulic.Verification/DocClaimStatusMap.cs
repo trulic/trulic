@@ -2,12 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 
 using Trulic.Verification.VerificationPolicy;
+using CallExit = Trulic.Runtime.Internal.Verification.CallExit;
 using PolicyBadge = Trulic.Verification.VerificationPolicy.ClaimBadge;
 
 namespace Trulic.Verification;
@@ -50,7 +51,48 @@ public static class DocClaimStatusMap
             .Select(r => DocVerificationStatus.KeyFor(r.TargetFunction, DocVerificationStatus.Arrow, r.Line, r.Column))
             .ToHashSet(StringComparer.Ordinal);
 
-        return new DocClaimRun(map, uncertified);
+        var rows = new Dictionary<(DocEvidenceReference, int, int), DocRowRun>();
+        foreach (var row in results)
+        {
+            if (row.Claim != ModuleVcClaim.None
+                || VerificationStatePolicy.ClaimKindOf(row) != VerificationPolicy.ClaimKind.Verify)
+                continue;
+            var reference = new DocEvidenceReference(row.TargetFunction, row.EntryName, DocEvidenceReferenceKind.Row);
+            var key = (reference, row.Line, row.Column);
+            if (!rows.TryAdd(key, Example(row)))
+                rows[key] = new DocRowRun(new ClaimResult.NoResult(), DocExecution.Unknown, null);
+        }
+        return new DocClaimRun(map, uncertified) { Rows = rows };
+    }
+
+    private static DocRowRun Example(VerificationResult row)
+    {
+        var result = Result(row.State.ToPolicy().DocBadge(), cases: null, assumptions: null);
+        return SubjectCall(row) switch
+        {
+            { Exit: CallExit.Returned } call => new(result, DocExecution.Returned, call.Capabilities.Count == 0 ? call.Result : null),
+            { Exit: CallExit.Rejected } => new(result, DocExecution.Rejected, null),
+            { Exit: CallExit.Threw } => new(result, DocExecution.Threw, null),
+            _ => new(result, DocExecution.Unknown, null),
+        };
+    }
+
+    private static CallRecord? SubjectCall(VerificationResult row)
+    {
+        if (row.Subject is not { } span || row.Calls is not { } calls
+            || span.From < 0 || span.From >= span.To || span.To > calls.Count)
+            return null;
+        // Nested calls belong to the subject. A second root makes the result ambiguous.
+        for (var i = span.From + 1; i < span.To; i++)
+            if (calls[i].Parent < span.From || calls[i].Parent >= i)
+                return null;
+        var root = calls[span.From];
+        // A check returns a Boolean even when the alias conversion rejects.
+        if (root.CheckClause is not null || root.Parent >= 0) return null;
+        // Transition rows name the host, while the call names the command on that host.
+        var matches = root.Function == row.TargetFunction
+            || root.Function.StartsWith(row.TargetFunction + ".", StringComparison.Ordinal);
+        return matches ? root : null;
     }
 
     internal static ClaimResult Result(PolicyBadge badge, int? cases, string? assumptions) => badge switch
@@ -123,7 +165,7 @@ public static class DocClaimStatusMap
                     case BoundTypeAliasDecl alias:
                         var aliasTarget = Trulic.Compiler.Analysis.CheckOwners.CheckTarget(module.Name, alias.Name);
                         foreach (var claim in VerifyClaimsFrom(
-                            module.Name, byTarget[aliasTarget].ToList(), aliasTarget, alias.Verify))
+                            module.Name, byTarget[aliasTarget].ToList(), aliasTarget, alias.Verify, alias.Name, VerifyEntryNaming.AliasEntryName))
                             yield return claim;
                         break;
 
@@ -154,7 +196,7 @@ public static class DocClaimStatusMap
         foreach (var claim in ForallClaimsFrom(moduleName, rows, target, f.Forall))
             yield return claim;
 
-        foreach (var claim in VerifyClaimsFrom(moduleName, rows, target, f.Verify))
+        foreach (var claim in VerifyClaimsFrom(moduleName, rows, target, f.Verify, f.Name, VerifyEntryNaming.EntryName))
             yield return claim;
     }
 
@@ -191,19 +233,35 @@ public static class DocClaimStatusMap
         if (blocks.IsEmpty) yield break;
 
         var target = moduleName + "." + declName;
-        foreach (var claim in VerifyClaimsFrom(moduleName, byTarget[target].ToList(), target, blocks))
+        foreach (var claim in VerifyClaimsFrom(moduleName, byTarget[target].ToList(), target, blocks, declName, VerifyEntryNaming.EntryName))
             yield return claim;
     }
 
     private static IEnumerable<Claim> VerifyClaimsFrom(
         string moduleName, List<VerificationResult> rows, string target,
-        ImmutableArray<BoundVerify> blocks)
+        ImmutableArray<BoundVerify> blocks, string owner, Func<string, string, int, int, string> entryName)
     {
-        foreach (var v in blocks)
+        if (blocks.IsEmpty) yield break;
+        var entries = rows.Where(r => VerificationStatePolicy.ClaimKindOf(r) == VerificationPolicy.ClaimKind.Verify)
+            .ToLookup(r => (r.EntryName, r.Line, r.Column));
+        foreach (var block in blocks)
         {
-            var lines = v.Rows.Select(a => (a.Location.Line, a.Location.Column)).ToHashSet();
-            yield return new Claim(moduleName, target, DocVerificationStatus.Verify, v.Location.Line, v.Location.Column,
-                Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Verify) && lines.Contains((r.Line, r.Column)))));
+            VerificationState? state = null;
+            var missing = false;
+            for (var i = 0; i < block.Rows.Length; i++)
+            {
+                var location = block.Rows[i].Location;
+                var entry = entryName(owner, block.Name, i, block.Rows.Length);
+                var matches = entries[(entry, location.Line, location.Column)];
+                var row = Fold(matches);
+                missing |= matches.Count() != 1;
+                if (row is { } answered)
+                    state = state is null ? answered : Worse(state.Value, answered);
+            }
+            if (state is { } worst && missing)
+                state = VerificationStatePolicy.FromPolicy(worst.ToPolicy().FoldWithUnanswered(true));
+            yield return new Claim(moduleName, target, DocVerificationStatus.Verify,
+                block.Location.Line, block.Location.Column, state);
         }
     }
 

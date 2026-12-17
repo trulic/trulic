@@ -20,8 +20,8 @@ _Project: `examples`_
 **Verified behaviors:**
 
 - **discount applies to the total** _[verified]_ — listed examples checked
-  - `(Order.Draft, 0.10)` == 18.00
-  - `(Order.Draft, 0.00)` == 20.00
+  - `(Order.Draft, 0.10)` == 18.00 _[verified]_ — returned a value
+  - `(Order.Draft, 0.00)` == 20.00 _[verified]_ — returned a value
 
 **Forall claims:**
 
@@ -43,10 +43,10 @@ _Project: `examples`_
 **Verified behaviors:**
 
 - **overdue is judged against the supplied clock** _[verified]_ — listed examples checked
-  - `(Order.Draft, Moment: "2026-03-02T00:00:00Z")` == true
-  - `(Order.Draft, Moment: "2026-03-01T00:00:00Z")` == false
-  - `(Order.Draft, Moment: "2026-02-01T00:00:00Z")` == false
-  - `(Order.Draft with { Status: OrderStatus.Paid }, Moment: "2026-03-02T00:00:00Z")` == false
+  - `(Order.Draft, Moment: "2026-03-02T00:00:00Z")` == true _[verified]_ — returned a value
+  - `(Order.Draft, Moment: "2026-03-01T00:00:00Z")` == false _[verified]_ — returned a value
+  - `(Order.Draft, Moment: "2026-02-01T00:00:00Z")` == false _[verified]_ — returned a value
+  - `(Order.Draft with { Status: OrderStatus.Paid }, Moment: "2026-03-02T00:00:00Z")` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -67,8 +67,8 @@ _Project: `examples`_
 **Verified construction:**
 
 - **zero is money** _[verified]_ — listed examples checked
-  - `-0.01` rejects OrderError.InvalidMoney
-  - `0.00` == 0.00
+  - `-0.01` rejects OrderError.InvalidMoney _[verified]_ — effect unknown
+  - `0.00` == 0.00 _[verified]_ — effect unknown
 
 **Evidence:**
 
@@ -87,9 +87,9 @@ _Project: `examples`_
 **Verified construction:**
 
 - **a rate is a share of the whole** _[verified]_ — listed examples checked
-  - `-0.01` rejects OrderError.InvalidRate
-  - `1.01` rejects OrderError.InvalidRate
-  - `1.00` == 1.00
+  - `-0.01` rejects OrderError.InvalidRate _[verified]_ — effect unknown
+  - `1.01` rejects OrderError.InvalidRate _[verified]_ — effect unknown
+  - `1.00` == 1.00 _[verified]_ — effect unknown
 
 **Evidence:**
 
@@ -197,11 +197,11 @@ flowchart LR
 **Verified transitions:**
 
 - **lifecycle** _[verified]_ — listed examples checked
-  - <a id="/entities/Order/verify/1/row/1"></a>`Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order` _(starts in `init`)_
-  - <a id="/entities/Order/verify/1/row/2"></a>`Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order` _(starts in `init`)_
-  - <a id="/entities/Order/verify/1/row/3"></a>`Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order` _(assumed start)_
-  - `Ship` is not allowed on `Order.Draft` _(starts in `init`)_
-  - <a id="/entities/Order/verify/1/row/5"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_
+  - <a id="/entities/Order/verify/1/row/1"></a>`Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order` _(starts in `init`)_ _[verified]_ — returned a value
+  - <a id="/entities/Order/verify/1/row/2"></a>`Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order` _(starts in `init`)_ _[verified]_ — rejected
+  - <a id="/entities/Order/verify/1/row/3"></a>`Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order` _(assumed start)_ _[verified]_ — returned a value
+  - `Ship` is not allowed on `Order.Draft` _(starts in `init`)_ _[verified]_ — rejected
+  - <a id="/entities/Order/verify/1/row/5"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_ _[verified]_ — returned a value
 
 **Evidence:**
 

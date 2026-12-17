@@ -29,9 +29,9 @@ Trust section names; the second states it.
 **Verified behaviors:**
 
 - **against the run's clock** _[verified]_ — listed examples checked
-  - `"2000-01-01T00:00:00Z"` == true
+  - `"2000-01-01T00:00:00Z"` == true _[verified]_ — returned a value
 - **the deadline itself is not past** _[verified]_ — listed examples checked
-  - `("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z")` == false
+  - `("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z")` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

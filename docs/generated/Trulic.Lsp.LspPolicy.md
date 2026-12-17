@@ -36,12 +36,12 @@ to Class — the closest protocol kind for shapes/entities/unions alike.
 **Verified behaviors:**
 
 - **Completion kind rendering** _[verified]_ — listed examples checked
-  - <a id="/functions/CompletionRendering/verify/1/row/1"></a>`CompletionKind.Keyword` == LspCompletionKind.Keyword
-  - <a id="/functions/CompletionRendering/verify/1/row/2"></a>`CompletionKind.Type` == LspCompletionKind.Class
-  - <a id="/functions/CompletionRendering/verify/1/row/3"></a>`CompletionKind.Function` == LspCompletionKind.Function
-  - <a id="/functions/CompletionRendering/verify/1/row/4"></a>`CompletionKind.Field` == LspCompletionKind.Field
-  - <a id="/functions/CompletionRendering/verify/1/row/5"></a>`CompletionKind.Variable` == LspCompletionKind.Variable
-  - <a id="/functions/CompletionRendering/verify/1/row/6"></a>`CompletionKind.EnumMember` == LspCompletionKind.EnumMember
+  - <a id="/functions/CompletionRendering/verify/1/row/1"></a>`CompletionKind.Keyword` == LspCompletionKind.Keyword _[verified]_ — returned a value
+  - <a id="/functions/CompletionRendering/verify/1/row/2"></a>`CompletionKind.Type` == LspCompletionKind.Class _[verified]_ — returned a value
+  - <a id="/functions/CompletionRendering/verify/1/row/3"></a>`CompletionKind.Function` == LspCompletionKind.Function _[verified]_ — returned a value
+  - <a id="/functions/CompletionRendering/verify/1/row/4"></a>`CompletionKind.Field` == LspCompletionKind.Field _[verified]_ — returned a value
+  - <a id="/functions/CompletionRendering/verify/1/row/5"></a>`CompletionKind.Variable` == LspCompletionKind.Variable _[verified]_ — returned a value
+  - <a id="/functions/CompletionRendering/verify/1/row/6"></a>`CompletionKind.EnumMember` == LspCompletionKind.EnumMember _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
@@ -76,18 +76,18 @@ closer kinds for those two.
 **Verified behaviors:**
 
 - **Outline symbol rendering** _[verified]_ — listed examples checked
-  - <a id="/functions/SymbolRendering/verify/1/row/1"></a>`OutlineDecl.Module` == LspSymbolKind.Module
-  - <a id="/functions/SymbolRendering/verify/1/row/2"></a>`OutlineDecl.Shape` == LspSymbolKind.Class
-  - <a id="/functions/SymbolRendering/verify/1/row/3"></a>`OutlineDecl.Union` == LspSymbolKind.Enum
-  - <a id="/functions/SymbolRendering/verify/1/row/4"></a>`OutlineDecl.Enum` == LspSymbolKind.Enum
-  - <a id="/functions/SymbolRendering/verify/1/row/5"></a>`OutlineDecl.Error` == LspSymbolKind.Enum
-  - <a id="/functions/SymbolRendering/verify/1/row/6"></a>`OutlineDecl.Trait` == LspSymbolKind.Interface
-  - <a id="/functions/SymbolRendering/verify/1/row/7"></a>`OutlineDecl.Function` == LspSymbolKind.Function
-  - <a id="/functions/SymbolRendering/verify/1/row/8"></a>`OutlineDecl.TypeAlias` == LspSymbolKind.TypeParameter
-  - <a id="/functions/SymbolRendering/verify/1/row/9"></a>`OutlineDecl.Tag` == LspSymbolKind.Key
-  - <a id="/functions/SymbolRendering/verify/1/row/10"></a>`OutlineDecl.Field` == LspSymbolKind.Field
-  - <a id="/functions/SymbolRendering/verify/1/row/11"></a>`OutlineDecl.Variant` == LspSymbolKind.EnumMember
-  - <a id="/functions/SymbolRendering/verify/1/row/12"></a>`OutlineDecl.Member` == LspSymbolKind.EnumMember
+  - <a id="/functions/SymbolRendering/verify/1/row/1"></a>`OutlineDecl.Module` == LspSymbolKind.Module _[verified]_ — returned a value
+  - <a id="/functions/SymbolRendering/verify/1/row/2"></a>`OutlineDecl.Shape` == LspSymbolKind.Class _[verified]_ — returned a value
+  - <a id="/functions/SymbolRendering/verify/1/row/3"></a>`OutlineDecl.Union` == LspSymbolKind.Enum _[verified]_ — returned a value
+  - <a id="/functions/SymbolRendering/verify/1/row/4"></a>`OutlineDecl.Enum` == LspSymbolKind.Enum _[verified]_ — returned a value
+  - <a id="/functions/SymbolRendering/verify/1/row/5"></a>`OutlineDecl.Error` == LspSymbolKind.Enum _[verified]_ — returned a value
+  - <a id="/functions/SymbolRendering/verify/1/row/6"></a>`OutlineDecl.Trait` == LspSymbolKind.Interface _[verified]_ — returned a value
+  - <a id="/functions/SymbolRendering/verify/1/row/7"></a>`OutlineDecl.Function` == LspSymbolKind.Function _[verified]_ — returned a value
+  - <a id="/functions/SymbolRendering/verify/1/row/8"></a>`OutlineDecl.TypeAlias` == LspSymbolKind.TypeParameter _[verified]_ — returned a value
+  - <a id="/functions/SymbolRendering/verify/1/row/9"></a>`OutlineDecl.Tag` == LspSymbolKind.Key _[verified]_ — returned a value
+  - <a id="/functions/SymbolRendering/verify/1/row/10"></a>`OutlineDecl.Field` == LspSymbolKind.Field _[verified]_ — returned a value
+  - <a id="/functions/SymbolRendering/verify/1/row/11"></a>`OutlineDecl.Variant` == LspSymbolKind.EnumMember _[verified]_ — returned a value
+  - <a id="/functions/SymbolRendering/verify/1/row/12"></a>`OutlineDecl.Member` == LspSymbolKind.EnumMember _[verified]_ — returned a value
 
 **Evidence:** 12 outcomes · 12 by rows · CC 12
 

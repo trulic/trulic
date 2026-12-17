@@ -38,8 +38,8 @@ A SHA-256 hash: 32 bytes.
 **Verified construction:**
 
 - **the digest has its declared length** _[verified]_ — listed examples checked
-  - `Bytes.Empty` rejects InvalidSha256Digest — inferred: `InvalidSha256Digest: ValidationError`
-  - `Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")
+  - `Bytes.Empty` rejects InvalidSha256Digest — inferred: `InvalidSha256Digest: ValidationError` _[verified]_ — effect unknown
+  - `Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000") _[verified]_ — effect unknown
 
 **Evidence:**
 
@@ -62,8 +62,8 @@ A SHA-512 hash: 64 bytes.
 **Verified construction:**
 
 - **the digest has its declared length** _[verified]_ — listed examples checked
-  - `Bytes.Empty` rejects InvalidSha512Digest — inferred: `InvalidSha512Digest: ValidationError`
-  - `Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+  - `Bytes.Empty` rejects InvalidSha512Digest — inferred: `InvalidSha512Digest: ValidationError` _[verified]_ — effect unknown
+  - `Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000") _[verified]_ — effect unknown
 
 **Evidence:**
 
@@ -86,8 +86,8 @@ An HMAC-SHA256 authentication tag: 32 bytes.
 **Verified construction:**
 
 - **the digest has its declared length** _[verified]_ — listed examples checked
-  - `Bytes.Empty` rejects InvalidHmacSha256Tag — inferred: `InvalidHmacSha256Tag: ValidationError`
-  - `Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")
+  - `Bytes.Empty` rejects InvalidHmacSha256Tag — inferred: `InvalidHmacSha256Tag: ValidationError` _[verified]_ — effect unknown
+  - `Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000") _[verified]_ — effect unknown
 
 **Evidence:**
 
@@ -110,8 +110,8 @@ An HMAC-SHA512 authentication tag: 64 bytes.
 **Verified construction:**
 
 - **the digest has its declared length** _[verified]_ — listed examples checked
-  - `Bytes.Empty` rejects InvalidHmacSha512Tag — inferred: `InvalidHmacSha512Tag: ValidationError`
-  - `Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+  - `Bytes.Empty` rejects InvalidHmacSha512Tag — inferred: `InvalidHmacSha512Tag: ValidationError` _[verified]_ — effect unknown
+  - `Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000") _[verified]_ — effect unknown
 
 **Evidence:**
 
@@ -135,8 +135,8 @@ interoperability, exactly as Standard.Security.Md5 does.
 **Verified construction:**
 
 - **the digest has its declared length** _[verified]_ — listed examples checked
-  - `Bytes.Empty` rejects InvalidMd5Digest — inferred: `InvalidMd5Digest: ValidationError`
-  - `Bytes.FromHex("00000000000000000000000000000000")` == Bytes.FromHex("00000000000000000000000000000000")
+  - `Bytes.Empty` rejects InvalidMd5Digest — inferred: `InvalidMd5Digest: ValidationError` _[verified]_ — effect unknown
+  - `Bytes.FromHex("00000000000000000000000000000000")` == Bytes.FromHex("00000000000000000000000000000000") _[verified]_ — effect unknown
 
 **Evidence:**
 
@@ -160,8 +160,8 @@ interoperability, exactly as Standard.Security.Sha1 does.
 **Verified construction:**
 
 - **the digest has its declared length** _[verified]_ — listed examples checked
-  - `Bytes.Empty` rejects InvalidSha1Digest — inferred: `InvalidSha1Digest: ValidationError`
-  - `Bytes.FromHex("0000000000000000000000000000000000000000")` == Bytes.FromHex("0000000000000000000000000000000000000000")
+  - `Bytes.Empty` rejects InvalidSha1Digest — inferred: `InvalidSha1Digest: ValidationError` _[verified]_ — effect unknown
+  - `Bytes.FromHex("0000000000000000000000000000000000000000")` == Bytes.FromHex("0000000000000000000000000000000000000000") _[verified]_ — effect unknown
 
 **Evidence:**
 

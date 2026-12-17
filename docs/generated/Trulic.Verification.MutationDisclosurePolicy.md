@@ -42,27 +42,27 @@ increment literal of a rounding `by` one.
 **Verified behaviors:**
 
 - **Text per operator** _[verified]_ — listed examples checked
-  - <a id="/functions/TextOf/verify/1/row/1"></a>`(EditOperator.RelationalSwap, false)` == EditText.Operator
-  - <a id="/functions/TextOf/verify/1/row/2"></a>`(EditOperator.ArithmeticSwap, false)` == EditText.Operator
-  - <a id="/functions/TextOf/verify/1/row/3"></a>`(EditOperator.BooleanConnectiveSwap, false)` == EditText.Operator
-  - <a id="/functions/TextOf/verify/1/row/4"></a>`(EditOperator.NegationRemoval, false)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/5"></a>`(EditOperator.RoundingModeFlip, false)` == EditText.Operator
-  - <a id="/functions/TextOf/verify/1/row/6"></a>`(EditOperator.RejectionKindSwap, false)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/7"></a>`(EditOperator.TableCellFlip, false)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/8"></a>`(EditOperator.MatchArmResultStep, false)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/9"></a>`(EditOperator.IntrinsicCallReplacement, false)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/10"></a>`(EditOperator.CollationCapabilityElision, false)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/11"></a>`(EditOperator.ArrowTargetSwap, false)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/12"></a>`(EditOperator.ArrowGuardEdit, false)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/13"></a>`(EditOperator.ArrowReorder, false)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/14"></a>`(EditOperator.ArgumentTransposition, false)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/15"></a>`(EditOperator.ParameterTransposition, false)` == EditText.Operator
-  - <a id="/functions/TextOf/verify/1/row/16"></a>`(EditOperator.RoundingDigitStep, false)` == EditText.Operator
-  - <a id="/functions/TextOf/verify/1/row/17"></a>`(EditOperator.RoundingDigitStep, true)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/18"></a>`(EditOperator.VariantValueStep, false)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/19"></a>`(EditOperator.GuardDeletion, false)` == EditText.Guard
-  - <a id="/functions/TextOf/verify/1/row/20"></a>`(EditOperator.CheckOperandDrop, false)` == EditText.Expression
-  - <a id="/functions/TextOf/verify/1/row/21"></a>`(EditOperator.ConditionNegation, false)` == EditText.Guard
+  - <a id="/functions/TextOf/verify/1/row/1"></a>`(EditOperator.RelationalSwap, false)` == EditText.Operator _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/2"></a>`(EditOperator.ArithmeticSwap, false)` == EditText.Operator _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/3"></a>`(EditOperator.BooleanConnectiveSwap, false)` == EditText.Operator _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/4"></a>`(EditOperator.NegationRemoval, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/5"></a>`(EditOperator.RoundingModeFlip, false)` == EditText.Operator _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/6"></a>`(EditOperator.RejectionKindSwap, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/7"></a>`(EditOperator.TableCellFlip, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/8"></a>`(EditOperator.MatchArmResultStep, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/9"></a>`(EditOperator.IntrinsicCallReplacement, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/10"></a>`(EditOperator.CollationCapabilityElision, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/11"></a>`(EditOperator.ArrowTargetSwap, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/12"></a>`(EditOperator.ArrowGuardEdit, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/13"></a>`(EditOperator.ArrowReorder, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/14"></a>`(EditOperator.ArgumentTransposition, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/15"></a>`(EditOperator.ParameterTransposition, false)` == EditText.Operator _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/16"></a>`(EditOperator.RoundingDigitStep, false)` == EditText.Operator _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/17"></a>`(EditOperator.RoundingDigitStep, true)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/18"></a>`(EditOperator.VariantValueStep, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/19"></a>`(EditOperator.GuardDeletion, false)` == EditText.Guard _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/20"></a>`(EditOperator.CheckOperandDrop, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/21"></a>`(EditOperator.ConditionNegation, false)` == EditText.Guard _[verified]_ — returned a value
 
 **Evidence:** 9 outcomes · 9 by rows · CC 9
 
@@ -86,12 +86,12 @@ placeholder; a value at a tagged field is masked apart from this.
 **Verified behaviors:**
 
 - **Shown unless it can state a protected result** _[verified]_ — listed examples checked
-  - <a id="/functions/ShowsEdit/verify/1/row/1"></a>`(EditText.Expression, EditPosition.Value, true)` == false
-  - <a id="/functions/ShowsEdit/verify/1/row/2"></a>`(EditText.Expression, EditPosition.Value, false)` == true
-  - <a id="/functions/ShowsEdit/verify/1/row/3"></a>`(EditText.Expression, EditPosition.Condition, true)` == true
-  - <a id="/functions/ShowsEdit/verify/1/row/4"></a>`(EditText.Expression, EditPosition.Rejection, true)` == true
-  - <a id="/functions/ShowsEdit/verify/1/row/5"></a>`(EditText.Operator, EditPosition.Value, true)` == true
-  - <a id="/functions/ShowsEdit/verify/1/row/6"></a>`(EditText.Guard, EditPosition.Value, true)` == true
+  - <a id="/functions/ShowsEdit/verify/1/row/1"></a>`(EditText.Expression, EditPosition.Value, true)` == false _[verified]_ — returned `false`
+  - <a id="/functions/ShowsEdit/verify/1/row/2"></a>`(EditText.Expression, EditPosition.Value, false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/ShowsEdit/verify/1/row/3"></a>`(EditText.Expression, EditPosition.Condition, true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/ShowsEdit/verify/1/row/4"></a>`(EditText.Expression, EditPosition.Rejection, true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/ShowsEdit/verify/1/row/5"></a>`(EditText.Operator, EditPosition.Value, true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/ShowsEdit/verify/1/row/6"></a>`(EditText.Guard, EditPosition.Value, true)` == true _[verified]_ — returned `true`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

@@ -37,9 +37,9 @@ A label per channel. `.Text` renders the alias where one is declared.
 **Verified behaviors:**
 
 - **every channel has a label** _[verified]_ — listed examples checked
-  - <a id="/functions/ChannelLabel/verify/1/row/1"></a>`Channel.Web` == "online"
-  - <a id="/functions/ChannelLabel/verify/1/row/2"></a>`Channel.Store` == "in store"
-  - <a id="/functions/ChannelLabel/verify/1/row/3"></a>`Channel.Phone` == "call_center"
+  - <a id="/functions/ChannelLabel/verify/1/row/1"></a>`Channel.Web` == "online" _[verified]_ — returned `"online"`
+  - <a id="/functions/ChannelLabel/verify/1/row/2"></a>`Channel.Store` == "in store" _[verified]_ — returned `"in store"`
+  - <a id="/functions/ChannelLabel/verify/1/row/3"></a>`Channel.Phone` == "call_center" _[verified]_ — returned a value
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
@@ -58,7 +58,7 @@ A label per channel. `.Text` renders the alias where one is declared.
 **Verified behaviors:**
 
 - **10% off an Order** _[verified]_ — listed examples checked
-  - `(Order.Draft, 0.10)` == 18.00
+  - `(Order.Draft, 0.10)` == 18.00 _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -77,8 +77,8 @@ and a positive count is never negative, and Z3 proves that it lands as
 **Verified behaviors:**
 
 - **Exact division** _[verified]_ — listed examples checked
-  - `(20.00, 2)` == 10.00
-  - `(20.00, 4)` == 5.00
+  - `(20.00, 2)` == 10.00 _[verified]_ — returned a value
+  - `(20.00, 4)` == 5.00 _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -104,8 +104,8 @@ carries the author's chosen error.
 **Verified behaviors:**
 
 - **Integer division returns Rational** _[verified]_ — listed examples checked
-  - `(1, 4)` == 0.25
-  - `(1, 0)` rejects MathError.DivideByZero
+  - `(1, 4)` == 0.25 _[verified]_ — returned a value
+  - `(1, 0)` rejects MathError.DivideByZero _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -126,9 +126,9 @@ carries the author's chosen error.
 **Verified behaviors:**
 
 - **Decorated division with Ceiling** _[verified]_ — listed examples checked
-  - `(105, 10)` == 11
-  - `(100, 10)` == 10
-  - `(100, 0)` rejects MathError.DivideByZero
+  - `(105, 10)` == 11 _[verified]_ — returned a value
+  - `(100, 10)` == 10 _[verified]_ — returned a value
+  - `(100, 0)` rejects MathError.DivideByZero _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -143,8 +143,8 @@ carries the author's chosen error.
 **Verified behaviors:**
 
 - **Decorated division with HalfUp** _[verified]_ — listed examples checked
-  - `(10.00, 3)` == 3.33
-  - `(0.05, 2)` == 0.03
+  - `(10.00, 3)` == 3.33 _[verified]_ — returned a value
+  - `(0.05, 2)` == 0.03 _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -166,11 +166,11 @@ carries the author's chosen error.
 **Verified behaviors:**
 
 - **Shipping Fee Grid** _[verified]_ — listed examples checked
-  - <a id="/functions/ShippingFee/verify/1/row/1"></a>`("90210", 20.00)` == 15.00
-  - <a id="/functions/ShippingFee/verify/1/row/2"></a>`("10001", 120.00)` == 0.00
-  - <a id="/functions/ShippingFee/verify/1/row/3"></a>`("10001", 100.00)` == 0.00
-  - <a id="/functions/ShippingFee/verify/1/row/4"></a>`("10001", 30.00)` == 8.00
-  - <a id="/functions/ShippingFee/verify/1/row/5"></a>`("30301", 30.00)` == 10.00
+  - <a id="/functions/ShippingFee/verify/1/row/1"></a>`("90210", 20.00)` == 15.00 _[verified]_ — returned a value
+  - <a id="/functions/ShippingFee/verify/1/row/2"></a>`("10001", 120.00)` == 0.00 _[verified]_ — returned a value
+  - <a id="/functions/ShippingFee/verify/1/row/3"></a>`("10001", 100.00)` == 0.00 _[verified]_ — returned a value
+  - <a id="/functions/ShippingFee/verify/1/row/4"></a>`("10001", 30.00)` == 8.00 _[verified]_ — returned a value
+  - <a id="/functions/ShippingFee/verify/1/row/5"></a>`("30301", 30.00)` == 10.00 _[verified]_ — returned a value
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
@@ -279,18 +279,18 @@ flowchart LR
 **Verified transitions:**
 
 - **review** _[verified]_ — listed examples checked
-  - <a id="/unions/DeletionStatus/verify/1/row/1"></a>`MarkForReview(NotAttempted)` == DeletionCandidate — inferred: `MarkForReview(NotAttempted): DeletionStatus`, `DeletionCandidate: DeletionStatus` _(starts in `init`)_
-  - <a id="/unions/DeletionStatus/verify/1/row/2"></a>`Succeed(DeletionCandidate)` == Deleted — inferred: `Succeed(DeletionCandidate): DeletionStatus`, `Deleted: DeletionStatus` _(assumed start)_
-  - `Succeed` is not allowed while `NotAttempted` _(starts in `init`)_
+  - <a id="/unions/DeletionStatus/verify/1/row/1"></a>`MarkForReview(NotAttempted)` == DeletionCandidate — inferred: `MarkForReview(NotAttempted): DeletionStatus`, `DeletionCandidate: DeletionStatus` _(starts in `init`)_ _[verified]_ — returned a value
+  - <a id="/unions/DeletionStatus/verify/1/row/2"></a>`Succeed(DeletionCandidate)` == Deleted — inferred: `Succeed(DeletionCandidate): DeletionStatus`, `Deleted: DeletionStatus` _(assumed start)_ _[verified]_ — returned a value
+  - `Succeed` is not allowed while `NotAttempted` _(starts in `init`)_ _[verified]_ — rejected
 - **failures** _[verified]_ — listed examples checked
-  - <a id="/unions/DeletionStatus/verify/2/row/1"></a>`Fail(DeletionCandidate, FailureReason.Permanent, 1)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Permanent, 1): DeletionStatus`, `NeedsManualDeletion: DeletionStatus` _(assumed start)_
-  - <a id="/unions/DeletionStatus/verify/2/row/2"></a>`Fail(DeletionCandidate, FailureReason.Transient, 3)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 3): DeletionStatus`, `NeedsManualDeletion: DeletionStatus` _(assumed start)_
-  - <a id="/unions/DeletionStatus/verify/2/row/3"></a>`Fail(DeletionCandidate, FailureReason.Transient, 2)` == Failed — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 2): DeletionStatus`, `Failed: DeletionStatus` _(assumed start)_
-  - `Fail` is not allowed while `Deleted` _(assumed start)_
+  - <a id="/unions/DeletionStatus/verify/2/row/1"></a>`Fail(DeletionCandidate, FailureReason.Permanent, 1)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Permanent, 1): DeletionStatus`, `NeedsManualDeletion: DeletionStatus` _(assumed start)_ _[verified]_ — returned a value
+  - <a id="/unions/DeletionStatus/verify/2/row/2"></a>`Fail(DeletionCandidate, FailureReason.Transient, 3)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 3): DeletionStatus`, `NeedsManualDeletion: DeletionStatus` _(assumed start)_ _[verified]_ — returned a value
+  - <a id="/unions/DeletionStatus/verify/2/row/3"></a>`Fail(DeletionCandidate, FailureReason.Transient, 2)` == Failed — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 2): DeletionStatus`, `Failed: DeletionStatus` _(assumed start)_ _[verified]_ — returned a value
+  - `Fail` is not allowed while `Deleted` _(assumed start)_ _[verified]_ — rejected
 - **retries** _[verified]_ — listed examples checked
-  - <a id="/unions/DeletionStatus/verify/3/row/1"></a>`Retry(Failed, 2)` == DeletionCandidate — inferred: `Retry(Failed, 2): DeletionStatus`, `DeletionCandidate: DeletionStatus` _(assumed start)_
-  - `Retry(Failed, 3)` rejects DeletionError.GaveUp — inferred: `Retry(Failed, 3): DeletionStatus` _(assumed start)_
-  - `Retry` is not allowed while `DeletionCandidate` _(assumed start)_
+  - <a id="/unions/DeletionStatus/verify/3/row/1"></a>`Retry(Failed, 2)` == DeletionCandidate — inferred: `Retry(Failed, 2): DeletionStatus`, `DeletionCandidate: DeletionStatus` _(assumed start)_ _[verified]_ — returned a value
+  - `Retry(Failed, 3)` rejects DeletionError.GaveUp — inferred: `Retry(Failed, 3): DeletionStatus` _(assumed start)_ _[verified]_ — rejected
+  - `Retry` is not allowed while `DeletionCandidate` _(assumed start)_ _[verified]_ — rejected
 
 **Forall claims:**
 
@@ -528,15 +528,15 @@ flowchart LR
 **Verified transitions:**
 
 - **lifecycle transitions** _[verified]_ — listed examples checked
-  - <a id="/entities/Order/verify/1/row/1"></a>`AddItem(Order.Draft, LineItem.Standard)` is { Items.Length: 2, Total > 30.00, Items.contains(LineItem.Standard) } — inferred: `AddItem(Order.Draft, LineItem.Standard): Order` _(starts in `init`)_
-  - <a id="/entities/Order/verify/1/row/2"></a>`AddItem(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects OrderError.TooManyItems { Current: 11, Max: 10 } — inferred: `AddItem(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard): Order` _(starts in `init`)_
-  - <a id="/entities/Order/verify/1/row/3"></a>`MarkPriority(Order.Draft)` is { Flags.Priority: true, Flags.GiftWrap: false } — inferred: `MarkPriority(Order.Draft): Order` _(starts in `init`)_
-  - <a id="/entities/Order/verify/1/row/4"></a>`Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order` _(starts in `init`)_
-  - <a id="/entities/Order/verify/1/row/5"></a>`Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order` _(assumed start)_
-  - <a id="/entities/Order/verify/1/row/6"></a>`Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order` _(assumed start)_
-  - <a id="/entities/Order/verify/1/row/7"></a>`Ship(Order.Paid)` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Paid): Order` _(assumed start)_
-  - `Ship` is not allowed on `Order.Draft` _(starts in `init`)_
-  - <a id="/entities/Order/verify/1/row/9"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_
+  - <a id="/entities/Order/verify/1/row/1"></a>`AddItem(Order.Draft, LineItem.Standard)` is { Items.Length: 2, Total > 30.00, Items.contains(LineItem.Standard) } — inferred: `AddItem(Order.Draft, LineItem.Standard): Order` _(starts in `init`)_ _[verified]_ — returned a value
+  - <a id="/entities/Order/verify/1/row/2"></a>`AddItem(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects OrderError.TooManyItems { Current: 11, Max: 10 } — inferred: `AddItem(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard): Order` _(starts in `init`)_ _[verified]_ — rejected
+  - <a id="/entities/Order/verify/1/row/3"></a>`MarkPriority(Order.Draft)` is { Flags.Priority: true, Flags.GiftWrap: false } — inferred: `MarkPriority(Order.Draft): Order` _(starts in `init`)_ _[verified]_ — returned a value
+  - <a id="/entities/Order/verify/1/row/4"></a>`Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order` _(starts in `init`)_ _[verified]_ — returned a value
+  - <a id="/entities/Order/verify/1/row/5"></a>`Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order` _(assumed start)_ _[verified]_ — returned a value
+  - <a id="/entities/Order/verify/1/row/6"></a>`Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order` _(assumed start)_ _[verified]_ — rejected
+  - <a id="/entities/Order/verify/1/row/7"></a>`Ship(Order.Paid)` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Paid): Order` _(assumed start)_ _[verified]_ — returned a value
+  - `Ship` is not allowed on `Order.Draft` _(starts in `init`)_ _[verified]_ — rejected
+  - <a id="/entities/Order/verify/1/row/9"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_ _[verified]_ — returned a value
 
 **Evidence:**
 

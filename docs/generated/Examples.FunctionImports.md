@@ -30,15 +30,15 @@ Restricts a raw integer to a valid range using UFCS syntax.
 **Verified behaviors:**
 
 - **below range is clamped up** _[verified]_ — listed examples checked
-  - `(raw: 0, lo: 10, hi: 100)` == 10
+  - `(raw: 0, lo: 10, hi: 100)` == 10 _[verified]_ — returned a value
 - **above range is clamped down** _[verified]_ — listed examples checked
-  - `(raw: 200, lo: 0, hi: 100)` == 100
+  - `(raw: 200, lo: 0, hi: 100)` == 100 _[verified]_ — returned a value
 - **value in range is unchanged** _[verified]_ — listed examples checked
-  - `(raw: 50, lo: 0, hi: 100)` == 50
+  - `(raw: 50, lo: 0, hi: 100)` == 50 _[verified]_ — returned a value
 - **equal bounds give that bound** _[verified]_ — listed examples checked
-  - `(raw: 0, lo: 0, hi: 0)` == 0
+  - `(raw: 0, lo: 0, hi: 0)` == 0 _[verified]_ — returned a value
 - **crossed bounds are rejected** _[verified]_ — listed examples checked
-  - `(raw: 1, lo: 1, hi: 0)` rejects ClampError.BoundsCrossed
+  - `(raw: 1, lo: 1, hi: 0)` rejects ClampError.BoundsCrossed _[verified]_ — rejected
 
 **Evidence:** no decision · CC 1
 
@@ -59,11 +59,11 @@ Same semantics using the qualified call form (module alias prefix).
 **Verified behaviors:**
 
 - **qualified call below range** _[verified]_ — listed examples checked
-  - `(raw: 0, lo: 10, hi: 100)` == 10
-  - `(raw: 0, lo: 0, hi: 0)` == 0
-  - `(raw: 1, lo: 1, hi: 0)` rejects ClampError.BoundsCrossed
+  - `(raw: 0, lo: 10, hi: 100)` == 10 _[verified]_ — returned a value
+  - `(raw: 0, lo: 0, hi: 0)` == 0 _[verified]_ — returned a value
+  - `(raw: 1, lo: 1, hi: 0)` rejects ClampError.BoundsCrossed _[verified]_ — rejected
 - **qualified call above range** _[verified]_ — listed examples checked
-  - `(raw: 200, lo: 0, hi: 100)` == 100
+  - `(raw: 200, lo: 0, hi: 100)` == 100 _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

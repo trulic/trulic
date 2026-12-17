@@ -340,6 +340,7 @@ internal static class DocsOutput
             config,
             new DocRunFacts
             {
+                EvidenceRevision = verified ? DocSystemBuilder.SourceDigest(run.Modules) : null,
                 Claims = claims,
                 ModuleBadges = moduleBadges,
                 BuildTrust = buildTrust,

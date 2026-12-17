@@ -28,15 +28,22 @@ public sealed record DocRunFacts
 
     public DocBuildStatus? BuildStatus { get; init; }
 
-    /// <summary>Optional revision digest recorded with the supplied verification evidence; when it differs from the
-    /// current system's <see cref="DocRevision.SourceDigest"/> (or <see cref="DocRevision.LogicDigest"/>), the build
-    /// flags <see cref="DocRevision.StaleEvidence"/> and withholds stale evidence from rendered views (#1767).</summary>
+    internal bool HasEvidence => Claims is not null || ModuleBadges is not null || BuildTrust is not null
+        || CallerCredit is not null || OwnerFigures is not null || Evidence is not null;
+
+    /// <summary>The <see cref="DocSystemBuilder.SourceDigest"/> of the inputs to verification.</summary>
     public string? EvidenceRevision { get; init; }
 }
 
 public sealed record DocClaimRun(
     IReadOnlyDictionary<string, ClaimResult> Results,
-    IReadOnlyCollection<string> UncertifiedArrows);
+    IReadOnlyCollection<string> UncertifiedArrows)
+{
+    public IReadOnlyDictionary<(DocEvidenceReference Reference, int Line, int Column), DocRowRun> Rows { get; init; } =
+        new Dictionary<(DocEvidenceReference, int, int), DocRowRun>();
+}
+
+public sealed record DocRowRun(ClaimResult Result, DocExecution Execution, string? Returned);
 
 public sealed record DocDiagnostic(string Module, Diagnostic Diagnostic);
 
@@ -82,7 +89,7 @@ public static partial class DocSystemBuilder
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         var analysed = analysis ?? SemanticAnalyzer.Analyze(modules, config);
         var rawRun = run ?? new DocRunFacts();
-        var revision = ComputeRevision(modules, rawRun.EvidenceRevision);
+        var revision = ComputeRevision(modules, rawRun.EvidenceRevision, rawRun.HasEvidence);
         var effectiveRun = revision.StaleEvidence
             ? new DocRunFacts { BuildStatus = rawRun.BuildStatus, EvidenceRevision = rawRun.EvidenceRevision }
             : rawRun;
@@ -140,19 +147,22 @@ public static partial class DocSystemBuilder
         return new DocBuild(system, diagnostics) { Linked = linked };
     }
 
-    internal static DocRevision ComputeRevision(IReadOnlyList<ParsedModule> modules, string? evidenceRevision = null)
-    {
-        var sourceDigest = HashStrings(modules
+    public static string SourceDigest(IReadOnlyList<ParsedModule> modules) =>
+        HashStrings(modules
             .OrderBy(m => m.Name, StringComparer.Ordinal)
             .Select(m => $"{m.Name}\n{m.SyntaxTree?.Root.ToFullString() ?? ""}"));
+
+    internal static DocRevision ComputeRevision(IReadOnlyList<ParsedModule> modules, string? evidenceRevision = null, bool hasEvidence = false)
+    {
+        var sourceDigest = SourceDigest(modules);
         var hashes = LogicHasher.ComputeTargetHashes(modules);
         var logicDigest = HashStrings(hashes
             .OrderBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => $"{kv.Key}={kv.Value:x16}"));
         var toolchain = typeof(DocSystemBuilder).Assembly.GetName().Version?.ToString() ?? "0.0.0";
-        var stale = !string.IsNullOrWhiteSpace(evidenceRevision)
-            && !string.Equals(evidenceRevision, sourceDigest, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(evidenceRevision, logicDigest, StringComparison.OrdinalIgnoreCase);
+        // Row coordinates and expectations can change without a change to the Logic Hash.
+        var stale = (hasEvidence || evidenceRevision is not null)
+            && !string.Equals(evidenceRevision, sourceDigest, StringComparison.OrdinalIgnoreCase);
         return new DocRevision(sourceDigest, logicDigest, toolchain, evidenceRevision, stale);
     }
 
@@ -810,10 +820,15 @@ public static partial class DocSystemBuilder
             .ToList();
         CheckTrackers(scope.Context, fulfills, function.Location, diagnostics);
 
+        var rule = Rule(scope, function, target);
+        var host = new RowHost(target, function.Name, VerifyEntryNaming.EntryName, TransitionRows: false,
+            Literals: run.Claims is not null && !function.Verify.IsEmpty && function.Kind == FunctionKind.Pure
+                && !redaction.Result && !scope.Context.ExternTaint.ReachesExtern(target)
+                ? DisclosedLiterals(rule, function.ReturnType.Spelling) : null);
         var verifications = function.Verify.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Verification(scope, block, new RowHost(target, function.Name, VerifyEntryNaming.EntryName, TransitionRows: false), redaction, notAllowed: null);
+            return Verification(scope, block, host, redaction, notAllowed: null);
         }).ToList();
         var foralls = function.Forall.Select(block =>
         {
@@ -849,7 +864,7 @@ public static partial class DocSystemBuilder
             function.Capabilities.ToList(),
             Checks(scope.Context, function.Checks, "/functions/" + function.Name, aliasName: null),
             fulfills,
-            Rule(scope, function, target),
+            rule,
             verifications,
             foralls,
             credit is null ? null : new DocCallerRows(credit.Summary, credit.Quotes.ToList()));
@@ -888,7 +903,8 @@ public static partial class DocSystemBuilder
                 .Concat(module.Unions.Where(u => u.Name == anchor.Shape).Select(u => u.TransitionGraph))
                 .OfType<DocTransitionGraph>().SelectMany(g =>
                     g.Verifications.Select(v => (v.Name, v.Result)).Concat(g.ForallClaims.Select(c => (c.Name, c.Result))));
-        return blocks.First(b => b.Name == block).Result;
+        return blocks.Where(b => b.Name == block).Take(2).ToArray() is [var match]
+            ? match.Result : new ClaimResult.NoResult();
     }
 
     private static DocTagGovernance TagGovernance(GovernanceViews.TagEntry entry) =>

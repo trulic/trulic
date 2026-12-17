@@ -17,6 +17,135 @@ namespace Trulic.Verification.Tests.Docs;
 /// </summary>
 public sealed class LivingDocsAndPerSourceCitationsTests
 {
+    private const string Fees = """
+        module Shop.Fees
+        pure Fee(weight: Integer): Integer
+          verify "rates" {
+            (10) == 5
+            (20) == 5
+            (30) == 9
+          }
+        {
+          return weight >= 20 ? 9 : 5
+        }
+        """;
+
+    [Fact]
+    public void MixedBlockCitesOnlyItsOwnResults()
+    {
+        var run = RunSingleModule(Fees);
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
+        var claims = DocClaimStatusMap.Build(run.Modules, run.Results);
+        var system = DocSystemBuilder.Build(run.Modules, run.Analysis, run: new DocRunFacts
+        {
+            EvidenceRevision = DocSystemBuilder.SourceDigest(run.Modules),
+            Claims = claims,
+        }).System;
+        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(system));
+        var block = json.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("verifications")[0];
+        Assert.Equal("failed", block.GetProperty("result").GetProperty("kind").GetString());
+        var module = system.Modules.Single();
+        var md = DocumentationMarkdownEmitter.Emit(system, module);
+        Assert.Equal(new[]
+        {
+            "  - `10` == 5 _[verified]_ — returned `5`",
+            "  - `20` == 5 _[failed]_ — returned `9`",
+            "  - `30` == 9 _[verified]_ — returned `9`",
+        }, md.Split('\n').Where(l => l.Contains("— returned", StringComparison.Ordinal)));
+        var marked = DocumentationMarkdownEmitter.Emit(system, module, "MARK");
+        var html = DocumentationHtmlEmitter.Emit(system, [new HtmlDocPage("m-0", module.Name, marked, module.Name)], "", "MARK");
+        Assert.Equal(new[] { "verified", "failed", "verified" },
+            System.Text.RegularExpressions.Regex.Matches(html, "class=\"badge (\\w+)\">\\w+</span> — returned")
+                .Select(match => match.Groups[1].Value));
+        var rows = block.GetProperty("assertions").EnumerateArray().Select(a => a.GetProperty("example")).ToList();
+        Assert.Equal(["verified", "failed", "verified"], rows.Select(r => r.GetProperty("result").GetProperty("kind").GetString()));
+        Assert.Equal(["5", "9", "9"], rows.Select(r => r.GetProperty("observed").GetProperty("text").GetString()));
+        Assert.Equal(["Fee_rates_Case1", "Fee_rates_Case2", "Fee_rates_Case3"],
+            rows.Select(r => r.GetProperty("reference").GetProperty("entry").GetString()));
+    }
+
+    [Fact]
+    public void PartialOrDuplicateRowResultsCannotCertifyABlock()
+    {
+        var run = RunSingleModule(Fees.Replace("(20) == 5", "(20) == 9", StringComparison.Ordinal));
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
+        var rows = run.Results.Where(r => r.TargetFunction == "Shop.Fees.Fee" && r.Claim == ModuleVcClaim.None)
+            .OrderBy(r => r.Line).ToArray();
+        Assert.Equal(3, rows.Length);
+        foreach (var results in new[] { rows[..2], rows.Append(rows[2]).ToArray(), rows[..2].Append(rows[2] with { EntryName = "another" }).ToArray() })
+        {
+            var system = DocSystemBuilder.Build(run.Modules, run.Analysis, run: new DocRunFacts
+            {
+                EvidenceRevision = DocSystemBuilder.SourceDigest(run.Modules),
+                Claims = DocClaimStatusMap.Build(run.Modules, results),
+                ModuleBadges = DocClaimStatusMap.BuildModuleRollup(run.Modules, results),
+            }).System;
+            var module = system.Modules.Single();
+            var block = module.Functions.Single().Verifications.Single();
+            Assert.Equal(["verified", "verified", "no result"], block.Assertions.Select(a => a.Example!.Result.Label()));
+            Assert.IsType<ClaimResult.Unverified>(block.Result);
+            Assert.Equal(DocModuleBadge.Unverified, module.Badge);
+        }
+    }
+
+    [Fact]
+    public void ABlockAloneDoesNotSupplyEvidenceForItsRows()
+    {
+        var run = RunSingleModule(Fees.Replace("(20) == 5", "(20) == 9", StringComparison.Ordinal));
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
+        var claims = DocClaimStatusMap.Build(run.Modules, run.Results);
+        var system = DocSystemBuilder.Build(run.Modules, run.Analysis, run: new DocRunFacts
+        {
+            EvidenceRevision = DocSystemBuilder.SourceDigest(run.Modules),
+            Claims = new DocClaimRun(claims.Results, claims.UncertifiedArrows),
+        }).System;
+        var module = system.Modules.Single();
+        var block = module.Functions.Single().Verifications.Single();
+        Assert.IsType<ClaimResult.Verified>(block.Result);
+        Assert.Equal(3, block.Assertions.Count);
+        Assert.All(block.Assertions, row =>
+        {
+            var example = Assert.IsType<DocExampleEvidence>(row.Example);
+            Assert.IsType<ClaimResult.NoResult>(example.Result);
+            Assert.Equal(DocExecution.Unknown, example.Execution);
+            Assert.Null(example.Observed);
+        });
+        var md = DocumentationMarkdownEmitter.Emit(system, module);
+        Assert.Equal(1, md.Split("_[verified]_ — block only").Length - 1);
+        Assert.Equal(3, md.Split("_[no result]_ — effect unknown").Length - 1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALogicDigestOrMissingRevisionCannotCertifyEditedRows(bool supplyLogicDigest)
+    {
+        var run = RunSingleModule(Fees.Replace("(20) == 5", "(20) == 9", StringComparison.Ordinal));
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
+        var before = DocSystemBuilder.Build(run.Modules).System.Revision!;
+        var after = DocSystemBuilder.Build([TrulicParser.Parse(Fees)], run: new DocRunFacts
+        {
+            EvidenceRevision = supplyLogicDigest ? before.LogicDigest : null,
+            Claims = DocClaimStatusMap.Build(run.Modules, run.Results),
+        }).System;
+        Assert.Equal(before.LogicDigest, after.Revision!.LogicDigest);
+        Assert.NotEqual(before.SourceDigest, after.Revision.SourceDigest);
+        Assert.True(after.Revision.StaleEvidence);
+        var module = after.Modules.Single();
+        var block = module.Functions.Single().Verifications.Single();
+        Assert.IsType<ClaimResult.NotRun>(block.Result);
+        Assert.All(block.Assertions, row =>
+        {
+            Assert.IsType<ClaimResult.NotRun>(row.Example!.Result);
+            Assert.Null(row.Example.Observed);
+        });
+        var md = DocumentationMarkdownEmitter.Emit(after, module, "MARK");
+        var html = DocumentationHtmlEmitter.Emit(after, [new HtmlDocPage("m-0", module.Name, md, module.Name)], "", "MARK");
+        Assert.DoesNotContain("_[MARKverified]_", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("class=\"badge verified\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"kind\": \"verified\"", DocumentationJsonEmitter.Emit(after), StringComparison.Ordinal);
+    }
+
     private static string OrderModuleWithCancelRows(string cancelVerifyRows) => $$"""
         module Commerce.CancelMatrix
 
@@ -81,7 +210,7 @@ public sealed class LivingDocsAndPerSourceCitationsTests
         var run = RunSingleModule(source);
         Assert.Empty(run.Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
         var evidence = DocEvidenceEntries.From(run, mutations: null);
-        var system = DocSystemBuilder.Build(run.Modules, run.Analysis, run: new DocRunFacts { Evidence = evidence }).System;
+        var system = DocSystemBuilder.Build(run.Modules, run.Analysis, run: new DocRunFacts { Evidence = evidence, EvidenceRevision = DocSystemBuilder.SourceDigest(run.Modules) }).System;
         var mod = Assert.Single(system.Modules);
         var md = DocumentationMarkdownEmitter.Emit(system, mod);
         var json = DocumentationJsonEmitter.Emit(system);
@@ -214,7 +343,7 @@ public sealed class LivingDocsAndPerSourceCitationsTests
         var evidence = DocEvidenceEntries.From(run, mutations: null);
 
         // Fresh build: evidence matches revision, StartKind distinguishes initial vs assumed.
-        var fresh = DocSystemBuilder.Build(run.Modules, run.Analysis, run: new DocRunFacts { Evidence = evidence }).System;
+        var fresh = DocSystemBuilder.Build(run.Modules, run.Analysis, run: new DocRunFacts { Evidence = evidence, EvidenceRevision = DocSystemBuilder.SourceDigest(run.Modules) }).System;
         Assert.NotNull(fresh.Revision);
         Assert.False(fresh.Revision!.StaleEvidence);
         Assert.NotNull(fresh.Evidence);

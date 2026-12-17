@@ -38,7 +38,8 @@ public static partial class DocSystemBuilder
         Func<string, string, int, int, string> EntryName,
         bool TransitionRows,
         BoundDecl? TransitionHost = null,
-        BoundTransitions? Transitions = null);
+        BoundTransitions? Transitions = null,
+        Dictionary<string, DocValue.Shown>? Literals = null);
 
     private static DocVerification Verification(
         ModuleScope scope,
@@ -49,10 +50,58 @@ public static partial class DocSystemBuilder
         new(block.Name,
             Docs(block.Doc),
             ResultOf(scope, host.Target, DocVerificationStatus.Verify, block.Location),
-            [.. block.Rows.Select((row, index) => Assertion(scope, row, redaction, notAllowed,
-                Taken(scope, new DocEvidenceReference(host.Target, host.EntryName(host.Owner, block.Name, index, block.Rows.Length), DocEvidenceReferenceKind.Row)),
-                host.TransitionRows, host.TransitionHost, host.Transitions))],
+            [.. block.Rows.Select((row, index) =>
+            {
+                var reference = new DocEvidenceReference(host.Target,
+                    host.EntryName(host.Owner, block.Name, index, block.Rows.Length), DocEvidenceReferenceKind.Row);
+                var assertion = Assertion(scope, row, redaction, notAllowed, Taken(scope, reference),
+                    host.TransitionRows, host.TransitionHost, host.Transitions);
+                var location = row.Location;
+                var claims = scope.Context.Run.Claims;
+                var run = claims?.Rows.TryGetValue((reference, location.Line, location.Column), out var recorded) == true
+                    ? recorded : null;
+                ClaimResult result = run?.Result ?? (claims is null ? new ClaimResult.NotRun() : new ClaimResult.NoResult());
+                return assertion with
+                {
+                    Example = new DocExampleEvidence(reference, location.Line, location.Column, result,
+                        run?.Execution ?? DocExecution.Unknown, Observed(host, assertion, run)),
+                };
+            })],
             block.Fulfills.ToList());
+
+    // A trace can contain protected values. Only publish a scalar literal already disclosed by the rule.
+    private static DocValue.Shown? Observed(RowHost host, DocAssertion assertion, DocRowRun? run)
+    {
+        if (run is not { Execution: DocExecution.Returned, Returned: { } actual }
+            || assertion.Inputs.Any(input => input.Value is not DocValue.Shown v || v.Text.Contains(DocRedaction.Placeholder)))
+            return null;
+        return host.Literals?.TryGetValue(actual, out var value) == true ? value : null;
+    }
+
+    private static Dictionary<string, DocValue.Shown> DisclosedLiterals(DocRule? rule, string type)
+    {
+        IEnumerable<DocValue> candidates = rule switch
+        {
+            DocRule.Formula f => [f.Text],
+            DocRule.Conditional c => [c.Then, c.Else],
+            DocRule.Table t => t.Rows.Select(r => r.Result),
+            DocRule.Cases c => c.Arms.Select(a => a.Result),
+            _ => [],
+        };
+        var literals = new Dictionary<string, DocValue.Shown>(type == "Boolean" ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (var value in candidates.OfType<DocValue.Shown>())
+        {
+            var text = value.Text;
+            if (type == "Integer" && long.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign,
+                    System.Globalization.CultureInfo.InvariantCulture, out _)
+                || type == "Boolean" && text is "true" or "false")
+                literals[text] = value;
+            else if (type == "String" && text.Length >= 2 && text[0] == '"' && text[text.Length - 1] == '"'
+                && !text.Contains(DocRedaction.Placeholder) && text.IndexOfAny(['"', '\\', '\r', '\n'], 1) == text.Length - 1)
+                literals[text.Substring(1, text.Length - 2)] = value;
+        }
+        return literals;
+    }
 
     private static IReadOnlyList<DocOutcomeId>? Taken(ModuleScope scope, DocEvidenceReference row) =>
         scope.Context.Run.Evidence?.Rows.TryGetValue(row, out var taken) == true ? taken : null;

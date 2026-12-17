@@ -25,14 +25,14 @@ Select the build before parsing its options; help remains on the branch.
 **Verified behaviors:**
 
 - **default build routing** _[verified]_ — listed examples checked
-  - `(command: "compile", buildInvocation: true, requestsHelp: false)` == true
-  - `(command: "compile", buildInvocation: true, requestsHelp: true)` == false
-  - `(command: "compile", buildInvocation: false, requestsHelp: false)` == false
-  - `(command: "compile", buildInvocation: false, requestsHelp: true)` == false
-  - `(command: "init", buildInvocation: true, requestsHelp: false)` == false
-  - `(command: "init", buildInvocation: true, requestsHelp: true)` == false
-  - `(command: "init", buildInvocation: false, requestsHelp: false)` == false
-  - `(command: "init", buildInvocation: false, requestsHelp: true)` == false
+  - `(command: "compile", buildInvocation: true, requestsHelp: false)` == true _[verified]_ — returned a value
+  - `(command: "compile", buildInvocation: true, requestsHelp: true)` == false _[verified]_ — returned a value
+  - `(command: "compile", buildInvocation: false, requestsHelp: false)` == false _[verified]_ — returned a value
+  - `(command: "compile", buildInvocation: false, requestsHelp: true)` == false _[verified]_ — returned a value
+  - `(command: "init", buildInvocation: true, requestsHelp: false)` == false _[verified]_ — returned a value
+  - `(command: "init", buildInvocation: true, requestsHelp: true)` == false _[verified]_ — returned a value
+  - `(command: "init", buildInvocation: false, requestsHelp: false)` == false _[verified]_ — returned a value
+  - `(command: "init", buildInvocation: false, requestsHelp: true)` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -57,12 +57,12 @@ The report kind a `--report` name selects. Names are case-sensitive.
 **Verified behaviors:**
 
 - **Report kind names** _[verified]_ — listed examples checked
-  - <a id="/functions/ReportKindOf/verify/1/row/1"></a>`"junit"` == ReportKind.Junit
-  - <a id="/functions/ReportKindOf/verify/1/row/2"></a>`"trx"` == ReportKind.Trx
-  - <a id="/functions/ReportKindOf/verify/1/row/3"></a>`"cobertura"` == ReportKind.Cobertura
-  - <a id="/functions/ReportKindOf/verify/1/row/4"></a>`"proofs"` == ReportKind.Proofs
-  - <a id="/functions/ReportKindOf/verify/1/row/5"></a>`"JUnit"` == ReportKind.Unknown
-  - <a id="/functions/ReportKindOf/verify/1/row/6"></a>`"coverage"` == ReportKind.Unknown
+  - <a id="/functions/ReportKindOf/verify/1/row/1"></a>`"junit"` == ReportKind.Junit _[verified]_ — returned a value
+  - <a id="/functions/ReportKindOf/verify/1/row/2"></a>`"trx"` == ReportKind.Trx _[verified]_ — returned a value
+  - <a id="/functions/ReportKindOf/verify/1/row/3"></a>`"cobertura"` == ReportKind.Cobertura _[verified]_ — returned a value
+  - <a id="/functions/ReportKindOf/verify/1/row/4"></a>`"proofs"` == ReportKind.Proofs _[verified]_ — returned a value
+  - <a id="/functions/ReportKindOf/verify/1/row/5"></a>`"JUnit"` == ReportKind.Unknown _[verified]_ — returned a value
+  - <a id="/functions/ReportKindOf/verify/1/row/6"></a>`"coverage"` == ReportKind.Unknown _[verified]_ — returned a value
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
@@ -85,12 +85,12 @@ the Z3 proof checker. Generation alone cannot satisfy the request.
 **Verified behaviors:**
 
 - **Artifact result mapping** _[verified]_ — listed examples checked
-  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/1"></a>`ProofArtifactStatus.Generated` == false
-  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/2"></a>`ProofArtifactStatus.GeneratedAndChecked` == true
-  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/3"></a>`ProofArtifactStatus.ArtifactPathCollision` == false
-  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/4"></a>`ProofArtifactStatus.GenerationRejected` == false
-  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/5"></a>`ProofArtifactStatus.ProofRejected` == false
-  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/6"></a>`ProofArtifactStatus.TimedOut` == false
+  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/1"></a>`ProofArtifactStatus.Generated` == false _[verified]_ — returned `false`
+  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/2"></a>`ProofArtifactStatus.GeneratedAndChecked` == true _[verified]_ — returned `true`
+  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/3"></a>`ProofArtifactStatus.ArtifactPathCollision` == false _[verified]_ — returned `false`
+  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/4"></a>`ProofArtifactStatus.GenerationRejected` == false _[verified]_ — returned `false`
+  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/5"></a>`ProofArtifactStatus.ProofRejected` == false _[verified]_ — returned `false`
+  - <a id="/functions/ProofArtifactIsChecked/verify/1/row/6"></a>`ProofArtifactStatus.TimedOut` == false _[verified]_ — returned `false`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

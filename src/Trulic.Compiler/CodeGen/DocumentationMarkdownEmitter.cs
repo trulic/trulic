@@ -1126,7 +1126,10 @@ public static class DocumentationMarkdownEmitter
             var v = verifications[block];
             sb.Append("- **").Append(v.Name).Append("**");
             AppendDocSummary(sb, v.Docs);
-            AppendResult(page, v.Result);
+            if (v.Result is ClaimResult.Verified && v.Assertions.Any(a => a.Example?.Result is not ClaimResult.Verified))
+                sb.Append(" _[").Append(page.BadgeMark).Append(v.Result.Label()).Append("]_ — block only");
+            else
+                AppendResult(page, v.Result);
             if (v.Fulfills.Count > 0)
                 sb.Append(" — fulfills ").Append(page.References(v.Fulfills));
             sb.Append('\n');
@@ -1142,7 +1145,21 @@ public static class DocumentationMarkdownEmitter
                 };
                 sb.Append("  - ").Append(page.AnchorAt(DocEvidenceLinks.RowAnchor(anchorBase, block, row)))
                   .Append(NotAllowedSentence(assertion.NotAllowed) ?? FormatVerifyAssertion(assertion))
-                  .Append(startBadge).Append('\n');
+                  .Append(startBadge);
+                if (assertion.Example is { Result: not ClaimResult.NotRun } example)
+                {
+                    sb.Append(" _[").Append(page.BadgeMark).Append(example.Result.Label()).Append("]_");
+                    var execution = example.Execution switch
+                    {
+                        DocExecution.Returned when example.Observed is DocValue.Shown value => $"— returned {InlineCode(value.Text)}",
+                        DocExecution.Returned => "— returned a value",
+                        DocExecution.Rejected => "— rejected",
+                        DocExecution.Threw => "— threw an exception",
+                        _ => "— effect unknown",
+                    };
+                    sb.Append(' ').Append(execution);
+                }
+                sb.Append('\n');
             }
         }
     }
