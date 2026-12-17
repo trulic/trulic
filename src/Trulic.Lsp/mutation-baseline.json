@@ -4,7 +4,7 @@
   "Declarations": {
     "Trulic.Lsp.LspPolicy.CompletionKind": {
       "Logic": "b43223a89dd35131",
-      "Rows": "9bac85ce32221f5d",
+      "Rows": "9d230e079826188a",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -165,7 +165,7 @@
     },
     "Trulic.Lsp.LspPolicy.LspCompletionKind": {
       "Logic": "1423c093208673ef",
-      "Rows": "9bac85ce32221f5d",
+      "Rows": "9d230e079826188a",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -182,7 +182,7 @@
     },
     "Trulic.Lsp.LspPolicy.LspSymbolKind": {
       "Logic": "bd2a6212d0ba4534",
-      "Rows": "bfc7475818b3cb92",
+      "Rows": "871f3d3fd410ca77",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -199,7 +199,7 @@
     },
     "Trulic.Lsp.LspPolicy.OutlineDecl": {
       "Logic": "a5c0bbf6085e07c6",
-      "Rows": "bfc7475818b3cb92",
+      "Rows": "871f3d3fd410ca77",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -486,7 +486,7 @@
     },
     "Trulic.Lsp.MutationFeedbackPolicy.AdmissionKind": {
       "Logic": "facbd5a171b2bd78",
-      "Rows": "7ca4c59697900da9",
+      "Rows": "53985021b8b1fd46",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -794,7 +794,7 @@
     },
     "Trulic.Lsp.MutationFeedbackPolicy.FeedbackDisplay": {
       "Logic": "6abe33eb607abdd5",
-      "Rows": "f4a0fdd9548ee297",
+      "Rows": "1b5cde1d1ab8e874",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1057,7 +1057,7 @@
     },
     "Trulic.Lsp.MutationFeedbackPolicy.LiveEvidenceState": {
       "Logic": "0cfde34f857e517a",
-      "Rows": "f4a0fdd9548ee297",
+      "Rows": "1b5cde1d1ab8e874",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1449,7 +1449,7 @@
     },
     "Trulic.Lsp.MutationFeedbackPolicy.SchedulePriority": {
       "Logic": "aed2cf4f951c5e0e",
-      "Rows": "ddc9a6357091a555",
+      "Rows": "99c299ea98f1168e",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

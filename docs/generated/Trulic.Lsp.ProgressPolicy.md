@@ -27,13 +27,16 @@ that crashed or was killed.
 
 - **process and age** _[verified]_ — listed examples checked
   - `(processRunning: true, secondsSinceUpdate: 0)` == true _[verified]_ — returned a value
-  - `(processRunning: true, secondsSinceUpdate: 30)` == true _[verified]_ — returned a value
-  - `(processRunning: true, secondsSinceUpdate: 31)` == false _[verified]_ — returned a value
-  - `(processRunning: false, secondsSinceUpdate: 0)` == false _[verified]_ — returned a value
+  - <a id="/functions/MutationProgressIsLive/verify/1/row/2"></a>`(processRunning: true, secondsSinceUpdate: 30)` == true _[verified]_ — returned a value
+  - <a id="/functions/MutationProgressIsLive/verify/1/row/3"></a>`(processRunning: true, secondsSinceUpdate: 31)` == false _[verified]_ — returned a value
+  - <a id="/functions/MutationProgressIsLive/verify/1/row/4"></a>`(processRunning: false, secondsSinceUpdate: 0)` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 2 variants · 2 by rows
+
+- `&& -> ||` (occurrence 1) caught by `Trulic.Lsp.ProgressPolicy.MutationProgressIsLive` ["process and age", row 3](Trulic.Lsp.ProgressPolicy.md#/functions/MutationProgressIsLive/verify/1/row/3), `Trulic.Lsp.ProgressPolicy.MutationProgressIsLive` ["process and age", row 4](Trulic.Lsp.ProgressPolicy.md#/functions/MutationProgressIsLive/verify/1/row/4)
+- `<= -> <` (occurrence 1) caught by `Trulic.Lsp.ProgressPolicy.MutationProgressIsLive` ["process and age", row 2](Trulic.Lsp.ProgressPolicy.md#/functions/MutationProgressIsLive/verify/1/row/2)
 
 ## Module evidence
 

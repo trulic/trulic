@@ -40,6 +40,11 @@ representable literal can only make a boundary comparison dead.
 
 **Mutation:** 4 variants · 4 by rows
 
+- `(outsideHostRange: Boolean, deadBoundary: Boolean) -> (deadBoundary: Boolean, outsideHostRange: Boolean)` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 2](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/2), `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 3](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/3)
+- `RangeJudgment.Unrepresentable -> RangeJudgment.DeadBoundary` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 3](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/3), `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 4](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/4)
+- `RangeJudgment.DeadBoundary -> RangeJudgment.Accepted` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 2](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/2)
+- `RangeJudgment.Accepted -> RangeJudgment.Unrepresentable` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 1](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/1)
+
 ## Unions
 
 <a id="/declarations/union/52616e67654a7564676d656e74"></a>

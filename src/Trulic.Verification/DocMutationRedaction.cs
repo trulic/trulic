@@ -36,15 +36,23 @@ internal sealed class DocMutationRedaction
             }
     }
 
-    public DocMutationVariant Shown(DocMutationVariant variant)
+    public DocMutationVariant Shown(DocMutationVariant variant) => Shown(variant, null);
+
+    public DocMutationVariant Shown(DocMutationVariant variant, IReadOnlySet<DocEvidenceReference>? verified)
     {
         // A witness, a row and a cause state the subject's inputs and result.
         var statesSecrets = _secretSubjects.Contains(variant.Subject);
         string? Text(string? text, bool statesInputs) =>
             text is not null && (statesInputs && statesSecrets || _fields.Renders(text)) ? DocRedaction.Placeholder : text;
+        var edit = ShowsEdit(variant) ? Text(variant.Edit, statesInputs: false)! : DocRedaction.Placeholder;
+        var caught = variant.Verdict == DocMutationVerdict.DistinguishedByRowFailure && !statesSecrets
+            && edit != DocRedaction.Placeholder && verified is not null
+            ? variant.CaughtBy?.Where(row => verified.Contains(row) && !_secretSubjects.Contains(row.Target)).ToArray()
+            : null;
         return variant with
         {
-            Edit = ShowsEdit(variant) ? Text(variant.Edit, statesInputs: false)! : DocRedaction.Placeholder,
+            Edit = edit,
+            CaughtBy = caught is { Length: > 0 } ? caught : null,
             Cause = Text(variant.Cause, statesInputs: true),
             Witness = Text(variant.Witness, statesInputs: true),
             Row = Text(variant.Row, statesInputs: true),

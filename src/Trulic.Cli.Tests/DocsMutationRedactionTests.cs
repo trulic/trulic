@@ -178,6 +178,12 @@ public sealed class DocsMutationRedactionTests : IDisposable
             Assert.Contains("CapError.TooBig(200)", output, StringComparison.Ordinal);
             var fresh = Pages();
             var variants = JsonNode.Parse(fresh["docs.json"])!["evidence"]!["variants"]!.AsArray();
+            var caught = variants.Where(v => v!["verdict"]!.GetValue<string>() == "DistinguishedByRowFailure").ToList();
+            Assert.NotEmpty(caught.Where(v => v!["subject"]!.GetValue<string>() == "Probe.OperandDropEvidence.Outer"));
+            Assert.All(caught.Where(v => v!["subject"]!.GetValue<string>() == "Probe.OperandDropEvidence.Outer"),
+                v => Assert.Null(v!["caughtBy"]));
+            Assert.DoesNotContain(caught.SelectMany(v => v!["caughtBy"]?.AsArray() ?? []),
+                row => row!["target"]!.GetValue<string>() == "Probe.OperandDropEvidence.Outer");
             var variant = Assert.Single(variants, value =>
                 value!["subject"]!.GetValue<string>() == "Probe.OperandDropEvidence.Outer"
                 && value["op"]!.GetValue<string>() == "CheckOperandDrop"

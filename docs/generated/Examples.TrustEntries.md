@@ -31,11 +31,13 @@ Trust section names; the second states it.
 - **against the run's clock** _[verified]_ — listed examples checked
   - `"2000-01-01T00:00:00Z"` == true _[verified]_ — returned a value
 - **the deadline itself is not past** _[verified]_ — listed examples checked
-  - `("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z")` == false _[verified]_ — returned a value
+  - <a id="/functions/IsPastDeadline/verify/2/row/1"></a>`("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z")` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `> -> >=` (occurrence 1) caught by `Examples.TrustEntries.IsPastDeadline` ["the deadline itself is not past", row 1](Examples.TrustEntries.md#/functions/IsPastDeadline/verify/2/row/1)
 
 ## Module evidence
 

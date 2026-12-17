@@ -39,6 +39,12 @@ frame a live display draws.
 
 **Mutation:** 5 variants · 5 by rows
 
+- `(outputRedirected: Boolean, consoleInteractive: Boolean) -> (consoleInteractive: Boolean, outputRedirected: Boolean)` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 1](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/1), `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 4](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/4)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 2](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/2), `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 3](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/3)
+- `!outputRedirected -> outputRedirected` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 1](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/1), `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 3](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/3)
+- `ProgressStyle.Live -> ProgressStyle.Lines` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 1](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/1)
+- `ProgressStyle.Lines -> ProgressStyle.Live` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 2](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/2), `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 3](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/3), `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 4](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/4)
+
 <a id="/declarations/function/486561727462656174447565"></a>
 
 ### `pure HeartbeatDue`(secondsSinceStart: `Integer`, tenthsDone: `Integer`, tenthsAtLastLine: `Integer`, secondsSinceLastLine: `Integer`): `Boolean`
@@ -52,16 +58,25 @@ The first 5 seconds get none, so a fast build prints no progress.
 **Verified behaviors:**
 
 - **tenths, the 30-second limit and the quiet start** _[verified]_ — listed examples checked
-  - `(secondsSinceStart: 4, tenthsDone: 5, tenthsAtLastLine: 0, secondsSinceLastLine: 4)` == false _[verified]_ — returned a value
-  - `(secondsSinceStart: 4, tenthsDone: 0, tenthsAtLastLine: 0, secondsSinceLastLine: 30)` == false _[verified]_ — returned a value
-  - `(secondsSinceStart: 5, tenthsDone: 1, tenthsAtLastLine: 0, secondsSinceLastLine: 5)` == true _[verified]_ — returned a value
-  - `(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 29)` == false _[verified]_ — returned a value
-  - `(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 30)` == true _[verified]_ — returned a value
-  - `(secondsSinceStart: 40, tenthsDone: 4, tenthsAtLastLine: 3, secondsSinceLastLine: 0)` == true _[verified]_ — returned a value
+  - <a id="/functions/HeartbeatDue/verify/1/row/1"></a>`(secondsSinceStart: 4, tenthsDone: 5, tenthsAtLastLine: 0, secondsSinceLastLine: 4)` == false _[verified]_ — returned a value
+  - <a id="/functions/HeartbeatDue/verify/1/row/2"></a>`(secondsSinceStart: 4, tenthsDone: 0, tenthsAtLastLine: 0, secondsSinceLastLine: 30)` == false _[verified]_ — returned a value
+  - <a id="/functions/HeartbeatDue/verify/1/row/3"></a>`(secondsSinceStart: 5, tenthsDone: 1, tenthsAtLastLine: 0, secondsSinceLastLine: 5)` == true _[verified]_ — returned a value
+  - <a id="/functions/HeartbeatDue/verify/1/row/4"></a>`(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 29)` == false _[verified]_ — returned a value
+  - <a id="/functions/HeartbeatDue/verify/1/row/5"></a>`(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 30)` == true _[verified]_ — returned a value
+  - <a id="/functions/HeartbeatDue/verify/1/row/6"></a>`(secondsSinceStart: 40, tenthsDone: 4, tenthsAtLastLine: 3, secondsSinceLastLine: 0)` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 8 variants · 8 by rows
+
+- `(secondsSinceStart: Integer, tenthsDone: Integer) -> (tenthsDone: Integer, secondsSinceStart: Integer)` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 1](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/1), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 3](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/3), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 5](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/5), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 6](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/6)
+- `(tenthsDone: Integer, tenthsAtLastLine: Integer) -> (tenthsAtLastLine: Integer, tenthsDone: Integer)` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 3](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/3), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 6](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/6)
+- `(tenthsAtLastLine: Integer, secondsSinceLastLine: Integer) -> (secondsSinceLastLine: Integer, tenthsAtLastLine: Integer)` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 3](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/3), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 5](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/5)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 1](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/1), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 2](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/2), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 4](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/4)
+- `>= -> >` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 3](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/3)
+- `|| -> &&` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 3](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/3), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 5](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/5), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 6](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/6)
+- `> -> >=` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 4](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/4)
+- `>= -> >` (occurrence 2) caught by `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 5](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/5)
 
 <a id="/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66"></a>
 

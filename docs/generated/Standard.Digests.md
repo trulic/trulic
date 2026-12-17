@@ -38,12 +38,15 @@ A SHA-256 hash: 32 bytes.
 **Verified construction:**
 
 - **the digest has its declared length** _[verified]_ — listed examples checked
-  - `Bytes.Empty` rejects InvalidSha256Digest — inferred: `InvalidSha256Digest: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/Sha256Digest/verify/1/row/1"></a>`Bytes.Empty` rejects InvalidSha256Digest — inferred: `InvalidSha256Digest: ValidationError` _[verified]_ — execution unknown
   - `Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000") _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
+- `value.Length == 32 -> true` (occurrence 1) caught by `check:Standard.Digests.Sha256Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha256Digest/verify/1/row/1)
+- `== -> !=` (occurrence 1) caught by `Standard.Security.Sha256` ["NIST known-answer vectors", row 1](Standard.Security.md#/functions/Sha256/verify/1/row/1), `Standard.Security.Sha256` ["NIST known-answer vectors", row 2](Standard.Security.md#/functions/Sha256/verify/1/row/2), `check:Standard.Digests.Sha256Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha256Digest/verify/1/row/1)
 
 <a id="/declarations/alias/536861353132446967657374"></a>
 
@@ -62,12 +65,15 @@ A SHA-512 hash: 64 bytes.
 **Verified construction:**
 
 - **the digest has its declared length** _[verified]_ — listed examples checked
-  - `Bytes.Empty` rejects InvalidSha512Digest — inferred: `InvalidSha512Digest: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/Sha512Digest/verify/1/row/1"></a>`Bytes.Empty` rejects InvalidSha512Digest — inferred: `InvalidSha512Digest: ValidationError` _[verified]_ — execution unknown
   - `Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000") _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
+- `value.Length == 64 -> true` (occurrence 1) caught by `check:Standard.Digests.Sha512Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha512Digest/verify/1/row/1)
+- `== -> !=` (occurrence 1) caught by `Standard.Security.Sha512` ["NIST known-answer vectors", row 1](Standard.Security.md#/functions/Sha512/verify/1/row/1), `Standard.Security.Sha512` ["NIST known-answer vectors", row 2](Standard.Security.md#/functions/Sha512/verify/1/row/2), `check:Standard.Digests.Sha512Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha512Digest/verify/1/row/1)
 
 <a id="/declarations/alias/486d6163536861323536546167"></a>
 
@@ -86,12 +92,15 @@ An HMAC-SHA256 authentication tag: 32 bytes.
 **Verified construction:**
 
 - **the digest has its declared length** _[verified]_ — listed examples checked
-  - `Bytes.Empty` rejects InvalidHmacSha256Tag — inferred: `InvalidHmacSha256Tag: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/HmacSha256Tag/verify/1/row/1"></a>`Bytes.Empty` rejects InvalidHmacSha256Tag — inferred: `InvalidHmacSha256Tag: ValidationError` _[verified]_ — execution unknown
   - `Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000") _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
+- `value.Length == 32 -> true` (occurrence 1) caught by `check:Standard.Digests.HmacSha256Tag` ["the digest has its declared length", row 1](Standard.Digests.md#/types/HmacSha256Tag/verify/1/row/1)
+- `== -> !=` (occurrence 1) caught by `Standard.Security.HmacSha256` ["RFC 4231 test case 1", row 1](Standard.Security.md#/functions/HmacSha256/verify/1/row/1), `check:Standard.Digests.HmacSha256Tag` ["the digest has its declared length", row 1](Standard.Digests.md#/types/HmacSha256Tag/verify/1/row/1)
 
 <a id="/declarations/alias/486d6163536861353132546167"></a>
 
@@ -110,12 +119,15 @@ An HMAC-SHA512 authentication tag: 64 bytes.
 **Verified construction:**
 
 - **the digest has its declared length** _[verified]_ — listed examples checked
-  - `Bytes.Empty` rejects InvalidHmacSha512Tag — inferred: `InvalidHmacSha512Tag: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/HmacSha512Tag/verify/1/row/1"></a>`Bytes.Empty` rejects InvalidHmacSha512Tag — inferred: `InvalidHmacSha512Tag: ValidationError` _[verified]_ — execution unknown
   - `Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000") _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
+- `value.Length == 64 -> true` (occurrence 1) caught by `check:Standard.Digests.HmacSha512Tag` ["the digest has its declared length", row 1](Standard.Digests.md#/types/HmacSha512Tag/verify/1/row/1)
+- `== -> !=` (occurrence 1) caught by `Standard.Security.HmacSha512` ["RFC 4231 test case 1", row 1](Standard.Security.md#/functions/HmacSha512/verify/1/row/1), `check:Standard.Digests.HmacSha512Tag` ["the digest has its declared length", row 1](Standard.Digests.md#/types/HmacSha512Tag/verify/1/row/1)
 
 <a id="/declarations/alias/4d6435446967657374"></a>
 
@@ -135,12 +147,15 @@ interoperability, exactly as Standard.Security.Md5 does.
 **Verified construction:**
 
 - **the digest has its declared length** _[verified]_ — listed examples checked
-  - `Bytes.Empty` rejects InvalidMd5Digest — inferred: `InvalidMd5Digest: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/Md5Digest/verify/1/row/1"></a>`Bytes.Empty` rejects InvalidMd5Digest — inferred: `InvalidMd5Digest: ValidationError` _[verified]_ — execution unknown
   - `Bytes.FromHex("00000000000000000000000000000000")` == Bytes.FromHex("00000000000000000000000000000000") _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
+- `value.Length == 16 -> true` (occurrence 1) caught by `check:Standard.Digests.Md5Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Md5Digest/verify/1/row/1)
+- `== -> !=` (occurrence 1) caught by `Standard.Security.Md5` ["RFC 1321 known-answer vectors", row 1](Standard.Security.md#/functions/Md5/verify/1/row/1), `Standard.Security.Md5` ["RFC 1321 known-answer vectors", row 2](Standard.Security.md#/functions/Md5/verify/1/row/2), `check:Standard.Digests.Md5Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Md5Digest/verify/1/row/1)
 
 <a id="/declarations/alias/53686131446967657374"></a>
 
@@ -160,12 +175,15 @@ interoperability, exactly as Standard.Security.Sha1 does.
 **Verified construction:**
 
 - **the digest has its declared length** _[verified]_ — listed examples checked
-  - `Bytes.Empty` rejects InvalidSha1Digest — inferred: `InvalidSha1Digest: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/Sha1Digest/verify/1/row/1"></a>`Bytes.Empty` rejects InvalidSha1Digest — inferred: `InvalidSha1Digest: ValidationError` _[verified]_ — execution unknown
   - `Bytes.FromHex("0000000000000000000000000000000000000000")` == Bytes.FromHex("0000000000000000000000000000000000000000") _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
+- `value.Length == 20 -> true` (occurrence 1) caught by `check:Standard.Digests.Sha1Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha1Digest/verify/1/row/1)
+- `== -> !=` (occurrence 1) caught by `Standard.Security.Sha1` ["known-answer vectors", row 1](Standard.Security.md#/functions/Sha1/verify/1/row/1), `Standard.Security.Sha1` ["known-answer vectors", row 2](Standard.Security.md#/functions/Sha1/verify/1/row/2), `check:Standard.Digests.Sha1Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha1Digest/verify/1/row/1)
 
 ## Module evidence
 

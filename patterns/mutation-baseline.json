@@ -146,7 +146,7 @@
     },
     "Patterns.Money.Allocate": {
       "Logic": "6746e7fcafe4bd48",
-      "Rows": "fbe1a777b1053bc2",
+      "Rows": "14110c4d101fc33d",
       "Verdicts": {
         "Variants": 31,
         "ByRow": 23,
@@ -995,7 +995,7 @@
     },
     "Patterns.Money.AllocationError": {
       "Logic": "f13555663685e361",
-      "Rows": "fbe1a777b1053bc2",
+      "Rows": "456d86e7f3e1987f",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1012,7 +1012,7 @@
     },
     "Patterns.Money.AllocationShare": {
       "Logic": "cd36c5bb7e263531",
-      "Rows": "fbe1a777b1053bc2",
+      "Rows": "456d86e7f3e1987f",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1233,7 +1233,7 @@
     },
     "Patterns.Money.MoneyError": {
       "Logic": "8b2ecbafc1c136ab",
-      "Rows": "36ca5c45fcc967dd",
+      "Rows": "a03a1677a6d28b72",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1250,7 +1250,7 @@
     },
     "Patterns.Money.MoneyValue": {
       "Logic": "26396a3c66a0c8a5",
-      "Rows": "9a92aaf3f04101c8",
+      "Rows": "74d0366e0ee5a800",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

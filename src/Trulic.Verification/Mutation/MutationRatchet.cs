@@ -117,7 +117,13 @@ internal static class MutationRatchet
         ArgumentNullException.ThrowIfNull(declarations);
         var sorted = new SortedDictionary<string, Entry>(StringComparer.Ordinal);
         foreach (var (target, entry) in declarations)
-            sorted[target] = entry;
+        {
+            // Example identities belong to the local run. A checked-in baseline cannot certify a row.
+            sorted[target] = entry with
+            {
+                Variants = entry.Variants?.Select(variant => variant.CaughtBy is null ? variant : variant with { CaughtBy = null }).ToArray(),
+            };
+        }
         return JsonSerializer.Serialize(new BaselineFile(SchemaVersion, CatalogVersion, sorted), JsonOptions) + "\n";
     }
 

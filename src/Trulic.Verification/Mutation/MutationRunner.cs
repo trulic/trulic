@@ -1346,10 +1346,18 @@ internal sealed class MutationRunner : IMutationRunner
         var equivalenceAssessment = ApplyProofAndEquivalence(
             baseline, substituted, moduleIndex, variant, options, ref outcome, cancellationToken);
 
-        return Finish(
+        var result = Finish(
             variant, outcome, qualifiedCount, disqualifiedCount,
             executedRowCount: infrastructureLoss ? 0 : fragment.Results.Count,
             siteReached: true, equivalenceAssessment);
+        if (result.Outcome != MutationVariantOutcome.DistinguishedByRowFailure)
+            return result;
+        return result with
+        {
+            FailedRows = fragment.Results.Where(row => row.State == VerificationState.Failed)
+                .OrderBy(row => row.TargetFunction, StringComparer.Ordinal).ThenBy(row => row.EntryName, StringComparer.Ordinal)
+                .Select(row => (row.TargetFunction, row.EntryName)).ToArray(),
+        };
     }
 
     private EquivalenceAssessment? ApplyProofAndEquivalence(

@@ -25,18 +25,24 @@ Select the build before parsing its options; help remains on the branch.
 **Verified behaviors:**
 
 - **default build routing** _[verified]_ — listed examples checked
-  - `(command: "compile", buildInvocation: true, requestsHelp: false)` == true _[verified]_ — returned a value
-  - `(command: "compile", buildInvocation: true, requestsHelp: true)` == false _[verified]_ — returned a value
-  - `(command: "compile", buildInvocation: false, requestsHelp: false)` == false _[verified]_ — returned a value
-  - `(command: "compile", buildInvocation: false, requestsHelp: true)` == false _[verified]_ — returned a value
-  - `(command: "init", buildInvocation: true, requestsHelp: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/NeedsCompileDefault/verify/1/row/1"></a>`(command: "compile", buildInvocation: true, requestsHelp: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/NeedsCompileDefault/verify/1/row/2"></a>`(command: "compile", buildInvocation: true, requestsHelp: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/NeedsCompileDefault/verify/1/row/3"></a>`(command: "compile", buildInvocation: false, requestsHelp: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/NeedsCompileDefault/verify/1/row/4"></a>`(command: "compile", buildInvocation: false, requestsHelp: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/NeedsCompileDefault/verify/1/row/5"></a>`(command: "init", buildInvocation: true, requestsHelp: false)` == false _[verified]_ — returned a value
   - `(command: "init", buildInvocation: true, requestsHelp: true)` == false _[verified]_ — returned a value
-  - `(command: "init", buildInvocation: false, requestsHelp: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/NeedsCompileDefault/verify/1/row/7"></a>`(command: "init", buildInvocation: false, requestsHelp: false)` == false _[verified]_ — returned a value
   - `(command: "init", buildInvocation: false, requestsHelp: true)` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 5 variants · 5 by rows
+
+- `(buildInvocation: Boolean, requestsHelp: Boolean) -> (requestsHelp: Boolean, buildInvocation: Boolean)` (occurrence 1) caught by `Trulic.Cli.CliPolicy.NeedsCompileDefault` ["default build routing", row 1](Trulic.Cli.CliPolicy.md#/functions/NeedsCompileDefault/verify/1/row/1), `Trulic.Cli.CliPolicy.NeedsCompileDefault` ["default build routing", row 4](Trulic.Cli.CliPolicy.md#/functions/NeedsCompileDefault/verify/1/row/4)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Cli.CliPolicy.NeedsCompileDefault` ["default build routing", row 2](Trulic.Cli.CliPolicy.md#/functions/NeedsCompileDefault/verify/1/row/2), `Trulic.Cli.CliPolicy.NeedsCompileDefault` ["default build routing", row 3](Trulic.Cli.CliPolicy.md#/functions/NeedsCompileDefault/verify/1/row/3), `Trulic.Cli.CliPolicy.NeedsCompileDefault` ["default build routing", row 5](Trulic.Cli.CliPolicy.md#/functions/NeedsCompileDefault/verify/1/row/5), `Trulic.Cli.CliPolicy.NeedsCompileDefault` ["default build routing", row 7](Trulic.Cli.CliPolicy.md#/functions/NeedsCompileDefault/verify/1/row/7)
+- `&& -> ||` (occurrence 2) caught by `Trulic.Cli.CliPolicy.NeedsCompileDefault` ["default build routing", row 3](Trulic.Cli.CliPolicy.md#/functions/NeedsCompileDefault/verify/1/row/3), `Trulic.Cli.CliPolicy.NeedsCompileDefault` ["default build routing", row 5](Trulic.Cli.CliPolicy.md#/functions/NeedsCompileDefault/verify/1/row/5)
+- `== -> !=` (occurrence 1) caught by `Trulic.Cli.CliPolicy.NeedsCompileDefault` ["default build routing", row 1](Trulic.Cli.CliPolicy.md#/functions/NeedsCompileDefault/verify/1/row/1), `Trulic.Cli.CliPolicy.NeedsCompileDefault` ["default build routing", row 5](Trulic.Cli.CliPolicy.md#/functions/NeedsCompileDefault/verify/1/row/5)
+- `!requestsHelp -> requestsHelp` (occurrence 1) caught by `Trulic.Cli.CliPolicy.NeedsCompileDefault` ["default build routing", row 1](Trulic.Cli.CliPolicy.md#/functions/NeedsCompileDefault/verify/1/row/1), `Trulic.Cli.CliPolicy.NeedsCompileDefault` ["default build routing", row 2](Trulic.Cli.CliPolicy.md#/functions/NeedsCompileDefault/verify/1/row/2)
 
 <a id="/declarations/function/5265706f72744b696e644f66"></a>
 
@@ -68,6 +74,12 @@ The report kind a `--report` name selects. Names are case-sensitive.
 
 **Mutation:** 5 variants · 5 by rows
 
+- `ReportKind.Junit -> ReportKind.Trx` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 1](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/1)
+- `ReportKind.Trx -> ReportKind.Cobertura` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 2](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/2)
+- `ReportKind.Cobertura -> ReportKind.Proofs` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 3](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/3)
+- `ReportKind.Proofs -> ReportKind.Unknown` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 4](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/4)
+- `ReportKind.Unknown -> ReportKind.Junit` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 5](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/5), `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 6](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/6)
+
 <a id="/declarations/function/50726f6f6641727469666163744973436865636b6564"></a>
 
 ### `pure ProofArtifactIsChecked`(status: [ProofArtifactStatus](Trulic.Cli.CliPolicy.md#/declarations/union/50726f6f664172746966616374537461747573)): `Boolean`
@@ -95,6 +107,9 @@ the Z3 proof checker. Generation alone cannot satisfy the request.
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 2 variants · 2 by rows
+
+- `true -> false` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` ["Artifact result mapping", row 2](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/2)
+- `false -> true` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` ["Artifact result mapping", row 1](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/1), `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` ["Artifact result mapping", row 3](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/3), `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` ["Artifact result mapping", row 4](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/4), `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` ["Artifact result mapping", row 5](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/5), `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` ["Artifact result mapping", row 6](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/6)
 
 ## Unions
 

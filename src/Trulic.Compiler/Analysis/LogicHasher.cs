@@ -422,7 +422,7 @@ public static partial class LogicHasher
             foreach (var (bound, name) in NamedDeclarations(module))
                 RecordDeclarationRowHashes(module.Name, name, bound, analysis, targetHashes, specification);
         }
-        return AssembleRowHashes(ownHash, refs, specification);
+        return AssembleRowHashes(targetHashes, refs, specification);
     }
 
     internal static (IReadOnlyDictionary<string, ulong> Target, IReadOnlyDictionary<string, ulong> Specified)
@@ -468,7 +468,7 @@ public static partial class LogicHasher
                 RecordDeclarationRowHashes(module.Name, name, bound, analysis, targetHashes, specification);
         }
 
-        return AssembleRowHashes(ownHash, refs, specification);
+        return AssembleRowHashes(targetHashes, refs, specification);
     }
 
     private static void RecordDeclarationRowHashes(
@@ -495,7 +495,7 @@ public static partial class LogicHasher
     }
 
     private static Dictionary<string, ulong> AssembleRowHashes(
-        Dictionary<string, ulong> ownHash,
+        IReadOnlyDictionary<string, ulong> targetHashes,
         Dictionary<string, HashSet<string>> refs,
         Dictionary<string, ulong> specification)
     {
@@ -524,13 +524,18 @@ public static partial class LogicHasher
         }
 
         var result = new Dictionary<string, ulong>(StringComparer.Ordinal);
-        foreach (var target in ownHash.Keys)
+        foreach (var target in targetHashes.Keys)
         {
             var h = 0UL;
             if (judges.TryGetValue(target, out var list))
             {
                 foreach (var judge in list)
+                {
                     h = Combine(Combine(h, XxHash64(Encoding.UTF8.GetBytes(judge))), specification[judge]);
+                    // A caller can change which inputs reach this target without changing a single row.
+                    if (judge != target)
+                        h = Combine(h, targetHashes[judge]);
+                }
             }
             result[target] = h;
         }

@@ -99,15 +99,19 @@ must not be the placeholder.
 **Verified behaviors:**
 
 - **a zero-impression row does not count** _[verified]_ — listed examples checked
-  - `Row("expressen.se", 0)` == false — inferred: `Row("expressen.se", 0): MediaImpression` _[verified]_ — returned a value
+  - <a id="/functions/Counts/verify/1/row/1"></a>`Row("expressen.se", 0)` == false — inferred: `Row("expressen.se", 0): MediaImpression` _[verified]_ — returned a value
 - **the placeholder does not count, whatever its case** _[verified]_ — listed examples checked
-  - `Row("Long Tail", 90)` == false — inferred: `Row("Long Tail", 90): MediaImpression` _[verified]_ — returned a value
+  - <a id="/functions/Counts/verify/2/row/1"></a>`Row("Long Tail", 90)` == false — inferred: `Row("Long Tail", 90): MediaImpression` _[verified]_ — returned a value
 - **an ordinary row counts** _[verified]_ — listed examples checked
-  - `Row("expressen.se", 90)` == true — inferred: `Row("expressen.se", 90): MediaImpression` _[verified]_ — returned a value
+  - <a id="/functions/Counts/verify/3/row/1"></a>`Row("expressen.se", 90)` == true — inferred: `Row("expressen.se", 90): MediaImpression` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 3 variants · 3 by rows
+
+- `&& -> ||` (occurrence 1) caught by `Examples.GroupAndRank.Counts` ["a zero-impression row does not count", row 1](Examples.GroupAndRank.md#/functions/Counts/verify/1/row/1), `Examples.GroupAndRank.Counts` ["the placeholder does not count, whatever its case", row 1](Examples.GroupAndRank.md#/functions/Counts/verify/2/row/1), `Examples.GroupAndRank.Totals` ["drops the rows that do not count", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/2/row/1)
+- `> -> >=` (occurrence 1) caught by `Examples.GroupAndRank.Counts` ["a zero-impression row does not count", row 1](Examples.GroupAndRank.md#/functions/Counts/verify/1/row/1), `Examples.GroupAndRank.Totals` ["drops the rows that do not count", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/2/row/1)
+- `!= -> ==` (occurrence 1) caught by `Examples.GroupAndRank.Counts` ["an ordinary row counts", row 1](Examples.GroupAndRank.md#/functions/Counts/verify/3/row/1), `Examples.GroupAndRank.Counts` ["the placeholder does not count, whatever its case", row 1](Examples.GroupAndRank.md#/functions/Counts/verify/2/row/1), `Examples.GroupAndRank.TopMedia` ["a cut past the end keeps everything", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/2/row/1), `Examples.GroupAndRank.TopMedia` ["ranks descending and cuts to the top n", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/1/row/1), `Examples.GroupAndRank.Totals` ["drops the rows that do not count", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/2/row/1), `Examples.GroupAndRank.Totals` ["sums the two spellings into one entry", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/1/row/1)
 
 <a id="/declarations/function/546f74616c466f72"></a>
 
@@ -158,6 +162,8 @@ One row folded into the running totals.
 
 **Mutation:** 1 variants · 1 by rows
 
+- `+ -> -` (occurrence 1) caught by `Examples.GroupAndRank.Accumulate` ["adds to the key's running total", row 1](Examples.GroupAndRank.md#/functions/Accumulate/verify/1/row/1), `Examples.GroupAndRank.TopMedia` ["ranks descending and cuts to the top n", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/1/row/1), `Examples.GroupAndRank.Totals` ["sums the two spellings into one entry", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/1/row/1)
+
 <a id="/declarations/function/546f74616c73"></a>
 
 ### `pure Totals`(rows: List\<[MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)\>): `Map<String, Integer>`
@@ -191,7 +197,7 @@ sharing one key order.
 - **sums the two spellings into one entry** _[verified]_ — listed examples checked
   - <a id="/functions/Totals/verify/1/row/1"></a>`[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Integer> { "aftonbladet.se": 100 } — inferred: `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]: List<MediaImpression>` _[verified]_ — returned a value
 - **drops the rows that do not count** _[verified]_ — listed examples checked
-  - `[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Integer> {} — inferred: `[Row("expressen.se", 0), Row("long tail", 500)]: List<MediaImpression>` _[verified]_ — returned a value
+  - <a id="/functions/Totals/verify/2/row/1"></a>`[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Integer> {} — inferred: `[Row("expressen.se", 0), Row("long tail", 500)]: List<MediaImpression>` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

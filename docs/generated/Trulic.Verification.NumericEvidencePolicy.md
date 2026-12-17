@@ -17,18 +17,24 @@ Concrete Rational evidence requires a complete query and rational assignments.
 **Verified behaviors:**
 
 - **all model evidence states** _[verified]_ — listed examples checked
-  - `(algebraic: false, realQuantifier: false, completeQuery: true)` == true _[verified]_ — returned a value
-  - `(algebraic: true, realQuantifier: false, completeQuery: true)` == false _[verified]_ — returned a value
-  - `(algebraic: false, realQuantifier: true, completeQuery: true)` == false _[verified]_ — returned a value
-  - `(algebraic: true, realQuantifier: true, completeQuery: true)` == false _[verified]_ — returned a value
-  - `(algebraic: false, realQuantifier: false, completeQuery: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/AdmitsModel/verify/1/row/1"></a>`(algebraic: false, realQuantifier: false, completeQuery: true)` == true _[verified]_ — returned a value
+  - <a id="/functions/AdmitsModel/verify/1/row/2"></a>`(algebraic: true, realQuantifier: false, completeQuery: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/AdmitsModel/verify/1/row/3"></a>`(algebraic: false, realQuantifier: true, completeQuery: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/AdmitsModel/verify/1/row/4"></a>`(algebraic: true, realQuantifier: true, completeQuery: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/AdmitsModel/verify/1/row/5"></a>`(algebraic: false, realQuantifier: false, completeQuery: false)` == false _[verified]_ — returned a value
   - `(algebraic: true, realQuantifier: false, completeQuery: false)` == false _[verified]_ — returned a value
-  - `(algebraic: false, realQuantifier: true, completeQuery: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/AdmitsModel/verify/1/row/7"></a>`(algebraic: false, realQuantifier: true, completeQuery: false)` == false _[verified]_ — returned a value
   - `(algebraic: true, realQuantifier: true, completeQuery: false)` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 6 variants · 5 by rows · 1 equivalent (Z3)
+
+- `(realQuantifier: Boolean, completeQuery: Boolean) -> (completeQuery: Boolean, realQuantifier: Boolean)` (occurrence 1) caught by `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 1](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/1), `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 7](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/7)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 2](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/2), `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 3](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/3), `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 4](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/4), `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 5](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/5)
+- `&& -> ||` (occurrence 2) caught by `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 2](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/2), `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 3](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/3)
+- `!algebraic -> algebraic` (occurrence 1) caught by `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 1](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/1), `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 2](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/2)
+- `!realQuantifier -> realQuantifier` (occurrence 1) caught by `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 1](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/1), `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 3](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/3)
 
 <a id="/declarations/function/5265717569726573556e6976657273616c446566696e65646e657373"></a>
 
@@ -42,13 +48,15 @@ An absence query must also prove that excluded operational defects cannot occur.
 
 - **all absence evidence states** _[verified]_ — listed examples checked
   - `(unsatisfiable: false, hasOperations: false)` == false _[verified]_ — returned a value
-  - `(unsatisfiable: false, hasOperations: true)` == false _[verified]_ — returned a value
-  - `(unsatisfiable: true, hasOperations: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/RequiresUniversalDefinedness/verify/1/row/2"></a>`(unsatisfiable: false, hasOperations: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/RequiresUniversalDefinedness/verify/1/row/3"></a>`(unsatisfiable: true, hasOperations: false)` == false _[verified]_ — returned a value
   - `(unsatisfiable: true, hasOperations: true)` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
+
+- `&& -> ||` (occurrence 1) caught by `Trulic.Verification.NumericEvidencePolicy.RequiresUniversalDefinedness` ["all absence evidence states", row 2](Trulic.Verification.NumericEvidencePolicy.md#/functions/RequiresUniversalDefinedness/verify/1/row/2), `Trulic.Verification.NumericEvidencePolicy.RequiresUniversalDefinedness` ["all absence evidence states", row 3](Trulic.Verification.NumericEvidencePolicy.md#/functions/RequiresUniversalDefinedness/verify/1/row/3)
 
 <a id="/declarations/function/456e636f646573446563696d616c47726964"></a>
 
@@ -63,7 +71,7 @@ Bounds backend numeral work, not the mathematical value or runtime precision.
 - **encoding allocation boundary** _[verified]_ — listed examples checked
   - `0` == true _[verified]_ — returned a value
   - `28` == true _[verified]_ — returned a value
-  - `1024` == true _[verified]_ — returned a value
+  - <a id="/functions/EncodesDecimalGrid/verify/1/row/3"></a>`1024` == true _[verified]_ — returned a value
   - `1025` == false _[verified]_ — returned a value
   - `10000000` == false _[verified]_ — returned a value
   - `2147483647` == false _[verified]_ — returned a value
@@ -71,6 +79,8 @@ Bounds backend numeral work, not the mathematical value or runtime precision.
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `<= -> <` (occurrence 1) caught by `Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid` ["encoding allocation boundary", row 3](Trulic.Verification.NumericEvidencePolicy.md#/functions/EncodesDecimalGrid/verify/1/row/3)
 
 ## Module evidence
 

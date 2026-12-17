@@ -32,7 +32,7 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 **Verified behaviors:**
 
 - **10% off a draft order** _[verified]_ — listed examples checked
-  - `(Order.Draft, 0.10)` == 108.00 _[verified]_ — returned a value
+  - <a id="/functions/DiscountedTotal/verify/1/row/1"></a>`(Order.Draft, 0.10)` == 108.00 _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -63,6 +63,8 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 1 variants · 1 by rows
+
+- `OrderStatus.Submitted -> OrderStatus.Paid` (occurrence 1) caught by `Examples.EventsAndProjections.SubmitOrder` ["Submit emits OrderSubmitted", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/1/row/1)
 
 ## Unions
 
@@ -169,11 +171,13 @@ Total: 120.00
 **Verified transitions:**
 
 - **counts submissions and accumulates payments** _[verified]_ — listed examples checked
-  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 } _(demonstrated sequence)_ _[verified]_ — execution unknown
+  - <a id="/shapes/CustomerDashboard/verify/1/row/1"></a>`[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 } _(demonstrated sequence)_ _[verified]_ — execution unknown
 
 **Evidence:**
 
 - `OrderEvent` facts: 3 outcomes · 2 by rows · 1 without evidence (1 plain; no row owed) · CC 1; mutation: 2 variants · 1 by rows · 1 by analysis
+
+- `+ -> -` (occurrence 1) caught by `Examples.EventsAndProjections.CustomerDashboard` ["counts submissions and accumulates payments", row 1](Examples.EventsAndProjections.md#/shapes/CustomerDashboard/verify/1/row/1)
 
 <a id="/declarations/shape/5061796d656e744c6564676572"></a>
 
@@ -213,13 +217,16 @@ Total: 120.00
 **Verified transitions:**
 
 - **accumulates captures made after submission** _[verified]_ — listed examples checked
-  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]` is { Received: 12.50 } _(demonstrated sequence)_ _[verified]_ — execution unknown
+  - <a id="/shapes/PaymentLedger/verify/1/row/1"></a>`[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]` is { Received: 12.50 } _(demonstrated sequence)_ _[verified]_ — execution unknown
 - **a capture before submission aborts the replay; the later submission never rescues it** _[verified]_ — listed examples checked
-  - `[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission _(demonstrated sequence)_ _[verified]_ — execution unknown
+  - <a id="/shapes/PaymentLedger/verify/2/row/1"></a>`[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission _(demonstrated sequence)_ _[verified]_ — execution unknown
 
 **Evidence:**
 
 - `OrderEvent` facts: 5 outcomes · 4 by rows · 1 without evidence (1 plain; no row owed) · CC 2; mutation: 3 variants · 2 by rows · 1 by analysis
+
+- `true -> false` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["accumulates captures made after submission", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/1/row/1)
+- `Submitted -> true` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["a capture before submission aborts the replay; the later submission never rescues it", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/2/row/1)
 
 ## Module evidence
 

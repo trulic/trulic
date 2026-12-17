@@ -19,12 +19,15 @@ _Project: `examples`_
 **Verified construction:**
 
 - **boundary** _[verified]_ — listed examples checked
-  - `0` rejects RadiusError.NotPositive _[verified]_ — execution unknown
+  - <a id="/types/RadiusKm/verify/1/row/1"></a>`0` rejects RadiusError.NotPositive _[verified]_ — execution unknown
   - `1` == 1 _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
+- `value > 0 -> true` (occurrence 1) caught by `check:Examples.AliasVerification.RadiusKm` ["boundary", row 1](Examples.AliasVerification.md#/types/RadiusKm/verify/1/row/1)
+- `> -> >=` (occurrence 1) caught by `check:Examples.AliasVerification.RadiusKm` ["boundary", row 1](Examples.AliasVerification.md#/types/RadiusKm/verify/1/row/1)
 
 ## Errors
 

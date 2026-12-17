@@ -4,7 +4,7 @@
   "Declarations": {
     "Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice": {
       "Logic": "143da25864cf1b8d",
-      "Rows": "2ee64f3b8394ac2a",
+      "Rows": "a6c6c94888776387",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -863,7 +863,7 @@
     },
     "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability": {
       "Logic": "2f0aeb33f37f3b07",
-      "Rows": "176c094e81dd6de2",
+      "Rows": "0bd515bfd86891c3",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -996,7 +996,7 @@
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit": {
       "Logic": "eb7099bb294aaeb9",
-      "Rows": "1dbb20d444389bac",
+      "Rows": "dcb27e1404d345e4",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1907,7 +1907,7 @@
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome": {
       "Logic": "658f9a34e8cb8edb",
-      "Rows": "3b71c957af8601b6",
+      "Rows": "d9f9acd096899b1c",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2191,7 +2191,7 @@
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf": {
       "Logic": "31c5e40665ef8034",
-      "Rows": "6d0f75c9169dd02c",
+      "Rows": "128f1faaa4907b44",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2208,7 +2208,7 @@
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation": {
       "Logic": "6b3402e5b3fa587c",
-      "Rows": "35c10fdf5ade089c",
+      "Rows": "12044456b5e8d28d",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2225,7 +2225,7 @@
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep": {
       "Logic": "5b717a3ac971301a",
-      "Rows": "101dc9af41d9f571",
+      "Rows": "8663f871b1b70da9",
       "Verdicts": {
         "Variants": 13,
         "ByRow": 12,
@@ -2546,7 +2546,7 @@
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.Step": {
       "Logic": "44aecd730a86f583",
-      "Rows": "71b6423b6ae4bf40",
+      "Rows": "78cf647ebd66f626",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3139,7 +3139,7 @@
     },
     "Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment": {
       "Logic": "fc6dfa4bc034f9c0",
-      "Rows": "89648da3be4562b5",
+      "Rows": "eba1222a74f05f79",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3156,7 +3156,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract": {
       "Logic": "b10cceb7af343d8f",
-      "Rows": "1b9ea06d41532334",
+      "Rows": "0b0789f70a98b702",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3173,7 +3173,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup": {
       "Logic": "332bb27c883f2fb1",
-      "Rows": "3d5fae9880164d70",
+      "Rows": "23bffde89d3de31d",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3397,7 +3397,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract": {
       "Logic": "4204c3d8258a565d",
-      "Rows": "efafe8762f1bc925",
+      "Rows": "adf1666bc628ece2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3414,7 +3414,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract": {
       "Logic": "2963a3dc2729a62e",
-      "Rows": "efafe8762f1bc925",
+      "Rows": "adf1666bc628ece2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3431,7 +3431,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup": {
       "Logic": "6569ce74d9966e38",
-      "Rows": "efafe8762f1bc925",
+      "Rows": "adf1666bc628ece2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -5272,7 +5272,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract": {
       "Logic": "f2b1037f0abdfa1a",
-      "Rows": "efafe8762f1bc925",
+      "Rows": "adf1666bc628ece2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -5289,7 +5289,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract": {
       "Logic": "3751c7b7f944a8ef",
-      "Rows": "efafe8762f1bc925",
+      "Rows": "adf1666bc628ece2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -5408,7 +5408,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup": {
       "Logic": "03159b1b83c5047b",
-      "Rows": "ffd68e22f87c95ce",
+      "Rows": "addf82efcae45924",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -5425,7 +5425,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature": {
       "Logic": "9fb71caa81d37263",
-      "Rows": "3f377129d79baec6",
+      "Rows": "9637c1fc8a5508c2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -6822,7 +6822,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract": {
       "Logic": "41005b018c45d1a7",
-      "Rows": "3f377129d79baec6",
+      "Rows": "9637c1fc8a5508c2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -6839,7 +6839,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract": {
       "Logic": "abe9be938634fd5c",
-      "Rows": "3f377129d79baec6",
+      "Rows": "9637c1fc8a5508c2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -6856,7 +6856,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract": {
       "Logic": "fadfc51661506c34",
-      "Rows": "f165b6b9764a19c4",
+      "Rows": "a31a31f6d25854da",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -6873,7 +6873,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup": {
       "Logic": "fc926fd184dca1d2",
-      "Rows": "3a1b1978453f3f95",
+      "Rows": "a23461b0333a6a16",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -6971,7 +6971,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup": {
       "Logic": "5c515189f19a4f15",
-      "Rows": "3f377129d79baec6",
+      "Rows": "9637c1fc8a5508c2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -7005,7 +7005,7 @@
     },
     "Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner": {
       "Logic": "389bae31efd61516",
-      "Rows": "b635e015a8dd7119",
+      "Rows": "d7559cec85e085a3",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -8015,7 +8015,7 @@
     },
     "Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit": {
       "Logic": "d196753ab53c3153",
-      "Rows": "2cef63d0d2855413",
+      "Rows": "e1a5205b09660d19",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -8032,7 +8032,7 @@
     },
     "Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy": {
       "Logic": "6329ffc4f6cb957d",
-      "Rows": "886ca5b839297d20",
+      "Rows": "b2c27867cf35201d",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -8193,7 +8193,7 @@
     },
     "Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass": {
       "Logic": "aba5da29ea5f1874",
-      "Rows": "4ed620eea092766e",
+      "Rows": "e05cb451f19fc03a",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -8421,7 +8421,7 @@
     },
     "Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation": {
       "Logic": "eb0905d1de4045c9",
-      "Rows": "b7d37051599f977d",
+      "Rows": "ce8cc613504e38aa",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -8621,7 +8621,7 @@
     },
     "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed": {
       "Logic": "8316014390f1a321",
-      "Rows": "fd655199fb5ac243",
+      "Rows": "39b385601b7a4998",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 1,
@@ -8822,7 +8822,7 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult": {
       "Logic": "dc7b34d8f47a453c",
-      "Rows": "9095ac1710515c9f",
+      "Rows": "37151d4cc60cd157",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -9081,7 +9081,7 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator": {
       "Logic": "dd4e2a134ba919d6",
-      "Rows": "7fd54188f5f565a4",
+      "Rows": "8a5f0eb4c8bb72c5",
       "Verdicts": {
         "Variants": 5,
         "ByRow": 5,
@@ -9221,7 +9221,7 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind": {
       "Logic": "52a5e7158a6434d9",
-      "Rows": "95d38431c1c04a0d",
+      "Rows": "b58b305fa7b4cba4",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -9492,7 +9492,7 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth": {
       "Logic": "133af8abf6ef5bf8",
-      "Rows": "d1cfabff2fe5b35e",
+      "Rows": "8eadc1111eaff66d",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -9509,7 +9509,7 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult": {
       "Logic": "58e4a57d1b6480dd",
-      "Rows": "7f97130378a4b3fa",
+      "Rows": "26e767f9f4d607b7",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 1,
@@ -9548,7 +9548,7 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline": {
       "Logic": "2fc7b23b4738f1af",
-      "Rows": "ee26ab24c71f00d1",
+      "Rows": "230ec750f72c513e",
       "Verdicts": {
         "Variants": 6,
         "ByRow": 6,
@@ -9692,7 +9692,7 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration": {
       "Logic": "7c2fbad547b36ad9",
-      "Rows": "1184e8b3424989f9",
+      "Rows": "e3144107a010e5ca",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -9709,7 +9709,7 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult": {
       "Logic": "dc6bffd2242860e8",
-      "Rows": "95d38431c1c04a0d",
+      "Rows": "9e015fd3def29cda",
       "Verdicts": {
         "Variants": 7,
         "ByRow": 6,
@@ -10135,7 +10135,7 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult": {
       "Logic": "3a353ae12ab348e7",
-      "Rows": "bbd1efcd49b5c461",
+      "Rows": "52e591f57263088a",
       "Verdicts": {
         "Variants": 6,
         "ByRow": 5,
@@ -10336,7 +10336,7 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf": {
       "Logic": "fea38878f7f78a47",
-      "Rows": "d1cfabff2fe5b35e",
+      "Rows": "9ee29c47807d939e",
       "Verdicts": {
         "Variants": 4,
         "ByRow": 4,
@@ -10545,7 +10545,7 @@
     },
     "Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility": {
       "Logic": "ab436deb7c68c34a",
-      "Rows": "54dca7fce09b4924",
+      "Rows": "eb4a99ae6098e76d",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -10579,7 +10579,7 @@
     },
     "Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic": {
       "Logic": "64b7aa6854cc910b",
-      "Rows": "cd2c4b35097cd599",
+      "Rows": "a55e3a2e35701054",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -10716,7 +10716,7 @@
     },
     "Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity": {
       "Logic": "69e76372e6b38da2",
-      "Rows": "74d9a0341bc51524",
+      "Rows": "f72f8a16b8b38584",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -11150,7 +11150,7 @@
     },
     "Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect": {
       "Logic": "4d5a5b04003de16a",
-      "Rows": "66463fb636e6f8fd",
+      "Rows": "9391bdbbb740ca2b",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -11269,7 +11269,7 @@
     },
     "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity": {
       "Logic": "d38d3c66e3e8ec72",
-      "Rows": "c1a7e1bb665878e4",
+      "Rows": "92de2e94f4c46717",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 3,
@@ -11350,7 +11350,7 @@
     },
     "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity": {
       "Logic": "ef88255a94859161",
-      "Rows": "c1a7e1bb665878e4",
+      "Rows": "25a49b384309c0f6",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -11367,7 +11367,7 @@
     },
     "Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse": {
       "Logic": "30a84a8788c4171e",
-      "Rows": "69d2f2aa109924b2",
+      "Rows": "b400311fb2948654",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -11705,7 +11705,7 @@
     },
     "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar": {
       "Logic": "2600f887b7c8336a",
-      "Rows": "b4be82766afafd61",
+      "Rows": "42055934874073bc",
       "Verdicts": {
         "Variants": 6,
         "ByRow": 6,

@@ -47,6 +47,13 @@ to Class — the closest protocol kind for shapes/entities/unions alike.
 
 **Mutation:** 6 variants · 6 by rows
 
+- `LspCompletionKind.Keyword -> LspCompletionKind.Class` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.CompletionRendering` ["Completion kind rendering", row 1](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/1)
+- `LspCompletionKind.Class -> LspCompletionKind.Function` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.CompletionRendering` ["Completion kind rendering", row 2](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/2)
+- `LspCompletionKind.Function -> LspCompletionKind.Field` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.CompletionRendering` ["Completion kind rendering", row 3](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/3)
+- `LspCompletionKind.Field -> LspCompletionKind.Variable` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.CompletionRendering` ["Completion kind rendering", row 4](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/4)
+- `LspCompletionKind.Variable -> LspCompletionKind.EnumMember` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.CompletionRendering` ["Completion kind rendering", row 5](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/5)
+- `LspCompletionKind.EnumMember -> LspCompletionKind.Keyword` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.CompletionRendering` ["Completion kind rendering", row 6](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/6)
+
 <a id="/declarations/function/53796d626f6c52656e646572696e67"></a>
 
 ### `pure SymbolRendering`(decl: [OutlineDecl](Trulic.Lsp.LspPolicy.md#/declarations/union/4f75746c696e654465636c)): [LspSymbolKind](Trulic.Lsp.LspPolicy.md#/declarations/union/4c737053796d626f6c4b696e64)
@@ -92,6 +99,19 @@ closer kinds for those two.
 **Evidence:** 12 outcomes · 12 by rows · CC 12
 
 **Mutation:** 12 variants · 12 by rows
+
+- `LspSymbolKind.Module -> LspSymbolKind.Class` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 1](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/1)
+- `LspSymbolKind.Class -> LspSymbolKind.Enum` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 2](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/2)
+- `LspSymbolKind.Enum -> LspSymbolKind.Interface` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 3](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/3)
+- `LspSymbolKind.Enum -> LspSymbolKind.Interface` (occurrence 2) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 4](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/4)
+- `LspSymbolKind.Enum -> LspSymbolKind.Interface` (occurrence 3) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 5](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/5)
+- `LspSymbolKind.Interface -> LspSymbolKind.Function` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 6](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/6)
+- `LspSymbolKind.Function -> LspSymbolKind.TypeParameter` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 7](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/7)
+- `LspSymbolKind.TypeParameter -> LspSymbolKind.Key` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 8](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/8)
+- `LspSymbolKind.Key -> LspSymbolKind.Field` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 9](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/9)
+- `LspSymbolKind.Field -> LspSymbolKind.EnumMember` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 10](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/10)
+- `LspSymbolKind.EnumMember -> LspSymbolKind.Module` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 11](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/11)
+- `LspSymbolKind.EnumMember -> LspSymbolKind.Module` (occurrence 2) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 12](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/12)
 
 ## Unions
 

@@ -41,7 +41,11 @@ internal static class MutationEvidence
             },
             Outcome(assessment?.Observation?.Original), Outcome(assessment?.Observation?.Variant),
             assessment?.Observation?.ComparedInput.Select(value => new DocMutationInputValue(value.Name, value.Display)).ToArray(),
-            assessment?.Observation?.VariantRejectionDisplay);
+            assessment?.Observation?.VariantRejectionDisplay)
+        {
+            CaughtBy = result.FailedRows.Count == 0 ? null : result.FailedRows
+                .Select(row => new DocEvidenceReference(row.Target, row.Entry, DocEvidenceReferenceKind.Row)).ToArray(),
+        };
     }
 
     private static DocMutationOutcomeKind? Outcome(EquivalenceOutcomeKind? outcome) => outcome switch

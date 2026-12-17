@@ -56,6 +56,12 @@ nothing.
 
 **Mutation:** 5 variants · 5 by rows
 
+- `DistinguishedBy.ByRowFailure -> DistinguishedBy.ByDefect` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.SignalOf` ["Row signal per state and reason", row 4](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/4), `Trulic.Verification.MutationPolicy.SignalOf` ["Row signal per state and reason", row 5](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/5), `Trulic.Verification.MutationPolicy.SignalOf` ["Row signal per state and reason", row 6](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/6)
+- `DistinguishedBy.ByDefect -> DistinguishedBy.ByAnalysis` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.SignalOf` ["Row signal per state and reason", row 7](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/7)
+- `RowSignal.NoEvidence -> RowSignal.Agrees` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.SignalOf` ["Row signal per state and reason", row 8](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/8), `Trulic.Verification.MutationPolicy.SignalOf` ["Row signal per state and reason", row 9](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/9)
+- `RowSignal.NoEvidence -> RowSignal.Agrees` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.SignalOf` ["Row signal per state and reason", row 10](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/10), `Trulic.Verification.MutationPolicy.SignalOf` ["Row signal per state and reason", row 11](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/11), `Trulic.Verification.MutationPolicy.SignalOf` ["Row signal per state and reason", row 12](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/12)
+- `RowSignal.Agrees -> RowSignal.NoEvidence` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.SignalOf` ["Row signal per state and reason", row 1](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/1), `Trulic.Verification.MutationPolicy.SignalOf` ["Row signal per state and reason", row 2](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/2), `Trulic.Verification.MutationPolicy.SignalOf` ["Row signal per state and reason", row 3](Trulic.Verification.MutationPolicy.md#/functions/SignalOf/verify/1/row/3)
+
 <a id="/declarations/function/436f6d62696e655369676e616c73"></a>
 
 ### `pure CombineSignals`(acc: [RowSignal](Trulic.Verification.MutationPolicy.md#/declarations/union/526f775369676e616c), next: [RowSignal](Trulic.Verification.MutationPolicy.md#/declarations/union/526f775369676e616c)): [RowSignal](Trulic.Verification.MutationPolicy.md#/declarations/union/526f775369676e616c)
@@ -89,6 +95,9 @@ distinguished. The fold's identity is Agrees.
 **Evidence:** 5 outcomes · 5 by rows · CC 4
 
 **Mutation:** 2 variants · 2 by rows
+
+- `(acc: RowSignal, next: RowSignal) -> (next: RowSignal, acc: RowSignal)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.CombineSignals` ["Signal fold precedence", row 3](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/3)
+- `RowSignal.NoEvidence -> RowSignal.Agrees` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.CombineSignals` ["Signal fold precedence", row 5](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/5), `Trulic.Verification.MutationPolicy.CombineSignals` ["Signal fold precedence", row 6](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/6)
 
 <a id="/declarations/function/436c617373696679"></a>
 
@@ -125,17 +134,25 @@ Indistinguishable.
 **Verified behaviors:**
 
 - **Variant classification** _[verified]_ — listed examples checked
-  - `(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) _[verified]_ — returned a value
-  - `(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) _[verified]_ — returned a value
-  - `(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.NoIndependentOracle _[verified]_ — returned a value
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure) _[verified]_ — returned a value
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == MutationOutcome.Distinguished(DistinguishedBy.ByDefect) _[verified]_ — returned a value
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)` == MutationOutcome.Unassessed _[verified]_ — returned a value
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Indistinguishable _[verified]_ — returned a value
+  - <a id="/functions/Classify/verify/1/row/1"></a>`(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) _[verified]_ — returned a value
+  - <a id="/functions/Classify/verify/1/row/2"></a>`(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) _[verified]_ — returned a value
+  - <a id="/functions/Classify/verify/1/row/3"></a>`(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.NoIndependentOracle _[verified]_ — returned a value
+  - <a id="/functions/Classify/verify/1/row/4"></a>`(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure) _[verified]_ — returned a value
+  - <a id="/functions/Classify/verify/1/row/5"></a>`(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == MutationOutcome.Distinguished(DistinguishedBy.ByDefect) _[verified]_ — returned a value
+  - <a id="/functions/Classify/verify/1/row/6"></a>`(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)` == MutationOutcome.Unassessed _[verified]_ — returned a value
+  - <a id="/functions/Classify/verify/1/row/7"></a>`(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Indistinguishable _[verified]_ — returned a value
 
 **Evidence:** 7 outcomes · 7 by rows · CC 5
 
 **Mutation:** 7 variants · 7 by rows
+
+- `(analysisRejected: Boolean, oracleEmpty: Boolean) -> (oracleEmpty: Boolean, analysisRejected: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 1](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/1), `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 3](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/3)
+- `if (analysisRejected) -> if (!analysisRejected)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 1](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/1), `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 2](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/2), `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 3](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/3), `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 4](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/4), `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 5](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/5), `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 6](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/6), `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 7](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/7)
+- `DistinguishedBy.ByAnalysis -> DistinguishedBy.ByProof` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 1](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/1), `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 2](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/2)
+- `if (oracleEmpty) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 3](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/3)
+- `MutationOutcome.NoIndependentOracle -> MutationOutcome.Unassessed` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 3](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/3)
+- `MutationOutcome.Unassessed -> MutationOutcome.Indistinguishable` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 6](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/6)
+- `MutationOutcome.Indistinguishable -> MutationOutcome.NoIndependentOracle` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Classify` ["Variant classification", row 7](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/7)
 
 <a id="/declarations/function/50726f6f66466c697044697374696e67756973686573"></a>
 
@@ -167,6 +184,10 @@ Verified is no flip at all.
 
 **Mutation:** 3 variants · 3 by rows
 
+- `true -> false` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` ["Proof flip per variant outcome", row 2](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/2)
+- `true -> false` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` ["Proof flip per variant outcome", row 3](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/3)
+- `false -> true` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` ["Proof flip per variant outcome", row 1](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/1), `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` ["Proof flip per variant outcome", row 4](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/4)
+
 <a id="/declarations/function/4170706c7950726f6f6654696572"></a>
 
 ### `pure ApplyProofTier`(rowOutcome: [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65), proofDistinguishes: `Boolean`): [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65)
@@ -195,6 +216,10 @@ entitled channel.
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
 **Mutation:** 3 variants · 3 by rows
+
+- `proofDistinguishes ? … -> !proofDistinguishes ? …` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ApplyProofTier` ["Proof tier application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/1), `Trulic.Verification.MutationPolicy.ApplyProofTier` ["Proof tier application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/2)
+- `DistinguishedBy.ByProof -> DistinguishedBy.ByRowFailure` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ApplyProofTier` ["Proof tier application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/1)
+- `MutationOutcome.Indistinguishable -> MutationOutcome.NoIndependentOracle` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ApplyProofTier` ["Proof tier application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/2)
 
 <a id="/declarations/function/47756964616e6365466f72436f6d70617269736f6e"></a>
 
@@ -226,6 +251,15 @@ Select guidance from typed evidence, never from diagnostic prose.
 
 **Mutation:** 8 variants · 8 by rows
 
+- `!rowPresent -> rowPresent` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.GuidanceForComparison` ["Comparison guidance", row 1](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/1), `Trulic.Verification.MutationPolicy.GuidanceForComparison` ["Comparison guidance", row 2](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/2)
+- `SurvivorGuidance.OfferRowNeutral -> SurvivorGuidance.AdviseDeletion` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.GuidanceForComparison` ["Comparison guidance", row 4](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/4)
+- `SurvivorGuidance.OfferRowWithDirection -> SurvivorGuidance.OfferRowNeutral` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.GuidanceForComparison` ["Comparison guidance", row 1](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/1)
+- `SurvivorGuidance.OfferRowWithDirection -> SurvivorGuidance.OfferRowNeutral` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.GuidanceForComparison` ["Comparison guidance", row 2](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/2)
+- `SurvivorGuidance.OfferRowNeutral -> SurvivorGuidance.AdviseDeletion` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.GuidanceForComparison` ["Comparison guidance", row 3](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/3)
+- `SurvivorGuidance.AdviseDeletion -> SurvivorGuidance.ExplainInconclusive` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.GuidanceForComparison` ["Comparison guidance", row 5](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/5)
+- `SurvivorGuidance.ExplainInconclusive -> SurvivorGuidance.ExplainOperationalLoss` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.GuidanceForComparison` ["Comparison guidance", row 6](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/6)
+- `SurvivorGuidance.ExplainOperationalLoss -> SurvivorGuidance.OfferRowWithDirection` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.GuidanceForComparison` ["Comparison guidance", row 7](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/7)
+
 <a id="/declarations/function/4170706c794571756976616c656e6365"></a>
 
 ### `pure ApplyEquivalence`(rowOutcome: [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65), verdict: [EquivalenceVerdict](Trulic.Verification.MutationPolicy.md#/declarations/union/4571756976616c656e636556657264696374)): [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65)
@@ -253,6 +287,10 @@ Indistinguishable candidate is submitted; disproof and refusal leave it.
 **Evidence:** 5 outcomes · 5 by rows · CC 4
 
 **Mutation:** 3 variants · 3 by rows
+
+- `EquivalenceEvidence.Proved -> EquivalenceEvidence.Sampled` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ApplyEquivalence` ["Equivalence application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/1)
+- `EquivalenceEvidence.Sampled -> EquivalenceEvidence.Proved` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ApplyEquivalence` ["Equivalence application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/2)
+- `MutationOutcome.Indistinguishable -> MutationOutcome.NoIndependentOracle` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ApplyEquivalence` ["Equivalence application", row 3](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/3), `Trulic.Verification.MutationPolicy.ApplyEquivalence` ["Equivalence application", row 4](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/4)
 
 <a id="/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72"></a>
 
@@ -282,6 +320,9 @@ the rows, so it is reported separately and excluded (ADR-0019).
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 2 variants · 2 by rows
+
+- `false -> true` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ChannelCountsInDenominator` ["Channel denominator membership", row 4](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/4), `Trulic.Verification.MutationPolicy.CountsInDenominator` ["Denominator membership", row 4](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/4)
+- `true -> false` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ChannelCountsInDenominator` ["Channel denominator membership", row 1](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/1), `Trulic.Verification.MutationPolicy.ChannelCountsInDenominator` ["Channel denominator membership", row 2](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/2), `Trulic.Verification.MutationPolicy.ChannelCountsInDenominator` ["Channel denominator membership", row 3](Trulic.Verification.MutationPolicy.md#/functions/ChannelCountsInDenominator/verify/1/row/3), `Trulic.Verification.MutationPolicy.CountsInDenominator` ["Denominator membership", row 1](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/1), `Trulic.Verification.MutationPolicy.CountsInDenominator` ["Denominator membership", row 2](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/2), `Trulic.Verification.MutationPolicy.CountsInDenominator` ["Denominator membership", row 3](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/3)
 
 <a id="/declarations/function/4d75746174654d6561737572656d656e744c6f7373"></a>
 
@@ -324,17 +365,31 @@ reads it, and the build fails on VariantsLost and NothingAssessed.
 **Verified behaviors:**
 
 - **Measurement loss** _[verified]_ — listed examples checked
-  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)` == MutationLoss.NothingDerived _[verified]_ — returned a value
-  - `(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)` == MutationLoss.NoLoss _[verified]_ — returned a value
-  - `(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.VariantsLost _[verified]_ — returned a value
-  - `(unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1)` == MutationLoss.NothingAssessed _[verified]_ — returned a value
-  - `(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)` == MutationLoss.NoLoss _[verified]_ — returned a value
-  - `(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)` == MutationLoss.VariantsLost _[verified]_ — returned a value
-  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.NoLoss _[verified]_ — returned a value
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/1"></a>`(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)` == MutationLoss.NothingDerived _[verified]_ — returned a value
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/2"></a>`(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)` == MutationLoss.NoLoss _[verified]_ — returned a value
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/3"></a>`(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.VariantsLost _[verified]_ — returned a value
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/4"></a>`(unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1)` == MutationLoss.NothingAssessed _[verified]_ — returned a value
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/5"></a>`(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)` == MutationLoss.NoLoss _[verified]_ — returned a value
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/6"></a>`(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)` == MutationLoss.VariantsLost _[verified]_ — returned a value
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/7"></a>`(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.NoLoss _[verified]_ — returned a value
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 
 **Mutation:** 13 variants · 13 by rows
+
+- `(unassessed: Integer, noIndependentOracle: Integer) -> (noIndependentOracle: Integer, unassessed: Integer)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 3](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/3), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 5](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/5)
+- `(noIndependentOracle: Integer, denominator: Integer) -> (denominator: Integer, noIndependentOracle: Integer)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 2](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/2), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4)
+- `(denominator: Integer, derived: Integer) -> (derived: Integer, denominator: Integer)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 3](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/3), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 6](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/6), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 7](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/7)
+- `== -> !=` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 1](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/1), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 2](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/2), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 3](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/3), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 5](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/5), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 6](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/6), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 7](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/7)
+- `MutationLoss.NothingDerived -> MutationLoss.NoLoss` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 1](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/1)
+- `> -> >=` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 2](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/2), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 5](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/5), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 7](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/7)
+- `MutationLoss.VariantsLost -> MutationLoss.NothingAssessed` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 3](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/3), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 6](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/6)
+- `if (noIndependentOracle > 0 && denominator == 0) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 5](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/5), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 7](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/7)
+- `> -> >=` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 7](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/7)
+- `== -> !=` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 5](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/5)
+- `MutationLoss.NothingAssessed -> MutationLoss.NothingDerived` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4)
+- `MutationLoss.NoLoss -> MutationLoss.VariantsLost` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 2](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/2), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 5](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/5), `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` ["Measurement loss", row 7](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/7)
 
 <a id="/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963"></a>
 
@@ -369,6 +424,9 @@ and proved-equivalent variants carry no under-constraint claim.
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 2 variants · 2 by rows
+
+- `!isLibraryInternalExtern -> isLibraryInternalExtern` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic` ["Contract diagnostic surface", row 1](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/1), `Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic` ["Contract diagnostic surface", row 2](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/2)
+- `false -> true` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic` ["Contract diagnostic surface", row 3](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/3), `Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic` ["Contract diagnostic surface", row 4](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/4), `Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic` ["Contract diagnostic surface", row 5](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/5), `Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic` ["Contract diagnostic surface", row 6](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/6), `Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic` ["Contract diagnostic surface", row 7](Trulic.Verification.MutationPolicy.md#/functions/SurfacesContractDiagnostic/verify/1/row/7)
 
 <a id="/declarations/function/436f756e7473496e44656e6f6d696e61746f72"></a>
 
@@ -406,6 +464,9 @@ nothing either way.
 
 **Mutation:** 2 variants · 2 by rows
 
+- `true -> false` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.CountsInDenominator` ["Denominator membership", row 5](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/5)
+- `false -> true` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.CountsInDenominator` ["Denominator membership", row 6](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/6), `Trulic.Verification.MutationPolicy.CountsInDenominator` ["Denominator membership", row 7](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/7), `Trulic.Verification.MutationPolicy.CountsInDenominator` ["Denominator membership", row 8](Trulic.Verification.MutationPolicy.md#/functions/CountsInDenominator/verify/1/row/8)
+
 <a id="/declarations/function/4578656375746564526f77526561736f6e"></a>
 
 ### `pure ExecutedRowReason`(noOutcome: `Boolean`, operationalFailure: `Boolean`): [RowReason](Trulic.Verification.MutationPolicy.md#/declarations/union/526f77526561736f6e)
@@ -431,6 +492,10 @@ Operational failure and missing outcomes carry no mutation evidence.
 
 **Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
 
+- `|| -> &&` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ExecutedRowReason` ["all executed row loss states", row 2](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/2), `Trulic.Verification.MutationPolicy.ExecutedRowReason` ["all executed row loss states", row 3](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/3)
+- `RowReason.Infrastructure -> RowReason.NotApplicable` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ExecutedRowReason` ["all executed row loss states", row 2](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/2), `Trulic.Verification.MutationPolicy.ExecutedRowReason` ["all executed row loss states", row 3](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/3), `Trulic.Verification.MutationPolicy.ExecutedRowReason` ["all executed row loss states", row 4](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/4)
+- `RowReason.Defect -> RowReason.Infrastructure` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ExecutedRowReason` ["all executed row loss states", row 1](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/1)
+
 <a id="/declarations/function/526575736545766964656e6365"></a>
 
 ### `pure ReuseEvidence`(catalogMatches: `Boolean`, sourceMatches: `Boolean`, currentMeasurement: `Boolean`, complete: `Boolean`): `Boolean`
@@ -443,25 +508,29 @@ Reuse requires current producer evidence, matching source and a complete assessm
 
 - **all reuse states** _[verified]_ — listed examples checked
   - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: false)` == false _[verified]_ — returned a value
-  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/ReuseEvidence/verify/1/row/2"></a>`(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: true)` == false _[verified]_ — returned a value
   - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: false)` == false _[verified]_ — returned a value
-  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/ReuseEvidence/verify/1/row/4"></a>`(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: true)` == false _[verified]_ — returned a value
   - `(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: false)` == false _[verified]_ — returned a value
-  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/ReuseEvidence/verify/1/row/6"></a>`(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: true)` == false _[verified]_ — returned a value
   - `(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: false)` == false _[verified]_ — returned a value
-  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/ReuseEvidence/verify/1/row/8"></a>`(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: true)` == false _[verified]_ — returned a value
   - `(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: false)` == false _[verified]_ — returned a value
-  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/ReuseEvidence/verify/1/row/10"></a>`(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: true)` == false _[verified]_ — returned a value
   - `(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: false)` == false _[verified]_ — returned a value
-  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/ReuseEvidence/verify/1/row/12"></a>`(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: true)` == false _[verified]_ — returned a value
   - `(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: false)` == false _[verified]_ — returned a value
-  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: true)` == false _[verified]_ — returned a value
-  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/ReuseEvidence/verify/1/row/14"></a>`(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/ReuseEvidence/verify/1/row/15"></a>`(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: false)` == false _[verified]_ — returned a value
   - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: true)` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 6 variants · 3 by rows · 3 equivalent (Z3)
+
+- `&& -> ||` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 10](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/10), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 12](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/12), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 14](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/14), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 15](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/15), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 2](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/2), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 4](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/4), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 6](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/6), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 8](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/8)
+- `&& -> ||` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 12](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/12), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 14](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/14), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 4](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/4), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 8](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/8)
+- `&& -> ||` (occurrence 3) caught by `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 12](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/12), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 8](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/8)
 
 <a id="/declarations/function/50726f677265737354616c6c794f66"></a>
 
@@ -494,6 +563,12 @@ The tally column of a variant's result, for the progress a build shows.
 **Evidence:** 6 outcomes · 6 by rows · CC 5
 
 **Mutation:** 5 variants · 5 by rows
+
+- `ProgressTally.Other -> ProgressTally.Killed` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 4](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/4)
+- `ProgressTally.Killed -> ProgressTally.Survived` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 1](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/1), `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 2](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/2), `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 3](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/3)
+- `ProgressTally.Survived -> ProgressTally.Equivalent` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 5](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/5)
+- `ProgressTally.Equivalent -> ProgressTally.Other` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 8](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/8), `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 9](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/9)
+- `ProgressTally.Other -> ProgressTally.Killed` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 6](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/6), `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 7](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/7)
 
 ## Unions
 

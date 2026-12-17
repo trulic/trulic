@@ -20,7 +20,7 @@ _Project: `examples`_
 **Verified behaviors:**
 
 - **discount applies to the total** _[verified]_ — listed examples checked
-  - `(Order.Draft, 0.10)` == 18.00 _[verified]_ — returned a value
+  - <a id="/functions/AmountDue/verify/1/row/1"></a>`(Order.Draft, 0.10)` == 18.00 _[verified]_ — returned a value
   - `(Order.Draft, 0.00)` == 20.00 _[verified]_ — returned a value
 
 **Forall claims:**
@@ -31,6 +31,8 @@ _Project: `examples`_
 **Evidence:** no decision · CC 1
 
 **Mutation:** 2 variants · 1 by rows · 1 by analysis
+
+- `- -> +` (occurrence 1) caught by `Commerce.Orders.AmountDue` ["discount applies to the total", row 1](Commerce.Orders.md#/functions/AmountDue/verify/1/row/1)
 
 <a id="/declarations/function/49734f766572647565"></a>
 
@@ -43,14 +45,19 @@ _Project: `examples`_
 **Verified behaviors:**
 
 - **overdue is judged against the supplied clock** _[verified]_ — listed examples checked
-  - `(Order.Draft, Moment: "2026-03-02T00:00:00Z")` == true _[verified]_ — returned a value
-  - `(Order.Draft, Moment: "2026-03-01T00:00:00Z")` == false _[verified]_ — returned a value
-  - `(Order.Draft, Moment: "2026-02-01T00:00:00Z")` == false _[verified]_ — returned a value
-  - `(Order.Draft with { Status: OrderStatus.Paid }, Moment: "2026-03-02T00:00:00Z")` == false _[verified]_ — returned a value
+  - <a id="/functions/IsOverdue/verify/1/row/1"></a>`(Order.Draft, Moment: "2026-03-02T00:00:00Z")` == true _[verified]_ — returned a value
+  - <a id="/functions/IsOverdue/verify/1/row/2"></a>`(Order.Draft, Moment: "2026-03-01T00:00:00Z")` == false _[verified]_ — returned a value
+  - <a id="/functions/IsOverdue/verify/1/row/3"></a>`(Order.Draft, Moment: "2026-02-01T00:00:00Z")` == false _[verified]_ — returned a value
+  - <a id="/functions/IsOverdue/verify/1/row/4"></a>`(Order.Draft with { Status: OrderStatus.Paid }, Moment: "2026-03-02T00:00:00Z")` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 4 variants · 4 by rows
+
+- `&& -> ||` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 2](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/2), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 3](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/3), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 4](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/4)
+- `== -> !=` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 1](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/1), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 4](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/4)
+- `OrderStatus.Draft -> OrderStatus.Paid` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 1](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/1), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 4](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/4)
+- `> -> >=` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 2](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/2)
 
 ## Types
 
@@ -67,12 +74,14 @@ _Project: `examples`_
 **Verified construction:**
 
 - **zero is money** _[verified]_ — listed examples checked
-  - `-0.01` rejects OrderError.InvalidMoney _[verified]_ — execution unknown
+  - <a id="/types/Money/verify/1/row/1"></a>`-0.01` rejects OrderError.InvalidMoney _[verified]_ — execution unknown
   - `0.00` == 0.00 _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 3 variants · 1 by rows · 2 by analysis
+
+- `value >= 0.0 -> true` (occurrence 1) caught by `check:Commerce.Orders.Money` ["zero is money", row 1](Commerce.Orders.md#/types/Money/verify/1/row/1)
 
 <a id="/declarations/alias/52617465"></a>
 
@@ -87,13 +96,15 @@ _Project: `examples`_
 **Verified construction:**
 
 - **a rate is a share of the whole** _[verified]_ — listed examples checked
-  - `-0.01` rejects OrderError.InvalidRate _[verified]_ — execution unknown
+  - <a id="/types/Rate/verify/1/row/1"></a>`-0.01` rejects OrderError.InvalidRate _[verified]_ — execution unknown
   - `1.01` rejects OrderError.InvalidRate _[verified]_ — execution unknown
   - `1.00` == 1.00 _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 4 outcomes · 4 by rows · CC 3; mutation: 6 variants · 1 by rows · 1 by defect · 4 by analysis
+
+- `value >= 0.0 && value <= 1.0 -> value <= 1.0` (occurrence 1) caught by `check:Commerce.Orders.Rate` ["a rate is a share of the whole", row 1](Commerce.Orders.md#/types/Rate/verify/1/row/1)
 
 ## Unions
 
@@ -208,6 +219,10 @@ flowchart LR
 - `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 3 variants · 3 by rows
 - `Ship`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
 - `Cancel`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
+
+- `Draft => Paid -> Draft => Shipped` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1)
+- `amount == Total -> true` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)
+- `== -> !=` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), `Commerce.Orders.Order` ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)
 
 ## Module evidence
 

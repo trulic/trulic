@@ -27,13 +27,15 @@ Sorts names through the order supplied for this invocation.
 - **å follows z in Swedish** _[verified]_ — listed examples checked
   - `(["Åke", "Zed"], "sv-SE")` == ["Zed", "Åke"] _[verified]_ — returned a value
 - **Swedish differs from ordinal** _[verified]_ — listed examples checked
-  - `(["Zed", "aron"], "sv-SE")` == ["aron", "Zed"] _[verified]_ — returned a value
+  - <a id="/functions/SortNames/verify/2/row/1"></a>`(["Zed", "aron"], "sv-SE")` == ["aron", "Zed"] _[verified]_ — returned a value
 - **English differs from ordinal** _[verified]_ — listed examples checked
-  - `(["Zed", "Åke"], "en")` == ["Åke", "Zed"] _[verified]_ — returned a value
+  - <a id="/functions/SortNames/verify/3/row/1"></a>`(["Zed", "Åke"], "en")` == ["Åke", "Zed"] _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `names.sort(name => name, Collation) -> names.sort(name => name)` (occurrence 1) caught by `Examples.Collation.SortNames` ["English differs from ordinal", row 1](Examples.Collation.md#/functions/SortNames/verify/3/row/1), `Examples.Collation.SortNames` ["Swedish differs from ordinal", row 1](Examples.Collation.md#/functions/SortNames/verify/2/row/1)
 
 ## Module evidence
 

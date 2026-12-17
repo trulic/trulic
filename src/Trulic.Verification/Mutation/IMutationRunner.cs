@@ -44,7 +44,10 @@ internal sealed record MutationVariantResult(
     int ExecutedRowCount,
     bool SiteReached,
     bool CountsInDenominator,
-    EquivalenceAssessment? EquivalenceAssessment);
+    EquivalenceAssessment? EquivalenceAssessment)
+{
+    public IReadOnlyList<(string Target, string Entry)> FailedRows { get; init; } = [];
+}
 
 internal sealed record MutationRunReport(
     IReadOnlyList<MutationVariantResult> Variants,

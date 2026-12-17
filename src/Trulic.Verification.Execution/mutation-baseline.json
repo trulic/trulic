@@ -4,7 +4,7 @@
   "Declarations": {
     "Trulic.Verification.VerificationPolicy.ClaimBadge": {
       "Logic": "dd903841f3afea44",
-      "Rows": "391da969c6399db4",
+      "Rows": "e1a3b0a0f64c8aca",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -21,7 +21,7 @@
     },
     "Trulic.Verification.VerificationPolicy.ClaimKind": {
       "Logic": "4f624152df98755a",
-      "Rows": "6a185949b883b8d0",
+      "Rows": "45f5e7f097f22aa3",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -179,7 +179,7 @@
     },
     "Trulic.Verification.VerificationPolicy.CrossCheckFinding": {
       "Logic": "b63d86ac464a5c09",
-      "Rows": "6a185949b883b8d0",
+      "Rows": "45f5e7f097f22aa3",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -196,7 +196,7 @@
     },
     "Trulic.Verification.VerificationPolicy.DefectKind": {
       "Logic": "ef31fccb8307c9a3",
-      "Rows": "ba2a946a80021a20",
+      "Rows": "65070045e250a6c9",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -230,7 +230,7 @@
     },
     "Trulic.Verification.VerificationPolicy.DiagnosticChoice": {
       "Logic": "60952c9ac9ed91c7",
-      "Rows": "6a185949b883b8d0",
+      "Rows": "45f5e7f097f22aa3",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -601,7 +601,7 @@
     },
     "Trulic.Verification.VerificationPolicy.DiagnosticSeverity": {
       "Logic": "bf6a0aa9ae55534f",
-      "Rows": "6a185949b883b8d0",
+      "Rows": "45f5e7f097f22aa3",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -618,7 +618,7 @@
     },
     "Trulic.Verification.VerificationPolicy.DocBadge": {
       "Logic": "6ab92d96e3a65328",
-      "Rows": "391da969c6399db4",
+      "Rows": "f829e01818f3d177",
       "Verdicts": {
         "Variants": 4,
         "ByRow": 4,
@@ -720,7 +720,7 @@
     },
     "Trulic.Verification.VerificationPolicy.FailingCount": {
       "Logic": "3c37bdfc0dfdfbc8",
-      "Rows": "e3816d55534fa860",
+      "Rows": "094f2cca714add56",
       "Verdicts": {
         "Variants": 13,
         "ByRow": 13,
@@ -1256,7 +1256,7 @@
     },
     "Trulic.Verification.VerificationPolicy.Producibility": {
       "Logic": "45221a43e6cd97eb",
-      "Rows": "07118671891a3b00",
+      "Rows": "5eb0a6d53d3924e1",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1273,7 +1273,7 @@
     },
     "Trulic.Verification.VerificationPolicy.ProofEngineOutcome": {
       "Logic": "58e972813c7ecb68",
-      "Rows": "f7de08326e3ee385",
+      "Rows": "4be7a9a32878b235",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1413,7 +1413,7 @@
     },
     "Trulic.Verification.VerificationPolicy.RefusalKind": {
       "Logic": "936a133adca8daee",
-      "Rows": "8623dcd34301ccb1",
+      "Rows": "2f7d5af8d74dcb7f",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1490,7 +1490,7 @@
     },
     "Trulic.Verification.VerificationPolicy.RejectionDischarge": {
       "Logic": "09cf88b0c6137f42",
-      "Rows": "883b5d85d8a1daa5",
+      "Rows": "97474fdddca401af",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1939,7 +1939,7 @@
     },
     "Trulic.Verification.VerificationPolicy.SeverityRank": {
       "Logic": "2992360aae465b1f",
-      "Rows": "0e518a7478adb74a",
+      "Rows": "058d5e2968eaf1e5",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2050,7 +2050,7 @@
     },
     "Trulic.Verification.VerificationPolicy.VerificationState": {
       "Logic": "776faf8672230742",
-      "Rows": "1071b48d9592280d",
+      "Rows": "ebcd8c1cc694c334",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2358,7 +2358,7 @@
     },
     "Trulic.Verification.VerificationPolicy.WorstOf": {
       "Logic": "5a466a03294450ca",
-      "Rows": "b9104a37de760dcb",
+      "Rows": "f4fa00c1c3ef7abd",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 0,
