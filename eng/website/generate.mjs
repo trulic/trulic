@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { publishedDocs, root, read, version, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
+import { publishedDocs, root, read } from "./docs.mjs";
+import { version, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
 
 const { modules, build } = JSON.parse(read("docs/generated/docs.json"));
 assert.equal(build.outcome, "passed");

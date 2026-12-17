@@ -27,6 +27,8 @@ public class DocumentationMarkdownEmitterTests
     [InlineData("dir/../Fees.trulic", false, null)]
     [InlineData("dir/not-source.md", false, null)]
     [InlineData("Rates:EU.trulic", false, "Rates%3AEU.trulic")]
+    [InlineData("Å:EU.trulic", false, "%C3%85%3AEU.trulic")]
+    [InlineData("a:b.trulic", false, "a%3Ab.trulic")]
     [InlineData("Current.trulic", true, "Current.trulic")]
     public void OnlyLocalSourcePathsSurviveInTheModelAndBothPages(string path, bool stale, string? encoded)
     {

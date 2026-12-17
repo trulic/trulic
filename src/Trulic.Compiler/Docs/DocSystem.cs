@@ -144,7 +144,7 @@ public sealed record DocModule(
     internal static bool IsSourceFile(string path) =>
         path.EndsWith(".trulic", StringComparison.OrdinalIgnoreCase)
         && !path.Contains('\\') && !path.Any(char.IsControl)
-        && !(path.Length >= 2 && path[1] == ':' && char.IsLetter(path[0]))
+        && !(path.Length >= 3 && path[1] == ':' && path[2] == '/' && path[0] is >= 'A' and <= 'Z' or >= 'a' and <= 'z')
         && path.Split('/').All(part => part is not ("" or "." or ".."));
 
     [Description("Static declaration targets, relationships and displayed type parts, sorted by kind and name. Empty for an empty module.")]

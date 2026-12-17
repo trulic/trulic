@@ -3,17 +3,10 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { read, root } from "./docs.mjs";
 import { stripVTControlCharacters } from "node:util";
 
-export const root = fileURLToPath(new URL("../../", import.meta.url));
-export const read = path => readFileSync(join(root, path), "utf8").replaceAll("\r\n", "\n");
 const cli = process.env.TRULIC_CLI || "trulic";
-
-// The website and the standalone page travel without the source tree.
-export function publishedDocs(html, source) {
-  return html.replaceAll('<a href="../../', () => '<a href="' + source + '/');
-}
 
 function run(cwd, args, expected = 0) {
   const result = spawnSync(cli, args, { cwd, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } });

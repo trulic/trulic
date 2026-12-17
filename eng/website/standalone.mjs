@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { publishedDocs, read, root } from "./verify.mjs";
+import { publishedDocs, read, root } from "./docs.mjs";
 
 const ref = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const repo = process.env.GITHUB_REPOSITORY || "trulic/trulic";
