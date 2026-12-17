@@ -124,7 +124,7 @@ public sealed class DocsClaimStatesTests : IDisposable
         GoldenFile.AssertMatches(Snapshot("claim-states.md"), markdown,
             "The page of one claim in each result changed.");
         var section = html[html.IndexOf($"<section id=\"m-{Module}\"", StringComparison.Ordinal)..];
-        GoldenFile.AssertMatches(Snapshot("claim-states.html"), section[..(section.IndexOf("</section>", StringComparison.Ordinal) + "</section>".Length)],
+        GoldenFile.AssertMatches(Snapshot("claim-states.html"), section[..(section.IndexOf("</section>\n<section id=", StringComparison.Ordinal) + "</section>".Length)],
             "The HTML section of one claim in each result changed.");
 
         var json = JsonNode.Parse(Read("docs.json"))!;

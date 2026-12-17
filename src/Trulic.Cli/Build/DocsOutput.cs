@@ -431,14 +431,10 @@ internal static class DocsOutput
                 // The HTML page reads a recorded result by its mark; the Markdown files carry none.
                 var badgeMark = html ? DocumentationHtmlEmitter.NewBadgeMark() : "";
                 string Unmarked(string page) => badgeMark.Length == 0 ? page : page.Replace(badgeMark, "");
-                var modulePages = new List<HtmlDocPage>();
-                foreach (var module in docs.Modules)
+                if (markdown)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var page = DocumentationMarkdownEmitter.Emit(docs, module, badgeMark);
-                    if (markdown)
-                        WriteArtifact(module.Name + ".md", Unmarked(page));
-                    modulePages.Add(new HtmlDocPage("m-" + module.Name, module.Name, page, module.Name));
+                    foreach (var page in DocumentationMarkdownEmitter.ModulePages(docs, "", cancellationToken))
+                        WriteArtifact(page.Module + ".md", page.Markdown);
                 }
 
                 var requirements = DocumentationMarkdownEmitter.EmitRequirements(docs);
@@ -457,7 +453,7 @@ internal static class DocsOutput
 
                 if (html)
                 {
-                    List<HtmlDocPage> pages = [new("index", "Modules", index, null), .. modulePages];
+                    List<HtmlDocPage> pages = [new("index", "Modules", index, null), .. DocumentationMarkdownEmitter.ModulePages(docs, badgeMark, cancellationToken)];
                     if (requirements is not null)
                         pages.Add(new HtmlDocPage("requirements", "Requirements", requirements, null));
                     if (governance is not null)

@@ -23,12 +23,20 @@ internal static class MarkdownHtml
 
     internal const string SourceClose = "</details>";
 
-    public static string Render(string markdown, Options options)
+    public static string Render(string markdown, Options options, ReaderPage? reader = null)
     {
-        var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         var output = new List<string>();
         var declarationOpen = false;
-        RenderBlocks(lines, 0, lines.Length, options, output, ref declarationOpen, topLevel: true);
+        void RenderText(string text)
+        {
+            if (text.Length == 0) return;
+            var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            RenderBlocks(lines, 0, lines.Length, options, output, ref declarationOpen, topLevel: true);
+        }
+        if (reader is null)
+            RenderText(markdown);
+        else
+            reader.Render(markdown, RenderText, output.Add);
         if (declarationOpen)
             output.Add("</div>");
         return string.Join("\n", output) + "\n";

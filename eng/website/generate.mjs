@@ -82,7 +82,7 @@ function preview(file, moduleName, name, transitions = false) {
   previews.set(file, `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${name} · Generated HTML excerpt</title>
 ${base}${styles}
-</head><body><main>${declaration}</main>${script}</body></html>
+</head><body data-view="business"><main>${declaration}</main>${script}</body></html>
 `);
   const sandbox = script ? "allow-scripts" : "allow-same-origin allow-top-navigation-by-user-activation";
   return `<div class="docs">

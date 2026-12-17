@@ -82,6 +82,66 @@ public sealed class DocsReviewRegressionTests : IDisposable
     }
 
     [Fact]
+    public void SameNameAndLabelKeepSeparateExamplesOnAFailedBuild()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html","json"]}}""");
+        foreach (var (module, op) in new[] { ("West", ">"), ("East", ">=") })
+            File.WriteAllText(Path.Combine(_root, module + ".trulic"), $$"""
+                module Shop.{{module}}
+                /// The author expects 5 at 20.
+                pure Fee(weight: Integer): Integer
+                  verify "rates" {
+                    (20) == 5
+                    (30) == 12
+                  }
+                { return weight {{op}} 20 ? 12 : 5 }
+                """);
+
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.Equal(1, exit);
+        var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        var lines = html.Split('\n');
+        Assert.Equal(new[]
+        {
+            "20 == 5 failed — returned 12", "30 == 12 verified — returned 12",
+            "20 == 5 verified — returned 5", "30 == 12 verified — returned 12",
+        }, lines.Where(line => line.StartsWith("<li><a id=\"m-Shop.", StringComparison.Ordinal))
+            .Select(line => XElement.Parse(line, LoadOptions.PreserveWhitespace).Value));
+        Assert.Equal(2, lines.Count(line => line == "<aside class=\"author\"><strong>Author’s description</strong> The author expects 5 at 20.</aside>"));
+        foreach (var module in new[] { "East", "West" })
+        {
+            var id = $"m-Shop.{module}/functions/Fee/verify/1/row/";
+            var expected = new[] { module == "East" ? "20 · failed" : "20 · verified", "30 · verified" };
+            for (var i = 0; i < expected.Length; i++)
+            {
+                var anchor = id + (i + 1);
+                Assert.Single(lines, line => line.Contains($"id=\"{anchor}\"", StringComparison.Ordinal));
+                Assert.Single(lines, line => line.StartsWith("<tr>", StringComparison.Ordinal)
+                    && line.Contains($"href=\"#{anchor}\">{expected[i]}</a>", StringComparison.Ordinal));
+            }
+        }
+    }
+
+    [Fact]
+    public void TheCommandShowsItsOwnChecksAndRunsAndTheUnexercisedArrow()
+    {
+        var html = File.ReadAllText(Path.Combine(Build("Checks"), "index.html"));
+        var routes = html.Split('\n').Where(line => line.StartsWith("<section class=\"route\">", StringComparison.Ordinal))
+            .Select(line => XElement.Parse(line.Replace("<br>", "<br/>", StringComparison.Ordinal), LoadOptions.PreserveWhitespace)).ToArray();
+        Assert.Equal(new[] { "Pay", "Close" }, routes.Select(route => route.Element("h4")!.Value));
+        Assert.Equal(new[] { "Draft → Paid when n > 0", "Draft → Paid" },
+            routes[0].Elements("p").Select(p => string.Concat(p.Nodes().TakeWhile(n => n is not XElement { Name.LocalName: "br" })
+                .Select(n => n is XElement e ? e.Value : ((XText)n).Value))));
+        Assert.Equal(new[] { "n > 0", "s != \"x\"", "Fault.Bad", "s != \"`\"", "Fault.Bad" },
+            routes[0].Descendants("code").Select(e => e.Value));
+        Assert.Equal(Enumerable.Range(1, 4).Select(n => $"#m-Demo.Checks/unions/State/verify/1/row/{n}"),
+            routes[0].Descendants("a").Select(a => a.Attribute("href")!.Value));
+        Assert.Equal("Draft → ClosedAllowed by the rule · no verified example", routes[1].Element("p")!.Value);
+        Assert.Empty(routes[1].Descendants("a"));
+    }
+
+    [Fact]
     public void ProvenValueComparisons_KeepCalleePreconditionsAndRejectionRows()
     {
         var output = Build("Scope");
@@ -97,6 +157,6 @@ public sealed class DocsReviewRegressionTests : IDisposable
             md.Split('\n').Where(line => line.Contains("`-1` rejects", StringComparison.Ordinal)));
         var html = File.ReadAllText(Path.Combine(output, "index.html"));
         var claim = html.Split('\n').Single(l => l.Contains("<strong>result</strong>", StringComparison.Ordinal));
-        Assert.Equal("result proven — " + scope + " — forall (n)", XElement.Parse(claim + "</li>", LoadOptions.PreserveWhitespace).Value);
+        Assert.Equal("Author label · result proven — " + scope + " — forall (n)", XElement.Parse(claim + "</li>", LoadOptions.PreserveWhitespace).Value);
     }
 }

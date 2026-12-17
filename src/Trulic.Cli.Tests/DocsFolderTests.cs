@@ -142,7 +142,7 @@ public sealed class DocsFolderTests : IDisposable
                 "<section id=\"extern-justifications\" class=\"page\">",
                 "<section id=\"obligation-map\" class=\"page\">",
             ],
-            html.Split('\n').Where(l => l.StartsWith("<section", StringComparison.Ordinal)));
+            html.Split('\n').Where(l => l.StartsWith("<section id=", StringComparison.Ordinal)));
         Assert.Contains("\n<script>\n" + Docs.MermaidScript.Text.Replace("</script", "<\\/script", StringComparison.Ordinal), html, StringComparison.Ordinal);
     }
 
@@ -157,6 +157,11 @@ public sealed class DocsFolderTests : IDisposable
         Assert.Equal(
             ["README.md", "Test.Docs.Page.md", "docs.json", "index.html"],
             Entries(Path.Combine(root, "docs", "generated")));
+
+        var onlyMarkdown = Workspace("""{ "docs": { "formats": ["markdown"] } }""");
+        Assert.Equal(0, CliCommandHarness.RunIn<CompileCommand>(onlyMarkdown, "compile").Item1);
+        byte[] Page(string directory) => File.ReadAllBytes(Path.Combine(directory, "docs", "generated", "Test.Docs.Page.md"));
+        Assert.Equal(Page(onlyMarkdown), Page(root));
     }
 
     [Fact]
