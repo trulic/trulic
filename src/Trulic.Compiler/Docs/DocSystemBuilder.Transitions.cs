@@ -84,7 +84,11 @@ public static partial class DocSystemBuilder
             Rationale(shown, entered),
             [.. shown.Entries.SelectMany(entry => entry.Arrows
                 .Where(arrow => arrow.Fulfills.Length > 0)
-                .Select(arrow => new DocTransitionRequirement(entry.Name, GovernanceViews.FormatArrow(arrow, entered), arrow.Fulfills.ToList())))]);
+                .Select(arrow => new DocTransitionRequirement(entry.Name, GovernanceViews.FormatArrow(arrow, entered), arrow.Fulfills.ToList())))])
+        {
+            StateCommands = transitions.WholeRecord ? [] : [.. shown.Entries.Select(entry =>
+                new DocCommandSignature(entry.Name, [.. entry.Parameters.Select(p => new DocParam(p.Name, p.Type.Spelling, TagUses(scope, p.Tags)))]))],
+        };
 
         return (docGraph, transitions.WholeRecord ? null : Coverage(scope.Context, shown, states, target, run, owner, anchorBase, entered));
     }

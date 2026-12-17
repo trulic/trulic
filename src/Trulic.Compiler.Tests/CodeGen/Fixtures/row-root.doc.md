@@ -39,6 +39,10 @@
 - **Reachable from creation:** `Open`, `Shut`
 - **Restorable only (not reachable from creation):** _none_
 
+**State commands:**
+
+- `Take(n: Integer)`
+
 **Commands by state:**
 
 | State | `Take` |

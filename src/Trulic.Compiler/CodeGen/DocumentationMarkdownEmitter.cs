@@ -409,7 +409,23 @@ public static class DocumentationMarkdownEmitter
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
         if (module is null) throw new ArgumentNullException(nameof(module));
-        var page = new Page(docs, module, badgeMark);
+        return Emit(docs, module, new Page(docs, module, badgeMark, DocEvidenceLinks.Of(docs), null));
+    }
+
+    public static IEnumerable<HtmlDocPage> ModulePages(DocSystem docs, string badgeMark, CancellationToken cancellationToken = default)
+    {
+        var links = DocEvidenceLinks.Of(docs);
+        foreach (var module in docs.Modules)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var reader = badgeMark.Length == 0 ? null : new ReaderPage("m-" + module.Name, links, badgeMark);
+            var text = Emit(docs, module, new Page(docs, module, badgeMark, links, reader));
+            yield return new HtmlDocPage("m-" + module.Name, module.Name, text, module.Name) { Reader = reader };
+        }
+    }
+
+    private static string Emit(DocSystem docs, DocModule module, Page page)
+    {
         var sb = page.Builder;
         sb.Append(module.IsExtern ? "# Extern module: " : "# Module: ").Append(module.Name).Append("\n\n");
 
@@ -459,8 +475,10 @@ public static class DocumentationMarkdownEmitter
 
         if (module.Rationale is { } rationale)
         {
+            var start = sb.Length;
             sb.Append("## Rationale\n\n");
             sb.Append("> ").Append(page.Link(rationale).Replace("\n", "\n> ")).Append("\n\n");
+            page.Part(start, "author rationale");
         }
 
         if (module.Badge is { } badge)
@@ -527,7 +545,7 @@ public static class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-    private sealed class Page(DocSystem docs, DocModule module, string badgeMark)
+    private sealed class Page(DocSystem docs, DocModule module, string badgeMark, DocEvidenceLinks evidenceLinks, ReaderPage? reader)
     {
         public StringBuilder Builder { get; } = new();
 
@@ -541,7 +559,13 @@ public static class DocumentationMarkdownEmitter
             .Where(owner => owner.Evidence is not null)
             .ToLookup(owner => (owner.Kind == DocOutcomeOwnerKind.Function, owner.Declaration));
 
-        public DocEvidenceLinks Links { get; } = DocEvidenceLinks.Of(docs);
+        public DocEvidenceLinks Links { get; } = evidenceLinks;
+        public ReaderPage? Reader { get; } = reader;
+        public void Part(int start, string kind)
+        {
+            if (Builder.Length > start)
+                Reader?.Wrap(start, Builder.Length, kind);
+        }
 
         public DocBranchLabels? Labels(string owner) =>
             docs.Explanations is { Language: "en" } layer && layer.Items.TryGetValue(owner, out var labels)
@@ -550,7 +574,13 @@ public static class DocumentationMarkdownEmitter
         public string Link(string text) => TrackerLinkSubstitution.Apply(text, Trackers);
 
         public string AnchorAt(string anchor) =>
-            Links.AnchorAt(Module, anchor) is { } linked ? $"<a id=\"{linked}\"></a>" : "";
+            Reader?.Anchor(anchor) ?? (Links.AnchorAt(Module, anchor) is not null ? $"<a id=\"{anchor}\"></a>" : "");
+
+        public void Label(string name)
+        {
+            if (Reader is not null) Builder.Append("Author label · ");
+            Builder.Append("**").Append(Reader is null ? name : EscapeInline(name)).Append("**");
+        }
 
         public string Reference(string id)
         {
@@ -565,12 +595,13 @@ public static class DocumentationMarkdownEmitter
         {
             Current = module.DeclarationLinks.SingleOrDefault(d => d.Target.Kind == kind && d.Target.Name == name);
             if (Current is { } links)
-                Builder.Append("<a id=\"").Append(links.Target.Anchor).Append("\"></a>\n\n");
+                Builder.Append(Reader?.Anchor(links.Target.Anchor) ?? $"<a id=\"{links.Target.Anchor}\"></a>").Append("\n\n");
         }
 
         public void Relationships()
         {
             if (Current is not { } links) return;
+            var start = Builder.Length;
             if (links.UsedBy.Count > 0)
                 Builder.Append("**Used by:** ").Append(string.Join(", ", links.UsedBy.Select(n => $"[{n}]({n}.md)"))).Append("\n\n");
             void Write(string label, IReadOnlyList<DocDeclarationTarget> targets)
@@ -581,6 +612,7 @@ public static class DocumentationMarkdownEmitter
             }
             Write("Calls", links.Calls);
             Write("Called by Trulic functions", links.CalledBy);
+            Part(start, "contract");
         }
 
         public string Type(string spelling)
@@ -655,7 +687,7 @@ public static class DocumentationMarkdownEmitter
             page.Declaration("alias", t.Name);
             sb.Append("### `").Append(headings.TypeLead("type")).Append(t.Name).Append("`\n\n");
             page.Relationships();
-            WriteDoc(sb, t.Docs);
+            WriteDoc(page, t.Docs);
             sb.Append("**Base type:** ").Append(page.Type(t.BaseType)).Append("\n\n");
             if (t.Checks.Count > 0)
             {
@@ -666,7 +698,7 @@ public static class DocumentationMarkdownEmitter
             }
             if (t.Verifications.Count > 0)
             {
-                sb.Append("**Verified construction:**\n\n");
+                sb.Append(page.Reader is null ? "**Verified construction:**\n\n" : "**Construction examples**\n\n");
                 WriteVerifications(page, t.Verifications, DocEvidenceLinks.Base("types", t.Name));
                 sb.Append('\n');
             }
@@ -680,12 +712,17 @@ public static class DocumentationMarkdownEmitter
         sb.Append("- ");
         if (check.Label is not null)
         {
-            sb.Append("<a id=\"").Append(check.Anchor.Substring(1)).Append("\"></a>")
+            if (page.Reader is not null) sb.Append("Author label · ");
+            var id = check.Anchor.Substring(1);
+            sb.Append(page.Reader?.Anchor(id) ?? $"<a id=\"{id}\"></a>")
               .Append('`').Append(check.Label).Append("` ");
         }
         sb.Append('`').Append(check.Condition).Append("` rejects `").Append(check.Rejects).Append('`');
         if (check.Because is not null)
+        {
+            if (page.Reader is not null) sb.Append(" · Author’s reason");
             sb.Append(" — ").Append(EscapePipe(page.Link(check.Because)));
+        }
         sb.Append('\n');
     }
 
@@ -698,7 +735,7 @@ public static class DocumentationMarkdownEmitter
             page.Declaration("trait", t.Name);
             sb.Append("### `").Append(headings.TypeLead("trait")).Append(t.Name).Append("`\n\n");
             page.Relationships();
-            WriteDoc(sb, t.Docs);
+            WriteDoc(page, t.Docs);
             if (t.Fields.Count > 0)
                 WriteFieldsTable(page, t.Fields);
         }
@@ -710,22 +747,26 @@ public static class DocumentationMarkdownEmitter
         if (owners.Count == 0)
             return;
         var sb = page.Builder;
+        var start = sb.Length;
         if (function)
         {
             foreach (var owner in owners)
                 WriteFigure(sb, owner.Evidence!);
-            WriteCatches(page, owners);
-            return;
         }
-        sb.Append("**Evidence:**\n\n");
-        foreach (var owner in owners)
-            sb.Append("- ").Append(owner switch
-            {
-                { Name: null } => "checks",
-                { Kind: DocOutcomeOwnerKind.Facts } => $"`{owner.Name}` facts",
-                _ => $"`{owner.Name}`",
-            }).Append(": ").Append(owner.Evidence!.Summary).Append('\n');
-        sb.Append('\n');
+        else
+        {
+            sb.Append("**Evidence:**\n\n");
+            foreach (var owner in owners)
+                sb.Append("- ").Append(owner switch
+                {
+                    { Name: null } => "checks",
+                    { Kind: DocOutcomeOwnerKind.Facts } => $"`{owner.Name}` facts",
+                    _ => $"`{owner.Name}`",
+                }).Append(": ").Append(owner.Evidence!.Summary).Append('\n');
+            sb.Append('\n');
+        }
+        page.Part(start, "assurance");
+        page.Reader?.Mutations(sb.Length, owners);
         WriteCatches(page, owners);
     }
 
@@ -736,7 +777,7 @@ public static class DocumentationMarkdownEmitter
             .Where(variant => variant.CaughtBy is { Count: > 0 }).Distinct())
         {
             var links = variant.CaughtBy!.Where(row => page.Links.Find(row) is not null)
-                .Select(row => $"{InlineCode(row.Target)} {EvidenceReference(page, row)}").ToList();
+                .Select(row => $"{InlineCode(row.Target)} {ExampleLink(page, row, row.Target)}").ToList();
             if (links.Count == 0) continue;
             page.Builder.Append("- ").Append(InlineCode(variant.Edit)).Append(" (occurrence ").Append(variant.Occurrence)
                 .Append(") caught by ").Append(string.Join(", ", links)).Append('\n');
@@ -758,13 +799,13 @@ public static class DocumentationMarkdownEmitter
             page.Declaration("union", u.Name);
             sb.Append("### `").Append(headings.TypeLead("union")).Append(WithTypeParams(u.Name, u.TypeParams)).Append("`\n\n");
             page.Relationships();
-            WriteDoc(sb, u.Docs);
+            WriteDoc(page, u.Docs);
             foreach (var typeCase in u.Cases.Where(c => c.Kind == DocUnionCaseKind.Type))
                 sb.Append("- **`").Append(typeCase.Name).Append("`** _(type case: ")
                   .Append(page.Type(typeCase.Type!)).Append(")_\n");
             WriteVariantList(page, u.Variants);
             if (u.Lifecycle is { } lifecycle)
-                WriteLifecycleSection(sb, lifecycle);
+                WriteLifecycleSection(page, lifecycle);
             if (u.TransitionGraph is { } graph)
                 WriteTransitions(page, graph, u.TransitionCoverage, DocEvidenceLinks.Base("unions", u.Name));
             WriteEvidence(page, u.Name, function: false);
@@ -780,7 +821,7 @@ public static class DocumentationMarkdownEmitter
             page.Declaration("enum", en.Name);
             sb.Append("### `").Append(headings.TypeLead("enum")).Append(en.Name).Append("`\n\n");
             page.Relationships();
-            WriteDoc(sb, en.Docs);
+            WriteDoc(page, en.Docs);
             WriteTable(sb,
                 [("Member", "---", false), ("Value", "---", false), ("Wire string", "---", false), ("Description", "---", true)],
                 [.. en.Members.Select(member => new[]
@@ -805,7 +846,7 @@ public static class DocumentationMarkdownEmitter
             page.Declaration("error", e.Name);
             sb.Append("### `").Append(headings.TypeLead("error")).Append(e.Name).Append("`\n\n");
             page.Relationships();
-            WriteDoc(sb, e.Docs);
+            WriteDoc(page, e.Docs);
             WriteVariantList(page, e.Variants);
         }
     }
@@ -819,7 +860,7 @@ public static class DocumentationMarkdownEmitter
             page.Declaration("shape", s.Name);
             sb.Append("### `").Append(headings.TypeLead("shape")).Append(WithTypeParams(s.Name, s.TypeParams)).Append("`\n\n");
             page.Relationships();
-            WriteDoc(sb, s.Docs);
+            WriteDoc(page, s.Docs);
             WriteTypeLevelTags(sb, s.Tags);
             if (s.Traits.Count > 0)
                 sb.Append("**Implements:** ").Append(string.Join(", ", s.Traits.Select(page.Type))).Append("\n\n");
@@ -831,7 +872,7 @@ public static class DocumentationMarkdownEmitter
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples);
             if (s.Lifecycle is { } lifecycle)
-                WriteLifecycleSection(sb, lifecycle);
+                WriteLifecycleSection(page, lifecycle);
             if (s.TransitionGraph is { } graph)
                 WriteTransitions(page, graph, s.TransitionCoverage, DocEvidenceLinks.Base("shapes", s.Name));
             WriteEvidence(page, s.Name, function: false);
@@ -847,7 +888,7 @@ public static class DocumentationMarkdownEmitter
             page.Declaration("entity", e.Name);
             sb.Append("### `").Append(headings.TypeLead("entity")).Append(WithTypeParams(e.Name, e.TypeParams)).Append("`\n\n");
             page.Relationships();
-            WriteDoc(sb, e.Docs);
+            WriteDoc(page, e.Docs);
             WriteTypeLevelTags(sb, e.Tags);
             if (e.Traits.Count > 0)
                 sb.Append("**Implements:** ").Append(string.Join(", ", e.Traits.Select(page.Type))).Append("\n\n");
@@ -861,7 +902,7 @@ public static class DocumentationMarkdownEmitter
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples);
             if (e.Lifecycle is { } lifecycle)
-                WriteLifecycleSection(sb, lifecycle);
+                WriteLifecycleSection(page, lifecycle);
             if (e.TransitionGraph is { } graph)
                 WriteTransitions(page, graph, e.TransitionCoverage, DocEvidenceLinks.Base("entities", e.Name));
             WriteEvidence(page, e.Name, function: false);
@@ -940,17 +981,22 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(visibilityPrefix).Append(DocJson.NameOf(f.Kind)).Append(' ')
               .Append(f.Name).Append("`(").Append(paramList).Append("): ").Append(returnPart).Append("\n\n");
 
+            page.Reader?.Function(sb.Length, f);
             if (f.Visibility == DocVisibility.Internal)
                 sb.Append("_(internal — not host-callable)_\n\n");
 
-            WriteDoc(sb, f.Docs);
+            WriteDoc(page, f.Docs);
 
             if (f.ReachesExtern)
                 sb.Append("_Reaches an `extern`: a `verify … forall` claim on this function cannot be proven (TRULIC3013); use `verify` rows._\n\n");
 
             // #1046: what the domain relies on in an extern's host implementation.
             if (f.Because is { } because)
+            {
+                var start = sb.Length;
                 sb.Append("**Trusted because:** ").Append(because.Replace("\r", "").Replace("\n", " ")).Append("\n\n");
+                page.Reader?.Author(start, sb.Length, "Author’s reason for trust");
+            }
 
             if (f.Rejects is { } rejects)
                 sb.Append("**Rejects:** ").Append(f.RejectsChannels.Count > 0
@@ -979,7 +1025,7 @@ public static class DocumentationMarkdownEmitter
 
             if (f.Verifications.Count > 0)
             {
-                sb.Append("**Verified behaviors:**\n\n");
+                sb.Append(page.Reader is null ? "**Verified behaviors:**\n\n" : "**Examples**\n\n");
                 WriteVerifications(page, f.Verifications, DocEvidenceLinks.Base("functions", f.Name));
                 sb.Append('\n');
             }
@@ -1017,7 +1063,7 @@ public static class DocumentationMarkdownEmitter
                 when ValueText(conditional.Condition).Contains('\n')
                     || ValueText(conditional.Then).Contains('\n')
                     || ValueText(conditional.Else).Contains('\n'):
-                sb.Append("**Rule:** conditional\n\n");
+                sb.Append(page.Reader is null ? "**Rule:** conditional\n\n" : "**Decision**\n\n");
                 var heading = labels is null ? "**when**" : $"{labels.WhenTrue} ({CodeSpan(conditional.Condition)})";
                 WriteConditionalBranch(sb, page, heading, labels is null ? conditional.Condition : null,
                     conditional.Then, conditional.ThenOutcome, measured);
@@ -1026,7 +1072,7 @@ public static class DocumentationMarkdownEmitter
                     sb.Append("_No run joined these outcomes to examples._\n\n");
                 break;
             case DocRule.Conditional conditional:
-                sb.Append("**Rule:** conditional\n\n");
+                sb.Append(page.Reader is null ? "**Rule:** conditional\n\n" : "**Decision**\n\n");
                 WriteTable(sb,
                     [("when", "---", false), ("result", "---", false), ("shown by", "---", true)],
                     [
@@ -1134,7 +1180,7 @@ public static class DocumentationMarkdownEmitter
         if (page.Links.Outcome(outcome) is not { } measured)
             return "no outcome recorded";
         var rows = measured.References.Where(reference => reference.Kind == DocEvidenceReferenceKind.Row)
-            .Select(reference => EvidenceReference(page, reference)).ToList();
+            .Select(reference => ExampleLink(page, reference, outcome.Owner)).ToList();
         var claims = measured.References.Where(reference => reference.Kind != DocEvidenceReferenceKind.Row)
             .Select(reference => EvidenceReference(page, reference)).ToList();
         var shown = rows.Count > 0
@@ -1149,7 +1195,8 @@ public static class DocumentationMarkdownEmitter
         for (var block = 0; block < verifications.Count; block++)
         {
             var v = verifications[block];
-            sb.Append("- **").Append(v.Name).Append("**");
+            sb.Append("- ");
+            page.Label(v.Name);
             AppendDocSummary(sb, v.Docs);
             if (v.Result is ClaimResult.Verified && v.Assertions.Any(a => a.Example?.Result is not ClaimResult.Verified))
                 sb.Append(" _[").Append(page.BadgeMark).Append(v.Result.Label()).Append("]_ — block only");
@@ -1168,9 +1215,9 @@ public static class DocumentationMarkdownEmitter
                     "assumed" => " _(assumed start)_",
                     _ => "",
                 };
-                sb.Append("  - ").Append(page.AnchorAt(DocEvidenceLinks.RowAnchor(anchorBase, block, row)))
-                  .Append(NotAllowedSentence(assertion.NotAllowed) ?? FormatVerifyAssertion(assertion))
-                  .Append(startBadge);
+                var anchor = DocEvidenceLinks.RowAnchor(anchorBase, block, row);
+                sb.Append("  - ").Append(page.Reader?.Example(anchor, assertion) ?? page.AnchorAt(anchor));
+                sb.Append(FormatVerifyAssertion(assertion)).Append(startBadge);
                 if (assertion.Example is { Result: not ClaimResult.NotRun } example)
                 {
                     sb.Append(" _[").Append(page.BadgeMark).Append(example.Result.Label()).Append("]_");
@@ -1197,7 +1244,8 @@ public static class DocumentationMarkdownEmitter
         {
             var claim = claims[index];
             var bindingList = string.Join(", ", claim.Bindings.Select(b => b.Type is null ? b.Name : $"{b.Name}: {b.Type}"));
-            sb.Append("- ").Append(page.AnchorAt(DocEvidenceLinks.ClaimAnchor(anchorBase, index))).Append("**").Append(claim.Name).Append("**");
+            sb.Append("- ").Append(page.AnchorAt(DocEvidenceLinks.ClaimAnchor(anchorBase, index)));
+            page.Label(claim.Name);
             AppendResult(page, claim.Result);
             sb.Append(" — `forall (").Append(bindingList).Append(')');
             if (claim.Where is not null)
@@ -1233,13 +1281,15 @@ public static class DocumentationMarkdownEmitter
     private static void AppendDocSummary(StringBuilder sb, string? docs)
     {
         if (docs is not null)
-            sb.Append(" — ").Append(EscapePipe(FlattenWhitespace(docs)));
+            sb.Append(" — ").Append(FlattenWhitespace(docs));
     }
 
-    private static void WriteDoc(StringBuilder sb, string? docs)
+    private static void WriteDoc(Page page, string? docs)
     {
-        if (docs is not null)
-            sb.Append(docs).Append("\n\n");
+        if (docs is null) return;
+        var start = page.Builder.Length;
+        page.Builder.Append(docs).Append("\n\n");
+        page.Reader?.Author(start, page.Builder.Length, "Author’s description");
     }
 
     private static void WriteFieldsTable(Page page, IReadOnlyList<DocField> fields) =>
@@ -1311,8 +1361,10 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteLifecycleSection(StringBuilder sb, DocLifecycle lifecycle)
+    private static void WriteLifecycleSection(Page page, DocLifecycle lifecycle)
     {
+        var sb = page.Builder;
+        var start = sb.Length;
         sb.Append("**Creation and restoration:**\n\n");
         sb.Append("- **Creation mode:** `").Append(lifecycle.CreationMode).Append('`');
         if (lifecycle.InitState is { } init)
@@ -1338,6 +1390,7 @@ public static class DocumentationMarkdownEmitter
         }
         sb.Append('\n');
 
+        page.Part(start, "integration");
         if (lifecycle.FieldEffects.Count > 0 && lifecycle.FieldEffects[0].Fields.Count > 0)
         {
             var fields = lifecycle.FieldEffects[0].Fields.Select(f => f.Field).ToList();
@@ -1374,14 +1427,26 @@ public static class DocumentationMarkdownEmitter
             sb.Append("**Initial record:** ")
               .Append(string.Join(", ", record.Select(assignment => $"`{assignment.Path + ": " + assignment.Value}`")))
               .Append("\n\n");
+        if (page.Reader is null && graph.StateCommands.Count > 0)
+        {
+            sb.Append("**State commands:**\n\n");
+            foreach (var command in graph.StateCommands)
+                sb.Append("- ").Append(InlineCode(Signature(command.Name, command.Params))).Append('\n');
+            sb.Append('\n');
+        }
+        page.Reader?.Commands(sb.Length, anchorBase, graph, coverage);
         if (graph.WholeRecord)
-            WriteRecordCommands(sb, graph.Commands);
+            WriteRecordCommands(page, graph.Commands, anchorBase);
         WriteFacts(sb, graph);
         if (!graph.WholeRecord)
         {
             if (coverage is not null)
+            {
+                var start = sb.Length;
                 WriteCoverageMatrix(page, coverage);
-            WriteTransitionStateDiagram(sb, graph);
+                page.Part(start, "matrix");
+            }
+            WriteTransitionStateDiagram(page, graph);
         }
 
         if (graph.Requirements.Count > 0)
@@ -1395,16 +1460,18 @@ public static class DocumentationMarkdownEmitter
 
         if (graph.Rationale.Count > 0)
         {
+            var start = sb.Length;
             sb.Append("**Transition rationale:**\n\n");
             foreach (var line in graph.Rationale)
                 sb.Append("- **").Append(line.Arrow is null ? line.Command : $"{line.Command}: {line.Arrow}")
                   .Append("** — ").Append(FlattenWhitespace(line.Because)).Append('\n');
             sb.Append('\n');
+            page.Part(start, "author");
         }
 
         if (graph.Verifications.Count > 0)
         {
-            sb.Append("**Verified transitions:**\n\n");
+            sb.Append(page.Reader is null ? "**Verified transitions:**\n\n" : "**Transition examples**\n\n");
             WriteVerifications(page, graph.Verifications, anchorBase);
             sb.Append('\n');
         }
@@ -1451,19 +1518,29 @@ public static class DocumentationMarkdownEmitter
         return delimiter + text + delimiter;
     }
 
-    private static void WriteRecordCommands(StringBuilder sb, IReadOnlyList<DocCommand> commands)
+    internal static string Signature(string name, IReadOnlyList<DocParam> parameters) =>
+        parameters.Count == 0 ? name : $"{name}({string.Join(", ", parameters.Select(p => $"{p.Name}: {p.Type}"))})";
+
+    private static void WriteRecordCommands(Page page, IReadOnlyList<DocCommand> commands, string anchorBase)
     {
+        var sb = page.Builder;
         if (commands.Count == 0)
             return;
         sb.Append("| Command | Arrow |\n|---------|-------|\n");
-        foreach (var command in commands)
+        for (var index = 0; index < commands.Count; index++)
         {
-            var name = command.Params.Count == 0
-                ? command.Name
-                : $"{command.Name}({string.Join(", ", command.Params.Select(p => $"{p.Name}: {p.Type}"))})";
+            var command = commands[index];
+            var name = Signature(command.Name, command.Params);
+            var first = true;
             foreach (var arrow in command.Arrows)
-                sb.Append("| `").Append(EscapePipe(name)).Append("` | `").Append(EscapePipe(arrow.Text)).Append('`')
+            {
+                sb.Append("| ");
+                if (first && page.Reader is not null)
+                    sb.Append(page.Reader.Command($"{anchorBase}/command/{command.Name}/{index + 1}", name));
+                first = false;
+                sb.Append('`').Append(EscapePipe(name)).Append("` | `").Append(EscapePipe(arrow.Text)).Append('`')
                   .Append(CheckSpans(arrow.Checks)).Append(" |\n");
+            }
             if (command.Otherwise is { } otherwise)
                 sb.Append("| `").Append(EscapePipe(name)).Append("` | `otherwise rejects ")
                   .Append(EscapePipe(otherwise)).Append("` |\n");
@@ -1511,6 +1588,15 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
+    private static string ExampleLink(Page page, DocEvidenceReference reference, string owner)
+    {
+        if (page.Reader is null || page.Links.Find(reference) is not { Row: { Example: { } example } row } destination)
+            return EvidenceReference(page, reference);
+        var caller = owner == reference.Target ? "" : reference.Target + " · ";
+        var label = EscapeInline(caller + InputBlock(row) + " · " + example.Result.Label());
+        return $"[{label}]({destination.Module}.md#{destination.Anchor})";
+    }
+
     private static string EvidenceReference(Page page, DocEvidenceReference reference) =>
         page.Links.Find(reference) is { } destination
             ? $"[{EscapeInline(destination.Text)}]({destination.Module}.md#{destination.Anchor})"
@@ -1533,8 +1619,9 @@ public static class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-    private static void WriteTransitionStateDiagram(StringBuilder sb, DocTransitionGraph graph)
+    private static void WriteTransitionStateDiagram(Page page, DocTransitionGraph graph)
     {
+        var sb = page.Builder;
         var mermaid = MermaidEmitter.Emit(graph);
         if (mermaid.Length == 0)
             return;
@@ -1549,11 +1636,13 @@ public static class DocumentationMarkdownEmitter
 
         if (graph.Notes.Count > 0)
         {
+            var start = sb.Length;
             sb.Append("**Transition notes:**\n\n");
             foreach (var note in graph.Notes)
                 sb.Append("- **").Append(note.Command).Append("** — ")
                   .Append(EscapePipe(FlattenWhitespace(note.Docs))).Append('\n');
             sb.Append('\n');
+            page.Part(start, "author");
         }
 
         sb.Append("```mermaid\n").Append(mermaid).Append("```\n\n");
@@ -1572,31 +1661,36 @@ public static class DocumentationMarkdownEmitter
                   .Append(claim.To).Append('`')
                   .Append(claim.Ever ? ", by any route" : " by one arrow");
                 if (claim.Reason is not null)
+                {
+                    if (page.Reader is not null) sb.Append(" · Author’s reason");
                     sb.Append(" — ").Append(EscapePipe(FlattenWhitespace(MermaidEmitter.SanitizeLabel(claim.Reason))));
+                }
                 sb.Append('\n');
             }
             sb.Append('\n');
         }
     }
 
-    private static string? NotAllowedSentence(DocNotAllowed? notAllowed) => notAllowed switch
-    {
-        null => null,
-        { State: { } state } => $"`{notAllowed.Command}` is not allowed while `{state}`",
-        _ => $"`{notAllowed.Command}` is not allowed on `{notAllowed.Record ?? ""}`",
-    };
-
-    private static string FormatVerifyAssertion(DocAssertion assertion)
+    internal static string InputBlock(DocAssertion assertion)
     {
         // A row of facts that names its starting state (#744) reads as written.
         var inputs = assertion.Inputs.Select(input =>
             input.Path is null ? ValueText(input.Value) : $"{input.Path}: {ValueText(input.Value)}").ToList();
-        var inputBlock = assertion.From is { } from
+        return assertion.From is { } from
             ? $"{inputs[0]} from {from}"
             : inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";
-        var inferred = assertion.Inferred.Select(value => $"`{value.Value}: {value.Type}`").Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    private static string FormatVerifyAssertion(DocAssertion assertion)
+    {
+        var inputBlock = InputBlock(assertion);
+        if (assertion.NotAllowed is { } refusal)
+            return refusal.State is { } state
+                ? $"{InlineCode(inputBlock)} is not allowed while {InlineCode(state)}"
+                : $"{InlineCode(inputBlock)} is not allowed on {InlineCode(refusal.Record ?? "")}";
+        var inferred = assertion.Inferred.Select(value => InlineCode($"{value.Value}: {value.Type}")).Distinct(StringComparer.Ordinal).ToList();
         var suffix = inferred.Count == 0 ? "" : " — inferred: " + string.Join(", ", inferred);
-        return $"`{inputBlock}` {EscapePipe(FormatExpected(assertion.Expected))}{suffix}";
+        return $"{InlineCode(inputBlock)} {EscapePipe(FormatExpected(assertion.Expected))}{suffix}";
     }
 
     private static string FormatExpected(DocExpected expected) => expected switch

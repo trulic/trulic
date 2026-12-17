@@ -36,13 +36,14 @@ public class DocArtifactGoldenTests
         var module = TrulicParser.Parse(File.ReadAllText(Path.Combine(FixturesDir, fixture + ".trulic")));
         var docs = DocSystemBuilder.Build([module], SemanticAnalyzer.Analyze([module])).System;
         var markdown = DocumentationMarkdownEmitter.Emit(docs, docs.Modules.Single());
+        var mark = DocumentationHtmlEmitter.NewBadgeMark();
         var output = format switch
         {
             "json" => DocumentationJsonEmitter.Emit(docs),
             "md" => markdown,
             // The pinned Mermaid script is stood in for: its bytes are the CLI's and would bury the page in the diff.
             _ => DocumentationHtmlEmitter.Emit(
-                docs, [new HtmlDocPage("m-" + module.Name, module.Name, markdown, module.Name)], "/* mermaid.min.js */"),
+                docs, DocumentationMarkdownEmitter.ModulePages(docs, mark).ToList(), "/* mermaid.min.js */", mark),
         };
 
         GoldenFile.AssertMatches(

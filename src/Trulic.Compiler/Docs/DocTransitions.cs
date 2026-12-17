@@ -58,7 +58,13 @@ public sealed record DocTransitionGraph(
     IReadOnlyList<DocTransitionRequirement> Requirements)
 {
     public const string Entry = Analysis.TransitionGraph.Entry;
+
+    [DocOptional]
+    [Description("State transition signatures in declaration order. The parameters exclude the receiver and include the parameters of a decorated union.")]
+    public IReadOnlyList<DocCommandSignature> StateCommands { get; init; } = [];
 }
+
+public sealed record DocCommandSignature(string Name, IReadOnlyList<DocParam> Params);
 
 public sealed record DocHandlesGroup(
     [property: Description("The union, as written.")]

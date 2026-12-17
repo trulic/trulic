@@ -388,8 +388,8 @@ public class DocumentationMarkdownEmitterTests
             + "\n"
             + "- **publishing** _[not run]_\n"
             + "  - `Publish(Draft)` == Post.Published _(assumed start)_\n"
-            + "  - `Publish` is not allowed while `Archived` _(assumed start)_\n"
-            + "  - `Archive` is not allowed while `Archived` _(assumed start)_\n"
+            + "  - `Publish(Archived)` is not allowed while `Archived` _(assumed start)_\n"
+            + "  - `Archive(Post.Archived)` is not allowed while `Archived` _(assumed start)_\n"
             + "\n",
             md[start..md.IndexOf("## Trust", start, StringComparison.Ordinal)].ReplaceLineEndings("\n"));
     }
@@ -432,7 +432,7 @@ public class DocumentationMarkdownEmitterTests
             "**Verified transitions:**\n"
             + "\n"
             + "- **refusal** _[not run]_\n"
-            + "  - `Reopen` is not allowed on `Doc.Fresh` _(assumed start)_\n"
+            + "  - `Reopen(Doc.Fresh)` is not allowed on `Doc.Fresh` _(assumed start)_\n"
             + "\n",
             next < 0 ? section : section[..(next + 1)]);
     }

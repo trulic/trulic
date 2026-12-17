@@ -1,5 +1,5 @@
 {
-  "version": "0.51",
+  "version": "0.52",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 903,
@@ -278409,7 +278409,39 @@
               "Failed",
               "NeedsManualDeletion"
             ],
-            "initState": "NotAttempted"
+            "initState": "NotAttempted",
+            "stateCommands": [
+              {
+                "name": "MarkForReview",
+                "params": []
+              },
+              {
+                "name": "Succeed",
+                "params": []
+              },
+              {
+                "name": "Fail",
+                "params": [
+                  {
+                    "name": "reason",
+                    "type": "FailureReason"
+                  },
+                  {
+                    "name": "attempts",
+                    "type": "Integer"
+                  }
+                ]
+              },
+              {
+                "name": "Retry",
+                "params": [
+                  {
+                    "name": "attempts",
+                    "type": "Integer"
+                  }
+                ]
+              }
+            ]
           },
           "transitionCoverage": {
             "commands": [
@@ -279744,7 +279776,48 @@
               "Shipped",
               "Cancelled"
             ],
-            "initState": "Draft"
+            "initState": "Draft",
+            "stateCommands": [
+              {
+                "name": "AddItem",
+                "params": [
+                  {
+                    "name": "item",
+                    "type": "LineItem"
+                  }
+                ]
+              },
+              {
+                "name": "MarkPriority",
+                "params": []
+              },
+              {
+                "name": "Confirm",
+                "params": []
+              },
+              {
+                "name": "Pay",
+                "params": [
+                  {
+                    "name": "amount",
+                    "type": "Money"
+                  }
+                ]
+              },
+              {
+                "name": "Ship",
+                "params": []
+              },
+              {
+                "name": "Cancel",
+                "params": [
+                  {
+                    "name": "reason",
+                    "type": "String"
+                  }
+                ]
+              }
+            ]
           },
           "transitionCoverage": {
             "commands": [
@@ -295764,7 +295837,31 @@
               "Shipped",
               "Cancelled"
             ],
-            "initState": "Draft"
+            "initState": "Draft",
+            "stateCommands": [
+              {
+                "name": "Pay",
+                "params": [
+                  {
+                    "name": "amount",
+                    "type": "Money"
+                  }
+                ]
+              },
+              {
+                "name": "Ship",
+                "params": []
+              },
+              {
+                "name": "Cancel",
+                "params": [
+                  {
+                    "name": "reason",
+                    "type": "String"
+                  }
+                ]
+              }
+            ]
           },
           "transitionCoverage": {
             "commands": [

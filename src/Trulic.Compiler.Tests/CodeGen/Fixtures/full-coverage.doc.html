@@ -7,26 +7,26 @@
 <title>Documentation</title>
 <style>
 :root {
-  color-scheme: light dark;
-  --bg: #ffffff; --panel: #fafafd; --wash: #f8f5fe; --line: #e6e5ee; --fg: #1b1627; --muted: #5c586a; --link: #7223b5; --code: #f4f2f8;
-  --lintel: #7223b5; --pillar: #07a76e; --on-solid: #ffffff;
-  --ok: #006e47; --ok-bg: #eefaf3; --ok-line: #b9eace;
-  --info: #026295; --info-bg: #f0f8ff; --info-line: #bde2fe;
-  --trust: #765601; --trust-bg: #fcf6eb; --trust-line: #f0daaf; --trust-mid: #b58700;
-  --risk: #924200; --risk-bg: #fef5f0; --risk-line: #fed2b9;
-  --bad: #ac003f; --bad-bg: #fff4f5; --bad-mid: #f3436c;
-  --cap: #01696e; --cap-bg: #eef9fa; --cap-line: #bae6e8;
+  color-scheme: dark light;
+  --bg: #100d1b; --panel: #1b1627; --wash: #221630; --line: #2a2539; --fg: #f4f2f8; --muted: #a5a2b1; --link: #d3b5fe; --code: #2a2539;
+  --lintel: #c08ffe; --pillar: #4dc58d; --on-solid: #100d1b;
+  --ok: #8adab0; --ok-bg: #002716; --ok-line: #015636;
+  --info: #91cdfb; --info-bg: #002238; --info-line: #024c75;
+  --trust: #e3c17c; --trust-bg: #2a1d00; --trust-line: #5c4300; --trust-mid: #d2a339;
+  --risk: #ffb185; --risk-bg: #371300; --risk-line: #733200;
+  --bad: #feabb5; --bad-bg: #420012; --bad-mid: #fe7b90;
+  --cap: #8cd4d8; --cap-bg: #002527; --cap-line: #005256;
 }
-@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: light) {
   :root {
-    --bg: #100d1b; --panel: #1b1627; --wash: #221630; --line: #2a2539; --fg: #f4f2f8; --muted: #a5a2b1; --link: #d3b5fe; --code: #2a2539;
-    --lintel: #c08ffe; --pillar: #4dc58d; --on-solid: #100d1b;
-    --ok: #8adab0; --ok-bg: #002716; --ok-line: #015636;
-    --info: #91cdfb; --info-bg: #002238; --info-line: #024c75;
-    --trust: #e3c17c; --trust-bg: #2a1d00; --trust-line: #5c4300; --trust-mid: #d2a339;
-    --risk: #ffb185; --risk-bg: #371300; --risk-line: #733200;
-    --bad: #feabb5; --bad-bg: #420012; --bad-mid: #fe7b90;
-    --cap: #8cd4d8; --cap-bg: #002527; --cap-line: #005256;
+    --bg: #ffffff; --panel: #fafafd; --wash: #f8f5fe; --line: #e6e5ee; --fg: #1b1627; --muted: #5c586a; --link: #7223b5; --code: #f4f2f8;
+    --lintel: #7223b5; --pillar: #07a76e; --on-solid: #ffffff;
+    --ok: #006e47; --ok-bg: #eefaf3; --ok-line: #b9eace;
+    --info: #026295; --info-bg: #f0f8ff; --info-line: #bde2fe;
+    --trust: #765601; --trust-bg: #fcf6eb; --trust-line: #f0daaf; --trust-mid: #b58700;
+    --risk: #924200; --risk-bg: #fef5f0; --risk-line: #fed2b9;
+    --bad: #ac003f; --bad-bg: #fff4f5; --bad-mid: #f3436c;
+    --cap: #01696e; --cap-bg: #eef9fa; --cap-line: #bae6e8;
   }
 }
 * { box-sizing: border-box; }
@@ -97,7 +97,53 @@ blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); borde
 .build-alert p { margin: 0; }
 .build-alert ul { margin: 8px 0 0; padding-left: 20px; }
 .hidden { display: none !important; }
-@media (max-width: 760px) { body { display: block; } #sidebar { position: static; width: auto; height: auto; } main { padding: 16px; } }
+[hidden], .rule-name { display: none; }
+main { overflow-wrap: anywhere; }
+main [id], main .case { scroll-margin-top: 8rem; }
+#reader { position: sticky; top: 0; z-index: 3; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+#reader:not([hidden]), #views { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+#views { padding: 3px; border-radius: 9px; background: var(--code); gap: 0; }
+#views button { font: 600 14px/1.5 system-ui; padding: 7px 12px; color: var(--muted); background: transparent; border: 0; border-radius: 7px; cursor: pointer; }
+#views button[aria-pressed=true] { color: var(--on-solid); background: var(--link); }
+#reader strong, #failures { color: var(--bad); padding: 0 6px; font-size: 14px; }
+#reader .find { margin-left: auto; font-size: 14px; }
+#sidebar #matches a { display: block; padding: 8px; color: var(--link); }
+#matches small { display: block; font-size: 13px; color: var(--muted); }
+#matches li { border-bottom: 1px solid var(--line); }
+#count { color: var(--muted); font-size: 13px; }
+.rule-name { font-size: 1.2rem; font-weight: 650; margin: 4px 0 12px; }
+[data-view=business] .rule-name { display: block; }
+.rule-name small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
+.summary { color: var(--muted); font-size: 14px; }
+.decl th { overflow-wrap: normal; }
+.decl td a { text-decoration-thickness: 1px; }
+.decl li:has(> .badge) > strong { color: var(--muted); font-weight: 500; }
+[data-view=business] h3:has(+ .rule-name), [data-view=business] :is(.contract, .integration, .matrix),
+[data-view=business] .assurance, [data-view=developer] .assurance { display: none; }
+.author { padding: 8px 12px; border-left: 2px solid var(--line); color: var(--muted); font-size: 14px; margin: 12px 0; }
+aside.author strong { display: block; font-size: 12px; }
+.assurance { padding: 1px 14px; background: var(--panel); border-left: 3px solid var(--link); margin-bottom: 14px; }
+.gap { color: var(--risk); }
+.route { border-top: 1px solid var(--line); margin: 12px 0; }
+.route h4 { margin: 12px 0 6px; font-size: 17px; }
+.route p { margin: 6px 0 12px; }
+.decl ul { padding-inline-start: 20px; }
+.decl li.case { list-style-type: none; margin: 6px 0; padding: 8px 10px; border-left: 3px solid var(--line); background: var(--panel); border-radius: 4px; }
+.case > a:first-child { font-size: 13px; margin-right: 8px; }
+.decl li.case:has(> .failed) { border-color: var(--bad); background: var(--bad-bg); }
+a.row-failed { color: var(--bad); font-weight: bold; }
+.decl:target, .decl:has(> p > :target), h4:target, .case:has(> :target) { outline: 2px solid var(--link); outline-offset: 2px; }
+@media (max-width: 760px) {
+  body { display: block; }
+  #sidebar { position: static; width: auto; height: auto; }
+  #sidebar ul { max-height: 28vh; overflow-y: auto; }
+  main { padding: 0 12px; }
+  #views button { padding: 7px 8px; font-size: 13px; }
+  .decl { padding-inline: 10px; }
+  .decl li ul { padding: 0; }
+  .decl table { font-size: 14px; }
+  .decl td, .decl th { padding: 6px; }
+}
 </style>
 </head>
 <body>
@@ -105,10 +151,11 @@ blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); borde
 <div class="brand"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path class="lintel" d="M4 15h92L85 29H15zM19 41h62v10H19z"/><path class="pillar" d="M33 29h13v56H33zM54 29h13v56H54z"/></svg><span>Documentation</span></div>
 <div class="revision-meta" data-source-digest="6aadd46d8222fbbd07b34942e1b9ea9b772a179df604e92e32c33668a3b81069" data-logic-digest="2d75d407f34739239d36b45851a941992451e860d80cf55556f86713ec0be8fc">Revision <code>6aadd46d8222</code></div>
 <div class="filter">
-<input id="filter" type="search" placeholder="Filter" aria-label="Filter declarations" autocomplete="off">
-<span class="help" tabindex="0" title="Plain text matches declaration names and requirement ids. @Tag matches declarations that carry the tag. trust: matches declarations with trust entries; trust:sampled names one kind. missing: matches functions with an unmet obligation; missing:Variant names one. Several terms must all match.">?</span>
+<input id="filter" type="search" placeholder="Find a rule or example" aria-label="Filter declarations" autocomplete="off">
+<span class="help" tabindex="0" title="Search by module, declaration, command, example input, result or requirement id. @Tag matches declarations that carry the tag. trust: matches declarations with trust entries; trust:sampled names one kind. missing: matches functions with an unmet obligation; missing:Variant names one. Several terms must all match.">?</span>
 <label><input id="trust-only" type="checkbox"> has trust entries</label>
 </div>
+<span id="count" role="status"></span><ul id="matches"></ul>
 <ul>
 <li><a href="#m-Test.FullCoverage">Test.FullCoverage</a></li>
 <li><a href="#trust-report">Trust report</a></li>
@@ -118,19 +165,33 @@ blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); borde
 </ul>
 </nav>
 <main>
+<header id="reader" hidden>
+<div id="views" role="group" aria-label="Reader view">
+<button type="button" value="business">Business</button>
+<button type="button" value="developer">Developer</button>
+<button type="button" value="assurance">Assurance</button>
+</div>
+<a id="failures" hidden></a><a class="find" href="#filter">Find</a>
+</header>
 <section id="m-Test.FullCoverage" class="page module">
 <h1>Module: Test.FullCoverage</h1>
+<section class="author rationale">
 <h2>Rationale</h2>
 <blockquote>
 <p>Full-coverage fixture for the documentation pipeline.
 Every construct declared below should round-trip through the emitter
 with its docs, fields, and verify assertions intact.</p>
 </blockquote>
+</section>
 <h2>Functions</h2>
 <div class="decl" id="d-Test.FullCoverage.CanCancel" data-name="cancancel" data-reqs="spec-cancel-001 spec-cancel-002">
 <p><a id="m-Test.FullCoverage/declarations/function/43616e43616e63656c"></a></p>
 <h3><code>pure CanCancel</code>(status: <a href="#m-Test.FullCoverage/declarations/union/4f72646572537461747573">OrderStatus</a>): <code>Boolean</code></h3>
+<h4 class="rule-name"><small>Test.FullCoverage</small>CanCancel</h4>
+<p class="summary">Examples · 2 not run</p>
+<aside class="author"><strong>Author’s description</strong>
 <p>Returns whether an order can still be cancelled.</p>
+</aside>
 <p><strong>Fulfills:</strong> <code>SPEC-CANCEL-001</code>, <code>SPEC-CANCEL-002</code></p>
 <p><strong>Rule:</strong> cases of <code>status</code></p>
 <table>
@@ -144,12 +205,12 @@ with its docs, fields, and verify assertions intact.</p>
 </tbody>
 </table>
 <p><em>No run joined these cases to examples.</em></p>
-<p><strong>Verified behaviors:</strong></p>
+<p><strong>Examples</strong></p>
 <ul>
-<li><strong>Draft and Confirmed are cancellable</strong> <em>[not run]</em> — fulfills <code>SPEC-CANCEL-002</code>
+<li>Author label · <strong>Draft and Confirmed are cancellable</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-CANCEL-002</code>
 <ul>
-<li><code>OrderStatus.Draft</code> == true</li>
-<li><code>OrderStatus.Paid</code> == false</li>
+<li><a id="m-Test.FullCoverage/functions/CanCancel/verify/1/row/1" data-input="OrderStatus.Draft" data-result="not run"></a><code>OrderStatus.Draft</code> == true</li>
+<li><a id="m-Test.FullCoverage/functions/CanCancel/verify/1/row/2" data-input="OrderStatus.Paid" data-result="not run"></a><code>OrderStatus.Paid</code> == false</li>
 </ul>
 </li>
 </ul>
@@ -157,10 +218,14 @@ with its docs, fields, and verify assertions intact.</p>
 <div class="decl" id="d-Test.FullCoverage.SubmitOrder" data-name="submitorder" data-missing="obligations invalidstatetransition">
 <p><a id="m-Test.FullCoverage/declarations/function/5375626d69744f72646572"></a></p>
 <h3><code>contextual SubmitOrder</code>(order: <a href="#m-Test.FullCoverage/declarations/entity/4f72646572">Order</a>): <a href="#m-Test.FullCoverage/declarations/entity/4f72646572">Order</a></h3>
+<h4 class="rule-name"><small>Test.FullCoverage</small>SubmitOrder</h4>
+<p class="gap">Happy paths 0/1 · Rejections 0/1 (missing: InvalidStateTransition)</p>
+<aside class="author"><strong>Author’s description</strong>
 <p>Records the submission of a draft order by emitting a tracking event.
 The Status change itself goes through the Confirm transition — a direct
 <code>with { Status: … }</code> write is rejected (TRULIC2092) because Status is
 governed by the transitions block.</p>
+</aside>
 <p><strong>Rejects:</strong> <a href="#m-Test.FullCoverage/declarations/error/4f726465724572726f72">OrderError</a></p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 <p><strong>Rule:</strong> cases of <code>order.Status</code></p>
@@ -178,13 +243,17 @@ governed by the transitions block.</p>
 <div class="decl" id="d-Test.FullCoverage.AnonymizeEmail" data-name="anonymizeemail" data-tags="pii public">
 <p><a id="m-Test.FullCoverage/declarations/function/416e6f6e796d697a65456d61696c"></a></p>
 <h3><code>pure AnonymizeEmail</code>(_email: @PII <code>String</code>): @Public <code>String</code></h3>
+<h4 class="rule-name"><small>Test.FullCoverage</small>AnonymizeEmail</h4>
+<p class="summary">Examples · 1 not run</p>
+<aside class="author"><strong>Author’s description</strong>
 <p>Strips personal data; the return contract proves the output is clean.</p>
+</aside>
 <p><strong>Rule:</strong> <code>"REDACTED"</code></p>
-<p><strong>Verified behaviors:</strong></p>
+<p><strong>Examples</strong></p>
 <ul>
-<li><strong>declassified output</strong> <em>[not run]</em>
+<li>Author label · <strong>declassified output</strong> <span class="badge not-run">not run</span>
 <ul>
-<li><code>[redacted]</code> is "REDACTED" not tagged [@PII]</li>
+<li><a id="m-Test.FullCoverage/functions/AnonymizeEmail/verify/1/row/1" data-input="[redacted]" data-result="not run"></a><code>[redacted]</code> is "REDACTED" not tagged [@PII]</li>
 </ul>
 </li>
 </ul>
@@ -205,11 +274,13 @@ governed by the transitions block.</p>
 <div class="decl" id="d-Test.FullCoverage.Money" data-name="money">
 <p><a id="m-Test.FullCoverage/declarations/alias/4d6f6e6579"></a></p>
 <h3><code>Money</code></h3>
+<aside class="author"><strong>Author’s description</strong>
 <p>Non-negative monetary amount.</p>
+</aside>
 <p><strong>Base type:</strong> <code>Decimal</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><code>value &gt;= 0.0</code> rejects <code>InvalidMoney("must be non-negative")</code> — orders can't be negative</li>
+<li><code>value &gt;= 0.0</code> rejects <code>InvalidMoney("must be non-negative")</code> · Author’s reason — orders can't be negative</li>
 </ul>
 </div>
 <div class="decl" id="d-Test.FullCoverage.Quantity" data-name="quantity" data-reqs="spec-qty-001">
@@ -218,14 +289,14 @@ governed by the transitions block.</p>
 <p><strong>Base type:</strong> <code>Integer</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><a id="m-Test.FullCoverage/types/Quantity/check/positive"></a><code>positive</code> <code>value &gt; 0</code> rejects <code>InvalidQuantity("must be positive")</code></li>
+<li>Author label · <a id="m-Test.FullCoverage/types/Quantity/check/positive"></a><code>positive</code> <code>value &gt; 0</code> rejects <code>InvalidQuantity("must be positive")</code></li>
 </ul>
-<p><strong>Verified construction:</strong></p>
+<p><strong>Construction examples</strong></p>
 <ul>
-<li><strong>positive quantity</strong> <em>[not run]</em> — fulfills <code>SPEC-QTY-001</code>
+<li>Author label · <strong>positive quantity</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-QTY-001</code>
 <ul>
-<li><code>0</code> rejects InvalidQuantity — inferred: <code>InvalidQuantity: ValidationError</code></li>
-<li><code>1</code> == 1</li>
+<li><a id="m-Test.FullCoverage/types/Quantity/verify/1/row/1" data-input="0" data-result="not run"></a><code>0</code> rejects InvalidQuantity — inferred: <code>InvalidQuantity: ValidationError</code></li>
+<li><a id="m-Test.FullCoverage/types/Quantity/verify/1/row/2" data-input="1" data-result="not run"></a><code>1</code> == 1</li>
 </ul>
 </li>
 </ul>
@@ -234,7 +305,9 @@ governed by the transitions block.</p>
 <div class="decl" id="d-Test.FullCoverage.Billable" data-name="billable">
 <p><a id="m-Test.FullCoverage/declarations/trait/42696c6c61626c65"></a></p>
 <h3><code>Billable</code></h3>
+<aside class="author"><strong>Author’s description</strong>
 <p>Anything priceable carries a monetary total.</p>
+</aside>
 <table>
 <thead>
 <tr><th>Field</th><th>Type</th></tr>
@@ -248,7 +321,9 @@ governed by the transitions block.</p>
 <div class="decl" id="d-Test.FullCoverage.OrderStatus" data-name="orderstatus">
 <p><a id="m-Test.FullCoverage/declarations/union/4f72646572537461747573"></a></p>
 <h3><code>OrderStatus</code></h3>
+<aside class="author"><strong>Author’s description</strong>
 <p>Possible lifecycle states of an order.</p>
+</aside>
 <ul>
 <li><strong><code>Draft</code></strong> — Customer is still editing.</li>
 <li><strong><code>Confirmed</code></strong> — Order has been confirmed but not yet paid.</li>
@@ -283,7 +358,9 @@ governed by the transitions block.</p>
 <div class="decl" id="d-Test.FullCoverage.LineItem" data-name="lineitem" data-tags="owner secret">
 <p><a id="m-Test.FullCoverage/declarations/shape/4c696e654974656d"></a></p>
 <h3><code>LineItem</code></h3>
+<aside class="author"><strong>Author’s description</strong>
 <p>A line item in a cart.</p>
+</aside>
 <p><strong>Tags:</strong> <code>@Owner(Team: "Checkout")</code></p>
 <table>
 <thead>
@@ -305,7 +382,9 @@ ReservationToken: [redacted]
 <div class="decl" id="d-Test.FullCoverage.Invoice" data-name="invoice">
 <p><a id="m-Test.FullCoverage/declarations/shape/496e766f696365"></a></p>
 <h3><code>Invoice</code></h3>
+<aside class="author"><strong>Author’s description</strong>
 <p>Satisfies Billable through a field alias.</p>
+</aside>
 <p><strong>Implements:</strong> <a href="#m-Test.FullCoverage/declarations/trait/42696c6c61626c65">Billable</a></p>
 <table>
 <thead>
@@ -331,6 +410,7 @@ ReservationToken: [redacted]
 <tr><td><code>Total</code></td><td><code>Integer</code></td></tr>
 </tbody>
 </table>
+<section class="integration">
 <p><strong>Creation and restoration:</strong></p>
 <ul>
 <li><strong>Creation mode:</strong> <code>seed</code></li>
@@ -339,6 +419,7 @@ ReservationToken: [redacted]
 <li><strong>Restore:</strong> Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without <code>init</code>)</li>
 <li><strong>Host choice:</strong> Host chooses creation (<code>Parse</code>, <code>Input&lt;T&gt;</code>, ordinary <code>JsonSerializer</code>) for new external input, or explicit persistence restoration (<code>DomainRestorer.Restore&lt;T&gt;</code> / <code>restorer.CreateJsonOptions()</code>) for saved state.</li>
 </ul>
+</section>
 <p><strong>Action field effects:</strong></p>
 <table>
 <thead>
@@ -358,11 +439,11 @@ ReservationToken: [redacted]
 <tr><td><code>OrderPlaced</code></td><td><code>_ =&gt; with { Total: Total + 1 }</code></td></tr>
 </tbody>
 </table>
-<p><strong>Verified transitions:</strong></p>
+<p><strong>Transition examples</strong></p>
 <ul>
-<li><strong>counts placements</strong> <em>[not run]</em> — fulfills <code>SPEC-COUNT-001</code>
+<li>Author label · <strong>counts placements</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-COUNT-001</code>
 <ul>
-<li><code>[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]</code> is { Total: 1 } <em>(demonstrated sequence)</em></li>
+<li><a id="m-Test.FullCoverage/shapes/OrderCount/verify/1/row/1" data-input="[OrderEvent.OrderPlaced { OrderId: &quot;aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&quot; }]" data-result="not run"></a><code>[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]</code> is { Total: 1 } <em>(demonstrated sequence)</em></li>
 </ul>
 </li>
 </ul>
@@ -391,6 +472,7 @@ Status: OrderStatus.Draft
 Total: 20.00
 Items: [LineItem.Standard]
 </pre>
+<section class="integration">
 <p><strong>Creation and restoration:</strong></p>
 <ul>
 <li><strong>Creation mode:</strong> <code>none</code></li>
@@ -401,6 +483,7 @@ Items: [LineItem.Standard]
 <li><strong>Reachable from creation:</strong> <em>none</em></li>
 <li><strong>Restorable only (not reachable from creation):</strong> <code>Draft</code>, <code>Confirmed</code>, <code>Paid</code>, <code>Cancelled</code></li>
 </ul>
+</section>
 <p><strong>Action field effects:</strong></p>
 <table>
 <thead>
@@ -411,6 +494,9 @@ Items: [LineItem.Standard]
 <tr><td><code>Pay</code></td><td><code>Confirmed</code></td><td>preserved</td><td>changed</td><td>preserved</td><td>preserved</td></tr>
 </tbody>
 </table>
+<section class="route"><h4 id="m-Test.FullCoverage/entities/Order/command/Confirm" data-command="Confirm">Confirm</h4><pre class="contract">Confirm</pre><p><strong>Draft → Confirmed</strong><br><span class="gap">Allowed by the rule · no verified example</span></p></section>
+<section class="route"><h4 id="m-Test.FullCoverage/entities/Order/command/Pay" data-command="Pay">Pay</h4><pre class="contract">Pay</pre><p><strong>Confirmed → Paid</strong><br><span class="gap">Allowed by the rule · no verified example</span></p></section>
+<section class="matrix">
 <p><strong>Commands by state:</strong></p>
 <table>
 <thead>
@@ -423,6 +509,7 @@ Items: [LineItem.Standard]
 <tr><td><code>Cancelled</code></td><td>not allowed</td><td>not allowed</td></tr>
 </tbody>
 </table>
+</section>
 <p><strong>State transitions:</strong></p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 <pre class="mermaid">
@@ -439,13 +526,13 @@ flowchart LR
 <p><strong>Final states:</strong> <code>Paid</code></p>
 <p><strong>Never:</strong></p>
 <ul>
-<li><code>Paid</code> never reaches <code>Draft</code> by one arrow — Payment cannot be undone</li>
+<li><code>Paid</code> never reaches <code>Draft</code> by one arrow · Author’s reason — Payment cannot be undone</li>
 </ul>
-<p><strong>Verified transitions:</strong></p>
+<p><strong>Transition examples</strong></p>
 <ul>
-<li><strong>lifecycle</strong> <em>[not run]</em> — fulfills <code>SPEC-LIFE-001</code>
+<li>Author label · <strong>lifecycle</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-LIFE-001</code>
 <ul>
-<li><code>Confirm(Order.Draft)</code> is { Status: OrderStatus.Confirmed } — inferred: <code>Confirm(Order.Draft): Order</code> <em>(assumed start)</em></li>
+<li><a id="m-Test.FullCoverage/entities/Order/verify/1/row/1" data-input="Confirm(Order.Draft)" data-result="not run"></a><code>Confirm(Order.Draft)</code> is { Status: OrderStatus.Confirmed } — inferred: <code>Confirm(Order.Draft): Order</code> <em>(assumed start)</em></li>
 </ul>
 </li>
 </ul>
@@ -487,7 +574,7 @@ mermaid.initialize({
   startOnLoad: true,
   securityLevel: "strict",
   theme: "base",
-  themeVariables: window.matchMedia("(prefers-color-scheme: dark)").matches
+  themeVariables: !window.matchMedia("(prefers-color-scheme: light)").matches
     ? { darkMode: true, background: "#100d1b", primaryColor: "#221630", primaryBorderColor: "#ab63f9", primaryTextColor: "#f4f2f8", lineColor: "#a5a2b1", edgeLabelBackground: "#100d1b" }
     : { background: "#ffffff", primaryColor: "#f8f5fe", primaryBorderColor: "#9040dc", primaryTextColor: "#1b1627", lineColor: "#7b7889", edgeLabelBackground: "#ffffff" }
 });
@@ -512,15 +599,128 @@ mermaid.initialize({
     return (decl.getAttribute("data-name") || "").indexOf(term) >= 0
       || words(decl.getAttribute("data-reqs")).indexOf(" " + term + " ") >= 0;
   }
+  var reader = document.getElementById("reader");
+  var buttons = reader.querySelectorAll("button");
+  var results = document.getElementById("matches");
+  var count = document.getElementById("count");
+  var directory = document.querySelectorAll(".decl");
+  var choices = [];
+  var failed = [];
+  history.scrollRestoration = "manual";
+  var view = history.state && history.state.view;
+  function target() {
+    try { return document.getElementById(decodeURIComponent(location.hash.slice(1))); }
+    catch (_) { return null; }
+  }
+  function remember() {
+    history.replaceState({view: view}, "");
+  }
+  function show(next) {
+    view = next === "developer" || next === "assurance" ? next : "business";
+    document.body.dataset.view = view;
+    buttons.forEach(function (b) { b.setAttribute("aria-pressed", b.value === view); });
+    remember();
+  }
+  function follow(item, focus) {
+    item = item || target();
+    if (!item) return;
+    if (item.closest(".hidden")) {
+      input.value = "";
+      trustOnly.checked = false;
+      apply();
+    }
+    var destination = item.closest(".case") || item;
+    if (focus && destination.closest("main")) {
+      destination.tabIndex = -1;
+      destination.focus({preventScroll: true});
+    }
+    destination.scrollIntoView({block: "start"});
+  }
+  buttons.forEach(function (b) {
+    b.addEventListener("click", function () {
+      var item = target();
+      var rect = item && item.getBoundingClientRect();
+      if (!rect || rect.bottom < reader.offsetHeight || rect.top >= innerHeight) {
+        var main = reader.parentElement.getBoundingClientRect();
+        var readingLine = Math.max(reader.offsetHeight, parseFloat(getComputedStyle(reader).scrollMarginTop));
+        var here = document.elementFromPoint(main.left + main.width / 2, readingLine + 8);
+        var local = here && here.closest(".case, .route, .decl li:has(> a[id]), .decl tr:has([data-command]), .decl");
+        if (local) item = local.id ? local : local.querySelector("[id]");
+      }
+      show(b.value);
+      if (item && item.id !== "filter") follow(item);
+    });
+  });
+  function add(decl, item, name, detail) {
+    choices.push({decl: decl, item: item, name: name, detail: detail, key: (name + " " + detail).toLowerCase()});
+  }
+  directory.forEach(function (decl) {
+    var qualified = decl.id.slice(2);
+    add(decl, decl, qualified, "");
+    decl.querySelectorAll("[data-command]").forEach(function (command) {
+      add(decl, command, qualified + "." + command.dataset.command, "Command");
+    });
+    decl.querySelectorAll("a[data-result]").forEach(function (anchor) {
+      var row = anchor.parentElement;
+      var parts = anchor.id.split("/");
+      var position = parts[parts.length - 3] + "." + parts[parts.length - 1];
+      var detail = "Example " + position + " · " + anchor.dataset.result + " · " + anchor.dataset.input;
+      add(decl, anchor, qualified, detail);
+      if (anchor.dataset.result === "failed") failed.push(anchor);
+      anchor.href = "#" + anchor.id;
+      anchor.textContent = position;
+      anchor.setAttribute("aria-label", qualified + " · " + detail);
+      row.classList.add("case");
+    });
+  });
+  document.querySelectorAll('.decl a[href*="/row/"]:not([id])').forEach(function (link) {
+    var anchor = document.getElementById(link.getAttribute("href").slice(1));
+    if (!anchor || link.closest(".route")) return;
+    var status = anchor.dataset.result;
+    if (!status || status === "verified") return;
+    if (link.closest(".matrix")) link.append(" · " + status);
+    if (status === "failed") link.classList.add("row-failed");
+  });
+  if (failed.length) {
+    var shortcut = document.getElementById("failures");
+    shortcut.hidden = false;
+    shortcut.textContent = failed.length + (failed.length === 1 ? " failed example" : " failed examples") + " ↓";
+    function nextFailure() {
+      shortcut.href = "#" + failed[(failed.indexOf(target()) + 1) % failed.length].id;
+    }
+    nextFailure();
+    window.addEventListener("hashchange", nextFailure);
+  }
   function apply() {
-    var terms = input.value.toLowerCase().split(/\s+/).filter(function (t) { return t.length > 0; });
+    var terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
     if (trustOnly.checked) terms.push("trust:");
     var active = terms.length > 0;
-    document.body.classList.toggle("filtering", active);
+    results.replaceChildren();
+    var hits = new Set();
+    var total = 0;
+    if (active) choices.forEach(function (choice) {
+      if (!terms.every(function (t) {
+        return matches(choice.decl, t) || (!/^(@|trust:|missing:)/.test(t) && choice.key.includes(t));
+      })) return;
+      hits.add(choice.decl);
+      var li = document.createElement("li");
+      var link = document.createElement("a");
+      link.href = "#" + choice.item.id;
+      link.textContent = choice.name;
+      if (choice.detail) {
+        var detail = document.createElement("small");
+        detail.textContent = choice.detail;
+        link.append(detail);
+      }
+      li.append(link);
+      results.append(li);
+      total++;
+    });
+    count.textContent = active ? total + (total === 1 ? " result" : " results") : "";
     document.querySelectorAll("section.page").forEach(function (page) {
       var shown = 0;
       page.querySelectorAll(".decl").forEach(function (decl) {
-        var hit = !active || terms.every(function (t) { return matches(decl, t); });
+        var hit = !active || hits.has(decl);
         decl.classList.toggle("hidden", !hit);
         if (hit) shown++;
       });
@@ -530,8 +730,28 @@ mermaid.initialize({
       page.classList.toggle("hidden", active && shown === 0);
     });
   }
+  results.addEventListener("click", function (event) {
+    var link = event.target.closest("a");
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    var hash = link.hash;
+    input.value = "";
+    trustOnly.checked = false;
+    apply();
+    if (location.hash === hash) follow(null, true);
+    else location.hash = hash;
+  });
   input.addEventListener("input", apply);
+  input.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && results.firstChild) results.firstChild.firstChild.click();
+  });
   trustOnly.addEventListener("change", apply);
+  window.addEventListener("hashchange", function () { remember(); follow(null, true); });
+  window.addEventListener("pageshow", function () { follow(); });
+  reader.hidden = false;
+  show(view);
+  apply();
+  follow();
 })();
 </script>
 </body>
