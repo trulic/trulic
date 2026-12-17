@@ -4,7 +4,7 @@
   "Declarations": {
     "Commerce.Orders.AmountDue": {
       "Logic": "ba05225102a5388e",
-      "Rows": "ea2b79ef75613384",
+      "Rows": "8a4a59be47383b3d",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 1,
@@ -64,7 +64,7 @@
     },
     "Commerce.Orders.IsOverdue": {
       "Logic": "022d92b9ae0b60a8",
-      "Rows": "4301afef573842ad",
+      "Rows": "31b39bea18e8e0d9",
       "Verdicts": {
         "Variants": 4,
         "ByRow": 4,
@@ -166,7 +166,7 @@
     },
     "Commerce.Orders.Money": {
       "Logic": "f162e61c5ebc8068",
-      "Rows": "9daf9af32f47377d",
+      "Rows": "b633a9295fe5698d",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 1,
@@ -247,7 +247,7 @@
     },
     "Commerce.Orders.Order": {
       "Logic": "25d02d74beb8eebc",
-      "Rows": "a864c2f081d4271f",
+      "Rows": "452238a6a246e320",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 3,
@@ -328,7 +328,7 @@
     },
     "Commerce.Orders.OrderError": {
       "Logic": "f162e61c5ebc8068",
-      "Rows": "b99b4be9e4b26a2e",
+      "Rows": "c0cefa82109c423a",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -345,7 +345,7 @@
     },
     "Commerce.Orders.OrderStatus": {
       "Logic": "2c25109bbd576071",
-      "Rows": "23f4fd0151e369dc",
+      "Rows": "8e29aca828110eff",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -362,7 +362,7 @@
     },
     "Commerce.Orders.Rate": {
       "Logic": "8572d6fd16ef9586",
-      "Rows": "7cb2bea134ef5458",
+      "Rows": "b87587a6c045f8e3",
       "Verdicts": {
         "Variants": 6,
         "ByRow": 1,
@@ -523,7 +523,7 @@
     },
     "Examples.AdvancedPatterns.Attachment": {
       "Logic": "cd182d28ddf9a727",
-      "Rows": "eeeede4b0235b1b9",
+      "Rows": "e2194d5ff3903956",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -540,7 +540,7 @@
     },
     "Examples.AdvancedPatterns.AttachmentSize": {
       "Logic": "c8022c02077f35c9",
-      "Rows": "958538e9d3eb15eb",
+      "Rows": "407780708d3a3116",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -625,7 +625,7 @@
     },
     "Examples.AdvancedPatterns.FirstPage": {
       "Logic": "c640953a3bfb4c47",
-      "Rows": "6817dcf918194d17",
+      "Rows": "dca0733f618ec6c4",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -642,7 +642,7 @@
     },
     "Examples.AdvancedPatterns.Page": {
       "Logic": "ea8e79c943b9965b",
-      "Rows": "846d134185891c28",
+      "Rows": "ee30b218b3d724b6",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -659,7 +659,7 @@
     },
     "Examples.AdvancedPatterns.Product": {
       "Logic": "836424ac63b8e4ad",
-      "Rows": "04624a3d57eee2ce",
+      "Rows": "e7ffbe66ecbab09c",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1128,7 +1128,7 @@
     },
     "Examples.Core.ApplyDiscount": {
       "Logic": "697f7dfe3b8b3520",
-      "Rows": "9200e0efc7536b91",
+      "Rows": "9787c61aeddd5f7a",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 1,
@@ -1188,7 +1188,7 @@
     },
     "Examples.Core.Audit": {
       "Logic": "364b3da2dc3c1df8",
-      "Rows": "d4e6c1d00c9bf402",
+      "Rows": "ff866e8456182a42",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1205,7 +1205,7 @@
     },
     "Examples.Core.Billable": {
       "Logic": "6b10cf1214b8bf23",
-      "Rows": "818d62a83ce503b0",
+      "Rows": "39626b9d49441c5a",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1641,7 +1641,7 @@
     },
     "Examples.Core.Flags": {
       "Logic": "036d99eb44827c76",
-      "Rows": "5a066739e3da86d3",
+      "Rows": "26a884976d5aa267",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1658,7 +1658,7 @@
     },
     "Examples.Core.LineItem": {
       "Logic": "166070206cdfe58b",
-      "Rows": "89d2ec39a9a49df2",
+      "Rows": "345043bd1040821a",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1692,7 +1692,7 @@
     },
     "Examples.Core.Order": {
       "Logic": "6c272c1a1725b952",
-      "Rows": "46d7a1383aca5a26",
+      "Rows": "9ed14979380a19b8",
       "Verdicts": {
         "Variants": 10,
         "ByRow": 8,
@@ -1920,7 +1920,7 @@
     },
     "Examples.Core.OrderError": {
       "Logic": "812ec616891b899b",
-      "Rows": "3388c118d6ab0172",
+      "Rows": "68c7799d439cecbe",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1937,7 +1937,7 @@
     },
     "Examples.Core.OrderStatus": {
       "Logic": "330138f5b23af319",
-      "Rows": "3388c118d6ab0172",
+      "Rows": "68c7799d439cecbe",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2664,7 +2664,7 @@
     },
     "Examples.EventsAndProjections.DiscountedTotal": {
       "Logic": "f6ec6139d7f7f6bc",
-      "Rows": "4e8d4ceaf0774357",
+      "Rows": "ed71ecc1ae309c0e",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2698,7 +2698,7 @@
     },
     "Examples.EventsAndProjections.Order": {
       "Logic": "667f69dbff5ea872",
-      "Rows": "e49e18b781f7d7d2",
+      "Rows": "1c05bce5052358ba",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2715,7 +2715,7 @@
     },
     "Examples.EventsAndProjections.OrderError": {
       "Logic": "dffac37aa225219b",
-      "Rows": "6f1951a737a0b7ee",
+      "Rows": "70a4de2828c10ef3",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2732,7 +2732,7 @@
     },
     "Examples.EventsAndProjections.OrderEvent": {
       "Logic": "2c98fdc7e95e1577",
-      "Rows": "364d4a7d7fbd7782",
+      "Rows": "1487c37d0f59a648",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2749,7 +2749,7 @@
     },
     "Examples.EventsAndProjections.OrderStatus": {
       "Logic": "6ed05493dfff57a2",
-      "Rows": "b8fbef666ec63181",
+      "Rows": "d834682c9a43aeb4",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2868,7 +2868,7 @@
     },
     "Examples.EventsAndProjections.SubmitOrder": {
       "Logic": "63260c4958139413",
-      "Rows": "14af65030f63e50f",
+      "Rows": "daf35c26b50857c4",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 1,
@@ -3128,7 +3128,7 @@
     },
     "Examples.Governance.PublicProfile": {
       "Logic": "8e082b9f6ac798a9",
-      "Rows": "1c33794397c4b237",
+      "Rows": "4f688f6df7c666b7",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3145,7 +3145,7 @@
     },
     "Examples.Governance.RedactEmail": {
       "Logic": "2864f6d145400255",
-      "Rows": "ae2f398c9b2fe825",
+      "Rows": "a41e200ca53fe6f0",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3162,7 +3162,7 @@
     },
     "Examples.Governance.RedactName": {
       "Logic": "ee7c7d96d17f58c3",
-      "Rows": "6fae2918c2f15f37",
+      "Rows": "394738e613c874eb",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3179,7 +3179,7 @@
     },
     "Examples.Governance.SanitizeForPublic": {
       "Logic": "b50010c74e824ad6",
-      "Rows": "c1f046805e057a0a",
+      "Rows": "f98b3c1eb37fddab",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3213,7 +3213,7 @@
     },
     "Examples.Governance.User": {
       "Logic": "54ae1daf329817fb",
-      "Rows": "aa35c1f96eb80906",
+      "Rows": "50769074a8945bc5",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4180,7 +4180,7 @@
     },
     "Examples.Shared.Email": {
       "Logic": "f8c0aa3feeb2bb2c",
-      "Rows": "f0e0a487e7763558",
+      "Rows": "d74634e6a48c2121",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 1,
@@ -4219,7 +4219,7 @@
     },
     "Examples.Shared.Money": {
       "Logic": "cac28a0c669747b8",
-      "Rows": "e0f7b22d16117baf",
+      "Rows": "d74e0d9998f9e219",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 1,
@@ -4279,7 +4279,7 @@
     },
     "Examples.Shared.Quantity": {
       "Logic": "7f8262fde342b658",
-      "Rows": "012b0f3a86c7f019",
+      "Rows": "43292f21290de22e",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 0,
@@ -4339,7 +4339,7 @@
     },
     "Examples.Shared.Rate": {
       "Logic": "93981971f3b7fd19",
-      "Rows": "7fdf130082b2770d",
+      "Rows": "187fc957986b8e6d",
       "Verdicts": {
         "Variants": 5,
         "ByRow": 1,
@@ -4462,7 +4462,7 @@
     },
     "Examples.Shared.Sku": {
       "Logic": "10390eac209ef45e",
-      "Rows": "06493f8dfa99985f",
+      "Rows": "cfc2419a40447308",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,

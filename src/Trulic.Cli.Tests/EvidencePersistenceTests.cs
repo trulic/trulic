@@ -30,6 +30,60 @@ public sealed class EvidencePersistenceTests : IDisposable
     private (int ExitCode, string Output) Compile(params string[] arguments) => CliCommandHarness.RunIn<CompileCommand>(_root, "compile", arguments);
 
     [Fact]
+    public void NamedExampleEditRemovesBoundaryCredit()
+    {
+        const string source = """
+            module Shop.Prices
+            shape Parcel {
+              Weight: Integer
+              example Small { Weight: 20 }
+            }
+            pure ParcelFee(parcel: Parcel): Integer
+              verify "rates" {
+                (Parcel.Small) == 5
+                (Parcel { Weight: 30 }) == 12
+              }
+            { return parcel.Weight > 20 ? 12 : 5 }
+            """;
+        var path = Path.Combine(_root, "Rule.trulic");
+        File.WriteAllText(path, source);
+        var first = Compile("--update-baseline");
+        Assert.True(first.ExitCode == 0, first.Output);
+        Assert.Single(Boundary().GetProperty("caughtBy").EnumerateArray());
+        File.WriteAllText(path, source.Replace("Weight: 20", "Weight: 19", StringComparison.Ordinal));
+        var edited = Compile("--update-baseline");
+        Assert.Equal(1, edited.ExitCode);
+        Assert.Contains("TRULIC3017", edited.Output, StringComparison.Ordinal);
+        Assert.Equal("Indistinguishable", Boundary().GetProperty("verdict").GetString());
+        Assert.False(Boundary().TryGetProperty("caughtBy", out _));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FailureStillCatchesAnEditWhenAnotherExampleThrows(bool first)
+    {
+        const string overflow = "(9223372036854775807) == 9223372036854775806";
+        const string fails = "(2) == 1";
+        File.WriteAllText(Path.Combine(_root, "Rule.trulic"), $$"""
+            module Shop.Prices
+            pure Discount(n: Integer): Integer
+              verify "rates" {
+                {{(first ? fails : overflow)}}
+                {{(first ? overflow : fails)}}
+              }
+            { return n - 1 }
+            """);
+        var run = Compile("--update-baseline");
+        Assert.True(run.ExitCode == 0, run.Output);
+        using var docs = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+        var variant = Assert.Single(docs.RootElement.GetProperty("evidence").GetProperty("variants").EnumerateArray());
+        Assert.Equal("- -> +", variant.GetProperty("edit").GetString());
+        var caught = Assert.Single(variant.GetProperty("caughtBy").EnumerateArray());
+        Assert.Equal(first ? "Discount_rates_Case1" : "Discount_rates_Case2", caught.GetProperty("entry").GetString());
+    }
+
+    [Fact]
     public void CallerEditRechecksTheBoundaryThatItsExamplesUsedToCatch()
     {
         const string source = """
@@ -102,6 +156,40 @@ public sealed class EvidencePersistenceTests : IDisposable
             """, line);
         Assert.Equal(0, Compile().ExitCode);
         Assert.Equal(variant.GetRawText(), Boundary().GetRawText());
+    }
+
+    [Fact]
+    public void ReplayCitesTheExampleThatCaughtAnEditToTheInitialState()
+    {
+        File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
+            module Shop.Facts
+            union Notice {
+              Ping
+              Purchase
+            }
+            shape Ledger {
+              Paid: Boolean
+              transitions {
+                init { Paid: false }
+                Notice {
+                  Ping: _ => unchanged
+                  Purchase: _ => with { Paid: true }
+                }
+                verify "receipts" {
+                  [Notice.Ping] is { Paid: false }
+                  [Notice.Purchase] is { Paid: true }
+                }
+              }
+            }
+            """);
+        var result = Compile("--update-baseline");
+        Assert.True(result.ExitCode == 0, result.Output);
+        var page = File.ReadAllLines(Path.Combine(_root, "docs/generated/Shop.Facts.md"));
+        Assert.Equal(new[]
+        {
+            """- `false -> true` (occurrence 1) caught by `Shop.Facts.Ledger` ["receipts", row 1](Shop.Facts.md#/shapes/Ledger/verify/1/row/1)""",
+            """- `true -> false` (occurrence 1) caught by `Shop.Facts.Ledger` ["receipts", row 2](Shop.Facts.md#/shapes/Ledger/verify/1/row/2)""",
+        }, page.Where(line => line.Contains("caught by", StringComparison.Ordinal)));
     }
 
     [Theory]

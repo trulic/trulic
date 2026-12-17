@@ -10,8 +10,11 @@ amended: 2026-12-17
 > around a boundary. This let a build reuse a verdict after the example
 > stopped distinguishing the variant. The [rows hash](../../CONTEXT.md#compiler-and-runtime)
 > now includes the transitive Logic Hash of each caller whose rows can judge
-> the declaration. This can cause extra measurements after edits to other
-> paths in the caller. It avoids a new sweep of unrelated declarations.
+> the declaration. A named example can also move an input. Its value lies
+> outside the Logic Hash, so include the specifications of the types that
+> supply examples, even through another example. These choices can cause
+> extra measurements after edits to other paths or examples on the same
+> type. They avoid a new sweep of unrelated declarations.
 >
 > Only a failure of an example against the exact variant establishes that
 > the example caught it. A suggested input or an executed branch cannot

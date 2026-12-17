@@ -45,7 +45,7 @@ internal sealed class DocMutationRedaction
         string? Text(string? text, bool statesInputs) =>
             text is not null && (statesInputs && statesSecrets || _fields.Renders(text)) ? DocRedaction.Placeholder : text;
         var edit = ShowsEdit(variant) ? Text(variant.Edit, statesInputs: false)! : DocRedaction.Placeholder;
-        var caught = variant.Verdict == DocMutationVerdict.DistinguishedByRowFailure && !statesSecrets
+        var caught = variant.Verdict is DocMutationVerdict.DistinguishedByRowFailure or DocMutationVerdict.DistinguishedByDefect && !statesSecrets
             && edit != DocRedaction.Placeholder && verified is not null
             ? variant.CaughtBy?.Where(row => verified.Contains(row) && !_secretSubjects.Contains(row.Target)).ToArray()
             : null;

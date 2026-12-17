@@ -9758,7 +9758,7 @@ For an operand drop, a killing row also gives the deletion alternative for the c
 
 **The ratchet.** `mutation-baseline.json` schema 0.4 stores each declaration's `Logic`, `Rows`, `Verdicts` and full typed `Variants`. Counts distinguish rows, defects, analysis, proofs, Z3 equivalence, sampled equivalence, survivors, missing oracles and unassessed variants. Sample records retain the actual attempted, compared, excluded and lost counts, fixed seed, boundary assignments, parameter domains, complete input-schedule digest and the prover's refusal.
 
-`Logic` follows the declaration and type identities the binder resolves in source scope. `Rows` includes the specification blocks and the logic of callers that can judge the declaration. A change to a caller can change the inputs that reach the declaration. An unrelated same-named type changes neither hash. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
+`Logic` follows the declaration and type identities the binder resolves in source scope. `Rows` includes the specification blocks and the logic of callers that can judge the declaration. It also covers the specifications that supply named examples. A change to a caller or an example can change the inputs that reach the declaration. An unrelated same-named type changes neither hash. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
 
 The documentation links a mutation to each disclosed example that passed on the original and failed on that variant. In `docs.json`, `caughtBy` identifies those examples. A proposed `row` for a surviving variant has no such credit.
 

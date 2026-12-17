@@ -541,6 +541,10 @@ public static class DocumentationMarkdownEmitter
             .Where(owner => owner.Evidence is not null)
             .ToLookup(owner => (owner.Kind == DocOutcomeOwnerKind.Function, owner.Declaration));
 
+        // A replay seed belongs to the declaration but has no command or fact-group owner.
+        public ILookup<string, DocMutationVariant> Caught { get; } = (module.Evidence?.Variants ?? [])
+            .Where(variant => variant.CaughtBy is { Count: > 0 }).ToLookup(variant => variant.Subject, StringComparer.Ordinal);
+
         public DocEvidenceLinks Links { get; } = DocEvidenceLinks.Of(docs);
 
         public string Link(string text) => TrackerLinkSubstitution.Apply(text, Trackers);
@@ -702,34 +706,34 @@ public static class DocumentationMarkdownEmitter
 
     private static void WriteEvidence(Page page, string declaration, bool function)
     {
-        var owners = page.Owners[(function, page.Module + "." + declaration)].ToList();
-        if (owners.Count == 0)
-            return;
+        var target = page.Module + "." + declaration;
+        var owners = page.Owners[(function, target)];
         var sb = page.Builder;
         if (function)
         {
             foreach (var owner in owners)
                 WriteFigure(sb, owner.Evidence!);
-            WriteCatches(page, owners);
-            return;
         }
-        sb.Append("**Evidence:**\n\n");
-        foreach (var owner in owners)
-            sb.Append("- ").Append(owner switch
-            {
-                { Name: null } => "checks",
-                { Kind: DocOutcomeOwnerKind.Facts } => $"`{owner.Name}` facts",
-                _ => $"`{owner.Name}`",
-            }).Append(": ").Append(owner.Evidence!.Summary).Append('\n');
-        sb.Append('\n');
-        WriteCatches(page, owners);
+        else if (owners.Any())
+        {
+            sb.Append("**Evidence:**\n\n");
+            foreach (var owner in owners)
+                sb.Append("- ").Append(owner switch
+                {
+                    { Name: null } => "checks",
+                    { Kind: DocOutcomeOwnerKind.Facts } => $"`{owner.Name}` facts",
+                    _ => $"`{owner.Name}`",
+                }).Append(": ").Append(owner.Evidence!.Summary).Append('\n');
+            sb.Append('\n');
+        }
+        var hasFunction = page.Owners.Contains((true, target));
+        WriteCatches(page, page.Caught[target].Where(variant => function == (hasFunction && variant.Owners.Contains(target))));
     }
 
-    private static void WriteCatches(Page page, List<DocOutcomeOwner> owners)
+    private static void WriteCatches(Page page, IEnumerable<DocMutationVariant> variants)
     {
         var wrote = false;
-        foreach (var variant in owners.SelectMany(owner => owner.Evidence!.Variants ?? [])
-            .Where(variant => variant.CaughtBy is { Count: > 0 }).Distinct())
+        foreach (var variant in variants)
         {
             var links = variant.CaughtBy!.Where(row => page.Links.Find(row) is not null)
                 .Select(row => $"{InlineCode(row.Target)} {EvidenceReference(page, row)}").ToList();

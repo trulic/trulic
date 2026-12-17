@@ -225,6 +225,7 @@ Total: 120.00
 
 - `OrderEvent` facts: 5 outcomes · 4 by rows · 1 without evidence (1 plain; no row owed) · CC 2; mutation: 3 variants · 2 by rows · 1 by analysis
 
+- `false -> true` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["a capture before submission aborts the replay; the later submission never rescues it", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/2/row/1)
 - `true -> false` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["accumulates captures made after submission", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/1/row/1)
 - `Submitted -> true` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["a capture before submission aborts the replay; the later submission never rescues it", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/2/row/1)
 

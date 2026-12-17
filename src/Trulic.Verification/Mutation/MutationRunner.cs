@@ -1350,7 +1350,7 @@ internal sealed class MutationRunner : IMutationRunner
             variant, outcome, qualifiedCount, disqualifiedCount,
             executedRowCount: infrastructureLoss ? 0 : fragment.Results.Count,
             siteReached: true, equivalenceAssessment);
-        if (result.Outcome != MutationVariantOutcome.DistinguishedByRowFailure)
+        if (result.Outcome is not (MutationVariantOutcome.DistinguishedByRowFailure or MutationVariantOutcome.DistinguishedByDefect))
             return result;
         return result with
         {
