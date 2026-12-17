@@ -235,6 +235,68 @@ pure Echo(n: Integer): Integer
         Assert.Contains("extern", r.Reason);
     }
 
+    [Theory]
+    [InlineData("Hash(n).Echo()")]
+    [InlineData("n.Hash()")]
+    [InlineData("(n + 1).Hash()")]
+    [InlineData("match n {\n  _ => n\n  5 => Hash(n).Echo()\n}")]
+    [InlineData("Echo(Hash(n))")]
+    public void AResultPattern_SeesAnImportedExternInEitherCallForm(string expression)
+    {
+        var library = TrulicParser.Parse("""
+            extern module Lib.Crypto impl "Crypto.impl.cs"
+            public extern Hash(n: Integer): Integer
+            """);
+        var app = TrulicParser.Parse($$"""
+            module App.Core
+            import Lib.Crypto
+            shape Box { Value: Integer }
+            pure Echo(n: Integer): Integer
+              verify "zero" { (0) == 0 }
+            {
+              return n
+            }
+            pure Wrap(n: Integer): Box
+              verify "wrapped" forall (n) {
+                (n) is { Value: {{expression}} }
+              }
+            {
+              return Box { Value: n }
+            }
+            """);
+        var modules = new[] { library, app };
+        var hir = HirBinder.Bind(app, modules);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Name == "Wrap");
+        var proof = fn.Forall.Single();
+        var refusal = ProofRefusalPredicate.Check(
+            proof.Where, proof.Rows, fn, hir, ExternTaintAnalyzer.Analyze(modules));
+
+        Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, refusal?.RefusalKind);
+        Assert.Equal("Lib.Crypto.Hash", refusal?.ExternFqn);
+    }
+
+    [Theory]
+    [InlineData("Value: Hash(n)")]
+    [InlineData("Value == Hash(n)")]
+    public void AResultPattern_CannotHideAnExtern(string pattern)
+    {
+        var refusal = Check($$"""
+            module Test.Refuse
+            extern Hash(x: Integer): Integer
+            shape Box { Value: Integer }
+            pure Wrap(n: Integer): Box
+              verify "wrapped" forall (n) {
+                (n) is { {{pattern}} }
+              }
+            {
+              return Box { Value: n }
+            }
+            """);
+
+        Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, refusal?.RefusalKind);
+        Assert.Equal("Test.Refuse.Hash", refusal?.ExternFqn);
+    }
+
     [Fact]
     public void ExternTaint_Wins_OverDecimalRefusalThatAppearsEarlierInWalk()
     {

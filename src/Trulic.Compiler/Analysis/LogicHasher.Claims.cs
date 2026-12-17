@@ -13,9 +13,7 @@ public static partial class LogicHasher
     /// <summary>
     /// The claim key's hash of the <c>forall</c> block <paramref name="block"/> of <paramref name="subject"/>, with the
     /// declarations it refers to folded into <paramref name="seed"/>. The key keys the proof cache and seeds sampling, so
-    /// its form is pinned: it writes each application of <c>it</c> as a call of <paramref name="subject"/> by name, and
-    /// a node <see cref="ClaimRows"/> reads at its place takes its type and symbol from there and names no receiver
-    /// function.
+    /// its form writes each application of <c>it</c> as a call of <paramref name="subject"/> by name.
     /// </summary>
     internal static ulong ClaimHash(
         ulong seed,
@@ -108,8 +106,7 @@ public static partial class LogicHasher
                         AddSymbol(member.Symbol);
                         break;
                     case BoundCall call:
-                        if (!rows.ReadsAtPlace(call) || !call.IsReceiverCall)
-                            AddSymbol(call.Target);
+                        AddSymbol(call.Target);
                         break;
                 }
                 break;
@@ -148,184 +145,29 @@ public static partial class LogicHasher
         }
     }
 
-    /// <summary>What the claim key reads specially in a function's <c>forall</c> block: the applications of <c>it</c> in
-    /// its rows, and the nodes read at their place. Those are the block, its rows and expectations, and each expression
-    /// and statement of a row with the arms, table rows and indexed segments it holds; a leaf, a pattern, the parameters
-    /// of a lambda and every node of a kind not listed in <see cref="Reach"/> are read on the node.</summary>
-    internal sealed class ClaimRows
+    private sealed class ClaimRows
     {
         private readonly HashSet<BoundNode> _applications = new(ByReference.Instance);
-        private readonly HashSet<BoundNode> _atPlace = new(ByReference.Instance);
-        private readonly BoundFunctionDecl _subject;
 
-        private ClaimRows(BoundFunctionDecl subject) => _subject = subject;
+        private ClaimRows(string subject) => Subject = subject;
 
-        internal string Subject => _subject.Name;
+        internal string Subject { get; }
 
-        /// <summary>Whether <paramref name="node"/> is <c>it(…)</c>, or a bare <c>it</c>, applying the function.</summary>
         internal bool Applies(BoundNode node) => _applications.Contains(node);
-
-        internal bool ReadsAtPlace(BoundNode node) => _atPlace.Contains(node);
 
         internal static ClaimRows Of(BoundForall block, BoundFunctionDecl subject)
         {
-            var rows = new ClaimRows(subject);
-            rows._atPlace.Add(block);
+            var rows = new ClaimRows(subject.Name);
             foreach (var row in block.Rows)
             {
-                rows._atPlace.Add(row);
-                foreach (var input in row.Inputs) rows.Reach(input.Value);
-                var expected = row.Expectation;
-                rows._atPlace.Add(expected);
-                rows.Reach(expected.Equality);
-                rows.Reach(expected.Rejects);
-                rows.ReachAll(expected.Emits);
-                if (expected.PatternItems is { } items)
+                foreach (var node in HirWalk.DescendantsAndSelf(row))
                 {
-                    foreach (var item in items)
-                    {
-                        rows._atPlace.Add(item);
-                        rows.Reach(item.Field);
-                        rows.Reach(item.Predicate);
-                    }
+                    if ((node is BoundCall call && HirBinder.Unwrap(call.Callee) is BoundIt)
+                        || (node is BoundIt && subject.Parameters.Length == 0))
+                        rows._applications.Add(node);
                 }
             }
             return rows;
-        }
-
-        private bool IsSubjectApplication(BoundNode node) =>
-            (node is BoundCall call && HirBinder.Unwrap(call.Callee) is BoundIt)
-            || (node is BoundIt && _subject.Parameters.Length == 0);
-
-        private void ReachAll<T>(ImmutableArray<T> nodes) where T : BoundNode
-        {
-            foreach (var node in nodes) Reach(node);
-        }
-
-        private void ReachAll<T>(ImmutableArray<T>? nodes) where T : BoundNode
-        {
-            if (nodes is { } present) ReachAll(present);
-        }
-
-        private void Reach(BoundNode? node)
-        {
-            if (node is null) return;
-            if (node is BoundExpr expr)
-                node = HirBinder.Unwrap(expr);
-            if (IsSubjectApplication(node))
-            {
-                _applications.Add(node);
-                _atPlace.Add(node);
-                if (node is BoundCall application) ReachAll(application.Arguments);
-                return;
-            }
-            switch (node)
-            {
-                case BoundCall call:
-                    Reach(call.Callee);
-                    ReachAll(call.Arguments);
-                    break;
-                case BoundBinary binary:
-                    Reach(binary.Left);
-                    Reach(binary.Right);
-                    break;
-                case BoundUnary unary:
-                    Reach(unary.Operand);
-                    break;
-                case BoundMemberAccess member:
-                    if (member.WrittenPath is not null)
-                        return;
-                    Reach(member.Object);
-                    break;
-                case BoundIndex index:
-                    Reach(index.Collection);
-                    Reach(index.Index);
-                    break;
-                case BoundList list:
-                    ReachAll(list.Elements);
-                    break;
-                case BoundConditional conditional:
-                    Reach(conditional.Condition);
-                    Reach(conditional.Then);
-                    Reach(conditional.Else);
-                    break;
-                case BoundSome some:
-                    Reach(some.Value);
-                    break;
-                case BoundRounded rounded:
-                    Reach(rounded.Operand);
-                    Reach(rounded.Increment);
-                    break;
-                case BoundLambda lambda:
-                    Reach(lambda.Body);
-                    break;
-                case BoundWith with:
-                    Reach(with.Base);
-                    ReachAll(with.Updates);
-                    break;
-                case BoundRecord record:
-                    ReachAll(record.Fields);
-                    break;
-                case BoundMap map:
-                    ReachAll(map.Entries);
-                    break;
-                case BoundFieldInit init:
-                    Reach(init.Value);
-                    break;
-                case BoundIndexedFieldUpdate indexed:
-                    foreach (var segment in indexed.Segments)
-                    {
-                        if (segment.Index is null) continue;
-                        _atPlace.Add(segment);
-                        Reach(segment.Index);
-                    }
-                    Reach(indexed.Value);
-                    break;
-                case BoundMatch match:
-                    Reach(match.Subject);
-                    foreach (var arm in match.Arms)
-                    {
-                        _atPlace.Add(arm);
-                        Reach(arm.Guard);
-                        Reach(arm.Body);
-                    }
-                    break;
-                case BoundTable table:
-                    ReachAll(table.Inputs);
-                    foreach (var row in table.Rows)
-                    {
-                        _atPlace.Add(row);
-                        Reach(row.Result);
-                    }
-                    break;
-                case BoundBlock block:
-                    ReachAll(block.Statements);
-                    Reach(block.Result);
-                    break;
-                case BoundExpressionStatement statement:
-                    Reach(statement.Expression);
-                    break;
-                case BoundReturn @return:
-                    Reach(@return.Value);
-                    break;
-                case BoundLet let:
-                    Reach(let.Value);
-                    break;
-                case BoundIf ifStatement:
-                    Reach(ifStatement.Condition);
-                    Reach(ifStatement.Then);
-                    Reach(ifStatement.Else);
-                    break;
-                case BoundEmit emit:
-                    Reach(emit.Event);
-                    break;
-                case BoundReject reject:
-                    Reach(reject.Error);
-                    break;
-                default:
-                    return;
-            }
-            _atPlace.Add(node);
         }
 
         private sealed class ByReference : IEqualityComparer<BoundNode>
