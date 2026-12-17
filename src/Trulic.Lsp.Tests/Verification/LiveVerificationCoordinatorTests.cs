@@ -165,6 +165,9 @@ public class LiveVerificationCoordinatorTests
             await coordinator.OnDocumentChangedAsync(path, module);
         await coordinator.WorkIdle;
 
+        // An edit captures coverage before it lands and again when its dead-outcome report lands. The edit's own
+        // bookkeeping can overtake that second capture, which then runs once more, so three passes is the most.
+        const int MaxPasses = 3;
         var observedClosures = new ConcurrentQueue<string[]>();
         coordinator.BeforeOutcomeCoverage = closure =>
             observedClosures.Enqueue([.. closure.Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal)]);
@@ -176,8 +179,8 @@ public class LiveVerificationCoordinatorTests
 
         Assert.NotEmpty(observedClosures);
         Assert.All(observedClosures, names => Assert.Equal(new[] { "Coord.Solo" }, names));
-        Assert.True(observedClosures.Count <= 2,
-            $"Expected at most pre-edit + post-dead-outcome pass for Coord.Solo, got {observedClosures.Count}.");
+        Assert.True(observedClosures.Count <= MaxPasses,
+            $"Expected at most {MaxPasses} passes for Coord.Solo, got {observedClosures.Count}.");
 
         // Editing a module in a 2-module component must inspect only that 2-module component, once per pass.
         observedClosures.Clear();
@@ -187,8 +190,8 @@ public class LiveVerificationCoordinatorTests
 
         Assert.NotEmpty(observedClosures);
         Assert.All(observedClosures, names => Assert.Equal(new[] { "Coord.Caller", "Coord.Edited" }, names));
-        Assert.True(observedClosures.Count <= 2,
-            $"Expected at most pre-edit + post-dead-outcome pass for the 2-module component, got {observedClosures.Count}.");
+        Assert.True(observedClosures.Count <= MaxPasses,
+            $"Expected at most {MaxPasses} passes for the 2-module component, got {observedClosures.Count}.");
 
         // ExtraDiagnosticsForFile also scopes to the file's connected component, even when given the full workspace.
         observedClosures.Clear();
