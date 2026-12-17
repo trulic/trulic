@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.IntegerRangePolicy
 
+[Source file](../../src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 ## Rationale

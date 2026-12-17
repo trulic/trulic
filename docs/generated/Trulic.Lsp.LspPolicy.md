@@ -1,5 +1,7 @@
 # Module: Trulic.Lsp.LspPolicy
 
+[Source file](../../src/Trulic.Lsp/LspPolicy.trulic)
+
 _Project: `src/Trulic.Lsp`_
 
 ## Rationale

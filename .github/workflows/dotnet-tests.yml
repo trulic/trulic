@@ -257,11 +257,16 @@ jobs:
           path: coverage/trulic.xml
           retention-days: 1
 
+      - name: Prepare the standalone docs page
+        run: |
+          mkdir -p artifacts/standalone
+          node eng/website/standalone.mjs > artifacts/standalone/index.html
+
       - name: Upload the docs page
         uses: actions/upload-artifact@v4
         with:
           name: trulic-docs
-          path: docs/generated/index.html
+          path: artifacts/standalone/index.html
           retention-days: 7
 
       - uses: ./.github/actions/verify-website

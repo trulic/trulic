@@ -301,7 +301,7 @@ internal static class FailedBuildDocs
                 validModules,
                 analysis,
                 config,
-                new DocRunFacts { BuildStatus = buildStatus },
+                new DocRunFacts { BuildStatus = buildStatus, SourceFiles = DocsOutput.SourceFiles(system, run) },
                 documented,
                 linkable);
 

@@ -23,7 +23,7 @@ public static class DocumentationHtmlEmitter
 
     /// <param name="badgeMark">The mark the pages carry in each recorded result. Only a marked
     /// <c>_[result]_</c> becomes a badge; the same text in an author's prose stays emphasis.</param>
-    public static string Emit(DocSystem docs, IReadOnlyList<HtmlDocPage> pages, string mermaidScript, string badgeMark = "")
+    public static string Emit(DocSystem docs, IReadOnlyList<HtmlDocPage> pages, string mermaidScript, string badgeMark = "", bool hasJson = false)
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
         if (pages is null) throw new ArgumentNullException(nameof(pages));
@@ -136,8 +136,9 @@ public static class DocumentationHtmlEmitter
         foreach (var page in pages)
         {
             var module = page.Module is null ? null : modules.FirstOrDefault(m => m.Name == page.Module);
+            var source = module is null ? null : DocumentationMarkdownEmitter.SourceUrl(module);
             var options = new MarkdownHtml.Options(
-                LinkTarget,
+                url => url == source || (hasJson && url == "docs.json") ? url : LinkTarget(url),
                 module is null ? null : raw => DeclarationAttributes(module, raw, tags, requirements, usedIds),
                 page.Id,
                 badgeMark.Length == 0 ? null : text => Badge(text, badgeMark), page.Reader);

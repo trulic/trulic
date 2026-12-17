@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.MatchPatternPolicy
 
+[Source file](../../src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 ## Rationale

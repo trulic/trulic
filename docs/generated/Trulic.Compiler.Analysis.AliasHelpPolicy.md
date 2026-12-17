@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.AliasHelpPolicy
 
+[Source file](../../src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 ## Rationale

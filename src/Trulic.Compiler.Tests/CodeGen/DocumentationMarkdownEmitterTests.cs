@@ -19,6 +19,42 @@ public class DocumentationMarkdownEmitterTests
     private static List<ParsedModule> ParseModules(params string[] sources) =>
         sources.Select(TrulicParser.Parse).ToList();
 
+    [Theory]
+    [InlineData("/home/user/Fees.trulic", false, null)]
+    [InlineData("D:/work/Fees.trulic", false, null)]
+    [InlineData(@"\\host\work\Fees.trulic", false, null)]
+    [InlineData("../secret/Fees.trulic", false, null)]
+    [InlineData("dir/../Fees.trulic", false, null)]
+    [InlineData("dir/not-source.md", false, null)]
+    [InlineData("Rates:EU.trulic", false, "Rates%3AEU.trulic")]
+    [InlineData("Å:EU.trulic", false, "%C3%85%3AEU.trulic")]
+    [InlineData("a:b.trulic", false, "a%3Ab.trulic")]
+    [InlineData("Current.trulic", true, "Current.trulic")]
+    public void OnlyLocalSourcePathsSurviveInTheModelAndBothPages(string path, bool stale, string? encoded)
+    {
+        var module = TrulicParser.Parse("module Shop.Fees\n");
+        var docs = DocSystemBuilder.Build([module], run: new DocRunFacts
+        {
+            EvidenceRevision = stale ? "previous" : null,
+            SourceFiles = new Dictionary<string, string> { [module.Name] = path },
+        }).System;
+        Assert.Equal(stale, docs.Revision!.StaleEvidence);
+        var markdown = DocumentationMarkdownEmitter.Emit(docs, docs.Modules.Single());
+        var html = DocumentationHtmlEmitter.Emit(docs, [new HtmlDocPage("m-Shop.Fees", module.Name, markdown, module.Name)], "");
+        using var json = System.Text.Json.JsonDocument.Parse(DocumentationJsonEmitter.Emit(docs));
+        var present = json.RootElement.GetProperty("modules")[0].TryGetProperty("sourceFile", out var file);
+        if (encoded is null)
+        {
+            Assert.False(present);
+            Assert.DoesNotContain("Source file", markdown);
+            Assert.DoesNotContain("Source file", html);
+            return;
+        }
+        Assert.Equal(path, file.GetString());
+        Assert.Contains($"[Source file](../../{encoded})", markdown);
+        Assert.Contains($"<a href=\"../../{encoded}\">Source file</a>", html);
+    }
+
     [Fact]
     public void EmptyModule_ProducesHeader()
     {

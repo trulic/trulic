@@ -1,5 +1,7 @@
 # Module: Examples.GroupAndRank
 
+[Source file](../../examples/GroupAndRank.trulic)
+
 _Project: `examples`_
 
 ## Rationale

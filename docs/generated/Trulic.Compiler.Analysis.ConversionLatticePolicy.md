@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.ConversionLatticePolicy
 
+[Source file](../../src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 ## Rationale

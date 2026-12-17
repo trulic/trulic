@@ -1,5 +1,7 @@
 # Module: Examples.AliasVerification
 
+[Source file](../../examples/AliasVerification.trulic)
+
 _Project: `examples`_
 
 **Claims:** verified

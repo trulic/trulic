@@ -1,5 +1,7 @@
 # Module: Trulic.Lsp.ProgressPolicy
 
+[Source file](../../src/Trulic.Lsp/ProgressPolicy.trulic)
+
 _Project: `src/Trulic.Lsp`_
 
 ## Rationale

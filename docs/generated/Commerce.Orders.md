@@ -1,5 +1,7 @@
 # Module: Commerce.Orders
 
+[Source file](../../examples/Orders.trulic)
+
 _Project: `examples`_
 
 ## Rationale

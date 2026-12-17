@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Config.ConfigSeverityPolicy
 
+[Source file](../../src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 ## Rationale

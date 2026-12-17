@@ -14,6 +14,8 @@ namespace Trulic.Compiler.Docs;
 
 public sealed record DocRunFacts
 {
+    public IReadOnlyDictionary<string, string>? SourceFiles { get; init; }
+
     public DocClaimRun? Claims { get; init; }
 
     public IReadOnlyDictionary<string, DocModuleBadge>? ModuleBadges { get; init; }
@@ -88,7 +90,7 @@ public static partial class DocSystemBuilder
         var rawRun = run ?? new DocRunFacts();
         var revision = ComputeRevision(modules, rawRun.EvidenceRevision, rawRun.HasEvidence);
         var effectiveRun = revision.StaleEvidence
-            ? new DocRunFacts { BuildStatus = rawRun.BuildStatus, EvidenceRevision = rawRun.EvidenceRevision }
+            ? new DocRunFacts { BuildStatus = rawRun.BuildStatus, EvidenceRevision = rawRun.EvidenceRevision, SourceFiles = rawRun.SourceFiles }
             : rawRun;
         var context = new Context(modules, inferred, DocOutcomeOwners.Complexities(analysed),
             HirOver(analysed, modules), config ?? TrulicProjectConfig.Empty, effectiveRun);
@@ -401,7 +403,10 @@ public static partial class DocSystemBuilder
             TrustReport.For(scope.Hir, context.ExternTaint, run.BuildTrust),
             // #407: a module the rollup leaves out declares no claim.
             run.ModuleBadges is null ? null
-                : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims);
+                : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims)
+        {
+            SourceFile = run.SourceFiles is { } files && files.TryGetValue(module.Name, out var file) && DocModule.IsSourceFile(file) ? file : null,
+        };
 
         foreach (var isPrivate in new[] { false, true })
             foreach (var kind in isPrivate ? PageKinds : PublicPageKinds)

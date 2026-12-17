@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.TemporalRejectionPolicy
 
+[Source file](../../src/Trulic.Compiler/TemporalRejectionPolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 **Claims:** verified

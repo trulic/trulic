@@ -108,6 +108,34 @@ public sealed class DocsFolderTests : IDisposable
         Assert.Contains("WRN TRULIC4012", output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LinksIdentifyTheLocalSourceAndOnlyTheRequestedArtifact(bool json)
+    {
+        var root = Workspace(json
+            ? """{ "docs": { "formats": ["markdown", "html", "json"] } }"""
+            : """{ "docs": { "formats": ["markdown", "html"] } }""");
+        const string relative = "Fees 50%/Å (#1).trulic";
+        const string url = "../../Fees%2050%25/%C3%85%20%28%231%29.trulic";
+        Directory.CreateDirectory(Path.Combine(root, "Fees 50%"));
+        File.Move(Path.Combine(root, "M.trulic"), Path.Combine(root, relative));
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.True(exit == 0, output);
+        var folder = Path.Combine(root, "docs", "generated");
+        string Read(string name) => File.ReadAllText(Path.Combine(folder, name));
+        var html = Read("index.html");
+        Assert.Equal($"[Source file]({url})", Read("Test.Docs.Page.md").Split('\n').Single(line => line.StartsWith("[Source file]", StringComparison.Ordinal)));
+        Assert.Contains($"<a href=\"{url}\">Source file</a>", html);
+        Assert.Equal(json, html.Contains("href=\"docs.json\"", StringComparison.Ordinal));
+        Assert.Equal(json, Read("README.md").Contains("[docs.json](docs.json)", StringComparison.Ordinal));
+        if (json)
+        {
+            using var model = System.Text.Json.JsonDocument.Parse(Read("docs.json"));
+            Assert.Equal(relative, model.RootElement.GetProperty("modules")[0].GetProperty("sourceFile").GetString());
+        }
+    }
+
     [Fact]
     public void MarkdownAndJson_WriteBoth()
     {

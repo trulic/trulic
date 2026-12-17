@@ -1,5 +1,7 @@
 # Module: Trulic.Verification.SmtEncodingPolicy
 
+[Source file](../../src/Trulic.Verification/SmtEncodingPolicy.trulic)
+
 _Project: `src/Trulic.Verification`_
 
 ## Rationale

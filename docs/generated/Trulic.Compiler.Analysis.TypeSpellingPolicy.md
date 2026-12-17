@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.TypeSpellingPolicy
 
+[Source file](../../src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 ## Rationale

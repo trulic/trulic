@@ -18,6 +18,10 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.53 — Local source files (#1816)
+
+- A module can include `sourceFile`, the path relative to its project. In a workspace, prepend `project` to locate the file. Both fields use `/` between segments.
+
 ## 0.52 — State transition signatures (#1751)
 
 - A transition graph can include `stateCommands`. Each entry gives the command name and ordered parameters, with types and tags. Whole-record commands retain their signatures in `commands`.

@@ -572,6 +572,8 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         Assert.Contains("\"project\": \"App\"", json, StringComparison.Ordinal);
         Assert.Contains("\"project\": \"Lib\"", json, StringComparison.Ordinal);
         Assert.Contains("_Project: `App`_", File.ReadAllText(Generated("App.Orders.md")), StringComparison.Ordinal);
+        Assert.Contains("[Source file](../../App/Orders.trulic)", File.ReadAllText(Generated("App.Orders.md")));
+        Assert.Contains("[Source file](../../Lib/Money.trulic)", File.ReadAllText(Generated("Lib.Money.md")));
         // The edges between the members: App.Orders imports Lib.Money, and its Total calls Lib's Add.
         var money = System.Text.Json.Nodes.JsonNode.Parse(json)!["modules"]!.AsArray().Single(m => (string?)m!["name"] == "Lib.Money")!;
         Assert.Equal(["App.Orders"], money["usedBy"]!.AsArray().Select(n => (string?)n));

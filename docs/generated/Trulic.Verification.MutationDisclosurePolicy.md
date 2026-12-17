@@ -1,5 +1,7 @@
 # Module: Trulic.Verification.MutationDisclosurePolicy
 
+[Source file](../../src/Trulic.Verification/MutationDisclosurePolicy.trulic)
+
 _Project: `src/Trulic.Verification`_
 
 ## Rationale

@@ -1,5 +1,7 @@
 # Module: Trulic.Verification.VerificationPolicy
 
+[Source file](../../src/Trulic.Verification.Execution/VerificationPolicy.trulic)
+
 _Project: `src/Trulic.Verification.Execution`_
 
 ## Rationale

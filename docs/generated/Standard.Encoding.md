@@ -1,5 +1,7 @@
 # Extern module: Standard.Encoding
 
+[Source file](../../stdlib/Encoding.trulic)
+
 _Project: `stdlib`_
 
 _Implemented by: `Encoding.impl.cs`_

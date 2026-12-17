@@ -1,5 +1,5 @@
 {
-  "version": "0.52",
+  "version": "0.53",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 903,
@@ -63570,6 +63570,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Analysis/AliasHelpPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -65606,6 +65607,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Analysis/CapabilityPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -66279,6 +66281,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Analysis/ComplexityPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -81399,6 +81402,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Analysis/ConversionLatticePolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -82714,6 +82718,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Analysis/IntegerRangePolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -108599,6 +108604,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Analysis/IntrinsicCallPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -120651,6 +120657,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Analysis/MatchPatternPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -124471,6 +124478,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Analysis/ObligationPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -141027,6 +141035,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Analysis/ScalarArithmeticPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -146548,6 +146557,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Analysis/TypeSpellingPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -148178,6 +148188,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Analysis/VisibilityPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -155120,6 +155131,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Config/ConfigSeverityPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -157511,6 +157523,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Docs/ClaimScopePolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -166926,6 +166939,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "Naming/TypeMappingPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -168688,6 +168702,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Compiler",
+      "sourceFile": "TemporalRejectionPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -192079,6 +192094,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Verification.Execution",
+      "sourceFile": "VerificationPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -200527,6 +200543,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Verification",
+      "sourceFile": "CoveragePolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -204189,6 +204206,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Verification",
+      "sourceFile": "MutationDisclosurePolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -220647,6 +220665,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Verification",
+      "sourceFile": "MutationPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -223203,6 +223222,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Verification",
+      "sourceFile": "NumericEvidencePolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -235889,6 +235909,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Verification",
+      "sourceFile": "SmtEncodingPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -239523,6 +239544,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Lsp",
+      "sourceFile": "LspPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -247629,6 +247651,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Lsp",
+      "sourceFile": "MutationFeedbackPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -248252,6 +248275,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Lsp",
+      "sourceFile": "ProgressPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -250890,6 +250914,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Cli",
+      "sourceFile": "CliPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -253458,6 +253483,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "src/Trulic.Cli",
+      "sourceFile": "OutputPolicy.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -255768,6 +255794,7 @@
         "Standard.Security"
       ],
       "project": "stdlib",
+      "sourceFile": "Digests.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -256810,6 +256837,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "stdlib",
+      "sourceFile": "Encoding.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -259274,6 +259302,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "stdlib",
+      "sourceFile": "Security.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -268813,6 +268842,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "patterns",
+      "sourceFile": "money.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -270688,6 +270718,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "AdvancedPatterns.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -271480,6 +271511,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "AliasVerification.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -272830,6 +272862,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "CodedDispatch.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -273398,6 +273431,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "Collation.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -281797,6 +281831,7 @@
         "Examples.EventsAndProjections"
       ],
       "project": "examples",
+      "sourceFile": "Core.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -285106,6 +285141,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "CourierDispatch.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -287594,6 +287630,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "EventsAndProjections.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -289445,6 +289482,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "FunctionImports.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -290250,6 +290288,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "Governance.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -292448,6 +292487,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "GroupAndRank.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -293374,6 +293414,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "MutationStrengthened.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -296523,6 +296564,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "Orders.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -298822,6 +298864,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "PropertyVerification.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -303161,6 +303204,7 @@
         "Examples.Governance"
       ],
       "project": "examples",
+      "sourceFile": "Shared.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -303647,6 +303691,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "TrustEntries.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -309092,6 +309137,7 @@
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
+      "sourceFile": "WeightedSettlement.trulic",
       "declarationLinks": [
         {
           "target": {

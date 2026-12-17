@@ -3,11 +3,9 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { read, root } from "./docs.mjs";
 import { stripVTControlCharacters } from "node:util";
 
-export const root = fileURLToPath(new URL("../../", import.meta.url));
-export const read = path => readFileSync(join(root, path), "utf8").replaceAll("\r\n", "\n");
 const cli = process.env.TRULIC_CLI || "trulic";
 
 function run(cwd, args, expected = 0) {

@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.ObligationPolicy
 
+[Source file](../../src/Trulic.Compiler/Analysis/ObligationPolicy.trulic)
+
 _Project: `src/Trulic.Compiler`_
 
 ## Rationale
