@@ -86,9 +86,10 @@ internal static class MutationEvidence
         {
             if (owner.Command?.Location == variant.Location || owner.Facts?.Location == variant.Location
                 || owner.Arrows.Any(arrow => arrow.Location == variant.Location)
+                || (owner.Lent?.Clauses is { } clauses && HirWalk.DescendantsAndSelf(clauses).Any(node => node.Location == variant.Location))
                 || (owner.Command is { } command && HirWalk.DescendantsAndSelf(command).Any(node => node.Location == variant.Location))
                 || (owner.Facts is { } facts && HirWalk.DescendantsAndSelf(facts).Any(node => node.Location == variant.Location))
-                || (owner.Command?.Arrows.Any(arrow => arrow.FromInit) == true
+                || ((owner.Facts is not null || owner.Command?.Arrows.Any(arrow => arrow.FromInit) == true)
                     && owner.Block.InitRecord is { } initRecord
                     && initRecord.Any(init => HirWalk.DescendantsAndSelf(init).Any(node => node.Location == variant.Location))))
                 targets.Add(owner.Target);

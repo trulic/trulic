@@ -181,15 +181,33 @@ public sealed class EvidencePersistenceTests : IDisposable
                 }
               }
             }
+            pure Ledger(n: Integer): Integer
+              verify "fee" { (2) == 1 }
+            { return n - 1 }
             """);
         var result = Compile("--update-baseline");
         Assert.True(result.ExitCode == 0, result.Output);
         var page = File.ReadAllLines(Path.Combine(_root, "docs/generated/Shop.Facts.md"));
+        var shape = Array.IndexOf(page, "### `Ledger`");
+        Assert.True(shape > 0);
+        Assert.Equal("""- `- -> +` (occurrence 1) caught by `Shop.Facts.Ledger` ["fee", row 1](Shop.Facts.md#/functions/Ledger/verify/1/row/1)""",
+            Assert.Single(page.Take(shape), line => line.Contains("caught by", StringComparison.Ordinal)));
         Assert.Equal(new[]
         {
             """- `false -> true` (occurrence 1) caught by `Shop.Facts.Ledger` ["receipts", row 1](Shop.Facts.md#/shapes/Ledger/verify/1/row/1)""",
             """- `true -> false` (occurrence 1) caught by `Shop.Facts.Ledger` ["receipts", row 2](Shop.Facts.md#/shapes/Ledger/verify/1/row/2)""",
-        }, page.Where(line => line.Contains("caught by", StringComparison.Ordinal)));
+        }, page.Skip(shape).Where(line => line.Contains("caught by", StringComparison.Ordinal)));
+        using var docs = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+        var owners = docs.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray();
+        Assert.Equal(new[] { "Shop.Facts.Ledger", "Shop.Facts.Ledger.handles:Notice" },
+            owners.Select(owner => owner.GetProperty("target").GetString()).Order(StringComparer.Ordinal));
+        foreach (var owner in owners)
+        {
+            var target = owner.GetProperty("target").GetString();
+            var edits = owner.GetProperty("evidence").GetProperty("variants").EnumerateArray();
+            Assert.Equal(target == "Shop.Facts.Ledger" ? ["- -> +"] : new[] { "false -> true", "true -> false" },
+                edits.Select(edit => edit.GetProperty("edit").GetString()));
+        }
     }
 
     [Theory]

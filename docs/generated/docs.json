@@ -54576,7 +54576,7 @@
       {
         "subject": "Examples.EventsAndProjections.PaymentLedger",
         "owners": [
-          "Examples.EventsAndProjections.PaymentLedger"
+          "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent"
         ],
         "op": "VariantValueStep",
         "edit": "false -> true",
@@ -285658,7 +285658,7 @@
           {
             "subject": "Examples.EventsAndProjections.PaymentLedger",
             "owners": [
-              "Examples.EventsAndProjections.PaymentLedger"
+              "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent"
             ],
             "op": "VariantValueStep",
             "edit": "false -> true",
@@ -286073,8 +286073,8 @@
               "none": 1
             },
             "mutation": {
-              "variants": 3,
-              "byRow": 2,
+              "variants": 4,
+              "byRow": 3,
               "byDefect": 0,
               "byAnalysis": 1,
               "byProof": 0,
@@ -286176,6 +286176,34 @@
               }
             ],
             "variants": [
+              {
+                "subject": "Examples.EventsAndProjections.PaymentLedger",
+                "owners": [
+                  "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent"
+                ],
+                "op": "VariantValueStep",
+                "edit": "false -> true",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 2,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Examples.EventsAndProjections.PaymentLedger",
+                    "entry": "PaymentLedger_a_capture_before_submission_aborts_the_replay_the_later_submission_never_rescues_it",
+                    "kind": "row"
+                  }
+                ]
+              },
               {
                 "subject": "Examples.EventsAndProjections.PaymentLedger",
                 "owners": [

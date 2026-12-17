@@ -2783,7 +2783,7 @@
         {
           "Subject": "Examples.EventsAndProjections.PaymentLedger",
           "Owners": [
-            "Examples.EventsAndProjections.PaymentLedger"
+            "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent"
           ],
           "Op": "VariantValueStep",
           "Edit": "false -> true",
