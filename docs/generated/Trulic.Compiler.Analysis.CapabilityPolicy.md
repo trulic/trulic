@@ -114,14 +114,16 @@ Whether a built-in type exists only as a synthesized capability slot.
 **Verified behaviors:**
 
 - **only Collation is capability-only** _[verified]_ — listed examples checked
-  - `"Collation"` == true _[verified]_ — returned a value
-  - `"Instant"` == false _[verified]_ — returned a value
-  - `"Uuid"` == false _[verified]_ — returned a value
-  - `"String"` == false _[verified]_ — returned a value
+  - <a id="/functions/IsCapabilityOnlyType/verify/1/row/1"></a>`"Collation"` == true _[verified]_ — returned a value
+  - <a id="/functions/IsCapabilityOnlyType/verify/1/row/2"></a>`"Instant"` == false _[verified]_ — returned a value
+  - <a id="/functions/IsCapabilityOnlyType/verify/1/row/3"></a>`"Uuid"` == false _[verified]_ — returned a value
+  - <a id="/functions/IsCapabilityOnlyType/verify/1/row/4"></a>`"String"` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `== -> !=` (occurrence 1) caught by `Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType` ["only Collation is capability-only", row 1](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/IsCapabilityOnlyType/verify/1/row/1), `Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType` ["only Collation is capability-only", row 2](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/IsCapabilityOnlyType/verify/1/row/2), `Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType` ["only Collation is capability-only", row 3](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/IsCapabilityOnlyType/verify/1/row/3), `Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType` ["only Collation is capability-only", row 4](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/IsCapabilityOnlyType/verify/1/row/4)
 
 ## Module evidence
 

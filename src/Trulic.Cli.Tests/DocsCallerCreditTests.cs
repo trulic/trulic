@@ -229,7 +229,7 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             - **below zero** _[verified]_ — listed examples checked
               - <a id="/functions/Clamp/verify/1/row/1"></a>`-5` == 0 _[verified]_ — returned `0`
-              - `500` rejects GateError.TooBig _[verified]_ — rejected
+              - <a id="/functions/Clamp/verify/1/row/2"></a>`500` rejects GateError.TooBig _[verified]_ — rejected
 
             **Verified through callers:** 4 outcomes · 4 by example (1 through callers: Price "Price")
 
@@ -238,6 +238,10 @@ public sealed class DocsCallerCreditTests : IDisposable
             **Evidence:** 4 outcomes · 4 by rows · CC 3
 
             **Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
+
+            - `n <= 100 -> true` (occurrence 1) caught by `Test.Docs.Through.Clamp` ["below zero", row 2](Test.Docs.Through.md#/functions/Clamp/verify/1/row/2), `Test.Docs.Through.Price` ["Price", row 2](Test.Docs.Through.md#/functions/Price/verify/1/row/2)
+            - `<= -> <` (occurrence 1) caught by `Test.Docs.Through.Price` ["Price", row 1](Test.Docs.Through.md#/functions/Price/verify/1/row/1)
+            - `if (n < 0) { … } -> (removed)` (occurrence 1) caught by `Test.Docs.Through.Clamp` ["below zero", row 1](Test.Docs.Through.md#/functions/Clamp/verify/1/row/1)
             """.ReplaceLineEndings("\n"),
             Section(page, "### `pure Clamp`(").TrimEnd('\n'));
         Assert.DoesNotContain("Verified through callers", Section(page, "### `pure Price`("), StringComparison.Ordinal);

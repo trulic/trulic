@@ -187,7 +187,7 @@
     },
     "Trulic.Cli.CliPolicy.ProofArtifactStatus": {
       "Logic": "1dc6fe83e2d32b4e",
-      "Rows": "006e8a032d2f9fed",
+      "Rows": "fc54de5ffae707c4",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -204,7 +204,7 @@
     },
     "Trulic.Cli.CliPolicy.ReportKind": {
       "Logic": "052be4161b8117ca",
-      "Rows": "d2c3c8d928f564f6",
+      "Rows": "9eee936d0986f172",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -361,7 +361,7 @@
     },
     "Trulic.Cli.OutputPolicy.BuildSeverity": {
       "Logic": "91918f54e59e314c",
-      "Rows": "6ebf559e28794e9b",
+      "Rows": "b027690ccaa08760",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -564,7 +564,7 @@
     },
     "Trulic.Cli.OutputPolicy.ProgressStyle": {
       "Logic": "d02f8959a260d5be",
-      "Rows": "2c955925fb8ef845",
+      "Rows": "b36926428723d7a6",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

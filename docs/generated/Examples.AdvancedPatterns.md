@@ -107,12 +107,15 @@ Page<Product> {
 **Verified construction:**
 
 - **not empty** _[verified]_ — listed examples checked
-  - `""` rejects InvalidUserId — inferred: `InvalidUserId: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/UserId/verify/1/row/1"></a>`""` rejects InvalidUserId — inferred: `InvalidUserId: ValidationError` _[verified]_ — execution unknown
   - `"u"` == "u" _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
+- `value.Length > 0 -> true` (occurrence 1) caught by `check:Examples.AdvancedPatterns.UserId` ["not empty", row 1](Examples.AdvancedPatterns.md#/types/UserId/verify/1/row/1)
+- `> -> >=` (occurrence 1) caught by `check:Examples.AdvancedPatterns.UserId` ["not empty", row 1](Examples.AdvancedPatterns.md#/types/UserId/verify/1/row/1)
 
 ## Shapes
 

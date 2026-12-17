@@ -20,16 +20,19 @@ _Project: `src/Trulic.Compiler`_
 **Verified behaviors:**
 
 - **Strict ceiling** _[verified]_ — listed examples checked
-  - `(cc: 5, maximum: 6)` == false _[verified]_ — returned a value
-  - `(cc: 6, maximum: 6)` == false _[verified]_ — returned a value
-  - `(cc: 7, maximum: 6)` == true _[verified]_ — returned a value
-  - `(cc: 1, maximum: 1)` == false _[verified]_ — returned a value
-  - `(cc: 2, maximum: 1)` == true _[verified]_ — returned a value
-  - `(cc: 2147483647, maximum: 2147483647)` == false _[verified]_ — returned a value
+  - <a id="/functions/Exceeds/verify/1/row/1"></a>`(cc: 5, maximum: 6)` == false _[verified]_ — returned a value
+  - <a id="/functions/Exceeds/verify/1/row/2"></a>`(cc: 6, maximum: 6)` == false _[verified]_ — returned a value
+  - <a id="/functions/Exceeds/verify/1/row/3"></a>`(cc: 7, maximum: 6)` == true _[verified]_ — returned a value
+  - <a id="/functions/Exceeds/verify/1/row/4"></a>`(cc: 1, maximum: 1)` == false _[verified]_ — returned a value
+  - <a id="/functions/Exceeds/verify/1/row/5"></a>`(cc: 2, maximum: 1)` == true _[verified]_ — returned a value
+  - <a id="/functions/Exceeds/verify/1/row/6"></a>`(cc: 2147483647, maximum: 2147483647)` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 2 variants · 2 by rows
+
+- `(cc: Integer, maximum: Integer) -> (maximum: Integer, cc: Integer)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds` ["Strict ceiling", row 1](Trulic.Compiler.Analysis.ComplexityPolicy.md#/functions/Exceeds/verify/1/row/1), `Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds` ["Strict ceiling", row 3](Trulic.Compiler.Analysis.ComplexityPolicy.md#/functions/Exceeds/verify/1/row/3), `Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds` ["Strict ceiling", row 5](Trulic.Compiler.Analysis.ComplexityPolicy.md#/functions/Exceeds/verify/1/row/5)
+- `> -> >=` (occurrence 1) caught by `Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds` ["Strict ceiling", row 2](Trulic.Compiler.Analysis.ComplexityPolicy.md#/functions/Exceeds/verify/1/row/2), `Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds` ["Strict ceiling", row 4](Trulic.Compiler.Analysis.ComplexityPolicy.md#/functions/Exceeds/verify/1/row/4), `Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds` ["Strict ceiling", row 6](Trulic.Compiler.Analysis.ComplexityPolicy.md#/functions/Exceeds/verify/1/row/6)
 
 ## Module evidence
 

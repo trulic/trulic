@@ -42,19 +42,22 @@ listed first. Nobody qualifying leaves the job unassigned.
 **Verified behaviors:**
 
 - **a free courier outside the radius does not qualify** _[verified]_ — listed examples checked
-  - `([CourierAt("far", 9, true)], 5)` == Dispatch.Unassigned — inferred: `[CourierAt("far", 9, true)]: List<Courier>` _[verified]_ — returned a value
+  - <a id="/functions/Nearest/verify/1/row/1"></a>`([CourierAt("far", 9, true)], 5)` == Dispatch.Unassigned — inferred: `[CourierAt("far", 9, true)]: List<Courier>` _[verified]_ — returned a value
 - **a busy courier does not qualify, however near** _[verified]_ — listed examples checked
-  - `([CourierAt("busy", 1, false), CourierAt("free", 2, true)], 5)` == Dispatch.Assigned("free") — inferred: `[CourierAt("busy", 1, false), CourierAt("free", 2, true)]: List<Courier>` _[verified]_ — returned a value
+  - <a id="/functions/Nearest/verify/2/row/1"></a>`([CourierAt("busy", 1, false), CourierAt("free", 2, true)], 5)` == Dispatch.Assigned("free") — inferred: `[CourierAt("busy", 1, false), CourierAt("free", 2, true)]: List<Courier>` _[verified]_ — returned a value
 - **the nearer of two that qualify** _[verified]_ — listed examples checked
   - `([CourierAt("b", 4, true), CourierAt("a", 1, true)], 5)` == Dispatch.Assigned("a") — inferred: `[CourierAt("b", 4, true), CourierAt("a", 1, true)]: List<Courier>` _[verified]_ — returned a value
 - **a tie goes to the courier listed first** _[verified]_ — listed examples checked
   - `([CourierAt("a", 3, true), CourierAt("b", 3, true)], 5)` == Dispatch.Assigned("a") — inferred: `[CourierAt("a", 3, true), CourierAt("b", 3, true)]: List<Courier>` _[verified]_ — returned a value
 - **a courier on the radius qualifies** _[verified]_ — listed examples checked
-  - `([CourierAt("edge", 5, true)], 5)` == Dispatch.Assigned("edge") — inferred: `[CourierAt("edge", 5, true)]: List<Courier>` _[verified]_ — returned a value
+  - <a id="/functions/Nearest/verify/5/row/1"></a>`([CourierAt("edge", 5, true)], 5)` == Dispatch.Assigned("edge") — inferred: `[CourierAt("edge", 5, true)]: List<Courier>` _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 2 variants · 2 by rows
+
+- `&& -> ||` (occurrence 1) caught by `Examples.CourierDispatch.Nearest` ["a busy courier does not qualify, however near", row 1](Examples.CourierDispatch.md#/functions/Nearest/verify/2/row/1), `Examples.CourierDispatch.Nearest` ["a free courier outside the radius does not qualify", row 1](Examples.CourierDispatch.md#/functions/Nearest/verify/1/row/1)
+- `<= -> <` (occurrence 1) caught by `Examples.CourierDispatch.Nearest` ["a courier on the radius qualifies", row 1](Examples.CourierDispatch.md#/functions/Nearest/verify/5/row/1)
 
 <a id="/declarations/function/4669727374496e5175657565"></a>
 
@@ -81,6 +84,8 @@ A queued job goes to the first free courier in queue order, however far.
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 1 variants · 1 by rows
+
+- `queue.filter(c => c.Free).Head -> queue.filter(c => c.Free).Last` (occurrence 1) caught by `Examples.CourierDispatch.FirstInQueue` ["queue order wins over distance", row 1](Examples.CourierDispatch.md#/functions/FirstInQueue/verify/2/row/1)
 
 <a id="/declarations/function/427944697374616e6365"></a>
 
@@ -112,17 +117,20 @@ the next.
 **Verified behaviors:**
 
 - **every parcel fits** _[verified]_ — listed examples checked
-  - `(10, [3, 4])` == 3 _[verified]_ — returned a value
+  - <a id="/functions/RoomLeftKg/verify/1/row/1"></a>`(10, [3, 4])` == 3 _[verified]_ — returned a value
 - **a parcel too heavy for the room left stays behind** _[verified]_ — listed examples checked
-  - `(10, [6, 5, 4])` == 0 _[verified]_ — returned a value
+  - <a id="/functions/RoomLeftKg/verify/2/row/1"></a>`(10, [6, 5, 4])` == 0 _[verified]_ — returned a value
 - **a parcel that fills the room exactly fits** _[verified]_ — listed examples checked
-  - `(5, [5])` == 0 _[verified]_ — returned a value
+  - <a id="/functions/RoomLeftKg/verify/3/row/1"></a>`(5, [5])` == 0 _[verified]_ — returned a value
 - **no parcels leave the van empty** _[verified]_ — listed examples checked
   - `(10, [])` == 10 — inferred: `[]: List<Integer>` _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 2 variants · 2 by rows
+
+- `<= -> <` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["a parcel that fills the room exactly fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/3/row/1), `Examples.CourierDispatch.RoomLeftKg` ["a parcel too heavy for the room left stays behind", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/2/row/1)
+- `- -> +` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["a parcel that fills the room exactly fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/3/row/1), `Examples.CourierDispatch.RoomLeftKg` ["a parcel too heavy for the room left stays behind", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/2/row/1), `Examples.CourierDispatch.RoomLeftKg` ["every parcel fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/1)
 
 <a id="/declarations/function/53746166666564"></a>
 
@@ -138,15 +146,18 @@ within the zone's radius.
 - **a free courier, everyone inside** _[verified]_ — listed examples checked
   - `([CourierAt("a", 2, true), CourierAt("b", 4, false)], 5)` == true — inferred: `[CourierAt("a", 2, true), CourierAt("b", 4, false)]: List<Courier>` _[verified]_ — returned a value
 - **everyone inside, nobody free** _[verified]_ — listed examples checked
-  - `([CourierAt("a", 2, false)], 5)` == false — inferred: `[CourierAt("a", 2, false)]: List<Courier>` _[verified]_ — returned a value
+  - <a id="/functions/Staffed/verify/2/row/1"></a>`([CourierAt("a", 2, false)], 5)` == false — inferred: `[CourierAt("a", 2, false)]: List<Courier>` _[verified]_ — returned a value
 - **a courier on the radius is inside** _[verified]_ — listed examples checked
-  - `([CourierAt("a", 5, true)], 5)` == true — inferred: `[CourierAt("a", 5, true)]: List<Courier>` _[verified]_ — returned a value
+  - <a id="/functions/Staffed/verify/3/row/1"></a>`([CourierAt("a", 5, true)], 5)` == true — inferred: `[CourierAt("a", 5, true)]: List<Courier>` _[verified]_ — returned a value
 - **a free courier, one outside** _[verified]_ — listed examples checked
-  - `([CourierAt("a", 2, true), CourierAt("b", 8, true)], 5)` == false — inferred: `[CourierAt("a", 2, true), CourierAt("b", 8, true)]: List<Courier>` _[verified]_ — returned a value
+  - <a id="/functions/Staffed/verify/4/row/1"></a>`([CourierAt("a", 2, true), CourierAt("b", 8, true)], 5)` == false — inferred: `[CourierAt("a", 2, true), CourierAt("b", 8, true)]: List<Courier>` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 2 variants · 2 by rows
+
+- `&& -> ||` (occurrence 1) caught by `Examples.CourierDispatch.Staffed` ["a free courier, one outside", row 1](Examples.CourierDispatch.md#/functions/Staffed/verify/4/row/1), `Examples.CourierDispatch.Staffed` ["everyone inside, nobody free", row 1](Examples.CourierDispatch.md#/functions/Staffed/verify/2/row/1)
+- `<= -> <` (occurrence 1) caught by `Examples.CourierDispatch.Staffed` ["a courier on the radius is inside", row 1](Examples.CourierDispatch.md#/functions/Staffed/verify/3/row/1)
 
 <a id="/declarations/function/4d6f73746c7946726565"></a>
 
@@ -161,11 +172,14 @@ Whether more than half the fleet is free.
 - **two of three free** _[verified]_ — listed examples checked
   - `[CourierAt("a", 1, true), CourierAt("b", 2, true), CourierAt("c", 3, false)]` == true — inferred: `[CourierAt("a", 1, true), CourierAt("b", 2, true), CourierAt("c", 3, false)]: List<Courier>` _[verified]_ — returned a value
 - **exactly half is not more than half** _[verified]_ — listed examples checked
-  - `[CourierAt("a", 1, true), CourierAt("b", 2, false)]` == false — inferred: `[CourierAt("a", 1, true), CourierAt("b", 2, false)]: List<Courier>` _[verified]_ — returned a value
+  - <a id="/functions/MostlyFree/verify/2/row/1"></a>`[CourierAt("a", 1, true), CourierAt("b", 2, false)]` == false — inferred: `[CourierAt("a", 1, true), CourierAt("b", 2, false)]: List<Courier>` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 2 variants · 2 by rows
+
+- `> -> >=` (occurrence 1) caught by `Examples.CourierDispatch.MostlyFree` ["exactly half is not more than half", row 1](Examples.CourierDispatch.md#/functions/MostlyFree/verify/2/row/1)
+- `* -> +` (occurrence 1) caught by `Examples.CourierDispatch.MostlyFree` ["exactly half is not more than half", row 1](Examples.CourierDispatch.md#/functions/MostlyFree/verify/2/row/1)
 
 ## Unions
 

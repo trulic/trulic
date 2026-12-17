@@ -33,10 +33,10 @@ The exact entitlement remains available for accounting and audit.
 **Verified behaviors:**
 
 - **exact variable divisor** _[verified]_ — listed examples checked
-  - `(10.0, weight: 1.0, totalWeight: 3.0)` == 10.0 / 3.0 — inferred: `10.0 / 3.0: Rational` _[verified]_ — returned a value
+  - <a id="/functions/Entitlement/verify/1/row/1"></a>`(10.0, weight: 1.0, totalWeight: 3.0)` == 10.0 / 3.0 — inferred: `10.0 / 3.0: Rational` _[verified]_ — returned a value
   - `(0.0, weight: 1.0, totalWeight: 1000003.0)` == 0.0 _[verified]_ — returned a value
-  - `(10.0, weight: 0.0, totalWeight: 3.0)` == 0.0 _[verified]_ — returned a value
-  - `(10.0, weight: -1.0, totalWeight: 3.0)` rejects AllocationError.NegativeWeight("weight") _[verified]_ — rejected
+  - <a id="/functions/Entitlement/verify/1/row/3"></a>`(10.0, weight: 0.0, totalWeight: 3.0)` == 0.0 _[verified]_ — returned a value
+  - <a id="/functions/Entitlement/verify/1/row/4"></a>`(10.0, weight: -1.0, totalWeight: 3.0)` rejects AllocationError.NegativeWeight("weight") _[verified]_ — rejected
   - `(10.0, weight: 1.0, totalWeight: 0.0)` rejects AllocationError.ZeroWeight _[verified]_ — rejected
 
 **Forall claims:**
@@ -47,6 +47,10 @@ The exact entitlement remains available for accounting and audit.
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
 **Mutation:** 7 variants · 3 by rows · 4 by analysis
+
+- `weight >= 0.0 -> true` (occurrence 1) caught by `Examples.WeightedSettlement.Entitlement` ["exact variable divisor", row 4](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/4)
+- `>= -> >` (occurrence 1) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 4](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/4), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 8](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/8), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 3](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/3), `Examples.WeightedSettlement.Entitlement` ["exact variable divisor", row 3](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/3)
+- `/ -> *` (occurrence 1) caught by `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 1](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/1), `Examples.WeightedSettlement.Entitlement` ["exact variable divisor", row 1](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/1)
 
 <a id="/declarations/function/416c6c6f63617465"></a>
 
@@ -84,14 +88,14 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 **Verified behaviors:**
 
 - **weighted settlement and final balance** _[verified]_ — listed examples checked
-  - `(10.0, firstWeight: 1.0, secondWeight: 2.0)` is { First: 3.33, Second: 6.67, ExactFirst: 10.0 / 3.0 } _[verified]_ — returned a value
-  - `(0.01, firstWeight: 1.0, secondWeight: 1.0)` is { First: 0.0, Second: 0.01, ExactFirst: 0.005 } _[verified]_ — returned a value
+  - <a id="/functions/Allocate/verify/1/row/1"></a>`(10.0, firstWeight: 1.0, secondWeight: 2.0)` is { First: 3.33, Second: 6.67, ExactFirst: 10.0 / 3.0 } _[verified]_ — returned a value
+  - <a id="/functions/Allocate/verify/1/row/2"></a>`(0.01, firstWeight: 1.0, secondWeight: 1.0)` is { First: 0.0, Second: 0.01, ExactFirst: 0.005 } _[verified]_ — returned a value
   - `(0.0, firstWeight: 1.0, secondWeight: 1.0)` is { First: 0.0, Second: 0.0, ExactFirst: 0.0 } _[verified]_ — returned a value
-  - `(10.0, firstWeight: 0.0, secondWeight: 1.0)` is { First: 0.0, Second: 10.0, ExactFirst: 0.0 } _[verified]_ — returned a value
-  - `(10.0, firstWeight: 1.0, secondWeight: 0.0)` is { First: 10.0, Second: 0.0, ExactFirst: 10.0 } _[verified]_ — returned a value
-  - `(10.0, firstWeight: -1.0, secondWeight: 2.0)` rejects AllocationError.NegativeWeight("1st") _[verified]_ — rejected
+  - <a id="/functions/Allocate/verify/1/row/4"></a>`(10.0, firstWeight: 0.0, secondWeight: 1.0)` is { First: 0.0, Second: 10.0, ExactFirst: 0.0 } _[verified]_ — returned a value
+  - <a id="/functions/Allocate/verify/1/row/5"></a>`(10.0, firstWeight: 1.0, secondWeight: 0.0)` is { First: 10.0, Second: 0.0, ExactFirst: 10.0 } _[verified]_ — returned a value
+  - <a id="/functions/Allocate/verify/1/row/6"></a>`(10.0, firstWeight: -1.0, secondWeight: 2.0)` rejects AllocationError.NegativeWeight("1st") _[verified]_ — rejected
   - `(10.0, firstWeight: 1.0, secondWeight: -1.0)` rejects AllocationError.NegativeWeight("2nd") _[verified]_ — rejected
-  - `(10.0, firstWeight: 0.0, secondWeight: 0.0)` rejects AllocationError.ZeroWeight _[verified]_ — rejected
+  - <a id="/functions/Allocate/verify/1/row/8"></a>`(10.0, firstWeight: 0.0, secondWeight: 0.0)` rejects AllocationError.ZeroWeight _[verified]_ — rejected
 
 **Forall claims:**
 
@@ -101,6 +105,12 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
 **Mutation:** 11 variants · 5 by rows · 6 by analysis
+
+- `(firstWeight: Rational, secondWeight: Rational) -> (secondWeight: Rational, firstWeight: Rational)` (occurrence 1) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 1](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/1), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 4](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/4), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 5](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/5), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 1](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/1)
+- `firstWeight >= 0.0 -> true` (occurrence 1) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 6](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/6), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 2](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/2)
+- `>= -> >` (occurrence 1) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 4](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/4), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 8](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/8), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 3](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/3)
+- `>= -> >` (occurrence 2) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 5](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/5), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 8](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/8), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 3](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/3)
+- `Floor -> Ceiling` (occurrence 1) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 1](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/1), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 2](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/2), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 1](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/1)
 
 <a id="/declarations/function/546f53746f72616765"></a>
 
@@ -154,13 +164,15 @@ Storage conversion checks the representation after the domain has settled its am
 **Verified behaviors:**
 
 - **storage boundary** _[verified]_ — listed examples checked
-  - `AllocationRequest { Total: 10.0, FirstWeight: 0.1, SecondWeight: 0.2 }` is { First: 3.33, Second: 6.67, ExactFirst: 10.0 / 3.0 } _[verified]_ — returned a value
-  - `AllocationRequest { Total: 10.0, FirstWeight: -1.0, SecondWeight: 2.0 }` rejects AllocationError.NegativeWeight("1st") _[verified]_ — rejected
-  - `AllocationRequest { Total: 10.0, FirstWeight: 0.0, SecondWeight: 0.0 }` rejects AllocationError.ZeroWeight _[verified]_ — rejected
+  - <a id="/functions/AllocateStored/verify/1/row/1"></a>`AllocationRequest { Total: 10.0, FirstWeight: 0.1, SecondWeight: 0.2 }` is { First: 3.33, Second: 6.67, ExactFirst: 10.0 / 3.0 } _[verified]_ — returned a value
+  - <a id="/functions/AllocateStored/verify/1/row/2"></a>`AllocationRequest { Total: 10.0, FirstWeight: -1.0, SecondWeight: 2.0 }` rejects AllocationError.NegativeWeight("1st") _[verified]_ — rejected
+  - <a id="/functions/AllocateStored/verify/1/row/3"></a>`AllocationRequest { Total: 10.0, FirstWeight: 0.0, SecondWeight: 0.0 }` rejects AllocationError.ZeroWeight _[verified]_ — rejected
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `Allocate(request.Total, request.FirstWeight, request.SecondWeight) -> Allocate(request.Total, request.SecondWeight, request.FirstWeight)` (occurrence 1) caught by `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 1](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/1), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 2](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/2)
 
 ## Types
 
@@ -181,13 +193,18 @@ Storage conversion checks the representation after the domain has settled its am
   - `0.0` == 0.0 _[verified]_ — execution unknown
   - `10.0` == 10.0 _[verified]_ — execution unknown
   - `1000000.0` == 1000000.0 _[verified]_ — execution unknown
-  - `-0.01` rejects OutOfRange — inferred: `OutOfRange: ValidationError` _[verified]_ — execution unknown
-  - `1000000.01` rejects OutOfRange — inferred: `OutOfRange: ValidationError` _[verified]_ — execution unknown
-  - `0.001` rejects OffGrid — inferred: `OffGrid: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/Money/verify/1/row/4"></a>`-0.01` rejects OutOfRange — inferred: `OutOfRange: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/Money/verify/1/row/5"></a>`1000000.01` rejects OutOfRange — inferred: `OutOfRange: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/Money/verify/1/row/6"></a>`0.001` rejects OffGrid — inferred: `OffGrid: ValidationError` _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 6 outcomes · 6 by rows · CC 4; mutation: 10 variants · 4 by rows · 1 by defect · 4 by analysis · 1 equivalent (Z3)
+
+- `&& -> ||` (occurrence 1) caught by `check:Examples.WeightedSettlement.Money` ["money", row 4](Examples.WeightedSettlement.md#/types/Money/verify/1/row/4), `check:Examples.WeightedSettlement.Money` ["money", row 5](Examples.WeightedSettlement.md#/types/Money/verify/1/row/5)
+- `value >= 0.0 && value <= 1000000.0 -> value <= 1000000.0` (occurrence 1) caught by `check:Examples.WeightedSettlement.Money` ["money", row 4](Examples.WeightedSettlement.md#/types/Money/verify/1/row/4)
+- `value >= 0.0 && value <= 1000000.0 -> value >= 0.0` (occurrence 1) caught by `check:Examples.WeightedSettlement.Money` ["money", row 5](Examples.WeightedSettlement.md#/types/Money/verify/1/row/5)
+- `value == value rounded Floor by 0.01 -> true` (occurrence 1) caught by `check:Examples.WeightedSettlement.Money` ["money", row 6](Examples.WeightedSettlement.md#/types/Money/verify/1/row/6)
 
 ## Errors
 

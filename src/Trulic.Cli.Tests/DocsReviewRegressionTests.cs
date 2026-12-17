@@ -92,7 +92,9 @@ public sealed class DocsReviewRegressionTests : IDisposable
         var md = File.ReadAllText(Path.Combine(output, "Review.Scope.md"));
         const string scope = "proved for every input in the stated scope; value comparisons assume applicable preconditions";
         Assert.Equal("- **result** _[proven]_ — " + scope + " — `forall (n)`", md.Split('\n').Single(l => l.Contains("**result**", StringComparison.Ordinal)));
-        Assert.Equal(2, md.Split('\n').Count(l => l == "  - `-1` rejects Fault.Negative _[verified]_ — rejected"));
+        Assert.Equal(new[] { "Admit", "Nonnegative" }.Select(name =>
+                $"  - <a id=\"/functions/{name}/verify/1/row/2\"></a>`-1` rejects Fault.Negative _[verified]_ — rejected"),
+            md.Split('\n').Where(line => line.Contains("`-1` rejects", StringComparison.Ordinal)));
         var html = File.ReadAllText(Path.Combine(output, "index.html"));
         var claim = html.Split('\n').Single(l => l.Contains("<strong>result</strong>", StringComparison.Ordinal));
         Assert.Equal("result proven — " + scope + " — forall (n)", XElement.Parse(claim + "</li>", LoadOptions.PreserveWhitespace).Value);

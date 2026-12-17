@@ -58,11 +58,13 @@ A label per channel. `.Text` renders the alias where one is declared.
 **Verified behaviors:**
 
 - **10% off an Order** _[verified]_ — listed examples checked
-  - `(Order.Draft, 0.10)` == 18.00 _[verified]_ — returned a value
+  - <a id="/functions/ApplyDiscount/verify/1/row/1"></a>`(Order.Draft, 0.10)` == 18.00 _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 2 variants · 1 by rows · 1 by analysis
+
+- `- -> +` (occurrence 1) caught by `Examples.Core.ApplyDiscount` ["10% off an Order", row 1](Examples.Core.md#/functions/ApplyDiscount/verify/1/row/1), `Examples.EventsAndProjections.DiscountedTotal` ["10% off a draft order", row 1](Examples.EventsAndProjections.md#/functions/DiscountedTotal/verify/1/row/1)
 
 <a id="/declarations/function/53706c69744576656e6c79"></a>
 
@@ -77,12 +79,14 @@ and a positive count is never negative, and Z3 proves that it lands as
 **Verified behaviors:**
 
 - **Exact division** _[verified]_ — listed examples checked
-  - `(20.00, 2)` == 10.00 _[verified]_ — returned a value
-  - `(20.00, 4)` == 5.00 _[verified]_ — returned a value
+  - <a id="/functions/SplitEvenly/verify/1/row/1"></a>`(20.00, 2)` == 10.00 _[verified]_ — returned a value
+  - <a id="/functions/SplitEvenly/verify/1/row/2"></a>`(20.00, 4)` == 5.00 _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `/ -> *` (occurrence 1) caught by `Examples.Core.SplitEvenly` ["Exact division", row 1](Examples.Core.md#/functions/SplitEvenly/verify/1/row/1), `Examples.Core.SplitEvenly` ["Exact division", row 2](Examples.Core.md#/functions/SplitEvenly/verify/1/row/2)
 
 <a id="/declarations/function/436f6d706c6574696f6e526174696f"></a>
 
@@ -126,13 +130,15 @@ carries the author's chosen error.
 **Verified behaviors:**
 
 - **Decorated division with Ceiling** _[verified]_ — listed examples checked
-  - `(105, 10)` == 11 _[verified]_ — returned a value
+  - <a id="/functions/PageCount/verify/1/row/1"></a>`(105, 10)` == 11 _[verified]_ — returned a value
   - `(100, 10)` == 10 _[verified]_ — returned a value
   - `(100, 0)` rejects MathError.DivideByZero _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 5 variants · 1 by rows · 1 by defect · 3 by analysis
+
+- `Ceiling -> Floor` (occurrence 1) caught by `Examples.Core.PageCount` ["Decorated division with Ceiling", row 1](Examples.Core.md#/functions/PageCount/verify/1/row/1)
 
 <a id="/declarations/function/53706c697442696c6c"></a>
 
@@ -143,12 +149,17 @@ carries the author's chosen error.
 **Verified behaviors:**
 
 - **Decorated division with HalfUp** _[verified]_ — listed examples checked
-  - `(10.00, 3)` == 3.33 _[verified]_ — returned a value
-  - `(0.05, 2)` == 0.03 _[verified]_ — returned a value
+  - <a id="/functions/SplitBill/verify/1/row/1"></a>`(10.00, 3)` == 3.33 _[verified]_ — returned a value
+  - <a id="/functions/SplitBill/verify/1/row/2"></a>`(0.05, 2)` == 0.03 _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 4 variants · 4 by rows
+
+- `HalfUp -> HalfDown` (occurrence 1) caught by `Examples.Core.SplitBill` ["Decorated division with HalfUp", row 2](Examples.Core.md#/functions/SplitBill/verify/1/row/2)
+- `to 2 -> to 1` (occurrence 1) caught by `Examples.Core.SplitBill` ["Decorated division with HalfUp", row 1](Examples.Core.md#/functions/SplitBill/verify/1/row/1), `Examples.Core.SplitBill` ["Decorated division with HalfUp", row 2](Examples.Core.md#/functions/SplitBill/verify/1/row/2)
+- `to 2 -> to 3` (occurrence 1) caught by `Examples.Core.SplitBill` ["Decorated division with HalfUp", row 1](Examples.Core.md#/functions/SplitBill/verify/1/row/1), `Examples.Core.SplitBill` ["Decorated division with HalfUp", row 2](Examples.Core.md#/functions/SplitBill/verify/1/row/2)
+- `/ -> *` (occurrence 1) caught by `Examples.Core.SplitBill` ["Decorated division with HalfUp", row 1](Examples.Core.md#/functions/SplitBill/verify/1/row/1), `Examples.Core.SplitBill` ["Decorated division with HalfUp", row 2](Examples.Core.md#/functions/SplitBill/verify/1/row/2)
 
 <a id="/declarations/function/5368697070696e67466565"></a>
 
@@ -175,6 +186,8 @@ carries the author's chosen error.
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
 **Mutation:** 1 variants · 1 by rows
+
+- `>= -> >` (occurrence 1) caught by `Examples.Core.ShippingFee` ["Shipping Fee Grid", row 3](Examples.Core.md#/functions/ShippingFee/verify/1/row/3)
 
 ## Traits
 
@@ -289,7 +302,7 @@ flowchart LR
   - `Fail` is not allowed while `Deleted` _(assumed start)_ _[verified]_ — rejected
 - **retries** _[verified]_ — listed examples checked
   - <a id="/unions/DeletionStatus/verify/3/row/1"></a>`Retry(Failed, 2)` == DeletionCandidate — inferred: `Retry(Failed, 2): DeletionStatus`, `DeletionCandidate: DeletionStatus` _(assumed start)_ _[verified]_ — returned a value
-  - `Retry(Failed, 3)` rejects DeletionError.GaveUp — inferred: `Retry(Failed, 3): DeletionStatus` _(assumed start)_ _[verified]_ — rejected
+  - <a id="/unions/DeletionStatus/verify/3/row/2"></a>`Retry(Failed, 3)` rejects DeletionError.GaveUp — inferred: `Retry(Failed, 3): DeletionStatus` _(assumed start)_ _[verified]_ — rejected
   - `Retry` is not allowed while `DeletionCandidate` _(assumed start)_ _[verified]_ — rejected
 
 **Forall claims:**
@@ -305,6 +318,20 @@ flowchart LR
 - `Succeed`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
 - `Fail`: 6 outcomes · 6 by rows · CC 4; mutation: 9 variants · 9 by rows
 - `Retry`: 4 outcomes · 4 by rows · CC 2; mutation: 4 variants · 4 by rows
+
+- `DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3; DeletionCandidate => Failed -> DeletionCandidate => Failed; DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["failures", row 1](Examples.Core.md#/unions/DeletionStatus/verify/2/row/1), `Examples.Core.DeletionStatus` ["failures", row 2](Examples.Core.md#/unions/DeletionStatus/verify/2/row/2)
+- `DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NotAttempted when reason == Permanent || attempts >= 3` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["failures", row 1](Examples.Core.md#/unions/DeletionStatus/verify/2/row/1), `Examples.Core.DeletionStatus` ["failures", row 2](Examples.Core.md#/unions/DeletionStatus/verify/2/row/2)
+- `|| -> &&` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["failures", row 1](Examples.Core.md#/unions/DeletionStatus/verify/2/row/1), `Examples.Core.DeletionStatus` ["failures", row 2](Examples.Core.md#/unions/DeletionStatus/verify/2/row/2)
+- `== -> !=` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["failures", row 1](Examples.Core.md#/unions/DeletionStatus/verify/2/row/1), `Examples.Core.DeletionStatus` ["failures", row 3](Examples.Core.md#/unions/DeletionStatus/verify/2/row/3)
+- `DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NeedsManualDeletion` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["failures", row 3](Examples.Core.md#/unions/DeletionStatus/verify/2/row/3)
+- `when reason == Permanent || attempts >= 3 -> when !(reason == Permanent || attempts >= 3)` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["failures", row 1](Examples.Core.md#/unions/DeletionStatus/verify/2/row/1), `Examples.Core.DeletionStatus` ["failures", row 2](Examples.Core.md#/unions/DeletionStatus/verify/2/row/2), `Examples.Core.DeletionStatus` ["failures", row 3](Examples.Core.md#/unions/DeletionStatus/verify/2/row/3)
+- `Permanent -> Transient` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["failures", row 1](Examples.Core.md#/unions/DeletionStatus/verify/2/row/1), `Examples.Core.DeletionStatus` ["failures", row 3](Examples.Core.md#/unions/DeletionStatus/verify/2/row/3)
+- `>= -> >` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["failures", row 2](Examples.Core.md#/unions/DeletionStatus/verify/2/row/2)
+- `DeletionCandidate => Failed -> DeletionCandidate => NeedsManualDeletion` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["failures", row 3](Examples.Core.md#/unions/DeletionStatus/verify/2/row/3)
+- `Failed => DeletionCandidate when attempts < 3 -> Failed => Deleted when attempts < 3` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["retries", row 1](Examples.Core.md#/unions/DeletionStatus/verify/3/row/1)
+- `< -> <=` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["retries", row 2](Examples.Core.md#/unions/DeletionStatus/verify/3/row/2)
+- `Failed => DeletionCandidate when attempts < 3 -> Failed => DeletionCandidate` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["retries", row 2](Examples.Core.md#/unions/DeletionStatus/verify/3/row/2)
+- `when attempts < 3 -> when !(attempts < 3)` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["retries", row 1](Examples.Core.md#/unions/DeletionStatus/verify/3/row/1), `Examples.Core.DeletionStatus` ["retries", row 2](Examples.Core.md#/unions/DeletionStatus/verify/3/row/2)
 
 ## Enums
 
@@ -546,6 +573,15 @@ flowchart LR
 - `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 3 variants · 3 by rows
 - `Ship`: 1 outcomes · 1 by rows · CC 1; mutation: 1 variants · 1 by rows
 - `Cancel`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
+
+- `Items.Length < 10 -> true` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2)
+- `< -> <=` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2)
+- `+ -> -` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2)
+- `true -> false` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 3](Examples.Core.md#/entities/Order/verify/1/row/3)
+- `Confirmed => Paid -> Confirmed => Shipped` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 5](Examples.Core.md#/entities/Order/verify/1/row/5)
+- `amount == Total -> true` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)
+- `== -> !=` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 5](Examples.Core.md#/entities/Order/verify/1/row/5), `Examples.Core.Order` ["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)
+- `Paid => Shipped -> Paid => Draft` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 7](Examples.Core.md#/entities/Order/verify/1/row/7)
 
 ## Module evidence
 

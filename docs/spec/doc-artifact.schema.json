@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.49",
+      "const": "0.50",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -2213,7 +2213,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Canonical executable owner identities. Checked declarations use check: targets; legal same-named functions remain separate. Commands and fact groups use their own targets."
+          "description": "Canonical executable owner identities. Checked declarations use check: targets. Commands and fact groups use their own targets. The list is empty when no executable owner uses the edited expression."
         },
         "op": {
           "type": "string"
@@ -2371,6 +2371,13 @@
           "type": "string",
           "minLength": 1,
           "description": "Display text for the variant rejection; omitted for another outcome kind."
+        },
+        "caughtBy": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceReference"
+          },
+          "description": "Examples that passed on the original and failed against this exact variant. A proposed row is never evidence."
         }
       }
     },

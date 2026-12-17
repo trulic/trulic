@@ -37,13 +37,17 @@ MoneyValue {
 **Verified behaviors:**
 
 - **same currency adds** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.TenUsd, b: MoneyValue.TenUsd)` is { Amount: 20.00, Currency: "USD" } _[verified]_ — returned a value
+  - <a id="/functions/Add/verify/1/row/1"></a>`(a: MoneyValue.TenUsd, b: MoneyValue.TenUsd)` is { Amount: 20.00, Currency: "USD" } _[verified]_ — returned a value
 - **different currency rejects** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
+  - <a id="/functions/Add/verify/2/row/1"></a>`(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
+
+- `a.Currency == b.Currency -> true` (occurrence 1) caught by `Patterns.Money.Add` ["different currency rejects", row 1](Patterns.Money.md#/functions/Add/verify/2/row/1)
+- `== -> !=` (occurrence 1) caught by `Patterns.Money.Add` ["different currency rejects", row 1](Patterns.Money.md#/functions/Add/verify/2/row/1), `Patterns.Money.Add` ["same currency adds", row 1](Patterns.Money.md#/functions/Add/verify/1/row/1)
+- `+ -> -` (occurrence 1) caught by `Patterns.Money.Add` ["same currency adds", row 1](Patterns.Money.md#/functions/Add/verify/1/row/1)
 
 <a id="/declarations/function/5375627472616374"></a>
 
@@ -67,13 +71,18 @@ MoneyValue {
 **Verified behaviors:**
 
 - **subtraction may go negative (signed amounts)** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)` is { Amount: -12.50, Currency: "USD" } _[verified]_ — returned a value
+  - <a id="/functions/Subtract/verify/1/row/1"></a>`(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)` is { Amount: -12.50, Currency: "USD" } _[verified]_ — returned a value
 - **different currency rejects** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
+  - <a id="/functions/Subtract/verify/2/row/1"></a>`(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 4 variants · 4 by rows
+
+- `(a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue)` (occurrence 1) caught by `Patterns.Money.Subtract` ["subtraction may go negative (signed amounts)", row 1](Patterns.Money.md#/functions/Subtract/verify/1/row/1)
+- `a.Currency == b.Currency -> true` (occurrence 1) caught by `Patterns.Money.Subtract` ["different currency rejects", row 1](Patterns.Money.md#/functions/Subtract/verify/2/row/1)
+- `== -> !=` (occurrence 1) caught by `Patterns.Money.Subtract` ["different currency rejects", row 1](Patterns.Money.md#/functions/Subtract/verify/2/row/1), `Patterns.Money.Subtract` ["subtraction may go negative (signed amounts)", row 1](Patterns.Money.md#/functions/Subtract/verify/1/row/1)
+- `- -> +` (occurrence 1) caught by `Patterns.Money.Subtract` ["subtraction may go negative (signed amounts)", row 1](Patterns.Money.md#/functions/Subtract/verify/1/row/1)
 
 <a id="/declarations/function/4d756c7469706c79"></a>
 
@@ -112,14 +121,19 @@ MoneyValue {
 **Verified behaviors:**
 
 - **orders by amount** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)` == true _[verified]_ — returned a value
-  - `(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })` == false _[verified]_ — returned a value
+  - <a id="/functions/LessThan/verify/1/row/1"></a>`(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)` == true _[verified]_ — returned a value
+  - <a id="/functions/LessThan/verify/1/row/2"></a>`(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })` == false _[verified]_ — returned a value
 - **different currency rejects** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
+  - <a id="/functions/LessThan/verify/2/row/1"></a>`(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 4 variants · 4 by rows
+
+- `(a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue)` (occurrence 1) caught by `Patterns.Money.LessThan` ["orders by amount", row 1](Patterns.Money.md#/functions/LessThan/verify/1/row/1)
+- `a.Currency == b.Currency -> true` (occurrence 1) caught by `Patterns.Money.LessThan` ["different currency rejects", row 1](Patterns.Money.md#/functions/LessThan/verify/2/row/1)
+- `== -> !=` (occurrence 1) caught by `Patterns.Money.LessThan` ["different currency rejects", row 1](Patterns.Money.md#/functions/LessThan/verify/2/row/1), `Patterns.Money.LessThan` ["orders by amount", row 1](Patterns.Money.md#/functions/LessThan/verify/1/row/1), `Patterns.Money.LessThan` ["orders by amount", row 2](Patterns.Money.md#/functions/LessThan/verify/1/row/2)
+- `< -> <=` (occurrence 1) caught by `Patterns.Money.LessThan` ["orders by amount", row 2](Patterns.Money.md#/functions/LessThan/verify/1/row/2)
 
 <a id="/declarations/function/477265617465725468616e"></a>
 
@@ -136,14 +150,19 @@ MoneyValue {
 **Verified behaviors:**
 
 - **orders by amount** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.TenUsd, b: MoneyValue.UsdRefund)` == true _[verified]_ — returned a value
-  - `(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })` == false _[verified]_ — returned a value
+  - <a id="/functions/GreaterThan/verify/1/row/1"></a>`(a: MoneyValue.TenUsd, b: MoneyValue.UsdRefund)` == true _[verified]_ — returned a value
+  - <a id="/functions/GreaterThan/verify/1/row/2"></a>`(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })` == false _[verified]_ — returned a value
 - **different currency rejects** _[verified]_ — listed examples checked
-  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
+  - <a id="/functions/GreaterThan/verify/2/row/1"></a>`(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 4 variants · 4 by rows
+
+- `(a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue)` (occurrence 1) caught by `Patterns.Money.GreaterThan` ["orders by amount", row 1](Patterns.Money.md#/functions/GreaterThan/verify/1/row/1)
+- `a.Currency == b.Currency -> true` (occurrence 1) caught by `Patterns.Money.GreaterThan` ["different currency rejects", row 1](Patterns.Money.md#/functions/GreaterThan/verify/2/row/1)
+- `== -> !=` (occurrence 1) caught by `Patterns.Money.GreaterThan` ["different currency rejects", row 1](Patterns.Money.md#/functions/GreaterThan/verify/2/row/1), `Patterns.Money.GreaterThan` ["orders by amount", row 1](Patterns.Money.md#/functions/GreaterThan/verify/1/row/1), `Patterns.Money.GreaterThan` ["orders by amount", row 2](Patterns.Money.md#/functions/GreaterThan/verify/1/row/2)
+- `> -> >=` (occurrence 1) caught by `Patterns.Money.GreaterThan` ["orders by amount", row 2](Patterns.Money.md#/functions/GreaterThan/verify/1/row/2)
 
 <a id="/declarations/function/416c6c6f63617465"></a>
 
@@ -224,24 +243,48 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 **Verified behaviors:**
 
 - **even three-way split gives the extra cent to the first part** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, [1.0, 1.0, 1.0])` == [MoneyValue { Amount: 3.34, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }] _[verified]_ — returned a value
+  - <a id="/functions/Allocate/verify/1/row/1"></a>`(MoneyValue.TenUsd, [1.0, 1.0, 1.0])` == [MoneyValue { Amount: 3.34, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }] _[verified]_ — returned a value
 - **largest remainder wins the leftover cent** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, [1.0, 1.0, 7.0])` == [MoneyValue { Amount: 1.11, Currency: "USD" }, MoneyValue { Amount: 1.11, Currency: "USD" }, MoneyValue { Amount: 7.78, Currency: "USD" }] _[verified]_ — returned a value
+  - <a id="/functions/Allocate/verify/2/row/1"></a>`(MoneyValue.TenUsd, [1.0, 1.0, 7.0])` == [MoneyValue { Amount: 1.11, Currency: "USD" }, MoneyValue { Amount: 1.11, Currency: "USD" }, MoneyValue { Amount: 7.78, Currency: "USD" }] _[verified]_ — returned a value
 - **negative totals allocate symmetrically** _[verified]_ — listed examples checked
-  - `(MoneyValue.UsdRefund, [1.0, 1.0])` == [MoneyValue { Amount: -1.25, Currency: "USD" }, MoneyValue { Amount: -1.25, Currency: "USD" }] _[verified]_ — returned a value
+  - <a id="/functions/Allocate/verify/3/row/1"></a>`(MoneyValue.UsdRefund, [1.0, 1.0])` == [MoneyValue { Amount: -1.25, Currency: "USD" }, MoneyValue { Amount: -1.25, Currency: "USD" }] _[verified]_ — returned a value
 - **zero-weight parts get nothing** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, [1.0, 0.0])` == [MoneyValue { Amount: 10.00, Currency: "USD" }, MoneyValue { Amount: 0.00, Currency: "USD" }] _[verified]_ — returned a value
+  - <a id="/functions/Allocate/verify/4/row/1"></a>`(MoneyValue.TenUsd, [1.0, 0.0])` == [MoneyValue { Amount: 10.00, Currency: "USD" }, MoneyValue { Amount: 0.00, Currency: "USD" }] _[verified]_ — returned a value
 - **unusable weights reject** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, [-1.0, 2.0])` rejects AllocationError.InvalidWeights("negative weight") _[verified]_ — rejected
-  - `(MoneyValue.TenUsd, [0.0, 0.0])` rejects AllocationError.InvalidWeights("weights sum to zero") _[verified]_ — rejected
+  - <a id="/functions/Allocate/verify/5/row/1"></a>`(MoneyValue.TenUsd, [-1.0, 2.0])` rejects AllocationError.InvalidWeights("negative weight") _[verified]_ — rejected
+  - <a id="/functions/Allocate/verify/5/row/2"></a>`(MoneyValue.TenUsd, [0.0, 0.0])` rejects AllocationError.InvalidWeights("weights sum to zero") _[verified]_ — rejected
 - **off-grid total rejects** _[verified]_ — listed examples checked
-  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal _[verified]_ — rejected
-  - `(MoneyValue { Amount: 0.015, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal _[verified]_ — rejected
-  - `(MoneyValue { Amount: 0.01, Currency: "USD" }, [1.0])` == [MoneyValue { Amount: 0.01, Currency: "USD" }] _[verified]_ — returned a value
+  - <a id="/functions/Allocate/verify/6/row/1"></a>`(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal _[verified]_ — rejected
+  - <a id="/functions/Allocate/verify/6/row/2"></a>`(MoneyValue { Amount: 0.015, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal _[verified]_ — rejected
+  - <a id="/functions/Allocate/verify/6/row/3"></a>`(MoneyValue { Amount: 0.01, Currency: "USD" }, [1.0])` == [MoneyValue { Amount: 0.01, Currency: "USD" }] _[verified]_ — returned a value
 
 **Evidence:** 8 outcomes · 8 by rows · CC 5
 
 **Mutation:** 31 variants · 23 by rows · 7 by analysis · 1 equivalent (Z3)
+
+- `total.Amount == total.Amount rounded Floor by 0.01 -> true` (occurrence 1) caught by `Patterns.Money.Allocate` ["off-grid total rejects", row 1](Patterns.Money.md#/functions/Allocate/verify/6/row/1), `Patterns.Money.Allocate` ["off-grid total rejects", row 2](Patterns.Money.md#/functions/Allocate/verify/6/row/2), `Patterns.Money.AllocateEvenly` ["off-grid total rejects", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/3/row/1), `Patterns.Money.AllocationDrift` ["off-grid total rejects", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/3/row/1)
+- `== -> !=` (occurrence 1) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.Allocate` ["negative totals allocate symmetrically", row 1](Patterns.Money.md#/functions/Allocate/verify/3/row/1), `Patterns.Money.Allocate` ["off-grid total rejects", row 1](Patterns.Money.md#/functions/Allocate/verify/6/row/1), `Patterns.Money.Allocate` ["off-grid total rejects", row 2](Patterns.Money.md#/functions/Allocate/verify/6/row/2), `Patterns.Money.Allocate` ["off-grid total rejects", row 3](Patterns.Money.md#/functions/Allocate/verify/6/row/3), `Patterns.Money.Allocate` ["unusable weights reject", row 1](Patterns.Money.md#/functions/Allocate/verify/5/row/1), `Patterns.Money.Allocate` ["unusable weights reject", row 2](Patterns.Money.md#/functions/Allocate/verify/5/row/2), `Patterns.Money.Allocate` ["zero-weight parts get nothing", row 1](Patterns.Money.md#/functions/Allocate/verify/4/row/1), `Patterns.Money.AllocateEvenly` ["off-grid total rejects", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/3/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["off-grid total rejects", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/3/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 3](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/3), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 5](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/5), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 6](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/6)
+- `by 0.01 -> by 0.001` (occurrence 1) caught by `Patterns.Money.Allocate` ["off-grid total rejects", row 2](Patterns.Money.md#/functions/Allocate/verify/6/row/2)
+- `by 0.01 -> by 0.1` (occurrence 1) caught by `Patterns.Money.Allocate` ["off-grid total rejects", row 3](Patterns.Money.md#/functions/Allocate/verify/6/row/3)
+- `weights.forall(x => x >= 0.0) -> true` (occurrence 1) caught by `Patterns.Money.Allocate` ["unusable weights reject", row 1](Patterns.Money.md#/functions/Allocate/verify/5/row/1)
+- `>= -> >` (occurrence 1) caught by `Patterns.Money.Allocate` ["unusable weights reject", row 2](Patterns.Money.md#/functions/Allocate/verify/5/row/2), `Patterns.Money.Allocate` ["zero-weight parts get nothing", row 1](Patterns.Money.md#/functions/Allocate/verify/4/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 6](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/6)
+- `+ -> -` (occurrence 1) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.Allocate` ["negative totals allocate symmetrically", row 1](Patterns.Money.md#/functions/Allocate/verify/3/row/1), `Patterns.Money.Allocate` ["off-grid total rejects", row 3](Patterns.Money.md#/functions/Allocate/verify/6/row/3), `Patterns.Money.Allocate` ["zero-weight parts get nothing", row 1](Patterns.Money.md#/functions/Allocate/verify/4/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 3](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/3), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 5](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/5), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 6](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/6)
+- `Floor -> Ceiling` (occurrence 2) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4)
+- `to 0 -> to 1` (occurrence 1) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4)
+- `/ -> *` (occurrence 1) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.Allocate` ["negative totals allocate symmetrically", row 1](Patterns.Money.md#/functions/Allocate/verify/3/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 5](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/5)
+- `+ -> -` (occurrence 2) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.Allocate` ["off-grid total rejects", row 3](Patterns.Money.md#/functions/Allocate/verify/6/row/3), `Patterns.Money.Allocate` ["zero-weight parts get nothing", row 1](Patterns.Money.md#/functions/Allocate/verify/4/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 3](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/3), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 5](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/5), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 6](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/6)
+- `- -> +` (occurrence 1) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.Allocate` ["off-grid total rejects", row 3](Patterns.Money.md#/functions/Allocate/verify/6/row/3), `Patterns.Money.Allocate` ["zero-weight parts get nothing", row 1](Patterns.Money.md#/functions/Allocate/verify/4/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 3](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/3), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 5](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/5), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 6](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/6)
+- `- -> +` (occurrence 2) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4)
+- `* -> /` (occurrence 4) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4)
+- `- -> +` (occurrence 3) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4)
+- `* -> /` (occurrence 6) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4)
+- `|| -> &&` (occurrence 1) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4)
+- `> -> >=` (occurrence 1) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4)
+- `&& -> ||` (occurrence 1) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4)
+- `== -> !=` (occurrence 3) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4)
+- `< -> <=` (occurrence 1) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4)
+- `< -> <=` (occurrence 2) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.Allocate` ["negative totals allocate symmetrically", row 1](Patterns.Money.md#/functions/Allocate/verify/3/row/1), `Patterns.Money.Allocate` ["off-grid total rejects", row 3](Patterns.Money.md#/functions/Allocate/verify/6/row/3), `Patterns.Money.Allocate` ["zero-weight parts get nothing", row 1](Patterns.Money.md#/functions/Allocate/verify/4/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 3](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/3), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 5](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/5), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 6](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/6)
+- `+ -> -` (occurrence 3) caught by `Patterns.Money.Allocate` ["even three-way split gives the extra cent to the first part", row 1](Patterns.Money.md#/functions/Allocate/verify/1/row/1), `Patterns.Money.Allocate` ["largest remainder wins the leftover cent", row 1](Patterns.Money.md#/functions/Allocate/verify/2/row/1), `Patterns.Money.AllocateEvenly` ["three-way split distributes the extra cent first", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4)
 
 <a id="/declarations/function/416c6c6f636174654576656e6c79"></a>
 
@@ -262,15 +305,18 @@ Even N-way split: allocation with equal weights.
 **Verified behaviors:**
 
 - **three-way split distributes the extra cent first** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, 3)` == [MoneyValue { Amount: 3.34, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }] _[verified]_ — returned a value
+  - <a id="/functions/AllocateEvenly/verify/1/row/1"></a>`(MoneyValue.TenUsd, 3)` == [MoneyValue { Amount: 3.34, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }] _[verified]_ — returned a value
 - **zero parts reject** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, 0)` rejects AllocationError.InvalidWeights("no parts") _[verified]_ — rejected
+  - <a id="/functions/AllocateEvenly/verify/2/row/1"></a>`(MoneyValue.TenUsd, 0)` rejects AllocationError.InvalidWeights("no parts") _[verified]_ — rejected
 - **off-grid total rejects** _[verified]_ — listed examples checked
-  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 1)` rejects AllocationError.OffGridTotal _[verified]_ — rejected
+  - <a id="/functions/AllocateEvenly/verify/3/row/1"></a>`(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 1)` rejects AllocationError.OffGridTotal _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 2 variants · 2 by rows
+
+- `parts > 0 -> true` (occurrence 1) caught by `Patterns.Money.AllocateEvenly` ["zero parts reject", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/2/row/1)
+- `> -> >=` (occurrence 1) caught by `Patterns.Money.AllocateEvenly` ["zero parts reject", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/2/row/1)
 
 <a id="/declarations/function/416c6c6f636174696f6e4472696674"></a>
 
@@ -305,21 +351,26 @@ Kept in the template so the property survives every local edit.
 **Verified behaviors:**
 
 - **parts always sum to the whole** _[verified]_ — listed examples checked
-  - `(MoneyValue.TenUsd, [1.0, 1.0, 1.0])` == 0.00 _[verified]_ — returned a value
-  - `(MoneyValue.TenUsd, [1.0, 1.0, 7.0])` == 0.00 _[verified]_ — returned a value
-  - `(MoneyValue.TenUsd, [0.1, 0.2, 0.7])` == 0.00 _[verified]_ — returned a value
-  - `(MoneyValue.UsdRefund, [1.0, 1.0, 1.0])` == 0.00 _[verified]_ — returned a value
-  - `(MoneyValue.TenUsd, [99.0, 1.0])` == 0.00 _[verified]_ — returned a value
-  - `(MoneyValue.TenUsd, [0.0, 1.0])` == 0.00 _[verified]_ — returned a value
+  - <a id="/functions/AllocationDrift/verify/1/row/1"></a>`(MoneyValue.TenUsd, [1.0, 1.0, 1.0])` == 0.00 _[verified]_ — returned a value
+  - <a id="/functions/AllocationDrift/verify/1/row/2"></a>`(MoneyValue.TenUsd, [1.0, 1.0, 7.0])` == 0.00 _[verified]_ — returned a value
+  - <a id="/functions/AllocationDrift/verify/1/row/3"></a>`(MoneyValue.TenUsd, [0.1, 0.2, 0.7])` == 0.00 _[verified]_ — returned a value
+  - <a id="/functions/AllocationDrift/verify/1/row/4"></a>`(MoneyValue.UsdRefund, [1.0, 1.0, 1.0])` == 0.00 _[verified]_ — returned a value
+  - <a id="/functions/AllocationDrift/verify/1/row/5"></a>`(MoneyValue.TenUsd, [99.0, 1.0])` == 0.00 _[verified]_ — returned a value
+  - <a id="/functions/AllocationDrift/verify/1/row/6"></a>`(MoneyValue.TenUsd, [0.0, 1.0])` == 0.00 _[verified]_ — returned a value
 - **unusable weights reject** _[verified]_ — listed examples checked
   - `(MoneyValue.TenUsd, [-1.0])` rejects AllocationError.InvalidWeights("negative weight") _[verified]_ — rejected
 - **off-grid total rejects** _[verified]_ — listed examples checked
-  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal _[verified]_ — rejected
-  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [-1.0])` rejects AllocationError.InvalidWeights("negative weight") _[verified]_ — rejected
+  - <a id="/functions/AllocationDrift/verify/3/row/1"></a>`(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal _[verified]_ — rejected
+  - <a id="/functions/AllocationDrift/verify/3/row/2"></a>`(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [-1.0])` rejects AllocationError.InvalidWeights("negative weight") _[verified]_ — rejected
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 4 variants · 4 by rows
+
+- `weights.forall(x => x >= 0.0) -> true` (occurrence 1) caught by `Patterns.Money.AllocationDrift` ["off-grid total rejects", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/3/row/2)
+- `>= -> >` (occurrence 1) caught by `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 6](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/6)
+- `+ -> -` (occurrence 1) caught by `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 3](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/3), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 5](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/5), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 6](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/6)
+- `- -> +` (occurrence 1) caught by `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/1), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/2), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 3](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/3), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 4](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/4), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 5](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/5), `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 6](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/6)
 
 ## Errors
 

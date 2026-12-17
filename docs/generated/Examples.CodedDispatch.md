@@ -23,13 +23,17 @@ Whether a code belongs to the internal Swedish dispatch channel.
 **Verified behaviors:**
 
 - **accepts the complete marker** _[verified]_ — listed examples checked
-  - `"INT-482-SE"` == true _[verified]_ — returned a value
+  - <a id="/functions/IsInternalSwedish/verify/1/row/1"></a>`"INT-482-SE"` == true _[verified]_ — returned a value
 - **requires both markers** _[verified]_ — listed examples checked
-  - `"INT-482-NO"` == false _[verified]_ — returned a value
+  - <a id="/functions/IsInternalSwedish/verify/2/row/1"></a>`"INT-482-NO"` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 3 variants · 3 by rows
+
+- `&& -> ||` (occurrence 1) caught by `Examples.CodedDispatch.IsInternalSwedish` ["requires both markers", row 1](Examples.CodedDispatch.md#/functions/IsInternalSwedish/verify/2/row/1)
+- `code.startsWith("INT-") -> code.endsWith("INT-")` (occurrence 1) caught by `Examples.CodedDispatch.IsInternalSwedish` ["accepts the complete marker", row 1](Examples.CodedDispatch.md#/functions/IsInternalSwedish/verify/1/row/1)
+- `code.endsWith("-SE") -> code.startsWith("-SE")` (occurrence 1) caught by `Examples.CodedDispatch.IsInternalSwedish` ["accepts the complete marker", row 1](Examples.CodedDispatch.md#/functions/IsInternalSwedish/verify/1/row/1)
 
 <a id="/declarations/function/436f756e7472794669656c64"></a>
 
@@ -42,11 +46,13 @@ The two-code-point country field at the start of a dispatch code.
 **Verified behaviors:**
 
 - **reads a fixed-width field** _[verified]_ — listed examples checked
-  - `"SE355000"` == "SE" _[verified]_ — returned a value
+  - <a id="/functions/CountryField/verify/1/row/1"></a>`"SE355000"` == "SE" _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `code.slice(0, 2) -> code` (occurrence 1) caught by `Examples.CodedDispatch.CountryField` ["reads a fixed-width field", row 1](Examples.CodedDispatch.md#/functions/CountryField/verify/1/row/1)
 
 <a id="/declarations/function/46696e616c546167"></a>
 
@@ -59,13 +65,15 @@ The final tag, when the route has any tags.
 **Verified behaviors:**
 
 - **returns the final tag** _[verified]_ — listed examples checked
-  - `["bulk", "fragile"]` == Some("fragile") _[verified]_ — returned a value
+  - <a id="/functions/FinalTag/verify/1/row/1"></a>`["bulk", "fragile"]` == Some("fragile") _[verified]_ — returned a value
 - **keeps absence explicit** _[verified]_ — listed examples checked
   - `[]` == None — inferred: `[]: List<String>`, `None: Option<String>` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `tags.Last -> tags.Head` (occurrence 1) caught by `Examples.CodedDispatch.FinalTag` ["returns the final tag", row 1](Examples.CodedDispatch.md#/functions/FinalTag/verify/1/row/1)
 
 <a id="/declarations/function/556e6971756554616773"></a>
 
@@ -78,11 +86,13 @@ The first occurrence of each tag, in the author's order.
 **Verified behaviors:**
 
 - **keeps the first occurrence** _[verified]_ — listed examples checked
-  - `["fragile", "bulk", "fragile"]` == ["fragile", "bulk"] _[verified]_ — returned a value
+  - <a id="/functions/UniqueTags/verify/1/row/1"></a>`["fragile", "bulk", "fragile"]` == ["fragile", "bulk"] _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `tags.Distinct -> tags` (occurrence 1) caught by `Examples.CodedDispatch.UniqueTags` ["keeps the first occurrence", row 1](Examples.CodedDispatch.md#/functions/UniqueTags/verify/1/row/1)
 
 <a id="/declarations/function/416c6c54616773"></a>
 
@@ -95,11 +105,13 @@ All tags from ordered batches, with one list level removed.
 **Verified behaviors:**
 
 - **keeps batch and tag order** _[verified]_ — listed examples checked
-  - `[["bulk"], [], ["fragile", "insured"]]` == ["bulk", "fragile", "insured"] — inferred: `[["bulk"], [], ["fragile", "insured"]]: List<List<String>>` _[verified]_ — returned a value
+  - <a id="/functions/AllTags/verify/1/row/1"></a>`[["bulk"], [], ["fragile", "insured"]]` == ["bulk", "fragile", "insured"] — inferred: `[["bulk"], [], ["fragile", "insured"]]: List<List<String>>` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `batches.Flatten -> batches.Flatten.Reverse` (occurrence 1) caught by `Examples.CodedDispatch.AllTags` ["keeps batch and tag order", row 1](Examples.CodedDispatch.md#/functions/AllTags/verify/1/row/1)
 
 <a id="/declarations/function/576974686f757444657374696e6174696f6e"></a>
 
@@ -112,13 +124,15 @@ Routing overrides without one destination.
 **Verified behaviors:**
 
 - **removes a destination immutably** _[verified]_ — listed examples checked
-  - `(Map<String, Integer> { "SE": 1, "US": 2 }, "SE")` == Map<String, Integer> { "US": 2 } _[verified]_ — returned a value
+  - <a id="/functions/WithoutDestination/verify/1/row/1"></a>`(Map<String, Integer> { "SE": 1, "US": 2 }, "SE")` == Map<String, Integer> { "US": 2 } _[verified]_ — returned a value
 - **an absent destination is total** _[verified]_ — listed examples checked
   - `(Map<String, Integer> { "SE": 1 }, "NO")` == Map<String, Integer> { "SE": 1 } _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `routes.remove(destination) -> routes` (occurrence 1) caught by `Examples.CodedDispatch.WithoutDestination` ["removes a destination immutably", row 1](Examples.CodedDispatch.md#/functions/WithoutDestination/verify/1/row/1)
 
 ## Module evidence
 

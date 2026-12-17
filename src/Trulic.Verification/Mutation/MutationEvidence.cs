@@ -41,7 +41,11 @@ internal static class MutationEvidence
             },
             Outcome(assessment?.Observation?.Original), Outcome(assessment?.Observation?.Variant),
             assessment?.Observation?.ComparedInput.Select(value => new DocMutationInputValue(value.Name, value.Display)).ToArray(),
-            assessment?.Observation?.VariantRejectionDisplay);
+            assessment?.Observation?.VariantRejectionDisplay)
+        {
+            CaughtBy = result.FailedRows.Count == 0 ? null : result.FailedRows
+                .Select(row => new DocEvidenceReference(row.Target, row.Entry, DocEvidenceReferenceKind.Row)).ToArray(),
+        };
     }
 
     private static DocMutationOutcomeKind? Outcome(EquivalenceOutcomeKind? outcome) => outcome switch
@@ -82,13 +86,14 @@ internal static class MutationEvidence
         {
             if (owner.Command?.Location == variant.Location || owner.Facts?.Location == variant.Location
                 || owner.Arrows.Any(arrow => arrow.Location == variant.Location)
+                || (owner.Lent?.Clauses is { } clauses && HirWalk.DescendantsAndSelf(clauses).Any(node => node.Location == variant.Location))
                 || (owner.Command is { } command && HirWalk.DescendantsAndSelf(command).Any(node => node.Location == variant.Location))
                 || (owner.Facts is { } facts && HirWalk.DescendantsAndSelf(facts).Any(node => node.Location == variant.Location))
-                || (owner.Command?.Arrows.Any(arrow => arrow.FromInit) == true
+                || ((owner.Facts is not null || owner.Command?.Arrows.Any(arrow => arrow.FromInit) == true)
                     && owner.Block.InitRecord is { } initRecord
                     && initRecord.Any(init => HirWalk.DescendantsAndSelf(init).Any(node => node.Location == variant.Location))))
                 targets.Add(owner.Target);
         }
-        return targets.Count == 0 ? [variant.TargetFqn] : targets.OrderBy(target => target, StringComparer.Ordinal).ToArray();
+        return targets.OrderBy(target => target, StringComparer.Ordinal).ToArray();
     }
 }

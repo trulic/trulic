@@ -328,7 +328,7 @@ Executable owner identities remain separate from declaration hash keys and recor
 _Avoid_: mutation cache, ratchet file.
 
 **Rows hash**:
-A source-bound hash over every `verify` block, with or without `forall`, and every example block that can judge a declaration's variants — its own, and those of every declaration whose logic reaches it — folded with the Logic Hash of the names those blocks reference. The mutation baseline stores it beside the Logic Hash, so a new row re-measures the declarations it judges even though their logic is unchanged.
+A hash of the declaration's own specification blocks and those of each caller that can judge its variants. It includes the Logic Hash of each such caller and of the names the blocks reference. It also covers the specifications of types that supply named examples, including nested examples. A caller or a named example can change which inputs reach a declaration even when every row stays the same. The mutation baseline stores the declaration's own Logic Hash separately.
 _Avoid_: spec hash, test hash.
 
 **Mutation equivalence evidence**:

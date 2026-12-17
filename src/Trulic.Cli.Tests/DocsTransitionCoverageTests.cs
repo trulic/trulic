@@ -67,7 +67,7 @@ public sealed class DocsTransitionCoverageTests
             "| `Closed` | not allowed | → `Locked` when `turns > 1` \\[[\"shutting\", row 3](Test.Docs.Coverage.md#/unions/Door/verify/1/row/3)\\]; keeps `Closed` (plain arrow; no row owed) \\[[\"shutting\", row 4](Test.Docs.Coverage.md#/unions/Door/verify/1/row/4)\\] |",
             "| `Locked` | not allowed | not allowed |",
         }, md.Split('\n').Where(line => line.StartsWith("| `", StringComparison.Ordinal)));
-        AssertEachLinkReachesOneAnchor(md, "Test.Docs.Coverage", links: 4);
+        AssertEachLinkReachesOneAnchor(md, "Test.Docs.Coverage", links: 16);
 
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
         var cells = doc.RootElement.GetProperty("modules")[0].GetProperty("unions")[0]
@@ -159,7 +159,9 @@ public sealed class DocsTransitionCoverageTests
             "| `Closed` | not allowed |",
         }, md.Split('\n').Where(line => line.StartsWith("| `Open` |", StringComparison.Ordinal)
             || line.StartsWith("| `Closed` |", StringComparison.Ordinal)));
-        AssertEachLinkReachesOneAnchor(md, "Test.Docs.Decorated", links: 7);
+        AssertEachLinkReachesOneAnchor(md, "Test.Docs.Decorated", links: 14);
+        Assert.Equal("""- `+ -> -` (occurrence 1) caught by `Test.Docs.Decorated.Office` ["counts", row 1](Test.Docs.Decorated.md#/shapes/Office/verify/1/row/1)""",
+            Assert.Single(md.Split('\n'), line => line.StartsWith("- `+ -> -`", StringComparison.Ordinal)));
         Assert.Equal(1, Regex.Count(md, Regex.Escape("[Door](Test.Docs.Decorated.md#/declarations/union/446f6f72)")));
         Assert.True(CellOf(module.GetProperty("unions")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());
         Assert.True(CellOf(module.GetProperty("shapes")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());

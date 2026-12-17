@@ -48,19 +48,26 @@ _Project: `examples`_
 **Verified behaviors:**
 
 - **below minimum is clamped up** _[verified]_ — listed examples checked
-  - `(value: 0, min: 10, max: 100)` == 10 _[verified]_ — returned a value
+  - <a id="/functions/Clamp/verify/1/row/1"></a>`(value: 0, min: 10, max: 100)` == 10 _[verified]_ — returned a value
 - **above maximum is clamped down** _[verified]_ — listed examples checked
-  - `(value: 200, min: 0, max: 100)` == 100 _[verified]_ — returned a value
+  - <a id="/functions/Clamp/verify/2/row/1"></a>`(value: 200, min: 0, max: 100)` == 100 _[verified]_ — returned a value
 - **value in range is unchanged** _[verified]_ — listed examples checked
-  - `(value: 50, min: 0, max: 100)` == 50 _[verified]_ — returned a value
+  - <a id="/functions/Clamp/verify/3/row/1"></a>`(value: 50, min: 0, max: 100)` == 50 _[verified]_ — returned a value
 - **equal bounds give that bound** _[verified]_ — listed examples checked
-  - `(value: 0, min: 0, max: 0)` == 0 _[verified]_ — returned a value
+  - <a id="/functions/Clamp/verify/4/row/1"></a>`(value: 0, min: 0, max: 0)` == 0 _[verified]_ — returned a value
 - **crossed bounds are rejected** _[verified]_ — listed examples checked
-  - `(value: 1, min: 1, max: 0)` rejects ClampError.BoundsCrossed _[verified]_ — rejected
+  - <a id="/functions/Clamp/verify/5/row/1"></a>`(value: 1, min: 1, max: 0)` rejects ClampError.BoundsCrossed _[verified]_ — rejected
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
 **Mutation:** 8 variants · 6 by rows · 2 equivalent (Z3)
+
+- `(value: Integer, min: Integer) -> (min: Integer, value: Integer)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["above range is clamped down", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/2/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1), `Examples.Shared.Clamp` ["above maximum is clamped down", row 1](Examples.Shared.md#/functions/Clamp/verify/2/row/1)
+- `(min: Integer, max: Integer) -> (max: Integer, min: Integer)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["above range is clamped down", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/2/row/1), `Examples.FunctionImports.BoundedValue` ["below range is clamped up", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/1/row/1), `Examples.FunctionImports.BoundedValue` ["value in range is unchanged", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/3/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/1), `Examples.Shared.Clamp` ["above maximum is clamped down", row 1](Examples.Shared.md#/functions/Clamp/verify/2/row/1), `Examples.Shared.Clamp` ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1), `Examples.Shared.Clamp` ["value in range is unchanged", row 1](Examples.Shared.md#/functions/Clamp/verify/3/row/1)
+- `min <= max -> true` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["crossed bounds are rejected", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/5/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 3](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/3), `Examples.Shared.Clamp` ["crossed bounds are rejected", row 1](Examples.Shared.md#/functions/Clamp/verify/5/row/1)
+- `<= -> <` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["equal bounds give that bound", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/4/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 2](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/2), `Examples.Shared.Clamp` ["equal bounds give that bound", row 1](Examples.Shared.md#/functions/Clamp/verify/4/row/1)
+- `if (value < min) { … } -> (removed)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["below range is clamped up", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/1/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/1), `Examples.Shared.Clamp` ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1)
+- `if (value > max) { … } -> (removed)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["above range is clamped down", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/2/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1), `Examples.Shared.Clamp` ["above maximum is clamped down", row 1](Examples.Shared.md#/functions/Clamp/verify/2/row/1)
 
 ## Types
 
@@ -79,12 +86,14 @@ _Project: `examples`_
 **Verified construction:**
 
 - **money admits zero and refuses debt** _[verified]_ — listed examples checked
-  - `-0.01` rejects InvalidMoney — inferred: `InvalidMoney: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/Money/verify/1/row/1"></a>`-0.01` rejects InvalidMoney — inferred: `InvalidMoney: ValidationError` _[verified]_ — execution unknown
   - `0.0` == 0.0 _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 1 by rows · 1 by analysis
+
+- `value >= 0.0 -> true` (occurrence 1) caught by `check:Examples.Shared.Money` ["money admits zero and refuses debt", row 1](Examples.Shared.md#/types/Money/verify/1/row/1)
 
 <a id="/declarations/alias/5175616e74697479"></a>
 
@@ -123,12 +132,15 @@ _Project: `examples`_
 **Verified construction:**
 
 - **not empty** _[verified]_ — listed examples checked
-  - `""` rejects InvalidSku — inferred: `InvalidSku: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/Sku/verify/1/row/1"></a>`""` rejects InvalidSku — inferred: `InvalidSku: ValidationError` _[verified]_ — execution unknown
   - `"A"` == "A" _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
+- `value.Length > 0 -> true` (occurrence 1) caught by `check:Examples.Shared.Sku` ["not empty", row 1](Examples.Shared.md#/types/Sku/verify/1/row/1)
+- `> -> >=` (occurrence 1) caught by `check:Examples.Shared.Sku` ["not empty", row 1](Examples.Shared.md#/types/Sku/verify/1/row/1)
 
 <a id="/declarations/alias/456d61696c"></a>
 
@@ -145,12 +157,14 @@ _Project: `examples`_
 **Verified construction:**
 
 - **an address needs its separator** _[verified]_ — listed examples checked
-  - `"local"` rejects InvalidEmail — inferred: `InvalidEmail: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/Email/verify/1/row/1"></a>`"local"` rejects InvalidEmail — inferred: `InvalidEmail: ValidationError` _[verified]_ — execution unknown
   - `"a@b"` == "a@b" _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 1 variants · 1 by rows
+
+- `value.contains("@") -> true` (occurrence 1) caught by `check:Examples.Shared.Email` ["an address needs its separator", row 1](Examples.Shared.md#/types/Email/verify/1/row/1)
 
 <a id="/declarations/alias/5a6970436f6465"></a>
 
@@ -167,12 +181,14 @@ _Project: `examples`_
 **Verified construction:**
 
 - **a zip code has five characters** _[verified]_ — listed examples checked
-  - `"1234"` rejects InvalidZipCode — inferred: `InvalidZipCode: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/ZipCode/verify/1/row/1"></a>`"1234"` rejects InvalidZipCode — inferred: `InvalidZipCode: ValidationError` _[verified]_ — execution unknown
   - `"12345"` == "12345" _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 1 by rows · 1 by analysis
+
+- `value.Length == 5 -> true` (occurrence 1) caught by `check:Examples.Shared.ZipCode` ["a zip code has five characters", row 1](Examples.Shared.md#/types/ZipCode/verify/1/row/1)
 
 <a id="/declarations/alias/52617465"></a>
 
@@ -189,7 +205,7 @@ _Project: `examples`_
 **Verified construction:**
 
 - **both bounds belong to the range** _[verified]_ — listed examples checked
-  - `-0.1` rejects InvalidRate — inferred: `InvalidRate: ValidationError` _[verified]_ — execution unknown
+  - <a id="/types/Rate/verify/1/row/1"></a>`-0.1` rejects InvalidRate — inferred: `InvalidRate: ValidationError` _[verified]_ — execution unknown
   - `0.0` == 0.0 _[verified]_ — execution unknown
   - `1.0` == 1.0 _[verified]_ — execution unknown
   - `1.1` rejects InvalidRate — inferred: `InvalidRate: ValidationError` _[verified]_ — execution unknown
@@ -197,6 +213,8 @@ _Project: `examples`_
 **Evidence:**
 
 - checks: 4 outcomes · 4 by rows · CC 3; mutation: 5 variants · 1 by rows · 2 by defect · 2 by analysis
+
+- `value >= 0.0 && value <= 1.0 -> value <= 1.0` (occurrence 1) caught by `check:Examples.Shared.Rate` ["both bounds belong to the range", row 1](Examples.Shared.md#/types/Rate/verify/1/row/1)
 
 ## Errors
 

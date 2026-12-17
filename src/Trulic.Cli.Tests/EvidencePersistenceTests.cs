@@ -29,6 +29,225 @@ public sealed class EvidencePersistenceTests : IDisposable
 
     private (int ExitCode, string Output) Compile(params string[] arguments) => CliCommandHarness.RunIn<CompileCommand>(_root, "compile", arguments);
 
+    [Fact]
+    public void NamedExampleEditRemovesBoundaryCredit()
+    {
+        const string source = """
+            module Shop.Prices
+            shape Parcel {
+              Weight: Integer
+              example Small { Weight: 20 }
+            }
+            pure ParcelFee(parcel: Parcel): Integer
+              verify "rates" {
+                (Parcel.Small) == 5
+                (Parcel { Weight: 30 }) == 12
+              }
+            { return parcel.Weight > 20 ? 12 : 5 }
+            """;
+        var path = Path.Combine(_root, "Rule.trulic");
+        File.WriteAllText(path, source);
+        var first = Compile("--update-baseline");
+        Assert.True(first.ExitCode == 0, first.Output);
+        Assert.Single(Boundary().GetProperty("caughtBy").EnumerateArray());
+        File.WriteAllText(path, source.Replace("Weight: 20", "Weight: 19", StringComparison.Ordinal));
+        var edited = Compile("--update-baseline");
+        Assert.Equal(1, edited.ExitCode);
+        Assert.Contains("TRULIC3017", edited.Output, StringComparison.Ordinal);
+        Assert.Equal("Indistinguishable", Boundary().GetProperty("verdict").GetString());
+        Assert.False(Boundary().TryGetProperty("caughtBy", out _));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FailureStillCatchesAnEditWhenAnotherExampleThrows(bool first)
+    {
+        const string overflow = "(9223372036854775807) == 9223372036854775806";
+        const string fails = "(2) == 1";
+        File.WriteAllText(Path.Combine(_root, "Rule.trulic"), $$"""
+            module Shop.Prices
+            pure Discount(n: Integer): Integer
+              verify "rates" {
+                {{(first ? fails : overflow)}}
+                {{(first ? overflow : fails)}}
+              }
+            { return n - 1 }
+            """);
+        var run = Compile("--update-baseline");
+        Assert.True(run.ExitCode == 0, run.Output);
+        using var docs = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+        var variant = Assert.Single(docs.RootElement.GetProperty("evidence").GetProperty("variants").EnumerateArray());
+        Assert.Equal("- -> +", variant.GetProperty("edit").GetString());
+        var caught = Assert.Single(variant.GetProperty("caughtBy").EnumerateArray());
+        Assert.Equal(first ? "Discount_rates_Case1" : "Discount_rates_Case2", caught.GetProperty("entry").GetString());
+    }
+
+    [Fact]
+    public void CallerEditRechecksTheBoundaryThatItsExamplesUsedToCatch()
+    {
+        const string source = """
+            module Shop.Prices
+            pure ParcelFee(weight: Integer): Integer
+              verify "rates" {
+                (10) == 5
+                (30) == 12
+              }
+            { return weight > 20 ? 12 : 5 }
+            pure Quote(weight: Integer): Integer
+              verify "rates" {
+                (20) == 5
+                (30) == 12
+              }
+            { return ParcelFee(weight) }
+            """;
+        var path = Path.Combine(_root, "Rule.trulic");
+        File.WriteAllText(path, source);
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+        File.WriteAllText(path, source.Replace("ParcelFee(weight)", "ParcelFee(weight == 20 ? 19 : weight)", StringComparison.Ordinal));
+        var warm = Compile("--update-baseline");
+        Assert.Equal(1, warm.ExitCode);
+        Assert.Contains("TRULIC3017", warm.Output, StringComparison.Ordinal);
+        var variant = Boundary();
+        Assert.Equal("Indistinguishable", variant.GetProperty("verdict").GetString());
+        Assert.False(variant.TryGetProperty("caughtBy", out _));
+        Assert.Equal("(20) == 5", variant.GetProperty("row").GetString());
+        Directory.Delete(Path.Combine(_root, ".trulic"), recursive: true);
+        Assert.Equal(1, Compile("--update-baseline").ExitCode);
+        Assert.Equal(variant.GetRawText(), Boundary().GetRawText());
+    }
+
+    private JsonElement Boundary()
+    {
+        using var docs = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+        return Assert.Single(docs.RootElement.GetProperty("evidence").GetProperty("variants").EnumerateArray(),
+            v => v.GetProperty("subject").GetString() == "Shop.Prices.ParcelFee" && v.GetProperty("edit").GetString() == "> -> >=").Clone();
+    }
+
+    [Fact]
+    public void OnlyTheExamplesThatFailAgainstTheVariantGetCredit()
+    {
+        File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
+            module Shop.Prices
+            pure ParcelFee(weight: Integer): Integer
+              verify "rates" {
+                (10) == 5
+                (20) == 5
+                (30) == 12
+              }
+            { return weight > 20 ? 12 : 5 }
+            pure Quote(weight: Integer): Integer
+              verify "rates" {
+                (20) == 5
+                (30) == 12
+              }
+            { return ParcelFee(weight) }
+            """);
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+        var variant = Boundary();
+        Assert.Equal("DistinguishedByRowFailure", variant.GetProperty("verdict").GetString());
+        Assert.Equal(new[] { ("Shop.Prices.ParcelFee", "ParcelFee_rates_Case2", "row"), ("Shop.Prices.Quote", "Quote_rates_Case1", "row") },
+            variant.GetProperty("caughtBy").EnumerateArray().Select(r => (r.GetProperty("target").GetString()!,
+                r.GetProperty("entry").GetString()!, r.GetProperty("kind").GetString()!)));
+        var html = File.ReadAllText(Path.Combine(_root, "docs/generated/index.html"));
+        var line = Assert.Single(html.Split('\n'), text => text.Contains("caught by", StringComparison.Ordinal));
+        Assert.Equal("""
+            <li><code>&gt; -&gt; &gt;=</code> (occurrence 1) caught by <code>Shop.Prices.ParcelFee</code> <a href="#m-Shop.Prices/functions/ParcelFee/verify/1/row/2">"rates", row 2</a>, <code>Shop.Prices.Quote</code> <a href="#m-Shop.Prices/functions/Quote/verify/1/row/1">"rates", row 1</a></li>
+            """, line);
+        Assert.Equal(0, Compile().ExitCode);
+        Assert.Equal(variant.GetRawText(), Boundary().GetRawText());
+    }
+
+    [Fact]
+    public void AnUnusedInitialStateCannotGiveASameNamedFunctionASurvivor()
+    {
+        File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
+            module Shop.Cmd
+            shape Ledger {
+              Paid: Boolean
+              transitions {
+                init { Paid: false }
+                Settle: _ => with { Paid: true }
+                verify "settle" { Settle(Ledger { Paid: false }) is { Paid: true } }
+              }
+            }
+            pure Ledger(n: Integer): Integer
+              verify "fee" { (2) == 1 }
+            { return n - 1 }
+            """);
+        var result = Compile("--update-baseline");
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("TRULIC3017", result.Output);
+        var path = Path.Combine(_root, "docs/generated/docs.json");
+        var first = File.ReadAllText(path);
+        using var docs = JsonDocument.Parse(first);
+        var variants = docs.RootElement.GetProperty("evidence").GetProperty("variants").EnumerateArray();
+        Assert.Equal(new[]
+        {
+            ("false -> true", "Indistinguishable", ""),
+            ("true -> false", "DistinguishedByRowFailure", "Shop.Cmd.Ledger.Settle"),
+            ("- -> +", "DistinguishedByRowFailure", "Shop.Cmd.Ledger"),
+        }, variants.Select(v => (v.GetProperty("edit").GetString()!, v.GetProperty("verdict").GetString()!,
+            string.Join(",", v.GetProperty("owners").EnumerateArray().Select(owner => owner.GetString())))));
+        var page = File.ReadAllLines(Path.Combine(_root, "docs/generated/Shop.Cmd.md"));
+        Assert.Equal(new[] { "**Mutation:** 1 variants · 1 by rows", "**Mutation:** 3 variants · 2 by rows · 1 survivors" },
+            page.Where(line => line.StartsWith("**Mutation:**", StringComparison.Ordinal)));
+        Assert.Equal(1, Compile().ExitCode);
+        Assert.Equal(first, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void ReplayCitesTheExampleThatCaughtAnEditToTheInitialState()
+    {
+        File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
+            module Shop.Facts
+            union Notice {
+              Ping
+              Purchase
+            }
+            shape Ledger {
+              Paid: Boolean
+              transitions {
+                init { Paid: false }
+                Notice {
+                  Ping: _ => unchanged
+                  Purchase: _ => with { Paid: true }
+                }
+                verify "receipts" {
+                  [Notice.Ping] is { Paid: false }
+                  [Notice.Purchase] is { Paid: true }
+                }
+              }
+            }
+            pure Ledger(n: Integer): Integer
+              verify "fee" { (2) == 1 }
+            { return n - 1 }
+            """);
+        var result = Compile("--update-baseline");
+        Assert.True(result.ExitCode == 0, result.Output);
+        var page = File.ReadAllLines(Path.Combine(_root, "docs/generated/Shop.Facts.md"));
+        var shape = Array.IndexOf(page, "### `Ledger`");
+        Assert.True(shape > 0);
+        Assert.Equal("""- `- -> +` (occurrence 1) caught by `Shop.Facts.Ledger` ["fee", row 1](Shop.Facts.md#/functions/Ledger/verify/1/row/1)""",
+            Assert.Single(page.Take(shape), line => line.Contains("caught by", StringComparison.Ordinal)));
+        Assert.Equal(new[]
+        {
+            """- `false -> true` (occurrence 1) caught by `Shop.Facts.Ledger` ["receipts", row 1](Shop.Facts.md#/shapes/Ledger/verify/1/row/1)""",
+            """- `true -> false` (occurrence 1) caught by `Shop.Facts.Ledger` ["receipts", row 2](Shop.Facts.md#/shapes/Ledger/verify/1/row/2)""",
+        }, page.Skip(shape).Where(line => line.Contains("caught by", StringComparison.Ordinal)));
+        using var docs = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+        var owners = docs.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray();
+        Assert.Equal(new[] { "Shop.Facts.Ledger", "Shop.Facts.Ledger.handles:Notice" },
+            owners.Select(owner => owner.GetProperty("target").GetString()).Order(StringComparer.Ordinal));
+        foreach (var owner in owners)
+        {
+            var target = owner.GetProperty("target").GetString();
+            var edits = owner.GetProperty("evidence").GetProperty("variants").EnumerateArray();
+            Assert.Equal(target == "Shop.Facts.Ledger" ? ["- -> +"] : new[] { "false -> true", "true -> false" },
+                edits.Select(edit => edit.GetProperty("edit").GetString()));
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -99,8 +318,16 @@ public sealed class EvidencePersistenceTests : IDisposable
             Assert.Equal(expected.Length, actual.Count);
             foreach (var variant in expected)
             {
-                var docFields = new JsonObject(variant.AsObject().Select(p => new KeyValuePair<string, JsonNode?>(
-                    JsonNamingPolicy.CamelCase.ConvertName(p.Key), p.Value?.DeepClone())));
+                var drop = variant["Op"]!.GetValue<string>() == "CheckOperandDrop";
+                string[] entries = target switch
+                {
+                    "check:Probe.Controls.Pick" => drop ? ["type_Pick_alias_Case1"] : [],
+                    "Probe.Controls.Pick" => ["Pick_function_Case2"],
+                    "Probe.EvidencePersistence.Other" => [drop ? "Other_other_Case1" : "Other_other_Case2"],
+                    "Probe.EvidencePersistence.Pick" => [drop ? "Pick_checked_Case1" : "Pick_checked_Case2"],
+                    _ => throw new InvalidOperationException(target),
+                };
+                var docFields = DocFields(variant, entries);
                 Assert.Contains(actual, item => JsonNode.DeepEquals(docFields, item));
             }
             Assert.Equal(expected.Length, owner["evidence"]!["mutation"]!["variants"]!.GetValue<int>());
@@ -188,9 +415,10 @@ public sealed class EvidencePersistenceTests : IDisposable
         else
         {
             var aliasVariants = aliasEvidence.GetProperty("variants").EnumerateArray().Select(item => JsonNode.Parse(item.GetRawText())).ToArray();
-            Assert.Contains(aliasVariants, item => JsonNode.DeepEquals(DocFields(expectedAlias), item));
-            Assert.Contains(aliasVariants, item => JsonNode.DeepEquals(DocFields(expectedAliasDrop), item));
-            Assert.True(JsonNode.DeepEquals(DocFields(expectedFunction), JsonNode.Parse(Assert.Single(functionEvidence.GetProperty("variants").EnumerateArray()).GetRawText())));
+            Assert.Contains(aliasVariants, item => JsonNode.DeepEquals(DocFields(expectedAlias, "type_Pick_boundary_Case1"), item));
+            Assert.Contains(aliasVariants, item => JsonNode.DeepEquals(DocFields(expectedAliasDrop, "type_Pick_boundary_Case1"), item));
+            string[] entries = sameEdit ? ["Pick_function_Case2"] : ["Pick_function_Case1", "Pick_function_Case2"];
+            Assert.True(JsonNode.DeepEquals(DocFields(expectedFunction, entries), JsonNode.Parse(Assert.Single(functionEvidence.GetProperty("variants").EnumerateArray()).GetRawText())));
         }
         var persisted = JsonNode.Parse(File.ReadAllText(baselinePath))!["Declarations"]!["Probe.EvidencePersistence.Pick"]!["Variants"]!.AsArray();
         Assert.True(JsonNode.DeepEquals(expectedAlias, Assert.Single(persisted, v => v!["Op"]!.GetValue<string>() == "RelationalSwap" && v["Occurrence"]!.GetValue<int>() == 1)));
@@ -211,12 +439,15 @@ public sealed class EvidencePersistenceTests : IDisposable
             **Verified construction:**
 
             - **boundary** _[verified]_ — listed examples checked
-              - `0` rejects Fault.Bad _[verified]_ — execution unknown
+              - <a id="/types/Pick/verify/1/row/1"></a>`0` rejects Fault.Bad _[verified]_ — execution unknown
               - `1` == 1 _[verified]_ — execution unknown
 
             **Evidence:**
 
             - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
+            - `value > 0 -> true` (occurrence 1) caught by `check:Probe.EvidencePersistence.Pick` ["boundary", row 1](Probe.EvidencePersistence.md#/types/Pick/verify/1/row/1)
+            - `> -> >=` (occurrence 1) caught by `check:Probe.EvidencePersistence.Pick` ["boundary", row 1](Probe.EvidencePersistence.md#/types/Pick/verify/1/row/1)
 
             """.Replace("\r\n", "\n", StringComparison.Ordinal), markdown[typeStart..markdown.IndexOf("\n## ", typeStart, StringComparison.Ordinal)]);
         var html = File.ReadAllText(Path.Combine(_root, "docs/generated/index.html"));
@@ -234,9 +465,19 @@ public sealed class EvidencePersistenceTests : IDisposable
         Assert.True(repeat.ExitCode == 0, repeat.Output);
         Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", repeat.Output, StringComparison.Ordinal);
         Assert.Equal(before, File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+    }
 
-        static JsonObject DocFields(JsonNode value) => new(value.AsObject().Select(property =>
+    private static JsonObject DocFields(JsonNode value, params string[] entries)
+    {
+        Assert.Null(value["CaughtBy"]);
+        var fields = new JsonObject(value.AsObject().Select(property =>
             new KeyValuePair<string, JsonNode?>(JsonNamingPolicy.CamelCase.ConvertName(property.Key), property.Value?.DeepClone())));
+        if (entries.Length > 0)
+            fields["caughtBy"] = new JsonArray(entries.Select(entry => new JsonObject
+            {
+                ["target"] = value["Owners"]![0]!.DeepClone(), ["entry"] = entry, ["kind"] = "row",
+            }).ToArray());
+        return fields;
     }
 
     [Fact]

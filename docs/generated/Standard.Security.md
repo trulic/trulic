@@ -36,8 +36,8 @@ Used for data integrity, checksums, and PII masking.
 **Verified behaviors:**
 
 - **NIST known-answer vectors** _[verified]_ — listed examples checked
-  - `Bytes.Empty` == Bytes.FromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") _[verified]_ — execution unknown
-  - `Bytes.FromString("abc")` == Bytes.FromHex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") _[verified]_ — execution unknown
+  - <a id="/functions/Sha256/verify/1/row/1"></a>`Bytes.Empty` == Bytes.FromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") _[verified]_ — execution unknown
+  - <a id="/functions/Sha256/verify/1/row/2"></a>`Bytes.FromString("abc")` == Bytes.FromHex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") _[verified]_ — execution unknown
 
 <a id="/declarations/function/536861353132"></a>
 
@@ -53,8 +53,8 @@ Used for enhanced security requirements.
 **Verified behaviors:**
 
 - **NIST known-answer vectors** _[verified]_ — listed examples checked
-  - `Bytes.Empty` == Bytes.FromHex("cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e") _[verified]_ — execution unknown
-  - `Bytes.FromString("abc")` == Bytes.FromHex("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f") _[verified]_ — execution unknown
+  - <a id="/functions/Sha512/verify/1/row/1"></a>`Bytes.Empty` == Bytes.FromHex("cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e") _[verified]_ — execution unknown
+  - <a id="/functions/Sha512/verify/1/row/2"></a>`Bytes.FromString("abc")` == Bytes.FromHex("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f") _[verified]_ — execution unknown
 
 <a id="/declarations/function/486d6163536861323536"></a>
 
@@ -70,7 +70,7 @@ Used for message authentication and API key generation.
 **Verified behaviors:**
 
 - **RFC 4231 test case 1** _[verified]_ — listed examples checked
-  - `(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))` == Bytes.FromHex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7") _[verified]_ — execution unknown
+  - <a id="/functions/HmacSha256/verify/1/row/1"></a>`(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))` == Bytes.FromHex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7") _[verified]_ — execution unknown
 
 <a id="/declarations/function/486d6163536861353132"></a>
 
@@ -86,7 +86,7 @@ Used for enhanced message authentication.
 **Verified behaviors:**
 
 - **RFC 4231 test case 1** _[verified]_ — listed examples checked
-  - `(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))` == Bytes.FromHex("87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854") _[verified]_ — execution unknown
+  - <a id="/functions/HmacSha512/verify/1/row/1"></a>`(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))` == Bytes.FromHex("87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854") _[verified]_ — execution unknown
 
 <a id="/declarations/function/50626b646632"></a>
 
@@ -111,15 +111,20 @@ derivations, not a recommendation; prefer current OWASP guidance
 **Verified behaviors:**
 
 - **PBKDF2-HMAC, 100k iterations (floor boundary)** _[verified]_ — listed examples checked
-  - `("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)` == "Dq/FSAE9aDFLhneTCYV8JA1eJS7pdgr51O28euBcxUc=" _[verified]_ — execution unknown
-  - `("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)` == "yl9A+WYl/cdMJk4k+cR0duy2+ZSMyis0deswmxZS3+rk9Ecyq2xm8D+bQC3D7yI7xjK0wPjLVr+oqCeyKE9Gpw==" _[verified]_ — execution unknown
+  - <a id="/functions/Pbkdf2/verify/1/row/1"></a>`("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)` == "Dq/FSAE9aDFLhneTCYV8JA1eJS7pdgr51O28euBcxUc=" _[verified]_ — execution unknown
+  - <a id="/functions/Pbkdf2/verify/1/row/2"></a>`("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)` == "yl9A+WYl/cdMJk4k+cR0duy2+ZSMyis0deswmxZS3+rk9Ecyq2xm8D+bQC3D7yI7xjK0wPjLVr+oqCeyKE9Gpw==" _[verified]_ — execution unknown
 - **parameter floors reject** _[verified]_ — listed examples checked
-  - `("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } _[verified]_ — execution unknown
-  - `("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 } _[verified]_ — execution unknown
+  - <a id="/functions/Pbkdf2/verify/2/row/1"></a>`("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } _[verified]_ — execution unknown
+  - <a id="/functions/Pbkdf2/verify/2/row/2"></a>`("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 } _[verified]_ — execution unknown
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 4 variants · 4 by rows
+
+- `salt.Length >= 8 -> true` (occurrence 1) caught by `Standard.Security.Pbkdf2` ["parameter floors reject", row 1](Standard.Security.md#/functions/Pbkdf2/verify/2/row/1)
+- `>= -> >` (occurrence 1) caught by `Standard.Security.Pbkdf2` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 1](Standard.Security.md#/functions/Pbkdf2/verify/1/row/1), `Standard.Security.Pbkdf2` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 2](Standard.Security.md#/functions/Pbkdf2/verify/1/row/2), `Standard.Security.Pbkdf2` ["parameter floors reject", row 2](Standard.Security.md#/functions/Pbkdf2/verify/2/row/2)
+- `iterations >= 100000 -> true` (occurrence 1) caught by `Standard.Security.Pbkdf2` ["parameter floors reject", row 2](Standard.Security.md#/functions/Pbkdf2/verify/2/row/2)
+- `>= -> >` (occurrence 2) caught by `Standard.Security.Pbkdf2` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 1](Standard.Security.md#/functions/Pbkdf2/verify/1/row/1), `Standard.Security.Pbkdf2` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 2](Standard.Security.md#/functions/Pbkdf2/verify/1/row/2)
 
 <a id="/declarations/function/50626b6466324279746573"></a>
 
@@ -141,15 +146,20 @@ Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
 **Verified behaviors:**
 
 - **PBKDF2-HMAC, 100k iterations (floor boundary)** _[verified]_ — listed examples checked
-  - `("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)` == Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547") _[verified]_ — execution unknown
-  - `("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)` == Bytes.FromHex("ca5f40f96625fdc74c264e24f9c47476ecb6f9948cca2b3475eb309b1652dfeae4f44732ab6c66f03f9b402dc3ef223bc632b4c0f8cb56bfa8a827b2284f46a7") _[verified]_ — execution unknown
+  - <a id="/functions/Pbkdf2Bytes/verify/1/row/1"></a>`("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)` == Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547") _[verified]_ — execution unknown
+  - <a id="/functions/Pbkdf2Bytes/verify/1/row/2"></a>`("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)` == Bytes.FromHex("ca5f40f96625fdc74c264e24f9c47476ecb6f9948cca2b3475eb309b1652dfeae4f44732ab6c66f03f9b402dc3ef223bc632b4c0f8cb56bfa8a827b2284f46a7") _[verified]_ — execution unknown
 - **parameter floors reject** _[verified]_ — listed examples checked
-  - `("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } _[verified]_ — execution unknown
-  - `("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 } _[verified]_ — execution unknown
+  - <a id="/functions/Pbkdf2Bytes/verify/2/row/1"></a>`("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } _[verified]_ — execution unknown
+  - <a id="/functions/Pbkdf2Bytes/verify/2/row/2"></a>`("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 } _[verified]_ — execution unknown
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 4 variants · 4 by rows
+
+- `salt.Length >= 8 -> true` (occurrence 1) caught by `Standard.Security.Pbkdf2Bytes` ["parameter floors reject", row 1](Standard.Security.md#/functions/Pbkdf2Bytes/verify/2/row/1)
+- `>= -> >` (occurrence 1) caught by `Standard.Security.Pbkdf2Bytes` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 1](Standard.Security.md#/functions/Pbkdf2Bytes/verify/1/row/1), `Standard.Security.Pbkdf2Bytes` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 2](Standard.Security.md#/functions/Pbkdf2Bytes/verify/1/row/2), `Standard.Security.Pbkdf2Bytes` ["parameter floors reject", row 2](Standard.Security.md#/functions/Pbkdf2Bytes/verify/2/row/2)
+- `iterations >= 100000 -> true` (occurrence 1) caught by `Standard.Security.Pbkdf2Bytes` ["parameter floors reject", row 2](Standard.Security.md#/functions/Pbkdf2Bytes/verify/2/row/2)
+- `>= -> >` (occurrence 2) caught by `Standard.Security.Pbkdf2Bytes` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 1](Standard.Security.md#/functions/Pbkdf2Bytes/verify/1/row/1), `Standard.Security.Pbkdf2Bytes` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 2](Standard.Security.md#/functions/Pbkdf2Bytes/verify/1/row/2)
 
 <a id="/declarations/function/56657269667950626b6466324279746573"></a>
 
@@ -199,8 +209,8 @@ DO NOT use for new systems. Retained only for legacy integration.
 **Verified behaviors:**
 
 - **RFC 1321 known-answer vectors** _[verified]_ — listed examples checked
-  - `Bytes.Empty` == Bytes.FromHex("d41d8cd98f00b204e9800998ecf8427e") _[verified]_ — execution unknown
-  - `Bytes.FromString("abc")` == Bytes.FromHex("900150983cd24fb0d6963f7d28e17f72") _[verified]_ — execution unknown
+  - <a id="/functions/Md5/verify/1/row/1"></a>`Bytes.Empty` == Bytes.FromHex("d41d8cd98f00b204e9800998ecf8427e") _[verified]_ — execution unknown
+  - <a id="/functions/Md5/verify/1/row/2"></a>`Bytes.FromString("abc")` == Bytes.FromHex("900150983cd24fb0d6963f7d28e17f72") _[verified]_ — execution unknown
 
 <a id="/declarations/function/53686131"></a>
 
@@ -216,8 +226,8 @@ DO NOT use for new systems. Retained only for legacy integration.
 **Verified behaviors:**
 
 - **known-answer vectors** _[verified]_ — listed examples checked
-  - `Bytes.Empty` == Bytes.FromHex("da39a3ee5e6b4b0d3255bfef95601890afd80709") _[verified]_ — execution unknown
-  - `Bytes.FromString("abc")` == Bytes.FromHex("a9993e364706816aba3e25717850c26c9cd0d89d") _[verified]_ — execution unknown
+  - <a id="/functions/Sha1/verify/1/row/1"></a>`Bytes.Empty` == Bytes.FromHex("da39a3ee5e6b4b0d3255bfef95601890afd80709") _[verified]_ — execution unknown
+  - <a id="/functions/Sha1/verify/1/row/2"></a>`Bytes.FromString("abc")` == Bytes.FromHex("a9993e364706816aba3e25717850c26c9cd0d89d") _[verified]_ — execution unknown
 
 ## Unions
 

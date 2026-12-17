@@ -20,6 +20,7 @@ public static partial class LogicHasher
         private readonly bool _includeSlotLandings;
         private readonly bool _structural;
         private HashSet<string>? _references;
+        internal HashSet<string>? ExampleOwners { get; init; }
 
         internal HirForm(
             ModuleAnalysis? analysis,
@@ -814,10 +815,12 @@ public static partial class LogicHasher
                     break;
                 case BoundExampleSymbol example:
                     AddType(example.Owner);
+                    if (ExampleOwners is not null) AddDeclaredType(example.Owner, ExampleOwners);
                     break;
                 case BoundMemberSymbol member:
                     AddType(member.Owner);
                     AddType(member.ExampleOwner);
+                    if (ExampleOwners is not null) AddDeclaredType(member.ExampleOwner, ExampleOwners);
                     break;
                 case BoundTransitionSymbol transition:
                     AddType(transition.Owner);

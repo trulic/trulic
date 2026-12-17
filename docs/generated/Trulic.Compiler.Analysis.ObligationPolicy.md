@@ -46,6 +46,8 @@ none for a private one.
 
 **Mutation:** 1 variants · 1 by rows
 
+- `isPublic ? … -> !isPublic ? …` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/1), `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/4), `Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed` ["Own rows per visibility", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/OwnRowsOwed/verify/1/row/1), `Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed` ["Own rows per visibility", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/OwnRowsOwed/verify/1/row/2)
+
 <a id="/declarations/function/4a756467654f776e526f7773"></a>
 
 ### `pure JudgeOwnRows`(isPublic: `Boolean`, ownHappyPaths: `Integer`): [HappyPathObligation](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/union/4861707079506174684f626c69676174696f6e)
@@ -75,6 +77,11 @@ rows of its own than it owes has nothing guarding it.
 
 **Mutation:** 4 variants · 4 by rows
 
+- `if (ownHappyPaths < OwnRowsOwed(isPublic)) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/1)
+- `< -> <=` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/2), `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/4)
+- `HappyPathObligation.MissingHappyPath -> HappyPathObligation.Satisfied` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/1)
+- `HappyPathObligation.Satisfied -> HappyPathObligation.MissingHappyPath` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/2), `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/3), `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/4), `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 5](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/5)
+
 <a id="/declarations/function/4a7564676552756e"></a>
 
 ### `pure JudgeRun`(untakenOutcomes: `Integer`): [HappyPathObligation](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/union/4861707079506174684f626c69676174696f6e)
@@ -100,6 +107,10 @@ regardless of visibility or the number of rows that ran the body.
 
 **Mutation:** 3 variants · 3 by rows
 
+- `if (untakenOutcomes > 0) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun` ["Obligation after the rows ran", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/2), `Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun` ["Obligation after the rows ran", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/3)
+- `> -> >=` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun` ["Obligation after the rows ran", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/1)
+- `HappyPathObligation.Satisfied -> HappyPathObligation.MissingHappyPath` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun` ["Obligation after the rows ran", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/1)
+
 <a id="/declarations/function/526566757365466f726569676e4f776e6564526f77"></a>
 
 ### `pure RefuseForeignOwnedRow`(isFunction: `Boolean`, isForeign: `Boolean`, isOwned: `Boolean`): `Boolean`
@@ -112,17 +123,20 @@ An alias or record rejection outside a function's clause is not a false claim.
 
 - **Row owner boundary** _[verified]_ — listed examples checked
   - `(isFunction: false, isForeign: false, isOwned: false)` == false _[verified]_ — returned a value
-  - `(isFunction: false, isForeign: false, isOwned: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/RefuseForeignOwnedRow/verify/1/row/2"></a>`(isFunction: false, isForeign: false, isOwned: true)` == false _[verified]_ — returned a value
   - `(isFunction: false, isForeign: true, isOwned: false)` == false _[verified]_ — returned a value
-  - `(isFunction: false, isForeign: true, isOwned: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/RefuseForeignOwnedRow/verify/1/row/4"></a>`(isFunction: false, isForeign: true, isOwned: true)` == false _[verified]_ — returned a value
   - `(isFunction: true, isForeign: false, isOwned: false)` == false _[verified]_ — returned a value
-  - `(isFunction: true, isForeign: false, isOwned: true)` == false _[verified]_ — returned a value
-  - `(isFunction: true, isForeign: true, isOwned: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/RefuseForeignOwnedRow/verify/1/row/6"></a>`(isFunction: true, isForeign: false, isOwned: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/RefuseForeignOwnedRow/verify/1/row/7"></a>`(isFunction: true, isForeign: true, isOwned: false)` == false _[verified]_ — returned a value
   - `(isFunction: true, isForeign: true, isOwned: true)` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 4 variants · 2 by rows · 2 equivalent (Z3)
+
+- `&& -> ||` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` ["Row owner boundary", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/RefuseForeignOwnedRow/verify/1/row/2), `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` ["Row owner boundary", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/RefuseForeignOwnedRow/verify/1/row/4), `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` ["Row owner boundary", row 6](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/RefuseForeignOwnedRow/verify/1/row/6), `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` ["Row owner boundary", row 7](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/RefuseForeignOwnedRow/verify/1/row/7)
+- `&& -> ||` (occurrence 2) caught by `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` ["Row owner boundary", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/RefuseForeignOwnedRow/verify/1/row/4), `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` ["Row owner boundary", row 6](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/RefuseForeignOwnedRow/verify/1/row/6)
 
 <a id="/declarations/function/4361727269657352656a656374696f6e56616c7565"></a>
 
@@ -136,13 +150,15 @@ A rejection value must be an error whose members the clause carries.
 
 - **Value rejection boundary** _[verified]_ — listed examples checked
   - `(isError: false, carriesEveryMember: false)` == false _[verified]_ — returned a value
-  - `(isError: false, carriesEveryMember: true)` == false _[verified]_ — returned a value
-  - `(isError: true, carriesEveryMember: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/CarriesRejectionValue/verify/1/row/2"></a>`(isError: false, carriesEveryMember: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/CarriesRejectionValue/verify/1/row/3"></a>`(isError: true, carriesEveryMember: false)` == false _[verified]_ — returned a value
   - `(isError: true, carriesEveryMember: true)` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
+
+- `&& -> ||` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue` ["Value rejection boundary", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/CarriesRejectionValue/verify/1/row/2), `Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue` ["Value rejection boundary", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/CarriesRejectionValue/verify/1/row/3)
 
 <a id="/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565"></a>
 
@@ -156,13 +172,15 @@ Function checks read members of bound values without admitting bare parameter he
 
 - **Function check member values** _[verified]_ — listed examples checked
   - `(isMemberAccess: false, isBoundValuePath: false)` == false _[verified]_ — returned a value
-  - `(isMemberAccess: false, isBoundValuePath: true)` == true _[verified]_ — returned a value
-  - `(isMemberAccess: true, isBoundValuePath: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/FunctionCheckReadsMemberValue/verify/1/row/2"></a>`(isMemberAccess: false, isBoundValuePath: true)` == true _[verified]_ — returned a value
+  - <a id="/functions/FunctionCheckReadsMemberValue/verify/1/row/3"></a>`(isMemberAccess: true, isBoundValuePath: false)` == true _[verified]_ — returned a value
   - `(isMemberAccess: true, isBoundValuePath: true)` == true _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
+
+- `|| -> &&` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue` ["Function check member values", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/FunctionCheckReadsMemberValue/verify/1/row/2), `Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue` ["Function check member values", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/FunctionCheckReadsMemberValue/verify/1/row/3)
 
 ## Unions
 

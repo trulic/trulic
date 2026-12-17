@@ -710,6 +710,7 @@ public static class DocumentationMarkdownEmitter
         {
             foreach (var owner in owners)
                 WriteFigure(sb, owner.Evidence!);
+            WriteCatches(page, owners);
             return;
         }
         sb.Append("**Evidence:**\n\n");
@@ -721,6 +722,23 @@ public static class DocumentationMarkdownEmitter
                 _ => $"`{owner.Name}`",
             }).Append(": ").Append(owner.Evidence!.Summary).Append('\n');
         sb.Append('\n');
+        WriteCatches(page, owners);
+    }
+
+    private static void WriteCatches(Page page, List<DocOutcomeOwner> owners)
+    {
+        var wrote = false;
+        foreach (var variant in owners.SelectMany(owner => owner.Evidence!.Variants ?? [])
+            .Where(variant => variant.CaughtBy is { Count: > 0 }).Distinct())
+        {
+            var links = variant.CaughtBy!.Where(row => page.Links.Find(row) is not null)
+                .Select(row => $"{InlineCode(row.Target)} {EvidenceReference(page, row)}").ToList();
+            if (links.Count == 0) continue;
+            page.Builder.Append("- ").Append(InlineCode(variant.Edit)).Append(" (occurrence ").Append(variant.Occurrence)
+                .Append(") caught by ").Append(string.Join(", ", links)).Append('\n');
+            wrote = true;
+        }
+        if (wrote) page.Builder.Append('\n');
     }
 
     private static void WriteFigure(StringBuilder sb, DocOwnerEvidence evidence) =>

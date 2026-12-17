@@ -17,13 +17,16 @@ Whether another Trulic module can import the declaration.
 **Verified behaviors:**
 
 - **import visibility** _[verified]_ — listed examples checked
-  - `DeclarationVisibility.Public` == true _[verified]_ — returned a value
-  - `DeclarationVisibility.Internal` == true _[verified]_ — returned a value
-  - `DeclarationVisibility.Private` == false _[verified]_ — returned a value
+  - <a id="/functions/IsImportable/verify/1/row/1"></a>`DeclarationVisibility.Public` == true _[verified]_ — returned a value
+  - <a id="/functions/IsImportable/verify/1/row/2"></a>`DeclarationVisibility.Internal` == true _[verified]_ — returned a value
+  - <a id="/functions/IsImportable/verify/1/row/3"></a>`DeclarationVisibility.Private` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 2 variants · 2 by rows
+
+- `!= -> ==` (occurrence 1) caught by `Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable` ["import visibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/IsImportable/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable` ["import visibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/IsImportable/verify/1/row/2), `Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable` ["import visibility", row 3](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/IsImportable/verify/1/row/3)
+- `DeclarationVisibility.Private -> DeclarationVisibility.Public` (occurrence 1) caught by `Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable` ["import visibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/IsImportable/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable` ["import visibility", row 3](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/IsImportable/verify/1/row/3)
 
 <a id="/declarations/function/456d6974735075626c6963"></a>
 
@@ -38,13 +41,16 @@ Whether the host can name the emitted declaration.
 **Verified behaviors:**
 
 - **host visibility** _[verified]_ — listed examples checked
-  - `DeclarationVisibility.Public` == true _[verified]_ — returned a value
-  - `DeclarationVisibility.Internal` == false _[verified]_ — returned a value
-  - `DeclarationVisibility.Private` == false _[verified]_ — returned a value
+  - <a id="/functions/EmitsPublic/verify/1/row/1"></a>`DeclarationVisibility.Public` == true _[verified]_ — returned a value
+  - <a id="/functions/EmitsPublic/verify/1/row/2"></a>`DeclarationVisibility.Internal` == false _[verified]_ — returned a value
+  - <a id="/functions/EmitsPublic/verify/1/row/3"></a>`DeclarationVisibility.Private` == false _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 2 variants · 2 by rows
+
+- `== -> !=` (occurrence 1) caught by `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/2), `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 3](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/3), `Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic` ["host visibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/EmitsPublic/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic` ["host visibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/EmitsPublic/verify/1/row/2), `Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic` ["host visibility", row 3](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/EmitsPublic/verify/1/row/3)
+- `DeclarationVisibility.Public -> DeclarationVisibility.Internal` (occurrence 1) caught by `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/2), `Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic` ["host visibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/EmitsPublic/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic` ["host visibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/EmitsPublic/verify/1/row/2)
 
 <a id="/declarations/function/4353686172704163636573736962696c697479"></a>
 
@@ -71,6 +77,8 @@ The accessibility keyword of the emitted declaration.
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 1 variants · 1 by rows
+
+- `EmitsPublic(value) ? … -> !EmitsPublic(value) ? …` (occurrence 1) caught by `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/2), `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 3](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/3)
 
 <a id="/declarations/function/446f634e616d65"></a>
 

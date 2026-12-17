@@ -39,7 +39,7 @@ public sealed record DocSamplingEvidence(
 
 public sealed record DocMutationVariant(
     string Subject,
-    [property: Description("Canonical executable owner identities. Checked declarations use check: targets; legal same-named functions remain separate. Commands and fact groups use their own targets.")]
+    [property: Description("Canonical executable owner identities. Checked declarations use check: targets. Commands and fact groups use their own targets. The list is empty when no executable owner uses the edited expression.")]
     IReadOnlyList<string> Owners,
     string Op, string Edit, [property: DocRange(1)] int Occurrence, DocMutationVerdict Verdict,
     DocEquivalenceVerdict? Equivalence, string? DiagnosticCode, string? Cause,
@@ -60,7 +60,12 @@ public sealed record DocMutationVariant(
     [property: DocNonEmptyText]
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     [property: Description("Display text for the variant rejection; omitted for another outcome kind.")]
-    string? VariantRejectionDisplay = null);
+    string? VariantRejectionDisplay = null)
+{
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [Description("Examples that passed on the original and failed against this exact variant. A proposed row is never evidence.")]
+    public IReadOnlyList<DocEvidenceReference>? CaughtBy { get; init; }
+}
 
 public sealed record DocMutationCounts(
     int Variants, int ByRow, int ByDefect, int ByAnalysis, int ByProof, int EquivalentZ3,

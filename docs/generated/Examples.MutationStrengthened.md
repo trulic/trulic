@@ -39,6 +39,8 @@ Flat shipping fee: parcels over 20 kg pay the bulk rate.
 
 **Mutation:** 1 variants · 1 by rows
 
+- `> -> >=` (occurrence 1) caught by `Examples.MutationStrengthened.ParcelFee` ["Bulk and standard rates", row 2](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/2)
+
 ## Module evidence
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2

@@ -57,7 +57,8 @@ internal sealed class DocEvidenceLinks
                 _ => [],
             })
             .SelectMany(outcome => links.Outcome(outcome)?.References ?? []);
-        foreach (var reference in cells.SelectMany(cell => cell.Arrows).SelectMany(arrow => arrow.References).Concat(rules))
+        var catches = docs.Modules.SelectMany(module => module.Evidence?.Variants ?? []).SelectMany(variant => variant.CaughtBy ?? []);
+        foreach (var reference in cells.SelectMany(cell => cell.Arrows).SelectMany(arrow => arrow.References).Concat(rules).Concat(catches))
             if (links.Find(reference) is { } destination)
                 links._linked.Add((destination.Module, destination.Anchor));
         return links;

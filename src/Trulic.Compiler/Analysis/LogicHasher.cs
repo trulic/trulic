@@ -416,13 +416,14 @@ public static partial class LogicHasher
         var targetHashes = TransitiveHashes(ownHash, refs);
 
         var specification = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        var examples = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
             var analysis = module.Analysis;
             foreach (var (bound, name) in NamedDeclarations(module))
-                RecordDeclarationRowHashes(module.Name, name, bound, analysis, targetHashes, specification);
+                RecordDeclarationRowHashes(module.Name, name, bound, analysis, targetHashes, specification, examples);
         }
-        return AssembleRowHashes(ownHash, refs, specification);
+        return AssembleRowHashes(targetHashes, refs, specification, examples);
     }
 
     internal static (IReadOnlyDictionary<string, ulong> Target, IReadOnlyDictionary<string, ulong> Specified)
@@ -461,14 +462,15 @@ public static partial class LogicHasher
         var targetHashes = TransitiveHashes(ownHash, refs);
 
         var specification = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        var examples = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var module in written)
         {
             var analysis = ModuleAnalysis.Build(module, written);
             foreach (var (bound, name) in NamedDeclarations(module, analysis))
-                RecordDeclarationRowHashes(module.Name, name, bound, analysis, targetHashes, specification);
+                RecordDeclarationRowHashes(module.Name, name, bound, analysis, targetHashes, specification, examples);
         }
 
-        return AssembleRowHashes(ownHash, refs, specification);
+        return AssembleRowHashes(targetHashes, refs, specification, examples);
     }
 
     private static void RecordDeclarationRowHashes(
@@ -477,42 +479,56 @@ public static partial class LogicHasher
         BoundDecl bound,
         ModuleAnalysis analysis,
         Dictionary<string, ulong> targetHashes,
-        Dictionary<string, ulong> specification)
+        Dictionary<string, ulong> specification,
+        Dictionary<string, HashSet<string>> examples)
     {
         var qualified = moduleName + "." + name;
         var tokens = new HashSet<string>(StringComparer.Ordinal);
+        if (!examples.TryGetValue(qualified, out var used)) used = new HashSet<string>(StringComparer.Ordinal);
         var h = specification.TryGetValue(qualified, out var earlier) ? earlier : 0UL;
         var any = false;
         foreach (var block in HirForm.SpecificationBlocks(bound))
         {
             var text = new StringBuilder(256);
-            new HirForm(analysis, text, tokens).Node(block);
+            new HirForm(analysis, text, tokens) { ExampleOwners = used }.Node(block);
             h = Combine(h, HashText(text.ToString()));
             any = true;
         }
         if (any)
             specification[qualified] = FoldQualified(h, tokens, qualified, targetHashes);
+        if (used.Count != 0)
+            examples[qualified] = used;
     }
 
     private static Dictionary<string, ulong> AssembleRowHashes(
-        Dictionary<string, ulong> ownHash,
+        IReadOnlyDictionary<string, ulong> targetHashes,
         Dictionary<string, HashSet<string>> refs,
-        Dictionary<string, ulong> specification)
+        Dictionary<string, ulong> specification,
+        Dictionary<string, HashSet<string>> examples)
     {
-        var judges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var judge in specification.Keys.OrderBy(k => k, StringComparer.Ordinal))
+        static HashSet<string> Reachable(string start, Dictionary<string, HashSet<string>> graph)
         {
-            var seen = new HashSet<string>(StringComparer.Ordinal) { judge };
+            var seen = new HashSet<string>(StringComparer.Ordinal) { start };
             var pending = new Stack<string>();
-            pending.Push(judge);
+            pending.Push(start);
             while (pending.Count > 0)
             {
                 var current = pending.Pop();
-                if (!refs.TryGetValue(current, out var edges)) continue;
+                if (!graph.TryGetValue(current, out var edges)) continue;
                 foreach (var next in edges)
                     if (seen.Add(next)) pending.Push(next);
             }
-            foreach (var judged in seen)
+            return seen;
+        }
+
+        var judges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var rows = new Dictionary<string, ulong>(specification, StringComparer.Ordinal);
+        foreach (var judge in specification.Keys.OrderBy(k => k, StringComparer.Ordinal))
+        {
+            // Named examples are specification data and may themselves use other examples.
+            if (examples.ContainsKey(judge))
+                rows[judge] = FoldQualified(specification[judge], Reachable(judge, examples), judge, specification);
+            foreach (var judged in Reachable(judge, refs))
             {
                 if (!judges.TryGetValue(judged, out var list))
                 {
@@ -524,13 +540,18 @@ public static partial class LogicHasher
         }
 
         var result = new Dictionary<string, ulong>(StringComparer.Ordinal);
-        foreach (var target in ownHash.Keys)
+        foreach (var target in targetHashes.Keys)
         {
             var h = 0UL;
             if (judges.TryGetValue(target, out var list))
             {
                 foreach (var judge in list)
-                    h = Combine(Combine(h, XxHash64(Encoding.UTF8.GetBytes(judge))), specification[judge]);
+                {
+                    h = Combine(Combine(h, XxHash64(Encoding.UTF8.GetBytes(judge))), rows[judge]);
+                    // A caller can change which inputs reach this target without changing a single row.
+                    if (judge != target)
+                        h = Combine(h, targetHashes[judge]);
+                }
             }
             result[target] = h;
         }

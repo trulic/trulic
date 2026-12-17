@@ -117,7 +117,13 @@ internal static class MutationRatchet
         ArgumentNullException.ThrowIfNull(declarations);
         var sorted = new SortedDictionary<string, Entry>(StringComparer.Ordinal);
         foreach (var (target, entry) in declarations)
-            sorted[target] = entry;
+        {
+            // Example identities belong to the local run. A checked-in baseline cannot certify a row.
+            sorted[target] = entry with
+            {
+                Variants = entry.Variants?.Select(variant => variant.CaughtBy is null ? variant : variant with { CaughtBy = null }).ToArray(),
+            };
+        }
         return JsonSerializer.Serialize(new BaselineFile(SchemaVersion, CatalogVersion, sorted), JsonOptions) + "\n";
     }
 
@@ -150,7 +156,7 @@ internal static class MutationRatchet
                     if (variant is null || !Enum.IsDefined(variant.Verdict)
                         || !Enum.GetNames<MutationOp>().Contains(variant.Op, StringComparer.Ordinal) || string.IsNullOrWhiteSpace(variant.Edit)
                         || variant.Subject != target || variant.OracleRows < 0 || variant.DisqualifiedRows < 0 || variant.ExecutedRows < 0
-                        || (variant.Equivalence is { } equivalence && !Enum.IsDefined(equivalence)) || variant.Owners is not { Count: > 0 } || variant.Owners.Any(string.IsNullOrWhiteSpace)
+                        || (variant.Equivalence is { } equivalence && !Enum.IsDefined(equivalence)) || variant.Owners is null || variant.Owners.Any(string.IsNullOrWhiteSpace)
                         || variant.Occurrence < 1 || !seen.Add((variant.Subject, variant.Op, variant.Edit, variant.Occurrence))) return (null, ReadProblem.Malformed);
                     if (variant.Owners.Distinct(StringComparer.Ordinal).Count() != variant.Owners.Count
                         || variant.Verdict == DocMutationVerdict.EquivalentProved

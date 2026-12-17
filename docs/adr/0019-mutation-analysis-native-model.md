@@ -1,10 +1,31 @@
 ---
 status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037, and the execution of pure-scope variants by ADR-0049; editor-only mutation projection superseded in part by ADR-0046)
 date: 2026-08-05
-amended: 2026-12-10
+amended: 2026-12-17
 ---
 
 # Mutation analysis measures distinguishing power natively
+
+> **Amendment 2026-12-17 (#1816).** A caller can route an unchanged example
+> around a boundary. This let a build reuse a verdict after the example
+> stopped distinguishing the variant. The [rows hash](../../CONTEXT.md#compiler-and-runtime)
+> now includes the transitive Logic Hash of each caller whose rows can judge
+> the declaration. A named example can also move an input. Its value lies
+> outside the Logic Hash, so include the specifications of the types that
+> supply examples, even through another example. These choices can cause
+> extra measurements after edits to other paths or examples on the same
+> type. They avoid a new sweep of unrelated declarations.
+>
+> Only a failure of an example against the exact variant establishes that
+> the example caught it. A suggested input or an executed branch cannot
+> establish this. Keep example identities in the local measurement and
+> disclose references to current verified examples in the documentation.
+> The shared baseline need not store row names or authorize a citation.
+>
+> A type and a function can share a name. The type name alone cannot
+> identify an executable owner. An edit to an unused initial state has
+> no such owner. Keep its verdict in the module total with an empty
+> owner list so the function cannot inherit it.
 
 > **Amendment 2026-12-01 (#1463, [ADR-0046](0046-live-editor-mutation-evidence.md)).**
 > This supersedes the two editor-only sentences below ("no new editor feature is

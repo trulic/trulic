@@ -40,7 +40,7 @@ Bounding the domain proves both the identity and that no defect is reachable.
 **Verified behaviors:**
 
 - **concrete case** _[verified]_ — listed examples checked
-  - `3` == 6 _[verified]_ — returned a value
+  - <a id="/functions/Double/verify/1/row/1"></a>`3` == 6 _[verified]_ — returned a value
 
 **Forall claims:**
 
@@ -50,6 +50,8 @@ Bounding the domain proves both the identity and that no defect is reachable.
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `* -> +` (occurrence 1) caught by `Examples.PropertyVerification.Double` ["concrete case", row 1](Examples.PropertyVerification.md#/functions/Double/verify/1/row/1)
 
 <a id="/declarations/function/53756d"></a>
 
@@ -63,7 +65,7 @@ The result remains Rational until an explicit representation conversion.
 **Verified behaviors:**
 
 - **concrete case** _[verified]_ — listed examples checked
-  - `(a: 1.50, b: 2.50)` == 4.00 _[verified]_ — returned a value
+  - <a id="/functions/Sum/verify/1/row/1"></a>`(a: 1.50, b: 2.50)` == 4.00 _[verified]_ — returned a value
 
 **Forall claims:**
 
@@ -75,6 +77,8 @@ The result remains Rational until an explicit representation conversion.
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+- `+ -> -` (occurrence 1) caught by `Examples.PropertyVerification.Sum` ["concrete case", row 1](Examples.PropertyVerification.md#/functions/Sum/verify/1/row/1)
 
 <a id="/declarations/function/416273"></a>
 
@@ -106,6 +110,8 @@ quantify over a type that isn't a parameter of the function.
 
 **Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
 
+- `- -> +` (occurrence 1) caught by `Examples.PropertyVerification.Abs` ["negative input flips sign", row 1](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/1)
+
 <a id="/declarations/function/4170706c79446973636f756e74"></a>
 
 ### `pure ApplyDiscount`(amount: `Decimal`, rate: `Decimal`): `Rational`
@@ -121,7 +127,7 @@ surfaces on reruns.
 **Verified behaviors:**
 
 - **10% off 100** _[verified]_ — listed examples checked
-  - `(amount: 100.00, rate: 0.10)` == 90.00 _[verified]_ — returned a value
+  - <a id="/functions/ApplyDiscount/verify/1/row/1"></a>`(amount: 100.00, rate: 0.10)` == 90.00 _[verified]_ — returned a value
 
 **Forall claims:**
 
@@ -133,6 +139,9 @@ surfaces on reruns.
 **Evidence:** no decision · CC 1
 
 **Mutation:** 3 variants · 2 by rows · 1 by analysis
+
+- `(amount: Decimal, rate: Decimal) -> (rate: Decimal, amount: Decimal)` (occurrence 1) caught by `Examples.PropertyVerification.ApplyDiscount` ["10% off 100", row 1](Examples.PropertyVerification.md#/functions/ApplyDiscount/verify/1/row/1)
+- `- -> +` (occurrence 1) caught by `Examples.PropertyVerification.ApplyDiscount` ["10% off 100", row 1](Examples.PropertyVerification.md#/functions/ApplyDiscount/verify/1/row/1)
 
 ## Types
 
@@ -153,14 +162,18 @@ domain check before it can become another Amount.
 **Verified construction:**
 
 - **both bounds belong to the range** _[verified]_ — listed examples checked
-  - `-1000000.1` rejects AmountError.OutOfRange _[verified]_ — execution unknown
+  - <a id="/types/Amount/verify/1/row/1"></a>`-1000000.1` rejects AmountError.OutOfRange _[verified]_ — execution unknown
   - `-1000000.0` == -1000000.0 _[verified]_ — execution unknown
   - `1000000.0` == 1000000.0 _[verified]_ — execution unknown
-  - `1000000.1` rejects AmountError.OutOfRange _[verified]_ — execution unknown
+  - <a id="/types/Amount/verify/1/row/4"></a>`1000000.1` rejects AmountError.OutOfRange _[verified]_ — execution unknown
 
 **Evidence:**
 
 - checks: 4 outcomes · 4 by rows · CC 3; mutation: 5 variants · 3 by rows · 2 by defect
+
+- `&& -> ||` (occurrence 1) caught by `check:Examples.PropertyVerification.Amount` ["both bounds belong to the range", row 1](Examples.PropertyVerification.md#/types/Amount/verify/1/row/1), `check:Examples.PropertyVerification.Amount` ["both bounds belong to the range", row 4](Examples.PropertyVerification.md#/types/Amount/verify/1/row/4)
+- `value >= -1000000.0 && value <= 1000000.0 -> value <= 1000000.0` (occurrence 1) caught by `check:Examples.PropertyVerification.Amount` ["both bounds belong to the range", row 1](Examples.PropertyVerification.md#/types/Amount/verify/1/row/1)
+- `value >= -1000000.0 && value <= 1000000.0 -> value >= -1000000.0` (occurrence 1) caught by `check:Examples.PropertyVerification.Amount` ["both bounds belong to the range", row 4](Examples.PropertyVerification.md#/types/Amount/verify/1/row/4)
 
 ## Errors
 
