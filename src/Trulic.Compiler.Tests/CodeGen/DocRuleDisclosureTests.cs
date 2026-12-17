@@ -16,6 +16,11 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// </summary>
 public partial class DocRuleDisclosureTests
 {
+    // A revision digest can contain a four-digit test value by chance.
+    private static string WithoutDigests(DocSystem system, string output) =>
+        output.Replace(system.Revision!.SourceDigest, "", StringComparison.Ordinal)
+            .Replace(system.Revision.LogicDigest, "", StringComparison.Ordinal);
+
     private const string Sentinel = "9137";
     private const string PositiveTest = ""","test":{"parameter":"x","operator":">","literal":"0"}""";
     private const string EqualityTest = ""","test":{"parameter":"x","operator":"==","literal":"9137"}""";
@@ -487,13 +492,13 @@ public partial class DocRuleDisclosureTests
         var pages = system.Modules.Select(module => DocumentationMarkdownEmitter.Emit(system, module)).ToList();
         var html = DocumentationHtmlEmitter.Emit(system,
             [.. system.Modules.Select((module, i) => new HtmlDocPage("m-" + module.Name, module.Name, pages[i], module.Name))], "");
-        foreach (var page in pages.Append(json).Append(html))
+        foreach (var page in pages.Append(json).Append(html).Select(text => WithoutDigests(system, text)))
         {
             foreach (var hidden in new[] { "9137", "9139", "9140", "9141", "9142", "9143", "9144", "9145", "9146", "9147" })
                 Assert.DoesNotContain(hidden, page, StringComparison.Ordinal);
         }
-        Assert.Contains("9138", json, StringComparison.Ordinal);
-        Assert.Contains("9138", html, StringComparison.Ordinal);
+        Assert.Contains("9138", WithoutDigests(system, json), StringComparison.Ordinal);
+        Assert.Contains("9138", WithoutDigests(system, html), StringComparison.Ordinal);
         Assert.Contains("""
             - **selected** _[not run]_
               - `Check([redacted])` == 1
@@ -534,7 +539,7 @@ public partial class DocRuleDisclosureTests
             or Protection.SiblingBinding or Protection.PiiBinding or Protection.PlainCall
             or Protection.PlainReceiver or Protection.PiiLaterSlot;
         foreach (var page in new[] { json, markdown, html })
-            Assert.Equal(shows, page.Contains(Sentinel, StringComparison.Ordinal));
+            Assert.Equal(shows, WithoutDigests(system, page).Contains(Sentinel, StringComparison.Ordinal));
     }
     public enum ParameterScope { LocalBuiltin, AliasVisible, AliasOmitted, AliasShadowed }
     public enum ParameterRoute { Bare, Qualified, ImportAlias, Receiver, LaterArgument }
@@ -680,7 +685,7 @@ public partial class DocRuleDisclosureTests
         Assert.Equal(Disclosed("9140").Replace("x.Later", "1.Later", StringComparison.Ordinal), Assert.IsType<DocValue.Shown>(Assert.IsType<DocExpected.Compares>(row.Expected).Value).Text);
         var md = DocumentationMarkdownEmitter.Emit(system, system.Modules[^1]);
         var html = DocumentationHtmlEmitter.Emit(system, [new HtmlDocPage("caller", "Caller", md, "Caller")], "");
-        foreach (var output in new[] { json, md, html })
+        foreach (var output in new[] { json, md, html }.Select(text => WithoutDigests(system, text)))
         foreach (var value in new[] { "9137", "9139", "9140" })
             Assert.Equal(!hides, output.Contains(value, StringComparison.Ordinal));
     }
@@ -740,7 +745,7 @@ public partial class DocRuleDisclosureTests
         var json = DocumentationJsonEmitter.Emit(system);
         var md = DocumentationMarkdownEmitter.Emit(system, system.Modules[0]);
         var html = DocumentationHtmlEmitter.Emit(system, [new HtmlDocPage("owners", "Owners", md, "Owners")], "");
-        foreach (var output in new[] { json, md, html })
+        foreach (var output in new[] { json, md, html }.Select(text => WithoutDigests(system, text)))
         {
             Assert.DoesNotContain("9137", output, StringComparison.Ordinal);
             Assert.DoesNotContain("9150", output, StringComparison.Ordinal);
