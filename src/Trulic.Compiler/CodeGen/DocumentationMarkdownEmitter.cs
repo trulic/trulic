@@ -544,7 +544,8 @@ public static class DocumentationMarkdownEmitter
         public DocEvidenceLinks Links { get; } = DocEvidenceLinks.Of(docs);
 
         public DocBranchLabels? Labels(string owner) =>
-            docs.Explanations is { Language: "en" } layer && layer.Items.TryGetValue(owner, out var labels) ? labels : null;
+            docs.Explanations is { Language: "en" } layer && layer.Items.TryGetValue(owner, out var labels)
+                ? new(EscapeInline(labels.WhenTrue), EscapeInline(labels.WhenFalse)) : null;
 
         public string Link(string text) => TrackerLinkSubstitution.Apply(text, Trackers);
 
@@ -928,7 +929,7 @@ public static class DocumentationMarkdownEmitter
         foreach (var f in functions)
         {
             page.Declaration("function", f.Name);
-            var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {FormatTagPrefix(p.Tags)}{page.Type(p.Type)}"));
+            var paramList = string.Join(", ", f.Params.Select(p => $"{EscapeInline(p.Name)}: {FormatTagPrefix(p.Tags)}{page.Type(p.Type)}"));
             var returnPart = $"{FormatTagPrefix(f.ReturnTags)}{page.Type(f.Returns)}";
             var visibilityPrefix = f.Visibility switch
             {
@@ -1017,7 +1018,9 @@ public static class DocumentationMarkdownEmitter
                     || ValueText(conditional.Then).Contains('\n')
                     || ValueText(conditional.Else).Contains('\n'):
                 sb.Append("**Rule:** conditional\n\n");
-                WriteConditionalBranch(sb, page, labels?.WhenTrue ?? "**when**", conditional.Condition, conditional.Then, conditional.ThenOutcome, measured);
+                var heading = labels is null ? "**when**" : $"{labels.WhenTrue} ({CodeSpan(conditional.Condition)})";
+                WriteConditionalBranch(sb, page, heading, labels is null ? conditional.Condition : null,
+                    conditional.Then, conditional.ThenOutcome, measured);
                 WriteConditionalBranch(sb, page, labels?.WhenFalse ?? "_otherwise_", condition: null, conditional.Else, conditional.ElseOutcome, measured);
                 if (!measured)
                     sb.Append("_No run joined these outcomes to examples._\n\n");

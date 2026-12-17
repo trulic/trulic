@@ -20,7 +20,7 @@ When the shape changes:
 
 ## 0.51 — Conditions in English (#1816)
 
-- A conditional rule can include `test` with the parameter, comparison operator and exact literal. The original `condition` and both outcome identities remain available.
+- A conditional rule can include `test` with the parameter, comparison operator and canonical literal. Numeric literals keep their precision without digit separators. The original `condition` and both outcome identities remain available.
 - The optional `explanations` object has `language` set to `en`. Its `items` map pairs each qualified function name with `whenTrue` and `whenFalse` labels. Tools can omit this object without loss of rule or evidence data.
 
 ## 0.50 — Examples that caught a mutation (#1816)

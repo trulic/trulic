@@ -30,7 +30,7 @@ _Project: `examples`_
 
 <a id="/declarations/function/526564616374456d61696c"></a>
 
-### `pure RedactEmail`(_email: @PII [Email](Examples.Shared.md#/declarations/alias/456d61696c)): @Public `String`
+### `pure RedactEmail`(\_email: @PII [Email](Examples.Shared.md#/declarations/alias/456d61696c)): @Public `String`
 
 **Fulfills:** [PRIV-14](https://example.com/privacy/14)
 
@@ -49,7 +49,7 @@ _Project: `examples`_
 
 <a id="/declarations/function/5265646163744e616d65"></a>
 
-### `pure RedactName`(_name: @PII `String`): @Public `String`
+### `pure RedactName`(\_name: @PII `String`): @Public `String`
 
 **Rule:** `"Member"`
 

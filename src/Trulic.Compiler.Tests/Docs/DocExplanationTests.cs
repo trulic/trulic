@@ -63,6 +63,51 @@ public sealed class DocExplanationTests
         Assert.DoesNotContain("weightKg is", DocumentationMarkdownEmitter.Emit(plain, module));
     }
 
+    [Theory]
+    [InlineData("n <= 0xFF", "0xFF")]
+    [InlineData("0xFF >= n", "0xFF")]
+    [InlineData("n <= -20", "-20")]
+    [InlineData("-20 >= n", "-20")]
+    public void SignedAndHexadecimalLimitsKeepTheirValue(string condition, string limit)
+    {
+        var docs = Build($$"""
+            module Shop.Limits
+            pure Fee(n: Integer): Integer
+              verify "low" { (-30) == 1 }
+            { return {{condition}} ? 1 : 0 }
+            """).System;
+        var rule = Assert.IsType<DocRule.Conditional>(docs.Modules.Single().Functions.Single().Rule);
+        Assert.Equal(new DocParameterTest("n", DocComparison.LessOrEqual, limit), rule.Test);
+        Assert.Equal(new DocBranchLabels($"n is at most {limit}", $"n is greater than {limit}"),
+            Assert.Single(docs.Explanations!.Items).Value);
+    }
+
+    [Fact]
+    public void MarkdownCannotChangeWhichParameterControlsTheBranch()
+    {
+        var docs = Build("""
+            module Shop.Flags
+            pure Fee(_vip_: Boolean, vip: Boolean): Boolean
+              verify "standard" { (false, true) == false }
+            { return _vip_ ? vip : false }
+            pure Cost(_vip_: Boolean, vip: Boolean): Boolean
+              verify "standard" { (false, true) == false }
+            { return _vip_ ? match vip {
+                true => true
+                false => false
+              } : false }
+            """).System;
+        var module = Assert.Single(docs.Modules);
+        var markdown = DocumentationMarkdownEmitter.Emit(docs, module);
+        var html = DocumentationHtmlEmitter.Emit(docs, [new("flags", module.Name, markdown, module.Name)], "");
+        foreach (var value in new[] { "true", "false" })
+        {
+            Assert.Equal(2, markdown.Split($@"\_vip\_ is {value}").Length - 1);
+            Assert.Equal(2, html.Split($"_vip_ is {value}").Length - 1);
+        }
+        Assert.DoesNotContain("<em>vip</em>", html);
+    }
+
     [Fact]
     public void TheWorkspaceSeparatesSameNamedRulesAndKeepsDecimalPrecision()
     {
@@ -70,7 +115,7 @@ public sealed class DocExplanationTests
             module Accounts.Limits
             pure Fee(rate: Decimal): Integer
               verify "fee" { (0.50) == 1 }
-            { return rate >= 0.5000 ? 1 : 0 }
+            { return rate >= 0.50_00 ? 1 : 0 }
             """);
         var second = Build("""
             module Shop.Limits

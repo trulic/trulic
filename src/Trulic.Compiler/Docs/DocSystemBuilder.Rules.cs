@@ -112,8 +112,8 @@ public static partial class DocSystemBuilder
                 var op = Comparison(binary.Operator);
                 return (binary.Left, binary.Right) switch
                 {
-                    (BoundParameterReference p, BoundLiteral n) => Numeric(p, op, n),
-                    (BoundLiteral n, BoundParameterReference p) => Numeric(p, op switch
+                    (BoundParameterReference p, var n) => Numeric(p, op, n),
+                    (var n, BoundParameterReference p) => Numeric(p, op switch
                     {
                         DocComparison.Greater => DocComparison.Less,
                         DocComparison.GreaterOrEqual => DocComparison.LessOrEqual,
@@ -127,10 +127,15 @@ public static partial class DocSystemBuilder
                 return null;
         }
 
-        static DocParameterTest? Numeric(BoundParameterReference parameter, DocComparison op, BoundLiteral value) =>
-            parameter.Type?.Identity is BoundTypeIdentity.BuiltIn("Integer" or "Decimal" or "Rational")
-                && value.Kind is LiteralKind.Integer or LiteralKind.Decimal
-                ? new(parameter.Name, op, value.Value) : null;
+        static DocParameterTest? Numeric(BoundParameterReference parameter, DocComparison op, BoundExpr value)
+        {
+            if (parameter.Type?.Identity is not BoundTypeIdentity.BuiltIn("Integer" or "Decimal" or "Rational"))
+                return null;
+            var (sign, operand) = value is BoundUnary { Operator: "-", Operand: var magnitude }
+                ? ("-", magnitude) : ("", value);
+            return operand is BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal or LiteralKind.HexByte } literal
+                ? new(parameter.Name, op, sign + literal.Value) : null;
+        }
     }
 
     private static DocOutcomeId Outcome(string target, SourceLocation site, BranchSiteKind kind, int ordinal) =>

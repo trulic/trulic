@@ -437,6 +437,7 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.DoesNotContain(reparsed.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
         // Pin each section independently so a regression in either WriteConditionalBranch or CodeCell fails.
+        Assert.Contains("flag is true (`flag`):\n\n", multilineSection, StringComparison.Ordinal);
         Assert.Contains("flag is false:\n\n``\"a`b`c\"``\n", multilineSection, StringComparison.Ordinal);
         Assert.Contains("flag is false:\n\n```\"a``b\"```\n", doubleSection, StringComparison.Ordinal);
         Assert.Contains("| flag is false | ``\"a`b`c\"`` |", inlineSection, StringComparison.Ordinal);

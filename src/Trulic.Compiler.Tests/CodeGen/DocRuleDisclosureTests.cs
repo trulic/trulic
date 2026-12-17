@@ -17,6 +17,8 @@ namespace Trulic.Compiler.Tests.CodeGen;
 public partial class DocRuleDisclosureTests
 {
     private const string Sentinel = "9137";
+    private const string PositiveTest = ""","test":{"parameter":"x","operator":">","literal":"0"}""";
+    private const string EqualityTest = ""","test":{"parameter":"x","operator":"==","literal":"9137"}""";
 
     /// <summary>How the rule's value is protected, or not.</summary>
     public enum Protection
@@ -166,8 +168,8 @@ public partial class DocRuleDisclosureTests
     {
         var hides = protection is Protection.SecretInput or Protection.CustomInput;
         string Formula(string text) => $"{{\"kind\":\"formula\",\"text\":{text}}}";
-        string Conditional(Func<int, string> at, string condition, string then, string @else) =>
-            $"{{\"kind\":\"conditional\",\"condition\":{condition},\"then\":{then},\"else\":{@else},\"thenOutcome\":{at(1)},\"elseOutcome\":{at(0)}}}";
+        string Conditional(Func<int, string> at, string condition, string then, string @else, string test) =>
+            $"{{\"kind\":\"conditional\",\"condition\":{condition},\"then\":{then},\"else\":{@else},\"thenOutcome\":{at(1)},\"elseOutcome\":{at(0)}{test}}}";
         string Row(string cell, string result, string outcome) => $"{{\"cells\":[{cell}],\"result\":{result},\"outcome\":{outcome}}}";
         string Table(Func<int, string> at, params (string Cell, string Result)[] rows) =>
             $"{{\"kind\":\"table\",\"columns\":[{Shown("x")}],\"rows\":[{string.Join(",", rows.Select((row, i) => Row(row.Cell, row.Result, at(i))))}]}}";
@@ -185,7 +187,7 @@ public partial class DocRuleDisclosureTests
             {
                 Form.Formula => ($"return 1 + {Indented(match, "  ")}", _ => Formula(hidesName ? Hidden : Shown($"1 + ({match})"))),
                 Form.Conditional => ($"return x > 0 ? {Indented(match, "  ")} : 2",
-                    at => Conditional(at, Shown("x > 0"), hidesName ? Hidden : Shown(match), Shown("2"))),
+                    at => Conditional(at, Shown("x > 0"), hidesName ? Hidden : Shown(match), Shown("2"), PositiveTest)),
                 Form.Table => ($"return table (x) {{\n    (1) => {Indented(match, "    ")}\n    (_) => 2\n  }}",
                     at => Table(at, (Shown("1"), hidesName ? Hidden : Shown(match)), (Shown("_"), Shown("2")))),
                 Form.Cases => ($"return {Indented(match, "  ")}",
@@ -199,7 +201,7 @@ public partial class DocRuleDisclosureTests
             {
                 Form.Formula => ($"return {call} + 1", _ => Formula(Shown($"{shown} + 1"))),
                 Form.Conditional => ($"return x > 0 ? {call} : 2",
-                    at => Conditional(at, Shown("x > 0"), Shown(shown), Shown("2"))),
+                    at => Conditional(at, Shown("x > 0"), Shown(shown), Shown("2"), PositiveTest)),
                 Form.Table => ($"return table (x) {{\n    (1) => {call}\n    (_) => 2\n  }}",
                     at => Table(at, (Shown("1"), Shown(shown)), (Shown("_"), Shown("2")))),
                 Form.Cases => ($"return match x {{\n    1 => {call}\n    _ => 2\n  }}",
@@ -212,7 +214,7 @@ public partial class DocRuleDisclosureTests
                 Form.Formula => ("return 1 + match Payment.Card(9137) {\n    _ => 1\n  }",
                     _ => Formula(Shown("1 + (match Payment.Card([redacted]) {\n    _ => 1\n})"))),
                 Form.Conditional => ("return x > 0 ? match Payment.Card(9137) {\n    _ => 1\n  } : 2",
-                    at => Conditional(at, Shown("x > 0"), Shown("match Payment.Card([redacted]) {\n    _ => 1\n}"), Shown("2"))),
+                    at => Conditional(at, Shown("x > 0"), Shown("match Payment.Card([redacted]) {\n    _ => 1\n}"), Shown("2"), PositiveTest)),
                 Form.Table => ("return table (x) {\n    (1) => match Payment.Card(9137) {\n      _ => 1\n    }\n    (_) => 2\n  }",
                     at => Table(at, (Shown("1"), Shown("match Payment.Card([redacted]) {\n    _ => 1\n}")), (Shown("_"), Shown("2")))),
                 Form.Cases => ("return match Payment.Card(9137) {\n    _ => 1\n  }",
@@ -225,7 +227,7 @@ public partial class DocRuleDisclosureTests
             {
                 Form.Formula => ("return x == 9137", _ => Formula(hides ? Hidden : Shown("x == 9137"))),
                 Form.Conditional => ("return x == 9137 ? 1 : 2",
-                    at => Conditional(at, hides ? Hidden : Shown("x == 9137"), Shown("1"), Shown("2"))),
+                    at => Conditional(at, hides ? Hidden : Shown("x == 9137"), Shown("1"), Shown("2"), hides ? "" : EqualityTest)),
                 Form.Table => ("return table (x) {\n    (9137) => 1\n    (_) => 2\n  }",
                     at => Table(at, (hides ? Hidden : Shown("9137"), Shown("1")), (Shown("_"), Shown("2")))),
                 Form.Cases => ("return match x {\n    9137 => 1\n    n when n > 9137 => 2\n    _ => 3\n  }",
@@ -238,7 +240,7 @@ public partial class DocRuleDisclosureTests
         {
             (Protection.SecretReturn, Form.Formula) => ("return x + 9137", _ => Formula(Hidden)),
             (Protection.SecretReturn, Form.Conditional) => ("return x > 0 ? 9137 : 2",
-                at => Conditional(at, Shown("x > 0"), Hidden, Hidden)),
+                at => Conditional(at, Shown("x > 0"), Hidden, Hidden, PositiveTest)),
             (Protection.SecretReturn, Form.Table) => ("return table (x) {\n    (1) => 9137\n    (_) => 2\n  }",
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Hidden))),
             (Protection.SecretReturn, Form.Cases) => ("return match x {\n    1 => 9137\n    _ => 2\n  }",
@@ -247,7 +249,7 @@ public partial class DocRuleDisclosureTests
 
             (Protection.NamedField, Form.Formula) => ("return User { Pin: 9137, N: x }", _ => Formula(Shown("User { Pin: [redacted], N: x }"))),
             (Protection.NamedField, Form.Conditional) => ("return x > 0 ? User { Pin: 9137, N: 1 } : User { Pin: 0, N: x }",
-                at => Conditional(at, Shown("x > 0"), Shown("User { Pin: [redacted], N: 1 }"), Shown("User { Pin: [redacted], N: x }"))),
+                at => Conditional(at, Shown("x > 0"), Shown("User { Pin: [redacted], N: 1 }"), Shown("User { Pin: [redacted], N: x }"), PositiveTest)),
             (Protection.NamedField, Form.Table) => ("return table (x) {\n    (1) => User { Pin: 9137, N: 1 }\n    (_) => User { Pin: 0, N: x }\n  }",
                 at => Table(at, (Shown("1"), Shown("User { Pin: [redacted], N: 1 }")), (Shown("_"), Shown("User { Pin: [redacted], N: x }")))),
             (Protection.NamedField, Form.Cases) => ("return match x {\n    1 => User { Pin: 9137, N: 1 }\n    _ => User { Pin: 0, N: x }\n  }",
@@ -257,7 +259,7 @@ public partial class DocRuleDisclosureTests
 
             (Protection.PositionalField, Form.Formula) => ("return Payment.Card(9137)", _ => Formula(Shown("Payment.Card([redacted])"))),
             (Protection.PositionalField, Form.Conditional) => ("return x > 0 ? Payment.Card(9137) : Payment.Cash",
-                at => Conditional(at, Shown("x > 0"), Shown("Payment.Card([redacted])"), Shown("Payment.Cash"))),
+                at => Conditional(at, Shown("x > 0"), Shown("Payment.Card([redacted])"), Shown("Payment.Cash"), PositiveTest)),
             (Protection.PositionalField, Form.Table) => ("return table (x) {\n    (1) => Payment.Card(9137)\n    (_) => Payment.Cash\n  }",
                 at => Table(at, (Shown("1"), Shown("Payment.Card([redacted])")), (Shown("_"), Shown("Payment.Cash")))),
             (Protection.PositionalField, Form.Cases) => ("return match x {\n    1 => Payment.Card(9137)\n    _ => Payment.Cash\n  }",
@@ -267,7 +269,7 @@ public partial class DocRuleDisclosureTests
 
             (Protection.FieldRead, Form.Formula) => ("return u.Pin + 9137", _ => Formula(Hidden)),
             (Protection.FieldRead, Form.Conditional) => ("return u.Pin == 9137 ? 1 : 2",
-                at => Conditional(at, Hidden, Shown("1"), Shown("2"))),
+                at => Conditional(at, Hidden, Shown("1"), Shown("2"), "")),
             (Protection.FieldRead, Form.Table) => ("return table (x) {\n    (1) => u.Pin == 9137 ? 1 : 0\n    (_) => 2\n  }",
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Shown("2")))),
             (Protection.FieldRead, Form.Cases) => ("return match u.Pin {\n    9137 => 1\n    _ => 2\n  }",
@@ -276,7 +278,7 @@ public partial class DocRuleDisclosureTests
 
             (Protection.HiddenCall, Form.Formula) => ("return Token(x) == 9137", _ => Formula(Hidden)),
             (Protection.HiddenCall, Form.Conditional) => ("return Token(x) == 9137 ? 1 : 2",
-                at => Conditional(at, Hidden, Shown("1"), Shown("2"))),
+                at => Conditional(at, Hidden, Shown("1"), Shown("2"), "")),
             (Protection.HiddenCall, Form.Table) => ("return table (x) {\n    (1) => Token(x) == 9137 ? 1 : 0\n    (_) => 2\n  }",
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Shown("2")))),
             (Protection.HiddenCall, Form.Cases) => ("return match Token(x) {\n    9137 => 1\n    _ => 2\n  }",
@@ -666,7 +668,7 @@ public partial class DocRuleDisclosureTests
         var expected = form switch
         {
             Form.Formula => $"{{\"kind\":\"formula\",\"text\":{Shown(shown)}}}",
-            Form.Conditional => $"{{\"kind\":\"conditional\",\"condition\":{Shown("x > 0")},\"then\":{Shown(shown)},\"else\":{Shown("0")},\"thenOutcome\":{Outcome(1)},\"elseOutcome\":{Outcome(0)}}}",
+            Form.Conditional => $"{{\"kind\":\"conditional\",\"condition\":{Shown("x > 0")},\"then\":{Shown(shown)},\"else\":{Shown("0")},\"thenOutcome\":{Outcome(1)},\"elseOutcome\":{Outcome(0)}{PositiveTest}}}",
             Form.Table => $"{{\"kind\":\"table\",\"columns\":[{Shown("x")}],\"rows\":[{{\"cells\":[{Shown("1")}],\"result\":{Shown(shown)},\"outcome\":{Outcome(0)}}},{{\"cells\":[{Shown("_")}],\"result\":{Shown("0")},\"outcome\":{Outcome(1)}}}]}}",
             Form.Cases => $"{{\"kind\":\"cases\",\"subject\":{Shown("x")},\"arms\":[{{\"pattern\":{Shown("1")},\"result\":{Shown(shown)},\"outcome\":{Outcome(0)}}},{{\"pattern\":{Shown("_")},\"result\":{Shown("0")},\"outcome\":{Outcome(1)}}}]}}",
             _ => $"{{\"kind\":\"source\",\"body\":{Shown("{\n    let v = " + shown + "\n    return v\n}")}}}",

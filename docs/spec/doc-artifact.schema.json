@@ -2757,7 +2757,7 @@
         },
         "literal": {
           "type": "string",
-          "description": "Exact literal spelling. No rounding or unit conversion."
+          "description": "Canonical literal without digit separators. Numeric precision and trailing zeros are preserved."
         }
       }
     },

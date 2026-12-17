@@ -61,7 +61,7 @@ public abstract record DocRule
 }
 
 public sealed record DocParameterTest(string Parameter, DocComparison Operator,
-    [property: Description("Exact literal spelling. No rounding or unit conversion.")] string Literal);
+    [property: Description("Canonical literal without digit separators. Numeric precision and trailing zeros are preserved.")] string Literal);
 
 public sealed record DocRuleRow(
     [property: Description("The pattern of each column, as canonical source.")]
