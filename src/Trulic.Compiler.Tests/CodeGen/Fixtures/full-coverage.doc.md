@@ -270,6 +270,11 @@ Items: [LineItem.Standard]
 | `Confirm` | `Draft` | preserved | changed | preserved | preserved |
 | `Pay` | `Confirmed` | preserved | changed | preserved | preserved |
 
+**State commands:**
+
+- `Confirm`
+- `Pay`
+
 **Commands by state:**
 
 | State | `Confirm` | `Pay` |

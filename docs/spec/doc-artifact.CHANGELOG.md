@@ -18,6 +18,10 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.52 — State transition signatures (#1751)
+
+- A transition graph can include `stateCommands`. Each entry gives the command name and ordered parameters, with types and tags. Whole-record commands retain their signatures in `commands`.
+
 ## 0.51 — Conditions in English (#1816)
 
 - A conditional rule can include `test` with the parameter, comparison operator and canonical literal. Numeric literals keep their precision without digit separators. The original `condition` and both outcome identities remain available.

@@ -116,7 +116,7 @@ public sealed class DocsClaimStatesTests : IDisposable
         Assert.Equal(1, Count(html, "</a> <span class=\"badge failed\">failed</span>"));
         // Only the result the build recorded is a badge: the one proven claim, not the prose on the rows of `Differs`.
         Assert.Equal(1, Count(html, "class=\"badge proven\""));
-        Assert.Equal(1, Count(html, "<em>[proven]</em>"));
+        Assert.Equal(1, Count(html, "Author prose (_[proven]_) is no badge."));
         Assert.Equal(Expected.Length + 2 + concreteRows, Count(html, "class=\"badge "));
 
         // The whole page and the whole HTML section of the module: what the

@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.51",
+      "const": "0.52",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -629,6 +629,25 @@
         "text": {
           "type": "string",
           "description": "The arrow as written."
+        }
+      }
+    },
+    "commandSignature": {
+      "type": "object",
+      "required": [
+        "name",
+        "params"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/param"
+          }
         }
       }
     },
@@ -3845,6 +3864,13 @@
             "$ref": "#/$defs/transitionRequirement"
           },
           "description": "Each arrow that fulfils a reference."
+        },
+        "stateCommands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/commandSignature"
+          },
+          "description": "State transition signatures in declaration order. The parameters exclude the receiver and include the parameters of a decorated union."
         }
       }
     },

@@ -9,7 +9,8 @@ internal static class MarkdownHtml
         Func<string, string?> LinkTarget,
         Func<string, string?>? Declaration = null,
         string AnchorPrefix = "",
-        Func<string, string?>? Badge = null);
+        Func<string, string?>? Badge = null,
+        ReaderPage? Reader = null);
 
     private static readonly Regex Heading = new(@"^(#{1,6})\s+(.*?)\s*$", RegexOptions.CultureInvariant);
     private static readonly Regex ListItem = new(@"^( *)([-*+]|\d+[.)])\s+(.*)$", RegexOptions.CultureInvariant);
@@ -23,7 +24,7 @@ internal static class MarkdownHtml
 
     internal const string SourceClose = "</details>";
 
-    public static string Render(string markdown, Options options, ReaderPage? reader = null)
+    public static string Render(string markdown, Options options)
     {
         var output = new List<string>();
         var declarationOpen = false;
@@ -33,10 +34,15 @@ internal static class MarkdownHtml
             var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             RenderBlocks(lines, 0, lines.Length, options, output, ref declarationOpen, topLevel: true);
         }
-        if (reader is null)
-            RenderText(markdown);
+        if (options.Reader is { } reader)
+            reader.Render(markdown, RenderText, output.Add, author =>
+            {
+                var lines = author.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+                var nested = false;
+                RenderBlocks(lines, 0, lines.Length, options with { Badge = null }, output, ref nested, topLevel: false);
+            });
         else
-            reader.Render(markdown, RenderText, output.Add);
+            RenderText(markdown);
         if (declarationOpen)
             output.Add("</div>");
         return string.Join("\n", output) + "\n";
@@ -83,9 +89,11 @@ internal static class MarkdownHtml
 
             var heading = Heading.Match(line);
             string? declarationAnchor = null;
+            string? identity = null;
             if (topLevel && Anchor.Match(line) is { Success: true } anchor
                 && anchor.Length == line.Length
-                && anchor.Groups[1].Value.StartsWith("/declarations/", StringComparison.Ordinal))
+                && (identity = options.Reader is { } reader ? reader.Identity(anchor.Groups[1].Value) : anchor.Groups[1].Value)
+                    ?.StartsWith("/declarations/", StringComparison.Ordinal) == true)
             {
                 var following = i + 1;
                 while (following < end && lines[following].Trim().Length == 0) following++;
@@ -106,7 +114,7 @@ internal static class MarkdownHtml
                     output.Add("</div>");
                     declarationOpen = false;
                 }
-                if (topLevel && level == 3 && options.Declaration?.Invoke(declarationAnchor is null ? raw : Anchor.Match(declarationAnchor).Groups[1].Value) is { } attributes)
+                if (topLevel && level == 3 && options.Declaration?.Invoke(declarationAnchor is null ? raw : identity!) is { } attributes)
                 {
                     output.Add($"<div class=\"decl\"{attributes}>");
                     declarationOpen = true;
@@ -336,7 +344,10 @@ internal static class MarkdownHtml
             // The one raw HTML form the emitters write: a labelled check's anchor (#210).
             if (c == '<' && Anchor.Match(text, i) is { Success: true } anchor)
             {
-                sb.Append("<a id=\"").Append(Attribute(options.AnchorPrefix + anchor.Groups[1].Value)).Append("\"></a>");
+                if (options.Reader is { } reader)
+                    sb.Append(reader.RenderAnchor(anchor.Groups[1].Value, anchor.Value));
+                else
+                    sb.Append("<a id=\"").Append(Attribute(options.AnchorPrefix + anchor.Groups[1].Value)).Append("\"></a>");
                 i += anchor.Length;
                 continue;
             }

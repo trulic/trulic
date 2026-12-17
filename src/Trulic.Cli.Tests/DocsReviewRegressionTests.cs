@@ -82,6 +82,67 @@ public sealed class DocsReviewRegressionTests : IDisposable
     }
 
     [Fact]
+    public void OnlyTheRecordedExampleCanSupplyASearchResult()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "Fees.trulic"), """
+            module Shop.Fees
+            /// The fee in `cents`, see [the spec](https://example.com/spec).
+            ///
+            /// - first point
+            pure Fee(input: String): Integer
+              /// Example link <a id="/functions/Fee/verify/1/row/2"></a>
+              verify "rates" {
+                ("a") == 12
+                ("ab`c") == 11
+              }
+            { return 12 }
+            """);
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.Equal(1, exit);
+        var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        Assert.Single(html.Split('\n'), line => line.Contains("id=\"m-Shop.Fees/functions/Fee/verify/1/row/2\"", StringComparison.Ordinal));
+        var rows = html.Split('\n').Where(line => line.StartsWith("<li><a id=\"m-Shop.Fees/functions/Fee/verify/", StringComparison.Ordinal))
+            .Select(line => XElement.Parse(line)).ToList();
+        Assert.Equal(new[] { "\"a\"", "\"ab`c\"" }, rows.Select(r => r.Element("a")!.Attribute("data-input")?.Value));
+        Assert.Equal(new[] { "verified", "failed" }, rows.Select(r => r.Element("a")!.Attribute("data-result")?.Value));
+        Assert.Equal(new[] { "verified", "failed" }, rows.Select(r => r.Element("span")!.Value));
+        Assert.Equal(new[] { "\"a\"", "\"ab`c\"" }, rows.Select(r => r.Element("code")!.Value));
+        Assert.Contains("<p>The fee in <code>cents</code>, see <a href=\"https://example.com/spec\">the spec</a>.</p>", html);
+        Assert.Contains("<li>first point</li>", html);
+    }
+
+    [Fact]
+    public void WholeRecordOverloadsHaveDistinctSearchDestinations()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "Meter.trulic"), """
+            module Shop.Meter
+            shape Counter {
+              Count: Integer
+              transitions {
+                Bump: _ => with { Count: Count + 1 }
+                Bump(n: Integer): _ => with { Count: Count + n }
+                verify "increments" {
+                  Bump(Counter { Count: 1 }) is { Count: 2 }
+                  Bump(Counter { Count: 1 }, 3) is { Count: 4 }
+                }
+              }
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(exit == 0, output);
+        var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        var commands = html.Split('\n').Where(line => line.StartsWith("<tr><td><a id=", StringComparison.Ordinal))
+            .Select(line => XElement.Parse(line).Descendants("a").Single()).ToList();
+        Assert.Equal(new[] { "Bump/1", "Bump/2" }.Select(s => "m-Shop.Meter/shapes/Counter/command/" + s),
+            commands.Select(a => a.Attribute("id")!.Value));
+        Assert.Equal(new[] { "Bump", "Bump(n: Integer)" }, commands.Select(a => a.Attribute("data-command")?.Value));
+    }
+
+    [Fact]
     public void SameNameAndLabelKeepSeparateExamplesOnAFailedBuild()
     {
         Directory.CreateDirectory(_root);
@@ -108,7 +169,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
             "20 == 5 verified — returned 5", "30 == 12 verified — returned 12",
         }, lines.Where(line => line.StartsWith("<li><a id=\"m-Shop.", StringComparison.Ordinal))
             .Select(line => XElement.Parse(line, LoadOptions.PreserveWhitespace).Value));
-        Assert.Equal(2, lines.Count(line => line == "<aside class=\"author\"><strong>Author’s description</strong> The author expects 5 at 20.</aside>"));
+        Assert.Equal(2, lines.Count(line => line == "<aside class=\"author\"><strong>Author’s description</strong>"));
         foreach (var module in new[] { "East", "West" })
         {
             var id = $"m-Shop.{module}/functions/Fee/verify/1/row/";
@@ -130,6 +191,8 @@ public sealed class DocsReviewRegressionTests : IDisposable
         var routes = html.Split('\n').Where(line => line.StartsWith("<section class=\"route\">", StringComparison.Ordinal))
             .Select(line => XElement.Parse(line.Replace("<br>", "<br/>", StringComparison.Ordinal), LoadOptions.PreserveWhitespace)).ToArray();
         Assert.Equal(new[] { "Pay", "Close" }, routes.Select(route => route.Element("h4")!.Value));
+        Assert.Equal(new[] { "Pay(n: Integer, s: String)", "Close" },
+            routes.Select(route => route.Element("pre")!.Value));
         Assert.Equal(new[] { "Draft → Paid when n > 0", "Draft → Paid" },
             routes[0].Elements("p").Select(p => string.Concat(p.Nodes().TakeWhile(n => n is not XElement { Name.LocalName: "br" })
                 .Select(n => n is XElement e ? e.Value : ((XText)n).Value))));

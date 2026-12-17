@@ -189,7 +189,9 @@ with its docs, fields, and verify assertions intact.</p>
 <h3><code>pure CanCancel</code>(status: <a href="#m-Test.FullCoverage/declarations/union/4f72646572537461747573">OrderStatus</a>): <code>Boolean</code></h3>
 <h4 class="rule-name"><small>Test.FullCoverage</small>CanCancel</h4>
 <p class="summary">Examples · 2 not run</p>
-<aside class="author"><strong>Author’s description</strong> Returns whether an order can still be cancelled.</aside>
+<aside class="author"><strong>Author’s description</strong>
+<p>Returns whether an order can still be cancelled.</p>
+</aside>
 <p><strong>Fulfills:</strong> <code>SPEC-CANCEL-001</code>, <code>SPEC-CANCEL-002</code></p>
 <p><strong>Rule:</strong> cases of <code>status</code></p>
 <table>
@@ -207,8 +209,8 @@ with its docs, fields, and verify assertions intact.</p>
 <ul>
 <li>Author label · <strong>Draft and Confirmed are cancellable</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-CANCEL-002</code>
 <ul>
-<li><a id="m-Test.FullCoverage/functions/CanCancel/verify/1/row/1"></a><code>OrderStatus.Draft</code> == true</li>
-<li><a id="m-Test.FullCoverage/functions/CanCancel/verify/1/row/2"></a><code>OrderStatus.Paid</code> == false</li>
+<li><a id="m-Test.FullCoverage/functions/CanCancel/verify/1/row/1" data-input="OrderStatus.Draft" data-result="not run"></a><code>OrderStatus.Draft</code> == true</li>
+<li><a id="m-Test.FullCoverage/functions/CanCancel/verify/1/row/2" data-input="OrderStatus.Paid" data-result="not run"></a><code>OrderStatus.Paid</code> == false</li>
 </ul>
 </li>
 </ul>
@@ -218,10 +220,12 @@ with its docs, fields, and verify assertions intact.</p>
 <h3><code>contextual SubmitOrder</code>(order: <a href="#m-Test.FullCoverage/declarations/entity/4f72646572">Order</a>): <a href="#m-Test.FullCoverage/declarations/entity/4f72646572">Order</a></h3>
 <h4 class="rule-name"><small>Test.FullCoverage</small>SubmitOrder</h4>
 <p class="gap">Happy paths 0/1 · Rejections 0/1 (missing: InvalidStateTransition)</p>
-<aside class="author"><strong>Author’s description</strong> Records the submission of a draft order by emitting a tracking event.
+<aside class="author"><strong>Author’s description</strong>
+<p>Records the submission of a draft order by emitting a tracking event.
 The Status change itself goes through the Confirm transition — a direct
-`with { Status: … }` write is rejected (TRULIC2092) because Status is
-governed by the transitions block.</aside>
+<code>with { Status: … }</code> write is rejected (TRULIC2092) because Status is
+governed by the transitions block.</p>
+</aside>
 <p><strong>Rejects:</strong> <a href="#m-Test.FullCoverage/declarations/error/4f726465724572726f72">OrderError</a></p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 <p><strong>Rule:</strong> cases of <code>order.Status</code></p>
@@ -241,13 +245,15 @@ governed by the transitions block.</aside>
 <h3><code>pure AnonymizeEmail</code>(_email: @PII <code>String</code>): @Public <code>String</code></h3>
 <h4 class="rule-name"><small>Test.FullCoverage</small>AnonymizeEmail</h4>
 <p class="summary">Examples · 1 not run</p>
-<aside class="author"><strong>Author’s description</strong> Strips personal data; the return contract proves the output is clean.</aside>
+<aside class="author"><strong>Author’s description</strong>
+<p>Strips personal data; the return contract proves the output is clean.</p>
+</aside>
 <p><strong>Rule:</strong> <code>"REDACTED"</code></p>
 <p><strong>Examples</strong></p>
 <ul>
 <li>Author label · <strong>declassified output</strong> <span class="badge not-run">not run</span>
 <ul>
-<li><a id="m-Test.FullCoverage/functions/AnonymizeEmail/verify/1/row/1"></a><code>[redacted]</code> is "REDACTED" not tagged [@PII]</li>
+<li><a id="m-Test.FullCoverage/functions/AnonymizeEmail/verify/1/row/1" data-input="[redacted]" data-result="not run"></a><code>[redacted]</code> is "REDACTED" not tagged [@PII]</li>
 </ul>
 </li>
 </ul>
@@ -268,7 +274,9 @@ governed by the transitions block.</aside>
 <div class="decl" id="d-Test.FullCoverage.Money" data-name="money">
 <p><a id="m-Test.FullCoverage/declarations/alias/4d6f6e6579"></a></p>
 <h3><code>Money</code></h3>
-<aside class="author"><strong>Author’s description</strong> Non-negative monetary amount.</aside>
+<aside class="author"><strong>Author’s description</strong>
+<p>Non-negative monetary amount.</p>
+</aside>
 <p><strong>Base type:</strong> <code>Decimal</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
@@ -287,8 +295,8 @@ governed by the transitions block.</aside>
 <ul>
 <li>Author label · <strong>positive quantity</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-QTY-001</code>
 <ul>
-<li><a id="m-Test.FullCoverage/types/Quantity/verify/1/row/1"></a><code>0</code> rejects InvalidQuantity — inferred: <code>InvalidQuantity: ValidationError</code></li>
-<li><a id="m-Test.FullCoverage/types/Quantity/verify/1/row/2"></a><code>1</code> == 1</li>
+<li><a id="m-Test.FullCoverage/types/Quantity/verify/1/row/1" data-input="0" data-result="not run"></a><code>0</code> rejects InvalidQuantity — inferred: <code>InvalidQuantity: ValidationError</code></li>
+<li><a id="m-Test.FullCoverage/types/Quantity/verify/1/row/2" data-input="1" data-result="not run"></a><code>1</code> == 1</li>
 </ul>
 </li>
 </ul>
@@ -297,7 +305,9 @@ governed by the transitions block.</aside>
 <div class="decl" id="d-Test.FullCoverage.Billable" data-name="billable">
 <p><a id="m-Test.FullCoverage/declarations/trait/42696c6c61626c65"></a></p>
 <h3><code>Billable</code></h3>
-<aside class="author"><strong>Author’s description</strong> Anything priceable carries a monetary total.</aside>
+<aside class="author"><strong>Author’s description</strong>
+<p>Anything priceable carries a monetary total.</p>
+</aside>
 <table>
 <thead>
 <tr><th>Field</th><th>Type</th></tr>
@@ -311,7 +321,9 @@ governed by the transitions block.</aside>
 <div class="decl" id="d-Test.FullCoverage.OrderStatus" data-name="orderstatus">
 <p><a id="m-Test.FullCoverage/declarations/union/4f72646572537461747573"></a></p>
 <h3><code>OrderStatus</code></h3>
-<aside class="author"><strong>Author’s description</strong> Possible lifecycle states of an order.</aside>
+<aside class="author"><strong>Author’s description</strong>
+<p>Possible lifecycle states of an order.</p>
+</aside>
 <ul>
 <li><strong><code>Draft</code></strong> — Customer is still editing.</li>
 <li><strong><code>Confirmed</code></strong> — Order has been confirmed but not yet paid.</li>
@@ -346,7 +358,9 @@ governed by the transitions block.</aside>
 <div class="decl" id="d-Test.FullCoverage.LineItem" data-name="lineitem" data-tags="owner secret">
 <p><a id="m-Test.FullCoverage/declarations/shape/4c696e654974656d"></a></p>
 <h3><code>LineItem</code></h3>
-<aside class="author"><strong>Author’s description</strong> A line item in a cart.</aside>
+<aside class="author"><strong>Author’s description</strong>
+<p>A line item in a cart.</p>
+</aside>
 <p><strong>Tags:</strong> <code>@Owner(Team: "Checkout")</code></p>
 <table>
 <thead>
@@ -368,7 +382,9 @@ ReservationToken: [redacted]
 <div class="decl" id="d-Test.FullCoverage.Invoice" data-name="invoice">
 <p><a id="m-Test.FullCoverage/declarations/shape/496e766f696365"></a></p>
 <h3><code>Invoice</code></h3>
-<aside class="author"><strong>Author’s description</strong> Satisfies Billable through a field alias.</aside>
+<aside class="author"><strong>Author’s description</strong>
+<p>Satisfies Billable through a field alias.</p>
+</aside>
 <p><strong>Implements:</strong> <a href="#m-Test.FullCoverage/declarations/trait/42696c6c61626c65">Billable</a></p>
 <table>
 <thead>
@@ -427,7 +443,7 @@ ReservationToken: [redacted]
 <ul>
 <li>Author label · <strong>counts placements</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-COUNT-001</code>
 <ul>
-<li><a id="m-Test.FullCoverage/shapes/OrderCount/verify/1/row/1"></a><code>[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]</code> is { Total: 1 } <em>(demonstrated sequence)</em></li>
+<li><a id="m-Test.FullCoverage/shapes/OrderCount/verify/1/row/1" data-input="[OrderEvent.OrderPlaced { OrderId: &quot;aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&quot; }]" data-result="not run"></a><code>[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]</code> is { Total: 1 } <em>(demonstrated sequence)</em></li>
 </ul>
 </li>
 </ul>
@@ -478,8 +494,8 @@ Items: [LineItem.Standard]
 <tr><td><code>Pay</code></td><td><code>Confirmed</code></td><td>preserved</td><td>changed</td><td>preserved</td><td>preserved</td></tr>
 </tbody>
 </table>
-<section class="route"><h4 id="m-Test.FullCoverage/entities/Order/command/Confirm" data-command="Confirm">Confirm</h4><p><strong>Draft → Confirmed</strong><br><span class="gap">Allowed by the rule · no verified example</span></p></section>
-<section class="route"><h4 id="m-Test.FullCoverage/entities/Order/command/Pay" data-command="Pay">Pay</h4><p><strong>Confirmed → Paid</strong><br><span class="gap">Allowed by the rule · no verified example</span></p></section>
+<section class="route"><h4 id="m-Test.FullCoverage/entities/Order/command/Confirm" data-command="Confirm">Confirm</h4><pre class="contract">Confirm</pre><p><strong>Draft → Confirmed</strong><br><span class="gap">Allowed by the rule · no verified example</span></p></section>
+<section class="route"><h4 id="m-Test.FullCoverage/entities/Order/command/Pay" data-command="Pay">Pay</h4><pre class="contract">Pay</pre><p><strong>Confirmed → Paid</strong><br><span class="gap">Allowed by the rule · no verified example</span></p></section>
 <section class="matrix">
 <p><strong>Commands by state:</strong></p>
 <table>
@@ -516,7 +532,7 @@ flowchart LR
 <ul>
 <li>Author label · <strong>lifecycle</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-LIFE-001</code>
 <ul>
-<li><a id="m-Test.FullCoverage/entities/Order/verify/1/row/1"></a><code>Confirm(Order.Draft)</code> is { Status: OrderStatus.Confirmed } — inferred: <code>Confirm(Order.Draft): Order</code> <em>(assumed start)</em></li>
+<li><a id="m-Test.FullCoverage/entities/Order/verify/1/row/1" data-input="Confirm(Order.Draft)" data-result="not run"></a><code>Confirm(Order.Draft)</code> is { Status: OrderStatus.Confirmed } — inferred: <code>Confirm(Order.Draft): Order</code> <em>(assumed start)</em></li>
 </ul>
 </li>
 </ul>
@@ -626,9 +642,10 @@ mermaid.initialize({
       var rect = item && item.getBoundingClientRect();
       if (!rect || rect.bottom < reader.offsetHeight || rect.top >= innerHeight) {
         var main = reader.parentElement.getBoundingClientRect();
-        var here = document.elementFromPoint(main.left + main.width / 2, reader.offsetHeight + 48);
-        var local = here && here.closest(".case, .decl");
-        if (local) item = local.id ? local : local.querySelector("a[id]");
+        var readingLine = Math.max(reader.offsetHeight, parseFloat(getComputedStyle(reader).scrollMarginTop));
+        var here = document.elementFromPoint(main.left + main.width / 2, readingLine + 8);
+        var local = here && here.closest(".case, .route, .decl li:has(> a[id]), .decl tr:has([data-command]), .decl");
+        if (local) item = local.id ? local : local.querySelector("[id]");
       }
       show(b.value);
       if (item && item.id !== "filter") follow(item);
@@ -640,20 +657,16 @@ mermaid.initialize({
   directory.forEach(function (decl) {
     var qualified = decl.id.slice(2);
     add(decl, decl, qualified, "");
-    decl.querySelectorAll('[data-command], td > a[id*="/command/"]').forEach(function (command) {
-      add(decl, command, qualified + "." + command.id.split("/").pop(), "Command");
+    decl.querySelectorAll("[data-command]").forEach(function (command) {
+      add(decl, command, qualified + "." + command.dataset.command, "Command");
     });
-    decl.querySelectorAll('li > a[id*="/verify/"][id*="/row/"]').forEach(function (anchor) {
+    decl.querySelectorAll("a[data-result]").forEach(function (anchor) {
       var row = anchor.parentElement;
       var parts = anchor.id.split("/");
       var position = parts[parts.length - 3] + "." + parts[parts.length - 1];
-      var status = row.querySelector(":scope > .badge");
-      var label = status ? status.textContent : "no result";
-      var value = row.querySelector("code");
-      var detail = "Example " + position + " · " + label;
-      if (value) detail += " · " + value.textContent;
+      var detail = "Example " + position + " · " + anchor.dataset.result + " · " + anchor.dataset.input;
       add(decl, anchor, qualified, detail);
-      if (status && status.classList.contains("failed")) failed.push(anchor);
+      if (anchor.dataset.result === "failed") failed.push(anchor);
       anchor.href = "#" + anchor.id;
       anchor.textContent = position;
       anchor.setAttribute("aria-label", qualified + " · " + detail);
@@ -663,10 +676,10 @@ mermaid.initialize({
   document.querySelectorAll('.decl a[href*="/row/"]:not([id])').forEach(function (link) {
     var anchor = document.getElementById(link.getAttribute("href").slice(1));
     if (!anchor || link.closest(".route")) return;
-    var status = anchor.parentElement.querySelector(":scope > .badge");
-    if (status && status.classList.contains("verified")) return;
-    if (link.closest(".matrix")) link.append(" · " + (status ? status.textContent : "no result"));
-    if (status && status.classList.contains("failed")) link.classList.add("row-failed");
+    var status = anchor.dataset.result;
+    if (!status || status === "verified") return;
+    if (link.closest(".matrix")) link.append(" · " + status);
+    if (status === "failed") link.classList.add("row-failed");
   });
   if (failed.length) {
     var shortcut = document.getElementById("failures");

@@ -319,9 +319,10 @@ mermaid.initialize({
       var rect = item && item.getBoundingClientRect();
       if (!rect || rect.bottom < reader.offsetHeight || rect.top >= innerHeight) {
         var main = reader.parentElement.getBoundingClientRect();
-        var here = document.elementFromPoint(main.left + main.width / 2, reader.offsetHeight + 48);
-        var local = here && here.closest(".case, .decl");
-        if (local) item = local.id ? local : local.querySelector("a[id]");
+        var readingLine = Math.max(reader.offsetHeight, parseFloat(getComputedStyle(reader).scrollMarginTop));
+        var here = document.elementFromPoint(main.left + main.width / 2, readingLine + 8);
+        var local = here && here.closest(".case, .route, .decl li:has(> a[id]), .decl tr:has([data-command]), .decl");
+        if (local) item = local.id ? local : local.querySelector("[id]");
       }
       show(b.value);
       if (item && item.id !== "filter") follow(item);
@@ -333,20 +334,16 @@ mermaid.initialize({
   directory.forEach(function (decl) {
     var qualified = decl.id.slice(2);
     add(decl, decl, qualified, "");
-    decl.querySelectorAll('[data-command], td > a[id*="/command/"]').forEach(function (command) {
-      add(decl, command, qualified + "." + command.id.split("/").pop(), "Command");
+    decl.querySelectorAll("[data-command]").forEach(function (command) {
+      add(decl, command, qualified + "." + command.dataset.command, "Command");
     });
-    decl.querySelectorAll('li > a[id*="/verify/"][id*="/row/"]').forEach(function (anchor) {
+    decl.querySelectorAll("a[data-result]").forEach(function (anchor) {
       var row = anchor.parentElement;
       var parts = anchor.id.split("/");
       var position = parts[parts.length - 3] + "." + parts[parts.length - 1];
-      var status = row.querySelector(":scope > .badge");
-      var label = status ? status.textContent : "no result";
-      var value = row.querySelector("code");
-      var detail = "Example " + position + " · " + label;
-      if (value) detail += " · " + value.textContent;
+      var detail = "Example " + position + " · " + anchor.dataset.result + " · " + anchor.dataset.input;
       add(decl, anchor, qualified, detail);
-      if (status && status.classList.contains("failed")) failed.push(anchor);
+      if (anchor.dataset.result === "failed") failed.push(anchor);
       anchor.href = "#" + anchor.id;
       anchor.textContent = position;
       anchor.setAttribute("aria-label", qualified + " · " + detail);
@@ -356,10 +353,10 @@ mermaid.initialize({
   document.querySelectorAll('.decl a[href*="/row/"]:not([id])').forEach(function (link) {
     var anchor = document.getElementById(link.getAttribute("href").slice(1));
     if (!anchor || link.closest(".route")) return;
-    var status = anchor.parentElement.querySelector(":scope > .badge");
-    if (status && status.classList.contains("verified")) return;
-    if (link.closest(".matrix")) link.append(" · " + (status ? status.textContent : "no result"));
-    if (status && status.classList.contains("failed")) link.classList.add("row-failed");
+    var status = anchor.dataset.result;
+    if (!status || status === "verified") return;
+    if (link.closest(".matrix")) link.append(" · " + status);
+    if (status === "failed") link.classList.add("row-failed");
   });
   if (failed.length) {
     var shortcut = document.getElementById("failures");

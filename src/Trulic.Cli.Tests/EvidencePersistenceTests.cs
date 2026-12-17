@@ -152,7 +152,7 @@ public sealed class EvidencePersistenceTests : IDisposable
         var html = File.ReadAllText(Path.Combine(_root, "docs/generated/index.html"));
         var line = Assert.Single(html.Split('\n'), text => text.Contains("caught by", StringComparison.Ordinal));
         Assert.Equal("""
-            <li><code>&gt; -&gt; &gt;=</code> (occurrence 1) caught by <code>Shop.Prices.ParcelFee</code> <a href="#m-Shop.Prices/functions/ParcelFee/verify/1/row/2">"rates", row 2</a>, <code>Shop.Prices.Quote</code> <a href="#m-Shop.Prices/functions/Quote/verify/1/row/1">"rates", row 1</a></li>
+            <li><code>&gt; -&gt; &gt;=</code> (occurrence 1) caught by <code>Shop.Prices.ParcelFee</code> <a href="#m-Shop.Prices/functions/ParcelFee/verify/1/row/2">20 · verified</a>, <code>Shop.Prices.Quote</code> <a href="#m-Shop.Prices/functions/Quote/verify/1/row/1">20 · verified</a></li>
             """, line);
         Assert.Equal(0, Compile().ExitCode);
         Assert.Equal(variant.GetRawText(), Boundary().GetRawText());

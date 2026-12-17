@@ -6,9 +6,38 @@ namespace Trulic.Compiler.CodeGen;
 
 /// <summary>Offsets in generated Markdown keep reader controls out of the author's text.
 /// Only the emitter can introduce a block of HTML.</summary>
-internal sealed class ReaderPage(string id, DocEvidenceLinks links)
+internal sealed class ReaderPage(string id, DocEvidenceLinks links, string mark)
 {
     private readonly List<(int Start, int End, string Html)> _blocks = [];
+    private readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal);
+
+    public string Anchor(string anchor) => $"<a id=\"{mark}{anchor}\"></a>";
+
+    public string? Identity(string token) =>
+        token.StartsWith(mark, StringComparison.Ordinal) ? token.Substring(mark.Length) : null;
+
+    public string RenderAnchor(string token, string raw)
+    {
+        if (Identity(token) is not { } anchor) return Text(raw);
+        _attributes.TryGetValue(anchor, out var attributes);
+        return $"<a id=\"{Attribute(id + anchor)}\"{attributes}></a>";
+    }
+
+    public string Command(string anchor, string name)
+    {
+        _attributes.Add(anchor, $" data-command=\"{Attribute(name)}\"");
+        return Anchor(anchor);
+    }
+
+    public string Example(string anchor, DocAssertion row)
+    {
+        var input = row.NotAllowed is { } refusal
+            ? $"{refusal.Command}({refusal.State ?? refusal.Record})"
+            : DocumentationMarkdownEmitter.InputBlock(row);
+        var result = row.Example?.Result.Label() ?? "no result";
+        _attributes.Add(anchor, $" data-input=\"{Attribute(input)}\" data-result=\"{Attribute(result)}\"");
+        return Anchor(anchor);
+    }
 
     private void Block(int start, int end, string html) => _blocks.Add((start, end, html));
 
@@ -18,7 +47,7 @@ internal sealed class ReaderPage(string id, DocEvidenceLinks links)
         Block(end, end, "</section>");
     }
 
-    public void Render(string markdown, Action<string> renderText, Action<string> renderHtml)
+    public void Render(string markdown, Action<string> renderText, Action<string> renderHtml, Action<string> renderAuthor)
     {
         var offset = 0;
         foreach (var (start, end, html) in _blocks)
@@ -26,13 +55,18 @@ internal sealed class ReaderPage(string id, DocEvidenceLinks links)
             if (start > offset)
                 renderText(markdown.Substring(offset, start - offset));
             renderHtml(html);
+            if (end > start)
+            {
+                renderAuthor(markdown.Substring(start, end - start));
+                renderHtml("</aside>");
+            }
             offset = end;
         }
         renderText(markdown.Substring(offset));
     }
 
-    public void Author(int start, int end, string label, string description) =>
-        Block(start, end, $"<aside class=\"author\"><strong>{label}</strong> {Text(description)}</aside>");
+    public void Author(int start, int end, string label) =>
+        Block(start, end, $"<aside class=\"author\"><strong>{label}</strong>");
 
     public void Function(int at, DocFunction function)
     {
@@ -52,11 +86,20 @@ internal sealed class ReaderPage(string id, DocEvidenceLinks links)
 
     public void Commands(int at, string anchorBase, DocTransitionGraph graph, DocTransitionCoverage? coverage)
     {
-        if (graph.WholeRecord || coverage is null) return;
+        if (graph.WholeRecord) return;
+        var signatures = graph.StateCommands.ToLookup(command => command.Name,
+            command => DocumentationMarkdownEmitter.Signature(command.Name, command.Params), StringComparer.Ordinal);
+        if (coverage is null)
+        {
+            foreach (var group in signatures)
+                Block(at, at, Heading(anchorBase, group.Key) + Contract(group));
+            return;
+        }
         var cells = coverage.Cells.Where(c => c.Allowed).ToLookup(c => c.Command, StringComparer.Ordinal);
         foreach (var command in coverage.Commands)
         {
-            var html = new StringBuilder("<section class=\"route\">").Append(Heading(anchorBase, command));
+            var html = new StringBuilder("<section class=\"route\">").Append(Heading(anchorBase, command))
+                .Append(Contract(signatures[command]));
             foreach (var cell in cells[command])
             {
                 foreach (var arrow in cell.Arrows)
@@ -110,6 +153,9 @@ internal sealed class ReaderPage(string id, DocEvidenceLinks links)
             }
         }
     }
+
+    private static string Contract(IEnumerable<string> signatures) =>
+        string.Concat(signatures.Select(s => $"<pre class=\"contract\">{Text(s)}</pre>"));
 
     private string Heading(string anchorBase, string name) =>
         $"<h4 id=\"{Attribute(id + anchorBase + "/command/" + name)}\" data-command=\"{Attribute(name)}\">{Text(name)}</h4>";

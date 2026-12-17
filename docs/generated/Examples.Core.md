@@ -251,6 +251,13 @@ not list.
 - **Reachable from creation:** `NotAttempted`, `DeletionCandidate`, `Deleted`, `Failed`, `NeedsManualDeletion`
 - **Restorable only (not reachable from creation):** _none_
 
+**State commands:**
+
+- `MarkForReview`
+- `Succeed`
+- `Fail(reason: FailureReason, attempts: Integer)`
+- `Retry(attempts: Integer)`
+
 **Commands by state:**
 
 | State | `MarkForReview` | `Succeed` | `Fail` | `Retry` |
@@ -508,6 +515,15 @@ Audit: Audit.Initial
 | `Pay` | `Confirmed` | preserved | preserved | changed | preserved | preserved | preserved | changed |
 | `Ship` | `Paid` | preserved | preserved | changed | preserved | preserved | preserved | changed |
 | `Cancel` | `Draft`, `Confirmed`, `Paid` | preserved | preserved | changed | preserved | preserved | preserved | changed |
+
+**State commands:**
+
+- `AddItem(item: LineItem)`
+- `MarkPriority`
+- `Confirm`
+- `Pay(amount: Money)`
+- `Ship`
+- `Cancel(reason: String)`
 
 **Commands by state:**
 

@@ -170,6 +170,12 @@ Status: OrderStatus.Draft
 | `Ship` | `Paid` | preserved | preserved | preserved | changed |
 | `Cancel` | `Draft`, `Paid` | preserved | preserved | preserved | changed |
 
+**State commands:**
+
+- `Pay(amount: Money)`
+- `Ship`
+- `Cancel(reason: String)`
+
 **Commands by state:**
 
 | State | `Pay` | `Ship` | `Cancel` |

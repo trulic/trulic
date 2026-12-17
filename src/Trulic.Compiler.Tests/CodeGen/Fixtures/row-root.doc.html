@@ -186,7 +186,7 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <ul>
 <li>Author label · <strong>own</strong> <span class="badge not-run">not run</span>
 <ul>
-<li><a id="m-Probe.Entry/functions/Take/verify/1/row/1"></a><code>(_a: 0, _n: [redacted])</code> == 1</li>
+<li><a id="m-Probe.Entry/functions/Take/verify/1/row/1" data-input="(_a: 0, _n: [redacted])" data-result="not run"></a><code>(_a: 0, _n: [redacted])</code> == 1</li>
 </ul>
 </li>
 </ul>
@@ -221,7 +221,7 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <li><strong>Restorable only (not reachable from creation):</strong> <em>none</em></li>
 </ul>
 </section>
-<section class="route"><h4 id="m-Probe.Entry/unions/Seat/command/Take" data-command="Take">Take</h4><p><strong>Open → Shut</strong><br><span class="gap">Allowed by the rule · no verified example</span></p></section>
+<section class="route"><h4 id="m-Probe.Entry/unions/Seat/command/Take" data-command="Take">Take</h4><pre class="contract">Take(n: Integer)</pre><p><strong>Open → Shut</strong><br><span class="gap">Allowed by the rule · no verified example</span></p></section>
 <section class="matrix">
 <p><strong>Commands by state:</strong></p>
 <table>
@@ -249,7 +249,7 @@ flowchart LR
 <ul>
 <li>Author label · <strong>rows</strong> <span class="badge not-run">not run</span>
 <ul>
-<li><a id="m-Probe.Entry/unions/Seat/verify/1/row/1"></a><code>Take(Open, 9137)</code> == Shut(9137) — inferred: <code>Take(Open, 9137): Seat</code>, <code>Shut(9137): Seat</code> <em>(starts in <code>init</code>)</em></li>
+<li><a id="m-Probe.Entry/unions/Seat/verify/1/row/1" data-input="Take(Open, 9137)" data-result="not run"></a><code>Take(Open, 9137)</code> == Shut(9137) — inferred: <code>Take(Open, 9137): Seat</code>, <code>Shut(9137): Seat</code> <em>(starts in <code>init</code>)</em></li>
 </ul>
 </li>
 </ul>
@@ -352,9 +352,10 @@ mermaid.initialize({
       var rect = item && item.getBoundingClientRect();
       if (!rect || rect.bottom < reader.offsetHeight || rect.top >= innerHeight) {
         var main = reader.parentElement.getBoundingClientRect();
-        var here = document.elementFromPoint(main.left + main.width / 2, reader.offsetHeight + 48);
-        var local = here && here.closest(".case, .decl");
-        if (local) item = local.id ? local : local.querySelector("a[id]");
+        var readingLine = Math.max(reader.offsetHeight, parseFloat(getComputedStyle(reader).scrollMarginTop));
+        var here = document.elementFromPoint(main.left + main.width / 2, readingLine + 8);
+        var local = here && here.closest(".case, .route, .decl li:has(> a[id]), .decl tr:has([data-command]), .decl");
+        if (local) item = local.id ? local : local.querySelector("[id]");
       }
       show(b.value);
       if (item && item.id !== "filter") follow(item);
@@ -366,20 +367,16 @@ mermaid.initialize({
   directory.forEach(function (decl) {
     var qualified = decl.id.slice(2);
     add(decl, decl, qualified, "");
-    decl.querySelectorAll('[data-command], td > a[id*="/command/"]').forEach(function (command) {
-      add(decl, command, qualified + "." + command.id.split("/").pop(), "Command");
+    decl.querySelectorAll("[data-command]").forEach(function (command) {
+      add(decl, command, qualified + "." + command.dataset.command, "Command");
     });
-    decl.querySelectorAll('li > a[id*="/verify/"][id*="/row/"]').forEach(function (anchor) {
+    decl.querySelectorAll("a[data-result]").forEach(function (anchor) {
       var row = anchor.parentElement;
       var parts = anchor.id.split("/");
       var position = parts[parts.length - 3] + "." + parts[parts.length - 1];
-      var status = row.querySelector(":scope > .badge");
-      var label = status ? status.textContent : "no result";
-      var value = row.querySelector("code");
-      var detail = "Example " + position + " · " + label;
-      if (value) detail += " · " + value.textContent;
+      var detail = "Example " + position + " · " + anchor.dataset.result + " · " + anchor.dataset.input;
       add(decl, anchor, qualified, detail);
-      if (status && status.classList.contains("failed")) failed.push(anchor);
+      if (anchor.dataset.result === "failed") failed.push(anchor);
       anchor.href = "#" + anchor.id;
       anchor.textContent = position;
       anchor.setAttribute("aria-label", qualified + " · " + detail);
@@ -389,10 +386,10 @@ mermaid.initialize({
   document.querySelectorAll('.decl a[href*="/row/"]:not([id])').forEach(function (link) {
     var anchor = document.getElementById(link.getAttribute("href").slice(1));
     if (!anchor || link.closest(".route")) return;
-    var status = anchor.parentElement.querySelector(":scope > .badge");
-    if (status && status.classList.contains("verified")) return;
-    if (link.closest(".matrix")) link.append(" · " + (status ? status.textContent : "no result"));
-    if (status && status.classList.contains("failed")) link.classList.add("row-failed");
+    var status = anchor.dataset.result;
+    if (!status || status === "verified") return;
+    if (link.closest(".matrix")) link.append(" · " + status);
+    if (status === "failed") link.classList.add("row-failed");
   });
   if (failed.length) {
     var shortcut = document.getElementById("failures");
