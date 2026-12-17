@@ -157,7 +157,7 @@ internal static class MutationGateRunner
                 && live.Logic == current[target].Logic && live.Rows == current[target].Rows;
             var complete = hasCurrent && live!.Verdicts is { } counts && live.Details is { } variants
                 && counts == DocMutationCounts.Of(variants)
-                && variants.All(variant => variant.Verdict != DocMutationVerdict.Unassessed);
+                && variants.All(variant => variant.Owners is not null && variant.Verdict != DocMutationVerdict.Unassessed);
             var isChanged = !MutationPolicyFunctions.ReuseEvidence(
                 storedCatalog == MutationRatchet.CatalogVersion,
                 !MutationRatchet.IsChanged(target, current, stored),
@@ -233,24 +233,6 @@ internal static class MutationGateRunner
                     throw new InvalidOperationException("Persisted mutation identity is absent from the current catalog: " + key);
             }
             return found;
-        }
-
-        foreach (var (target, entry) in evidence.ToArray())
-        {
-            if (changedTargets.Contains(target))
-                continue;
-            // Reused variants with cached owners keep them unless owners are empty (older cache).
-            if (entry.Variants!.All(v => v.Owners.Count > 0))
-                continue;
-            var variants = entry.Variants!.Select(variant =>
-            {
-                if (variant.Owners.Count > 0) return variant;
-                var site = Locate(variant);
-                var module = ModuleOf(baseline, variant.Subject);
-                var owners = MutationEvidence.Owners(module, site);
-                return variant.Owners.SequenceEqual(owners, StringComparer.Ordinal) ? variant : variant with { Owners = owners };
-            }).ToArray();
-            evidence[target] = entry with { Variants = variants };
         }
 
         var errors = 0;

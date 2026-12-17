@@ -2213,7 +2213,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Canonical executable owner identities. Checked declarations use check: targets; legal same-named functions remain separate. Commands and fact groups use their own targets."
+          "description": "Canonical executable owner identities. Checked declarations use check: targets. Commands and fact groups use their own targets. The list is empty when no executable owner uses the edited expression."
         },
         "op": {
           "type": "string"

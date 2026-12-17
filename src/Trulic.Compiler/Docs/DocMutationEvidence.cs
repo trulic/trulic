@@ -39,7 +39,7 @@ public sealed record DocSamplingEvidence(
 
 public sealed record DocMutationVariant(
     string Subject,
-    [property: Description("Canonical executable owner identities. Checked declarations use check: targets; legal same-named functions remain separate. Commands and fact groups use their own targets.")]
+    [property: Description("Canonical executable owner identities. Checked declarations use check: targets. Commands and fact groups use their own targets. The list is empty when no executable owner uses the edited expression.")]
     IReadOnlyList<string> Owners,
     string Op, string Edit, [property: DocRange(1)] int Occurrence, DocMutationVerdict Verdict,
     DocEquivalenceVerdict? Equivalence, string? DiagnosticCode, string? Cause,

@@ -21,6 +21,11 @@ amended: 2026-12-17
 > establish this. Keep example identities in the local measurement and
 > disclose references to current verified examples in the documentation.
 > The shared baseline need not store row names or authorize a citation.
+>
+> A type and a function can share a name. The type name alone cannot
+> identify an executable owner. An edit to an unused initial state has
+> no such owner. Keep its verdict in the module total with an empty
+> owner list so the function cannot inherit it.
 
 > **Amendment 2026-12-01 (#1463, [ADR-0046](0046-live-editor-mutation-evidence.md)).**
 > This supersedes the two editor-only sentences below ("no new editor feature is

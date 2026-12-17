@@ -156,7 +156,7 @@ internal static class MutationRatchet
                     if (variant is null || !Enum.IsDefined(variant.Verdict)
                         || !Enum.GetNames<MutationOp>().Contains(variant.Op, StringComparer.Ordinal) || string.IsNullOrWhiteSpace(variant.Edit)
                         || variant.Subject != target || variant.OracleRows < 0 || variant.DisqualifiedRows < 0 || variant.ExecutedRows < 0
-                        || (variant.Equivalence is { } equivalence && !Enum.IsDefined(equivalence)) || variant.Owners is not { Count: > 0 } || variant.Owners.Any(string.IsNullOrWhiteSpace)
+                        || (variant.Equivalence is { } equivalence && !Enum.IsDefined(equivalence)) || variant.Owners is null || variant.Owners.Any(string.IsNullOrWhiteSpace)
                         || variant.Occurrence < 1 || !seen.Add((variant.Subject, variant.Op, variant.Edit, variant.Occurrence))) return (null, ReadProblem.Malformed);
                     if (variant.Owners.Distinct(StringComparer.Ordinal).Count() != variant.Owners.Count
                         || variant.Verdict == DocMutationVerdict.EquivalentProved

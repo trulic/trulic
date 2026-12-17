@@ -159,6 +159,44 @@ public sealed class EvidencePersistenceTests : IDisposable
     }
 
     [Fact]
+    public void AnUnusedInitialStateCannotGiveASameNamedFunctionASurvivor()
+    {
+        File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
+            module Shop.Cmd
+            shape Ledger {
+              Paid: Boolean
+              transitions {
+                init { Paid: false }
+                Settle: _ => with { Paid: true }
+                verify "settle" { Settle(Ledger { Paid: false }) is { Paid: true } }
+              }
+            }
+            pure Ledger(n: Integer): Integer
+              verify "fee" { (2) == 1 }
+            { return n - 1 }
+            """);
+        var result = Compile("--update-baseline");
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("TRULIC3017", result.Output);
+        var path = Path.Combine(_root, "docs/generated/docs.json");
+        var first = File.ReadAllText(path);
+        using var docs = JsonDocument.Parse(first);
+        var variants = docs.RootElement.GetProperty("evidence").GetProperty("variants").EnumerateArray();
+        Assert.Equal(new[]
+        {
+            ("false -> true", "Indistinguishable", ""),
+            ("true -> false", "DistinguishedByRowFailure", "Shop.Cmd.Ledger.Settle"),
+            ("- -> +", "DistinguishedByRowFailure", "Shop.Cmd.Ledger"),
+        }, variants.Select(v => (v.GetProperty("edit").GetString()!, v.GetProperty("verdict").GetString()!,
+            string.Join(",", v.GetProperty("owners").EnumerateArray().Select(owner => owner.GetString())))));
+        var page = File.ReadAllLines(Path.Combine(_root, "docs/generated/Shop.Cmd.md"));
+        Assert.Equal(new[] { "**Mutation:** 1 variants · 1 by rows", "**Mutation:** 3 variants · 2 by rows · 1 survivors" },
+            page.Where(line => line.StartsWith("**Mutation:**", StringComparison.Ordinal)));
+        Assert.Equal(1, Compile().ExitCode);
+        Assert.Equal(first, File.ReadAllText(path));
+    }
+
+    [Fact]
     public void ReplayCitesTheExampleThatCaughtAnEditToTheInitialState()
     {
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """

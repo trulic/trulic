@@ -94,6 +94,6 @@ internal static class MutationEvidence
                     && initRecord.Any(init => HirWalk.DescendantsAndSelf(init).Any(node => node.Location == variant.Location))))
                 targets.Add(owner.Target);
         }
-        return targets.Count == 0 ? [variant.TargetFqn] : targets.OrderBy(target => target, StringComparer.Ordinal).ToArray();
+        return targets.OrderBy(target => target, StringComparer.Ordinal).ToArray();
     }
 }

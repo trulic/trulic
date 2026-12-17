@@ -21,6 +21,7 @@ When the shape changes:
 ## 0.50 — Examples that caught a mutation (#1816)
 
 - A mutation variant can carry `caughtBy` references to the original examples that failed against it. These references use the same target, entry and kind as the example. The optional `row` remains a proposed example.
+- A variant with no executable owner has an empty `owners` list. The module still counts it.
 
 ## 0.49 — Evidence for individual examples (#1752)
 
