@@ -326,8 +326,8 @@ container the alias renames, or at the operands.</p>
 <tr><th>when</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>inside</code></td><td><code>AliasAdvice.UnwrapContainedBase</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/1">"base advice", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/2">"base advice", row 2</a></td></tr>
-<tr><td><em>otherwise</em></td><td><code>container ? AliasAdvice.UnwrapContainerAlias : AliasAdvice.UnwrapBase</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/3">"base advice", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/4">"base advice", row 4</a></td></tr>
+<tr><td>inside is true (<code>inside</code>)</td><td><code>AliasAdvice.UnwrapContainedBase</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/1">"base advice", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/2">"base advice", row 2</a></td></tr>
+<tr><td>inside is false</td><td><code>container ? AliasAdvice.UnwrapContainerAlias : AliasAdvice.UnwrapBase</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/3">"base advice", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/4">"base advice", row 4</a></td></tr>
 </tbody>
 </table>
 <p><strong>Verified behaviors:</strong></p>
@@ -364,8 +364,8 @@ to the target alias.</p>
 <tr><th>when</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>!converts</code></td><td><code>AliasAdvice.UseExpected</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/3">"builder advice", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/4">"builder advice", row 4</a></td></tr>
-<tr><td><em>otherwise</em></td><td><code>sourceAlias ? AliasAdvice.UseOrRevalidate : AliasAdvice.UseOrValidate</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/1">"builder advice", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/2">"builder advice", row 2</a></td></tr>
+<tr><td>converts is false (<code>!converts</code>)</td><td><code>AliasAdvice.UseExpected</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/3">"builder advice", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/4">"builder advice", row 4</a></td></tr>
+<tr><td>converts is true</td><td><code>sourceAlias ? AliasAdvice.UseOrRevalidate : AliasAdvice.UseOrValidate</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/1">"builder advice", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/2">"builder advice", row 2</a></td></tr>
 </tbody>
 </table>
 <p><strong>Verified behaviors:</strong></p>
@@ -403,8 +403,8 @@ parameter's alias, and must reach the alias elements the argument holds.</p>
 <tr><th>when</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>!converts</code></td><td><code>AliasAdvice.PassExpected</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/3">"argument advice", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/4">"argument advice", row 4</a></td></tr>
-<tr><td><em>otherwise</em></td><td><code>elements ? AliasAdvice.PassOrRevalidateElements : AliasAdvice.PassOrRevalidate</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/1">"argument advice", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/2">"argument advice", row 2</a></td></tr>
+<tr><td>converts is false (<code>!converts</code>)</td><td><code>AliasAdvice.PassExpected</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/3">"argument advice", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/4">"argument advice", row 4</a></td></tr>
+<tr><td>converts is true</td><td><code>elements ? AliasAdvice.PassOrRevalidateElements : AliasAdvice.PassOrRevalidate</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/1">"argument advice", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/2">"argument advice", row 2</a></td></tr>
 </tbody>
 </table>
 <p><strong>Verified behaviors:</strong></p>
@@ -2633,8 +2633,8 @@ none for a private one.</p>
 <tr><th>when</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>isPublic</code></td><td><code>1</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/1">"Own rows before the run", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/2">"Own rows before the run", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/3">"Own rows before the run", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/OwnRowsOwed/verify/1/row/1">"Own rows per visibility", row 1</a></td></tr>
-<tr><td><em>otherwise</em></td><td><code>0</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/4">"Own rows before the run", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/5">"Own rows before the run", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/OwnRowsOwed/verify/1/row/2">"Own rows per visibility", row 2</a></td></tr>
+<tr><td>isPublic is true (<code>isPublic</code>)</td><td><code>1</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/1">"Own rows before the run", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/2">"Own rows before the run", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/3">"Own rows before the run", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/OwnRowsOwed/verify/1/row/1">"Own rows per visibility", row 1</a></td></tr>
+<tr><td>isPublic is false</td><td><code>0</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/4">"Own rows before the run", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/5">"Own rows before the run", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/OwnRowsOwed/verify/1/row/2">"Own rows per visibility", row 2</a></td></tr>
 </tbody>
 </table>
 <p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/function/4a756467654f776e526f7773">Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows</a></p>
@@ -2701,8 +2701,8 @@ regardless of visibility or the number of rows that ran the body.</p>
 <tr><th>when</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>untakenOutcomes &gt; 0</code></td><td><code>HappyPathObligation.UntakenOutcomes(untakenOutcomes)</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeRun/verify/1/row/2">"Obligation after the rows ran", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeRun/verify/1/row/3">"Obligation after the rows ran", row 3</a></td></tr>
-<tr><td><em>otherwise</em></td><td><code>HappyPathObligation.Satisfied</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeRun/verify/1/row/1">"Obligation after the rows ran", row 1</a></td></tr>
+<tr><td>untakenOutcomes is greater than 0 (<code>untakenOutcomes &gt; 0</code>)</td><td><code>HappyPathObligation.UntakenOutcomes(untakenOutcomes)</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeRun/verify/1/row/2">"Obligation after the rows ran", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeRun/verify/1/row/3">"Obligation after the rows ran", row 3</a></td></tr>
+<tr><td>untakenOutcomes is at most 0</td><td><code>HappyPathObligation.Satisfied</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeRun/verify/1/row/1">"Obligation after the rows ran", row 1</a></td></tr>
 </tbody>
 </table>
 <p><strong>Verified behaviors:</strong></p>
@@ -4945,8 +4945,8 @@ Verified and Refused cannot hide an unanswered claim.</p>
 <tr><th>when</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>hasUnanswered</code></td><td><code>WorstOf(answered, VerificationState.Unverified)</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/5">"Unanswered claim contributes Unverified", row 5</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/6">"Unanswered claim contributes Unverified", row 6</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/7">"Unanswered claim contributes Unverified", row 7</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/8">"Unanswered claim contributes Unverified", row 8</a></td></tr>
-<tr><td><em>otherwise</em></td><td><code>answered</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/1">"Unanswered claim contributes Unverified", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/2">"Unanswered claim contributes Unverified", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/3">"Unanswered claim contributes Unverified", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/4">"Unanswered claim contributes Unverified", row 4</a></td></tr>
+<tr><td>hasUnanswered is true (<code>hasUnanswered</code>)</td><td><code>WorstOf(answered, VerificationState.Unverified)</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/5">"Unanswered claim contributes Unverified", row 5</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/6">"Unanswered claim contributes Unverified", row 6</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/7">"Unanswered claim contributes Unverified", row 7</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/8">"Unanswered claim contributes Unverified", row 8</a></td></tr>
+<tr><td>hasUnanswered is false</td><td><code>answered</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/1">"Unanswered claim contributes Unverified", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/2">"Unanswered claim contributes Unverified", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/3">"Unanswered claim contributes Unverified", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/4">"Unanswered claim contributes Unverified", row 4</a></td></tr>
 </tbody>
 </table>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/576f7273744f66">Trulic.Verification.VerificationPolicy.WorstOf</a></p>
@@ -5063,8 +5063,8 @@ refusal standing, so the claim stays Refused and still warns.</p>
 <tr><th>when</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>resourceLoss</code></td><td><code>VerificationState.Unverified</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/5">"Reported state", row 5</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/6">"Reported state", row 6</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/7">"Reported state", row 7</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/8">"Reported state", row 8</a></td></tr>
-<tr><td><em>otherwise</em></td><td><code>state</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/1">"Reported state", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/2">"Reported state", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/3">"Reported state", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/4">"Reported state", row 4</a></td></tr>
+<tr><td>resourceLoss is true (<code>resourceLoss</code>)</td><td><code>VerificationState.Unverified</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/5">"Reported state", row 5</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/6">"Reported state", row 6</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/7">"Reported state", row 7</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/8">"Reported state", row 8</a></td></tr>
+<tr><td>resourceLoss is false</td><td><code>state</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/1">"Reported state", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/2">"Reported state", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/3">"Reported state", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/4">"Reported state", row 4</a></td></tr>
 </tbody>
 </table>
 <p><strong>Verified behaviors:</strong></p>
@@ -11331,8 +11331,8 @@ the oracle has done its job.</p>
 <tr><th>when</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>weightKg &gt; 20</code></td><td><code>12</code></td><td><a href="#m-Examples.MutationStrengthened/functions/ParcelFee/verify/1/row/1">"Bulk and standard rates", row 1</a></td></tr>
-<tr><td><em>otherwise</em></td><td><code>5</code></td><td><a href="#m-Examples.MutationStrengthened/functions/ParcelFee/verify/1/row/2">"Bulk and standard rates", row 2</a>, <a href="#m-Examples.MutationStrengthened/functions/ParcelFee/verify/1/row/3">"Bulk and standard rates", row 3</a></td></tr>
+<tr><td>weightKg is greater than 20 (<code>weightKg &gt; 20</code>)</td><td><code>12</code></td><td><a href="#m-Examples.MutationStrengthened/functions/ParcelFee/verify/1/row/1">"Bulk and standard rates", row 1</a></td></tr>
+<tr><td>weightKg is at most 20</td><td><code>5</code></td><td><a href="#m-Examples.MutationStrengthened/functions/ParcelFee/verify/1/row/2">"Bulk and standard rates", row 2</a>, <a href="#m-Examples.MutationStrengthened/functions/ParcelFee/verify/1/row/3">"Bulk and standard rates", row 3</a></td></tr>
 </tbody>
 </table>
 <p><strong>Verified behaviors:</strong></p>
@@ -11702,8 +11702,8 @@ quantify over a type that isn't a parameter of the function.</p>
 <tr><th>when</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>n &lt; 0</code></td><td><code>0 - n</code></td><td><a href="#m-Examples.PropertyVerification/functions/Abs/verify/1/row/1">"negative input flips sign", row 1</a></td></tr>
-<tr><td><em>otherwise</em></td><td><code>n</code></td><td>no row; <a href="#m-Examples.PropertyVerification/functions/Abs/forall/1">"non-negative input passes through unchanged", proof</a></td></tr>
+<tr><td>n is less than 0 (<code>n &lt; 0</code>)</td><td><code>0 - n</code></td><td><a href="#m-Examples.PropertyVerification/functions/Abs/verify/1/row/1">"negative input flips sign", row 1</a></td></tr>
+<tr><td>n is at least 0</td><td><code>n</code></td><td>no row; <a href="#m-Examples.PropertyVerification/functions/Abs/forall/1">"non-negative input passes through unchanged", proof</a></td></tr>
 </tbody>
 </table>
 <p><strong>Verified behaviors:</strong></p>

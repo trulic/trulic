@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.50",
+      "const": "0.51",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -62,6 +62,10 @@
         "type": "string"
       },
       "description": "The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier."
+    },
+    "explanations": {
+      "$ref": "#/$defs/explanations",
+      "description": "Optional wording of disclosed rules. The rules and their evidence stand on their own."
     },
     "build": {
       "$ref": "#/$defs/buildStatus",
@@ -178,6 +182,22 @@
         "type": {
           "type": "string",
           "description": "The written type. A binding can also take its type from its uses."
+        }
+      }
+    },
+    "branchLabels": {
+      "type": "object",
+      "required": [
+        "whenTrue",
+        "whenFalse"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "whenTrue": {
+          "type": "string"
+        },
+        "whenFalse": {
+          "type": "string"
         }
       }
     },
@@ -1374,6 +1394,27 @@
           }
         }
       ]
+    },
+    "explanations": {
+      "type": "object",
+      "required": [
+        "language",
+        "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "type": "string",
+          "const": "en"
+        },
+        "items": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/branchLabels"
+          },
+          "description": "Branch conditions keyed by the fully qualified function name. Each pair follows the conditional in source order."
+        }
+      }
     },
     "fact": {
       "type": "object",
@@ -2692,6 +2733,34 @@
         }
       }
     },
+    "parameterTest": {
+      "type": "object",
+      "required": [
+        "parameter",
+        "operator",
+        "literal"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "parameter": {
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "==",
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">="
+          ]
+        },
+        "literal": {
+          "type": "string",
+          "description": "Exact literal spelling. No rounding or unit conversion."
+        }
+      }
+    },
     "pathValue": {
       "type": "object",
       "required": [
@@ -2996,6 +3065,10 @@
             "elseOutcome": {
               "$ref": "#/$defs/outcomeId",
               "description": "The outcome taken otherwise."
+            },
+            "test": {
+              "$ref": "#/$defs/parameterTest",
+              "description": "A disclosed comparison with a numeric or Boolean literal, with the parameter on the left. The condition retains the exact expression."
             }
           }
         },

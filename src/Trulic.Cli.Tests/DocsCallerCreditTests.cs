@@ -220,8 +220,8 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             | when | result | shown by |
             |---|---|---|
-            | `n < 0` | `0` | ["below zero", row 1](Test.Docs.Through.md#/functions/Clamp/verify/1/row/1) |
-            | _otherwise_ | `n` | ["Price", row 1](Test.Docs.Through.md#/functions/Price/verify/1/row/1) |
+            | n is less than 0 (`n < 0`) | `0` | ["below zero", row 1](Test.Docs.Through.md#/functions/Clamp/verify/1/row/1) |
+            | n is at least 0 | `n` | ["Price", row 1](Test.Docs.Through.md#/functions/Price/verify/1/row/1) |
 
             **Called by Trulic functions:** [Test.Docs.Through.Price](Test.Docs.Through.md#/declarations/function/5072696365)
 
@@ -273,8 +273,8 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             | when | result | shown by |
             |---|---|---|
-            | `n > 10` | `10` | ["login", row 1](Test.Docs.Through.md#/functions/Login/verify/1/row/1) |
-            | _otherwise_ | `n` | ["mask", row 1](Test.Docs.Through.md#/functions/Mask/verify/1/row/1) |
+            | n is greater than 10 (`n > 10`) | `10` | ["login", row 1](Test.Docs.Through.md#/functions/Login/verify/1/row/1) |
+            | n is at most 10 | `n` | ["mask", row 1](Test.Docs.Through.md#/functions/Mask/verify/1/row/1) |
 
             **Called by Trulic functions:** [Test.Docs.Through.Login](Test.Docs.Through.md#/declarations/function/4c6f67696e)
 

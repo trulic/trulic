@@ -543,6 +543,9 @@ public static class DocumentationMarkdownEmitter
 
         public DocEvidenceLinks Links { get; } = DocEvidenceLinks.Of(docs);
 
+        public DocBranchLabels? Labels(string owner) =>
+            docs.Explanations is { Language: "en" } layer && layer.Items.TryGetValue(owner, out var labels) ? labels : null;
+
         public string Link(string text) => TrackerLinkSubstitution.Apply(text, Trackers);
 
         public string AnchorAt(string anchor) =>
@@ -999,6 +1002,7 @@ public static class DocumentationMarkdownEmitter
     {
         var sb = page.Builder;
         var measured = page.Links.Measured(owner);
+        var labels = rule is DocRule.Conditional { Test: not null } ? page.Labels(owner) : null;
         switch (rule)
         {
             case DocRule.Formula { Text: var text } when !ValueText(text).Contains('\n'):
@@ -1013,8 +1017,8 @@ public static class DocumentationMarkdownEmitter
                     || ValueText(conditional.Then).Contains('\n')
                     || ValueText(conditional.Else).Contains('\n'):
                 sb.Append("**Rule:** conditional\n\n");
-                WriteConditionalBranch(sb, page, "**when**", conditional.Condition, conditional.Then, conditional.ThenOutcome, measured);
-                WriteConditionalBranch(sb, page, "_otherwise_", condition: null, conditional.Else, conditional.ElseOutcome, measured);
+                WriteConditionalBranch(sb, page, labels?.WhenTrue ?? "**when**", conditional.Condition, conditional.Then, conditional.ThenOutcome, measured);
+                WriteConditionalBranch(sb, page, labels?.WhenFalse ?? "_otherwise_", condition: null, conditional.Else, conditional.ElseOutcome, measured);
                 if (!measured)
                     sb.Append("_No run joined these outcomes to examples._\n\n");
                 break;
@@ -1023,8 +1027,8 @@ public static class DocumentationMarkdownEmitter
                 WriteTable(sb,
                     [("when", "---", false), ("result", "---", false), ("shown by", "---", true)],
                     [
-                        [CodeCell(conditional.Condition), CodeCell(conditional.Then), measured ? ShownBy(page, conditional.ThenOutcome) : null],
-                        ["_otherwise_", CodeCell(conditional.Else), measured ? ShownBy(page, conditional.ElseOutcome) : null],
+                        [labels is null ? CodeCell(conditional.Condition) : $"{labels.WhenTrue} ({CodeCell(conditional.Condition)})", CodeCell(conditional.Then), measured ? ShownBy(page, conditional.ThenOutcome) : null],
+                        [labels?.WhenFalse ?? "_otherwise_", CodeCell(conditional.Else), measured ? ShownBy(page, conditional.ElseOutcome) : null],
                     ]);
                 if (!measured)
                     sb.Append("_No run joined these outcomes to examples._\n\n");
