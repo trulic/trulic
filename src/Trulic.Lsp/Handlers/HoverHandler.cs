@@ -501,8 +501,8 @@ public static class HoverProvider
         if (tag.Propagates)
             sb.Append(" propagates");
 
-        if (tag.Blocks.Count > 0)
-            sb.Append(" blocks ").Append(string.Join(", ", tag.Blocks));
+        if (tag.Redacts)
+            sb.Append(" redacts");
 
         sb.AppendLine();
         sb.Append("```");

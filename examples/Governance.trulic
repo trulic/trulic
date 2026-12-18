@@ -13,7 +13,7 @@ rationale {
 
 tag PII propagates
 
-tag Secret propagates blocks [Logging]
+tag Secret propagates redacts
 
 tag Public
 

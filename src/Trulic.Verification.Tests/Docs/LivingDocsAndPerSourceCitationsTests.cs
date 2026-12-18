@@ -328,7 +328,7 @@ public sealed class LivingDocsAndPerSourceCitationsTests
         const string source = """
             module Probe.LivingDocs
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             union Status {
               Draft

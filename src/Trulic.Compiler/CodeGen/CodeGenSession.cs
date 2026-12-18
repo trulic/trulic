@@ -371,11 +371,8 @@ internal sealed class CommonEmitContext
             {
                 if (decl.Propagates)
                     trulicArgs.Add("Propagates = true");
-                if (decl.Blocks.Count > 0)
-                {
-                    var blocksLiteral = string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""));
-                    trulicArgs.Add($"Blocks = new[] {{ {blocksLiteral} }}");
-                }
+                if (decl.Redacts)
+                    trulicArgs.Add("Redacts = true");
             }
             parts.Add($"[{target}: {EmittedTypeNames.TrulicTagAttribute}({string.Join(", ", trulicArgs)})]");
 
@@ -404,8 +401,16 @@ internal sealed class CommonEmitContext
     /// core IR of the module that applies the tag; outside one, only a literal is written.</summary>
     private string TagArgument(Hir.BoundExpr value)
     {
-        if (_session?.Core is { Source: var module } && module.Expression(value.Syntax) is { } bound)
-            return _session.Expressions.Value(CoreIr.CoreLowerer.LowerValue(module, bound));
+        if (_session?.Core is { Source: var module })
+        {
+            return Analysis.TagAttributeArguments.Constant(module, value) switch
+            {
+                string text => $"\"{CSharpSpelling.EscapeStringLiteral(text)}\"",
+                bool truth => truth ? "true" : "false",
+                long number => ExpressionEmitSession.EmitIntegerLiteral(number.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                _ => throw new InvalidOperationException($"the tag argument at {value.Location} is not an attribute constant"),
+            };
+        }
         return Hir.HirBinder.Unwrap(value) switch
         {
             Hir.BoundLiteral { Kind: LiteralKind.String } text => $"\"{CSharpSpelling.EscapeStringLiteral(text.Value)}\"",

@@ -8,10 +8,10 @@ namespace Trulic.Cli.Tests;
 /// The mutation evidence a build writes into its docs holds text the run
 /// made: a variant's edit, Z3's witness, the row it names, and the cause.
 /// A value bound to a field or a parameter that carries <c>@Secret</c> or
-/// another <c>blocks</c> tag never reaches a doc page (ADR-0017), so the
+/// another tag with <c>redacts</c> never reaches a doc page (ADR-0017), so the
 /// docs show such text as the placeholder, while the mutation baseline
 /// keeps each variant's identity as the run measured it (#1392). A
-/// <c>@PII</c> value, which no <c>blocks</c> clause guards, stays shown.
+/// <c>@PII</c> value without <c>redacts</c> stays visible.
 /// </summary>
 [Collection("CliConsole")]
 public sealed class DocsMutationRedactionTests : IDisposable
@@ -22,8 +22,8 @@ public sealed class DocsMutationRedactionTests : IDisposable
     private const string Source = """
         module Probe.MutationText
 
-        tag Secret propagates blocks [Logging]
-        tag Vault propagates blocks [Docs]
+        tag Secret propagates redacts
+        tag Vault propagates redacts
         tag PII propagates
 
         union Grant {
@@ -108,7 +108,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
     private const string OperandDropSource = """
         module Probe.OperandDropEvidence
 
-        tag Secret propagates blocks [Docs]
+        tag Secret propagates redacts
 
         error CapError {
           TooBig(Limit: Integer)
@@ -217,8 +217,8 @@ public sealed class DocsMutationRedactionTests : IDisposable
     private const string EditSource = """
         module Probe.Edits
 
-        tag Secret propagates blocks [Logging]
-        tag Vault propagates blocks [Docs]
+        tag Secret propagates redacts
+        tag Vault propagates redacts
         tag PII propagates
 
         union Grant {

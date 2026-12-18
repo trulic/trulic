@@ -105,7 +105,7 @@ public static class DiagnosticCodes
 
     // v0.4 — Tag propagation and taint analysis
     public const string TagPropagationViolation = "TRULIC2023";
-    public const string TagBlockingViolation = "TRULIC2024";
+    // TRULIC2024 retired with tag capability restrictions.
 
     // v0.4 — Fulfills enforcement
     public const string FulfillsWithoutVerify = "TRULIC2025";
@@ -459,6 +459,7 @@ public static class DiagnosticCodes
     public const string RepeatedBinding = "TRULIC2205";
 
     public const string UnreachableStatement = "TRULIC2206";
+    public const string TagAttributeConstant = "TRULIC2207";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

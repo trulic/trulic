@@ -18,7 +18,7 @@ public sealed class DeclarationEmitterTests
           Name: String
         }
 
-        tag Secret propagates blocks [Logging]
+        tag Secret propagates redacts
 
         tag Owner {
           Team: String
@@ -99,7 +99,7 @@ public sealed class DeclarationEmitterTests
                 public sealed class SecretAttribute : global::System.Attribute
                 {
                     public bool Propagates => true;
-                    public string[] Blocks => new[] { "Logging" };
+                    public bool Redacts => true;
                 }
 
                 """),

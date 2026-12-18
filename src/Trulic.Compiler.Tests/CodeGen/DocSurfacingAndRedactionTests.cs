@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// block's <c>using [...]</c> capability clause appear in both emitters.</item>
 /// <item>#408 — shape/entity-level tag applications and <c>implement</c>
 /// blocks appear in both emitters.</item>
-/// <item>#406 / ADR-0017 — <c>@Secret</c> (and any <c>blocks [...]</c>-bearing
+/// <item>#406 / ADR-0017 — <c>@Secret</c> (and any <c>redacts</c>-bearing
 /// tag) sample values and verify literals are always redacted in both
 /// emitters; <c>@PII</c> renders as-is.</item>
 /// </list>
@@ -31,7 +31,7 @@ public class DocSurfacingAndRedactionTests
     private const string Source = """
         module Test.DocSurface
 
-        tag Secret propagates blocks [Logging]
+        tag Secret propagates redacts
         tag PII propagates
         tag DataOwner {
           Team: String
@@ -375,7 +375,7 @@ public class DocSurfacingAndRedactionTests
         const string source = """
             module Test.LabelledSecret
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             pure Same(plain: String, secret: @Secret String): Boolean
               verify "labelled" {
@@ -412,13 +412,12 @@ public class DocSurfacingAndRedactionTests
     }
 
     [Fact]
-    public void BlocksBearingTag_OtherThanSecret_AlsoRedacts()
+    public void ExplicitRedaction_OtherThanSecret_AlsoRedacts()
     {
-        // Any `blocks [...]`-bearing tag redacts, not just the name `Secret`.
         var source = """
             module Test.Blocks
 
-            tag Credential propagates blocks [Logging, Docs]
+            tag Credential redacts
 
             shape Vault {
               @Credential
@@ -473,7 +472,7 @@ public class DocSurfacingAndRedactionTests
         var source = """
             module Test.Fields
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             shape User {
               @Secret
@@ -525,7 +524,7 @@ public class DocSurfacingAndRedactionTests
         var source = """
             module Test.Pins
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             union Lock {
               Open
@@ -564,7 +563,7 @@ public class DocSurfacingAndRedactionTests
         var source = """
             module Test.TagArgs
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             tag Mark {
               @Secret
@@ -596,7 +595,7 @@ public class DocSurfacingAndRedactionTests
         var expectedText = expected.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var source = $$"""
             module Test.Fields
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
             shape User {
               @Secret
               Pin: Integer
@@ -647,7 +646,7 @@ public class DocSurfacingAndRedactionTests
         var expectation = tagged ? "is 20 tagged [@Mark(N: " + literal + ")]" : "is { " + literal + " == 20 }";
         var source = $$"""
             module Test.Fields
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
             tag Mark { N: Integer }
             shape User {
               @Secret
@@ -677,7 +676,7 @@ public class DocSurfacingAndRedactionTests
     {
         const string source = """
             module Test.Fields
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
             shape User {
               @Secret
               Pin: Integer
@@ -705,7 +704,7 @@ public class DocSurfacingAndRedactionTests
     {
         const string source = """
             module Test.ErrorFields
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
             error SecretError { Denied(@Secret Pin: Integer) }
             pure Login(n: @Secret Integer): Integer
               rejects SecretError
@@ -760,7 +759,7 @@ public class DocSurfacingAndRedactionTests
             };
             foreach (var declaration in declarations)
             {
-                var module = TrulicParser.Parse("module Test.Census\ntag Secret propagates blocks [Logging]\n" + declaration);
+                var module = TrulicParser.Parse("module Test.Census\ntag Secret propagates redacts\n" + declaration);
                 Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
                 Assert.True(DocTaggedFields.Of(HirBinder.Bind([module]), ["Secret"]).Contains("Pin"), kind.Name);
                 routes++;
@@ -770,10 +769,10 @@ public class DocSurfacingAndRedactionTests
     }
 
     [Fact]
-    public void PiiWithoutBlocks_IsNotRedacted()
+    public void PiiWithoutRedacts_IsNotRedacted()
     {
         // ADR-0017: plain @PII renders as-is — redaction is driven by
-        // `blocks [...]`, not by the PII name.
+        // `redacts`, not by the PII name.
         var source = """
             module Test.Pii
 
@@ -795,7 +794,7 @@ public class DocSurfacingAndRedactionTests
 
     /// <summary>
     /// A function whose return carries <c>@Secret</c> or another
-    /// <c>blocks</c> tag returns a value the docs never show (ADR-0017,
+    /// tag with <c>redacts</c> returns a value the docs never show (ADR-0017,
     /// #406): each row's expected result is redacted, in a comparison of any
     /// operator, a forall claim and a pattern, with the operator, the
     /// <c>is</c> spelling and the inferred types of its other values kept.
@@ -807,8 +806,8 @@ public class DocSurfacingAndRedactionTests
     {
         const string source = """
             module Test.Returns
-            tag Secret propagates blocks [Logging]
-            tag Vault propagates blocks [Docs]
+            tag Secret propagates redacts
+            tag Vault propagates redacts
             tag PII propagates
             error E { Bad(Code: Integer) }
             shape Card {
@@ -911,7 +910,7 @@ public class DocSurfacingAndRedactionTests
     {
         const string source = """
             module Test.ExampleFields
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
             shape User {
               @Secret
               Pin: Integer

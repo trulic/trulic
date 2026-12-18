@@ -67,10 +67,9 @@ public static class DocumentationMarkdownEmitter
 
         var sb = new StringBuilder();
         sb.Append("# Tag Governance\n\n");
-        sb.Append("Every tag mentioned by the repo, with its declaration(s), ");
-        sb.Append("application sites, and propagation targets. Tags that are ");
-        sb.Append("applied but never declared are surfaced with an empty ");
-        sb.Append("**Declared in** section so drift is visible.\n\n");
+        sb.Append("The signatures show which functions declare a tag on a parameter or return. ");
+        sb.Append("The guide also hides results that depend on protected inputs. ");
+        sb.Append("It always hides values with `@Secret`.\n\n");
 
         foreach (var entry in docs.TagGovernance)
         {
@@ -88,8 +87,7 @@ public static class DocumentationMarkdownEmitter
                 {
                     sb.Append("- `").Append(d.Module).Append('`');
                     if (d.Propagates) sb.Append(" — propagates");
-                    if (d.Blocks.Count > 0)
-                        sb.Append(" — blocks [").Append(string.Join(", ", d.Blocks)).Append(']');
+                    if (d.Redacts) sb.Append(" — redacts");
                     sb.Append('\n');
                 }
                 sb.Append('\n');
@@ -114,7 +112,7 @@ public static class DocumentationMarkdownEmitter
                 sb.Append('\n');
             }
 
-            sb.Append("**Propagates through:**");
+            sb.Append("**Signatures with this propagating tag:**");
             if (entry.PropagatesThrough.Count == 0)
             {
                 sb.Append(" _none_\n\n");
@@ -668,12 +666,12 @@ public static class DocumentationMarkdownEmitter
     {
         sb.Append("## Tags\n\n");
         WriteTable(sb,
-            [("Tag", "-----", false), ("Propagates", ":---------:", false), ("Blocks", "--------", true), ("Parameters", "------------", true)],
+            [("Tag", "-----", false), ("Propagates", ":---------:", false), ("Declares `redacts`", ":----------------:", false), ("Parameters", "------------", true)],
             [.. tags.Select(t => new[]
             {
                 $"`@{t.Name}`",
                 t.Propagates ? "yes" : "no",
-                t.Blocks.Count == 0 ? null : string.Join(", ", t.Blocks),
+                t.Redacts ? "yes" : "no",
                 t.Fields.Count == 0 ? null : string.Join(", ", t.Fields.Select(f => $"`{f.Name}: {f.Type}`")),
             })]);
     }

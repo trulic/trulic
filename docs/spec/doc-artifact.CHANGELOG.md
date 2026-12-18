@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.55 — Tag redaction (#1859)
+
+- On tag declarations and in `tagGovernance[].declaredIn[]`, the Boolean `redacts` replaces the `blocks` list.
+- The field records the explicit modifier. The guide also hides `@Secret` when `redacts` is false.
+- `propagatesThrough` lists signatures that declare the tag. Inferred dependencies can also protect a result.
+
 ## 0.54 — Mutation evidence (#1883, #1849)
 
 - `equivalentExhaustive` counts variants that agree on every input class. It replaces `equivalentSampled`.

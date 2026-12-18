@@ -366,6 +366,9 @@ public static class NumericNarrowingAnalyzer
 
     private static IEnumerable<WalkRoot> NonClaimRoots(BoundModule hir)
     {
+        foreach (var (tag, attribute) in hir.DeclarationTags)
+            foreach (var argument in tag.Arguments)
+                yield return new WalkRoot(argument.Value, EmptyScope, Lowered: attribute);
         foreach (var decl in hir.Declarations)
         {
             switch (decl)
@@ -388,9 +391,6 @@ public static class NumericNarrowingAnalyzer
                     foreach (var verify in fn.Verify)
                         foreach (var root in RowRoots(verify.Rows, EmptyScope, transitionRows: false, wholeRecord: false, lowered: true))
                             yield return root;
-                    foreach (var param in fn.Parameters)
-                        foreach (var root in TagArgRoots(param.Tags, EmptyScope, lowered: true))
-                            yield return root;
                     break;
                 }
 
@@ -410,9 +410,6 @@ public static class NumericNarrowingAnalyzer
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
                             yield return new WalkRoot(field.Value, EmptyScope);
-                    foreach (var field in record.Fields)
-                        foreach (var root in TagArgRoots(field.Tags, EmptyScope, lowered: true))
-                            yield return root;
                     break;
                 }
 
@@ -509,11 +506,6 @@ public static class NumericNarrowingAnalyzer
         foreach (var verify in transitions.Verify)
             foreach (var root in RowRoots(verify.Rows, EmptyScope, transitionRows: true, transitions.WholeRecord, lowered: true))
                 yield return root;
-
-        foreach (var entry in transitions.Entries)
-            foreach (var param in entry.Parameters)
-                foreach (var root in TagArgRoots(param.Tags, EmptyScope, lowered: true))
-                    yield return root;
     }
 
     private static IEnumerable<BoundNode> ArrowRoots(BoundTransitionArrow arrow)

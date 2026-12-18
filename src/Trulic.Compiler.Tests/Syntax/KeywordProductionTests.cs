@@ -63,7 +63,7 @@ public class KeywordProductionTests
         [TokenKind.Handles] = "module M\nprojection P handles E {\n  init { X: 1 }\n}",
         [TokenKind.On] = "module M\nshape S {\n  St: U\n  transitions on St {\n    Go: A => B\n  }\n}",
         [TokenKind.Propagates] = "module M\ntag T propagates",
-        [TokenKind.Blocks] = "module M\ntag T propagates blocks [Log]",
+        [TokenKind.Redacts] = "module M\ntag T propagates redacts",
         [TokenKind.Is] = "module M\npure F(): Integer\n  verify \"v\" { () is 1 }\n{ return 1 }",
         [TokenKind.Not] = "module M\npure F(): Integer\n  verify \"v\" { () is not 2 }\n{ return 1 }",
         [TokenKind.Tagged] = "module M\npure F(): Integer\n  verify \"v\" { () is 1 tagged [@T] }\n{ return 1 }",

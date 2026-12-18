@@ -239,6 +239,10 @@ public static class SyntaxWalk
     {
         foreach (var decl in module.Declarations)
         {
+            foreach (var (tag, _) in DeclarationTags(decl))
+                foreach (var argument in tag.Args)
+                    if (argument.Value is { } value)
+                        yield return value;
             switch (decl)
             {
                 case FunctionDeclarationSyntax fn:
@@ -259,9 +263,6 @@ public static class SyntaxWalk
                             foreach (var root in VerifyRowRoots(row))
                                 yield return root;
                     }
-                    foreach (var param in fn.Params)
-                        foreach (var root in TagArgRoots(param.Tags))
-                            yield return root;
                     break;
 
                 case TypeAliasDeclarationSyntax alias:
@@ -288,9 +289,6 @@ public static class SyntaxWalk
                     foreach (var example in record.Examples)
                         foreach (var assignment in example.Assignments)
                             if (assignment.Value is not null) yield return assignment.Value;
-                    foreach (var field in record.Fields)
-                        foreach (var root in TagArgRoots(field.Tags))
-                            yield return root;
                     break;
 
                 case UnionDeclarationSyntax { Transitions: { } unionTransitions }:
@@ -309,9 +307,6 @@ public static class SyntaxWalk
 
         foreach (var entry in transitions.Entries)
         {
-            foreach (var param in entry.Params)
-                foreach (var root in TagArgRoots(param.Tags))
-                    yield return root;
             foreach (var arrow in entry.Arrows)
                 foreach (var root in ArrowRoots(arrow))
                     yield return root;
@@ -372,6 +367,57 @@ public static class SyntaxWalk
         if (expected.TaggedWith is { } tagged)
             foreach (var root in TagArgRoots(tagged))
                 yield return root;
+    }
+
+    internal static IEnumerable<(TagApplicationSyntax Tag, bool Attribute)> DeclarationTags(
+        DeclarationSyntax declaration, bool skipTransitions = false)
+    {
+        if (declaration is FunctionDeclarationSyntax function)
+        {
+            foreach (var parameter in function.Params)
+                foreach (var tag in parameter.Tags)
+                    yield return (tag, true);
+            foreach (var tag in function.ReturnTags)
+                yield return (tag, false);
+            yield break;
+        }
+        if (declaration is RecordDeclarationSyntax owner)
+            foreach (var tag in owner.Tags)
+                yield return (tag, false);
+
+        var fields = declaration switch
+        {
+            RecordDeclarationSyntax record => record.Fields,
+            TraitDeclarationSyntax trait => trait.Fields,
+            TagDeclarationSyntax tag => tag.Fields,
+            _ => [],
+        };
+        foreach (var field in fields)
+            foreach (var tag in field.Tags)
+                yield return (tag, declaration is RecordDeclarationSyntax);
+
+        var variants = declaration switch
+        {
+            UnionDeclarationSyntax union => union.Variants,
+            ErrorDeclarationSyntax error => error.Variants,
+            _ => [],
+        };
+        foreach (var variant in variants)
+            foreach (var field in variant.Fields)
+                foreach (var tag in field.Tags)
+                    yield return (tag, false);
+
+        var transitions = declaration switch
+        {
+            RecordDeclarationSyntax record when !skipTransitions => record.Transitions,
+            UnionDeclarationSyntax union => union.Transitions,
+            _ => null,
+        };
+        if (transitions is null) yield break;
+        foreach (var entry in transitions.Entries)
+            foreach (var parameter in entry.Params)
+                foreach (var tag in parameter.Tags)
+                    yield return (tag, true);
     }
 
     private static IEnumerable<SyntaxView> TagArgRoots(IReadOnlyList<TagApplicationSyntax> tags)

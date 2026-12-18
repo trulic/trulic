@@ -215,8 +215,11 @@ internal static class ExpressionRootEnumerator
                 yield return root;
             foreach (var root in ExampleRoots(decl))
                 yield return root;
-            foreach (var root in TagArgumentRoots(decl, decoration))
-                yield return root;
+            foreach (var (tag, attribute) in SyntaxWalk.DeclarationTags(decl, decoration is { Refused: true }))
+                if (attribute || !filter.HasFlag(RootFilter.Emitted))
+                    foreach (var argument in tag.Args)
+                        if (argument.Value is { } value)
+                            yield return new ExpressionRoot(value, EmptyScope);
         }
     }
 
@@ -297,44 +300,6 @@ internal static class ExpressionRootEnumerator
             foreach (var assignment in example.Assignments)
                 if (assignment.Value is { } value)
                     yield return new ExpressionRoot(value, EmptyScope);
-    }
-
-    private static IEnumerable<ExpressionRoot> TagArgumentRoots(DeclarationSyntax decl, TransitionFold.Decoration? decoration = null)
-    {
-        switch (decl)
-        {
-            case RecordDeclarationSyntax record:
-                foreach (var root in FieldTagRoots(record.Fields)) yield return root;
-                if (decoration is not { Refused: true })
-                    foreach (var root in TransitionParamTagRoots(record.Transitions)) yield return root;
-                break;
-
-            case UnionDeclarationSyntax union:
-                foreach (var root in TransitionParamTagRoots(union.Transitions)) yield return root;
-                break;
-
-            case FunctionDeclarationSyntax fn:
-                foreach (var param in fn.Params)
-                    foreach (var root in TagRoots(param.Tags))
-                        yield return root;
-                break;
-        }
-    }
-
-    private static IEnumerable<ExpressionRoot> FieldTagRoots(IReadOnlyList<FieldDeclarationSyntax> fields)
-    {
-        foreach (var field in fields)
-            foreach (var root in TagRoots(field.Tags))
-                yield return root;
-    }
-
-    private static IEnumerable<ExpressionRoot> TransitionParamTagRoots(TransitionsBlockSyntax? transitions)
-    {
-        if (transitions is null) yield break;
-        foreach (var entry in transitions.Entries)
-            foreach (var param in entry.Params)
-                foreach (var root in TagRoots(param.Tags))
-                    yield return root;
     }
 
     private static IEnumerable<ExpressionRoot> TagRoots(

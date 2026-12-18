@@ -964,7 +964,7 @@ public class ParserErrorPathTests
 
             tag PII propagates blocks Export
             """);
-        AssertHelpContains(errors, "blocks [");
+        AssertHelpContains(errors, "redacts");
     }
 
     // =========================================================================

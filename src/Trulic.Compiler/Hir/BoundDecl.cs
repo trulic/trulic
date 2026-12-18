@@ -132,7 +132,7 @@ internal sealed record BoundTraitDecl(SyntaxNode Syntax, string Name, Visibility
     : BoundDecl(Syntax, Name, Visibility, Doc);
 
 internal sealed record BoundTagDecl(
-    SyntaxNode Syntax, string Name, bool Propagates, ImmutableArray<string> Blocks, ImmutableArray<BoundField> Fields)
+    SyntaxNode Syntax, string Name, bool Propagates, bool Redacts, ImmutableArray<BoundField> Fields)
     : BoundDecl(Syntax, Name, Visibility.Public, null);
 
 /// <summary>A function, including an <c>extern</c> one (<see cref="FunctionKind.Extern"/>, no body).

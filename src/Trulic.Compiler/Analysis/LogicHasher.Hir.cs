@@ -403,7 +403,7 @@ public static partial class LogicHasher
                     _out.Open("tagdecl");
                     _out.Text(tag.Name);
                     _out.Flag(tag.Propagates);
-                    _out.Texts(tag.Blocks);
+                    _out.Flag(tag.Redacts);
                     Nodes(tag.Fields);
                     break;
                 case BoundProjectionDecl projection:

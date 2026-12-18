@@ -41,7 +41,7 @@ internal sealed partial class TreeDocBuilder
         var children = f.ChildNodes().ToList();
         var parameters = f.ChildNode(SyntaxKind.ParameterList)!;
         var returnTags = string.Concat(f.ChildNodes(SyntaxKind.TagApplication)
-            .Select(t => "@" + t.ChildToken(TokenKind.TypeIdentifier)!.Value + " "));
+            .Select(t => SyntaxSpelling.Spell(t) + " "));
         var header = Doc.Concat(
             T(prefix + NameOf(f)),
             ParamList(parameters),
@@ -131,7 +131,7 @@ internal sealed partial class TreeDocBuilder
     {
         var name = p.ChildTokens().First(t => t.Kind is TokenKind.Identifier or TokenKind.TypeIdentifier).Value;
         var tags = string.Concat(p.ChildNodes(SyntaxKind.TagApplication)
-            .Select(t => "@" + t.ChildToken(TokenKind.TypeIdentifier)!.Value + " "));
+            .Select(t => SyntaxSpelling.Spell(t) + " "));
         return T(name + ": " + tags + TypeText(p.ChildNode(SyntaxKind.TypeReference)!));
     }
 

@@ -15,9 +15,9 @@
 
 ## Tags
 
-| Tag | Propagates | Blocks |
-|-----|:---------:|--------|
-| `@Secret` | yes | Logging |
+| Tag | Propagates | Declares `redacts` |
+|-----|:---------:|:----------------:|
+| `@Secret` | yes | yes |
 
 ## Unions
 

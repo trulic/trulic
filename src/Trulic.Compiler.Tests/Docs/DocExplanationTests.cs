@@ -139,7 +139,7 @@ public sealed class DocExplanationTests
     {
         var docs = Build("""
             module Shop.Rules
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
             pure Protected(pin: @Secret Integer): Integer
               verify "code" { (1) == 0 }
             { return pin > 78123456 ? 1 : 0 }

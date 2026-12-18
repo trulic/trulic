@@ -51,7 +51,6 @@
 | TRULIC2020 | NeverArrowExists |
 | TRULIC2021 | UnreachableState |
 | TRULIC2023 | TagPropagationViolation |
-| TRULIC2024 | TagBlockingViolation |
 | TRULIC2025 | FulfillsWithoutVerify |
 | TRULIC2026 | NeverEverRouteExists |
 | TRULIC2027 | UnhandledRejection |
@@ -227,6 +226,7 @@
 | TRULIC2204 | UnusedParameter |
 | TRULIC2205 | RepeatedBinding |
 | TRULIC2206 | UnreachableStatement |
+| TRULIC2207 | TagAttributeConstant |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

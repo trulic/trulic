@@ -1363,6 +1363,8 @@ public static class ScalarEqualityAnalyzer
 
     private static IEnumerable<BoundNode> ExpressionRoots(BoundModule hir)
     {
+        foreach (var root in hir.DeclarationTagArguments())
+            yield return root;
         foreach (var decl in hir.Declarations)
         {
             switch (decl)
@@ -1382,9 +1384,6 @@ public static class ScalarEqualityAnalyzer
                     foreach (var forall in fn.Forall)
                         foreach (var root in ForallRoots(forall, wholeRecord: false))
                             yield return root;
-                    foreach (var param in fn.Parameters)
-                        foreach (var root in TagRoots(param.Tags))
-                            yield return root;
                     break;
 
                 case BoundRecordDecl record:
@@ -1399,9 +1398,6 @@ public static class ScalarEqualityAnalyzer
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
                             yield return field.Value;
-                    foreach (var field in record.Fields)
-                        foreach (var root in TagRoots(field.Tags))
-                            yield return root;
                     break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
@@ -1462,11 +1458,6 @@ public static class ScalarEqualityAnalyzer
         foreach (var forall in transitions.Forall)
             foreach (var root in ForallRoots(forall, transitions.WholeRecord))
                 yield return root;
-
-        foreach (var entry in transitions.Entries)
-            foreach (var param in entry.Parameters)
-                foreach (var root in TagRoots(param.Tags))
-                    yield return root;
     }
 
     private static IEnumerable<BoundNode> ArrowRoots(BoundTransitionArrow arrow)

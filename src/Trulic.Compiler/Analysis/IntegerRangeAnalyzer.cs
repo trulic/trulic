@@ -204,6 +204,8 @@ public static class IntegerRangeAnalyzer
     private static IEnumerable<(BoundNode Root, string? Label, bool IsCheck)> Roots(
         BoundModule hir, bool includeForallAndTags)
     {
+        foreach (var root in hir.DeclarationTagArguments(emittedOnly: !includeForallAndTags))
+            yield return (root, null, false);
         foreach (var decl in hir.Declarations)
         {
             switch (decl)
@@ -223,9 +225,6 @@ public static class IntegerRangeAnalyzer
                             foreach (var root in ForallRoots(forall, wholeRecord: false))
                                 yield return root;
                     }
-                    foreach (var param in fn.Parameters)
-                        foreach (var root in TagRoots(param.Tags))
-                            yield return root;
                     break;
 
                 case BoundRecordDecl record:
@@ -237,9 +236,6 @@ public static class IntegerRangeAnalyzer
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
                             yield return (field.Value, null, false);
-                    foreach (var field in record.Fields)
-                        foreach (var root in TagRoots(field.Tags))
-                            yield return root;
                     break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
@@ -313,11 +309,6 @@ public static class IntegerRangeAnalyzer
                 foreach (var root in ForallRoots(forall, transitions.WholeRecord))
                     yield return root;
         }
-
-        foreach (var entry in transitions.Entries)
-            foreach (var param in entry.Parameters)
-                foreach (var root in TagRoots(param.Tags))
-                    yield return root;
     }
 
     private static IEnumerable<(BoundNode Root, string? Label, bool IsCheck)> ArrowRoots(BoundTransitionArrow arrow)

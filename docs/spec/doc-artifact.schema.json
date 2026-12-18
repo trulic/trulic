@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.54",
+      "const": "0.55",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -1137,7 +1137,7 @@
         },
         "value": {
           "$ref": "#/$defs/value",
-          "description": "The value written at the path. At a field that carries `@Secret` or another `blocks [...]` tag it is `redacted`."
+          "description": "The value written at the path. At a field that carries `@Secret` or a tag with `redacts` it is `redacted`."
         },
         "inferredType": {
           "type": "string",
@@ -3431,7 +3431,8 @@
       "type": "object",
       "required": [
         "name",
-        "propagates"
+        "propagates",
+        "redacts"
       ],
       "additionalProperties": false,
       "properties": {
@@ -3441,12 +3442,9 @@
         "propagates": {
           "type": "boolean"
         },
-        "blocks": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Capabilities blocked when a value carries this tag."
+        "redacts": {
+          "type": "boolean",
+          "description": "Whether the declaration specifies `redacts`. The guide always hides `@Secret`."
         },
         "fields": {
           "type": "array",
@@ -3497,7 +3495,7 @@
       "required": [
         "module",
         "propagates",
-        "blocks"
+        "redacts"
       ],
       "additionalProperties": false,
       "properties": {
@@ -3509,12 +3507,9 @@
           "type": "boolean",
           "description": "Whether the tag propagates from tagged inputs to outputs."
         },
-        "blocks": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Capabilities this tag forbids at call sites. Sorted ordinally."
+        "redacts": {
+          "type": "boolean",
+          "description": "Whether the declaration specifies `redacts`. The guide always hides `@Secret`."
         }
       }
     },
@@ -3571,7 +3566,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Fully-qualified `Module.Function` names whose parameters carry this tag, when the tag's declaration opts into `propagates`. These are the functions the tag flows through under TaintAnalyzer's input-to-output propagation model."
+          "description": "Functions that declare this propagating tag on a parameter or return. A function can return a fixed replacement independent of its input."
         }
       }
     },
@@ -4314,7 +4309,7 @@
         },
         {
           "type": "object",
-          "description": "A value the docs leave out: one bound to a parameter or a field that carries `@Secret` or another `blocks [...]` tag, or the result of a function whose return carries one.",
+          "description": "A value the docs leave out: one bound to a parameter or a field that carries `@Secret` or a tag with `redacts`, or the result of a function whose return carries one.",
           "required": [
             "kind"
           ],

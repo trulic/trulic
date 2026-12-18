@@ -164,6 +164,8 @@ internal static class SureLandingAnalyzer
 
     private static IEnumerable<(BoundNode Root, bool Aliases)> EmittedRoots(BoundModule hir)
     {
+        foreach (var root in hir.DeclarationTagArguments(emittedOnly: true))
+            yield return (root, true);
         foreach (var declaration in hir.Declarations)
         {
             switch (declaration)
@@ -178,9 +180,6 @@ internal static class SureLandingAnalyzer
                     }
                     foreach (var root in VerifyInputRoots(fn.Verify, wholeRecord: false))
                         yield return root;
-                    foreach (var param in fn.Parameters)
-                        foreach (var root in TagRoots(param.Tags))
-                            yield return root;
                     break;
 
                 case BoundRecordDecl record:
@@ -195,9 +194,6 @@ internal static class SureLandingAnalyzer
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
                             yield return (field.Value, true);
-                    foreach (var field in record.Fields)
-                        foreach (var root in TagRoots(field.Tags))
-                            yield return root;
                     break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
@@ -246,11 +242,6 @@ internal static class SureLandingAnalyzer
 
         foreach (var root in VerifyInputRoots(transitions.Verify, transitions.WholeRecord))
             yield return root;
-
-        foreach (var entry in transitions.Entries)
-            foreach (var param in entry.Parameters)
-                foreach (var root in TagRoots(param.Tags))
-                    yield return root;
     }
 
     private static IEnumerable<(BoundNode Root, bool Aliases)> VerifyInputRoots(
@@ -270,13 +261,6 @@ internal static class SureLandingAnalyzer
                 }
             }
         }
-    }
-
-    private static IEnumerable<(BoundNode Root, bool Aliases)> TagRoots(ImmutableArray<BoundTag> tags)
-    {
-        foreach (var tag in tags)
-            foreach (var arg in tag.Arguments)
-                yield return (arg.Value, true);
     }
 
     private static IEnumerable<BoundTransitionArrow> ArrowsAndClauses(BoundTransitionEntry entry)

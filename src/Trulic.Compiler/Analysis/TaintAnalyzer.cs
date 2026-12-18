@@ -94,29 +94,14 @@ public static class TaintAnalyzer
 
     private static IEnumerable<BoundTag> AllTagApplications(BoundModule hir)
     {
-        foreach (var decl in hir.Declarations)
-        {
-            switch (decl)
-            {
-                case BoundRecordDecl record:
-                    foreach (var t in record.Tags) yield return t;
-                    foreach (var f in record.Fields) foreach (var t in f.Tags) yield return t;
-                    break;
-                case BoundUnionDecl union:
-                    foreach (var v in union.Variants) foreach (var f in v.Fields) foreach (var t in f.Tags) yield return t;
-                    break;
-                case BoundErrorDecl error:
-                    foreach (var v in error.Variants) foreach (var f in v.Fields) foreach (var t in f.Tags) yield return t;
-                    break;
-                case BoundFunctionDecl func:
-                    foreach (var p in func.Parameters) foreach (var t in p.Tags) yield return t;
-                    foreach (var t in func.ReturnTags) yield return t;
-                    foreach (var v in func.Verify)
-                        foreach (var row in v.Rows)
-                            if (row.Expectation.TaggedWith is { } tw) foreach (var t in tw) yield return t;
-                    break;
-            }
-        }
+        foreach (var (tag, _) in hir.DeclarationTags)
+            yield return tag;
+        foreach (var function in hir.DeclarationsOf<BoundFunctionDecl>())
+            foreach (var verify in function.Verify)
+                foreach (var row in verify.Rows)
+                    if (row.Expectation.TaggedWith is { } tags)
+                        foreach (var tag in tags)
+                            yield return tag;
     }
 
     private static void CheckUnknownTagReferences(
@@ -126,7 +111,7 @@ public static class TaintAnalyzer
     {
         foreach (var tag in AllTagApplications(hir))
         {
-            if (ctx.TryGetTag(tag.Name, out _))
+            if (ctx.HasTag(tag.Name))
                 continue;
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UnknownTagReference,
@@ -136,8 +121,6 @@ public static class TaintAnalyzer
         }
     }
 
-    private readonly record struct TagInfo(bool Propagates, ImmutableArray<string> Blocks);
-
     private sealed class TaintContext
     {
         private readonly BoundModule _hir;
@@ -146,7 +129,7 @@ public static class TaintAnalyzer
         private readonly string _moduleName;
         private readonly IReadOnlyDictionary<string, SymbolTable>? _allTables;
         private readonly Dictionary<string, TaintContext> _moduleContexts;
-        private readonly Dictionary<string, TagInfo> _tagDecls = new();
+        private readonly Dictionary<string, bool> _tagDecls = new();
         private readonly Dictionary<string, Dictionary<string, HashSet<string>>> _fieldTagsCache = new();
         private readonly Dictionary<BoundTypeIdentity, Dictionary<string, HashSet<string>>> _boundFieldTagsCache = new();
         private readonly Dictionary<string, HashSet<string>> _containmentTagsCache = new();
@@ -208,7 +191,7 @@ public static class TaintAnalyzer
                 foreach (var entry in symbols.AllTypes)
                 {
                     if (entry.Syntax is TagDeclarationSyntax { Name: { Length: > 0 } tagName } importedTag)
-                        _tagDecls[tagName] = new TagInfo(importedTag.Propagates, [.. importedTag.Blocks]);
+                        _tagDecls[tagName] = importedTag.Propagates;
                 }
             }
             else
@@ -221,12 +204,12 @@ public static class TaintAnalyzer
                     foreach (var tag in importedHir.DeclarationsOf<BoundTagDecl>())
                     {
                         if (import.Types.Length == 0 || import.Types.Contains(tag.Name, StringComparer.Ordinal))
-                            _tagDecls[tag.Name] = new TagInfo(tag.Propagates, tag.Blocks);
+                            _tagDecls[tag.Name] = tag.Propagates;
                     }
                 }
             }
             foreach (var decl in hir.DeclarationsOf<BoundTagDecl>())
-                _tagDecls[decl.Name] = new TagInfo(decl.Propagates, decl.Blocks);
+                _tagDecls[decl.Name] = decl.Propagates;
         }
 
         public TaintContext ContextForModule(string moduleName)
@@ -261,10 +244,9 @@ public static class TaintAnalyzer
             _hir.Analysis.VariantDomainOf(type, _injectionScope ??= _hir.Analysis.VariantInjectionScope());
 
         public bool IsPropagating(string tagName) =>
-            _protectedTags?.Contains(tagName) ?? (_tagDecls.TryGetValue(tagName, out var decl) && decl.Propagates);
+            _protectedTags?.Contains(tagName) ?? (_tagDecls.TryGetValue(tagName, out var propagates) && propagates);
 
-        public bool TryGetTag(string tagName, out TagInfo decl) =>
-            _tagDecls.TryGetValue(tagName, out decl);
+        public bool HasTag(string tagName) => _tagDecls.ContainsKey(tagName);
 
         public Dictionary<string, HashSet<string>>? GetFieldTags(string typeName)
         {
@@ -417,12 +399,6 @@ public static class TaintAnalyzer
         TaintContext ctx,
         List<Diagnostic> diagnostics)
     {
-        // Collect propagating tags from parameters
-        var inputTags = PropagatingParamTags(func, ctx);
-
-        // Check blocking: if any input tag blocks a capability used by the function
-        CheckBlockingViolations(func, inputTags, ctx, diagnostics);
-
         CheckTagAssertions(func, ctx, diagnostics);
 
         if (func.Body is null)
@@ -435,32 +411,6 @@ public static class TaintAnalyzer
         // Let-bound locals carry inferred tags so rebinding can't launder taint.
         var locals = new LocalScope();
         WalkBlock(func.Body, isReturnPosition: true, func, ctx, locals, declaredReturnTags, diagnostics);
-    }
-
-    private static void CheckBlockingViolations(
-        BoundFunctionDecl func,
-        HashSet<string> inputTags,
-        TaintContext ctx,
-        List<Diagnostic> diagnostics)
-    {
-        foreach (var tagName in inputTags)
-        {
-            if (!ctx.TryGetTag(tagName, out var tagDecl))
-                continue;
-
-            // Check if any blocked capability is used by this function
-            foreach (var blockedCap in tagDecl.Blocks)
-            {
-                if (func.Capabilities.Contains(blockedCap))
-                {
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.TagBlockingViolation,
-                        $"Tag '@{tagName}' blocks capability '{blockedCap}' but function '{func.Name}' uses it",
-                        DiagnosticSeverity.Error,
-                        func.Location));
-                }
-            }
-        }
     }
 
     private static void CheckTagAssertions(

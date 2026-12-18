@@ -85,6 +85,73 @@ public sealed class FailedBuildDocsTests : IDisposable
         File.ReadAllText(Path.Combine(root, "docs", "generated", name));
 
     [Fact]
+    public void ReturnTag_HidesTheArgumentOfAnImportedProtectedParameter()
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Policy.trulic"), """
+            module Shop.Policy
+            tag Secret propagates
+            tag Level { N: String }
+            pure Label(_x: @Secret String): String
+              verify "label" { ("HIDDEN_INPUT_51") == "public" }
+            {
+              return "public"
+            }
+            """);
+        File.WriteAllText(Path.Combine(root, "Use.trulic"), """
+            module Shop.Use
+            import Shop.Policy
+            pure Mid(n: Integer): @Level(N: Policy.Label("HIDDEN_TAG_52")) Integer
+              verify "one" { (1) == 1 }
+            {
+              return n
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.True(exit == 0, output);
+        var json = ReadGenerated(root, "docs.json");
+        using var docs = JsonDocument.Parse(json);
+        var consumer = docs.RootElement.GetProperty("modules").EnumerateArray().Single(m => m.GetProperty("name").GetString() == "Shop.Use");
+        var tag = Assert.Single(consumer.GetProperty("functions")[0].GetProperty("returnTags").EnumerateArray());
+        Assert.Equal("@Level(N: Policy.Label([redacted]))", tag.GetProperty("text").GetString());
+        foreach (var file in Directory.GetFiles(Path.Combine(root, "docs", "generated"), "*", SearchOption.AllDirectories))
+            Assert.DoesNotContain("HIDDEN_", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void LegacyTagBlocks_WithholdsTheModuleAndItsConsumers()
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Tags.trulic"), """
+            module Shop.Tags
+            tag Vault propagates blocks [Logging]
+            shape Account {
+              @Vault
+              Pin: String
+              example Sample { Pin: "LEGACY_FIELD_41" }
+            }
+            """);
+        File.WriteAllText(Path.Combine(root, "Use.trulic"), """
+            module Shop.Use
+            import Shop.Tags
+            pure Echo(x: @Vault String): String
+              verify "copy" { ("LEGACY_INPUT_42") == "LEGACY_INPUT_42" }
+            {
+              return x
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("redacts", output);
+        var text = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(text);
+        using var docs = JsonDocument.Parse(text);
+        Assert.Empty(docs.RootElement.GetProperty("modules").EnumerateArray());
+        foreach (var file in Directory.GetFiles(Path.Combine(root, "docs", "generated"), "*", SearchOption.AllDirectories))
+            Assert.DoesNotContain("LEGACY_", File.ReadAllText(file));
+    }
+
+    [Fact]
     public void SameTitleAndLocation_KeepTheResultOfEachModuleAfterAnExpectationEdit()
     {
         var root = NewRoot();
@@ -306,7 +373,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         const string neighbor = """
             module Demo.Neighbor
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             pure Mask(pin: @Secret Integer): Integer
               verify "mask" {
@@ -389,7 +456,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         const string source = """
             module Demo.RedactedFail
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             pure Gate(pin: @Secret Integer): Boolean
               verify "partial" {
@@ -582,7 +649,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         File.WriteAllText(Path.Combine(root, "Contact.trulic"), $$"""
             module Audit.Contact
             tag Secret propagates
-            tag Vault propagates blocks [Logging]
+            tag Vault propagates redacts
             tag Public
             error E {
               Invalid(@Secret Name: String)

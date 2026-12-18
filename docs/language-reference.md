@@ -811,7 +811,7 @@ without case (Hangul, CJK) yields identifiers, not type names.
 Every other keyword in the grammar — including clause words (`as`, `check`,
 `rejects`, `emits`, `with`, `using`, `because`, `when`, `where`, `on`, `to`,
 `by`, `rounded`, `fulfills`, `impl`, `implement`, `transitions`, `init`,
-`handles`, `never`, `propagates`, `blocks`, `verify`, `example`, `tag`,
+`handles`, `never`, `propagates`, `redacts`, `verify`, `example`, `tag`,
 `rationale`, `is`, `not`, `tagged`, `forall`, `it`) and the seven rounding
 modes (`Ceiling`, `Floor`, `HalfUp`, `HalfDown`, `HalfEven`, `Truncate`,
 `Away`) — is **contextual**. Outside its grammatical slot, a contextual word is
@@ -7115,8 +7115,9 @@ test with a capability, write `it(…)` with the value past its parameters
 initializer, so a capability-bearing call there is `TRULIC2119` as well
 (the same test).
 
-A tag argument lowers no call at all, so a `contextual` call written there
-reaches neither this rule nor the host compiler.
+The compiler resolves names in every declaration tag argument. Where a tag
+becomes a .NET attribute, its arguments must be constants (§9.2). Other tag
+arguments describe metadata and do not execute a call.
 
 A `forall` row is outside the rule. It never becomes host code,
 so a `contextual` call in one runs on the frozen capability values §6.5
@@ -10207,25 +10208,27 @@ Trulic supports typed tags to encode governance metadata (PII, ownership, securi
 ```trulic ignore
 // Marker tags
 tag PII propagates
-tag Secret propagates blocks [Logging]
+tag Credential propagates redacts
 
 // Structured tags
 tag DataOwner {
     Team: String
-    Contact: Email
+    Contact: String
 }
 ```
 
 ## 9.2 Applying Tags
 
-Tags apply to shape/entity declarations and fields, function parameters and return types, and union/error variant fields:
+Tags apply to shapes and entities, their fields, trait and tag fields,
+union and error variant fields, function and transition parameters, and
+function return types. These fragments show some of those positions.
 
 ```trulic ignore
 @DataOwner(Team: "Compliance", Contact: "dpo@example.com")
 shape User {
     @PII
     Email: Email
-    @Secret
+    @Credential
     PasswordHash: String
     Name: String
 }
@@ -10242,6 +10245,38 @@ union AuditEvent {
 A tag marks a field, a parameter or a return. It is not a type, and no value has a tag as its type, so a tag in a type position (a field type, a parameter or return type, a type argument, an alias base, a `let` annotation or a construction) is `TRULIC2150`.
 
 An `@Tag` application that names no declared or imported tag is reported as `TRULIC2047` — a typo'd tag would otherwise silently disable tracking.
+
+A structured tag declares fields of type `String`, `Integer` or `Boolean`
+(`TRULIC2063`). Supply arguments by name.
+Names resolve in the module that applies the tag. A missing name gives
+`TRULIC2002`. A qualifier that names both an imported module and a type
+with the same case gives `TRULIC2130` (§3.5.3).
+
+On shape and entity fields and on function and transition parameters, the
+compiler writes .NET attributes. Supply a constant expression of the declared
+type. You can combine literals with operators or a conditional. A function
+call in either branch gives `TRULIC2207`, even if the condition is constant.
+Use `@Owner(Team: "Payments")` on this field instead.
+
+```trulic fails TRULIC2207
+module Docs.TagOwner
+
+tag Owner { Team: String }
+
+pure TeamName(): String
+  verify "owner" { () == "Payments" }
+{
+  return "Payments"
+}
+
+shape Invoice {
+  @Owner(Team: TeamName())
+  Amount: Integer
+}
+```
+
+Other declaration tags can use resolved calls, including imported calls in
+a return tag. The compiler checks the expression without executing the call.
 
 ## 9.3 Enforcement Mechanisms
 
@@ -10301,29 +10336,16 @@ The rule reads the declared type of the updated value to name the fields it
 writes. Where no declared type answers, the compiler reports nothing rather
 than name a type it did not resolve.
 
-##### Containment
+##### Redaction
 
-Tags can block capabilities or other tags:
+Use `tag Credential redacts` to hide sample values in generated documentation
+(§9.6). Add `propagates` before `redacts` if the tag must also follow data.
+Neither modifier restricts the destinations of a call.
 
-```trulic ignore
-// Block capability
-tag Secret blocks [Logging]
-
-contextual LogData(msg: String): Boolean using [Logging]
-
-pure ProcessPassword(pwd: @Secret String): String {
-    let logged = LogData(pwd)  // ❌ COMPILE ERROR
-    return "processed"
-}
-
-// Block tag (data residency)
-tag EU_Data blocks [US_Context]
-
-pure HandleEUData(data: @EU_Data String): String {
-    let sent = ProcessInUS(data)  // ❌ COMPILE ERROR
-    return "handled"
-}
-```
+Replace the entire `blocks [...]` clause with `redacts`. Keep `propagates` if
+present. The compiler rejects the old clause with `TRULIC1001` so a missed
+migration cannot expose a sample. Review any policy that relied on a
+capability restriction separately.
 
 ##### Declassification
 
@@ -10386,16 +10408,19 @@ The compiler checks positive assertions against the flow analysis: a `tagged [@X
 
 ## 9.5 Implementation
 
-**Proposed Host Mapping:** Tags become host-language metadata and are exported to documentation artifacts for governance tools (Collibra, DataHub).
-
-**Industry Alignment:** Supports GDPR/CCPA (PII isolation), BCBS 239 (data lineage), Data Contracts, and Zero Trust Architecture.
+At the sites in §9.2 that emit .NET attributes, the host can read the tag
+name, its declared modifiers and the typed arguments in declaration order.
+The guide lists declared tags separately from the results of flow analysis.
+For example, `propagatesThrough` in `docs.json` lists signatures that declare
+the propagating tag. The guide can hide a result that depends on a protected
+input even when the signature has no return tag.
 
 ## 9.6 Generated-Documentation Governance (#406)
 
 The living-documentation emitters treat tagged sample data by a fixed,
 non-configurable policy:
 
-- **`@Secret`** (and any tag carrying a `blocks [...]` clause): sample values and
+- **`@Secret`** (even without a modifier) and any tag that declares `redacts`: sample values and
   verify literals are **always redacted**. A page shows `[redacted]`; `docs.json`
   holds the value as `{ "kind": "redacted" }`, and inside a shown value a tagged
   field reads `[redacted]` without quotes. A row keeps its operator and hides
@@ -10411,12 +10436,11 @@ non-configurable policy:
   non-configurable and pinned by emitter tests, so a credential in an `example`
   block never reaches published docs. The redaction follows the whole module
   graph: an imported `@Secret` still redacts.
-- **`@PII`**: rendered **as-is**. Example values are authored source, treated as
+- **`@PII`** without `redacts` stays visible. Example values are authored source, treated as
   public documentation — the governance stance is that you never paste real
   personal data into a sample. A failed verify's value trace likewise shows an
   `@PII` binding in clear, annotated `@PII` for awareness rather than redacted
-  (§6.11). A redaction knob can be added later without breaking the artifact
-  contract.
+  (§6.11).
 
 ## 10. Standard Library Modules
 

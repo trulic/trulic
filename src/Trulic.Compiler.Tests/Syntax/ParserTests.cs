@@ -1137,18 +1137,17 @@ tag PII propagates
     }
 
     [Fact]
-    public void Tag_WithBlocks_Parses()
+    public void Tag_WithRedaction_Parses()
     {
         var module = Parse(@"
 module Test.Tags
 
-tag Secret propagates blocks [Logging]
+tag Secret propagates redacts
 ");
         var decl = module.Declarations.OfType<TagDeclarationSyntax>().Single();
         Assert.Equal("Secret", decl.Name);
         Assert.True(decl.Propagates);
-        Assert.Single(decl.Blocks);
-        Assert.Equal("Logging", decl.Blocks[0]);
+        Assert.True(decl.Redacts);
     }
 
     // -----------------------------------------------------------------------

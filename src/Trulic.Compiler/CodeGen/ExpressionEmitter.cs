@@ -334,7 +334,7 @@ internal sealed partial class ExpressionEmitSession
     private static string Unexpected(string error) =>
         $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Unexpected rejection: \" + {error})";
 
-    private static string EmitIntegerLiteral(string raw)
+    internal static string EmitIntegerLiteral(string raw)
     {
         if (string.Equals(raw, "-9223372036854775808", System.StringComparison.Ordinal))
             return "long.MinValue";

@@ -60,7 +60,7 @@ public sealed class DocsCallerCreditTests : IDisposable
     private const string SecretSource = """
         module Test.Docs.Through
 
-        tag Secret propagates blocks [Logging]
+        tag Secret propagates redacts
 
         pure Mask(pin: @Secret Integer, n: Integer): Integer
             verify "mask" {
@@ -86,7 +86,7 @@ public sealed class DocsCallerCreditTests : IDisposable
     private const string TaggedPayloadSource = """
         module Test.Docs.Payloads
 
-        tag Secret propagates blocks [Logging]
+        tag Secret propagates redacts
 
         union Credential { Card(@Secret Pin: Integer) }
 

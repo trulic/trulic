@@ -202,6 +202,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.NumericCapture",
         "docs/language-reference.md#Docs.PatternOperand",
         "docs/language-reference.md#Docs.SlotCasePositional",
+        "docs/language-reference.md#Docs.TagOwner",
         "docs/language-reference.md#Docs.Tally",
         "docs/language-reference.md#Docs.TwoTraits",
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
@@ -635,10 +636,10 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(23, ignored);
-        Assert.Equal(13, demonstratesFailure);
+        Assert.Equal(14, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(10, checkedOnly);
-        Assert.Equal(46, unexecuted.Count);
+        Assert.Equal(47, unexecuted.Count);
     }
 
     /// <summary>

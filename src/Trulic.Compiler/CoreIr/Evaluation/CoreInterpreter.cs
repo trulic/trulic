@@ -378,7 +378,7 @@ internal sealed partial class CoreInterpreter
                 return literal.Value;
             case LiteralKind.Integer or LiteralKind.Decimal when type is "Rational" or "Decimal":
                 return NumberAt(type, ExactDigits(literal.Value));
-            case LiteralKind.Integer:
+            case LiteralKind.Integer or LiteralKind.HexByte:
                 return ParseWhole(literal.Value, literal);
             case LiteralKind.Decimal:
                 return Rational.ParseExact(literal.Value);

@@ -108,11 +108,6 @@ internal sealed class DocTaggedFields
         }
         switch (node)
         {
-            case BoundTag tag:
-                if (IsEmpty) return;
-                foreach (var arg in tag.Arguments)
-                    Collect(arg, protectedArguments: null, ref redacted);
-                return;
             case BoundFieldInit field:
                 if (field.Key is not null)
                     Collect(field.Key, protectedArguments, ref redacted);
@@ -192,9 +187,9 @@ internal sealed class DocTaggedFields
     }
 
     /// <summary><paramref name="tag"/> as the formatter spells it, with each argument a page hides replaced.</summary>
-    public string Spelled(BoundTag tag)
+    public string Spelled(BoundTag tag, Func<BoundCall, IReadOnlyCollection<int>?> protectedArguments)
     {
-        var redacted = CollectRedacted((BoundNode)tag);
+        var redacted = CollectRedacted(tag, protectedArguments);
         return DocBoundSpelling.FormatTag(tag, redacted);
     }
 

@@ -112,25 +112,8 @@ internal static class FieldNameAnalyzer
                 yield return new FieldList(
                     $"example '{example.Name}'", [.. example.Fields.Select(a => Name(a, null))], Paths: true,
                     Builds: true, Heads: fields);
-            var tags = new List<BoundTag>(declaration switch
-            {
-                BoundRecordDecl record => record.Tags,
-                BoundFunctionDecl function => function.ReturnTags,
-                _ => ImmutableArray<BoundTag>.Empty,
-            });
-            IEnumerable<BoundField> payloads = declaration switch
-            {
-                BoundUnionDecl union => union.Variants.SelectMany(variant => variant.Fields),
-                BoundErrorDecl error => error.Variants.SelectMany(variant => variant.Fields),
-                BoundTraitDecl trait => trait.Fields,
-                BoundTagDecl tag => tag.Fields,
-                _ => [],
-            };
-            tags.AddRange(fields.Concat(payloads).SelectMany(field => field.Tags));
             var rows = verifyBlocks.SelectMany(block => block.Rows)
                 .Concat(forallBlocks.SelectMany(block => block.Rows));
-            if (declaration is BoundFunctionDecl fn)
-                tags.AddRange(fn.Parameters.SelectMany(parameter => parameter.Tags));
             if (transitions is not null)
             {
                 if (transitions.InitRecord is { IsDefaultOrEmpty: false } seed)
@@ -140,7 +123,6 @@ internal static class FieldNameAnalyzer
                 var entries = transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts));
                 foreach (var entry in entries)
                 {
-                    tags.AddRange(entry.Parameters.SelectMany(parameter => parameter.Tags));
                     foreach (var arrow in ArrowsAndClauses(entry))
                         yield return new FieldList(
                             $"the `with` of '{entry.Name}'",
@@ -158,16 +140,17 @@ internal static class FieldNameAnalyzer
                         "this `is { … }`", [.. items.Select(item => Expectation(item, typed)).OfType<Written>()],
                         Paths: false, Reads: true);
                 if (row.Expectation.TaggedWith is { IsDefaultOrEmpty: false } tagged)
-                    tags.AddRange(tagged);
+                    foreach (var tag in tagged)
+                        yield return TagList(tag, hir);
                 if (row.Expectation.Rejects is { } rejected)
                     expectations.Add(HirBinder.Unwrap(rejected));
                 if (row.Expectation.Emits is { IsDefaultOrEmpty: false } emits)
                     foreach (var emitted in emits)
                         expectations.Add(HirBinder.Unwrap(emitted));
             }
-            foreach (var list in TagLists(tags, hir))
-                yield return list;
         }
+        foreach (var (tag, _) in hir.DeclarationTags)
+            yield return TagList(tag, hir);
 
         foreach (var declaration in hir.Declarations)
         {
@@ -247,50 +230,13 @@ internal static class FieldNameAnalyzer
             : null;
     }
 
-    private static IEnumerable<FieldList> TagLists(List<BoundTag> tags, BoundModule hir)
+    private static FieldList TagList(BoundTag tag, BoundModule hir)
     {
-        foreach (var tag in tags)
-        {
-            var declared = ResolveTagFields(hir, tag.Name) is { } fields
-                ? new Owner(null, $"@{tag.Name}", fields)
-                : null;
-            yield return new FieldList($"the tag '@{tag.Name}'", [.. tag.Arguments.Select(a => Name(a, declared))],
-                Paths: true, Builds: true);
-        }
-    }
-
-    private static List<string>? ResolveTagFields(BoundModule hir, string tagName)
-    {
-        if (hir.Declaration<BoundTagDecl>(tagName) is { } own)
-            return [.. own.Fields.Select(f => f.Name)];
-
-        var dot = tagName.LastIndexOf('.');
-        if (dot > 0)
-        {
-            var qualifier = tagName.Substring(0, dot);
-            var simple = tagName.Substring(dot + 1);
-            foreach (var import in hir.Imports)
-            {
-                if (!import.Qualifiers.Contains(qualifier, StringComparer.Ordinal))
-                    continue;
-                if (hir.Analysis.ModuleNamed(import.Module) is { } imported
-                    && !string.Equals(imported.Name, hir.Name, StringComparison.Ordinal)
-                    && hir.Declaring(imported).Declaration<BoundTagDecl>(simple) is { } found)
-                    return [.. found.Fields.Select(f => f.Name)];
-            }
-            return null;
-        }
-
-        foreach (var import in hir.Imports)
-        {
-            if (!import.Types.IsEmpty && !import.Types.Contains(tagName, StringComparer.Ordinal))
-                continue;
-            if (hir.Analysis.ModuleNamed(import.Module) is { } imported
-                && !string.Equals(imported.Name, hir.Name, StringComparison.Ordinal)
-                && hir.Declaring(imported).Declaration<BoundTagDecl>(tagName) is { } found)
-                return [.. found.Fields.Select(f => f.Name)];
-        }
-        return null;
+        var declared = hir.ResolveTag(tag.Name) is { } declaration
+            ? new Owner(null, $"@{tag.Name}", [.. declaration.Fields.Select(f => f.Name)])
+            : null;
+        return new FieldList($"the tag '@{tag.Name}'", [.. tag.Arguments.Select(a => Name(a, declared))],
+            Paths: true, Builds: true);
     }
 
     private static IEnumerable<Diagnostic> Repeats(FieldList list)

@@ -226,7 +226,7 @@ internal sealed partial class HirBinder
         TraitDeclarationSyntax trait => new BoundTraitDecl(
             trait.Node, trait.Name ?? "", trait.Visibility, DocOf(trait.Doc), BindFields(trait.Fields)),
         TagDeclarationSyntax tag => new BoundTagDecl(
-            tag.Node, tag.Name ?? "", tag.Propagates, [.. tag.Blocks], BindFields(tag.Fields)),
+            tag.Node, tag.Name ?? "", tag.Propagates, tag.Redacts, BindFields(tag.Fields)),
         FunctionDeclarationSyntax function => BindFunction(function),
         ProjectionDeclarationSyntax projection => BindProjection(projection),
         _ => new BoundUnknownDecl(declaration.Node),

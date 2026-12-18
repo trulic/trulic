@@ -91,6 +91,8 @@ internal static class OptionPresence
 
     private static IEnumerable<(BoundNode Root, BoundExpr? ClaimFilter, bool DefaultReadsByName)> HirRoots(BoundModule hir)
     {
+        foreach (var root in hir.DeclarationTagArguments())
+            yield return (root, null, true);
         foreach (var decl in hir.Declarations)
         {
             switch (decl)
@@ -118,9 +120,6 @@ internal static class OptionPresence
                             foreach (var root in RowRoots(row, wholeRecord: false))
                                 yield return (root, forall.Where, forallReadsByName);
                     }
-                    foreach (var param in fn.Parameters)
-                        foreach (var root in TagRoots(param.Tags))
-                            yield return (root, null, true);
                     break;
                 }
 
@@ -138,9 +137,6 @@ internal static class OptionPresence
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
                             yield return (field.Value, null, true);
-                    foreach (var field in record.Fields)
-                        foreach (var root in TagRoots(field.Tags))
-                            yield return (root, null, true);
                     break;
                 }
 
@@ -211,11 +207,6 @@ internal static class OptionPresence
                 foreach (var root in RowRoots(row, transitions.WholeRecord))
                     yield return (root, forall.Where, forallReadsByName);
         }
-
-        foreach (var entry in transitions.Entries)
-            foreach (var param in entry.Parameters)
-                foreach (var root in TagRoots(param.Tags))
-                    yield return (root, null, true);
     }
 
     private static IEnumerable<BoundNode> ArrowRoots(BoundTransitionArrow arrow)

@@ -100,6 +100,8 @@ public static class DivisionGuardAnalyzer
 
     private static IEnumerable<(BoundNode Root, IReadOnlyDictionary<string, string> DefaultScope)> HirRoots(BoundModule hir)
     {
+        foreach (var root in hir.DeclarationTagArguments())
+            yield return (root, EmptyScope);
         foreach (var decl in hir.Declarations)
         {
             switch (decl)
@@ -125,9 +127,6 @@ public static class DivisionGuardAnalyzer
                             foreach (var root in RowRoots(row, wholeRecord: false))
                                 yield return (root, forallScope);
                     }
-                    foreach (var param in fn.Parameters)
-                        foreach (var root in TagRoots(param.Tags))
-                            yield return (root, EmptyScope);
                     break;
 
                 case BoundRecordDecl record:
@@ -142,9 +141,6 @@ public static class DivisionGuardAnalyzer
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
                             yield return (field.Value, EmptyScope);
-                    foreach (var field in record.Fields)
-                        foreach (var root in TagRoots(field.Tags))
-                            yield return (root, EmptyScope);
                     break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
@@ -222,11 +218,6 @@ public static class DivisionGuardAnalyzer
                 foreach (var root in RowRoots(row, transitions.WholeRecord))
                     yield return (root, forallScope);
         }
-
-        foreach (var entry in transitions.Entries)
-            foreach (var param in entry.Parameters)
-                foreach (var root in TagRoots(param.Tags))
-                    yield return (root, EmptyScope);
     }
 
     private static IEnumerable<BoundNode> ArrowRoots(BoundTransitionArrow arrow)

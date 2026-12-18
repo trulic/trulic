@@ -248,7 +248,7 @@ A pure `(State, Event) -> State` left-fold over an event stream: a shape's `tran
 _Avoid_: reducer, projection, view.
 
 **Typed tag**:
-A governance marker attached to fields or values (e.g., `@PII`, `@Secret`) that propagates through code via taint accumulation, preventing accidental disclosure across read models, events, and emitted artifacts.
+Governance metadata on a declaration, such as `@PII` or `@Secret`. A marker with `propagates` follows data dependencies. A marker with `redacts` hides sample values in the guide. The guide always hides `@Secret`. See [§9](docs/language-reference.md#9-typed-tags--governance-metadata).
 _Avoid_: annotation, sensitivity label, classification.
 
 ### Architecture vocabulary

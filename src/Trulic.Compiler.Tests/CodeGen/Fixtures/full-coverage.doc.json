@@ -1,5 +1,5 @@
 {
-  "version": "0.54",
+  "version": "0.55",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -63,25 +63,23 @@
       "tags": [
         {
           "name": "Public",
-          "propagates": false
+          "propagates": false,
+          "redacts": false
         },
         {
           "name": "PII",
           "propagates": true,
-          "blocks": [
-            "Logging"
-          ]
+          "redacts": true
         },
         {
           "name": "Secret",
           "propagates": true,
-          "blocks": [
-            "Logging"
-          ]
+          "redacts": true
         },
         {
           "name": "Owner",
           "propagates": false,
+          "redacts": false,
           "fields": [
             {
               "name": "Team",
@@ -1801,7 +1799,7 @@
         {
           "module": "Test.FullCoverage",
           "propagates": false,
-          "blocks": []
+          "redacts": false
         }
       ],
       "appliedTo": [
@@ -1819,9 +1817,7 @@
         {
           "module": "Test.FullCoverage",
           "propagates": true,
-          "blocks": [
-            "Logging"
-          ]
+          "redacts": true
         }
       ],
       "appliedTo": [
@@ -1854,7 +1850,7 @@
         {
           "module": "Test.FullCoverage",
           "propagates": false,
-          "blocks": []
+          "redacts": false
         }
       ],
       "appliedTo": [
@@ -1872,9 +1868,7 @@
         {
           "module": "Test.FullCoverage",
           "propagates": true,
-          "blocks": [
-            "Logging"
-          ]
+          "redacts": true
         }
       ],
       "appliedTo": [
@@ -1890,8 +1884,8 @@
   ],
   "trackers": {},
   "revision": {
-    "sourceDigest": "6aadd46d8222fbbd07b34942e1b9ea9b772a179df604e92e32c33668a3b81069",
-    "logicDigest": "2d75d407f34739239d36b45851a941992451e860d80cf55556f86713ec0be8fc",
+    "sourceDigest": "e6e61629a2a21b6ba3827829eb3872cd3b27f6e6471de52c818014d13c21e8ae",
+    "logicDigest": "351adce1ba15e29ea287abeb81fca3ffc1d4983be199819097c498df10aed176",
     "toolchain": "1.0.0.0"
   }
 }

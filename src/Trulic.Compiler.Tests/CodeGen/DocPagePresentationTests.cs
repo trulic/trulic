@@ -734,7 +734,7 @@ public class DocPagePresentationTests
 
         tag PII propagates
 
-        tag Secret propagates blocks [Logging]
+        tag Secret propagates redacts
 
         tag Owner {
           Team: String
@@ -774,11 +774,11 @@ public class DocPagePresentationTests
         var markdown = DocRender.Markdown(Parse(Columns));
         Assert.Equal(new[]
         {
-            "| Tag | Propagates | Blocks | Parameters |",
-            "|-----|:---------:|--------|------------|",
-            "| `@PII` | yes | — | — |",
-            "| `@Secret` | yes | Logging | — |",
-            "| `@Owner` | no | — | `Team: String` |",
+            "| Tag | Propagates | Declares `redacts` | Parameters |",
+            "|-----|:---------:|:----------------:|------------|",
+            "| `@PII` | yes | no | — |",
+            "| `@Secret` | yes | yes | — |",
+            "| `@Owner` | no | no | `Team: String` |",
             "| Member | Value | Wire string |",
             "|---|---|---|",
             "| `Web` | 0 | `Web` |",
@@ -806,7 +806,7 @@ public class DocPagePresentationTests
 
             tag Plain
             """));
-        Assert.Equal(new[] { "| Tag | Propagates |", "|-----|:---------:|", "| `@Plain` | no |" },
+        Assert.Equal(new[] { "| Tag | Propagates | Declares `redacts` |", "|-----|:---------:|:----------------:|", "| `@Plain` | no | no |" },
             bare.Split('\n').Where(line => line.StartsWith('|')));
     }
 

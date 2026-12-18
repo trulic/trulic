@@ -16,8 +16,8 @@ rationale {
 // -----------------------------------------------------------------------------
 
 tag Public
-tag PII propagates blocks [Logging]
-tag Secret propagates blocks [Logging]
+tag PII propagates redacts
+tag Secret propagates redacts
 
 tag Owner {
   Team: String

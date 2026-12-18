@@ -122,7 +122,7 @@ public class StdlibPublicApiTests
             "trait", tr.Name!, Array.Empty<string>(), tr.Fields)),
 
         TagDeclarationSyntax tag => Block("7", tag.Name!,
-            $"tag {tag.Name}" + (tag.Propagates ? " propagates" : "")),
+            $"tag {tag.Name}" + (tag.Propagates ? " propagates" : "") + (tag.Redacts ? " redacts" : "")),
 
         FunctionDeclarationSyntax fn => Block("8", fn.Name!, RenderFunction(fn)),
 

@@ -24,7 +24,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.54";
+    public const string ArtifactVersion = "0.55";
 
     [DocOptional]
     [Description("Optional wording of disclosed rules. The rules and their evidence stand on their own.")]
@@ -203,9 +203,8 @@ public enum DocVisibility { Public, Internal, Private }
 public sealed record DocTag(
     string Name,
     bool Propagates,
-    [property: DocOptional]
-    [property: Description("Capabilities blocked when a value carries this tag.")]
-    IReadOnlyList<string> Blocks,
+    [property: Description("Whether the declaration specifies `redacts`. The guide always hides `@Secret`.")]
+    bool Redacts,
     [property: DocOptional]
     [property: Description("Typed tag parameters.")]
     IReadOnlyList<DocField> Fields);
@@ -437,7 +436,7 @@ public sealed record DocExample(
 public sealed record DocExampleAssignment(
     [property: Description("Dot-separated field path.")]
     string Path,
-    [property: Description("The value written at the path. At a field that carries `@Secret` or another `blocks [...]` tag it is `redacted`.")]
+    [property: Description("The value written at the path. At a field that carries `@Secret` or a tag with `redacts` it is `redacted`.")]
     DocValue Value,
     [property: DocOptional]
     [property: Description("The value's type when its text does not name it, which the page shows beside it. Absent for a redacted value.")]
@@ -606,7 +605,7 @@ public abstract record DocValue
         [property: Description("The type the typing pass gives the value, as a program writes it (#1241, D5). Absent when the analysis gives it none.")]
         string? Type) : DocValue;
 
-    [Description("A value the docs leave out: one bound to a parameter or a field that carries `@Secret` or another `blocks [...]` tag, or the result of a function whose return carries one.")]
+    [Description("A value the docs leave out: one bound to a parameter or a field that carries `@Secret` or a tag with `redacts`, or the result of a function whose return carries one.")]
     public sealed record Redacted : DocValue
     {
         internal Redacted() { }
@@ -847,7 +846,7 @@ public sealed record DocTagGovernance(
     IReadOnlyList<DocTagDeclaration> DeclaredIn,
     [property: Description("Every site that applies this tag (`@<name>` on a field, param, shape, entity, or verification assertion).")]
     IReadOnlyList<DocTagApplicationSite> AppliedTo,
-    [property: Description("Fully-qualified `Module.Function` names whose parameters carry this tag, when the tag's declaration opts into `propagates`. These are the functions the tag flows through under TaintAnalyzer's input-to-output propagation model.")]
+    [property: Description("Functions that declare this propagating tag on a parameter or return. A function can return a fixed replacement independent of its input.")]
     IReadOnlyList<string> PropagatesThrough);
 
 public sealed record DocTagDeclaration(
@@ -855,8 +854,8 @@ public sealed record DocTagDeclaration(
     string Module,
     [property: Description("Whether the tag propagates from tagged inputs to outputs.")]
     bool Propagates,
-    [property: Description("Capabilities this tag forbids at call sites. Sorted ordinally.")]
-    IReadOnlyList<string> Blocks);
+    [property: Description("Whether the declaration specifies `redacts`. The guide always hides `@Secret`.")]
+    bool Redacts);
 
 public sealed record DocTagApplicationSite(
     [property: Description("Module containing the application site.")]

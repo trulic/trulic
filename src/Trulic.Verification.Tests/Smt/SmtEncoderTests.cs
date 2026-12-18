@@ -35,7 +35,7 @@ public class SmtEncoderTests
     {
         var result = Discharge($$"""
             module Test.Events
-            tag PII propagates blocks [Logging]
+            tag PII propagates redacts
             union Event { Done }
             contextual Notify(n: Integer): Integer
               using [Moment]

@@ -65,6 +65,7 @@ public class LexerTests
     [InlineData("handles")]
     [InlineData("on")]
     [InlineData("propagates")]
+    [InlineData("redacts")]
     [InlineData("blocks")]
     [InlineData("is")]
     [InlineData("not")]

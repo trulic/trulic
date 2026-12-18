@@ -7,6 +7,18 @@ namespace Trulic.Compiler.Tests.Syntax;
 public class NegativeParserTests
 {
     [Theory]
+    [InlineData("tag Home propagates blocks [Away]", 21)]
+    [InlineData("tag Home blocks [Mooment]", 10)]
+    public void LegacyTagBlocks_RequiresExplicitRedaction(string declaration, int column)
+    {
+        var (_, diagnostics) = TrulicParser.TryParse("module Test.Bad\n" + declaration);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(("TRULIC1001", 2, column, "tags no longer support `blocks`",
+            "replace `blocks [...]` with `redacts` to keep values hidden. Keep `propagates` if present"),
+            (diagnostic.Code, diagnostic.Location.Line, diagnostic.Location.Column, diagnostic.Message, diagnostic.Help));
+    }
+
+    [Theory]
     [InlineData("if (true) { return 1; } else 2")]
     public void ElseBranch_NamesBothAcceptedStarts(string body)
     {

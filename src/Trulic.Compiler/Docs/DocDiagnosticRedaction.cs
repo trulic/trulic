@@ -5,7 +5,7 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Docs;
 
 /// <summary>Redacts diagnostic text before it enters generated documentation so values bound to
-/// <c>@Secret</c> or any <c>blocks [...]</c> tag never appear in failed-build pages or <c>docs.json</c>.</summary>
+/// <c>@Secret</c> or any tag with <c>redacts</c> never appear in failed-build pages or <c>docs.json</c>.</summary>
 public sealed class DocDiagnosticRedaction
 {
     private readonly DocTaggedFields? _taggedFields;

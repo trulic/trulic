@@ -1296,7 +1296,7 @@ public sealed class ContextualKeywordsAndTernaryTests
         const string source = """
             module Probe.SpellingTernary
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             shape Vault {
               @Secret

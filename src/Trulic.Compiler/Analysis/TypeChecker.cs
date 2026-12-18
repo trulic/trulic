@@ -2260,6 +2260,8 @@ public sealed partial class TypeChecker
 
     private static IEnumerable<BoundNode> ExpressionRoots(BoundModule hir, bool includeVerifyTaggedWith = true)
     {
+        foreach (var root in hir.DeclarationTagArguments())
+            yield return root;
         foreach (var root in CodeRoots(hir))
             yield return root;
         foreach (var decl in hir.Declarations)
@@ -2284,30 +2286,24 @@ public sealed partial class TypeChecker
                             foreach (var root in RowRoots(row, wholeRecord: false, includeTaggedWith: true))
                                 yield return root;
                     }
-                    foreach (var param in fn.Parameters)
-                        foreach (var root in TagRoots(param.Tags))
-                            yield return root;
                     break;
                 case BoundRecordDecl record:
                     if (ActiveTransitionsOf(record, hir) is { } recordTransitions)
-                        foreach (var root in TransitionSpecAndTagRoots(recordTransitions, includeVerifyTaggedWith))
+                        foreach (var root in TransitionSpecRoots(recordTransitions, includeVerifyTaggedWith))
                             yield return root;
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
                             yield return field.Value;
-                    foreach (var field in record.Fields)
-                        foreach (var root in TagRoots(field.Tags))
-                            yield return root;
                     break;
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
-                    foreach (var root in TransitionSpecAndTagRoots(unionTransitions, includeVerifyTaggedWith))
+                    foreach (var root in TransitionSpecRoots(unionTransitions, includeVerifyTaggedWith))
                         yield return root;
                     break;
             }
         }
     }
 
-    private static IEnumerable<BoundNode> TransitionSpecAndTagRoots(BoundTransitions transitions, bool includeVerifyTaggedWith)
+    private static IEnumerable<BoundNode> TransitionSpecRoots(BoundTransitions transitions, bool includeVerifyTaggedWith)
     {
         foreach (var verify in transitions.Verify)
             foreach (var row in verify.Rows)
@@ -2320,10 +2316,6 @@ public sealed partial class TypeChecker
                 foreach (var root in RowRoots(row, transitions.WholeRecord, includeTaggedWith: true))
                     yield return root;
         }
-        foreach (var entry in transitions.Entries)
-            foreach (var param in entry.Parameters)
-                foreach (var root in TagRoots(param.Tags))
-                    yield return root;
     }
 
     private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord, bool includeTaggedWith)

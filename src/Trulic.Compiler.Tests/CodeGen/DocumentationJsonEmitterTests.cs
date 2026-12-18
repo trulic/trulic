@@ -1564,21 +1564,6 @@ public class DocumentationJsonEmitterTests
         Assert.False(pub.GetProperty("propagates").GetBoolean());
     }
 
-    [Fact]
-    public void Tag_WithBlocks_IncludesBlockingInfo()
-    {
-        var json = EmitJson("""
-            module Test.Tags
-
-            tag Secret propagates blocks [Logging]
-            """);
-        var doc = ParseJson(json);
-        var module = doc.RootElement.GetProperty("modules")[0];
-        var tag = module.GetProperty("tags")[0];
-        Assert.True(tag.TryGetProperty("blocks", out var blocks));
-        Assert.True(blocks.GetArrayLength() > 0);
-    }
-
     // =========================================================================
     // Examples
     // =========================================================================
@@ -3912,26 +3897,26 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
-    public void TagGovernance_RecordsBlocksCapabilityList()
+    public void TagGovernance_ReportsTheDeclaredModifiers()
     {
-        // A tag's `blocks { ... }` clause lists the capabilities it
-        // forbids at call sites. That contract surface is part of the
-        // governance model and must round-trip through the view so
-        // reviewers can audit it without re-reading source.
-        var json = EmitJson("""
+        using var doc = ParseJson(EmitJson("""
             module Demo.Gov
-
-            tag Secret propagates blocks [Log, Emit]
-            """);
-        var doc = ParseJson(json);
-        var blocks = doc.RootElement.GetProperty("tagGovernance")[0]
-            .GetProperty("declaredIn")[0]
-            .GetProperty("blocks");
-
-        Assert.Equal(2, blocks.GetArrayLength());
-        // Sorted ordinally so the output is byte-stable.
-        Assert.Equal("Emit", blocks[0].GetString());
-        Assert.Equal("Log", blocks[1].GetString());
+            tag Secret
+            tag Vault redacts
+            tag Owner propagates
+            tag Pin propagates redacts
+            """));
+        static (bool, bool) Flags(JsonElement tag) =>
+            (tag.GetProperty("propagates").GetBoolean(), tag.GetProperty("redacts").GetBoolean());
+        var tags = doc.RootElement.GetProperty("modules")[0].GetProperty("tags").EnumerateArray()
+            .ToDictionary(t => t.GetProperty("name").GetString()!, Flags);
+        Assert.Equal(new Dictionary<string, (bool, bool)>
+        {
+            ["Secret"] = (false, false), ["Vault"] = (false, true),
+            ["Owner"] = (true, false), ["Pin"] = (true, true),
+        }, tags);
+        Assert.Equal(tags, doc.RootElement.GetProperty("tagGovernance").EnumerateArray()
+            .ToDictionary(t => t.GetProperty("name").GetString()!, t => Flags(Assert.Single(t.GetProperty("declaredIn").EnumerateArray()))));
     }
 
     // =========================================================================

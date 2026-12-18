@@ -5,7 +5,7 @@ using Trulic.Compiler.Naming;
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>Writes a tag as a C# attribute class on an <see cref="IndentedCodeWriter"/>. Its fields and whether it
-/// propagates come from the tag's <see cref="CoreTag"/>; field types and the blocks it names from the typed declaration.</summary>
+/// propagates come from the tag's <see cref="CoreTag"/>; field types and redaction from the typed declaration.</summary>
 public static class TagEmitter
 {
     internal static string Emit(BoundTagDecl decl, CodeGenSession session)
@@ -19,10 +19,6 @@ public static class TagEmitter
         writer.WriteLine($"[{EmittedFrameworkTypeNames.AttributeUsageAttribute}({EmittedFrameworkTypeNames.AttributeTargets}.Property | {EmittedFrameworkTypeNames.AttributeTargets}.Parameter | {EmittedFrameworkTypeNames.AttributeTargets}.Class, AllowMultiple = false)]");
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
         writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
-        var blocks = decl.Blocks.Length > 0
-            ? $"public string[] Blocks => new[] {{ {string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""))} }};"
-            : null;
-
         if (decl.Fields.Length > 0)
         {
             var paramList = string.Join(", ", decl.Fields.Select(f =>
@@ -31,16 +27,6 @@ public static class TagEmitter
             {
                 foreach (var field in decl.Fields)
                     writer.WriteLine($"public {session.Common.ResolveType(field.Type)} {field.Name} {{ get; }} = {CSharpSpelling.ToCamelCase(field.Name)};");
-                if (core.Propagates)
-                {
-                    writer.WriteLine();
-                    writer.WriteLine("public bool Propagates => true;");
-                }
-                if (blocks is not null)
-                {
-                    writer.WriteLine();
-                    writer.WriteLine(blocks);
-                }
             }
         }
         else
@@ -49,8 +35,8 @@ public static class TagEmitter
             {
                 if (core.Propagates)
                     writer.WriteLine("public bool Propagates => true;");
-                if (blocks is not null)
-                    writer.WriteLine(blocks);
+                if (decl.Redacts)
+                    writer.WriteLine("public bool Redacts => true;");
             }
         }
 

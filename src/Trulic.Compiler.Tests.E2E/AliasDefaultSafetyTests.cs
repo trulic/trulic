@@ -84,7 +84,7 @@ public sealed class AliasDefaultSafetyTests
         const string source = """
             module P4.Refs
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             type Code: String
               check value.Length == 3 rejects InvalidCode("a code has three characters")
@@ -236,7 +236,7 @@ public sealed class AliasDefaultSafetyTests
         const string source = """
             module P4.Defaults
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             // Valid default (0 >= 0)
             type NonNeg: Integer
@@ -399,7 +399,7 @@ public sealed class AliasDefaultSafetyTests
         const string source = """
             module P4.ReviewRegressions
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             // P1-1: constrained alias over unchecked alias over reference type
             type Text: String

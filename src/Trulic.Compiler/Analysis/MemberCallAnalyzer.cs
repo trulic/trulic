@@ -170,14 +170,14 @@ internal static class MemberCallAnalyzer
     private static void CheckCallArity(BoundModule hir, List<Diagnostic> diagnostics)
     {
         var analysis = hir.Analysis;
-        foreach (var (root, payloadOnly) in EmittedRoots(hir))
+        foreach (var (root, payloadOnly) in CallArityRoots(hir))
         {
             var topCall = payloadOnly && root is BoundExpr rootExpr ? HirBinder.Unwrap(rootExpr) : null;
             foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
             {
                 if (node is not BoundCall call) continue;
                 if (topCall is not null && ReferenceEquals(call, topCall)) continue;
-                CheckEmittedCallArity(call, hir, analysis, diagnostics);
+                CheckCallSiteArity(call, hir, analysis, diagnostics);
             }
         }
         foreach (var function in hir.DeclarationsOf<BoundFunctionDecl>())
@@ -193,7 +193,7 @@ internal static class MemberCallAnalyzer
         }
     }
 
-    private static void CheckEmittedCallArity(
+    private static void CheckCallSiteArity(
         BoundCall call, BoundModule hir, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         if (call.Synthesized) return;
@@ -632,6 +632,8 @@ internal static class MemberCallAnalyzer
 
     private static IEnumerable<BoundNode> ExpressionRoots(BoundModule hir)
     {
+        foreach (var root in hir.DeclarationTagArguments())
+            yield return root;
         foreach (var root in CodeRoots(hir))
             yield return root;
         foreach (var decl in hir.Declarations)
@@ -656,30 +658,24 @@ internal static class MemberCallAnalyzer
                             foreach (var root in RowRoots(row, wholeRecord: false, includeTaggedWith: true))
                                 yield return root;
                     }
-                    foreach (var param in fn.Parameters)
-                        foreach (var root in TagRoots(param.Tags))
-                            yield return root;
                     break;
                 case BoundRecordDecl record:
                     if (record.Transitions is { } recordTransitions)
-                        foreach (var root in TransitionSpecAndTagRoots(recordTransitions))
+                        foreach (var root in TransitionSpecRoots(recordTransitions))
                             yield return root;
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
                             yield return field.Value;
-                    foreach (var field in record.Fields)
-                        foreach (var root in TagRoots(field.Tags))
-                            yield return root;
                     break;
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
-                    foreach (var root in TransitionSpecAndTagRoots(unionTransitions))
+                    foreach (var root in TransitionSpecRoots(unionTransitions))
                         yield return root;
                     break;
             }
         }
     }
 
-    private static IEnumerable<BoundNode> TransitionSpecAndTagRoots(BoundTransitions transitions)
+    private static IEnumerable<BoundNode> TransitionSpecRoots(BoundTransitions transitions)
     {
         foreach (var verify in transitions.Verify)
             foreach (var row in verify.Rows)
@@ -692,14 +688,12 @@ internal static class MemberCallAnalyzer
                 foreach (var root in RowRoots(row, transitions.WholeRecord, includeTaggedWith: true))
                     yield return root;
         }
-        foreach (var entry in transitions.Entries)
-            foreach (var param in entry.Parameters)
-                foreach (var root in TagRoots(param.Tags))
-                    yield return root;
     }
 
-    private static IEnumerable<(BoundNode Root, bool PayloadOnly)> EmittedRoots(BoundModule hir)
+    private static IEnumerable<(BoundNode Root, bool PayloadOnly)> CallArityRoots(BoundModule hir)
     {
+        foreach (var root in hir.DeclarationTagArguments())
+            yield return (root, false);
         foreach (var root in CodeRoots(hir))
             yield return (root, false);
         foreach (var decl in hir.Declarations)
@@ -717,9 +711,6 @@ internal static class MemberCallAnalyzer
                         foreach (var row in verify.Rows)
                             foreach (var root in EmittedRowRoots(row, transitionRows: false, wholeRecord: false))
                                 yield return root;
-                    foreach (var param in fn.Parameters)
-                        foreach (var root in TagRoots(param.Tags))
-                            yield return (root, false);
                     break;
                 case BoundRecordDecl record:
                     if (record.Transitions is { } recordTransitions)
@@ -728,27 +719,16 @@ internal static class MemberCallAnalyzer
                             foreach (var row in verify.Rows)
                                 foreach (var root in EmittedRowRoots(row, transitionRows: true, recordTransitions.WholeRecord))
                                     yield return root;
-                        foreach (var entry in recordTransitions.Entries)
-                            foreach (var param in entry.Parameters)
-                                foreach (var root in TagRoots(param.Tags))
-                                    yield return (root, false);
                     }
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
                             yield return (field.Value, false);
-                    foreach (var field in record.Fields)
-                        foreach (var root in TagRoots(field.Tags))
-                            yield return (root, false);
                     break;
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
                     foreach (var verify in unionTransitions.Verify)
                         foreach (var row in verify.Rows)
                             foreach (var root in EmittedRowRoots(row, transitionRows: true, unionTransitions.WholeRecord))
                                 yield return root;
-                    foreach (var entry in unionTransitions.Entries)
-                        foreach (var param in entry.Parameters)
-                            foreach (var root in TagRoots(param.Tags))
-                                yield return (root, false);
                     break;
             }
         }
