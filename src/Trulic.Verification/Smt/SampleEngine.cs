@@ -239,6 +239,8 @@ internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
 
     public void FunctionCheckFailed(CoreProgramFunction function, int clause, Func<object?> rejection)
     {
+        if (TransitionClaimFunctions.IsClaimFunction(function.Declared))
+            throw new SampleCheckRejectedException(function, clause, rejection);
         // ForallRow excludes a returned rejection after its payload runs.
         if (EvaluatesForall)
             return;

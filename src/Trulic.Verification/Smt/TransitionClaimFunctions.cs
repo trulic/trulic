@@ -34,6 +34,10 @@ internal static class TransitionClaimFunctions
     /// <summary>Whether the function named <paramref name="name"/> is one a claim builds for a transition.</summary>
     internal static bool IsHidden(string name) => name.StartsWith(HiddenPrefix, StringComparison.Ordinal);
 
+    /// <summary>Whether <paramref name="function"/> is a claim function this class builds. Its one check states which
+    /// inputs the transition accepts, not a rejection: an input that fails it is outside the claim (§6.9.6).</summary>
+    internal static bool IsClaimFunction(BoundFunctionDecl function) => function.Synthesized && IsHidden(function);
+
     internal static IReadOnlyList<Claim> Build(BoundModule hir)
     {
         var claims = new List<Claim>();

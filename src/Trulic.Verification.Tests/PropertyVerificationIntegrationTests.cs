@@ -1627,4 +1627,89 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 .Select(d => (d.Location.Line, d.Location.Column)));
         Assert.DoesNotContain(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
     }
+
+    private const string RetryModule = """
+        module R.Del
+
+        error DeletionError {
+          GaveUp
+        }
+
+        union DeletionStatus {
+          DeletionCandidate
+          Failed
+
+          transitions {
+            init Failed
+
+            Retry(attempts: Integer{note}) {
+              Failed => DeletionCandidate when {guard}
+              otherwise rejects DeletionError.GaveUp
+            }
+
+            verify "retries" {
+              Retry(Failed, 2{arg}) == DeletionCandidate
+              Retry(Failed, 3{arg}) rejects DeletionError.GaveUp
+              Retry(DeletionCandidate, 1{arg}) rejects NotAllowed
+            }
+            verify "a retry returns to review" forall (attempts) {
+              Retry(Failed, attempts{arg}) == {expected}
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A claim about a transition covers only the inputs the transition accepts (§6.9.6). A `String` parameter makes
+    /// Z3 refuse the claim, so the sampler answers it and must skip each input the transition rejects (#1925). The
+    /// same claim without the parameter is Z3's, the control. A guard that accepts none of the drawn inputs gives
+    /// the sampler no evidence: the claim stays unverified. A guard that overflows is a defect, not a refusal.
+    /// </summary>
+    [Theory]
+    [InlineData(true, "attempts < 3", "DeletionCandidate", VerificationState.Verified, "sampled")]
+    [InlineData(true, "attempts < 3", "(attempts >= 3 ? DeletionCandidate : Failed)", VerificationState.Failed, "counter-example at case 1: attempts = 2")]
+    [InlineData(true, "attempts == 2", "DeletionCandidate", VerificationState.Unverified, "no assertions were evaluated")]
+    [InlineData(true, "attempts * 1000 < 3000", "DeletionCandidate", VerificationState.Failed, "defect (arithmetic overflow) at case 3: the result exceeds the Integer range; attempts = 9223372036854775807")]
+    [InlineData(false, "attempts < 3", "DeletionCandidate", VerificationState.Verified, "proven")]
+    [InlineData(false, "attempts < 3", "(attempts >= 3 ? DeletionCandidate : Failed)", VerificationState.Failed, "assertion row 1 (line 25) is falsifiable — counter-example: attempts = 0")]
+    public void ATransitionClaim_HoldsOnlyOverTheInputsTheTransitionAccepts(
+        bool withNote, string guard, string expected, VerificationState state, string evidence)
+    {
+        WriteSource("r.trulic", RetryModule
+            .Replace("{note}", withNote ? ", note: String" : "", StringComparison.Ordinal)
+            .Replace("{arg}", withNote ? ", \"x\"" : "", StringComparison.Ordinal)
+            .Replace("{guard}", guard, StringComparison.Ordinal)
+            .Replace("{expected}", expected, StringComparison.Ordinal));
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Analysis!.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_DeletionStatus_a_retry_returns_to_review");
+        Assert.Equal(state, claim.State);
+        switch (evidence)
+        {
+            case "sampled":
+                Assert.True(claim.SampledCases > 0);
+                Assert.Equal(
+                    "Forall claim 'a retry returns to review' on `R.Del.DeletionStatus` is sampled, not proven: Z3 refused "
+                    + "to prove it: the literal `\"x\"` is refused: it names no `String` this encoder can state as a whole "
+                    + $"number (ADR-0029); it held on {claim.SampledCases} sampled case(s)",
+                    Assert.Single(run.Diagnostics, d => d.Location.Line == 24).Message);
+                break;
+            case "proven":
+                Assert.Null(claim.SampledCases);
+                Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+                Assert.DoesNotContain(run.Diagnostics, d => d.Location.Line == 24);
+                break;
+            case "no assertions were evaluated":
+                Assert.Equal(0, claim.SampledCases);
+                Assert.Contains(evidence, claim.Message, StringComparison.Ordinal);
+                Assert.Equal(DiagnosticCodes.ProofUndischarged,
+                    Assert.Single(run.Diagnostics, d => d.Location.Line == 24).Code);
+                break;
+            default:
+                Assert.Equal(evidence, claim.Message);
+                break;
+        }
+    }
 }
