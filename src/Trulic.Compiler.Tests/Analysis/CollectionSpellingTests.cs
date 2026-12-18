@@ -38,6 +38,8 @@ public sealed class CollectionSpellingTests
 
     [Theory]
     [InlineData("xs.Head", "FirstOrNone", 14)]
+    [InlineData("xs.firstOrNone", "FirstOrNone", 14)]
+    [InlineData("xs.lastOrNone", "LastOrNone", 14)]
     [InlineData("xs.Last", "LastOrNone", 14)]
     [InlineData("xs.Reverse.Head.Value", "FirstOrNone", 22)]
     [InlineData("xs.filter(x => true).Last", "LastOrNone", 32)]
@@ -66,6 +68,8 @@ public sealed class CollectionSpellingTests
 
     [Theory]
     [InlineData("missing.Head")]
+    [InlineData("missing.firstOrNone()")]
+    [InlineData("missing.lastOrNone()")]
     [InlineData("missing.some(x => true)")]
     [InlineData("1.Last")]
     public void InvalidReceiversStayAsWritten(string expression) =>
@@ -76,6 +80,7 @@ public sealed class CollectionSpellingTests
     [InlineData("some(1)", "any(predicate)")]
     [InlineData("every((x, y) => true)", "all(predicate)")]
     [InlineData("Head(1)", "FirstOrNone")]
+    [InlineData("lastOrNone(1)", "LastOrNone")]
     [InlineData("every", "all(predicate)")]
     [InlineData("forall", "all(predicate)")]
     public void InvalidCallsNameTheReplacementButRequireAnAuthorEdit(string expression, string replacement)

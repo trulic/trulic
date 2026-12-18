@@ -13,8 +13,6 @@ public static class MemberSpellings
     {
         ["length"] = "Length",
         ["text"] = "Text",
-        ["firstOrNone"] = "FirstOrNone",
-        ["lastOrNone"] = "LastOrNone",
         ["keys"] = "Keys",
         ["values"] = "Values",
         ["reverse"] = "Reverse",
@@ -33,8 +31,8 @@ public static class MemberSpellings
 
     internal static string? CollectionReplacement(string name) => name switch
     {
-        "Head" or "head" => "FirstOrNone",
-        "Last" or "last" => "LastOrNone",
+        "Head" or "head" or "firstOrNone" => "FirstOrNone",
+        "Last" or "last" or "lastOrNone" => "LastOrNone",
         "some" or "exists" => "any",
         "every" or "forall" => "all",
         _ => null,
