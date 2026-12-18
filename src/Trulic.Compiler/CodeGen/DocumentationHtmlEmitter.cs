@@ -1061,7 +1061,7 @@ public static class DocumentationHtmlEmitter
             var who = owner(item);
             var qualified = (who.scope ? who.scope + "." : "") + who.title + (name ? "." + name : "");
             choices.push({decl: who.decl, item: item, title: who.title + (name ? "." + name : ""), scope: who.scope, detail: detail,
-              text: text, lower: text === undefined ? undefined : text.toLowerCase(), name: qualified.toLowerCase(),
+              own: name.toLowerCase(), text: text, lower: text === undefined ? undefined : text.toLowerCase(), name: qualified.toLowerCase(),
               key: (qualified + " " + detail + " " + (text || "")).toLowerCase()});
           }
           var byCapability = new Map();
@@ -1207,7 +1207,7 @@ public static class DocumentationHtmlEmitter
             var plain = terms.filter(function (t) { return !special.test(t); });
             results.replaceChildren();
             var hits = new Set();
-            // The declaration of that exact name first, then names, then modules that hold every word, then other text.
+            // The declaration or command of that exact name first, then names, then modules that hold every word, then other text.
             var phrase = plain.join(" ");
             var ranked = [[], [], [], [], []];
             if (active) choices.forEach(function (choice) {
@@ -1223,7 +1223,7 @@ public static class DocumentationHtmlEmitter
               var title = choice.title.toLowerCase();
               var rank = !plain.length || !plain.every(function (t) { return choice.name.includes(t); }) ? 4
                 : !plain.every(function (t) { return title.includes(t); }) ? 3
-                : choice.item !== choice.decl ? 2 : title === phrase ? 0 : 1;
+                : choice.own === phrase || choice.item === choice.decl && title === phrase ? 0 : choice.item !== choice.decl ? 2 : 1;
               ranked[rank].push(choice);
             });
             var matched = [].concat.apply([], ranked);
