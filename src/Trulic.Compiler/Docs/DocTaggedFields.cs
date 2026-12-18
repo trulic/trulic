@@ -11,7 +11,18 @@ internal sealed class DocTaggedFields
 
     private readonly HashSet<SyntaxNode> _hiddenValues = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 
+    private readonly Dictionary<SyntaxNode, HashSet<SyntaxNode>> _rowResults = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+
     private DocTaggedFields() { }
+
+    public void HideResult(BoundVerifyRow row, BoundExpr value)
+    {
+        if (!_rowResults.TryGetValue(row.Syntax, out var hidden))
+            _rowResults[row.Syntax] = hidden = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+        hidden.Add(value.Syntax);
+    }
+
+    public bool HasHiddenResult(BoundVerifyRow row) => _rowResults.ContainsKey(row.Syntax);
 
     public void HideValue(BoundExpr value) => _hiddenValues.Add(value.Syntax);
 
@@ -78,13 +89,16 @@ internal sealed class DocTaggedFields
         return false;
     }
 
-    public bool IsEmpty => _names.Count == 0 && _hiddenValues.Count == 0;
+    public bool IsEmpty => _names.Count == 0 && _hiddenValues.Count == 0 && _rowResults.Count == 0;
 
     public HashSet<SyntaxNode>? CollectRedacted(BoundVerifyRow row, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
         if (IsEmpty && protectedArguments is null) return null;
         HashSet<SyntaxNode>? redacted = null;
         Collect(row, protectedArguments, ref redacted);
+        if (_rowResults.TryGetValue(row.Syntax, out var results))
+            foreach (var result in results)
+                AddRedacted(ref redacted, result);
         return redacted;
     }
 

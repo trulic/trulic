@@ -10,6 +10,7 @@ public sealed class DocDiagnosticRedaction
 {
     private readonly DocTaggedFields? _taggedFields;
     private readonly Dictionary<string, List<ProtectedDecl>> _protectedByModule = new(StringComparer.Ordinal);
+    private readonly HashSet<(string Module, SourceLocation At)> _protectedRows = [];
 
     private sealed record ProtectedDecl(string Name, SourceLocation Start, SourceLocation? End);
 
@@ -26,16 +27,26 @@ public sealed class DocDiagnosticRedaction
         foreach (var module in bound)
         {
             var list = new List<ProtectedDecl>();
+            var flows = redaction.Results.IsEmpty ? null : redaction.Results.FlowOf(module, []);
             foreach (var declaration in module.Declarations)
+            {
                 if (redaction.Protects(declaration) || redaction.HiddenValues(module, declaration) is not null)
                     list.Add(new ProtectedDecl(declaration.Name, declaration.Location, declaration.End));
+                else if (flows is not null)
+                    foreach (var row in declaration.VerificationRows())
+                        if (redaction.Fields.HasHiddenResult(row)
+                            || row.Inputs.Any(input => flows(input.Value is BoundFieldInit named ? named.Value : input.Value))
+                            || HirWalk.DescendantsAndSelf(row.Expectation).OfType<BoundExpr>().Any(flows))
+                            _protectedRows.Add((module.Name, row.Location));
+            }
             if (list.Count > 0)
                 _protectedByModule[module.Name] = list;
         }
     }
 
     internal bool ProtectsResult(string? module, SourceLocation at, string? message, string? actual, string? expected) =>
-        (module is not null && _protectedByModule.TryGetValue(module, out var declarations)
+        (module is not null && _protectedRows.Contains((module, at)))
+        || (module is not null && _protectedByModule.TryGetValue(module, out var declarations)
             && declarations.Any(decl => Contains(decl.Start, decl.End, at)))
         || (message is not null && _taggedFields?.Renders(message) == true)
         || (actual is not null && _taggedFields?.Renders(actual) == true)
@@ -80,6 +91,9 @@ public sealed class DocDiagnosticRedaction
 
         if (!CarriesValueText(diagnostic.Code))
             return false;
+
+        if (moduleName is not null && _protectedRows.Contains((moduleName, diagnostic.Location)))
+            return true;
 
         if (moduleName is null || !_protectedByModule.TryGetValue(moduleName, out var protectedDecls))
             return false;

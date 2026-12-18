@@ -617,6 +617,39 @@ public class LiveVerificationEndToEndTests
             r => Assert.Equal(VerificationState.Unverified, r.State));
     }
 
+    [Fact]
+    public async Task FailedExamples_HideProtectedValuesAndKeepPublicFailuresOnTheSameFunction()
+    {
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        await coordinator.OnDocumentChangedAsync("lib.trulic", Parse("""
+            module Audit.Lib
+            tag Secret
+            shape Item {
+                @Secret V: Integer
+                example One { V: 93847162 }
+            }
+            """));
+        await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+        await coordinator.OnDocumentChangedAsync("use.trulic", Parse("""
+            module Audit.Use
+            import Audit.Lib as L
+            pure Read(n: Integer): Integer
+                verify "read" {
+                    (L.Item.One.V) == 93847165
+                    (24) == 25
+                    (24) == Item.One.V
+                }
+            { return n }
+            """));
+        await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+        var failures = VerifyDiagnosticsConverter.Convert(coordinator.States.SnapshotForFile("use.trulic"));
+        Assert.Equal([
+            "Read \"read\" row 1 ([redacted]): expected: [redacted] — actual:   [redacted]",
+            "Read \"read\" row 2 (n = 24): expected: 25 — actual:   24",
+            "Read \"read\" row 3 ([redacted]): expected: [redacted] — actual:   [redacted]",
+        ], failures.OrderBy(d => d.Location.Line).Select(d => d.Message));
+    }
+
     private static SourceModule Parse(string source)
     {
         var (module, _) = SourceModule.TryParse(source);
