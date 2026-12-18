@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-07-15
-amended: 2026-12-10
+amended: 2026-12-18
 ---
 
 # Spec honesty: cut-by-default, the Planned appendix, and deliberate rejections
@@ -118,11 +118,22 @@ policy for futures.
   regulated lotteries, trial randomization — plus hash-based deterministic
   bucketing for the A/B-style cases that don't need randomness at all).
 
-**Documented as real (rewrite, not cut):**
-- **§4.6 implicit input binding** — the facade surface exists
-  (`FacadeEmitter`/`ParserEmitter`); §4.6 is rewritten as a normative
-  contract of the facade's actual shape after the #501 rework lands (the one
-  docs section with a hard dependency on an implementation PR).
+## Typed .NET calls (amendment 2026-12-18)
+
+The decision to keep implicit input binding in §4.6 assumed that one call
+could validate a primitive and still tell the host why a rule refused it.
+In #1857 the generated facade reduced an alias rejection to text. A rule
+with its own rejection then gave the caller `object` for either error.
+
+The host now builds the input and calls the typed function. [ADR-0041](0041-a-landing-is-a-call-that-can-reject.md)
+gives the host the alias rejection through `Create`. [ADR-0052](0052-alias-default-guards-input-wire-casing-and-json-alignment.md)
+covers full and partial input. The rule keeps its [declared rejections](0069-a-function-check-declares-its-rejection.md).
+
+This assumes that the host owns the response to invalid input. A generated
+union per function would preserve both types but would also choose how
+each application groups validation and domain errors. Instead, callers of
+`FunctionsFacade` must migrate to [typed calls](../language-reference.md#46-typed-net-calls).
+An application can name its own adapter and combine the errors there.
 
 ## Generated-docs emission policy (#406)
 

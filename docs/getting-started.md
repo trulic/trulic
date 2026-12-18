@@ -63,7 +63,7 @@ shape User {
 
 pure Submit(order: Order, actor: User): Order rejects OrderError
   verify "Order Submission" {
-    // Success case - implicit Ok() unwrapping
+    // Check the returned order.
     (Order.Standard, User.Standard) == Order.Standard with { Status: OrderStatus.Submitted }
 
     // Error case - using rejects operator

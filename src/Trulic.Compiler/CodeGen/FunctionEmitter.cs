@@ -147,7 +147,7 @@ public static class FunctionEmitter
         return t;
     }
 
-    internal static string? ErrorTypeOf(
+    private static string? ErrorTypeOf(
         CodeGenSession session,
         BoundFunctionDecl decl, EmitContext? context, VariantDomainIndex? index = null, string? moduleName = null)
     {

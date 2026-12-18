@@ -226,7 +226,7 @@ A variant judged equivalent by proof or exhaustive comparison, excluded from dis
 _Avoid_: equivalent mutant.
 
 **Logic Hash**:
-The semantic identity of a named top-level declaration (function, shape, entity, union, …) — a content hash over its declaration in the Typed IR (spans, comments, doc comments, `because` and rationale text stripped), folded across its transitive call-closure. Its `verify`, `forall` and `example` blocks enter only the specified hash, which mutation evidence keys. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition rows and rows of facts — which group under their owning shape / entity / union — not just function verifies. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — executable changes use this hash; evidence measurements also track visibility and row dependencies.
+The semantic identity of a named top-level declaration (function, shape, entity, union, …) — a content hash over its declaration in the Typed IR (spans, comments, doc comments, `because` and rationale text stripped), folded across its transitive call-closure. Its `verify`, `forall` and `example` blocks enter only the specified hash, which mutation evidence keys. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition rows and rows of facts — which group under their owning shape / entity / union — not just function verifies. The proof cache and LSP affected-verify targeting use this hash ([§6.7](docs/language-reference.md#67-logic-hash)). Evidence measurements also track visibility and row dependencies.
 _Avoid_: checksum, fingerprint (reserve "trace fingerprint" for the distinct runtime-execution hash).
 
 **Consumed-symbol set** (also **consumed-proof set**):
@@ -261,7 +261,7 @@ _Avoid_: promise, pledge, commitment (as the noun for this concept). The plain v
 The architectural pattern Trulic enforces — Trulic owns deterministic domain logic (core); host code owns I/O, persistence, orchestration, and input validation (shell).
 
 **Boundary parser**:
-Host-layer code at the seam where raw input enters the domain. Two flavours: `Validate` (fail-fast, used by the core) and `ParseAccumulating` / `ValidateAll` (collects every error, used for UX/API responses).
+A generated parser that reports errors at their input paths. `Parse` checks the full input. `ParseInput` checks supplied fields and returns an `Input<T>` for a later full parse. For a constrained alias, `Create` checks a base value and returns the first rejection or the alias. See [typed .NET calls](docs/language-reference.md#46-typed-net-calls).
 _Avoid_: parser, validator (qualify as boundary parser).
 
 **Living documentation**:

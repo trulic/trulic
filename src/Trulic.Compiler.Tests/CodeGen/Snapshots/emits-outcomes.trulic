@@ -1,11 +1,5 @@
 module Snapshot.EmitOutcomes
 
-// Kitchen-sink for DomainOutcome<T>-aware verify/facade emission (#501):
-// covers emit-only, return-only, return+emit, and rejects+emit functions,
-// each with the verify shapes (equality, pattern, emits-clause, rejects)
-// whose Run bodies must peel the DomainOutcome (and Result) wrappers, plus a
-// constrained-alias parameter so the facade is exercised over emitting code.
-
 union OrderEvent {
   Submitted(OrderId: String, Total: Integer)
   Reserved(OrderId: String)
@@ -80,7 +74,6 @@ pure Confirm(orderId: String, isDraft: Boolean): String
   return orderId
 }
 
-// constrained-alias param + emit → the facade must carry DomainOutcome<T>.
 pure Reserve(orderId: String, qty: Quantity): String
   verify "reserves and emits" {
     ("ORD-7", 3) == "ORD-7"

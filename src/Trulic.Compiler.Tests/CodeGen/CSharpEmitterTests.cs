@@ -479,7 +479,7 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void ModuleWithTypedAliasParam_EmitsFacadeWithModuleName()
+    public void AliasParameter_EmitsOnlyTheTypedApi()
     {
         var results = EmitAll("""
             module Test.Billing
@@ -492,54 +492,8 @@ public class CSharpEmitterTests
             }
             """);
 
-        var facadeFile = results.FirstOrDefault(r => r.HintName.Contains("Facade"));
-        Assert.NotNull(facadeFile.SourceText);
-        Assert.Contains("BillingFunctionsFacade", facadeFile.SourceText);
-        Assert.Contains("decimal amount", facadeFile.SourceText);
-    }
-
-    [Fact]
-    public void FacadeWithRejects_UsesObjectErrorType()
-    {
-        var results = EmitAll("""
-            module Test.Billing
-
-            error CalcError {
-              InvalidInput(Reason: String)
-            }
-
-            type Money: Decimal
-              check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
-
-            pure Calculate(amount: Money): Decimal
-              rejects CalcError
-            {
-              return amount.Value
-            }
-            """);
-
-        var facadeFile = results.FirstOrDefault(r => r.HintName.Contains("Facade"));
-        Assert.NotNull(facadeFile.SourceText);
-        Assert.Contains("Result<decimal, object>", facadeFile.SourceText);
-    }
-
-    [Fact]
-    public void FacadeWithoutRejects_UsesStringErrorType()
-    {
-        var results = EmitAll("""
-            module Test.Billing
-
-            type Money: Decimal
-              check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
-
-            pure Calculate(amount: Money): Decimal {
-              return amount.Value
-            }
-            """);
-
-        var facadeFile = results.FirstOrDefault(r => r.HintName.Contains("Facade"));
-        Assert.NotNull(facadeFile.SourceText);
-        Assert.Contains("Result<decimal, string>", facadeFile.SourceText);
+        Assert.Equal(["BillingFunctions.g.cs", "Money.g.cs", "__TrulicParseSupport.g.cs"],
+            results.Select(file => file.HintName).Order(StringComparer.Ordinal));
     }
 
     // =========================================================================
@@ -1242,27 +1196,6 @@ public class CSharpEmitterTests
 
         Assert.Contains("namespace Acme.Billing.Domain.Refunds;", output);
         Assert.DoesNotContain("namespace Refunds;", output);
-    }
-
-    [Fact]
-    public void ConfigNamespacePrefix_QualifiesFacadeAliasValidation()
-    {
-        var module = TrulicParser.Parse("""
-            module Rules
-
-            type Pick: Integer
-              check value >= 0 rejects BadPick
-
-            pure Pick(value: Pick): Integer {
-              return value
-            }
-            """);
-
-        var output = string.Join("\n",
-            CSharpEmitter.Emit(module, config: ConfigWithPrefix("Acme.Domain"))
-                .Select(o => o.SourceText));
-
-        Assert.Contains("global::Acme.Domain.Rules.Pick.Validate(value)", output);
     }
 
     [Fact]

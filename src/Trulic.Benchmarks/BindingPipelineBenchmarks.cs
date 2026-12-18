@@ -50,7 +50,7 @@ public class BindingPipelineBenchmarks
             ["Basket.g.cs", "Code.g.cs", "Line.g.cs", "Method.g.cs", "PIIAttribute.g.cs", "__TrulicParseSupport.g.cs"]);
         AssertHints(ParseAnalyzeEmit_OrderTransitions(), ["Commerce.Orders.__TrulicVerificationManifest.g.cs",
             "Money.g.cs", "Order.g.cs", "OrderError.g.cs", "OrderStatus.g.cs", "OrdersFunctions.g.cs",
-            "OrdersFunctionsFacade.g.cs", "Rate.g.cs", "__TrulicParseSupport.g.cs"]);
+            "Rate.g.cs", "__TrulicParseSupport.g.cs"]);
     }
 
     [Benchmark]

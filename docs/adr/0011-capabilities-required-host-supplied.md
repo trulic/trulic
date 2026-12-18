@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-07-15
+amended: 2026-12-18
 ---
 
 # Capabilities are required host-supplied parameters; codegen never defaults them
@@ -36,9 +37,8 @@ by verification (frozen per verify row, arbitrary-but-fixed in proofs).
 - The Logic Hash no longer folds "active capability defaults" — it is purely
   source-derived. No cache migration needed: the proof cache key includes
   `trulicVersion`.
-- Breaking ABI change; ships inside the 0.x preview window before first
-  public release, alongside the DomainOutcome facade rework (#501) so the
-  ABI breaks once.
+- A host adapter must pass each capability to the typed function
+  ([ADR-0017](0017-spec-honesty-cuts-and-rejections.md#typed-net-calls-amendment-2026-12-18)).
 - Post-launch, additive option if boundary ceremony hurts: a generated
   per-module capability-context record (one struct the host fills per
   request), natural to pair with a host adapter (#352). Explicitly not a

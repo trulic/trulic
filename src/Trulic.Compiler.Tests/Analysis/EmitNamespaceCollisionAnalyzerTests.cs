@@ -182,12 +182,8 @@ public class EmitNamespaceCollisionAnalyzerTests
     }
 
     [Fact]
-    public void SharedNamespace_FacadeCollidesWithDeclaredType_Reported()
+    public void SharedNamespace_AliasParameterLeavesFunctionsFacadeAvailable()
     {
-        // The prefixed module has a function with a typed-alias parameter, so it
-        // emits a RefundsFunctionsFacade class. The co-located extern module
-        // declares a union with the facade's name — without facade tracking this
-        // falls through to CS0101 in generated code.
         var prefixed = Parse("""
             module Refunds
 
@@ -206,13 +202,7 @@ public class EmitNamespaceCollisionAnalyzerTests
             """);
 
         var result = SemanticAnalyzer.Analyze([prefixed, externMod], ConfigWithPrefix("Acme"));
-        var collisions = Collisions(result.Diagnostics);
-
-        // Only the facade collides: the extern module has no functions, so the
-        // RefundsFunctions class is unique to the prefixed module.
-        Assert.Equal(2, collisions.Count);
-        Assert.All(collisions, d => Assert.Contains(
-            "RefundsFunctionsFacade", d.Message, StringComparison.Ordinal));
+        Assert.Empty(Collisions(result.Diagnostics));
     }
 
     // -----------------------------------------------------------------------
@@ -308,7 +298,6 @@ public class EmitNamespaceCollisionAnalyzerTests
             "Dashboard",                                   // shape
             "DashboardTransitions",                        // read model's transitions class
             "DomainFunctions",                             // functions class (leaf = Domain)
-            "DomainFunctionsFacade",                       // facade (Fee has a typed-alias param)
             "Verification.__TrulicVerificationManifest",   // manifest (module verifies)
         }.OrderBy(n => n, StringComparer.Ordinal).ToList();
 
@@ -366,31 +355,6 @@ public class EmitNamespaceCollisionAnalyzerTests
     // -----------------------------------------------------------------------
     // No false positives
     // -----------------------------------------------------------------------
-
-    [Fact]
-    public void SharedNamespace_NoTypedAliasParams_NoFacadeCollision()
-    {
-        // A module whose functions take only built-in types emits no facade,
-        // so a co-located union named like the facade is not a collision.
-        var prefixed = Parse("""
-            module Refunds
-
-            pure Double(n: Integer): Integer {
-              return n * 2
-            }
-            """);
-        var externMod = Parse("""
-            extern module Acme.Refunds impl "refunds.impl.cs"
-
-            union RefundsFunctionsFacade {
-              Marker
-            }
-            """);
-
-        var result = SemanticAnalyzer.Analyze([prefixed, externMod], ConfigWithPrefix("Acme"));
-
-        Assert.Empty(Collisions(result.Diagnostics));
-    }
 
     [Fact]
     public void SharedNamespace_OnlyOneModuleEmitsManifest_NoManifestCollision()

@@ -1539,8 +1539,8 @@ public class DivisionGuardAnalyzerTests
     /// The tag sub-cube is independent of <see cref="SharedRootPosition"/>.
     /// It spells every declaration route that can emit a tag argument. Shape
     /// and entity fields share <c>FieldTagRoots</c>; both transition owners
-    /// share <c>TransitionParamTagRoots</c>; function and facade parameters
-    /// share the function-parameter route. All three helpers return empty
+    /// share <c>TransitionParamTagRoots</c>. Function parameters use their own
+    /// route. All three helpers return empty
     /// scope with no executable entry guards. Meanwhile,
     /// <c>TagAttributes_AreEmittedOnlyForFieldsAndParameters</c>
     /// derives the emitter-side population and

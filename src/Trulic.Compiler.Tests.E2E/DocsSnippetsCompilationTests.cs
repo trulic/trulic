@@ -156,6 +156,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.UnionMachine",
         "docs/language-reference.md#Docs.Verify.Limit",
         "docs/language-reference.md#Docs.Wrapping",
+        "docs/language-reference.md#Shop.Shipping",
         "docs/usage-guide.md#Guide.SafeDivide",
     ];
 
@@ -197,6 +198,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.BareLet",
         "docs/language-reference.md#Docs.CapabilityScope",
         "docs/language-reference.md#Docs.CompoundDivisor",
+        "docs/language-reference.md#Docs.DirectResult",
         "docs/language-reference.md#Docs.HostMemberPattern",
         "docs/language-reference.md#Docs.LetTwoUses",
         "docs/language-reference.md#Docs.Loaded",
@@ -429,6 +431,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.UnionMachine", 4),
         ("docs/language-reference.md#Docs.Verify.Limit", 2),
         ("docs/language-reference.md#Docs.Wrapping", 2),
+        ("docs/language-reference.md#Shop.Shipping", 4),
         ("docs/usage-guide.md#Guide.SafeDivide", 4),
     ];
 
@@ -604,8 +607,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(27, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(28, claims.Count);
+        Assert.Equal(29, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(30, claims.Count);
     }
 
     [Fact]
@@ -628,11 +631,11 @@ public class DocsSnippetsCompilationTests
         var checkedOnly = unexecuted.Count(s =>
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
-        Assert.Equal(23, ignored);
+        Assert.Equal(21, ignored);
         Assert.Equal(14, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(10, checkedOnly);
-        Assert.Equal(47, unexecuted.Count);
+        Assert.Equal(45, unexecuted.Count);
     }
 
     /// <summary>

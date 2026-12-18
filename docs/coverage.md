@@ -573,7 +573,7 @@ twice, and fails when the two answers differ or when either is incomplete.
 Every type the Trulic compiler emits carries
 `[ExcludeFromCodeCoverage]`, so dotnet-coverage / coverlet / VS coverage
 leave generated code out of your line/branch denominators. Boundary
-parsers, verification manifests, and facade overloads your host never calls
+parsers and verification manifests your host never calls
 would otherwise silently sink an adopter's coverage gate — the logic's
 coverage is measured where it is written, in the `.trulic` source, by the
 verification obligations and this report.
