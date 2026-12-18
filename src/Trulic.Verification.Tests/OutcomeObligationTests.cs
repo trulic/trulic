@@ -474,6 +474,39 @@ public sealed class OutcomeObligationTests : IDisposable
     }
 
     [Theory]
+    [InlineData("match s { L.Variants.Open => 1, _ => 4 }")]
+    [InlineData("table (s) { (L.Variants.Open) => 1, (_) => 4 }")]
+    public void AnAliasNamedVariants_UsesTheSameEnumInTheCheckAndTheDecision(string decision)
+    {
+        var lib = Path.Combine(_dir, "Lib.trulic");
+        var app = Path.Combine(_dir, "App.trulic");
+        File.WriteAllText(lib, """
+            module Hf.Lib
+            enum Status { Open, Closed }
+            type Variants: Status
+            """);
+        File.WriteAllText(app, $$"""
+            module Hf.App
+            import Hf.Lib as L { Status, Variants }
+            error E { Invalid }
+            pure Score(s: Status): Integer
+              rejects E
+              check s != L.Variants.Closed rejects E.Invalid
+              verify "scores" {
+                (Status.Open) == 1
+                (Status.Closed) rejects E.Invalid
+              }
+            { return {{decision}} }
+            """);
+
+        var run = VerifyRunner.RunFiles([lib, app]);
+        Assert.Empty(Errors(run));
+        var owner = Assert.Single(TrulicCoverage.Compute(run), o => o.Target == "Hf.App.Score");
+        Assert.Equal([CoverageEvidence.ByExample, CoverageEvidence.Dead],
+            owner.Outcomes.Where(o => o.Key.Line == 11).OrderBy(o => o.Key.OutcomeId).Select(o => o.Evidence));
+    }
+
+    [Theory]
     [InlineData("match s { Status.Open => 1, Status.Pending => 2, _ => 4 }", "arm `_ => 4`", 59)]
     [InlineData("table (s) { (Status.Open) => 1, (Status.Pending) => 2, (_) => 4 }", "table row `(_) => 4`", 65)]
     public void EnumFallback_OwesARowOnlyWhenAdmitted(string decision, string fallback, int column)

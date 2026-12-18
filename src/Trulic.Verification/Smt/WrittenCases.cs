@@ -33,8 +33,6 @@ internal static class WrittenCases
     internal static (string Union, string Case)? OfPattern(
         BoundPattern pattern, BoundModule hir, Func<string, IReadOnlyList<EffectiveVariant>?> variantsOf)
     {
-        if (pattern.WrittenPath is [.., var builtUnion, "Variants", var builtCase])
-            return (builtUnion, builtCase);
         var bound = hir.PatternAt(pattern) ?? (pattern.Synthesized ? pattern : null);
         (string, string)? NamedCase(BoundPattern written, string name) =>
             UnionName(written.Slot, hir) is { } met
@@ -60,9 +58,7 @@ internal static class WrittenCases
 
     /// <summary>The union and case a name spells as a value, such as <c>Active</c> or <c>Status.Active</c>.</summary>
     internal static (string Union, string Case)? OfValue(BoundExpr node, BoundModule hir) =>
-        node.WrittenPath is [.., var builtUnion, "Variants", var builtCase]
-            ? (builtUnion, builtCase)
-            : hir.SymbolAt(node) is BoundVariantSymbol { Owner: var owner } symbol && UnionName(owner, hir) is { } union
-                ? (union, symbol.Name)
-                : null;
+        hir.SymbolAt(node) is BoundVariantSymbol { Owner: var owner } symbol && UnionName(owner, hir) is { } union
+            ? (union, symbol.Name)
+            : null;
 }

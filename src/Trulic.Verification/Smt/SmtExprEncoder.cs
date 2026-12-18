@@ -1908,7 +1908,7 @@ internal sealed class SmtExprEncoder
         _ => Array.Empty<BoundNode>(),
     };
 
-    private static bool TryReadBuiltVariantPattern(
+    private bool TryReadBuiltVariantPattern(
         BoundPattern pattern, out string union, out string variant, out IReadOnlyList<BoundNode> payload)
     {
         if (pattern is BoundVariantPattern { Synthesized: true, UnionOwner: { Length: > 0 } synthOwner } synthVariant)
@@ -1922,6 +1922,7 @@ internal sealed class SmtExprEncoder
         union = string.Empty;
         variant = string.Empty;
         payload = Array.Empty<BoundNode>();
+        if (Hir is not null && !pattern.Synthesized) return false;
 
         var (path, arguments) = pattern switch
         {
@@ -2521,7 +2522,7 @@ internal sealed class SmtExprEncoder
     {
         if (Hir?.Owning(node) is { } hir && WrittenCases.OfValue(node, hir) is { } named)
             return named;
-        if (node.WrittenPath is [.., var builtUnion, "Variants", var builtCase])
+        if ((Hir is null || node.Synthesized) && node.WrittenPath is [.., var builtUnion, "Variants", var builtCase])
             return (builtUnion, builtCase);
         if (Hir is { } activeHir)
         {
