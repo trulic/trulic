@@ -296,8 +296,7 @@ internal static class DocsOutput
                 FailedBuildDocs.SortDiagnostics(allDiagnostics),
                 FailedBuildDocs.SortUnavailable(allUnavailable))
             {
-                RejectedClaims = [.. allRejected.Distinct().OrderBy(claim => claim.Module, StringComparer.Ordinal)
-                    .ThenBy(claim => claim.Target, StringComparer.Ordinal).ThenBy(claim => claim.Entry, StringComparer.Ordinal)],
+                RejectedClaims = FailedBuildDocs.SortRejected(allRejected),
             }
             : DocBuildStatus.Passed;
 

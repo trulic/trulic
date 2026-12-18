@@ -38,7 +38,7 @@ public static partial class DocumentationMarkdownEmitter
     private enum ModuleBuild { Unknown, Passed, Own, Elsewhere }
 
     /// <summary>Where the build failed, as this module's page tells it: the banner and the summary both read it. The
-    /// module failed the build when it has an error diagnostic or holds a claim that <c>verify.failOn</c> rejects
+    /// module failed the build when it has an error diagnostic or holds a result in <c>build.rejectedClaims</c>
     /// (#1949); otherwise the failure is elsewhere.</summary>
     private static (ModuleBuild Verdict, IReadOnlyList<DocBuildDiagnostic> Diagnostics, IReadOnlyList<DocRejectedClaim> Rejected)
         BuildOf(DocSystem docs, DocModule module)
@@ -64,25 +64,39 @@ public static partial class DocumentationMarkdownEmitter
 
     /// <summary>One phrase for each rule and rejected result of the module, such as
     /// <c>verify.failOn rejects 1 sampled claim [Fee “price”]</c> or <c>1 failed example skips mutation analysis
-    /// [Double “wrong”, row 1]</c>. A claim keeps its own result in the summary.</summary>
+    /// [Double “wrong”, row 1]</c>. A claim keeps its own result in the summary. A result that the summary does not
+    /// list, such as an invariant that a transition must preserve, is a verification condition of its declaration.</summary>
     private static IEnumerable<string> Rejections(Page page, DocModule module, IReadOnlyList<DocRejectedClaim> rejected)
     {
         var claims = module.Summary is { } summary ? summary.Examples.Concat(summary.ForallClaims).ToList() : [];
         return rejected
             .Select(entry => (Claim: claims.FirstOrDefault(c => c.Reference.Target == entry.Target && c.Reference.Entry == entry.Entry), Entry: entry))
-            .GroupBy(item => (item.Entry.Rule, item.Entry.State, Example: item.Claim?.Row is not null))
-            .OrderBy(group => group.Key.Rule).ThenBy(group => group.Key.State).ThenBy(group => group.Key.Example)
+            .GroupBy(item => (item.Entry.Rule, item.Entry.State, Kind: item.Claim is null ? RejectedKind.Condition
+                : item.Claim.Row is not null ? RejectedKind.Example : RejectedKind.Claim))
+            .OrderBy(group => group.Key.Rule).ThenBy(group => group.Key.State).ThenBy(group => group.Key.Kind)
             .Select(group =>
             {
                 var count = group.Count();
-                var noun = group.Key.Example ? (count == 1 ? "example" : "examples") : (count == 1 ? "claim" : "claims");
+                var noun = group.Key.Kind switch
+                {
+                    RejectedKind.Example => count == 1 ? "example" : "examples",
+                    RejectedKind.Claim => count == 1 ? "claim" : "claims",
+                    _ => count == 1 ? "verification condition" : "verification conditions",
+                };
                 var counted = count.ToString(CultureInfo.InvariantCulture) + " " + DocJson.NameOf(group.Key.State) + " " + noun;
-                var names = string.Join(", ", group.Select(item => item.Claim is { } claim ? ClaimName(page, claim) : InlineCode(item.Entry.Target + "." + item.Entry.Entry)));
+                var names = group.Key.Kind == RejectedKind.Condition
+                    ? "of " + string.Join(", ", group.Select(item => InlineCode(DeclarationOf(module, item.Entry.Target))).Distinct(StringComparer.Ordinal))
+                    : string.Join(", ", group.Select(item => ClaimName(page, item.Claim!)));
                 return group.Key.Rule == DocRejectingRule.FailOn
                     ? "`verify.failOn` rejects " + counted + " " + names
                     : counted + " " + (count == 1 ? "skips" : "skip") + " mutation analysis " + names;
             });
     }
+
+    private enum RejectedKind { Example, Claim, Condition }
+
+    private static string DeclarationOf(DocModule module, string target) =>
+        target.StartsWith(module.Name + ".", StringComparison.Ordinal) ? target[(module.Name.Length + 1)..] : target;
 
     private static readonly string[] ResultOrder =
         ["verified", "proven", "sampled", "failed", "unverified", "refused", "skipped", "noResult", "notRun"];

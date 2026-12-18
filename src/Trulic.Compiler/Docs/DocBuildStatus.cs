@@ -99,7 +99,7 @@ public sealed record DocBuildStatus(
     public static DocBuildStatus Passed { get; } = new(DocBuildOutcome.Passed, [], [], []);
 
     [DocOptional]
-    [Description("The claims whose result fails the build, each with the module that holds it and the rule that rejects it, sorted by module, target and entry. A claim keeps its own result in the module.")]
+    [Description("The verification claims whose result fails the build, each with the module that holds it and the rule that rejects it, sorted by module, target and entry. A claim is an example, a `forall` claim, or a verification condition of a declaration, such as an invariant that a transition preserves. A claim keeps its own result in the module.")]
     public IReadOnlyList<DocRejectedClaim> RejectedClaims { get; init; } = [];
 }
 

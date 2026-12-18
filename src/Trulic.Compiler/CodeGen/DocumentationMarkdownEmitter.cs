@@ -151,7 +151,7 @@ public static partial class DocumentationMarkdownEmitter
         if (failed is not null)
             WriteBuildFailureSections(sb, docs, failed, badgeMark);
 
-        // What failed the build in each module: its errors, and its claims that verify.failOn rejects (#1949).
+        // What failed the build in each module: its errors, and its results in build.rejectedClaims (#1949).
         var moduleErrors = failed is null
             ? new Dictionary<string, string>(StringComparer.Ordinal)
             : failed.Diagnostics.Where(d => d.Module is not null).Select(d => (Module: d.Module!, Rejected: false))
@@ -160,7 +160,7 @@ public static partial class DocumentationMarkdownEmitter
                 .ToDictionary(g => g.Key, g => string.Join(", ", new[]
                 {
                     (Count: g.Count(item => !item.Rejected), One: "error", Many: "errors"),
-                    (Count: g.Count(item => item.Rejected), One: "rejected claim", Many: "rejected claims"),
+                    (Count: g.Count(item => item.Rejected), One: "rejected result", Many: "rejected results"),
                 }.Where(part => part.Count > 0).Select(part => part.Count.ToString(CultureInfo.InvariantCulture) + " " + (part.Count == 1 ? part.One : part.Many))),
                     StringComparer.Ordinal);
 

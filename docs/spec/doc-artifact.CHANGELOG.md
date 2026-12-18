@@ -20,8 +20,8 @@ When the shape changes:
 
 ## 0.59 — Claims that verify.failOn rejects (#1949)
 
-- A failed `build` has `rejectedClaims`: each claim whose result fails the build, with its module, target, entry, the rejected `state` (`failed`, `unverified`, `refused` or `sampled`) and the `rule`. The rule `failOn` means that `verify.failOn` lists the result. The rule `greenBaseline` means that a verify row that is not green skipped the mutation analysis of its declaration.
-- A module page uses `rejectedClaims` to say that its own claim fails the build. A claim keeps its own result in its module.
+- A failed `build` has `rejectedClaims`: each verification claim whose result fails the build (an example, a `forall` claim, or a verification condition of a declaration), with its module, target, entry, the rejected `state` (`failed`, `unverified`, `refused` or `sampled`) and the `rule`. The rule `failOn` means that `verify.failOn` lists the result. The rule `greenBaseline` means that a verify row that is not green skipped the mutation analysis of its declaration.
+- A module page uses `rejectedClaims` to say that its own claim fails the build. A claim keeps its own result in its module. The page names a verification condition by its declaration, and the index counts rejected results.
 
 ## 0.58 — Module evidence summary (#1047)
 

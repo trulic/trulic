@@ -390,7 +390,7 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
             Assert.Contains("> **Build failed:** Another part of this `trulic compile` attempt failed", Page(other), StringComparison.Ordinal);
 
             var readme = Generated("README.md").Split('\n');
-            Assert.EndsWith("(**build failed**: 1 rejected claim)", Assert.Single(readme, line => line.Contains($"]({owner}.md)", StringComparison.Ordinal)), StringComparison.Ordinal);
+            Assert.EndsWith("(**build failed**: 1 rejected result)", Assert.Single(readme, line => line.Contains($"]({owner}.md)", StringComparison.Ordinal)), StringComparison.Ordinal);
             Assert.DoesNotContain("build failed", Assert.Single(readme, line => line.Contains($"]({other}.md)", StringComparison.Ordinal)), StringComparison.Ordinal);
 
             var html = Generated("index.html");
@@ -435,6 +435,40 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
         Assert.Equal("""{"module":"Test.Verify.Fail","target":"Test.Verify.Fail.Double","entry":"Double_wrong_expectation","state":"failed","rule":"greenBaseline"}""",
             Assert.Single(Docs()["build"]!["rejectedClaims"]!.AsArray())!.ToJsonString());
         AssertReconciles("Test.Verify.Fail", "examples failed 1");
+    }
+
+    /// <summary>A transition that breaks an invariant fails a verification condition that the summary does not list.
+    /// The page names the declaration that holds it, not the internal entry of the condition.</summary>
+    [Fact]
+    public void ARejectedVerificationCondition_NamesItsDeclaration()
+    {
+        Write("trulic.json", """{"docs":{"formats":["markdown","json"]}}""");
+        Write("Account.trulic", """
+            module Test.InvEdit
+
+            union S { Pending, Active }
+
+            shape Account {
+              Balance: Integer
+              Status: S
+
+              transitions on Status {
+                Deposit(amount: Integer) {
+                  Active => Active
+                    with { Balance: Balance - amount }
+                }
+              }
+
+              check Balance >= 0 rejects Bad("neg")
+            }
+            """);
+        Assert.Equal(1, Compile());
+        var rejected = Assert.Single(Docs()["build"]!["rejectedClaims"]!.AsArray())!;
+        Assert.Equal(("Test.InvEdit", "failed", "failOn"),
+            ((string)rejected["module"]!, (string)rejected["state"]!, (string)rejected["rule"]!));
+        Assert.Equal("- **Build:** failed in this module (`TRULIC3005`, `TRULIC3020`; `verify.failOn` rejects 1 failed verification condition of `Account.Deposit`)",
+            Summary("Test.InvEdit")[0]);
+        Assert.Contains("- [`Test.InvEdit`](Test.InvEdit.md) _[no claims]_ (**build failed**: 4 errors, 1 rejected result)", Generated("README.md").Split('\n'));
     }
 
     /// <summary>In a workspace, a member whose claim <c>verify.failOn</c> rejects owns the failure, and its

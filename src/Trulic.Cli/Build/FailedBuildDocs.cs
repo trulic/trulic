@@ -54,7 +54,7 @@ internal static class FailedBuildDocs
         bool failOnSampled,
         int mutationErrors,
         int proofErrors,
-        IReadOnlySet<string>? skippedMutationTargets = null)
+        IReadOnlySet<string>? skippedMutationTargets)
     {
         var reasons = new List<string>();
         if (failed > 0 && failOn.Contains(VerificationState.Failed))
@@ -89,7 +89,7 @@ internal static class FailedBuildDocs
     /// rejected claim from a failure elsewhere (#1949). <c>verify.failOn</c> rejects the results the exit code counts,
     /// and the green baseline rejects each row that skipped the mutation analysis of its declaration.</summary>
     internal static List<DocRejectedClaim> RejectedClaims(VerifyRun run, IReadOnlySet<VerificationState> failOn, bool failOnSampled,
-        IReadOnlySet<string>? skippedMutationTargets = null)
+        IReadOnlySet<string>? skippedMutationTargets)
     {
         var modules = run.ModuleFiles.ToLookup(p => p.Value, p => p.Key, ProjectFolders.Comparer);
         var skipping = skippedMutationTargets is { Count: > 0 }
@@ -103,7 +103,7 @@ internal static class FailedBuildDocs
             VerificationState.Refused => DocFailOnState.Refused,
             _ => null,
         };
-        return
+        List<DocRejectedClaim> rejected =
         [
             .. run.Results
                 .Select(row => (Row: row, Module: modules[row.SourceFile].FirstOrDefault(),
@@ -115,12 +115,18 @@ internal static class FailedBuildDocs
                 .Where(item => item is { Module: not null, Rejection: not null })
                 .Select(item => new DocRejectedClaim(item.Module!, item.Row.TargetFunction, item.Row.EntryName,
                     item.Rejection!.Value.Item1, item.Rejection.Value.Item2))
-                .Distinct()
-                .OrderBy(claim => claim.Module, StringComparer.Ordinal)
-                .ThenBy(claim => claim.Target, StringComparer.Ordinal)
-                .ThenBy(claim => claim.Entry, StringComparer.Ordinal),
+                .Distinct(),
         ];
+        return SortRejected(rejected);
     }
+
+    internal static List<DocRejectedClaim> SortRejected(IEnumerable<DocRejectedClaim> claims) =>
+    [
+        .. claims.Distinct()
+            .OrderBy(claim => claim.Module, StringComparer.Ordinal)
+            .ThenBy(claim => claim.Target, StringComparer.Ordinal)
+            .ThenBy(claim => claim.Entry, StringComparer.Ordinal),
+    ];
 
     /// <summary>Partitions a project that aborted during parse, analysis, or execution into valid independent modules
     /// (rendered with claims marked <c>not run</c>) and unavailable modules (invalid or blocked by unavailable
