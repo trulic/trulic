@@ -36,13 +36,18 @@ internal static class WrittenCases
         if (pattern.WrittenPath is [.., var builtUnion, "Variants", var builtCase])
             return (builtUnion, builtCase);
         var bound = hir.PatternAt(pattern) ?? (pattern.Synthesized ? pattern : null);
+        (string, string)? NamedCase(BoundPattern written, string name) =>
+            UnionName(written.Slot, hir) is { } met
+            && (BoundModule.SymbolOf(written) is BoundVariantSymbol symbol
+                ? UnionName(symbol.Owner, hir) == met
+                : variantsOf(met)?.Any(v => string.Equals(v.Name, name, StringComparison.Ordinal)) == true)
+                ? (met, name)
+                : null;
+
         return bound switch
         {
-            BoundVariantPattern written when UnionName(written.Slot, hir) is { } met
-                && (written.Symbol is BoundVariantSymbol symbol
-                    ? UnionName(symbol.Owner, hir) == met
-                    : variantsOf(met)?.Any(v => string.Equals(v.Name, written.Variant, StringComparison.Ordinal)) == true)
-                => (met, written.Variant),
+            BoundVariantPattern variant => NamedCase(variant, variant.Variant),
+            BoundEnumPattern member => NamedCase(member, member.Member),
             BoundRecordPattern { Head.Type.Identity: BoundTypeIdentity.Case declared } => (declared.UnionName, declared.CaseName),
             BoundRecordPattern { Head: { } head } typeCase
                 when UnionName(typeCase.Slot, hir) is { } slotUnion

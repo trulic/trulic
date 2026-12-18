@@ -102,6 +102,44 @@ public class LiveVerificationEndToEndTests
         Assert.Empty(await Errors(mixed.Replace("(-1) == false", "(-1) == true", StringComparison.Ordinal)));
     }
 
+    [Theory]
+    [InlineData("match s { Status.Open => 1, _ => 4 }", 38)]
+    [InlineData("table (s) { (Status.Open) => 1, (_) => 4 }", 42)]
+    public async Task EnumFallback_FollowsTheCheckAcrossEdits(string decision, int column)
+    {
+        const string uri = "score.trulic";
+        var workspace = new TrulicWorkspace();
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        var source = $$"""
+            module M
+            enum Status { Open, Closed }
+            error E { Invalid }
+            pure Score(s: Status): Integer
+              rejects E check s != Status.Closed rejects E.Invalid
+              verify "scores" {
+                (Status.Open) == 1
+                (Status.Closed) rejects E.Invalid
+              }
+            { return {{decision}} }
+            """;
+        workspace.OpenDocument(uri, source);
+        async Task<(string?, int, int)[]> Errors(string text)
+        {
+            workspace.UpdateDocument(uri, text);
+            await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
+            await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+            return [.. TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri)
+                .Where(d => d.Severity == OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error)
+                .Select(d => (d.Code?.String, d.Range.Start.Line + 1, d.Range.Start.Character + 1))];
+        }
+
+        Assert.Empty(await Errors(source));
+        var open = source.Replace("rejects E check s != Status.Closed rejects E.Invalid", "", StringComparison.Ordinal)
+            .Replace("(Status.Closed) rejects E.Invalid", "", StringComparison.Ordinal);
+        Assert.Equal([("TRULIC3005", 10, column)], await Errors(open));
+        Assert.Empty(await Errors(source));
+    }
+
     [Fact]
     public async Task FailingEdit_PropagatesEnd_To_End_Through_All_Layers()
     {

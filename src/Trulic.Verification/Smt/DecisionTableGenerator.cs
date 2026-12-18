@@ -948,11 +948,7 @@ internal static class DecisionTableGenerator
         {
             if (pattern is BoundWildcardPattern or BoundBinderPattern) return _ctx.MkTrue();
             if (col.Kind == ColKind.Union)
-            {
-                if (pattern.Case is BoundEnumPattern member && col.Variants!.Any(v => v.Name == member.Member))
-                    return (BoolExpr)_ctx.MkApp(_encoder.RecogniserFor(col.Const!, col.Union!, member.Member), col.Const!);
                 return _encoder.SubjectMatches(pattern, col.Const!);
-            }
 
             if (col.Kind == ColKind.Bool)
             {

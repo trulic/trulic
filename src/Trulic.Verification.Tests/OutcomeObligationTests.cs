@@ -474,6 +474,52 @@ public sealed class OutcomeObligationTests : IDisposable
     }
 
     [Theory]
+    [InlineData("match s { Status.Open => 1, Status.Pending => 2, _ => 4 }", "arm `_ => 4`", 59)]
+    [InlineData("table (s) { (Status.Open) => 1, (Status.Pending) => 2, (_) => 4 }", "table row `(_) => 4`", 65)]
+    public void EnumFallback_OwesARowOnlyWhenAdmitted(string decision, string fallback, int column)
+    {
+        VerifyRun Score(string contract, string lastRow) => Run($$"""
+            module Audit.Score
+            enum Status { Open, Pending, Closed }
+            error E { Invalid }
+            pure Score(s: Status): Integer
+              {{contract}}
+              verify "scores" {
+                (Status.Open) == 1
+                (Status.Pending) == 2
+                {{lastRow}}
+              }
+            { return {{decision}} }
+            """);
+
+        static void Evidence(VerifyRun run, CoverageEvidence last)
+        {
+            var owner = Assert.Single(TrulicCoverage.Compute(run), o => o.Target == "Audit.Score.Score");
+            var outcomes = owner.Outcomes.Where(o => o.Key.Line == 11).OrderBy(o => o.Key.OutcomeId);
+            Assert.Equal([(CoverageEvidence.ByExample, true), (CoverageEvidence.ByExample, true),
+                (last, last == CoverageEvidence.ByExample)], outcomes.Select(o => (o.Evidence, o.CountsInReport)));
+        }
+
+        var excluded = Score("rejects E check s != Status.Closed rejects E.Invalid", "(Status.Closed) rejects E.Invalid");
+        Assert.Empty(Errors(excluded));
+        Evidence(excluded, CoverageEvidence.Dead);
+
+        var message = $"TRULIC3005 11:{column} Score: {fallback} (line 11) is reached by no verify row. ";
+        var unknown = Score("rejects E check !s.Text.startsWith(\"C\") rejects E.Invalid", "(Status.Closed) rejects E.Invalid");
+        Assert.Equal([message + "The verifier could not name inputs a row can write that reach it, so no row is suggested"], Errors(unknown));
+        Evidence(unknown, CoverageEvidence.None);
+
+        var missing = Score("", "");
+        Assert.Equal([message + "The inputs (s = Status.Closed) reach it: `trulic compile fix` adds the row "
+            + "`(Status.Closed) == ___`, and the expected value is yours to state"], Errors(missing));
+        Evidence(missing, CoverageEvidence.None);
+
+        var covered = Score("", "(Status.Closed) == 4");
+        Assert.Empty(Errors(covered));
+        Evidence(covered, CoverageEvidence.ByExample);
+    }
+
+    [Theory]
     [InlineData("table", "table row")]
     [InlineData("match", "match arm")]
     public void ADeadRow_OwesNoRow_AndHidesTheBranchesInItsResult(string form, string what)
