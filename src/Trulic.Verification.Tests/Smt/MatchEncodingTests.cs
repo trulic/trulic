@@ -544,7 +544,7 @@ public class MatchEncodingTests
     }
 
     [Fact]
-    public void ACarriedLandingInARowInputRefusesTheProof()
+    public void ACarriedLandingInARowInputOrExpectationRefusesTheProof()
     {
         var run = Verify("""
             module Check.Input
@@ -570,12 +570,30 @@ public class MatchEncodingTests
             {
               return n
             }
+
+            pure H(n: Integer): Integer rejects Gap
+              check n <= 100 && n >= -100 rejects Gap.Bad(n)
+              verify "rows" {
+                (9) == 9
+                (10) rejects Gap.Bad
+                (101) rejects Gap.Bad
+              }
+              verify "one" forall (n) {
+                (n) == G(n + 1000) - 1000
+              }
+            {
+              let _c = G(n)
+              return n
+            }
             """);
 
-        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_F_one");
-        Assert.Equal((VerificationState.Verified, true), (claim.State, claim.SampledCases is > 0));
-        Assert.Equal("a landing at `Box` that rejects is in a position the SMT tier does not encode", claim.SolverRefusal);
-        Assert.Single(run.Diagnostics, d => d.Code == "TRULIC3006");
+        const string reason = "a landing at `Box` that rejects is in a position the SMT tier does not encode";
+        var input = Assert.Single(run.Results, r => r.EntryName == "forall_F_one");
+        Assert.Equal((VerificationState.Verified, true, reason), (input.State, input.SampledCases is > 0, input.SolverRefusal));
+        Assert.Single(run.Diagnostics, d => d.Code == "TRULIC3006" && d.Location.Line == input.Line);
+
+        var expected = Assert.Single(run.Results, r => r.EntryName == "forall_H_one");
+        Assert.Equal((VerificationState.Refused, reason), (expected.State, expected.SolverRefusal));
     }
 
     [Theory]
