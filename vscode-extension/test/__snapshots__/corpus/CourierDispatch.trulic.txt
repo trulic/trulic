@@ -100,8 +100,8 @@
     | "/// A queued job goes to the first free courier in queue order, however far."→comment.line.documentation.trulic
  58 | pure FirstInQueue(queue: List<Courier>): Dispatch {
     | "pure"→storage.type.function.trulic  "FirstInQueue"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "queue"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Courier"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Dispatch"→entity.name.type.custom.trulic  " {"→-
- 59 |   return match queue.filter(c => c.Free).Head {
-    | "return"→keyword.control.trulic  "match"→keyword.control.trulic  " queue"→-  "."→punctuation.accessor.trulic  "filter"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Free"→variable.other.member.trulic  ")"→-  "."→punctuation.accessor.trulic  "Head"→variable.other.member.trulic  " {"→-
+ 59 |   return match queue.filter(c => c.Free).FirstOrNone {
+    | "return"→keyword.control.trulic  "match"→keyword.control.trulic  " queue"→-  "."→punctuation.accessor.trulic  "filter"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Free"→variable.other.member.trulic  ")"→-  "."→punctuation.accessor.trulic  "FirstOrNone"→variable.other.member.trulic  " {"→-
  60 |     Some(c) => Dispatch.Assigned(c.Id)
     | "Some"→constant.language.option.trulic  "(c) "→-  "=>"→keyword.operator.arrow.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "(c"→-  "."→punctuation.accessor.trulic  "Id"→variable.other.member.trulic  ")"→-
  61 |     None => Dispatch.Unassigned

@@ -124,12 +124,11 @@ public sealed class CollectionSpellingTests
         const string before = """
             module Test.Expectation
             shape Box { Head: Integer, Last: List<Integer> }
-            pure Copy(b: Box): Box
+            pure Copy(b: Box): Box {
+              return b
               verify "ends" {
                 (Box { Head: 1, Last: [2] }) is { Head: 1, Last.Head: Some(2), Last.Last: Some(2) }
               }
-            {
-              return b
             }
             """;
         var after = before.Replace("Last.Head:", "Last.FirstOrNone:", StringComparison.Ordinal)
