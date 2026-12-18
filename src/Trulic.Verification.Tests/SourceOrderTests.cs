@@ -289,6 +289,50 @@ public sealed class SourceOrderTests
         Assert.Equal(comparison.Emitted, comparison.Compared);
     }
 
+    private const string Arrow = """
+        module Check.Arrow
+
+        shape Inner {
+          X: Integer
+          Y: Integer
+        }
+
+        shape Box {
+          A: Inner
+          Xs: List<Integer>
+          B: Integer
+
+          transitions {
+            Bump(n: Integer): _ => with { A.X: 0, B: n + 9223372036854775800, A.Y: Xs[n] }
+
+            verify "bump" {
+              Bump(Box { A: Inner { X: 0, Y: 0 }, Xs: [4, 5], B: 0 }, 1) == Box { A: Inner { X: 0, Y: 5 }, Xs: [4, 5], B: 9223372036854775801 }
+              Bump(Box { A: Inner { X: 0, Y: 0 }, Xs: [4], B: 0 }, 8) == Box { A: Inner { X: 0, Y: 0 }, Xs: [4], B: 0 }
+            }
+          }
+        }
+        """;
+
+    /// <summary>A transition arrow's <c>with</c> runs its values in written order too: at 8 the sum written before
+    /// <c>A.Y</c> overflows, and the read of <c>Xs[8]</c> does not run.</summary>
+    [Fact]
+    public void AnArrowUpdate_RunsItsValuesInWrittenOrder_OnTheEmittedCSharpAndTheEvaluator()
+    {
+        var run = Verify(Arrow);
+        var rows = run.Results.Where(result => result.EntryName.StartsWith("Box_bump_", StringComparison.Ordinal)).ToList();
+        Assert.Equal(
+            [("Box_bump_Case1", VerificationState.Verified), ("Box_bump_Case2", VerificationState.Unverified)],
+            rows.Select(result => (result.EntryName, result.State)));
+        Assert.Contains("overflow", rows[1].Message, StringComparison.Ordinal);
+
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("Arrow.trulic", Arrow)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran, comparison.Report);
+        Assert.True(comparison.Mismatches.Count == 0, comparison.Report);
+        Assert.True(comparison.Refusals.Count == 0, comparison.Report);
+        Assert.Equal(comparison.Emitted, comparison.Compared);
+    }
+
     /// <summary>The proof tier reads a body's operands in source order, so a callee's check covers only what runs
     /// after the call. With the overflow on the left, Z3 finds it and the run confirms it. With the call on the left,
     /// its check excludes every input that would overflow, and Z3 proves the claim.</summary>

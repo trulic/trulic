@@ -297,11 +297,15 @@ internal sealed partial class ExpressionEmitSession
 
     /// <summary><c>receiver with { … }</c>, written from its core IR alone. The values it rebuilds out of written order
     /// run first, in a lambda that holds each in a temporary (<see cref="CoreEvaluationOrder.RunsFirst"/>).</summary>
-    private string UpdateValue(CoreRecordUpdate update)
+    private string UpdateValue(CoreRecordUpdate update) => InWrittenOrder(update, Value, () => UpdateText(update));
+
+    /// <summary><paramref name="build"/>, with the values <paramref name="update"/> rebuilds out of written order first
+    /// held in temporaries that <paramref name="write"/> fills, in a lambda the update returns from.</summary>
+    internal string InWrittenOrder(CoreRecordUpdate update, Func<CoreExpr, string> write, Func<string> build)
     {
         var first = CoreEvaluationOrder.RunsFirst(update, IsHoisted);
         if (first.Count == 0)
-            return UpdateText(update);
+            return build();
         var registered = new List<CoreExpr>();
         var sb = new StringBuilder();
         sb.Append($"((global::System.Func<{CoreTypeName(update.Type)}>)(() =>\n");
@@ -311,10 +315,10 @@ internal sealed partial class ExpressionEmitSession
             foreach (var value in first)
             {
                 var temp = $"@__trulic_w{_writtenTemps++}";
-                sb.AppendLine($"            {CoreTypeName(value.Type)} {temp} = {Value(value)};");
+                sb.AppendLine($"            {CoreTypeName(value.Type)} {temp} = {write(value)};");
                 Hold(value, temp, registered);
             }
-            sb.AppendLine($"            return {UpdateText(update)};");
+            sb.AppendLine($"            return {build()};");
         }
         finally
         {

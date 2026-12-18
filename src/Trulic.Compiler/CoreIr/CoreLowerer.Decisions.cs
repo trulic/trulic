@@ -313,11 +313,20 @@ internal sealed partial class CoreLowerer
         var unwrapped = UnwrapAliasIfNeeded(origin, innerType, resolution, receiver);
         var written = new List<(int Order, CoreExpr Value)>();
         var built = BuildUpdate(origin, innerType, unwrapped, updates, topRecheck: RecheckOf(declared, land: true), written);
-        // A nested or indexed path rebuilds its field in one place, so the rebuild can run a value before one written
-        // ahead of it. The statement runs these values first, in written order (ADR-0072).
-        if (written.Count > 1 && updates.Exists(update => update.Path.Length > 1 || update.Path.Any(segment => segment.Index is not null)))
-            built = built with { Written = [.. written.Select((entry, at) => (entry, at)).OrderBy(pair => pair.entry.Order).ThenBy(pair => pair.at).Select(pair => pair.entry.Value)] };
-        return WrapAliasIfNeeded(origin, declared, resolution, built);
+        return WrapAliasIfNeeded(origin, declared, resolution, InWrittenOrder(built, updates, written));
+    }
+
+    /// <summary><paramref name="built"/> with the values it reads in written order, when a nested or indexed path
+    /// rebuilds a field in one place and so can run a value before one written ahead of it (ADR-0072).</summary>
+    private static CoreRecordUpdate InWrittenOrder(
+        CoreRecordUpdate built, IReadOnlyList<Update> updates, List<(int Order, CoreExpr Value)> written)
+    {
+        if (written.Count < 2 || !updates.Any(update => update.Path.Length > 1 || update.Path.Any(segment => segment.Index is not null)))
+            return built;
+        return built with
+        {
+            Written = [.. written.Select((entry, at) => (entry, at)).OrderBy(pair => pair.entry.Order).ThenBy(pair => pair.at).Select(pair => pair.entry.Value)],
+        };
     }
 
     /// <summary>One written update: the path of fields, each with an optional index, the value at its end, and its

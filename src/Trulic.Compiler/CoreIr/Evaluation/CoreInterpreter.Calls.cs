@@ -684,14 +684,19 @@ internal sealed partial class CoreInterpreter
 
     /// <summary><paramref name="update"/>, with the values it rebuilds out of written order run first
     /// (<see cref="CoreEvaluationOrder.RunsFirst"/>).</summary>
-    private EvaluatedRecord? UpdateInWrittenOrder(CoreRecordUpdate update, Frame frame)
+    private EvaluatedRecord? UpdateInWrittenOrder(
+        CoreRecordUpdate update, Frame frame, bool linesAtLeaves = false, bool recheckAll = false)
     {
         var registered = new List<CoreExpr>();
         try
         {
             foreach (var value in CoreEvaluationOrder.RunsFirst(update, node => frame.Hoisted?.ContainsKey(node) == true))
+            {
+                if (linesAtLeaves)
+                    frame.Line = value.Origin.Location.Line;
                 Hold(value, Eval(value, frame), frame, registered);
-            return UpdateValue(update, frame);
+            }
+            return UpdateValue(update, frame, linesAtLeaves, recheckAll);
         }
         finally
         {
