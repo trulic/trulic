@@ -17,7 +17,15 @@ namespace Trulic.Verification;
 
 public static class RowSuggestion
 {
-    public sealed record Suggested(string Target, OutcomeKey Key, string Inputs, string Row, int ModuleIndex);
+    /// <param name="Withheld">An input reaches the outcome, but a protected value decides it, so the suggestion
+    /// names no input or row (<see cref="Compiler.Docs.DocRedaction.ProtectsEvidence"/>).</param>
+    public sealed record Suggested(string Target, OutcomeKey Key, string Inputs, string Row, int ModuleIndex, bool Withheld = false)
+    {
+        /// <summary>The row an edit may write, or null when the suggestion withholds it.</summary>
+        public string? Written => Withheld ? null : Row;
+
+        internal Suggested Withhold() => this with { Inputs = "", Row = "", Withheld = true };
+    }
 
     public sealed class RowBatch : System.Collections.ObjectModel.ReadOnlyDictionary<(string Target, OutcomeKey Key), Suggested>
     {
@@ -110,10 +118,13 @@ public static class RowSuggestion
         return (inputs, $"({string.Join(", ", literals)}) {assertion} {TrulicIdentifier.RowBlank}");
     }
 
-    internal static string Sentence(Suggested? suggested) => suggested is null
-        ? "The verifier could not name inputs a row can write that reach it, so no row is suggested"
-        : $"The inputs ({suggested.Inputs}) reach it: `trulic compile fix` adds the row `{suggested.Row}`, "
-            + "and the expected value is yours to state";
+    internal static string Sentence(Suggested? suggested) => suggested switch
+    {
+        null => "The verifier could not name inputs a row can write that reach it, so no row is suggested",
+        { Withheld: true } => "An input reaches it, but the hint leaves it out, because a protected value decides it",
+        _ => $"The inputs ({suggested.Inputs}) reach it: `trulic compile fix` adds the row `{suggested.Row}`, "
+            + "and the expected value is yours to state",
+    };
 
     /// <summary>The insertion that adds <paramref name="rows"/> to the first verify block of
     /// <paramref name="declaration"/>, or a new verify block with them; null when the block's <c>}</c>, or the
@@ -256,7 +267,7 @@ public static class RowSuggestion
         if (run.Diagnostics.Any(d => d.Code != DiagnosticCodes.UntakenOutcome
                 && Internal.VerificationPipeline.TheBuildRejects(d, config))
             || run.Results.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified)
-            || run.SuggestedRows.Count == 0)
+            || run.SuggestedRows.All(s => s.Withheld))
             return unchanged;
 
         var options = config?.Formatting ?? Compiler.Formatting.FormattingOptions.Default;
@@ -264,7 +275,7 @@ public static class RowSuggestion
         for (var i = 0; i < parsed.Count; i++)
         {
             var byFunction = run.SuggestedRows
-                .Where(s => s.ModuleIndex == i)
+                .Where(s => s.ModuleIndex == i && !s.Withheld)
                 .GroupBy(s => CheckOwners.LocalTarget(s.Target), StringComparer.Ordinal)
                 .Select(g => (Function: g.Key, Rows: (IReadOnlyList<string>)[.. g
                     .OrderBy(s => s.Key.Line).ThenBy(s => s.Key.Column).ThenBy(s => s.Key.OutcomeId)

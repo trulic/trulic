@@ -154,6 +154,54 @@ public class SuggestedRowQuickFixTests
         public void Publish(LiveDecorationsParams payload) { }
     }
 
+    /// <summary>A protected value that decides the branch keeps the row out of the message and the action (#1940); the
+    /// same tag without <c>redacts</c> keeps both. An edit to the tag alone leaves the rows the editor solved for the
+    /// function valid, so each pass reads them again.</summary>
+    [Fact]
+    public async Task AProtectedValueThatDecidesTheBranch_OffersNoRow_AcrossEditsToTheTag()
+    {
+        var source = """
+            module M
+
+            tag Credential
+
+            pure Pin(): @Credential Integer
+                verify "pin" {
+                    () == 917333
+                }
+            {
+                return 917333
+            }
+
+            pure Gate(n: Integer): Integer
+                verify "g" {
+                    (1) == 0
+                }
+            {
+                return n == Pin() + 5 ? n + 1 : 0
+            }
+
+            """.ReplaceLineEndings("\n");
+        const string Missing = "Gate: then branch of `n == Pin() + 5 ? …` (line 18) is reached by no verify row. ";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        using var coordinator = new LiveVerificationCoordinator(new NullPublisher(), configuredSeverities: null);
+        foreach (var redacts in new[] { false, true, true, false })
+        {
+            workspace.UpdateDocument(Uri, redacts ? source.Replace("tag Credential\n", "tag Credential redacts\n", StringComparison.Ordinal) : source);
+            await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
+            await coordinator.WorkIdle.WaitAsync(Trulic.Testing.HangGuard.Bound);
+            var missing = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
+                d => d.Code?.String == DiagnosticCodes.UntakenOutcome);
+            Assert.Equal((17, 28, Missing + (redacts
+                    ? "An input reaches it, but the hint leaves it out, because a protected value decides it"
+                    : "The inputs (n = 917338) reach it: `trulic compile fix` adds the row `(917338) == ___`, and the expected value is yours to state")),
+                (missing.Range.Start.Line, missing.Range.Start.Character, missing.Message));
+            Assert.Equal(redacts ? [] : ["Add verify row `(917338) == ___` to Gate"], (await ActionsAsync(workspace, [missing])).Select(action => action.Title));
+        }
+        Assert.Equal(1, coordinator.SuggestionSolves);
+    }
+
     [Theory]
     [InlineData("\n")]
     [InlineData("\r\n")]

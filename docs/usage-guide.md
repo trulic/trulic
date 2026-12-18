@@ -717,7 +717,7 @@ tag DataOwner {
 ```
 
 - Use `propagates` to track the tag when a result depends on the input.
-- Use `redacts` to hide values in the guide and in mutation hints. Both always hide `@Secret`.
+- Use `redacts` to hide values in the guide and in the hints of a build. Both always hide `@Secret`.
 - Replace `blocks [...]` with `redacts`. Keep `propagates` before `redacts` if present.
 - Use constants for structured tag arguments on shape and entity fields and on function and transition parameters. See [§9.2](language-reference.md#92-applying-tags).
 
