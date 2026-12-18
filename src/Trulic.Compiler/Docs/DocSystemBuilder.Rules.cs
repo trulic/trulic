@@ -45,7 +45,7 @@ public static partial class DocSystemBuilder
             {
                 var hidden = table.Inputs.Select(column => disclosure.Reads(column, [])).ToArray();
                 return new DocRule.Table(
-                    [.. table.Inputs.Select(column => (DocValue)new DocValue.Shown(ModuleScope.FormatExpression(column, null), null))],
+                    [.. table.Inputs.Select(column => disclosure.Shown(column, ModuleScope.FormatExpression))],
                     [.. table.Rows.Select((row, ordinal) =>
                     {
                         var bound = new HashSet<string>(StringComparer.Ordinal);
@@ -149,27 +149,19 @@ public static partial class DocSystemBuilder
         _ => false,
     };
 
-    private static HashSet<string> RedactingReturns(IEnumerable<BoundModule> modules, HashSet<string> redactingTagNames) =>
-        new(modules.SelectMany(module => module.DeclarationsOf<BoundFunctionDecl>())
-            .Where(function => DocRedaction.ShouldRedact(function.ReturnTags, redactingTagNames))
-            .Select(function => function.Name), StringComparer.Ordinal);
-
     private sealed class RuleDisclosure(ModuleScope scope, BoundFunctionDecl function)
     {
-        private readonly Context _context = scope.Context;
-        private readonly BoundModule _hir = scope.Hir;
-        private readonly HashSet<string> _parameters = DocRowDisclosure.RedactingParameters(function, scope.Context.RedactingTagNames);
-        private readonly bool _result = DocRowDisclosure.RedactsResult(function, scope.Context.RedactingTagNames);
-
-        private List<int>? ProtectedArguments(BoundCall call) =>
-            DocRowDisclosure.ProtectedArguments(call, _hir, _context.RedactingTagNames);
+        private readonly DocRedaction _redaction = scope.Context.Redaction;
+        private readonly ModuleScope _scope = scope;
+        private readonly HashSet<string> _parameters = DocRowDisclosure.RedactingParameters(function, scope.Context.Redaction.Tags);
+        private readonly bool _result = DocRedaction.ShouldRedact(function.ReturnTags, scope.Context.Redaction.Tags);
 
         public bool Reads(BoundNode node, HashSet<string> bound) =>
             ReadsUnder(node, bound.Count == 0 ? _parameters : new HashSet<string>(_parameters.Concat(bound), StringComparer.Ordinal));
 
         private bool ReadsUnder(BoundNode node, HashSet<string> hidden)
         {
-            if (DocRowDisclosure.ReadsHiddenAt(node, hidden, _context.RedactingFunctions, _context.TaggedFields))
+            if (DocRowDisclosure.ReadsHiddenAt(node, hidden, _redaction.Results, _scope.Hir, _redaction.Fields))
                 return true;
             switch (node)
             {
@@ -224,11 +216,11 @@ public static partial class DocSystemBuilder
             {
                 var destructures = node is BoundVariantPattern { Head: not null } or BoundRecordPattern or BoundSomePattern;
                 var spelled = destructures && node.Positions.Any(position => position.Field is null)
-                    && _context.TaggedFields.Redacts(node);
+                    && _redaction.Fields.Redacts(node);
                 foreach (var position in node.Positions)
                 {
                     var tagged = position.Field is { } field
-                        ? field.Tags.Any(tag => tag.Name is { } tagName && _context.RedactingTagNames.Contains(tagName))
+                        ? field.Tags.Any(tag => tag.Name is { } tagName && _redaction.Tags.Contains(tagName))
                         : spelled;
                     if (tagged)
                         names.UnionWith(position.Pattern.Binders.Select(binder => binder.Name));
@@ -261,7 +253,7 @@ public static partial class DocSystemBuilder
 
         public DocValue Shown(BoundNode node, Func<BoundNode, ISet<SyntaxNode>?, string> format)
         {
-            var redacted = _context.TaggedFields.CollectRedacted(node, ProtectedArguments);
+            var redacted = _redaction.Fields.CollectRedacted(node, _scope.ProtectedArguments);
             return redacted is not null && redacted.Contains(node.Syntax)
                 ? new DocValue.Redacted()
                 : new DocValue.Shown(format(node, redacted), null);

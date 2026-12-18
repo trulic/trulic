@@ -33,9 +33,10 @@ internal static class TransitionCoverage
         string target,
         TransitionTargets.EnteredCases entered,
         IReadOnlyCollection<string>? uncertifiedArrows,
-        (BoundUnionDecl Decl, string Target)? union = null,
-        DocEvidenceReport? evidence = null,
-        Func<BoundExpr, string?>? rejectionErrorOf = null)
+        (BoundUnionDecl Decl, string Target)? union,
+        DocEvidenceReport? evidence,
+        Func<BoundExpr, string> rejectionText,
+        Func<BoundExpr, string> disclose)
     {
         var fromInit = string.Equals(state, TransitionGraph.Entry, StringComparison.Ordinal);
         var entries = block.Entries
@@ -61,7 +62,7 @@ internal static class TransitionCoverage
                 steps.Add(new Step(
                     to,
                     arrow.IsUnchanged,
-                    arrow.Guard?.Spelling,
+                    arrow.Guard is { } guard ? disclose(guard) : null,
                     fromInit ? null : SourcePattern(arrow, state), arrow.IsPlain(entered))
                 {
                     References = evidence?.At(owner, arrow.Location.Line, arrow.Location.Column, state) ?? [],
@@ -75,7 +76,7 @@ internal static class TransitionCoverage
             if (otherwise is null && chain.Count > 0 && chain.All(arrow => arrow.Guard is not null)
                 && entry.OtherwiseRejects is { } rejects)
             {
-                otherwise = DocRejections.Text(rejects, rejectionErrorOf);
+                otherwise = rejectionText(rejects);
             }
         }
         return new Cell(state, command, steps, otherwise, uncertified);
@@ -89,13 +90,14 @@ internal static class TransitionCoverage
         string target,
         TransitionTargets.EnteredCases entered,
         IReadOnlyCollection<string>? uncertifiedArrows,
-        (BoundUnionDecl Decl, string Target)? union = null,
-        DocEvidenceReport? evidence = null,
-        Func<BoundExpr, string?>? rejectionErrorOf = null)
+        (BoundUnionDecl Decl, string Target)? union,
+        DocEvidenceReport? evidence,
+        Func<BoundExpr, string> rejectionText,
+        Func<BoundExpr, string> disclose)
     {
         foreach (var state in Rows(block, states))
             foreach (var command in Commands(block))
-                if (CellOf(block, state, command, target, entered, uncertifiedArrows, union, evidence, rejectionErrorOf) is { } cell)
+                if (CellOf(block, state, command, target, entered, uncertifiedArrows, union, evidence, rejectionText, disclose) is { } cell)
                     yield return cell;
     }
 

@@ -1029,7 +1029,7 @@ public class TaintAnalyzerTests
     }
 
     [Fact]
-    public void Call_AnnotatedCallee_DeclaredReturnTags_Declassify_NoTRULIC2046()
+    public void Call_AnnotatedCallee_FixedReplacement_NoTRULIC2046()
     {
         var diags = AnalyzeModule("""
             module Test.Taint
@@ -1047,8 +1047,6 @@ public class TaintAnalyzerTests
               return Anonymize(input)
             }
             """);
-        // Anonymize's checked contract says its output carries only @Public;
-        // the call site must use that, not the transparent argument union.
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
     }
 
@@ -3864,5 +3862,39 @@ public class TaintAnalyzerTests
             + "function 'Leak': its return type is not annotated with '@PII'",
             leak.Message);
         Assert.Equal(18, leak.Location.Line);
+    }
+
+    [Theory]
+    [InlineData("Pick(name, other)", false)]
+    [InlineData("name.Pick(other)", false)]
+    [InlineData("Pick(name, other)", true)]
+    [InlineData("name.Pick(other)", true)]
+    [InlineData("Helpers.Pick(name, other)", true)]
+    public void TypedHelperKeepsOnlyTheReturnedArgument(string call, bool imported)
+    {
+        const string helper = """
+            tag Public
+            pure Pick(value: String, ignored: String): @Public String {
+              return value
+            }
+            """;
+        var caller = $$"""
+            module Test.Use
+            {{(imported ? "import Test.Helpers" : helper)}}
+            tag PII propagates
+            pure Leak(name: @PII String, other: String): @Public String {
+              return {{call}}
+            }
+            pure Clean(name: String, other: @PII String): @Public String {
+              return {{call}}
+            }
+            """;
+        var violation = Assert.Single(imported
+            ? AnalyzeModules("module Test.Helpers\n" + helper, caller)
+            : AnalyzeModule(caller));
+        Assert.Equal(DiagnosticCodes.TagDeclassificationViolation, violation.Code);
+        Assert.Equal("Propagating tag '@PII' on the returned value violates the declassification contract of "
+            + "function 'Leak': its return type is not annotated with '@PII'", violation.Message);
+        Assert.Equal((imported ? 5 : 8, 10), (violation.Location.Line, violation.Location.Column));
     }
 }

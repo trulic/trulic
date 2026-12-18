@@ -141,6 +141,7 @@ public static class TaintAnalyzer
     private sealed class TaintContext
     {
         private readonly BoundModule _hir;
+        private readonly IReadOnlyCollection<string>? _protectedTags;
         private readonly SymbolTable? _symbols;
         private readonly string _moduleName;
         private readonly IReadOnlyDictionary<string, SymbolTable>? _allTables;
@@ -164,8 +165,10 @@ public static class TaintAnalyzer
         public TaintContext(
             BoundModule hir,
             SymbolTable? symbols,
-            IReadOnlyDictionary<string, SymbolTable>? allModuleTables)
+            IReadOnlyDictionary<string, SymbolTable>? allModuleTables,
+            IReadOnlyCollection<string>? protectedTags = null)
         {
+            _protectedTags = protectedTags;
             _hir = hir;
             _symbols = symbols;
             _moduleName = hir.Name;
@@ -189,6 +192,7 @@ public static class TaintAnalyzer
             _hir = hir;
             _symbols = symbols;
             _moduleName = moduleName;
+            _protectedTags = sessionRoot._protectedTags;
             _allTables = sessionRoot._allTables;
             _moduleContexts = sessionRoot._moduleContexts;
             OutputTagsCache = sessionRoot.OutputTagsCache;
@@ -257,7 +261,7 @@ public static class TaintAnalyzer
             _hir.Analysis.VariantDomainOf(type, _injectionScope ??= _hir.Analysis.VariantInjectionScope());
 
         public bool IsPropagating(string tagName) =>
-            _tagDecls.TryGetValue(tagName, out var decl) && decl.Propagates;
+            _protectedTags?.Contains(tagName) ?? (_tagDecls.TryGetValue(tagName, out var decl) && decl.Propagates);
 
         public bool TryGetTag(string tagName, out TagInfo decl) =>
             _tagDecls.TryGetValue(tagName, out decl);
@@ -349,13 +353,19 @@ public static class TaintAnalyzer
                 : null;
         }
 
+        public IReadOnlyList<VariantField>? ProtectedPayload(BoundCall call) =>
+            _protectedTags is not null && call.Target is BoundVariantSymbol variant
+                ? VariantDomainOf(variant.Owner)?.PayloadOf(variant.Name)
+                : null;
+
         public HashSet<string> GetContainmentTags(string typeName)
         {
             if (_containmentTagsCache.TryGetValue(typeName, out var cached))
                 return cached;
 
             var tags = new HashSet<string>();
-            var fieldTags = GetFieldTags(typeName);
+            // The guide hides individual fields when it spells a record. Only a read projects the tag onto a result.
+            var fieldTags = _protectedTags is null ? GetFieldTags(typeName) : null;
             if (fieldTags is not null)
             {
                 foreach (var fieldTagSet in fieldTags.Values)
@@ -473,7 +483,7 @@ public static class TaintAnalyzer
                     if (!ctx.IsPropagating(tag.Name))
                         continue;
 
-                    outputTags ??= ExpandSummaryForSelf(InferCalleeOutputSummary(func, ctx), func, ctx);
+                    outputTags ??= InferCalleeOutputSummary(func, ctx);
                     if (outputTags.Contains(tag.Name))
                         continue;
 
@@ -715,7 +725,7 @@ public static class TaintAnalyzer
 
     private static MatchSubject InferMatchSubject(
         BoundMatch match,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals)
     {
@@ -729,7 +739,7 @@ public static class TaintAnalyzer
 
     private static HashSet<string> InferRejectionTags(
         BoundExpr subject,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals)
     {
@@ -779,7 +789,7 @@ public static class TaintAnalyzer
 
     private static List<MatchSubject> InferTableColumns(
         BoundTable table,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals) =>
         table.Inputs
@@ -815,7 +825,7 @@ public static class TaintAnalyzer
 
     private static BoundType? ResolveSubjectType(
         BoundExpr subject,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals)
     {
@@ -839,7 +849,7 @@ public static class TaintAnalyzer
     }
 
     private static BoundType? LetType(
-        BoundLet let, BoundFunctionDecl func, TaintContext ctx, LocalScope locals) =>
+        BoundLet let, BoundFunctionDecl? func, TaintContext ctx, LocalScope locals) =>
         let.Annotation is not null
             ? ctx.Bind(let.Annotation)
             : let.Type ?? ResolveSubjectType(let.Value, func, ctx, locals);
@@ -1113,7 +1123,7 @@ public static class TaintAnalyzer
 
     private static HashSet<string> InferExpressionTags(
         BoundExpr expr,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals)
     {
@@ -1126,6 +1136,10 @@ public static class TaintAnalyzer
                 tags.UnionWith(InferExpressionTags(inner, func, ctx, locals));
                 break;
 
+            case BoundFieldReference field when func is null && locals.TryGetTags(field.Name, out var fieldTagsInScope):
+                tags.UnionWith(fieldTagsInScope);
+                break;
+
             case BoundReference { SelfObject: null } reference:
                 if (locals.TryGetTags(reference.Name, out var localTags))
                 {
@@ -1134,7 +1148,7 @@ public static class TaintAnalyzer
                 }
 
                 // Parameter with propagating tags
-                var param = func.Parameters.FirstOrDefault(p => p.Name == reference.Name);
+                var param = func?.Parameters.FirstOrDefault(p => p.Name == reference.Name);
                 if (param is not null)
                 {
                     foreach (var tag in param.Tags)
@@ -1170,8 +1184,13 @@ public static class TaintAnalyzer
                 else
                 {
                     tags.UnionWith(InferExpressionTags(call.Callee, func, ctx, locals));
-                    foreach (var arg in call.Arguments)
-                        tags.UnionWith(InferExpressionTags(arg, func, ctx, locals));
+                    var fields = ctx.ProtectedPayload(call);
+                    for (var i = 0; i < call.Arguments.Length; i++)
+                    {
+                        if (fields is not null && i < fields.Count && fields[i].TagNames.Any(ctx.IsPropagating))
+                            continue;
+                        tags.UnionWith(InferExpressionTags(call.Arguments[i], func, ctx, locals));
+                    }
                 }
                 break;
 
@@ -1268,7 +1287,7 @@ public static class TaintAnalyzer
 
     private static HashSet<string> InferDirectTags(
         BoundExpr expr,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals)
     {
@@ -1279,7 +1298,7 @@ public static class TaintAnalyzer
                     return new HashSet<string>(locals.GetDirectTags(reference.Name));
 
                 var directTags = new HashSet<string>();
-                var param = func.Parameters.FirstOrDefault(p => p.Name == reference.Name);
+                var param = func?.Parameters.FirstOrDefault(p => p.Name == reference.Name);
                 if (param is not null)
                 {
                     foreach (var tag in param.Tags)
@@ -1324,12 +1343,15 @@ public static class TaintAnalyzer
         return null;
     }
 
-    private static string ParamMarker(int index) => "\u0001param:" + index;
+    // A field projection depends on tags of the argument itself, not on tags of sibling fields.
+    private static string ParamMarker(int index, bool direct = false) =>
+        (direct ? "\u0001field:" : "\u0001param:") + index;
 
-    private static bool TryParseParamMarker(string tag, out int index)
+    private static bool TryParseParamMarker(string tag, out int index, out bool direct)
     {
         index = -1;
-        return tag.StartsWith("\u0001param:", StringComparison.Ordinal) &&
+        direct = tag.StartsWith("\u0001field:", StringComparison.Ordinal);
+        return (direct || tag.StartsWith("\u0001param:", StringComparison.Ordinal)) &&
                int.TryParse(tag.Substring("\u0001param:".Length), out index);
     }
 
@@ -1339,31 +1361,34 @@ public static class TaintAnalyzer
         if (ctx.OutputTagsCache.TryGetValue(key, out var cached))
             return cached;
 
+        var summary = new HashSet<string>();
+        foreach (var tag in callee.ReturnTags)
+            if (ctx.IsPropagating(tag.Name))
+                summary.Add(tag.Name);
+
         if (!ctx.InProgress.Add(key))
-            return AllFlowsSummary(callee, ctx);
+            return callee.ReturnTags.Length > 0 ? summary : AllFlowsSummary(callee, ctx);
 
         try
         {
-            HashSet<string> summary;
-            if (callee.ReturnTags.Length > 0)
+            if (callee.Body is not null)
             {
-                summary = new HashSet<string>();
-                foreach (var tag in callee.ReturnTags)
-                    if (ctx.IsPropagating(tag.Name))
-                        summary.Add(tag.Name);
-            }
-            else if (callee.Body is not null)
-            {
-                summary = new HashSet<string>();
                 var locals = new LocalScope();
                 for (var i = 0; i < callee.Parameters.Length; i++)
-                    locals.Bind(callee.Parameters[i].Name,
-                        new HashSet<string> { ParamMarker(i) },
-                        new HashSet<string> { ParamMarker(i) },
-                        ctx.Bind(callee.Parameters[i].Type));
+                {
+                    var parameter = callee.Parameters[i];
+                    var direct = new HashSet<string>();
+                    foreach (var tag in parameter.Tags)
+                        if (ctx.IsPropagating(tag.Name))
+                            direct.Add(tag.Name);
+                    var whole = new HashSet<string>(direct) { ParamMarker(i) };
+                    whole.UnionWith(ContainmentTags(parameter.Type.Head, ctx));
+                    direct.Add(ParamMarker(i, direct: true));
+                    locals.Bind(parameter.Name, whole, direct, ctx.Bind(parameter.Type));
+                }
                 CollectReturnPathTags(callee.Body, isReturnPosition: true, callee, ctx, locals, summary);
             }
-            else
+            else if (callee.ReturnTags.Length == 0)
             {
                 summary = AllFlowsSummary(callee, ctx);
             }
@@ -1388,17 +1413,19 @@ public static class TaintAnalyzer
     private static HashSet<string> ExpandSummaryAtCallSite(
         HashSet<string> summary,
         ImmutableArray<BoundExpr> arguments,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals)
     {
         var tags = new HashSet<string>();
         foreach (var entry in summary)
         {
-            if (TryParseParamMarker(entry, out var index))
+            if (TryParseParamMarker(entry, out var index, out var direct))
             {
-                if (index >= 0 && index < arguments.Length)
-                    tags.UnionWith(InferExpressionTags(arguments[index], func, ctx, locals));
+                if (index < arguments.Length)
+                    tags.UnionWith(direct
+                        ? InferDirectTags(arguments[index], func, ctx, locals)
+                        : InferExpressionTags(arguments[index], func, ctx, locals));
             }
             else
             {
@@ -1408,36 +1435,92 @@ public static class TaintAnalyzer
         return tags;
     }
 
-    private static HashSet<string> ExpandSummaryForSelf(
-        HashSet<string> summary,
-        BoundFunctionDecl func,
-        TaintContext ctx)
+    /// <summary>Apply the same return dependencies to the tags a consumer protects, including tags
+    /// that do not propagate for contract checks.</summary>
+    internal sealed class ProtectedResults
     {
-        var tags = new HashSet<string>();
-        foreach (var entry in summary)
+        private readonly Dictionary<BoundFunctionDecl, TaintContext> _contexts = new(SameSyntax.Instance);
+        private readonly Dictionary<string, TaintContext> _modules = new(StringComparer.Ordinal);
+        private readonly IReadOnlyCollection<string> _protectedTags;
+
+        public ProtectedResults(IReadOnlyList<BoundModule> modules, IReadOnlyCollection<string> protectedTags, bool protectedFields)
         {
-            if (TryParseParamMarker(entry, out var index))
+            _protectedTags = protectedTags;
+            if (!protectedFields && !modules.Any(module => AllTagApplications(module).Any(tag => protectedTags.Contains(tag.Name))
+                || BoundTransitionOwner.Of(module).Any(owner =>
+                    (owner.Lent?.BoundParameters ?? owner.Command?.Parameters ?? [])
+                        .Any(parameter => parameter.Tags.Any(tag => protectedTags.Contains(tag.Name))))))
+                return;
+            foreach (var module in modules)
             {
-                if (index < 0 || index >= func.Parameters.Length)
-                    continue;
-                var param = func.Parameters[index];
-                foreach (var tag in param.Tags)
-                    if (ctx.IsPropagating(tag.Name))
-                        tags.Add(tag.Name);
-                tags.UnionWith(ContainmentTags(param.Type.Head, ctx));
-            }
-            else
-            {
-                tags.Add(entry);
+                var context = _modules[module.Name] = new TaintContext(module, null, null, protectedTags);
+                foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
+                    _contexts[function] = context;
             }
         }
-        return tags;
+
+        public bool IsEmpty => _modules.Count == 0;
+
+        public Func<BoundExpr, bool> FlowOf(BoundModule module, IEnumerable<BoundParameter> parameters, BoundRecordDecl? record = null)
+        {
+            var context = _modules[module.Name];
+            var locals = new LocalScope();
+            if (record is not null)
+                foreach (var field in record.Fields)
+                {
+                    var tags = new HashSet<string>(field.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
+                    locals.Bind(field.Name, tags, tags, context.Bind(field.Type));
+                }
+            foreach (var parameter in parameters)
+            {
+                var tags = new HashSet<string>(parameter.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
+                locals.Bind(parameter.Name, tags, tags, context.Bind(parameter.Type));
+            }
+            return value => InferExpressionTags(value, null, context, locals).Overlaps(_protectedTags);
+        }
+
+        public bool Contains(BoundFunctionDecl? function) =>
+            function is not null && _contexts.TryGetValue(function, out var context)
+                && InferCalleeOutputSummary(function, context).Overlaps(_protectedTags);
+
+        public HashSet<int>? Arguments(BoundFunctionDecl? function, BoundVerifyRow row)
+        {
+            if (function is null || !_contexts.TryGetValue(function, out var context))
+                return null;
+            HashSet<int>? hidden = null;
+            foreach (var input in row.Inputs)
+            {
+                if (input.Slot is not { Kind: BoundRowSlotKind.Parameter } slot)
+                    continue;
+                var value = HirBinder.Unwrap(input.Value) is BoundFieldInit named ? named.Value : input.Value;
+                if (!InferExpressionTags(value, function, context, new LocalScope()).Overlaps(_protectedTags))
+                    continue;
+                for (var i = 0; i < function.Parameters.Length; i++)
+                    if (function.Parameters[i].Name == slot.Name)
+                        (hidden ??= []).Add(i);
+            }
+            return hidden;
+        }
+
+        public bool HidesExpectation(BoundFunctionDecl? function, BoundVerifyRow row) =>
+            Contains(function) || (Arguments(function, row) is { } hidden && DependsOn(function, hidden));
+
+        public bool DependsOn(BoundFunctionDecl? function, IReadOnlyCollection<int>? protectedArguments)
+        {
+            if (function is null || !_contexts.TryGetValue(function, out var context))
+                return false;
+            foreach (var tag in InferCalleeOutputSummary(function, context))
+                if (TryParseParamMarker(tag, out var index, out _)
+                    && (protectedArguments is null || protectedArguments.Contains(index)))
+                    return true;
+            return false;
+        }
     }
 
     private static void CollectReturnPathTags(
         BoundBlock block,
         bool isReturnPosition,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string> output)
@@ -1481,7 +1564,7 @@ public static class TaintAnalyzer
     private static void CollectMatchStatementReturnTags(
         BoundMatch match,
         bool isReturnPosition,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string> output)
@@ -1576,11 +1659,11 @@ public static class TaintAnalyzer
     }
 
     private static BoundType? DeclaredTypeOf(
-        string name, BoundFunctionDecl func, TaintContext ctx, LocalScope locals)
+        string name, BoundFunctionDecl? func, TaintContext ctx, LocalScope locals)
     {
         if (locals.IsBound(name))
             return locals.GetDeclaredType(name);
-        var param = func.Parameters.FirstOrDefault(p => p.Name == name);
+        var param = func?.Parameters.FirstOrDefault(p => p.Name == name);
         return param is null ? null : ctx.Bind(param.Type);
     }
 

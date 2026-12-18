@@ -1,13 +1,261 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Docs;
 
-internal static class DocRedaction
+internal sealed class DocRedaction
 {
     public const string Placeholder = "[redacted]";
 
+    public DocRedaction(IReadOnlyList<BoundModule> modules)
+    {
+        Tags = CollectRedactingTagNames(modules);
+        Fields = DocTaggedFields.Of(modules, Tags);
+        Results = new TaintAnalyzer.ProtectedResults(modules, Tags, protectedFields: !Fields.IsEmpty);
+        if (Results.IsEmpty)
+            return;
+        foreach (var module in modules)
+            foreach (var declaration in module.Declarations)
+            {
+                if (declaration is BoundFunctionDecl { Checks.Length: > 0 } function)
+                {
+                    var rows = function.Verify.SelectMany(v => v.Rows).Concat(function.Forall.SelectMany(f => f.Rows));
+                    ProtectRejections(rows, function.Checks.Select(check => check.Rejects), Results.FlowOf(module, function.Parameters));
+                }
+                var block = declaration switch
+                {
+                    BoundRecordDecl record => record.Transitions,
+                    BoundUnionDecl union => union.Transitions,
+                    _ => null,
+                };
+                if (block is not null)
+                    ProtectTransitions(module, block, declaration as BoundRecordDecl);
+            }
+    }
+
+    public string Disclose(BoundModule module, BoundExpr value) =>
+        Fields.Disclosed(value, call => DocRowDisclosure.ProtectedArguments(call, module, Tags)) ?? Placeholder;
+
+    private readonly Dictionary<(SyntaxNode Row, SyntaxNode Function), HashSet<int>> _commandArguments = [];
+
+    public IReadOnlyCollection<int>? CommandArguments(BoundVerifyRow row, BoundFunctionDecl function) =>
+        _commandArguments.TryGetValue((row.Syntax, function.Syntax), out var positions) ? positions : null;
+
+    private void ProtectTransitions(BoundModule module, BoundTransitions block, BoundRecordDecl? record)
+    {
+        if (block.InitRecord is { } init)
+            foreach (var field in init)
+                ProtectWrite(field);
+
+        void ProtectWrite(BoundFieldInit field)
+        {
+            if (field.Path.Length > 0 && Fields.Contains(field.Path[^1]))
+                Fields.HideValue(field.Value);
+        }
+
+        void ProtectArrow(BoundTransitionArrow arrow, HashSet<string> parameters)
+        {
+            foreach (var update in arrow.Updates)
+                ProtectWrite(update);
+            if (arrow.Guard is { } guard && ReadsHidden(module, guard, parameters))
+                Fields.HideValue(guard);
+            foreach (var check in arrow.Checks)
+                if (ReadsHidden(module, check.Condition, parameters))
+                    Fields.HideValue(check.Condition);
+        }
+
+        HashSet<string> Protected(IEnumerable<BoundParameter> parameters) =>
+            new(parameters.Where(p => ShouldRedact(p.Tags, Tags)).Select(p => p.Name), StringComparer.Ordinal);
+
+        foreach (var entry in block.Entries.Concat(block.Handles.SelectMany(group => group.Facts)))
+        {
+            var parameters = Protected(entry.Parameters);
+            foreach (var arrow in entry.Arrows)
+                ProtectArrow(arrow, parameters);
+        }
+        foreach (var lent in block.Lent)
+        {
+            var parameters = Protected(lent.BoundParameters);
+            if (lent.Clauses is { } clauses)
+                ProtectArrow(clauses, parameters);
+        }
+
+        var rows = block.Verify.SelectMany(v => v.Rows).Concat(block.Forall.SelectMany(f => f.Rows));
+        foreach (var group in rows.GroupBy(block.IndexCalledBy))
+        {
+            var index = group.Key;
+            if (index < 0)
+                continue;
+            ProtectCommandRows(module, block, record, index, group);
+        }
+    }
+
+    private void ProtectCommandRows(
+        BoundModule module, BoundTransitions block, BoundRecordDecl? record, int index, IEnumerable<BoundVerifyRow> rows)
+    {
+        var parameters = block.Decorating ? block.Lent[index].BoundParameters : block.Entries[index].Parameters;
+        var creation = !block.Decorating && block.Entries[index].IsCreation;
+        var arrows = block.Decorating
+            ? block.Lent[index].Clauses is { } clauses ? [clauses] : []
+            : block.Entries[index].Arrows;
+        var flows = Results.FlowOf(module, parameters, record);
+        var output = new WrittenResult(Fields, flows);
+        var rejections = arrows.SelectMany(a => a.Checks).Select(check => check.Rejects);
+        if (!block.Decorating && block.Entries[index].OtherwiseRejects is { } otherwise)
+            rejections = rejections.Append(otherwise);
+        ProtectRejections(rows, rejections, flows);
+        var calls = new Dictionary<SyntaxNode, HashSet<int>>();
+        foreach (var arrow in arrows)
+        {
+            foreach (var update in arrow.Updates)
+                output.AddWrite(update);
+            if (arrow.Target is { } target)
+                output.Add(target);
+            foreach (var site in HirWalk.DescendantsAndSelf(arrow).OfType<BoundCall>())
+            {
+                if (DocRowDisclosure.CalledFunction(site, module) is not { } function)
+                    continue;
+                var arguments = site.AllArguments;
+                for (var i = 0; i < arguments.Length; i++)
+                {
+                    if (!flows(arguments[i])) continue;
+                    if (!calls.TryGetValue(function.Syntax, out var positions))
+                        calls[function.Syntax] = positions = [];
+                    positions.Add(i);
+                }
+            }
+        }
+        foreach (var row in rows)
+        {
+            if (row.Inputs.Length == 0 || HirBinder.Unwrap(row.Inputs[0].Value) is not BoundCall call)
+                continue;
+            foreach (var i in DocRowDisclosure.HiddenCallArguments(call, parameters, creation ? 0 : -1, Tags))
+            {
+                var value = call.Arguments[i];
+                Fields.HideValue(HirBinder.Unwrap(value) is BoundFieldInit named ? named.Value : value);
+            }
+            foreach (var pair in calls)
+                _commandArguments[(row.Syntax, pair.Key)] = pair.Value;
+            output.Protect(row.Expectation);
+        }
+    }
+
+    private void ProtectRejections(IEnumerable<BoundVerifyRow> rows, IEnumerable<BoundExpr> rejections, Func<BoundExpr, bool> flows)
+    {
+        foreach (var group in rejections.GroupBy(TransitionGraph.ResolveVariantName))
+        {
+            var result = new WrittenResult(Fields, flows);
+            foreach (var rejection in group)
+                result.Add(rejection);
+            foreach (var row in rows)
+                if (row.Expectation.Rejects is { } expected && TransitionGraph.ResolveVariantName(expected) == group.Key)
+                    result.Protect(expected);
+        }
+    }
+
+    private sealed class WrittenResult(DocTaggedFields fields, Func<BoundExpr, bool> flows)
+    {
+        private readonly HashSet<string> _names = new(StringComparer.Ordinal);
+        private bool _whole;
+
+        public void AddWrite(BoundFieldInit field)
+        {
+            if (field.Path.Length > 0 && flows(field.Value))
+                _names.Add(field.Path[0]);
+        }
+
+        public void Add(BoundExpr value)
+        {
+            if (HirBinder.Unwrap(value) is BoundRecord record)
+            {
+                foreach (var field in record.Fields)
+                    AddWrite(field);
+            }
+            else
+                _whole |= flows(value);
+        }
+
+        private void ProtectField(BoundFieldInit field)
+        {
+            if (_whole || field.Path.Length > 0 && _names.Contains(field.Path[0]))
+                fields.HideValue(field.Value);
+        }
+
+        public void Protect(BoundExpr value)
+        {
+            if (!_whole && _names.Count == 0)
+                return;
+            switch (HirBinder.Unwrap(value))
+            {
+                case BoundRecord record:
+                    foreach (var field in record.Fields)
+                        ProtectField(field);
+                    break;
+                case BoundCall { Target: BoundVariantSymbol } call:
+                    foreach (var argument in call.Arguments)
+                        fields.HideValue(argument);
+                    break;
+                default:
+                    fields.HideValue(value);
+                    break;
+            }
+        }
+
+        public void Protect(BoundExpectation expected)
+        {
+            if (!_whole && _names.Count == 0)
+                return;
+            if (expected.Equality is { } value)
+                Protect(value);
+            foreach (var item in expected.PatternItems ?? [])
+            {
+                if (item.Field is { } field)
+                    ProtectField(field);
+                else if (item.Predicate is { } predicate)
+                    fields.HideValue(predicate);
+            }
+        }
+    }
+
+    public HashSet<string> Tags { get; }
+    public DocTaggedFields Fields { get; }
+    public TaintAnalyzer.ProtectedResults Results { get; }
+
+    public bool HidesCondition(BoundModule module, BoundFunctionDecl? function, BoundCheck check)
+    {
+        if (Results.IsEmpty)
+            return false;
+        var parameters = function is null ? [] : DocRowDisclosure.RedactingParameters(function, Tags);
+        return ReadsHidden(module, check.Condition, parameters);
+    }
+
+    private bool ReadsHidden(BoundModule module, BoundExpr expression, HashSet<string> parameters) =>
+        HirWalk.DescendantsAndSelf(expression).Any(node =>
+            DocRowDisclosure.ReadsHiddenAt(node, parameters, Results, module, Fields)
+            || node is BoundFieldReference field && Fields.Contains(field.Name));
+
+    public HashSet<SyntaxNode>? HiddenValues(BoundModule module, BoundDecl declaration)
+    {
+        if (Results.IsEmpty)
+            return null;
+        var hidden = Fields.CollectRedacted(declaration, call => DocRowDisclosure.ProtectedArguments(call, module, Tags));
+        foreach (var check in HirWalk.DescendantsAndSelf(declaration).OfType<BoundCheck>())
+            if (HidesCondition(module, declaration as BoundFunctionDecl, check))
+                (hidden ??= []).Add(check.Condition.Syntax);
+        return hidden;
+    }
+
+    public bool Protects(BoundDecl declaration) => declaration switch
+    {
+        BoundFunctionDecl function => Results.Contains(function)
+            || function.Parameters.Any(parameter => ShouldRedact(parameter.Tags, Tags)),
+        BoundRecordDecl record => record.Fields.Any(field => ShouldRedact(field.Tags, Tags)),
+        _ => false,
+    };
+
     /// <summary>The tags whose values a page hides: <c>Secret</c> and each tag that blocks a target.</summary>
-    public static HashSet<string> CollectRedactingTagNames(IEnumerable<BoundModule> modules)
+    private static HashSet<string> CollectRedactingTagNames(IEnumerable<BoundModule> modules)
     {
         var names = new HashSet<string>(StringComparer.Ordinal) { "Secret" };
         foreach (var module in modules)

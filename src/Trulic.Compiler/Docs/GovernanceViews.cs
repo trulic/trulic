@@ -36,7 +36,7 @@ internal static class GovernanceViews
         string? Field);         // field name for field, Variant.Field for variantField, param name for param, verify-block name for assertion; null for shape/entity/return
 
     internal static IReadOnlyList<RequirementEntry> BuildRequirements(
-        IReadOnlyList<BoundModule> modules, Func<BoundModule, TransitionTargets.EnteredCases> enteredOf)
+        IReadOnlyList<BoundModule> modules, DocRedaction redaction)
     {
         var byId = new Dictionary<string, List<Anchor>>(StringComparer.Ordinal);
 
@@ -61,14 +61,16 @@ internal static class GovernanceViews
                     foreach (var req in vb.Fulfills)
                         Add(byId, req, new Anchor(module.Name, "verification", string.Empty, vb.Name, null, null, alias.Name));
 
+            string Disclose(BoundExpr value) => redaction.Disclose(module, value);
+            var entered = TransitionTargets.EnteredCasesOf(module.Analysis);
             foreach (var shape in module.DeclarationsOf<BoundShapeDecl>())
-                CollectTransitionFulfils(byId, module.Name, shape.Name, shape.Transitions, enteredOf(module));
+                CollectTransitionFulfils(byId, module.Name, shape.Name, shape.Transitions, entered, Disclose);
 
             foreach (var entity in module.DeclarationsOf<BoundEntityDecl>())
-                CollectTransitionFulfils(byId, module.Name, entity.Name, entity.Transitions, enteredOf(module));
+                CollectTransitionFulfils(byId, module.Name, entity.Name, entity.Transitions, entered, Disclose);
 
             foreach (var union in module.DeclarationsOf<BoundUnionDecl>())
-                CollectTransitionFulfils(byId, module.Name, union.Name, union.Transitions, enteredOf(module));
+                CollectTransitionFulfils(byId, module.Name, union.Name, union.Transitions, entered, Disclose);
         }
 
         return byId
@@ -181,7 +183,7 @@ internal static class GovernanceViews
         string module,
         string owner,
         BoundTransitions? transitions,
-        TransitionTargets.EnteredCases entered)
+        TransitionTargets.EnteredCases entered, Func<BoundExpr, string> disclose)
     {
         if (transitions is null) return;
         foreach (var vb in transitions.Verify)
@@ -196,14 +198,14 @@ internal static class GovernanceViews
             foreach (var arrow in entry.Arrows)
             {
                 if (arrow.Fulfills.Length == 0) continue;
-                var label = $"{entry.Name}: {FormatArrow(arrow, entered)}";
+                var label = $"{entry.Name}: {FormatArrow(arrow, entered, disclose)}";
                 foreach (var req in arrow.Fulfills)
                     Add(byId, req, new Anchor(module, "transition", string.Empty, null, owner, label));
             }
         }
     }
 
-    internal static string FormatArrow(BoundTransitionArrow arrow, TransitionTargets.EnteredCases entered)
+    internal static string FormatArrow(BoundTransitionArrow arrow, TransitionTargets.EnteredCases entered, Func<BoundExpr, string> disclose)
     {
         var sources = arrow.FromAny ? "_"
             : string.Join("|", arrow.FromInit ? arrow.Sources.Prepend("init") : arrow.Sources);
@@ -211,11 +213,11 @@ internal static class GovernanceViews
         var target = arrow.TargetState is { } written ? entered.Of(arrow) ?? written
             : arrow.Updates.Length > 0
                 ? "with { " + string.Join(", ", arrow.Updates.Select(update =>
-                    $"{string.Join(".", update.Path)}: {update.Value.Spelling}")) + " }"
+                    $"{string.Join(".", update.Path)}: {disclose(update.Value)}")) + " }"
                 : "unchanged";
         // A guarded arrow (#744) is told apart from its siblings by its guard.
         return arrow.Guard is { } guard
-            ? $"{sources} -> {target} when {guard.Spelling}"
+            ? $"{sources} -> {target} when {disclose(guard)}"
             : $"{sources} -> {target}";
     }
 

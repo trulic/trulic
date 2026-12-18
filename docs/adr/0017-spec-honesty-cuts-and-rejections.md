@@ -139,7 +139,16 @@ policy for futures.
   the binder resolves the call, read as the placeholder, in a rule, verify
   row, and caller quote. The declared parameter supplies protection even
   when the caller does not import its type. A receiver fills the first parameter; named verify
-  inputs fill their declared parameters (`DocRuleDisclosureTests`). The XML comments on generated C# carry no sample
+  inputs fill their declared parameters. A return can depend on a protected
+  argument even when the helper declares a different tag. The guide follows
+  the same return paths as the contract check. This keeps a fixed public
+  replacement visible. The guide hides protected fields of rejection payloads
+  in checks as it does in rows. A transition protects command arguments,
+  checks and guards by the same rule. A field keeps its protection in
+  `init` and `with`. The guide applies these rules before it builds
+  search entries, caller quotes, mutation evidence and failure reports.
+  A renderer cannot recover the source of a value from text alone.
+  The XML comments on generated C# carry no sample
   value and no verify row (#922), so they hold nothing to redact.
 - `@PII`: **rendered as-is.** Example values are authored source; the
   governance docs state the stance — treat sample values as public

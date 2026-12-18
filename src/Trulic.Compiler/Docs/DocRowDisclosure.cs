@@ -102,9 +102,6 @@ internal static class DocRowDisclosure
             .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames))
             .Select(parameter => parameter.Name), StringComparer.Ordinal);
 
-    public static bool RedactsResult(BoundFunctionDecl? function, IReadOnlyCollection<string> redactingTagNames) =>
-        function is not null && DocRedaction.ShouldRedact(function.ReturnTags, redactingTagNames);
-
     public static Func<BoundCall, IReadOnlyCollection<int>?> ProtectedArguments(
         BoundVerifyRow row, bool transitionRows, BoundModule hir, IReadOnlyCollection<string> redactingTagNames)
     {
@@ -121,13 +118,16 @@ internal static class DocRowDisclosure
                 : ProtectedArguments(call, hir, redactingTagNames);
     }
 
+    internal static BoundFunctionDecl? CalledFunction(BoundCall call, BoundModule hir) =>
+        call.Target is BoundDeclarationSymbol symbol && hir.Analysis.FunctionIn(symbol.Module, symbol.Name) is { } declared
+            ? hir.Declaring(declared.Module).Declaration<BoundFunctionDecl>(declared.Name)
+            : null;
+
     public static List<int>? ProtectedArguments(BoundCall call, BoundModule hir, IReadOnlyCollection<string> redactingTagNames)
     {
         var isMemberReceiver = call.Callee.WrittenMemberAccess is not null;
         var offset = isMemberReceiver ? 1 : 0;
-        if (call.Target is BoundDeclarationSymbol symbol
-            && hir.Analysis.FunctionIn(symbol.Module, symbol.Name) is { } declared
-            && hir.Declaring(declared.Module).Declaration<BoundFunctionDecl>(declared.Name) is { } function)
+        if (CalledFunction(call, hir) is { } function)
         {
             if (isMemberReceiver && function.Parameters.Length != call.Arguments.Length + 1)
                 return null;
@@ -219,7 +219,7 @@ internal static class DocRowDisclosure
         return true;
     }
 
-    private static List<int> HiddenCallArguments(
+    internal static List<int> HiddenCallArguments(
         BoundCall call, ImmutableArray<BoundParameter> parameters, int offset, IReadOnlyCollection<string> redactingTagNames)
     {
         bool Hides(BoundParameter? parameter) => parameter is not null && DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames);
@@ -229,8 +229,8 @@ internal static class DocRowDisclosure
         for (var i = 0; i < call.Arguments.Length; i++)
         {
             var parameter = HirBinder.Unwrap(call.Arguments[i]) is BoundFieldInit { IsMapEntry: false, Path.Length: 1 } named
-                ? parameters.Skip(offset).FirstOrDefault(slot => slot.Name == named.Path[0])
-                : i + offset < parameters.Length ? parameters[i + offset] : null;
+                ? parameters.Skip(Math.Max(0, offset)).FirstOrDefault(slot => slot.Name == named.Path[0])
+                : i + offset >= 0 && i + offset < parameters.Length ? parameters[i + offset] : null;
             if (Hides(parameter))
                 hidden.Add(i);
         }
@@ -239,23 +239,16 @@ internal static class DocRowDisclosure
 
     public const int Receiver = -1;
 
-    public static bool ReadsHiddenAt(BoundNode node, ISet<string> names, ISet<string> functions, DocTaggedFields? fields = null) =>
+    public static bool ReadsHiddenAt(BoundNode node, ISet<string> names, TaintAnalyzer.ProtectedResults results, BoundModule module, DocTaggedFields fields) =>
         node switch
         {
             BoundFieldReference field => names.Contains(field.Name)
-                || (field.WrittenWithSelf && (names.Contains("self") || fields?.Contains(field.Name) == true)),
+                || (field.WrittenWithSelf && (names.Contains("self") || fields.Contains(field.Name))),
             BoundReference reference => names.Contains(reference.Name),
             BoundPath path => path.Parts.Length > 0
-                && (names.Contains(path.Parts[0]) || path.Parts.Skip(1).Any(part => fields?.Contains(part) == true)),
-            BoundMemberAccess member => fields?.Contains(member.Member) == true,
-            BoundCall call => (call.Target is BoundDeclarationSymbol target && functions.Contains(target.Name))
-                || HirBinder.Unwrap(call.Callee) switch
-                {
-                    BoundReference callee => functions.Contains(callee.Name),
-                    BoundPath { Parts.Length: > 0 } qualified => functions.Contains(qualified.Parts[qualified.Parts.Length - 1]),
-                    BoundMemberAccess method => functions.Contains(method.Member),
-                    _ => false,
-                },
+                && (names.Contains(path.Parts[0]) || path.Parts.Skip(1).Any(fields.Contains)),
+            BoundMemberAccess member => fields.Contains(member.Member),
+            BoundCall call => results.Contains(CalledFunction(call, module)),
             _ => false,
         };
 
