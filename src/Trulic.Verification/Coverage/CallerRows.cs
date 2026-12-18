@@ -307,7 +307,7 @@ public static class CallerRows
         return module?.Declaration<BoundFunctionDecl>(fqn[(dot + 1)..]);
     }
 
-    private static (BoundVerify Block, BoundVerifyRow Row, bool Function, bool TransitionRows, BoundModule Module)? Locate(
+    internal static (BoundVerify Block, BoundVerifyRow Row, bool Function, bool TransitionRows, BoundModule Module)? Locate(
         IReadOnlyList<BoundModule> modules, VerificationResult row)
     {
         var target = CheckOwners.DeclarationTarget(row.TargetFunction);

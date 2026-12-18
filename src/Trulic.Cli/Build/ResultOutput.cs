@@ -32,7 +32,7 @@ internal static class ResultOutput
         { Detail: var detail } => $"not cross-checked: {detail}",
     };
 
-    public static void RenderResult(VerificationResult result, string rootDirectory)
+    public static void RenderResult(VerificationResult result, string rootDirectory, string? title = null)
     {
         var (color, label) = result.State switch
         {
@@ -45,7 +45,7 @@ internal static class ResultOutput
 
         var loc = DiagnosticOutput.Position(Relative(rootDirectory, result.SourceFile), result.Line, result.Column);
         AnsiConsole.MarkupLine(
-            $"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(result.EntryName)}");
+            $"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(title ?? result.EntryName)}");
         if (result.State == VerificationState.Failed && (result.Actual is not null || result.Expected is not null))
         {
             AnsiConsole.MarkupLine($"       expected [green]{Markup.Escape(result.Expected ?? "?")}[/]");

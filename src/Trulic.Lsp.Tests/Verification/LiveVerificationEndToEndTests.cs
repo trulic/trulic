@@ -23,6 +23,45 @@ public class LiveVerificationEndToEndTests
         public void Publish(LiveDecorationsParams payload) => Notifications.Enqueue(payload);
     }
 
+    [Theory]
+    [InlineData("match n { < 0 => true, _ => false }", "arm `< 0 => true`", 20)]
+    [InlineData("table (n) { (< 0) => true, (_) => false }", "table row `(< 0) => true`", 22)]
+    public async Task FailedBoundary_FollowsPrivateDecisionAcrossEdits(string decision, string arm, int column)
+    {
+        const string uri = "rates.trulic";
+        var source = $$"""
+            module Dx.Rates
+            pure Band(n: Integer): Boolean
+              verify "boundary" {
+                (-1) == false
+                (0) == false
+              }
+            { return Below(n) }
+            private pure Below(n: Integer): Boolean
+            { return {{decision}} }
+            """;
+        var workspace = new TrulicWorkspace();
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        workspace.OpenDocument(uri, source);
+        async Task<string[]> Errors(string text)
+        {
+            workspace.UpdateDocument(uri, text);
+            await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
+            await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+            return [.. TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri)
+                .Where(d => d.Code?.String is "TRULIC3010" or "TRULIC3005")
+                .Select(d => $"{d.Code?.String} {d.Range.Start.Line + 1}:{d.Range.Start.Character + 1} {d.Message}")];
+        }
+        string Failure(int line) => $"TRULIC3010 4:5 Band \"boundary\" row 1 (n = -1). Below selected {arm} at {line}:{column}: expected: false — actual:   true";
+        string Missing(int line) => $"TRULIC3005 {line}:{column} Below: {arm} (line {line}) needs passing evidence. Band \"boundary\" row 1 at 4:5 reached it and failed.";
+        Assert.Equal([Failure(9), Missing(9)], await Errors(source));
+        var moved = source.Replace("{ return " + decision, "\n{ return " + decision, StringComparison.Ordinal);
+        Assert.Equal([Failure(10), Missing(10)], await Errors(moved));
+        var mixed = moved.Replace("(0) == false", "(-2) == true\n    (0) == false", StringComparison.Ordinal);
+        Assert.Equal([Failure(11)], await Errors(mixed));
+        Assert.Empty(await Errors(mixed.Replace("(-1) == false", "(-1) == true", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task FailingEdit_PropagatesEnd_To_End_Through_All_Layers()
     {

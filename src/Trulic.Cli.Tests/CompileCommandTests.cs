@@ -1168,11 +1168,9 @@ public sealed class CompileCommandTests
             Assert.Equal(
                 $"  WRN TRULIC4006: Diagnostic '{code}' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored.\n"
                 + "  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.\n"
-                + "  FAIL Module.trulic(5,5) Twice_doubles\n"
+                + "  FAIL Module.trulic(5,5) Twice \"doubles\" row 1 (n = 2)\n"
                 + "       expected 5\n"
                 + "       actual   4\n"
-                + "       values:\n"
-                + "         n = 2\n"
                 + "State|Count\n"
                 + "Verified|0\n"
                 + "Failed|1\n"

@@ -313,7 +313,9 @@ public static class VerifyRunner
         var callerContext = cacheRoot is null ? null : CallerContext.ForRoot(cacheRoot);
         callerContext?.Update(parsedModules, outcomeCoverage);
         var obligation = OutcomeObligationRule.Check(
-            parsedModules, outcomeCoverage, suggest: true, cancellationToken: cancellationToken, config: config, callerContext: callerContext);
+            parsedModules, outcomeCoverage,
+            suggest: rowsFailed.Count == 0,
+            cancellationToken: cancellationToken, config: config, callerContext: callerContext);
         AddAttributedDiagnostics(obligation.Select(f =>
             new VerificationDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic, f.Target)));
         untakenOutcomes = UntakenByTarget(obligation);

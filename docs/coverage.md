@@ -457,7 +457,8 @@ file has not been opened this session shows no `TRULIC3005` until that
 file is opened, and `trulic compile` is the judge in the meantime. The rows Z3 names are asked
 once per text (`CallerRowGatingTests.ThePublishesOverTheSameText_AskZ3ForTheRowsOnce`).
 
-A `TRULIC3005` names the row that would take it when Z3 finds inputs a row
+If a failed row reached the outcome, [TRULIC3005](language-reference.md#661-contract-verification-obligations)
+points to that row. For an unvisited outcome, it can suggest a row when Z3 finds inputs a row
 can write (the limit is below). Z3 is asked for inputs that reach the
 outcome with no `+`, `-` or `*` overflowing on the way, small ones (within
 ±1000) first, and the message names the row they make, with `___` as its

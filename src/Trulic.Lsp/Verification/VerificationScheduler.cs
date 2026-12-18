@@ -54,6 +54,7 @@ public sealed class VerificationScheduler : IDisposable
     private IReadOnlyDictionary<string, ulong> _lastTargetHashes;
     private volatile IReadOnlyList<EntryDescriptor> _lastEntries = Array.Empty<EntryDescriptor>();
     private readonly Dictionary<string, VerificationResult> _stoppedProofs = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _failedTargets = new(StringComparer.Ordinal);
     private readonly HashSet<string> _stoppedDeadOutcomes = new(StringComparer.Ordinal);
     private int _disposed;
 
@@ -182,7 +183,9 @@ public sealed class VerificationScheduler : IDisposable
             var dirty = entries
                 .Where(e => affected.Contains(e.TargetFunction)
                     || !previousEntryHashes.TryGetValue(EntryKeyOf(e), out var priorHash)
-                    || priorHash != e.LogicHash)
+                    || priorHash != e.LogicHash
+                    // An edit can move a selected arm in a helper without a change to its Logic Hash.
+                    || e.Kind == EntryKind.Verify && _failedTargets.Contains(e.TargetFunction))
                 .ToList();
 
             var salvaged = CancelIntersectingCycles(affected);
@@ -339,8 +342,18 @@ public sealed class VerificationScheduler : IDisposable
             batch.Decorations.Add(LiveDecoration.Running(entry));
 
         var run = _driver.ExecuteEntries(instant, token);
-        foreach (var result in run.Results)
+        if (run.StoppedBy is null) _failedTargets.Clear();
+        foreach (var raw in run.Results)
         {
+            var result = raw;
+            if (run.Failures.TryGetValue(raw, out var failure))
+            {
+                _failedTargets.Add(raw.TargetFunction);
+                result = failure.Display with
+                {
+                    Message = failure.Display.Message is { } detail ? $"{failure.Title}. {detail}" : failure.Title,
+                };
+            }
             batch.Decorations.Add(LiveDecoration.FromResult(result));
             batch.Results.Add(result);
         }

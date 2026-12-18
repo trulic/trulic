@@ -858,7 +858,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         if (CurrentOutcomeCoverage(closure, paths, allModules: false, completePopulation, requestGeneration, workspaceModuleNames) is not { } current)
             return [];
         var modules = Ast(closure);
-        return [.. OutcomeObligationRule.Check(modules, current.Coverage, suggest: true,
+        var failed = current.Coverage.Any(fn => fn.Runs.Any(run => run.Row.State == VerificationState.Failed));
+        return [.. OutcomeObligationRule.Check(modules, current.Coverage, suggest: !failed,
                 rows: asked => SuggestedRows(modules, asked, current.Hashes), config: _configuredSeverities?.Invoke(), callerContext: _callerContext)
             .Select(f => f.Diagnostic.SuggestedRow is { } row && current.Hashes.TryGetValue(f.Target, out var hash)
                 ? f.Diagnostic with { SuggestedRow = row with { Hash = hash } }

@@ -14,11 +14,13 @@ public sealed class DocDiagnosticRedaction
     private sealed record ProtectedDecl(string Name, SourceLocation Start, SourceLocation? End);
 
     public DocDiagnosticRedaction(IReadOnlyList<ParsedModule> modules)
-    {
-        if (modules is null || modules.Count == 0)
-            return;
+        : this(modules is { Count: > 0 } ? HirBinder.Bind(modules) : Array.Empty<BoundModule>()) { }
 
-        var bound = HirBinder.Bind(modules);
+    internal static DocDiagnosticRedaction ForBoundModules(IReadOnlyList<BoundModule> modules) => new(modules);
+
+    private DocDiagnosticRedaction(IReadOnlyList<BoundModule> bound)
+    {
+        if (bound.Count == 0) return;
         var redaction = new DocRedaction(bound);
         _taggedFields = redaction.Fields;
         foreach (var module in bound)

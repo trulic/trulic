@@ -414,6 +414,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 return new AttributedDiagnostic(m.ModuleName, m.Diagnostic, sourceFile, finding?.Target, finding?.Result);
             })
             .ToList();
+        var failures = FailedExample.Describe(run.Modules, run.Results, run.BranchTables);
+        foreach (var failure in failures.Values)
+            ResultOutput.RenderResult(failure.Display, displayRoot, failure.Title);
         foreach (var item in attributed)
             DiagnosticOutput.WriteDiagnosticLine(item.Diagnostic, item.SourceFile);
 
@@ -483,7 +486,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
         foreach (var result in run.Results)
         {
-            if (!settings.Verbose && !ResultOutput.PrintsByDefault(result))
+            if (failures.ContainsKey(result) || !settings.Verbose && !ResultOutput.PrintsByDefault(result))
                 continue;
             ResultOutput.RenderResult(result, displayRoot);
         }

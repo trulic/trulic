@@ -9177,11 +9177,13 @@ The build fails if any of the following conditions are not met:
 1. **Untaken Outcome** (TRULIC3005):
    - An outcome of a decision in the body has no evidence that meets it
      (§6.6.1). The rows run first, so it is judged after execution. One
-     diagnostic names each such outcome, at its line, as it is written
-     (`OutcomeObligationTests.EachKindOfOutcome_IsNamedAsWritten`), and
-     says which row would take it: Z3 finds inputs that reach the outcome,
-     and the message names the row they make, with `___` as its expected
-     value.
+     diagnostic names each such outcome at its source location.
+   - If a failed example reached it, the diagnostic points to that row.
+     The CLI and editor show the arguments, expected and actual results,
+     and the decisions the subject call took, including calls to helpers.
+     A passing row on the same path meets the obligation. The failure remains.
+   - For an unvisited outcome, Z3 can suggest inputs with `___` as the expected value.
+     Resolve failed examples before you use `compile fix` to add rows.
    - Example: ``TRULIC3005: Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state``
    - `trulic compile fix`, and the editor's quick fix, insert that row into
      the function's first verify block, by one plan
