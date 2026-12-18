@@ -1698,12 +1698,18 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 break;
             case "proven":
                 Assert.Null(claim.SampledCases);
-                Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+                Assert.Equal(
+                    new CrossCheck(CrossCheckKind.Confirmed, "sampled 99 cases, seed 0x747CCC6EFF6913A5, no counter-example", 99),
+                    claim.CrossCheck);
                 Assert.DoesNotContain(run.Diagnostics, d => d.Location.Line == 24);
                 break;
             case "no assertions were evaluated":
                 Assert.Equal(0, claim.SampledCases);
-                Assert.Contains(evidence, claim.Message, StringComparison.Ordinal);
+                Assert.Equal(
+                    "the literal `\"x\"` is refused: it names no `String` this encoder can state as a whole number "
+                    + "(ADR-0029); the sampler did not answer either: no assertions were evaluated in 200 attempted samples, "
+                    + "seed 0x6C692972E8631072; samples per assertion (1: 0)",
+                    claim.Message);
                 Assert.Equal(DiagnosticCodes.ProofUndischarged,
                     Assert.Single(run.Diagnostics, d => d.Location.Line == 24).Code);
                 break;
