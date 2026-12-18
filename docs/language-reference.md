@@ -7831,7 +7831,7 @@ Numeric division returns exact `Rational`. Integer-only `+`, `-` and `*` remain 
 
 The grouping still selects the arithmetic of each operation. In `a * b / 2` with Integer `a` and `b`, the product comes first as checked Integer arithmetic and can overflow. In `a * (b / 2)`, the quotient is Rational, so the product is exact and cannot overflow.
 
-Each `/` has its own divisor, and each divisor needs its own nonzero proof (§4.8.3). Here `parts` and `days` each have a check. The first row gives `5.0` because the chain divides by `parts` first; `total / (parts / days)` gives `45.0`.
+Each `/` has its own divisor, and each divisor needs its own nonzero proof (§4.8.3). Here `parts` and `days` each have a check. The first row gives `5.0` because the chain groups as `(total / parts) / days`; `total / (parts / days)` gives `45.0`.
 
 ```trulic emit
 module Docs.ChainedDivision
