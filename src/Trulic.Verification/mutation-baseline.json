@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 8,
+  "Catalog": 9,
   "Declarations": {
     "Trulic.Verification.CoveragePolicy.CountsInReport": {
       "Logic": "c4398f4652161295",

@@ -38,15 +38,15 @@ internal static class MatchExhaustivenessGenerator
         BoundMatch match,
         List<ModuleVcSubject> subjects)
     {
-        if (hir.GuardCoverSubjectOf(match, site) is not { } modeled) return;
+        if (!match.Arms.Any(a => a.Guard is not null)
+            || hir.GuardCoverSubjectOf(match, site) is not { } modeled
+            || !hir.GuardCoverOwns(match, modeled)) return;
         var declaredTypeName = modeled.DeclaredTypeName;
         var subjectType = modeled.TypeName;
         var subjectVariants = modeled.Variants;
 
         if (hir.ClosedByUnguardedArms(match, subjectVariants?.Select(v => v.Name).ToList(), modeled.Coverage))
             return;
-
-        if (!hir.GuardCoverOwns(match, modeled)) return;
 
         var unmodelledContext = hir.GuardCoverContextDecline(match, modeled, site, root.ContextName);
 

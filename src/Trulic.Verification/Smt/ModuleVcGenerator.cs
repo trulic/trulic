@@ -117,6 +117,21 @@ public static class ModuleVcGenerator
             }
             results[i] = result.Reason == VerificationFailureReason.OperationalResourceFailure
                 ? result with { State = VerificationState.Unverified } : result;
+            if (result.Claim is ModuleVcClaim.DecisionTableCoverage or ModuleVcClaim.MatchExhaustivenessUnderGuards
+                && result.State != VerificationState.Verified)
+            {
+                var message = result.State == VerificationState.Failed
+                    ? result.Message!
+                    : $"Cannot establish decision coverage. {result.Message}";
+                localDiags.Add(new Diagnostic(DiagnosticCodes.IncompleteDecision, message, DiagnosticSeverity.Error,
+                    new SourceLocation(result.Line, result.Column))
+                {
+                    SourceFile = result.SourceFile,
+                    Help = result.State == VerificationState.Failed
+                        ? "Cover the missing input or restrict the admitted inputs."
+                        : "Add an unguarded wildcard (_) fallback for all inputs.",
+                });
+            }
             diagSlots[i] = localDiags;
         }, cancellationToken);
 

@@ -111,7 +111,7 @@ public static class ConfigSeverityPolicyFunctions
     /// reachability warning strict teams may escalate, and TRULIC2102
     /// (value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030
     /// and carries the same advisory shape: the catch-all it asks for may be
-    /// dead code under a narrowing the language cannot express. Seven band-3
+    /// dead code under a narrowing the language cannot express. Eight band-3
     /// codes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness
     /// floor; TRULIC3002 (Contract Rejection Obligations, #859) is a build
     /// gate the language reference states unconditionally — an obligation a
@@ -120,7 +120,8 @@ public static class ConfigSeverityPolicyFunctions
     /// throwing at run time, so lowering it brings the throw back; and
     /// TRULIC3021 (a proven landing that threw) and TRULIC3024 (a forall claim
     /// whose run contradicts Z3, #1049) report a wrong proof. TRULIC3025 and TRULIC3026 stop a claim
-    /// with an empty assertion domain or a confirmed defect. Three
+    /// with an empty assertion domain or a confirmed defect. TRULIC3027 requires a result
+    /// for each admitted input of a decision. Three
     /// codes mean the program could not be built or run, so nothing is
     /// verified once one stands, and lowering it would pass a build that ran
     /// nothing (#1276): TRULIC0001 (the generated C# does not compile),
@@ -139,7 +140,7 @@ public static class ConfigSeverityPolicyFunctions
     public static bool IsOverridable(long band, string code)
     {
         #line default
-        #line 172 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 174 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         long @__trulic_match_column3 = ((long)(band));
         string @__trulic_match_column4 = code;
         {
@@ -192,6 +193,10 @@ public static class ConfigSeverityPolicyFunctions
         }
         {
             if (@__trulic_match_column4 is "TRULIC3026")
+                return false;
+        }
+        {
+            if (@__trulic_match_column4 is "TRULIC3027")
                 return false;
         }
         {

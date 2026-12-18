@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 8,
+  "Catalog": 9,
   "Declarations": {
     "Commerce.Orders.AmountDue": {
       "Logic": "ba05225102a5388e",
@@ -593,8 +593,8 @@
       "Logic": "4c7206ba47d09107",
       "Rows": "d848f46f6f770ebd",
       "Verdicts": {
-        "Variants": 0,
-        "ByRow": 0,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -604,7 +604,50 @@
         "NoIndependentOracle": 0,
         "Unassessed": 0
       },
-      "Variants": []
+      "Variants": [
+        {
+          "Subject": "Examples.AdvancedPatterns.DiscountTier",
+          "Owners": [
+            "Examples.AdvancedPatterns.DiscountTier"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": ">= -> >",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 3,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Examples.AdvancedPatterns.DiscountTier",
+          "Owners": [
+            "Examples.AdvancedPatterns.DiscountTier"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": ">= -> >",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 3,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
     },
     "Examples.AdvancedPatterns.Enrollment": {
       "Logic": "6b8fae84f7534702",

@@ -449,7 +449,12 @@ public static class VerifyRunner
         foreach (var diagnostic in output.Diagnostics)
         {
             string? module = null;
-            if (diagnostic.Code is DiagnosticCodes.UnprovenLanding or DiagnosticCodes.SureLandingFailure)
+            if (diagnostic.Code == DiagnosticCodes.IncompleteDecision)
+            {
+                var file = modulePaths.ToList().IndexOf(diagnostic.SourceFile!);
+                module = file >= 0 ? modules[file].Name : null;
+            }
+            else if (diagnostic.Code is DiagnosticCodes.UnprovenLanding or DiagnosticCodes.SureLandingFailure)
             {
                 var at = rows.FindIndex(r =>
                     r.Line == diagnostic.Location.Line && r.Column == diagnostic.Location.Column);

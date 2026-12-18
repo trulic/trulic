@@ -103,7 +103,7 @@ pure ApplyOverride(o: ConfigSeverity): OverrideEffect
 /// reachability warning strict teams may escalate, and TRULIC2102
 /// (value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030
 /// and carries the same advisory shape: the catch-all it asks for may be
-/// dead code under a narrowing the language cannot express. Seven band-3
+/// dead code under a narrowing the language cannot express. Eight band-3
 /// codes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness
 /// floor; TRULIC3002 (Contract Rejection Obligations, #859) is a build
 /// gate the language reference states unconditionally — an obligation a
@@ -112,7 +112,8 @@ pure ApplyOverride(o: ConfigSeverity): OverrideEffect
 /// throwing at run time, so lowering it brings the throw back; and
 /// TRULIC3021 (a proven landing that threw) and TRULIC3024 (a forall claim
 /// whose run contradicts Z3, #1049) report a wrong proof. TRULIC3025 and TRULIC3026 stop a claim
-/// with an empty assertion domain or a confirmed defect. Three
+/// with an empty assertion domain or a confirmed defect. TRULIC3027 requires a result
+/// for each admitted input of a decision. Three
 /// codes mean the program could not be built or run, so nothing is
 /// verified once one stands, and lowering it would pass a build that ran
 /// nothing (#1276): TRULIC0001 (the generated C# does not compile),
@@ -165,6 +166,7 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (3, "TRULIC3018") == true
     (3, "TRULIC3025") == false
     (3, "TRULIC3026") == false
+    (3, "TRULIC3027") == false
     (6, "TRULIC6006") == true
     (9, "TRULIC9001") == true
   }
@@ -183,6 +185,7 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (_, "TRULIC3024") => false
     (_, "TRULIC3025") => false
     (_, "TRULIC3026") => false
+    (_, "TRULIC3027") => false
     (_, "TRULIC0001") => false
     (_, "TRULIC3004") => false
     (_, "TRULIC3012") => false

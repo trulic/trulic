@@ -1,0 +1,198 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+public class DecisionParityTests
+{
+    private static SourceModule Rates(bool table, string first, string second, string guard = "")
+    {
+        var decision = table ? $"table (kg) {{ ({first}) => 5, ({second}) => 12 }}"
+            : $"match kg {{ {first} => 5, {second} => 12 }}";
+        return SourceModule.Parse($$"""
+            module Audit.Bands
+            pure Fee(kg: Integer): Integer
+              verify "rates" { (19) == 5
+                (21) == 12 }
+            {
+              {{guard}}
+              return {{decision}}
+            }
+            """);
+    }
+
+    private static ModuleVcGenerator.Output Check(SourceModule source)
+    {
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([source.Module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        return ModuleVcGenerator.Run([source.Module], ["rates.trulic"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GapNamesTheMissingInput(bool table)
+    {
+        var run = Check(Rates(table, "< 20", "> 20"));
+        var gap = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
+        Assert.Equal("20", Assert.Single(gap.Witness!.Fields!).Value.PrimitiveValue);
+        var error = Assert.Single(run.Diagnostics);
+        Assert.Equal(("TRULIC3027", DiagnosticSeverity.Error, 7, 10),
+            (error.Code, error.Severity, error.Location.Line, error.Location.Column));
+        Assert.Contains("kg = 20", error.Message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EarlierReturnExcludesTheGap(bool table)
+    {
+        var run = Check(Rates(table, "< 20", "> 20", "if (kg == 20) { return 7 }"));
+        Assert.Empty(run.Diagnostics);
+        Assert.Equal(3, run.Results.Count);
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyTheFirstArmCanTakeTheOverlap(bool table)
+    {
+        var run = Check(Rates(table, "<= 20", ">= 20"));
+        Assert.Empty(run.Diagnostics);
+        var arms = run.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability).ToList();
+        Assert.Equal(2, arms.Count);
+        Assert.All(arms, row => Assert.Equal(VerificationState.Verified, row.State));
+        Assert.True(int.Parse(arms[1].Witness!.Fields!["kg"].PrimitiveValue!) > 20);
+    }
+
+    [Theory]
+    [InlineData(true, "<", "<=")]
+    [InlineData(false, "<", "<=")]
+    [InlineData(true, "<=", "<")]
+    [InlineData(false, "<=", "<")]
+    public void BothBoundaryEditsReachTheWrittenSource(bool table, string first, string edit)
+    {
+        var source = Rates(table, first + " 20", ">= 20");
+        var variants = MutationVariantGenerator.Generate(source.Module, [source.Module], source);
+        Assert.Equal(new[] { (first, edit), (">=", ">") },
+            variants.Select(v => (v.Original, v.Replacement)));
+        Assert.All(variants, v => Assert.Equal(source.Text.Replace(v.Original + " 20", v.Replacement + " 20"), v.Edit!.Text));
+    }
+
+    [Theory]
+    [InlineData("match s { String { Length: < 2 } => 5, _ => 12 }")]
+    [InlineData("table (s) { (String { Length: < 2 }) => 5, (_) => 12 }")]
+    public void NestedBoundariesUseTheComparisonSite(string decision)
+    {
+        var source = SourceModule.Parse($$"""
+            module Audit.Text
+            pure Fee(s: String): Integer
+              verify "rates" { ("a") == 5
+                ("ab") == 12 }
+            {
+              return {{decision}}
+            }
+            """);
+        Check(source);
+        var variant = Assert.Single(MutationVariantGenerator.Generate(source.Module, [source.Module], source));
+        Assert.Equal(source.Text.Replace("< 2", "<= 2"), variant.Edit!.Text);
+    }
+
+    [Theory]
+    [InlineData("union")]
+    [InlineData("enum")]
+    public void MissingCaseHasAConcreteWitness(string kind)
+    {
+        var run = Check(SourceModule.Parse($$"""
+            module Audit.Pay
+            {{kind}} Status { Draft, Paid, Sent }
+            pure Ready(s: Status, rush: Boolean): Boolean
+              verify "two" { (Status.Draft, true) == false
+                (Status.Paid, false) == true }
+            {
+              return table (s, rush) { (Draft, _) => false, (Paid, _) => true }
+            }
+            """));
+        var gap = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
+        Assert.Equal("Status.Sent", gap.Witness!.Fields!["s"].PrimitiveValue);
+        Assert.True(bool.TryParse(gap.Witness.Fields["rush"].PrimitiveValue, out _));
+        Assert.Contains("Status.Sent", Assert.Single(run.Diagnostics).Message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UnknownCoverageRequiresFallbackAndHasNoWitness(bool table)
+    {
+        ModuleVcGenerator.Output Decide(bool fallback)
+        {
+            var decision = table
+                ? "table (s) { (\"abc\") => 1" + (fallback ? ", (_) => 2" : "") + " }"
+                : "match s { \"abc\" => 1" + (fallback ? ", _ => 2" : "") + " }";
+            return Check(SourceModule.Parse($$"""
+                module Audit.Text
+                type Code: String
+                  check value.startsWith("a") rejects Bad("prefix")
+                  verify "prefix" {
+                    ("abc") == "abc"
+                    ("z") rejects Bad
+                  }
+                pure Fee(s: Code): Integer
+                  verify "example" { ("abc") == 1 }
+                {
+                  return {{decision}}
+                }
+                """));
+        }
+
+        var open = Decide(false);
+        var unknown = Assert.Single(open.Results, r => r.Claim == ModuleVcClaim.DecisionTableCoverage);
+        Assert.Equal(VerificationState.Refused, unknown.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, unknown.Reason);
+        Assert.Null(unknown.Witness);
+        var error = Assert.Single(open.Diagnostics);
+        Assert.Equal(("TRULIC3027", DiagnosticSeverity.Error, 11, 10),
+            (error.Code, error.Severity, error.Location.Line, error.Location.Column));
+        Assert.Contains("Cannot establish decision coverage", error.Message);
+        Assert.Contains("wildcard", error.Help);
+        var total = Decide(true);
+        Assert.Empty(total.Diagnostics);
+        Assert.DoesNotContain(total.Results, r => r.Claim == ModuleVcClaim.DecisionTableCoverage
+            && r.State != VerificationState.Verified);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EarlierReturnMakesTheFirstArmUnreachable(bool table)
+    {
+        var run = Check(Rates(table, "< 20", ">= 20", "if (kg < 20) { return 7 }"));
+        var reach = run.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability).ToList();
+        Assert.Equal(new[] { VerificationState.Failed, VerificationState.Verified }, reach.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, reach[0].Reason);
+        Assert.Null(reach[0].Witness);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BooleanGapSurvivesTheAnalysisWarning(bool table)
+    {
+        var decision = table ? "table (b) { (true) => 1 }" : "match b { true => 1 }";
+        var run = Check(SourceModule.Parse($$"""
+            module Audit.Flags
+            pure Fee(b: Boolean): Integer
+              verify "true" { (true) == 1 }
+            {
+              return {{decision}}
+            }
+            """));
+        var gap = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
+        Assert.Equal("false", gap.Witness!.Fields!["b"].PrimitiveValue);
+        Assert.Equal("TRULIC3027", Assert.Single(run.Diagnostics).Code);
+    }
+}

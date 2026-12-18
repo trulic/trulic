@@ -51,7 +51,10 @@ _Project: `examples`_
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 2 by rows
+
+- `>= -> >` (occurrence 1) caught by `Examples.AdvancedPatterns.DiscountTier` ["Discount tiers", row 1](Examples.AdvancedPatterns.md#/functions/DiscountTier/verify/1/row/1)
+- `>= -> >` (occurrence 2) caught by `Examples.AdvancedPatterns.DiscountTier` ["Discount tiers", row 2](Examples.AdvancedPatterns.md#/functions/DiscountTier/verify/1/row/2)
 
 <a id="/declarations/function/43726561746541756469745374616d70"></a>
 
@@ -204,7 +207,7 @@ Name: "Widget"
 
 **Evidence:** 5 outcomes · 5 by rows · CC 8
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 4 variants · 4 by rows
 
 ## Trust
 

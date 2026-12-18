@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using Trulic.Verification.Smt.Ir;
@@ -9,6 +10,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;
 
@@ -25,34 +27,60 @@ internal static class DecisionTableGenerator
         {
             if (root.Copy) continue;
             foreach (var site in hir.SitesIn(root, node =>
-                hir.Node(node) is { } existing
+                node is MatchExpressionSyntax || (hir.Node(node) is { } existing
                     ? existing is BoundTable || existing is BoundExpr e && HirBinder.Unwrap(e) is BoundTable
-                    : HirBinder.Unwrap(hir.Bind(node)) is BoundTable))
+                    : HirBinder.Unwrap(hir.Bind(node)) is BoundTable)))
             {
-                var table = (BoundTable)HirBinder.Unwrap(hir.Bind(site.Node));
-                var lets = new Dictionary<string, BoundExpr>(site.Lets.Count, StringComparer.Ordinal);
-                foreach (var (name, initializer) in site.Lets)
-                    lets[name] = hir.Bind(initializer);
-                CollectTable(sourceFile, hir, site.Scope, root.ContextName, root.EntryScope ?? root.ContextName,
-                    root.TargetFqn, root.SyntacticExhaustiveness, table, site.Guards, lets, subjects);
+                var decision = HirBinder.Unwrap(hir.Bind(site.Node));
+                if (decision is BoundMatch match)
+                {
+                    CollectMatch(sourceFile, hir, root, site, match, subjects);
+                    continue;
+                }
+                var table = (BoundTable)decision;
+                CollectDecision(sourceFile, hir, root, site,
+                    new Decision(table.Location, table.Inputs, table.Rows,
+                        table.View is TableExpressionSyntax syntax
+                            ? MatchArmSubsumption.ClosingRowIndex(syntax, hir.Analysis) : -1), subjects);
             }
         }
         return subjects;
     }
 
-    private static void CollectTable(
-        string sourceFile,
-        BoundModule hir,
-        IReadOnlyDictionary<string, string> scope,
-        string context,
-        string named,
-        string targetFqn,
-        bool syntacticExhaustiveness,
-        BoundTable table,
-        IReadOnlyList<PathGuard> guards,
-        IReadOnlyDictionary<string, BoundExpr> lets,
-        List<ModuleVcSubject> subjects)
+    private sealed record Decision(SourceLocation Location, ImmutableArray<BoundExpr> Inputs,
+        ImmutableArray<BoundTableRow> Rows, int ClosingIndex, bool IsMatch = false)
     {
+        public bool Closed => ClosingIndex >= 0;
+    }
+
+    private static void CollectMatch(string sourceFile, BoundModule hir, CodeRoot root, BoundSite site,
+        BoundMatch match, List<ModuleVcSubject> subjects)
+    {
+        if (match.Handled is not null || match.Arms.Any(a => a.Guard is not null)) return;
+        var domain = match.Decision.Coverage;
+        var variants = hir.GuardCoverSubjectOf(match, site)?.Variants;
+        var closed = hir.ClosedByUnguardedArms(match, variants?.Select(v => v.Name).ToList(), domain);
+        if (closed && (match.Subject.WrittenName is null || domain?.Kind == CoverageKind.Option
+            || variants?.Any(v => !v.IsPayloadFree) == true)) return;
+
+        var rows = match.Arms.Select(arm => new BoundTableRow(arm.Syntax, [arm.Pattern], arm.Body)).ToImmutableArray();
+        var closingIndex = closed && match.View is MatchExpressionSyntax syntax
+            ? MatchArmSubsumption.ClosingArmIndexFor(syntax, hir.Analysis) : -1;
+        if (closed && closingIndex < 0) closingIndex = rows.Length - 1;
+        CollectDecision(sourceFile, hir, root, site,
+            new Decision(match.Location, [match.Subject], rows, closingIndex, IsMatch: true), subjects);
+    }
+
+    private static void CollectDecision(string sourceFile, BoundModule hir, CodeRoot root, BoundSite site,
+        Decision table, List<ModuleVcSubject> subjects)
+    {
+        var scope = site.Scope;
+        var context = root.ContextName;
+        var named = root.EntryScope ?? context;
+        var targetFqn = root.TargetFqn;
+        var guards = site.Guards;
+        var lets = site.Lets.ToDictionary(pair => pair.Key, pair => hir.Bind(pair.Value), StringComparer.Ordinal);
+
         ModuleVcSubject Coverage() => new(
             EntryName: $"vc.table.coverage.{named}.{table.Location.Line}_{table.Location.Column}",
             SourceFile: sourceFile,
@@ -63,49 +91,23 @@ internal static class DecisionTableGenerator
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeCoverage(s, hir, scope, context, table, guards, lets, ctx.Diagnostics));
 
-        ModuleVcSubject PostWildcardUnreachableSubject(int rowIndex)
-        {
-            var row = table.Rows[rowIndex];
-            return new ModuleVcSubject(
-                EntryName: $"vc.table.reach.{named}.{row.Location.Line}_{row.Location.Column}",
-                SourceFile: sourceFile,
-                Line: row.Location.Line,
-                Column: row.Location.Column,
-                TargetFunction: targetFqn,
-                Claim: ModuleVcClaim.DecisionTableReachability,
-                Tier: VcTier.Fast,
-                Discharge: (s, _) => PostWildcardUnreachable(s, context, rowIndex));
-        }
-
-        var liveCount = hir.LiveRows(table).Count;
-        var closingRow = liveCount < table.Rows.Length ? liveCount - 1 : -1;
-
-        if (PlanColumns(table, scope, hir) is not { } columns)
-        {
-            if (!HasAllWildcardRow(table))
-                subjects.Add(Coverage()); // discharge → Refused (unencodable columns)
-            if (closingRow >= 0 && !syntacticExhaustiveness)
-            {
-                for (var i = closingRow + 1; i < table.Rows.Length; i++)
-                    subjects.Add(PostWildcardUnreachableSubject(i));
-            }
-            return;
-        }
-
-        var booleanOnly = true;
-        foreach (var c in columns)
-            if (c.Kind != ColKind.Bool) { booleanOnly = false; break; }
-        if (!(booleanOnly && syntacticExhaustiveness))
+        var columns = PlanColumns(table, scope, hir);
+        if (!table.Closed || columns is not null && !table.IsMatch
+            && (!root.SyntacticExhaustiveness || columns.Any(c => c.Kind != ColKind.Bool)))
             subjects.Add(Coverage());
 
-        var postWildcardFloor = syntacticExhaustiveness ? -1 : closingRow;
         for (var i = 0; i < table.Rows.Length; i++)
         {
-            if (postWildcardFloor >= 0 && i > postWildcardFloor)
+            if (table.Closed && i > table.ClosingIndex && !root.SyntacticExhaustiveness)
             {
-                subjects.Add(PostWildcardUnreachableSubject(i));
+                var location = table.Rows[i].Location;
+                var index = i;
+                subjects.Add(new ModuleVcSubject($"vc.table.reach.{named}.{location.Line}_{location.Column}",
+                    sourceFile, location.Line, location.Column, targetFqn, ModuleVcClaim.DecisionTableReachability,
+                    VcTier.Fast, (s, _) => PostWildcardUnreachable(s, context, index)));
                 continue;
             }
+            if (columns is null) continue;
             var rowIndex = i;
             var row = table.Rows[i];
             subjects.Add(new ModuleVcSubject(
@@ -125,14 +127,14 @@ internal static class DecisionTableGenerator
         BoundModule hir,
         IReadOnlyDictionary<string, string> scope,
         string context,
-        BoundTable table,
+        Decision table,
         IReadOnlyList<PathGuard> guards,
         IReadOnlyDictionary<string, BoundExpr> lets,
         List<Diagnostic> diagnostics)
     {
         try
         {
-            if (HasAllWildcardRow(table))
+            if (table.Closed)
                 return Verified(subject, ModuleVcClaim.DecisionTableCoverage);
 
             var columns = PlanColumns(table, scope, hir)
@@ -140,10 +142,6 @@ internal static class DecisionTableGenerator
                     "table columns could not be resolved to encodable types");
 
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
-
-            var boolCount = 0;
-            foreach (var c in columns)
-                if (c.Kind == ColKind.Bool) boolCount++;
 
             var enc = new Encoding(ctx, hir);
             enc.Bind(columns, lets);
@@ -158,30 +156,13 @@ internal static class DecisionTableGenerator
             enc.CollectStringLengthFacts(columns, constraints);
             foreach (var c in constraints) solver.Assert(c);
 
-            if (boolCount == columns.Count)
-            {
-                solver.Assert(ctx.MkNot(coverage));
-                return enc.CheckWitness(solver, columns) switch
-                {
-                    Status.UNSATISFIABLE => Verified(subject, ModuleVcClaim.DecisionTableCoverage),
-                    Status.SATISFIABLE => BooleanGap(subject, enc.WitnessFrom(solver.Model, columns), context),
-                    _ => SolverUnknownResult(subject, ModuleVcClaim.DecisionTableCoverage, solver,
-                        "decision-table coverage"),
-                };
-            }
-
-            var negCoverage = ctx.MkNot(coverage);
-            solver.Assert(negCoverage);
+            solver.Assert(ctx.MkNot(coverage));
             switch (enc.CheckWitness(solver, columns))
             {
                 case Status.UNSATISFIABLE:
                     return Verified(subject, ModuleVcClaim.DecisionTableCoverage);
                 case Status.SATISFIABLE:
-                {
-                    var witness = enc.WitnessFrom(solver.Model, columns);
-                    var region = new List<BoolExpr>(constraints) { negCoverage };
-                    return ClassifyGap(subject, ctx, region, columns, witness, context);
-                }
+                    return CoverageGapFailed(subject, enc.WitnessFrom(solver.Model, columns), context, table.IsMatch);
                 default:
                     return SolverUnknownResult(subject, ModuleVcClaim.DecisionTableCoverage, solver,
                         "decision-table coverage");
@@ -202,106 +183,17 @@ internal static class DecisionTableGenerator
         }
     }
 
-    private static VerificationResult ClassifyGap(
-        ModuleVcSubject subject,
-        Context ctx,
-        IReadOnlyList<BoolExpr> region,
-        IReadOnlyList<Column> columns,
-        (WitnessModel Model, string Rendered) witness,
-        string context)
-    {
-        var boundedness = GapBoundedness.Bounded;
-        foreach (var c in columns)
-        {
-            if (c.Kind is ColKind.Bool or ColKind.Int
-                || SmtEncodingPolicy.SmtEncodingPolicyFunctions.HasDecimalDomain(c.DeclaredType)) continue;
-            var lhs = (ArithExpr)c.Const!;
-            var above = ColumnBoundedness(ctx, region, lhs, maximize: true);
-            if (above != GapBoundedness.Bounded) { boundedness = above; break; }
-            var below = ColumnBoundedness(ctx, region, lhs, maximize: false);
-            if (below != GapBoundedness.Bounded) { boundedness = below; break; }
-        }
-        return ClassifyGapBoundedness(boundedness, subject, witness, context);
-    }
-
-    private static GapBoundedness ColumnBoundedness(
-        Context ctx, IReadOnlyList<BoolExpr> region, ArithExpr col, bool maximize)
-    {
-        using var opt = SolverBounds.NewOptimize(ctx);
-        foreach (var c in region) opt.Assert(c);
-        var handle = maximize ? opt.MkMaximize(col) : opt.MkMinimize(col);
-        var status = opt.Check();
-        if (status == Status.UNKNOWN) return GapBoundedness.Undecided;
-        var bound = maximize ? handle.Upper : handle.Lower;
-        return IsInfinite(bound) ? GapBoundedness.Open : GapBoundedness.Bounded;
-    }
-
-    private static bool IsInfinite(string bound)
-    {
-        var s = bound;
-        for (var i = s.IndexOf("oo", System.StringComparison.Ordinal); i >= 0;
-             i = s.IndexOf("oo", i + 1, System.StringComparison.Ordinal))
-        {
-            var beforeOk = i == 0 || !char.IsLetterOrDigit(s[i - 1]);
-            var afterOk = i + 2 >= s.Length || !char.IsLetterOrDigit(s[i + 2]);
-            if (beforeOk && afterOk) return true;
-        }
-        return false;
-    }
-
-    internal enum GapBoundedness { Bounded, Open, Undecided }
-
-    internal static VerificationResult ClassifyGapBoundedness(
-        GapBoundedness boundedness,
-        ModuleVcSubject subject,
-        (WitnessModel Model, string Rendered) witness,
-        string context) =>
-        boundedness switch
-        {
-            GapBoundedness.Open => Refused(subject, ModuleVcClaim.DecisionTableCoverage,
-                VerificationFailureReason.TableDomainOpen,
-                $"decision table in `{context}` has an open (unbounded) uncovered domain; " +
-                "add a wildcard (_) catch-all row or bound the domain (TRULIC2014)"),
-            GapBoundedness.Undecided => new VerificationResult(
-                EntryName: subject.EntryName,
-                SourceFile: subject.SourceFile,
-                Line: subject.Line,
-                Column: subject.Column,
-                State: VerificationState.Unverified,
-                Message: $"decision-table coverage bounded-vs-open classification for `{context}` " +
-                    "was undecided: the boundedness optimizer returned unknown",
-                TargetFunction: subject.TargetFunction,
-                Claim: ModuleVcClaim.DecisionTableCoverage,
-                Reason: VerificationFailureReason.SolverIncomplete,
-                Tier: VcTier.Fast),
-            // BOUNDED — the only case that Fails.
-            _ => CoverageGapFailed(subject, witness, context),
-        };
-
     private static VerificationResult CoverageGapFailed(
-        ModuleVcSubject subject, (WitnessModel Model, string Rendered) witness, string context) =>
+        ModuleVcSubject subject, (WitnessModel Model, string Rendered) witness, string context, bool isMatch) =>
         new(
             EntryName: subject.EntryName,
             SourceFile: subject.SourceFile,
             Line: subject.Line,
             Column: subject.Column,
             State: VerificationState.Failed,
-            Message: $"decision table in `{context}` is not exhaustive: no row matches {witness.Rendered}",
-            TargetFunction: subject.TargetFunction,
-            Claim: ModuleVcClaim.DecisionTableCoverage,
-            Reason: VerificationFailureReason.TableCoverageGap,
-            Witness: witness.Model,
-            Tier: VcTier.Fast);
-
-    private static VerificationResult BooleanGap(
-        ModuleVcSubject subject, (WitnessModel Model, string Rendered) witness, string context) =>
-        new(
-            EntryName: subject.EntryName,
-            SourceFile: subject.SourceFile,
-            Line: subject.Line,
-            Column: subject.Column,
-            State: VerificationState.Failed,
-            Message: $"decision table in `{context}` is not exhaustive: no row matches {witness.Rendered}",
+            Message: isMatch
+                ? $"match in `{context}` is not exhaustive: no arm matches {witness.Rendered}"
+                : $"decision table in `{context}` is not exhaustive: no row matches {witness.Rendered}",
             TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.DecisionTableCoverage,
             Reason: VerificationFailureReason.TableCoverageGap,
@@ -313,7 +205,7 @@ internal static class DecisionTableGenerator
         BoundModule hir,
         IReadOnlyDictionary<string, string> scope,
         string context,
-        BoundTable table,
+        Decision table,
         int rowIndex,
         IReadOnlyList<PathGuard> guards,
         IReadOnlyDictionary<string, BoundExpr> lets,
@@ -362,7 +254,9 @@ internal static class DecisionTableGenerator
                         Line: subject.Line,
                         Column: subject.Column,
                         State: VerificationState.Failed,
-                        Message: rowIndex == 0
+                        Message: table.IsMatch
+                            ? $"match arm {rowIndex + 1} in `{context}` is unreachable: no admitted input selects it"
+                            : rowIndex == 0
                             ? $"decision-table row 1 in `{context}` is unreachable: its patterns are " +
                               "unsatisfiable under the column refinements (no input can reach it)"
                             : $"decision-table row {rowIndex + 1} in `{context}` is unreachable: " +
@@ -392,7 +286,7 @@ internal static class DecisionTableGenerator
         }
     }
 
-    private enum ColKind { Int, Real, StringHybrid, Bool }
+    private enum ColKind { Int, Real, StringHybrid, Bool, Union }
 
     private sealed class Column
     {
@@ -404,6 +298,8 @@ internal static class DecisionTableGenerator
             DeclaredType = declaredType;
         }
 
+        public IReadOnlyList<EffectiveVariant>? Variants { get; init; }
+        public string? Union { get; init; }
         public int Index { get; }
         public string Label { get; }
         public ColKind Kind { get; }
@@ -438,7 +334,7 @@ internal static class DecisionTableGenerator
     }
 
     private static List<Column>? PlanColumns(
-        BoundTable table, IReadOnlyDictionary<string, string> scope, BoundModule hir)
+        Decision table, IReadOnlyDictionary<string, string> scope, BoundModule hir)
     {
         // A row with the wrong arity is malformed AST — refuse the table.
         foreach (var row in table.Rows)
@@ -450,12 +346,17 @@ internal static class DecisionTableGenerator
         for (var j = 0; j < table.Inputs.Length; j++)
         {
             var input = table.Inputs[j];
+            if (table.IsMatch && input.WrittenName is null) return null;
             var (declaredType, label) = ResolveColumn(input, scope, hir);
             if (declaredType is null) return null;
             var baseType = hir.Analysis.BaseTypeName(declaredType);
             var kind = ClassifyColumn(baseType);
-            if (kind is null) return null;
-            columns.Add(new Column(j, label, kind.Value, declaredType));
+            if (kind is not null)
+                columns.Add(new Column(j, label, kind.Value, declaredType));
+            else if (hir.Analysis.EffectiveVariantsOf(baseType) is { Count: > 0 } variants
+                && variants.All(v => v.IsPayloadFree))
+                columns.Add(new Column(j, label, ColKind.Union, declaredType) { Union = baseType, Variants = variants });
+            else return null;
         }
         return columns;
     }
@@ -474,25 +375,6 @@ internal static class DecisionTableGenerator
             _ => null,
         };
 
-    private static bool HasAllWildcardRow(BoundTable table) =>
-        FirstAllWildcardRowIndex(table) >= 0;
-
-    private static int FirstAllWildcardRowIndex(BoundTable table)
-    {
-        for (var i = 0; i < table.Rows.Length; i++)
-        {
-            var row = table.Rows[i];
-            if (row.Patterns.Length != table.Inputs.Length) continue;
-            var allWild = true;
-            foreach (var p in row.Patterns)
-            {
-                if (p is not BoundWildcardPattern) { allWild = false; break; }
-            }
-            if (allWild) return i;
-        }
-        return -1;
-    }
-
     private sealed class Encoding
     {
         private readonly Context _ctx;
@@ -503,7 +385,10 @@ internal static class DecisionTableGenerator
         private readonly Dictionary<string, Expr> _witnessTerms = new(System.StringComparer.Ordinal);
 
         public Expr[] WitnessTerms(IReadOnlyList<Column> columns) =>
-            [.. columns.Select(column => column.Const!), .. _witnessTerms.Values];
+            [.. columns.Select(column => column.Const!), .. _witnessTerms.Values,
+                .. columns.Where(c => c.LengthOf is not null).Select(c => _ctx.MkApp(c.LengthOf!, c.Const!)),
+                .. columns.SelectMany(c => (c.Variants ?? []).Select(v =>
+                    _ctx.MkApp(_encoder.RecogniserFor(c.Const!, c.Union!, v.Name), c.Const!)))];
 
         public Status CheckWitness(BoundedSolver solver, IReadOnlyList<Column> columns) =>
             _encoder.CheckWitness(solver, _encoder.DomainAxioms, WitnessTerms(columns));
@@ -551,6 +436,7 @@ internal static class DecisionTableGenerator
                 }
                 var sort = c.Kind switch
                 {
+                    ColKind.Union => SmtTypeMapping.SortFor(_ctx, c.Union!),
                     ColKind.Int => (Sort)_ctx.IntSort,
                     ColKind.Real => _ctx.RealSort,
                     ColKind.Bool => _ctx.BoolSort,
@@ -563,6 +449,8 @@ internal static class DecisionTableGenerator
                     _encoder.SeedIntWidth(c.Const, SmtExprEncoder.WidthForBaseType(_hir.Analysis.BaseTypeName(c.DeclaredType)));
                 }
                 else _encoder.NoteInput(c.Const, _hir.Analysis.BaseTypeName(c.DeclaredType));
+                if (c.Variants is { } variants)
+                    _encoder.AssertVariantDomain(c.Const, c.Union!, variants);
                 byInput[c.Label] = c;
             }
         }
@@ -612,7 +500,10 @@ internal static class DecisionTableGenerator
                 // A duplicate input shares the function; its facts are one set.
                 if (!recorded.Add(len.Id)) continue;
 
-                into.Add(_ctx.MkGe((ArithExpr)_ctx.MkApp(len, col.Const!), _ctx.MkInt(0)));
+                var length = (ArithExpr)_ctx.MkApp(len, col.Const!);
+                into.Add(_ctx.MkGe(length, _ctx.MkInt(0)));
+                if (col.StringIds.TryGetValue("", out var empty))
+                    into.Add(_ctx.MkIff(_ctx.MkEq(length, _ctx.MkInt(0)), _ctx.MkEq(col.Const!, _ctx.MkInt(empty))));
                 foreach (var interned in col.StringIds)
                 {
                     into.Add(_ctx.MkEq(
@@ -1004,7 +895,7 @@ internal static class DecisionTableGenerator
                 "literal; format, `matches`, `startsWith`, ordering, and cross-column comparisons " +
                 "are not modelled");
 
-        public BoolExpr Coverage(BoundTable table, IReadOnlyList<Column> columns)
+        public BoolExpr Coverage(Decision table, IReadOnlyList<Column> columns)
         {
             var disjuncts = new List<BoolExpr>(table.Rows.Length);
             foreach (var row in table.Rows)
@@ -1027,7 +918,13 @@ internal static class DecisionTableGenerator
 
         private BoolExpr EncodePattern(Column col, BoundPattern pattern)
         {
-            if (pattern is BoundWildcardPattern) return _ctx.MkTrue();
+            if (pattern is BoundWildcardPattern or BoundBinderPattern) return _ctx.MkTrue();
+            if (col.Kind == ColKind.Union)
+            {
+                if (pattern.Case is BoundEnumPattern member && col.Variants!.Any(v => v.Name == member.Member))
+                    return (BoolExpr)_ctx.MkApp(_encoder.RecogniserFor(col.Const!, col.Union!, member.Member), col.Const!);
+                return _encoder.SubjectMatches(pattern, col.Const!);
+            }
 
             if (col.Kind == ColKind.Bool)
             {
@@ -1058,6 +955,13 @@ internal static class DecisionTableGenerator
 
             if (col.Kind == ColKind.StringHybrid)
             {
+                if (pattern is BoundRecordPattern { Fields: [{ Path: ["Length"], Pattern: var lengthPattern }] })
+                {
+                    if (lengthPattern is BoundWildcardPattern or BoundBinderPattern) return _ctx.MkTrue();
+                    var length = _ctx.MkApp(LengthFuncFor(col), col.Const!);
+                    _encoder.NoteInput(length, "Integer");
+                    return _encoder.SubjectMatches(lengthPattern, length);
+                }
                 if (pattern is BoundLiteralPattern { Value: var sv } && HirBinder.Unwrap(sv) is BoundLiteral { Kind: LiteralKind.String } s)
                 {
                     var idExpr = _ctx.MkInt(col.StringId(s.Value));
@@ -1108,7 +1012,10 @@ internal static class DecisionTableGenerator
             foreach (var c in columns)
             {
                 var raw = model.Eval(c.Const!);
-                var rendered = RenderValue(c, raw);
+                var rendered = c.Variants is { } variants
+                    ? c.Union + "." + (_encoder.VariantInModel(model, c.Const!, c.Union!, variants)
+                        ?? throw new EncoderUnknownException("no case identifies the decision input"))
+                    : RenderValue(c, raw, model);
                 var key = c.Label;
                 for (var n = 2; fields.ContainsKey(key); n++)
                     key = $"{c.Label}#{n}";
@@ -1119,11 +1026,24 @@ internal static class DecisionTableGenerator
             return (witness, string.Join(", ", parts));
         }
 
-        private static string RenderValue(Column col, string value)
+        private string RenderValue(Column col, string value, RemoteModel model)
         {
-            if (col.Kind == ColKind.StringHybrid)
+            if (col.Kind != ColKind.StringHybrid) return Z3Values.Render(value);
+            if (int.TryParse(value, CultureInfo.InvariantCulture, out var id) && col.StringById.ContainsKey(id))
                 return RenderStringHybridValue(col.StringById, value);
-            return Z3Values.Render(value);
+
+            // The solver represents every unlisted string by an id. A witness must also meet the length constraint.
+            var length = 1;
+            if (col.LengthOf is { } len
+                && (!int.TryParse(model.Eval(_ctx.MkApp(len, col.Const!)), CultureInfo.InvariantCulture, out length)
+                    || length is < 0 or > 4096))
+                throw new EncoderUnknownException("the string witness exceeds the rendering limit");
+            for (var c = 'a'; c <= 'z'; c++)
+            {
+                var candidate = new string(c, length);
+                if (!col.StringIds.ContainsKey(candidate)) return $"\"{candidate}\"";
+            }
+            throw new EncoderUnknownException("no unlisted string witness was constructed at the required length");
         }
     }
 

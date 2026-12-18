@@ -1455,8 +1455,9 @@ public class TrulicCoverageTests : IDisposable
         // compile, verify, and record their outcomes.
         var run = RunSource("NoneArm.trulic", NoneArmSource);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
-        Assert.Equal(2, run.Results.Count(r => r.State == VerificationState.Verified));
-        Assert.Equal(2, run.Results.Count);
+        Assert.Equal(4, run.Results.Count);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+        Assert.Equal(2, run.Results.Count(r => r.Claim == ModuleVcClaim.DecisionTableReachability));
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -1475,7 +1476,7 @@ public class TrulicCoverageTests : IDisposable
     {
         var run = RunSource("Partial.trulic", PartialSource);
 
-        var row = Assert.Single(run.Results, r => r.State == VerificationState.Verified);
+        var row = Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.None && r.State == VerificationState.Verified);
         var step = Assert.Single(row.BranchPath!);
         // One match decision (branch id 0), first arm (outcome 0).
         Assert.Equal(new BranchStep(0, 0), step);

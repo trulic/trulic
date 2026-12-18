@@ -599,20 +599,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        // 6 -> 10 with §3.6.1's guarded arrows (#744): three arrow claims and
-        // one fallthrough claim. 10 -> 11 with §3.3's landing example (#751):
-        // its alias adds one check-satisfiability claim. 11 -> 13 with the
-        // landing gate (#751): the README's `Rate` adds `vc.check.Rate`, and
-        // `AmountDue`'s return is the proven landing `vc.landing.AmountDue`.
-        // 13 -> 14 with the sure-failure check of a carried landing (#751):
-        // §3.3's example carries its landing's rejection, and the gate now
-        // asks whether that landing fails on every path. It does not.
-        // 14 -> 16 with §3.6.1's type cases (#744 with #1241, D8). 18 -> 19
-        // with §6.8's alias example: `WeightKg` adds `vc.check.WeightKg`.
-        // 19 -> 20 with §7.2's example (#1374): `AddItem`'s rejection adds
-        // `vc.reject.AddItem.TooManyItems`.
-        Assert.Equal(20, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(21, claims.Count);
+        Assert.Equal(23, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(24, claims.Count);
     }
 
     [Fact]

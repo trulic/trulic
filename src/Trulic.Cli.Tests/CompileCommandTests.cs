@@ -738,6 +738,32 @@ public sealed class CompileCommandTests
         });
     }
 
+    [Theory]
+    [InlineData("warning")]
+    [InlineData("info")]
+    [InlineData("none")]
+    public void DecisionGapCannotBeLowered(string severity)
+    {
+        InTempWorkspace("""
+            module Audit.Bands
+            pure Fee(kg: Integer): Integer
+              verify "rates" { (19) == 5
+                (21) == 12 }
+            {
+              return match kg { < 20 => 5, > 20 => 12 }
+            }
+            """, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"),
+                $$"""{ "diagnostics": { "TRULIC2030": "none", "TRULIC3027": "{{severity}}" }, "verify": { "failOn": [] } }""");
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Contains("Diagnostic 'TRULIC3027' cannot be overridden", Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains("ERR TRULIC3027 Module.trulic(6,10)", Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains("kg = 20", Unwrapped(output), StringComparison.Ordinal);
+        });
+    }
+
     [Fact]
     public void Failed_ExitsOne()
     {
