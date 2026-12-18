@@ -2076,7 +2076,7 @@
       ]
     },
     "Examples.Core.ShippingFee": {
-      "Logic": "b0c6788d540e7972",
+      "Logic": "3bedac6d2626664b",
       "Rows": "2274018a4e11ce1e",
       "Verdicts": {
         "Variants": 1,
@@ -4219,7 +4219,7 @@
     },
     "Examples.Shared.Money": {
       "Logic": "cac28a0c669747b8",
-      "Rows": "d74e0d9998f9e219",
+      "Rows": "c8bdad0ac0f65e58",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 1,
@@ -4522,7 +4522,7 @@
     },
     "Examples.Shared.ZipCode": {
       "Logic": "503a20cb9e35db9a",
-      "Rows": "a4ee67eac2afef48",
+      "Rows": "a046f3400d99a388",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 1,
