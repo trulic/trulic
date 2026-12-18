@@ -2449,7 +2449,12 @@ internal sealed class SmtExprEncoder
                 "expression form `WithExpr` is not encoded over a value that is not a shape or entity this module can see");
         }
 
-        var updates = new Dictionary<string, BoundExpr>(StringComparer.Ordinal);
+        var result = _ctx.MkConst($"{WithPrefix}{_withSerial++}", baseTerm.Sort);
+        SeedBaseType(result, typeName);
+        _computed.Add(result);
+
+        // The values run in written order (ADR-0072), so a call written later assumes its checks only for what follows it.
+        var updates = new Dictionary<string, Expr>(StringComparer.Ordinal);
         foreach (var assignment in with.Updates)
         {
             if (HirBinder.Unwrap(assignment) is not BoundFieldInit { Path.Length: 1 } field)
@@ -2457,27 +2462,25 @@ internal sealed class SmtExprEncoder
                 throw new EncoderUnknownException(
                     "expression form `WithExpr` is not encoded with a nested or indexed field path");
             }
-            updates[field.Path[0]] = field.Value;
+            var name = field.Path[0];
+            var read = EncodeProjection(result, name);
+            var value = Encode(field.Value, env, _equality.FieldBaseType(typeName, name));
+            if (read is RealExpr && value is IntExpr whole) value = _ctx.MkInt2Real(whole);
+            if (value is ArithExpr computed && FieldRange(computed, BaseTypeOf(read)) is { } range)
+                _overflowObligations.Add(new OverflowObligation(computed, range, CurrentPathGuard()));
+            updates[name] = value;
         }
 
-        var result = _ctx.MkConst($"{WithPrefix}{_withSerial++}", baseTerm.Sort);
-        SeedBaseType(result, typeName);
-        _computed.Add(result);
         foreach (var name in fields)
         {
             var read = EncodeProjection(result, name);
-            var value = updates.TryGetValue(name, out var update)
-                ? Encode(update, env, _equality.FieldBaseType(typeName, name))
-                : EncodeProjection(baseTerm, name);
-            if (read is RealExpr && value is IntExpr whole) value = _ctx.MkInt2Real(whole);
+            var value = updates.TryGetValue(name, out var update) ? update : EncodeProjection(baseTerm, name);
             if (read.Sort != value.Sort)
             {
                 throw MismatchedSorts("a `with` update sets", read, value,
                     VerificationFailureReason.RefusedOperator);
             }
             _domainAxioms.Add(_ctx.MkEq(read, value));
-            if (update is not null && value is ArithExpr computed && FieldRange(computed, BaseTypeOf(read)) is { } range)
-                _overflowObligations.Add(new OverflowObligation(computed, range, CurrentPathGuard()));
         }
         return result;
     }

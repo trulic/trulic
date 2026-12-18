@@ -183,6 +183,50 @@ public sealed class SourceOrderTests
         AssertProof(run, "forall_Left_claim", expected);
     }
 
+    /// <summary>A <c>with</c> update runs its values in written order, not in the order the shape declares its
+    /// fields. <c>B</c> comes first in the shape, so a tier that reads declared order lets <c>First</c>'s check hide
+    /// the overflow written before it.</summary>
+    [Theory]
+    [InlineData("A: n + 9223372036854775800, B: First(n)", VerificationState.Failed)]
+    [InlineData("B: First(n), A: n + 9223372036854775800", VerificationState.Verified)]
+    public void TheProofReadsAWithUpdateInSourceOrder(string updates, VerificationState expected)
+    {
+        var run = Verify($$"""
+            module Check.With
+            error Fault { Halt }
+            shape Box {
+              B: Integer
+              A: Integer
+            }
+            pure First(n: Integer): Integer
+              rejects Fault.Halt
+              check n < 5 rejects Fault.Halt
+              verify "below five" {
+                (1) == 1
+                (5) rejects Fault.Halt
+              }
+            {
+              return n
+            }
+            pure Update(n: Integer): Integer
+              rejects Fault.Halt
+              verify "rows" {
+                (1) == 1
+                (6) rejects Fault.Halt
+              }
+              verify "claim" forall (n) where n >= 0 && n <= 10 {
+                (n) >= 0
+              }
+            {
+              let start = Box { B: 0, A: 0 }
+              let box = start with { {{updates}} }
+              return box.B
+            }
+            """);
+
+        AssertProof(run, "forall_Update_claim", expected);
+    }
+
     /// <summary>A check's payload runs in source order too, so the tier reads two calls in one part of it without a
     /// refusal. With <c>Quiet</c> on the left, its check stops the input that overflows <c>Loud</c>. With
     /// <c>Loud</c> on the left, the overflow runs first.</summary>
