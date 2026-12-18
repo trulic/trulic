@@ -112,7 +112,6 @@ public abstract class DogfoodCorpus
                 CliRows = trx.Examples.Select(row => row with { SourceFile = OnCheckout(row.SourceFile) }).ToList();
                 CliBuildChecks = trx.BuildChecks.Select(row => row with { SourceFile = OnCheckout(row.SourceFile) }).ToList();
                 CliSummary = trx.Summary;
-                CliOutcomes = trx.Outcomes;
             }
         }
         finally
@@ -199,9 +198,6 @@ public abstract class DogfoodCorpus
     /// <summary>The build checks the CLI reports, in TRX order.</summary>
     public IReadOnlyList<BuildCheckRow> CliBuildChecks { get; } = [];
 
-    /// <summary>The TRX outcome of every row, examples and build checks.</summary>
-    public IReadOnlyList<string> CliOutcomes { get; } = [];
-
     /// <summary>The TRX summary, or null when the CLI wrote no report.</summary>
     public TrxSummary? CliSummary { get; }
 
@@ -216,7 +212,7 @@ public abstract class DogfoodCorpus
             ? sourceFile
             : Path.GetFullPath(sourceFile, baseDirectory);
 
-    private static (List<CorpusRow> Examples, List<BuildCheckRow> BuildChecks, List<string> Outcomes, TrxSummary Summary)
+    private static (List<CorpusRow> Examples, List<BuildCheckRow> BuildChecks, TrxSummary Summary)
         ReadTrx(string path, string baseDirectory, IReadOnlyCollection<string> buildChecks)
     {
         var document = XDocument.Load(path);
@@ -231,13 +227,11 @@ public abstract class DogfoodCorpus
         var checkNames = new HashSet<string>(buildChecks, StringComparer.Ordinal);
         var examples = new List<CorpusRow>();
         var checks = new List<BuildCheckRow>();
-        var outcomes = new List<string>();
         foreach (var result in document.Descendants(Trx + "UnitTestResult"))
         {
             var name = Attribute(result, "testName");
             var outcome = Attribute(result, "outcome");
             var (file, line, column) = SplitLocation(locations[Attribute(result, "testId")]);
-            outcomes.Add(outcome);
             if (checkNames.Contains(name))
             {
                 checks.Add(new BuildCheckRow(name, outcome, Canonical(file, baseDirectory), line, column));
@@ -252,7 +246,7 @@ public abstract class DogfoodCorpus
         var summary = document.Descendants(Trx + "ResultSummary").Single();
         var counters = summary.Elements(Trx + "Counters").Single();
         int Count(string name) => int.Parse(Attribute(counters, name), CultureInfo.InvariantCulture);
-        return (examples, checks, outcomes, new TrxSummary(
+        return (examples, checks, new TrxSummary(
             Attribute(summary, "outcome"),
             Count("total"), Count("passed"), Count("failed"), Count("error"), Count("notExecuted")));
     }
@@ -283,7 +277,7 @@ public abstract class DogfoodCorpus
     /// The TRX outcome of each four-state word. A word outside the four fails
     /// here, so a malformed state cannot reach the diff.
     /// </summary>
-    private static string TrxOutcome(string state) => state switch
+    internal static string TrxOutcome(string state) => state switch
     {
         "Verified" => "Passed",
         "Failed" or "Unverified" => "Failed",

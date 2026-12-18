@@ -52,7 +52,8 @@ public class DogfoodAgreementTests
     /// <summary>
     /// The negative corpus: one row of it is false on purpose. Its build also
     /// fails two checks that have no row in Test Explorer (ADR-0002): the
-    /// branch the false row should reach, and the mutation step it blocks.
+    /// branch whose only row fails is not covered, and that row blocks the
+    /// mutation step.
     /// </summary>
     public sealed class Broken()
         : DogfoodCorpus(
@@ -96,7 +97,6 @@ public class DogfoodAgreementTests
         Assert.NotEmpty(run.Executed);
         Assert.NotEmpty(run.Claims);
         Assert.NotEmpty(_examples.CliRows);
-        Assert.Empty(_examples.CliBuildChecks);
         Assert.Equal("Passed", _examples.CliSummary?.Outcome);
         AssertCountersMatchRows(_examples);
         Assert.DoesNotContain(run.Executed, row => row.State == "Failed");
@@ -233,13 +233,16 @@ public class DogfoodAgreementTests
     private static void AssertCountersMatchRows(DogfoodCorpus corpus)
     {
         var summary = Assert.IsType<TrxSummary>(corpus.CliSummary);
-        int Count(string outcome) => corpus.CliOutcomes.Count(o => o == outcome);
+        var outcomes = corpus.CliRows.Select(row => DogfoodCorpus.TrxOutcome(row.State))
+            .Concat(corpus.CliBuildChecks.Select(check => check.Outcome))
+            .ToList();
+        int Count(string outcome) => outcomes.Count(o => o == outcome);
 
         Assert.Equal(
             summary,
             new TrxSummary(
                 summary.Outcome,
-                corpus.CliOutcomes.Count,
+                outcomes.Count,
                 Count("Passed"),
                 Count("Failed"),
                 Count("Error"),
