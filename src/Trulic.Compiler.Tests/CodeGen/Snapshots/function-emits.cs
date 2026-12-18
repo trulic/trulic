@@ -126,7 +126,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                     if (__TrulicParseSupport.TryLong(__raw_Quantity, out long __v_1)) { Quantity = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Quantity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Quantity)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(draft ? default! : global::Snapshot.Events.OrderEvent.ItemAdded(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<OrderEvent>(global::Snapshot.Events.OrderEvent.ItemAdded(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ItemAdded" }));
@@ -233,7 +233,7 @@ internal sealed class __Trulic10OrderEvent9ItemAddedCaseWireForm : global::Syste
             if (__TrulicParseSupport.TryLong(__raw_Quantity, out long __v_1)) { Quantity = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Quantity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Quantity)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(draft ? default! : new global::Snapshot.Events.OrderEvent.Variants.ItemAdded(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(new global::Snapshot.Events.OrderEvent.Variants.ItemAdded(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Sku", "Quantity" };

@@ -149,7 +149,7 @@ public closed record MutationContract : global::System.IComparable<MutationContr
                     if (__TrulicParseSupport.TryString(__raw_Name, out string __v_0)) { Name = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Name"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Name)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<MutationContract>(draft ? default! : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceMember(Name)) : global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<MutationContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceMember(Name)) : global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors);
             }
             case "ReplaceWithReceiver":
             {
@@ -280,7 +280,7 @@ internal sealed class __Trulic16MutationContract13ReplaceMemberCaseWireForm : gl
             if (__TrulicParseSupport.TryString(__raw_Name, out string __v_0)) { Name = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Name"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Name)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember>(draft ? default! : new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember(Name)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember(Name)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Name" };

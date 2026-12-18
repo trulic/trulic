@@ -369,7 +369,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                     if (__TrulicParseSupport.TryLong(__raw_Total, out long __v_1)) { Total = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Total"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Total)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(draft ? default! : global::Snapshot.EmitOutcomes.OrderEvent.Submitted(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<OrderEvent>(global::Snapshot.EmitOutcomes.OrderEvent.Submitted(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
             }
             case "Reserved":
             {
@@ -383,7 +383,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                     if (__TrulicParseSupport.TryString(__raw_OrderId, out string __v_0)) { OrderId = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_OrderId)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(draft ? default! : global::Snapshot.EmitOutcomes.OrderEvent.Reserved(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<OrderEvent>(global::Snapshot.EmitOutcomes.OrderEvent.Reserved(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Submitted, Reserved" }));
@@ -495,7 +495,7 @@ internal sealed class __Trulic10OrderEvent9SubmittedCaseWireForm : global::Syste
             if (__TrulicParseSupport.TryLong(__raw_Total, out long __v_1)) { Total = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Total"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Total)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted>(draft ? default! : new global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted>(new global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "OrderId", "Total" };
@@ -581,7 +581,7 @@ internal sealed class __Trulic10OrderEvent8ReservedCaseWireForm : global::System
             if (__TrulicParseSupport.TryString(__raw_OrderId, out string __v_0)) { OrderId = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "OrderId"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_OrderId)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved>(draft ? default! : new global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved>(new global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "OrderId" };
@@ -796,7 +796,7 @@ public sealed record Receipt(
             if (__TrulicParseSupport.TryLong(__raw_Total, out long __v_0)) { Total = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Total"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Total)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Receipt>(draft ? default! : new Receipt(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<Receipt>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Receipt>(new Receipt(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<Receipt>(errors);
     }
 }
 

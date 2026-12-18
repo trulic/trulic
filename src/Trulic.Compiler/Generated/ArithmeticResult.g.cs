@@ -121,7 +121,7 @@ public closed record ArithmeticResult : global::System.IComparable<ArithmeticRes
                     if (__TrulicParseSupport.TryString(__raw_TypeName, out string __v_0)) { TypeName = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ArithmeticResult>(draft ? default! : global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ArithmeticResult>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<ArithmeticResult>(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ArithmeticResult>(errors);
             }
             case "Refused":
             {
@@ -224,7 +224,7 @@ internal sealed class __Trulic16ArithmeticResult7DenotesCaseWireForm : global::S
             if (__TrulicParseSupport.TryString(__raw_TypeName, out string __v_0)) { TypeName = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes>(draft ? default! : new global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes>(new global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "TypeName" };

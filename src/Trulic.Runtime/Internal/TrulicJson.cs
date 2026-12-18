@@ -331,7 +331,7 @@ public static partial class TrulicJson
         var input = parseInput(raw);
         return input.Errors.Count > 0
             ? ParseResult.Failure<T>(RebaseErrors(path, input.Errors))
-            : ParseResult.Success<T>(default!);
+            : default;
     }
 
     /// <summary>Begins a scoped host-options record read so generated parsers accept host-converted field values.</summary>

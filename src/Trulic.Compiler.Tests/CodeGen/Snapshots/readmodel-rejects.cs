@@ -149,7 +149,7 @@ public closed record LedgerEvent : global::System.IComparable<LedgerEvent>
                     if (__TrulicParseSupport.TryLong(__raw_Amount, out long __v_0)) { Amount = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(draft ? default! : global::Snapshot.RejectingReadModels.LedgerEvent.Deposited(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(global::Snapshot.RejectingReadModels.LedgerEvent.Deposited(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
             }
             case "Withdrawn":
             {
@@ -163,7 +163,7 @@ public closed record LedgerEvent : global::System.IComparable<LedgerEvent>
                     if (__TrulicParseSupport.TryLong(__raw_Amount, out long __v_0)) { Amount = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(draft ? default! : global::Snapshot.RejectingReadModels.LedgerEvent.Withdrawn(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(global::Snapshot.RejectingReadModels.LedgerEvent.Withdrawn(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Deposited, Withdrawn" }));
@@ -264,7 +264,7 @@ internal sealed class __Trulic11LedgerEvent9DepositedCaseWireForm : global::Syst
             if (__TrulicParseSupport.TryLong(__raw_Amount, out long __v_0)) { Amount = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited>(draft ? default! : new global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited(Amount)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited>(new global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited(Amount)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Amount" };
@@ -342,7 +342,7 @@ internal sealed class __Trulic11LedgerEvent9WithdrawnCaseWireForm : global::Syst
             if (__TrulicParseSupport.TryLong(__raw_Amount, out long __v_0)) { Amount = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn>(draft ? default! : new global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn(Amount)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn>(new global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn(Amount)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Amount" };
@@ -504,7 +504,7 @@ internal sealed class __Trulic11LedgerError9OverdrawnCaseWireForm : global::Syst
             if (__TrulicParseSupport.TryLong(__raw_Attempted, out long __v_0)) { Attempted = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Attempted"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Attempted)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn>(draft ? default! : new global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn(Attempted)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn>(new global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn(Attempted)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Attempted" };
@@ -645,7 +645,7 @@ public sealed class Ledger : global::System.IEquatable<Ledger>, global::System.I
             if (__TrulicParseSupport.TryLong(__raw_Balance, out long __v_0)) { Balance = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Balance"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Balance)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Ledger>(draft ? default! : new Ledger(Balance)) : global::Trulic.Runtime.ParseResult.Failure<Ledger>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Ledger>(new Ledger(Balance)) : global::Trulic.Runtime.ParseResult.Failure<Ledger>(errors);
     }
 
     [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]

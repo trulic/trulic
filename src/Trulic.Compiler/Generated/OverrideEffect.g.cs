@@ -130,7 +130,7 @@ public closed record OverrideEffect : global::System.IComparable<OverrideEffect>
                         else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(draft ? default! : global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Dropped, Adjusted" }));
@@ -294,7 +294,7 @@ internal sealed class __Trulic14OverrideEffect8AdjustedCaseWireForm : global::Sy
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(draft ? default! : new global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(new global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Severity" };

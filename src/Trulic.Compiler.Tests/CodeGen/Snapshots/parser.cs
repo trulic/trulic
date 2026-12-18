@@ -320,7 +320,7 @@ public closed record Method : global::System.IComparable<Method>
                     if (__TrulicParseSupport.TryString(__raw_Last4, out string __v_0)) { Last4 = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Last4)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Method>(draft ? default! : global::Snapshot.Parsers.Method.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<Method>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Method>(global::Snapshot.Parsers.Method.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<Method>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Cash, Card" }));
@@ -460,7 +460,7 @@ internal sealed class __Trulic6Method4CardCaseWireForm : global::System.Text.Jso
             if (__TrulicParseSupport.TryString(__raw_Last4, out string __v_0)) { Last4 = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Last4"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Last4)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Parsers.Method.Variants.Card>(draft ? default! : new global::Snapshot.Parsers.Method.Variants.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Parsers.Method.Variants.Card>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Parsers.Method.Variants.Card>(new global::Snapshot.Parsers.Method.Variants.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Parsers.Method.Variants.Card>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Last4" };
@@ -593,7 +593,7 @@ public sealed record Line(
             if (__TrulicParseSupport.TryLong(__raw_Qty, out long __v_0)) { Qty = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Qty"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Qty)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Line>(draft ? default! : new Line(Code, Qty)) : global::Trulic.Runtime.ParseResult.Failure<Line>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Line>(new Line(Code, Qty)) : global::Trulic.Runtime.ParseResult.Failure<Line>(errors);
     }
 }
 
@@ -1106,7 +1106,7 @@ public sealed class Basket : global::System.IEquatable<Basket>, global::System.I
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Capacity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Capacity)));
         }
         if (!draft && __ok_Capacity && __ok_Count && !(__Check1(Count, Capacity))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:OverCapacity", "Count cannot exceed capacity"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Basket>(draft ? default! : new Basket(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity)) : global::Trulic.Runtime.ParseResult.Failure<Basket>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Basket>(new Basket(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity)) : global::Trulic.Runtime.ParseResult.Failure<Basket>(errors);
     }
 }
 

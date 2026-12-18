@@ -129,7 +129,7 @@ public closed record HostSpellingLookup : global::System.IComparable<HostSpellin
                     if (__TrulicParseSupport.TryString(__raw_Member, out string __v_0)) { Member = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Member"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Member)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<HostSpellingLookup>(draft ? default! : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found(Member)) : global::Trulic.Runtime.ParseResult.Failure<HostSpellingLookup>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<HostSpellingLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found(Member)) : global::Trulic.Runtime.ParseResult.Failure<HostSpellingLookup>(errors);
             }
             case "NoTrulicMember":
             {
@@ -239,7 +239,7 @@ internal sealed class __Trulic18HostSpellingLookup5FoundCaseWireForm : global::S
             if (__TrulicParseSupport.TryString(__raw_Member, out string __v_0)) { Member = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Member"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Member)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found>(draft ? default! : new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found(Member)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found(Member)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Member" };

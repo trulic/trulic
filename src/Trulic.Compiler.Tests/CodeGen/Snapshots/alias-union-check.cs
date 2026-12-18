@@ -155,10 +155,12 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
         global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade> __bv;
         if (input is global::Test.AliasUnionCheck.Grade __exb) { global::Trulic.Runtime.Internal.EntryVerify.Value(__exb); __bv = global::Trulic.Runtime.ParseResult.Success<global::Test.AliasUnionCheck.Grade>(__exb); }
         else __bv = __restoreToken is not null ? global::Test.AliasUnionCheck.Grade.__RestoreAt(input, path, __restoreToken) : global::Test.AliasUnionCheck.Grade.ParseAt(input, path, draft);
+        if (draft && !__bv.IsSuccess && __bv.Errors.Count == 0) return default;
         if (!__bv.IsSuccess) { foreach (global::Trulic.Runtime.ParseError __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors); }
         global::Test.AliasUnionCheck.Grade value = __bv.Value;
         if (!draft && !(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:NotAccepted", "a failing grade is not accepted"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Accepted>((draft ? default : new Accepted(value, __checked: true))) : global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors);
+        if (draft && errors.Count == 0) return default;
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Accepted>(new Accepted(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors);
     }
 }
 
@@ -620,7 +622,7 @@ internal sealed class __Trulic10GradeError11NotAcceptedCaseWireForm : global::Sy
             if (__TrulicParseSupport.TryString(__raw_Reason, out string __v_0)) { Reason = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Reason"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reason)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(draft ? default! : new global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted(Reason)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(new global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted(Reason)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Reason" };

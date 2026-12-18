@@ -256,7 +256,7 @@ public sealed record Reading(
             if (__TrulicParseSupport.TryDecimal(__raw_Celsius, out decimal __v_0)) { Celsius = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Celsius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Celsius)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Reading>(draft ? default! : new Reading(Celsius)) : global::Trulic.Runtime.ParseResult.Failure<Reading>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Reading>(new Reading(Celsius)) : global::Trulic.Runtime.ParseResult.Failure<Reading>(errors);
     }
 }
 

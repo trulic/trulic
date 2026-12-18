@@ -353,7 +353,7 @@ public closed record Payload : global::System.IComparable<Payload>
                     if (__TrulicParseSupport.TryLong(__raw_V, out long __v_0)) { V = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Payload>(draft ? default! : global::Test.TransitionPatternShadow.Payload.Wrapped(V)) : global::Trulic.Runtime.ParseResult.Failure<Payload>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Payload>(global::Test.TransitionPatternShadow.Payload.Wrapped(V)) : global::Trulic.Runtime.ParseResult.Failure<Payload>(errors);
             }
             case "Empty":
             {
@@ -456,7 +456,7 @@ internal sealed class __Trulic7Payload7WrappedCaseWireForm : global::System.Text
             if (__TrulicParseSupport.TryLong(__raw_V, out long __v_0)) { V = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped>(draft ? default! : new global::Test.TransitionPatternShadow.Payload.Variants.Wrapped(V)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped>(new global::Test.TransitionPatternShadow.Payload.Variants.Wrapped(V)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "V" };
@@ -659,7 +659,7 @@ internal sealed class __Trulic11ShadowError8TooSmallCaseWireForm : global::Syste
             if (__TrulicParseSupport.TryString(__raw_Reason, out string __v_0)) { Reason = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Reason"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reason)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall>(draft ? default! : new global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall(Reason)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall>(new global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall(Reason)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Reason" };
@@ -848,7 +848,7 @@ public sealed class Box : global::System.IEquatable<Box>, global::System.ICompar
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box>(draft ? default! : new Box(Stage, V, Body)) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Box>(new Box(Stage, V, Body)) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
     }
 
     /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>

@@ -200,7 +200,7 @@ public closed record Relation : global::System.IComparable<Relation>
                     if (__TrulicParseSupport.TryString(__raw_Slot, out string __v_1)) { Slot = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Slot)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Relation>(draft ? default! : global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Scalars(Value, Slot)) : global::Trulic.Runtime.ParseResult.Failure<Relation>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Relation>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Scalars(Value, Slot)) : global::Trulic.Runtime.ParseResult.Failure<Relation>(errors);
             }
             case "AlongAliasChain":
             {
@@ -386,7 +386,7 @@ internal sealed class __Trulic8Relation7ScalarsCaseWireForm : global::System.Tex
             if (__TrulicParseSupport.TryString(__raw_Slot, out string __v_1)) { Slot = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Slot"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Slot)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars>(draft ? default! : new global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars(Value, Slot)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars>(new global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars(Value, Slot)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Value", "Slot" };

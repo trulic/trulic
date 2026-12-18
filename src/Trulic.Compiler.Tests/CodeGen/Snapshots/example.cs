@@ -88,7 +88,7 @@ public sealed record LineItem(
             if (__TrulicParseSupport.TryLong(__raw_Quantity, out long __v_0)) { Quantity = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Quantity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Quantity)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LineItem>(draft ? default! : new LineItem(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<LineItem>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<LineItem>(new LineItem(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<LineItem>(errors);
     }
 }
 

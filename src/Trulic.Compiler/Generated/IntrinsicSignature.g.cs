@@ -191,7 +191,7 @@ public sealed record IntrinsicSignature(
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<IntrinsicSignature>(draft ? default! : new IntrinsicSignature(Receiver, Arguments, Returns, AllowsProperty, RequiresDeclaredEquality, Mutation)) : global::Trulic.Runtime.ParseResult.Failure<IntrinsicSignature>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<IntrinsicSignature>(new IntrinsicSignature(Receiver, Arguments, Returns, AllowsProperty, RequiresDeclaredEquality, Mutation)) : global::Trulic.Runtime.ParseResult.Failure<IntrinsicSignature>(errors);
     }
 }
 

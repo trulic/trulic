@@ -171,14 +171,24 @@ public class ParseResultTests
         Assert.Empty(ParseResult.Success(1).ToErrorMap());
 
     [Fact]
-    public void DefaultParseResult_IsSuccessEmpty()
+    public void UntouchedSlot_HasNeitherValueNorErrors()
     {
-        // default(struct) must behave as an empty success so a host's
-        // `default` slot never throws on Errors enumeration.
-        var result = default(ParseResult<int>);
-        Assert.True(result.IsSuccess);
-        Assert.Empty(result.Errors);
+        var slot = (new ParseResult<int>[1])[0];
+        Assert.False(slot.IsSuccess);
+        Assert.Empty(slot.Errors);
+        Assert.Empty(slot.ToErrorMap());
+        Assert.Equal(-1, slot.GetValueOrDefault(-1));
+        Assert.Throws<InvalidOperationException>(() => slot.Value);
+        Assert.Throws<InvalidOperationException>(() => slot.Match(x => x, _ => -1));
+        Assert.Equal("Uninitialized", slot.ToString());
+        var zero = ParseResult.Success(0);
+        Assert.NotEqual(slot, zero);
+        Assert.Equal(0, zero.Match(x => x, _ => -1));
     }
+
+    [Fact]
+    public void Success_RequiresAValue() =>
+        Assert.Equal("value", Assert.Throws<ArgumentNullException>(() => ParseResult.Success<string>(null!)).ParamName);
 
     [Fact]
     public void Failure_NullErrorList_Throws()

@@ -268,7 +268,7 @@ public closed record CollectionResultContract : global::System.IComparable<Colle
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(draft ? default! : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.LambdaList(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.LambdaList(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors);
             }
             case "StringList":
             {
@@ -294,7 +294,7 @@ public closed record CollectionResultContract : global::System.IComparable<Colle
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(draft ? default! : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.FoldSeed(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.FoldSeed(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors);
             }
             case "ReduceElement":
             {
@@ -320,7 +320,7 @@ public closed record CollectionResultContract : global::System.IComparable<Colle
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(draft ? default! : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.NumericSelector(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.NumericSelector(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors);
             }
             case "ElementOption":
             {
@@ -539,7 +539,7 @@ internal sealed class __Trulic24CollectionResultContract10LambdaListCaseWireForm
             if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.LambdaList>(draft ? default! : new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.LambdaList(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.LambdaList>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.LambdaList>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.LambdaList(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.LambdaList>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "ArgumentIndex" };
@@ -740,7 +740,7 @@ internal sealed class __Trulic24CollectionResultContract8FoldSeedCaseWireForm : 
             if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.FoldSeed>(draft ? default! : new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.FoldSeed(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.FoldSeed>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.FoldSeed>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.FoldSeed(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.FoldSeed>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "ArgumentIndex" };
@@ -941,7 +941,7 @@ internal sealed class __Trulic24CollectionResultContract15NumericSelectorCaseWir
             if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.NumericSelector>(draft ? default! : new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.NumericSelector(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.NumericSelector>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.NumericSelector>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.NumericSelector(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.NumericSelector>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "ArgumentIndex" };

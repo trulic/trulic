@@ -140,7 +140,7 @@ public closed record ArgumentLookup : global::System.IComparable<ArgumentLookup>
                         if (__listOk_1) { if (!draft) Value = global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(__acc_1.ToArray()); _ = true; }
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ArgumentLookup>(draft ? default! : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<ArgumentLookup>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<ArgumentLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<ArgumentLookup>(errors);
             }
             case "Unknown":
             {
@@ -297,7 +297,7 @@ internal sealed class __Trulic14ArgumentLookup5FoundCaseWireForm : global::Syste
                 if (__listOk_1) { if (!draft) Value = global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(__acc_1.ToArray()); _ = true; }
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found>(draft ? default! : new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Value" };

@@ -120,7 +120,7 @@ public closed record CounterEvent : global::System.IComparable<CounterEvent>
                     if (__TrulicParseSupport.TryLong(__raw_By, out long __v_0)) { By = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "By"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_By)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CounterEvent>(draft ? default! : global::Snapshot.ReadModels.CounterEvent.Incremented(By)) : global::Trulic.Runtime.ParseResult.Failure<CounterEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<CounterEvent>(global::Snapshot.ReadModels.CounterEvent.Incremented(By)) : global::Trulic.Runtime.ParseResult.Failure<CounterEvent>(errors);
             }
             case "Reset":
             {
@@ -223,7 +223,7 @@ internal sealed class __Trulic12CounterEvent11IncrementedCaseWireForm : global::
             if (__TrulicParseSupport.TryLong(__raw_By, out long __v_0)) { By = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "By"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_By)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(draft ? default! : new global::Snapshot.ReadModels.CounterEvent.Variants.Incremented(By)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(new global::Snapshot.ReadModels.CounterEvent.Variants.Incremented(By)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "By" };
@@ -405,7 +405,7 @@ public sealed class Counter : global::System.IEquatable<Counter>, global::System
             if (__TrulicParseSupport.TryLong(__raw_Total, out long __v_0)) { Total = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Total"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Total)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Counter>(draft ? default! : new Counter(Total)) : global::Trulic.Runtime.ParseResult.Failure<Counter>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Counter>(new Counter(Total)) : global::Trulic.Runtime.ParseResult.Failure<Counter>(errors);
     }
 
     [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]

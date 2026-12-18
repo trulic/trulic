@@ -141,7 +141,7 @@ public closed record ResultContract : global::System.IComparable<ResultContract>
                     if (__TrulicParseSupport.TryString(__raw_TypeName, out string __v_0)) { TypeName = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ResultContract>(draft ? default! : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ResultContract>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<ResultContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ResultContract>(errors);
             }
             case "ReceiverResult":
             {
@@ -265,7 +265,7 @@ internal sealed class __Trulic14ResultContract5ExactCaseWireForm : global::Syste
             if (__TrulicParseSupport.TryString(__raw_TypeName, out string __v_0)) { TypeName = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.Exact>(draft ? default! : new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.Exact>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.Exact>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.Exact>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "TypeName" };

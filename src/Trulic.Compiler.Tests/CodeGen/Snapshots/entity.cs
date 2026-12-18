@@ -629,7 +629,7 @@ public sealed class Order : IBillable, global::System.IEquatable<Order>, global:
             if (__r_0.IsSuccess) { Total = __r_0.Value; _ = true; }
             else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Order>(draft ? default! : new Order(Id, Status, Total)) : global::Trulic.Runtime.ParseResult.Failure<Order>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Order>(new Order(Id, Status, Total)) : global::Trulic.Runtime.ParseResult.Failure<Order>(errors);
     }
 
     /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>

@@ -122,7 +122,7 @@ public closed record ResultLookup : global::System.IComparable<ResultLookup>
                         else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ResultLookup>(draft ? default! : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<ResultLookup>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<ResultLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<ResultLookup>(errors);
             }
             case "Unknown":
             {
@@ -257,7 +257,7 @@ internal sealed class __Trulic12ResultLookup5FoundCaseWireForm : global::System.
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Variants.Found>(draft ? default! : new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Variants.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Variants.Found>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Variants.Found>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Variants.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Variants.Found>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Value" };

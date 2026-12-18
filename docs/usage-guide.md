@@ -1050,6 +1050,10 @@ Note the `@PII` discipline: an error for a PII-tagged field never carries the of
 
 Inspect `input.Raw` to read the original input, `input.Errors` or `input.ToErrorMap(...)` for supplied-field failures, and `input.IsValid` to check whether supplied fields are clean. A dictionary key lookup distinguishes an omitted field from a field supplied as zero. Optional null and omission both bind to `None` during full parsing.
 
+An empty error list alone cannot authorize an action. A partial form can omit
+required fields. An [untouched result](language-reference.md#46-typed-net-calls)
+has no value. Use `IsSuccess` on the full parse before you read `Value`.
+
 Call `input.Parse()` or `T.Parse(input)` to run the full creation parser, including required-field and cross-field checks. Both entry points run the same parser and return the same `ParseResult<T>`. Keep the host input unedited between calls. The generated parser retains the contents of sequences and JSON elements it consumes. Host-supplied generic element parsers must support both partial and full parsing on the input they receive.
 
 For the partial input `{ Email: "nope" }`, `OrderForm.ParseInput(raw)` reports only the supplied-field failure — the missing `Items`, `Subtotal`, `Total` and the cross-field check stay silent until `Parse()`:

@@ -151,7 +151,7 @@ public sealed record CollectionOperationContract(
             if (__TrulicParseSupport.TryBool(__raw_AllowsProperty, out bool __v_0)) { AllowsProperty = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "AllowsProperty"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_AllowsProperty)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CollectionOperationContract>(draft ? default! : new CollectionOperationContract(Receiver, Arity, Callback, Returns, AllowsProperty)) : global::Trulic.Runtime.ParseResult.Failure<CollectionOperationContract>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<CollectionOperationContract>(new CollectionOperationContract(Receiver, Arity, Callback, Returns, AllowsProperty)) : global::Trulic.Runtime.ParseResult.Failure<CollectionOperationContract>(errors);
     }
 }
 

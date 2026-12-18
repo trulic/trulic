@@ -182,7 +182,7 @@ public sealed record Product(
                 if (__mapOk_1) { global::Trulic.Runtime.TrulicMap<string, string> __mb_1 = global::Trulic.Runtime.TrulicMap.Empty<string, string>(); foreach (global::System.Collections.Generic.KeyValuePair<string, string> __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); Attributes = __mb_1; _ = true; }
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Product>(draft ? default! : new Product(Name, Price, Discount, Tags, Attributes)) : global::Trulic.Runtime.ParseResult.Failure<Product>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Product>(new Product(Name, Price, Discount, Tags, Attributes)) : global::Trulic.Runtime.ParseResult.Failure<Product>(errors);
     }
 }
 

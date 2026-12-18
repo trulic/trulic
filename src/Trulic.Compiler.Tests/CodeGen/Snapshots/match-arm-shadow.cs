@@ -148,10 +148,12 @@ public readonly record struct Rating : global::System.IComparable<Rating>, globa
         global::Trulic.Runtime.ParseResult<global::Test.MatchArmShadow.Shape> __bv;
         if (input is global::Test.MatchArmShadow.Shape __exb) { global::Trulic.Runtime.Internal.EntryVerify.Value(__exb); __bv = global::Trulic.Runtime.ParseResult.Success<global::Test.MatchArmShadow.Shape>(__exb); }
         else __bv = __restoreToken is not null ? global::Test.MatchArmShadow.Shape.__RestoreAt(input, path, __restoreToken) : global::Test.MatchArmShadow.Shape.ParseAt(input, path, draft);
+        if (draft && !__bv.IsSuccess && __bv.Errors.Count == 0) return default;
         if (!__bv.IsSuccess) { foreach (global::Trulic.Runtime.ParseError __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Rating>(errors); }
         global::Test.MatchArmShadow.Shape value = __bv.Value;
         if (!draft && !(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Unknown"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Rating>((draft ? default : new Rating(value, __checked: true))) : global::Trulic.Runtime.ParseResult.Failure<Rating>(errors);
+        if (draft && errors.Count == 0) return default;
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Rating>(new Rating(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Rating>(errors);
     }
 }
 
@@ -394,7 +396,7 @@ public closed record Shape : global::System.IComparable<Shape>
                     if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Shape>(draft ? default! : global::Test.MatchArmShadow.Shape.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Shape>(global::Test.MatchArmShadow.Shape.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
             }
             case "Rect":
             {
@@ -417,7 +419,7 @@ public closed record Shape : global::System.IComparable<Shape>
                     if (__TrulicParseSupport.TryLong(__raw_Height, out long __v_1)) { Height = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Height"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Height)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Shape>(draft ? default! : global::Test.MatchArmShadow.Shape.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Shape>(global::Test.MatchArmShadow.Shape.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
             }
             case "Point":
             {
@@ -527,7 +529,7 @@ internal sealed class __Trulic5Shape6CircleCaseWireForm : global::System.Text.Js
             if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchArmShadow.Shape.Variants.Circle>(draft ? default! : new global::Test.MatchArmShadow.Shape.Variants.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchArmShadow.Shape.Variants.Circle>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.MatchArmShadow.Shape.Variants.Circle>(new global::Test.MatchArmShadow.Shape.Variants.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchArmShadow.Shape.Variants.Circle>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Radius" };
@@ -614,7 +616,7 @@ internal sealed class __Trulic5Shape4RectCaseWireForm : global::System.Text.Json
             if (__TrulicParseSupport.TryLong(__raw_Height, out long __v_1)) { Height = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Height"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Height)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchArmShadow.Shape.Variants.Rect>(draft ? default! : new global::Test.MatchArmShadow.Shape.Variants.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchArmShadow.Shape.Variants.Rect>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.MatchArmShadow.Shape.Variants.Rect>(new global::Test.MatchArmShadow.Shape.Variants.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchArmShadow.Shape.Variants.Rect>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Width", "Height" };
@@ -840,7 +842,7 @@ public closed record Pairing : global::System.IComparable<Pairing>
                     if (__TrulicParseSupport.TryLong(__raw_Right, out long __v_1)) { Right = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Right"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Right)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Pairing>(draft ? default! : global::Test.MatchArmShadow.Pairing.Both(Left, Right)) : global::Trulic.Runtime.ParseResult.Failure<Pairing>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Pairing>(global::Test.MatchArmShadow.Pairing.Both(Left, Right)) : global::Trulic.Runtime.ParseResult.Failure<Pairing>(errors);
             }
             case "Neither":
             {
@@ -954,7 +956,7 @@ internal sealed class __Trulic7Pairing4BothCaseWireForm : global::System.Text.Js
             if (__TrulicParseSupport.TryLong(__raw_Right, out long __v_1)) { Right = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Right"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Right)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchArmShadow.Pairing.Variants.Both>(draft ? default! : new global::Test.MatchArmShadow.Pairing.Variants.Both(Left, Right)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchArmShadow.Pairing.Variants.Both>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.MatchArmShadow.Pairing.Variants.Both>(new global::Test.MatchArmShadow.Pairing.Variants.Both(Left, Right)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchArmShadow.Pairing.Variants.Both>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Left", "Right" };
@@ -1166,7 +1168,7 @@ public closed record Cell : global::System.IComparable<Cell>
                     if (__TrulicParseSupport.TryLong(__raw_Value, out long __v_0)) { Value = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Value)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Cell>(draft ? default! : global::Test.MatchArmShadow.Cell.One(Value)) : global::Trulic.Runtime.ParseResult.Failure<Cell>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Cell>(global::Test.MatchArmShadow.Cell.One(Value)) : global::Trulic.Runtime.ParseResult.Failure<Cell>(errors);
             }
             case "Empty":
             {
@@ -1269,7 +1271,7 @@ internal sealed class __Trulic4Cell3OneCaseWireForm : global::System.Text.Json.S
             if (__TrulicParseSupport.TryLong(__raw_Value, out long __v_0)) { Value = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Value"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Value)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchArmShadow.Cell.Variants.One>(draft ? default! : new global::Test.MatchArmShadow.Cell.Variants.One(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchArmShadow.Cell.Variants.One>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.MatchArmShadow.Cell.Variants.One>(new global::Test.MatchArmShadow.Cell.Variants.One(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchArmShadow.Cell.Variants.One>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Value" };
@@ -1478,7 +1480,7 @@ public closed record Wrapper : global::System.IComparable<Wrapper>
                         else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Wrapper>(draft ? default! : global::Test.MatchArmShadow.Wrapper.Holds(Slot)) : global::Trulic.Runtime.ParseResult.Failure<Wrapper>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Wrapper>(global::Test.MatchArmShadow.Wrapper.Holds(Slot)) : global::Trulic.Runtime.ParseResult.Failure<Wrapper>(errors);
             }
             case "Nothing":
             {
@@ -1604,7 +1606,7 @@ internal sealed class __Trulic7Wrapper5HoldsCaseWireForm : global::System.Text.J
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchArmShadow.Wrapper.Variants.Holds>(draft ? default! : new global::Test.MatchArmShadow.Wrapper.Variants.Holds(Slot)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchArmShadow.Wrapper.Variants.Holds>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.MatchArmShadow.Wrapper.Variants.Holds>(new global::Test.MatchArmShadow.Wrapper.Variants.Holds(Slot)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchArmShadow.Wrapper.Variants.Holds>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Slot" };
@@ -1996,7 +1998,7 @@ public sealed class Box : global::System.IEquatable<Box>, global::System.ICompar
             }
         }
         if (!draft && __ok_Content && !(__Check0(Content))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Content"), "Custom:Unknown"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box>(draft ? default! : new Box(Content)) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Box>(new Box(Content)) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
     }
 }
 

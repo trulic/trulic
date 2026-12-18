@@ -345,7 +345,7 @@ public closed record Inner : global::System.IComparable<Inner>
                     if (__TrulicParseSupport.TryLong(__raw_V, out long __v_0)) { V = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Inner>(draft ? default! : global::Test.TransitionNestedPatternShadow.Inner.Box(V)) : global::Trulic.Runtime.ParseResult.Failure<Inner>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Inner>(global::Test.TransitionNestedPatternShadow.Inner.Box(V)) : global::Trulic.Runtime.ParseResult.Failure<Inner>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Box" }));
@@ -441,7 +441,7 @@ internal sealed class __Trulic5Inner3BoxCaseWireForm : global::System.Text.Json.
             if (__TrulicParseSupport.TryLong(__raw_V, out long __v_0)) { V = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box>(draft ? default! : new global::Test.TransitionNestedPatternShadow.Inner.Variants.Box(V)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box>(new global::Test.TransitionNestedPatternShadow.Inner.Variants.Box(V)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "V" };
@@ -600,7 +600,7 @@ public closed record Payload : global::System.IComparable<Payload>
                         else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Payload>(draft ? default! : global::Test.TransitionNestedPatternShadow.Payload.Wrap(I)) : global::Trulic.Runtime.ParseResult.Failure<Payload>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Payload>(global::Test.TransitionNestedPatternShadow.Payload.Wrap(I)) : global::Trulic.Runtime.ParseResult.Failure<Payload>(errors);
             }
             case "Empty":
             {
@@ -723,7 +723,7 @@ internal sealed class __Trulic7Payload4WrapCaseWireForm : global::System.Text.Js
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap>(draft ? default! : new global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap(I)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap>(new global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap(I)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "I" };
@@ -945,7 +945,7 @@ internal sealed class __Trulic11ShadowError8TooSmallCaseWireForm : global::Syste
             if (__TrulicParseSupport.TryString(__raw_Reason, out string __v_0)) { Reason = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Reason"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reason)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall>(draft ? default! : new global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall(Reason)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall>(new global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall(Reason)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Reason" };
@@ -1134,7 +1134,7 @@ public sealed class Crate : global::System.IEquatable<Crate>, global::System.ICo
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Crate>(draft ? default! : new Crate(Stage, V, Body)) : global::Trulic.Runtime.ParseResult.Failure<Crate>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Crate>(new Crate(Stage, V, Body)) : global::Trulic.Runtime.ParseResult.Failure<Crate>(errors);
     }
 
     /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>

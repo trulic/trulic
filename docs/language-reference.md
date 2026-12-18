@@ -7207,6 +7207,17 @@ element parser fails the build with `TRULIC2052`. That `ParseError` / `ParseResu
 contract: see `docs/spec/parse-result.schema.json`, `docs/parse-codes.md`, and the
 "Accumulating boundary validation" section of the usage guide.
 
+**An untouched .NET slot has no outcome.** For `default(Result<T, E>)`, both
+`IsOk` and `IsError` are false. Neither payload exists. For
+`default(ParseResult<T>)`, `IsSuccess` is false and `Errors` is empty.
+A completed failure has at least one error. A successful parse can contain
+zero. The success factory throws `ArgumentNullException` for null.
+
+On either untouched slot, payload access and `Match` throw
+`InvalidOperationException`. So do `Map`, `Bind` and `MapError` on an
+untouched `Result`. No callback runs. The parse schema describes completed
+parses only. [ADR-0074](adr/0074-dotnet-caller-contract.md) explains why.
+
 ## 4.7 Decision Tables (Combinatorial Logic)
 
 Decision tables provide a declarative syntax for combinatorial business rules where multiple inputs determine an output value. They replace nested if/else chains with a grid-like structure that is easier to verify and maintain.
