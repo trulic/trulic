@@ -29,7 +29,7 @@ internal static class TagAttributeArguments
                     $"argument '{name}' of '@{tag.Name}' requires a constant of type {type} for a .NET attribute",
                     DiagnosticSeverity.Error, argument.Value.Location)
                 {
-                    Help = "write a constant expression without a function call",
+                    Help = $"use a literal or an expression whose value fits {type}. Function calls are not allowed",
                 };
             }
         }

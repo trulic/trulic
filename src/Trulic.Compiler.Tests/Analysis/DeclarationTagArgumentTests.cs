@@ -104,7 +104,7 @@ public sealed class DeclarationTagArgumentTests
             var diagnostic = Assert.Single(Analyze(resolved));
             var before = resolved[..resolved.IndexOf("TextFor(Events", StringComparison.Ordinal)].Split('\n');
             Assert.Equal(("TRULIC2207", "argument 'N' of '@Level' requires a constant of type String for a .NET attribute",
-                before.Length, before[^1].Length + 1, "write a constant expression without a function call"),
+                before.Length, before[^1].Length + 1, "use a literal or an expression whose value fits String. Function calls are not allowed"),
                 (diagnostic.Code, diagnostic.Message, diagnostic.Location.Line, diagnostic.Location.Column, diagnostic.Help));
         }
         else
