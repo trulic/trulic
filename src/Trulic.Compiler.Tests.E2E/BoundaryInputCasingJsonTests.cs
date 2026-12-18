@@ -91,6 +91,7 @@ public sealed class BoundaryInputCasingJsonTests
 
             namespace Shop.Shipping;
 
+            // A host adapter can take the name the compiler used to reserve.
             public static class ShippingFunctionsFacade
             {
                 public static string Submit(long raw)

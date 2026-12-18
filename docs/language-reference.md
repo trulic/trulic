@@ -7181,8 +7181,11 @@ public abstract record Shipment
 ```
 
 For a rule with success type `T`, the generated method returns `T` or,
-with `rejects E`, `Result<T, E>`. When the rule emits, the success type
-in either signature becomes `DomainOutcome<T>` (§7.4). A rejection carries no events.
+when the rule can reject, `Result<T, E>`. In this example, `E` is `OrderError`.
+When rejections have several owners, `E` is the generated
+`<Function>Rejection` union ([§4.2](#42-signature--return-types)).
+When the rule emits, the success type in either signature becomes
+`DomainOutcome<T>` (§7.4). A rejection carries no events.
 
 **For raw input**, use the [boundary parsers](usage-guide.md#153-accumulating-boundary-validation). `Parse`
 returns `ParseResult<T>` and accepts raw input or an `Input<T>`. `ParseInput`
@@ -8820,7 +8823,7 @@ Each block needs at least one assertion. An alias has no per-check row-count
 obligation; mutation analysis measures whether its rows distinguish changes to
 its checks. Specification rows do not change the alias's production Logic Hash.
 
-## 6.2 Implicit Unwrapping
+## 6.2 Success Rows
 
 Write the success value directly in the row. For example, `(10) is { Units: 10 }`
 checks the receipt in [§4.6](#46-typed-net-calls). A rejection fails that row.
