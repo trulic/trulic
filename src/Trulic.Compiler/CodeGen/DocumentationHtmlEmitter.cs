@@ -838,7 +838,7 @@ public static class DocumentationHtmlEmitter
             }
             evidence.append(summary);
             var rule = listing && listing.compareDocumentPosition(parts[0]) & Node.DOCUMENT_POSITION_FOLLOWING;
-            decl.insertBefore(evidence, (rule ? parts[0] : listing) || null);
+            decl.insertBefore(evidence, rule ? parts[parts.length - 1].nextSibling : listing);
             parts.forEach(function (part) {
               if (part.matches(".examples") && count <= 8) {
                 part.querySelector("summary").remove();

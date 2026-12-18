@@ -355,11 +355,15 @@ public sealed class DocsReviewRegressionTests : IDisposable
 
         // The order of the rule, the examples and the listing in each function, as the static page gives it.
         // Parts that one element holds share a position, such as a listing that is the rule.
-        string Order(string module, string function)
+        string Decl(string module, string function)
         {
             var start = html.IndexOf($"<div class=\"decl\" id=\"d-{module}.{function}\"", StringComparison.Ordinal);
             var end = html.IndexOf("<div class=\"decl\"", start + 1, StringComparison.Ordinal);
-            var decl = html[start..(end < 0 ? html.Length : end)];
+            return html[start..(end < 0 ? html.Length : end)];
+        }
+        string Order(string module, string function)
+        {
+            var decl = Decl(module, function);
             var rule = decl.IndexOf($"id=\"m-{module}/functions/{function}/rule\"", StringComparison.Ordinal);
             return string.Join(" > ", new[]
             {
@@ -372,7 +376,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
         Assert.Equal("rule+listing > examples", Order("Rental.Rates", "Total"));
         Assert.Equal("rule > examples > listing", Order("Rental.Rates", "Charge"));
         Assert.Equal("rule > examples > listing", Order("Rental.Fees", "Fee"));
-        Assert.Contains("Full code withheld.", html.Split("d-Rental.Fees.Fee")[1], StringComparison.Ordinal);
+        Assert.Contains("Full code withheld.", Decl("Rental.Fees", "Fee"), StringComparison.Ordinal);
     }
 
     [Fact]
