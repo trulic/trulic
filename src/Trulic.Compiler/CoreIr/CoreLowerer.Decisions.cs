@@ -301,29 +301,52 @@ internal sealed partial class CoreLowerer
     {
         var origin = CoreOrigin.Of(with);
         var receiver = LowerExpr(with.Base);
-        var updates = with.Updates.Select(update => HirBinder.Unwrap(update) switch
+        var updates = with.Updates.Select((update, order) => HirBinder.Unwrap(update) switch
         {
-            BoundFieldInit field => new Update(field, [.. field.Path.Select(name => (name, (BoundExpr?)null))], field.Value),
-            BoundIndexedFieldUpdate indexed => new Update(indexed, [.. indexed.Segments.Select(segment => (segment.Field, segment.Index))], indexed.Value),
-            var other => new Update(other, [], other),
+            BoundFieldInit field => new Update(field, [.. field.Path.Select(name => (name, (BoundExpr?)null))], field.Value, order),
+            BoundIndexedFieldUpdate indexed => new Update(indexed, [.. indexed.Segments.Select(segment => (segment.Field, segment.Index))], indexed.Value, order),
+            var other => new Update(other, [], other, order),
         }).ToList();
         var declared = with.Type ?? receiver.Type;
         var resolution = declared is null ? null : _analysis.ResolveBaseType(declared);
         var innerType = resolution?.Base ?? declared;
         var unwrapped = UnwrapAliasIfNeeded(origin, innerType, resolution, receiver);
-        var built = BuildUpdate(origin, innerType, unwrapped, updates, topRecheck: RecheckOf(declared, land: true));
-        return WrapAliasIfNeeded(origin, declared, resolution, built);
+        var written = new List<(int Order, CoreExpr Value)>();
+        var built = BuildUpdate(origin, innerType, unwrapped, updates, topRecheck: RecheckOf(declared, land: true), written);
+        return WrapAliasIfNeeded(origin, declared, resolution, InWrittenOrder(built, updates, written));
     }
 
-    /// <summary>One written update: the path of fields, each with an optional index, and the value at its end.</summary>
-    private sealed record Update(BoundNode Written, ImmutableArray<(string Field, BoundExpr? Index)> Path, BoundExpr Value);
+    /// <summary><paramref name="built"/> with the values it reads in written order, when a nested or indexed path
+    /// rebuilds a field in one place and so can run a value before one written ahead of it (ADR-0072).</summary>
+    private static CoreRecordUpdate InWrittenOrder(
+        CoreRecordUpdate built, IReadOnlyList<Update> updates, List<(int Order, CoreExpr Value)> written)
+    {
+        if (written.Count < 2 || !updates.Any(update => update.Path.Length > 1 || update.Path.Any(segment => segment.Index is not null)))
+            return built;
+        return built with
+        {
+            Written = [.. written.Select((entry, at) => (entry, at)).OrderBy(pair => pair.entry.Order).ThenBy(pair => pair.at).Select(pair => pair.entry.Value)],
+        };
+    }
+
+    /// <summary>One written update: the path of fields, each with an optional index, the value at its end, and its
+    /// position among the updates of its <c>with</c>.</summary>
+    private sealed record Update(BoundNode Written, ImmutableArray<(string Field, BoundExpr? Index)> Path, BoundExpr Value, int Order = 0);
 
     /// <summary>Builds <paramref name="receiver"/> with <paramref name="updates"/> as an explicit copy: each top-level
     /// field takes its new value, a nested path becomes an update of that field's value, and an indexed segment becomes
     /// a list or map update. Nested and element rebuilds re-check by throwing and wrap any alias layers explicitly.</summary>
     private CoreRecordUpdate BuildUpdate(
-        CoreOrigin origin, BoundType? type, CoreExpr receiver, IReadOnlyList<Update> updates, CoreRecheck topRecheck)
+        CoreOrigin origin, BoundType? type, CoreExpr receiver, IReadOnlyList<Update> updates, CoreRecheck topRecheck,
+        List<(int Order, CoreExpr Value)>? written = null)
     {
+        CoreExpr Lowered(BoundExpr value, int order)
+        {
+            var lowered = LowerExpr(value);
+            written?.Add((order, lowered));
+            return lowered;
+        }
+
         var fields = ImmutableArray.CreateBuilder<CoreFieldValue>();
         foreach (var group in updates.Where(update => update.Path.Length > 0).GroupBy(update => update.Path[0].Field))
         {
@@ -333,7 +356,7 @@ internal sealed partial class CoreLowerer
             var at = CoreOrigin.Of(items[0].Written);
             if (items.Count == 1 && items[0].Path.Length == 1 && items[0].Path[0].Index is null)
             {
-                var value = LowerExpr(items[0].Value);
+                var value = Lowered(items[0].Value, items[0].Order);
                 fields.Add(new CoreFieldValue(at, name, fieldType ?? value.Type, value));
                 continue;
             }
@@ -348,7 +371,7 @@ internal sealed partial class CoreLowerer
             {
                 if (nested.Count == 0)
                     return;
-                current = BuildUpdate(at, fieldBase, current, nested, RecheckOf(fieldBase, land: false));
+                current = BuildUpdate(at, fieldBase, current, nested, RecheckOf(fieldBase, land: false), written);
                 nested.Clear();
             }
 
@@ -371,11 +394,11 @@ internal sealed partial class CoreLowerer
                 {
                     var first = batch[0];
                     var elemAt = CoreOrigin.Of(first.Written);
-                    var position = LowerExpr(first.Path[0].Index!);
+                    var position = Lowered(first.Path[0].Index!, first.Order);
                     CoreExpr replacement;
                     if (first.Path.Length == 1)
                     {
-                        replacement = LowerExpr(first.Value);
+                        replacement = Lowered(first.Value, first.Order);
                     }
                     else
                     {
@@ -389,7 +412,7 @@ internal sealed partial class CoreLowerer
                         var elemBase = elemResolution?.Base ?? element;
                         var elemRead = UnwrapAliasIfNeeded(elemAt, elemBase, elemResolution, new CoreIndex(elemAt, element, start, position));
                         var subUpdates = batch.Select(item => item with { Path = item.Path.RemoveAt(0) }).ToList();
-                        var elemUpdate = BuildUpdate(elemAt, elemBase, elemRead, subUpdates, RecheckOf(elemBase, land: false));
+                        var elemUpdate = BuildUpdate(elemAt, elemBase, elemRead, subUpdates, RecheckOf(elemBase, land: false), written);
                         replacement = WrapAliasIfNeeded(elemAt, element, elemResolution, elemUpdate);
                     }
                     current = isMap
@@ -406,7 +429,7 @@ internal sealed partial class CoreLowerer
                     FlushIndexed();
                     if (item.Path.Length == 1)
                     {
-                        current = UnwrapAliasIfNeeded(at, fieldBase, fieldResolution, LowerExpr(item.Value));
+                        current = UnwrapAliasIfNeeded(at, fieldBase, fieldResolution, Lowered(item.Value, item.Order));
                         nested.Clear();
                     }
                     else

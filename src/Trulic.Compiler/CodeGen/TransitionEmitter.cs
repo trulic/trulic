@@ -1442,6 +1442,11 @@ internal sealed class TransitionEmitSession
             return "self";
         if (next is not CoreRecordUpdate update)
             return LineValue(Expressions.Value(next), next.Origin.Location);
+        return Expressions.InWrittenOrder(update, value => LineValue(Expressions.Value(value), value.Origin.Location), () => Updated(update));
+    }
+
+    private string Updated(CoreRecordUpdate update)
+    {
         var scope = ExpressionEmitSession.UpdateScope.ForCore((value, _) => LineValue(Expressions.Value(value), value.Origin.Location));
         if (_emittingInsideOwner)
         {

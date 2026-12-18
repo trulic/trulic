@@ -201,13 +201,15 @@ internal sealed partial class CoreLowerer
             return target;
         if (target is null && updates.Count == 0)
             return self;
-        var written = updates.Select(update => new Update(update, [.. update.Path.Select(name => (name, (BoundExpr?)null))], update.Value)).ToList();
-        var built = BuildUpdate(origin, shape.OwnerType, self, written, CoreRecheck.None);
+        var written = updates.Select((update, order) => new Update(update, [.. update.Path.Select(name => (name, (BoundExpr?)null))], update.Value, order)).ToList();
+        var values = new List<(int Order, CoreExpr Value)>();
+        var built = InWrittenOrder(BuildUpdate(origin, shape.OwnerType, self, written, CoreRecheck.None, values), written, values);
         if (target is not null)
             built = built with
             {
                 Updates = built.Updates.Insert(0, new CoreFieldValue(target.Origin, shape.TargetField, shape.StateType ?? target.Type, target)),
                 Copied = built.Copied.Remove(shape.TargetField!),
+                Written = built.Written.IsEmpty ? built.Written : built.Written.Insert(0, target),
             };
         return shape.OwnerChecked ? built with { Recheck = new CoreRecheck(CoreCheckFailure.Throws, []) } : built;
     }

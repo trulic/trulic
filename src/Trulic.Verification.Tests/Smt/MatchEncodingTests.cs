@@ -898,13 +898,12 @@ public class MatchEncodingTests
         Assert.Equal((VerificationState.Verified, false), (claim.State, claim.SampledCases is not null));
     }
 
-    /// <summary>Z3 reads row inputs in slot order, after the slot checks of the inputs before them. In a payload, a
-    /// callee with a <c>rejects</c> clause runs before the value builds its parts, so its rejection keeps a later part
-    /// from running, and no call may assume the checks of a callee that is not its argument. Calls of callees with no
-    /// checks keep the proof in any order.</summary>
+    /// <summary>Z3 reads row inputs in slot order, after the slot checks of the inputs before them. A payload runs its
+    /// parts in written order (ADR-0072), so a call's rejection keeps each later part from running, and a part assumes
+    /// only the checks of the calls written before it.</summary>
     [Theory]
     [InlineData("pure F(_a: Nonnegative, b: Integer): Integer\n  verify \"rows\" { (0, 1) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (n, Guard(n)) == 1\n  }\n{\n  return b\n}", VerificationState.Verified, false)]
-    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n != 1 rejects Fault.Halt\n  check n >= 0 rejects Fault.Pair { Second: Stop(n), First: n * 9223372036854775807 }\n  verify \"rows\" {\n    (0) == 1\n    (1) rejects Fault.Halt\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Verified, true)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n != 1 rejects Fault.Halt\n  check n >= 0 rejects Fault.Pair { Second: Stop(n), First: n * 9223372036854775807 }\n  verify \"rows\" {\n    (0) == 1\n    (1) rejects Fault.Halt\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Verified, false)]
     [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n < 3 rejects Fault.Pair { Second: Boom(n), First: Below(n) }\n  verify \"rows\" {\n    (0) == 1\n    (3) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Failed, false)]
     [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Pair { First: 0, Second: Grow(n) - Stop(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Failed, false)]
     [InlineData("pure F(n: Integer): Integer rejects Fault.Pair\n  check n >= 0 rejects Fault.Pair { First: Same(n), Second: Same(n) + Same(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) where n > -1000 {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Verified, false)]

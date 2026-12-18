@@ -351,7 +351,7 @@ internal sealed partial class CoreInterpreter
         }
         if (update.Updates.IsEmpty)
             return self;
-        return UpdateValue(update, frame, linesAtLeaves: true, recheckAll: true);
+        return UpdateInWrittenOrder(update, frame, linesAtLeaves: true, recheckAll: true);
     }
 
     /// <summary>The value a check or an <c>otherwise</c> rejects with: a value of an alias leaves its alias layers, while

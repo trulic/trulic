@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Naming;
@@ -294,8 +295,42 @@ internal sealed partial class ExpressionEmitSession
     private static bool SameValue(CoreExpr a, CoreExpr b) =>
         ReferenceEquals(a, b) || a is CoreLocalRef { Local: var left } && b is CoreLocalRef { Local: var right } && left == right;
 
-    /// <summary><c>receiver with { … }</c>, written from its core IR alone.</summary>
-    private string UpdateValue(CoreRecordUpdate update)
+    /// <summary><c>receiver with { … }</c>, written from its core IR alone. The values it rebuilds out of written order
+    /// run first, in a lambda that holds each in a temporary (<see cref="CoreEvaluationOrder.RunsFirst"/>).</summary>
+    private string UpdateValue(CoreRecordUpdate update) => InWrittenOrder(update, Value, () => UpdateText(update));
+
+    /// <summary><paramref name="build"/>, with the values <paramref name="update"/> rebuilds out of written order first
+    /// held in temporaries that <paramref name="write"/> fills, in a lambda the update returns from.</summary>
+    internal string InWrittenOrder(CoreRecordUpdate update, Func<CoreExpr, string> write, Func<string> build)
+    {
+        var first = CoreEvaluationOrder.RunsFirst(update, IsHoisted);
+        if (first.Count == 0)
+            return build();
+        var registered = new List<CoreExpr>();
+        var sb = new StringBuilder();
+        sb.Append($"((global::System.Func<{CoreTypeName(update.Type)}>)(() =>\n");
+        sb.AppendLine("        {");
+        try
+        {
+            foreach (var value in first)
+            {
+                var temp = $"@__trulic_w{_writtenTemps++}";
+                sb.AppendLine($"            {CoreTypeName(value.Type)} {temp} = {write(value)};");
+                Hold(value, temp, registered);
+            }
+            sb.AppendLine($"            return {build()};");
+        }
+        finally
+        {
+            ReleaseCoreHoisted(registered);
+        }
+        sb.Append("        }))()");
+        return sb.ToString();
+    }
+
+    private int _writtenTemps;
+
+    private string UpdateText(CoreRecordUpdate update)
     {
         var scope = UpdateScope.ForCore((value, _) => Value(value));
         return EmitRecordUpdate(update, ReceiverValue(update.Receiver), scope, update.Type, parenthesize: true);

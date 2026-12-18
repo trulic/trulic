@@ -682,6 +682,28 @@ internal sealed partial class CoreInterpreter
         return Eval(info.Core.Checks[index].Rejects, RecordCheckFrame(info, values));
     }
 
+    /// <summary><paramref name="update"/>, with the values it rebuilds out of written order run first
+    /// (<see cref="CoreEvaluationOrder.RunsFirst"/>).</summary>
+    private EvaluatedRecord? UpdateInWrittenOrder(
+        CoreRecordUpdate update, Frame frame, bool linesAtLeaves = false, bool recheckAll = false)
+    {
+        var registered = new List<CoreExpr>();
+        try
+        {
+            foreach (var value in CoreEvaluationOrder.RunsFirst(update, node => frame.Hoisted?.ContainsKey(node) == true))
+            {
+                if (linesAtLeaves)
+                    frame.Line = value.Origin.Location.Line;
+                Hold(value, Eval(value, frame), frame, registered);
+            }
+            return UpdateValue(update, frame, linesAtLeaves, recheckAll);
+        }
+        finally
+        {
+            Release(registered, frame);
+        }
+    }
+
     /// <summary>An update of a record. A transition's next state records the line of each value it sets
     /// (<paramref name="linesAtLeaves"/>) and runs the record's checks again on any re-check
     /// (<paramref name="recheckAll"/>), as the emitted <c>__Rechecked()</c> does.</summary>
@@ -871,14 +893,17 @@ internal sealed partial class CoreInterpreter
         }
         else
         {
-            // C# evaluates the payload in declaration order: the case's constructor takes it positionally.
+            var slots = new int[construct.Payload.Length];
             for (var i = 0; i < values.Length; i++)
             {
                 var name = variant.Fields[i].Name;
-                var field = construct.Payload.FirstOrDefault(each => each.Field == name)
-                    ?? throw Refuse(construct, $"the case {construct.Case} is built without {name}");
-                values[i] = Eval(field.Value, frame);
+                var written = construct.Payload.IndexOf(construct.Payload.FirstOrDefault(each => each.Field == name)
+                    ?? throw Refuse(construct, $"the case {construct.Case} is built without {name}"));
+                slots[written] = i;
             }
+            // The payload runs in the order the source writes it (ADR-0072).
+            for (var i = 0; i < construct.Payload.Length; i++)
+                values[slots[i]] = Eval(construct.Payload[i].Value, frame);
         }
         for (var i = 0; i < values.Length; i++)
             values[i] = Settle(values[i], variant.Fields[i].Type, union.Module.Analysis);

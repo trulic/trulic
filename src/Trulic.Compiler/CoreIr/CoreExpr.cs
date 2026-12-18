@@ -229,14 +229,18 @@ internal sealed record CoreRecheck(CoreCheckFailure Failure, ImmutableArray<stri
 
 /// <summary><c>receiver with { … }</c> as an explicit copy: <see cref="Updates"/> are the top-level fields it replaces,
 /// in written order, a nested or indexed update lowered to an update of its own; <see cref="Copied"/> are the fields of
-/// the record's declaration it keeps from <see cref="Receiver"/>, in declaration order.</summary>
+/// the record's declaration it keeps from <see cref="Receiver"/>, in declaration order. <see cref="Written"/> holds the
+/// values and indexes it reads, in written order, when a nested or indexed path rebuilds them in another order.</summary>
 internal sealed record CoreRecordUpdate(
     CoreOrigin Origin,
     BoundType? Type,
     CoreExpr Receiver,
     ImmutableArray<CoreFieldValue> Updates,
     ImmutableArray<string> Copied,
-    CoreRecheck Recheck) : CoreExpr(Origin, Type);
+    CoreRecheck Recheck) : CoreExpr(Origin, Type)
+{
+    public ImmutableArray<CoreExpr> Written { get; init; } = [];
+}
 
 /// <summary>The list <see cref="List"/> with the element at <see cref="Index"/> replaced by <see cref="Value"/>.</summary>
 internal sealed record CoreListUpdate(CoreOrigin Origin, BoundType? Type, CoreExpr List, CoreExpr Index, CoreExpr Value)
