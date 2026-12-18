@@ -67,7 +67,6 @@ internal sealed partial class SmtEncoder : IDisposable
     private readonly List<BoolExpr> _representableInputBounds = new();
 
     private int _bodyDepth;
-    private Dictionary<BoundCall, Expr>? _earlyCalls;
 
     internal bool ResolveRecordWitnesses { get; init; }
 
@@ -1666,10 +1665,6 @@ internal sealed partial class SmtEncoder : IDisposable
         var channels = framed || (_function is not null && Rejecting(fn)) ? ChannelsOf(fn) : null;
         if (framed)
             _channelFrames.Add((channels!, ScopeOf(fn)));
-        var outerCalls = _earlyCalls;
-        _earlyCalls = Rejecting(fn) || _analysis.FunctionEmits(_hir.Name, fn.Name)
-            ? new(ReferenceEqualityComparer.Instance)
-            : null;
         _bodyDepth++;
         try
         {
@@ -1683,7 +1678,6 @@ internal sealed partial class SmtEncoder : IDisposable
         finally
         {
             _bodyDepth--;
-            _earlyCalls = outerCalls;
             if (framed)
                 _channelFrames.RemoveAt(_channelFrames.Count - 1);
         }
@@ -1795,39 +1789,6 @@ internal sealed partial class SmtEncoder : IDisposable
         }
     }
 
-    // §4.3 runs unconditional calls that propagate a rejection or emit events before the remaining operands.
-    // Keep only the call result here. Its conversion to the surrounding slot still runs at the use.
-    private void EncodeEarlyCalls(BoundNode node, Environment env)
-    {
-        if (_earlyCalls is null)
-            return;
-        switch (node)
-        {
-            case BoundConditional conditional:
-                EncodeEarlyCalls(conditional.Condition, env);
-                return;
-            case BoundBinary { Operator: "&&" or "||" } chain:
-                EncodeEarlyCalls(chain.Left, env);
-                return;
-            case BoundMatch match:
-                if (match.Handled is null)
-                    EncodeEarlyCalls(match.Subject, env);
-                return;
-            case BoundTable table:
-                foreach (var input in table.Inputs)
-                    EncodeEarlyCalls(input, env);
-                return;
-            case BoundLambda or BoundBlock:
-                return;
-        }
-        foreach (var child in HirWalk.EvaluatedChildren(node))
-            EncodeEarlyCalls(child, env);
-        if (node is BoundCall { Target: BoundDeclarationSymbol target } call
-            && TryGetCallee(target.Name, out var callee)
-            && (Rejecting(callee) || _analysis.FunctionEmits(target.Module, target.Name)))
-            _earlyCalls[call] = EncodeCall(call, env);
-    }
-
     private Expr? EncodeBlock(
         BoundBlock block,
         Environment localEnv,
@@ -1840,7 +1801,6 @@ internal sealed partial class SmtEncoder : IDisposable
             switch (stmt)
             {
                 case BoundLet let:
-                    EncodeEarlyCalls(let.Value, localEnv);
                     var bound = Encode(
                         let.Value,
                         localEnv,
@@ -1851,7 +1811,6 @@ internal sealed partial class SmtEncoder : IDisposable
                     break;
                 case BoundReturn ret:
                 {
-                    EncodeEarlyCalls(ret.Value, localEnv);
                     return Encode(ret.Value, localEnv, resultBaseType);
                 }
                 case BoundReject reject when _rejectionArms is not null && _channelFrames.Count > 0:
@@ -1862,7 +1821,6 @@ internal sealed partial class SmtEncoder : IDisposable
                     _rejectionArmLines?.Add((_inlinedCallees.Count == 0 ? null : _inlinedCallees[^1], reject.Location.Line));
                     return null;
                 case BoundIf ifs:
-                    EncodeEarlyCalls(ifs.Condition, localEnv);
                     var cond = _exprEncoder.EncodeCondition(ifs.Condition, localEnv.Table);
                     if (cond is not BoolExpr bcond)
                     {
@@ -1897,7 +1855,6 @@ internal sealed partial class SmtEncoder : IDisposable
                 // A statement `match` that ends the block leaves through its arms.
                 case BoundExpressionStatement { Expression: var statement }
                     when index == block.Statements.Length - 1 && HirBinder.Unwrap(statement) is BoundMatch match:
-                    EncodeEarlyCalls(match, localEnv);
                     return _exprEncoder.EncodeStatementMatch(match, localEnv.Table);
                 default:
                     throw new EncoderUnknownException($"statement form `{stmt.FormName}` is not encoded");
@@ -1908,7 +1865,6 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             throw new EncoderUnknownException("block ends without a return");
         }
-        EncodeEarlyCalls(block.Result, localEnv);
         return Encode(block.Result, localEnv, resultBaseType);
     }
 
@@ -1990,10 +1946,8 @@ internal sealed partial class SmtEncoder : IDisposable
                 ReadPayloadParts([concatenation.Left, concatenation.Right], env, site);
                 break;
             case BoundConditional conditional:
-                var conditionChecks = _calleeCheckAssumptions.Count;
                 if (_exprEncoder.EncodeCondition(conditional.Condition, env.Table) is not BoolExpr condition)
                     throw new EncoderUnknownException("the condition of a `?:` is not Boolean");
-                RefuseCallsInTwoOrders(conditional.Condition, conditionChecks);
                 _exprEncoder.PushPathGuard(condition);
                 try { ReadPayloadOrKeepPath(conditional.Then, env, site); }
                 finally { _exprEncoder.PopPathGuard(); }
@@ -2002,48 +1956,18 @@ internal sealed partial class SmtEncoder : IDisposable
                 finally { _exprEncoder.PopPathGuard(); }
                 break;
             default:
-                var checks = _calleeCheckAssumptions.Count;
                 Encode(part, env);
-                RefuseCallsInTwoOrders(part, checks);
                 break;
         }
     }
 
-    /// <summary>Reads the parts of one value. A call to a callee with a <c>rejects</c> clause runs before the other
-    /// parts of its statement (§4.3), and any other call runs where the value builds its part, so this tier does not
-    /// know the order of two calls in two parts. The parts that call a function read last, and each of them but the
-    /// last must add no callee check, so that no part assumes a check of a call that may run after it.</summary>
+    /// <summary>Reads the parts of one value in the order the source writes them, the order in which they run
+    /// (ADR-0072), so a part assumes the checks of each call to its left.</summary>
     private void ReadPayloadParts(IReadOnlyList<BoundExpr> parts, Environment env, string site)
     {
-        var calling = parts.Where(CallsAFunction).ToList();
-        foreach (var part in parts.Where(part => !CallsAFunction(part)))
+        foreach (var part in parts)
             ReadPayloadPart(part, env, site);
-        for (var i = 0; i < calling.Count; i++)
-        {
-            var checks = _calleeCheckAssumptions.Count;
-            ReadPayloadPart(calling[i], env, site);
-            if (i < calling.Count - 1 && _calleeCheckAssumptions.Count > checks)
-                throw new EncoderUnknownException("two parts of the value call a function with checks, and the order of the calls is not known");
-        }
     }
-
-    /// <summary>The encoder reads two calls in written order and assumes the checks of the first in the second. Thus,
-    /// when reading <paramref name="node"/> added a callee check since <paramref name="checks"/>, each call in it must
-    /// be an argument of the next, the one order in which they run.</summary>
-    private void RefuseCallsInTwoOrders(BoundNode node, int checks)
-    {
-        if (_calleeCheckAssumptions.Count > checks && CallsInTwoOrders(node))
-            throw new EncoderUnknownException("two calls of the value run in an order this tier does not know, and a callee has checks");
-    }
-
-    private static bool CallsInTwoOrders(BoundNode node)
-    {
-        var calling = HirWalk.EvaluatedChildren(node).Where(CallsAFunction).ToList();
-        return calling.Count > 1 || calling.Any(CallsInTwoOrders);
-    }
-
-    private static bool CallsAFunction(BoundNode part) =>
-        HirWalk.EvaluatedDescendantsAndSelf(part).Any(node => node is BoundCall { Target: BoundDeclarationSymbol });
 
     private Expr Encode(BoundExpr node, Environment env, string? expectedBaseType = null)
     {
@@ -2120,8 +2044,6 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private Expr EncodeCall(BoundCall call, Environment env)
     {
-        if (_earlyCalls is not null && _earlyCalls.TryGetValue(call, out var held))
-            return held;
         if (BoundModule.ReceiverFunctionCall(call) is var (function, receiverArguments))
             return EncodeFunctionCall(call, function.Name, receiverArguments, env);
 

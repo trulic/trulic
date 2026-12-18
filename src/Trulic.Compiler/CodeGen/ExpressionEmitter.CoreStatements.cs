@@ -126,14 +126,17 @@ internal sealed partial class ExpressionEmitSession
         && !NeedsChannelConversion
         && !(CoreEmitsEvents(value) && _intentsBagInScope);
 
-    /// <summary>Writes each call under <paramref name="root"/> that rejects through the body's error type, or emits,
-    /// into a temporary of its own, and returns the values it hoisted; each reads its temporary until released.</summary>
+    /// <summary>Writes the prelude of the statement whose value is <paramref name="root"/> into temporaries, in the
+    /// order <see cref="CoreEvaluationOrder.Prelude"/> gives: each call that rejects through the body's error type or
+    /// emits, and each operand to its left. Returns the values it holds; each reads its temporary until released.</summary>
     private List<CoreExpr> WriteCoreHoistPrelude(IndentedCodeWriter writer, CoreExpr root, StatementFrame frame, CoreExpr? exempt)
     {
         var registered = new List<CoreExpr>();
         try
         {
-            CoreHoist(writer, root, root, frame, exempt, registered, subjectPosition: false);
+            var steps = CoreEvaluationOrder.Prelude(root, (node, subjectPosition) => CoreHolds(root, node, frame, exempt, subjectPosition));
+            foreach (var step in steps)
+                CoreHoist(writer, step, frame, registered);
         }
         catch
         {
@@ -143,30 +146,32 @@ internal sealed partial class ExpressionEmitSession
         return registered;
     }
 
-    private void CoreHoist(
-        IndentedCodeWriter writer, CoreExpr root, CoreExpr node, StatementFrame frame, CoreExpr? exempt,
-        List<CoreExpr> registered, bool subjectPosition)
+    /// <summary>Whether the prelude holds <paramref name="node"/> for its effect: a call that rejects through the
+    /// body's error type or emits into the body's events, or a <c>match</c> whose handled subject emits.</summary>
+    private bool CoreHolds(CoreExpr root, CoreExpr node, StatementFrame frame, CoreExpr? exempt, bool subjectPosition)
     {
-        foreach (var child in UnconditionalChildren(node))
-            CoreHoist(writer, root, child, frame, exempt, registered,
-                subjectPosition: node is CoreDecision { Handled: not null });
+        if (node is CoreDecision { Handled.SubjectEmits: true } && _intentsBagInScope && !ReferenceEquals(node, root))
+            return true;
+        if (node is not (CoreCall or CoreIntrinsicCall) || ReferenceEquals(node, exempt))
+            return false;
+        if (subjectPosition && CoreRejectsOnAnyChannel(node))
+            return false;
+        return CoreRejectsThroughCaller(node, frame) || (CoreEmitsEvents(node) && _intentsBagInScope);
+    }
 
-        if (node is CoreDecision { Handled.SubjectEmits: true } handled && _intentsBagInScope && !ReferenceEquals(node, root))
+    private void CoreHoist(IndentedCodeWriter writer, CoreEvaluationOrder.Step step, StatementFrame frame, List<CoreExpr> registered)
+    {
+        var node = step.Node;
+        if (step.Spill || node is CoreDecision)
         {
             var temp = $"@__trulic_r{frame.Temps++}";
-            var text = DecisionValue(handled);
-            writer.WriteRenderedLine($"{CoreTypeName(handled.Type)} {temp} = {text};");
-            Hold(handled, temp, registered);
+            var text = node is CoreDecision decision ? DecisionValue(decision) : Value(node);
+            writer.WriteRenderedLine($"{CoreTypeName(node.Type)} {temp} = {text};");
+            Hold(node, temp, registered);
             return;
         }
-        if (node is not (CoreCall or CoreIntrinsicCall) || ReferenceEquals(node, exempt))
-            return;
-        if (subjectPosition && CoreRejectsOnAnyChannel(node))
-            return;
         var rejects = CoreRejectsThroughCaller(node, frame);
         var emits = CoreEmitsEvents(node) && _intentsBagInScope;
-        if (!rejects && !emits)
-            return;
         var hoisted = $"@__trulic_r{frame.Temps++}";
         var written = Value(node);
         var type = CoreTypeName(node.Type);
@@ -211,24 +216,6 @@ internal sealed partial class ExpressionEmitSession
 
         public int GetHashCode(CoreExpr obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
-
-    /// <summary>The values a node evaluates whenever it runs: not a branch of a conditional or a decision, the right
-    /// side of <c>&amp;&amp;</c> or <c>||</c>, or the body of a lambda.</summary>
-    private static IEnumerable<CoreExpr> UnconditionalChildren(CoreExpr node) => node switch
-    {
-        CoreConditional conditional => [conditional.Condition],
-        CoreDecision decision => decision.Scrutinees.Select(scrutinee => scrutinee.Value),
-        CoreBinary { Operator: CoreBinaryOperator.And or CoreBinaryOperator.Or } chain => [chain.Left],
-        CoreLambda => [],
-        CoreBlock => [],
-        _ => CoreWalk.Children(node).SelectMany(child => child switch
-        {
-            CoreExpr value => [value],
-            CoreFieldValue field => [field.Value],
-            CoreMapEntry entry => [entry.Key, entry.Value],
-            _ => Enumerable.Empty<CoreExpr>(),
-        }),
-    };
 
     private string CoreTypeName(BoundType? type) => type is null ? UntypedFragment : Common.ResolveType(type);
 

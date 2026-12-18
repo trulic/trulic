@@ -98,11 +98,11 @@ policy for futures.
   member calls are analyzer errors with "did you mean" suggestions.
 - **Ambient operator lifting** (§4.3): silent lifting makes `a + b`'s type and
   rejection behavior depend on invisible context, against the language's
-  explicitness stance. Operators see plain values, and rejections are meant to
-  propagate at call boundaries — a propagation the emitter performs for
-  statements only, so a rejecting call written as an operand fails to compile
-  rather than unwrapping (§4.3 states what is generated today). The decision
-  against lifting does not rest on that gap. Revisit only inside an explicit
+  explicitness stance. Operators see plain values, and rejections propagate at
+  call boundaries: a statement runs a rejecting operand in source order and
+  returns its rejection (§4.3, [ADR-0072](0072-operands-run-once-in-source-order.md)).
+  The decision against lifting does not rest on how that propagation is
+  generated. Revisit only inside an explicit
   pipe design, where the lifting would have a visible marker.
 - **§3.9.8 constructor intrinsics** (`Option.some`, `Result.ok`, …): deleted,
   not planned — `Some(x)`/`None` variant construction and list literals are

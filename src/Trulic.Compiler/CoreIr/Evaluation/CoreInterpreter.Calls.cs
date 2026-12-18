@@ -871,14 +871,17 @@ internal sealed partial class CoreInterpreter
         }
         else
         {
-            // C# evaluates the payload in declaration order: the case's constructor takes it positionally.
+            var slots = new int[construct.Payload.Length];
             for (var i = 0; i < values.Length; i++)
             {
                 var name = variant.Fields[i].Name;
-                var field = construct.Payload.FirstOrDefault(each => each.Field == name)
-                    ?? throw Refuse(construct, $"the case {construct.Case} is built without {name}");
-                values[i] = Eval(field.Value, frame);
+                var written = construct.Payload.IndexOf(construct.Payload.FirstOrDefault(each => each.Field == name)
+                    ?? throw Refuse(construct, $"the case {construct.Case} is built without {name}"));
+                slots[written] = i;
             }
+            // The payload runs in the order the source writes it (ADR-0072).
+            for (var i = 0; i < construct.Payload.Length; i++)
+                values[slots[i]] = Eval(construct.Payload[i].Value, frame);
         }
         for (var i = 0; i < values.Length; i++)
             values[i] = Settle(values[i], variant.Fields[i].Type, union.Module.Analysis);

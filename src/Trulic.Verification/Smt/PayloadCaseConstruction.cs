@@ -10,8 +10,12 @@ namespace Trulic.Verification.Smt;
 internal static class PayloadCaseConstruction
 {
     /// <summary>A payload case a value builds: the union, the case, and the value of each payload field in the
-    /// case's field order.</summary>
-    internal sealed record BuiltCase(string Union, EffectiveVariant Case, IReadOnlyList<BoundExpr> Values);
+    /// case's field order. <see cref="Written"/> lists the field indexes in the order the source writes the values,
+    /// the order in which they run (ADR-0072).</summary>
+    internal sealed record BuiltCase(string Union, EffectiveVariant Case, IReadOnlyList<BoundExpr> Values)
+    {
+        public IReadOnlyList<int> Written { get; init; } = [.. Enumerable.Range(0, Values.Count)];
+    }
 
     /// <summary>The payload case <paramref name="node"/> builds, written as a call <c>Rejected(reason)</c> or
     /// <c>Status.Rejected(reason)</c>, or as a construction <c>Status.Rejected { Reason: reason }</c>; null for any other
@@ -51,6 +55,7 @@ internal static class PayloadCaseConstruction
             return null;
         }
 
+        IReadOnlyList<int>? written = null;
         if (literal is not null)
         {
             if (literal.Count != found.PayloadFields.Count
@@ -62,12 +67,24 @@ internal static class PayloadCaseConstruction
             var byField = literal.ToDictionary(a => a.Path[0], a => a.Value, StringComparer.Ordinal);
             if (!found.PayloadFields.All(byField.ContainsKey)) return null;
             arguments = [.. found.PayloadFields.Select(field => byField[field])];
+            written = [.. literal.Select(a => IndexOf(found.PayloadFields, a.Path[0]))];
         }
         if (arguments!.Count != found.PayloadFields.Count || arguments.Any(a => HirBinder.Unwrap(a) is BoundFieldInit))
         {
             return null;
         }
-        return new BuiltCase(union, found, arguments);
+        var built = new BuiltCase(union, found, arguments);
+        return written is null ? built : built with { Written = written };
+    }
+
+    private static int IndexOf(IReadOnlyList<string> fields, string field)
+    {
+        for (var i = 0; i < fields.Count; i++)
+        {
+            if (string.Equals(fields[i], field, StringComparison.Ordinal))
+                return i;
+        }
+        return -1;
     }
 
     /// <summary>The base type the typed IR gives a value with no type arguments, the union a bare case name such as

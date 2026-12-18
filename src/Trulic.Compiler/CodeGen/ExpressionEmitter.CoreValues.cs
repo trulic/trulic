@@ -560,7 +560,7 @@ internal sealed partial class ExpressionEmitSession
             var isTypeCase = owner is not null && TypeCaseHolding(owner, construct.Case) is not null;
             var payloadArgs = isTypeCase
                 ? construct.Payload.Select(field => Value(field.Value)).ToList()
-                : OrderedPayload(owner, construct).Select(Value).ToList();
+                : PayloadArguments(owner, construct);
             var safeCase = EmittedTypeNames.SafeCaseMethodSuffix(construct.Case);
             if (inOwnTransitions)
                 return $"__New_{safeCase}({string.Join(", ", payloadArgs)})";
@@ -582,7 +582,7 @@ internal sealed partial class ExpressionEmitSession
         var spelled = $"{OwnerSpelling(defaultInstance)}.{CSharpSpelling.EscapeCSharpIdentifier(construct.Case)}";
         if (construct.Payload.Length == 0 && !CaseTakesPayload(owner, construct.Case))
             return spelled;
-        return $"{spelled}({string.Join(", ", OrderedPayload(owner, construct).Select(Value))})";
+        return $"{spelled}({string.Join(", ", PayloadArguments(owner, construct))})";
     }
 
     /// <summary>The union whose type case <paramref name="caseName"/> is, when the case wraps a type of its own.</summary>
@@ -600,17 +600,26 @@ internal sealed partial class ExpressionEmitSession
         && analysis.ResolveBaseType(owner)?.Base is { } union
         && analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.PayloadOf(caseName) is { Count: > 0 };
 
-    /// <summary>The payload values of <paramref name="construct"/> in the order the case declares its fields.</summary>
-    private IEnumerable<CoreExpr> OrderedPayload(BoundType? owner, CoreCaseConstruct construct)
+    /// <summary>The arguments of a case's factory for the payload of <paramref name="construct"/>. A payload written by
+    /// name out of the declared order passes each value by its parameter name, so C# evaluates the values in the
+    /// order the source writes them (ADR-0072).</summary>
+    private List<string> PayloadArguments(BoundType? owner, CoreCaseConstruct construct)
     {
         if (construct.Payload.All(field => field.Field is null) || owner is null || _typeAnalysis is not { } analysis
             || analysis.ResolveBaseType(owner)?.Base is not { } union
             || analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.PayloadOf(construct.Case) is not { } declared)
-            return construct.Payload.Select(field => field.Value);
+            return construct.Payload.Select(field => Value(field.Value)).ToList();
         var byName = construct.Payload.Where(field => field.Field is not null).ToDictionary(field => field.Field!, StringComparer.Ordinal);
-        return declared.Select(field => byName.TryGetValue(field.Name, out var value)
-            ? value.Value
-            : throw new InvalidOperationException($"the case `{construct.Case}` is built without `{field.Name}`"));
+        foreach (var field in declared)
+        {
+            if (!byName.ContainsKey(field.Name))
+                throw new InvalidOperationException($"the case `{construct.Case}` is built without `{field.Name}`");
+        }
+        if (declared.Select(field => field.Name).SequenceEqual(construct.Payload.Select(field => field.Field!), StringComparer.Ordinal))
+            return construct.Payload.Select(field => Value(field.Value)).ToList();
+        return construct.Payload
+            .Select(field => $"{CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(field.Field!))}: {Value(field.Value)}")
+            .ToList();
     }
 
     /// <summary>A shape or an entity, built through its constructor (unconstrained records), through

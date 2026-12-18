@@ -294,29 +294,73 @@ internal sealed partial class CoreInterpreter
         && frame.Function is not { RejectsUnion: true }
         && !(EmitsEvents(value) && frame.Intents is not null);
 
-    private Completion? HoistPrelude(CoreExpr root, Frame frame, CoreExpr? exempt, List<CoreExpr> registered) =>
-        Hoist(root, root, frame, exempt, registered, subjectPosition: false);
-
-    private Completion? Hoist(CoreExpr root, CoreExpr node, Frame frame, CoreExpr? exempt, List<CoreExpr> registered, bool subjectPosition)
+    /// <summary>Runs the prelude of the statement whose value is <paramref name="root"/> in the order
+    /// <see cref="CoreEvaluationOrder.Prelude"/> gives, and holds each value it reads. Returns the completion of the
+    /// first call that rejects.</summary>
+    private Completion? HoistPrelude(CoreExpr root, Frame frame, CoreExpr? exempt, List<CoreExpr> registered)
     {
-        foreach (var child in UnconditionalChildren(node))
+        var key = new PreludeKey(root, exempt, frame.HasErrorType, frame.Intents is not null);
+        if (!_preludes.TryGetValue(key, out var steps))
         {
-            if (Hoist(root, child, frame, exempt, registered, subjectPosition: node is CoreDecision { Handled: not null }) is { } left)
+            steps = CoreEvaluationOrder.Prelude(root, (node, subjectPosition) => Holds(root, node, frame, exempt, subjectPosition));
+            _preludes[key] = steps;
+        }
+        foreach (var step in steps)
+        {
+            if (Hoist(step, frame, registered) is { } left)
                 return left;
         }
-        if (node is CoreDecision { Handled.SubjectEmits: true } handled && frame.Intents is not null && !ReferenceEquals(node, root))
+        return null;
+    }
+
+    /// <summary>What a statement's prelude depends on besides the statement: the call it propagates whole, and
+    /// whether the body has an error type and gathers events.</summary>
+    private readonly record struct PreludeKey(CoreExpr Root, CoreExpr? Exempt, bool HasErrorType, bool Gathers);
+
+    private sealed class PreludeKeyComparer : IEqualityComparer<PreludeKey>
+    {
+        public static readonly PreludeKeyComparer Instance = new();
+
+        public bool Equals(PreludeKey x, PreludeKey y) =>
+            ReferenceEquals(x.Root, y.Root) && ReferenceEquals(x.Exempt, y.Exempt)
+            && x.HasErrorType == y.HasErrorType && x.Gathers == y.Gathers;
+
+        public int GetHashCode(PreludeKey key) =>
+            (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key.Root) * 31
+             + (key.Exempt is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key.Exempt))) * 4
+            + (key.HasErrorType ? 2 : 0) + (key.Gathers ? 1 : 0);
+    }
+
+    private readonly Dictionary<PreludeKey, IReadOnlyList<CoreEvaluationOrder.Step>> _preludes = new(PreludeKeyComparer.Instance);
+
+    /// <summary>Whether the prelude holds <paramref name="node"/> for its effect: a call that rejects through the
+    /// body's error type or emits into the body's events, or a <c>match</c> whose handled subject emits.</summary>
+    private static bool Holds(CoreExpr root, CoreExpr node, Frame frame, CoreExpr? exempt, bool subjectPosition)
+    {
+        if (node is CoreDecision { Handled.SubjectEmits: true } && frame.Intents is not null && !ReferenceEquals(node, root))
+            return true;
+        if (node is not (CoreCall or CoreIntrinsicCall) || ReferenceEquals(node, exempt))
+            return false;
+        if (subjectPosition && RejectsOnAnyChannel(node))
+            return false;
+        return RejectsThroughCaller(node, frame) || (EmitsEvents(node) && frame.Intents is not null);
+    }
+
+    private Completion? Hoist(CoreEvaluationOrder.Step step, Frame frame, List<CoreExpr> registered)
+    {
+        var node = step.Node;
+        if (step.Spill)
+        {
+            Hold(node, Eval(node, frame), frame, registered);
+            return null;
+        }
+        if (node is CoreDecision handled)
         {
             Hold(handled, DecisionValue(handled, frame), frame, registered);
             return null;
         }
-        if (node is not (CoreCall or CoreIntrinsicCall) || ReferenceEquals(node, exempt))
-            return null;
-        if (subjectPosition && RejectsOnAnyChannel(node))
-            return null;
         var rejects = RejectsThroughCaller(node, frame);
         var emits = EmitsEvents(node) && frame.Intents is not null;
-        if (!rejects && !emits)
-            return null;
         var value = Eval(node, frame);
         if (rejects)
         {
@@ -349,22 +393,6 @@ internal sealed partial class CoreInterpreter
         foreach (var node in registered)
             hoisted.Remove(node);
     }
-
-    private static IEnumerable<CoreExpr> UnconditionalChildren(CoreExpr node) => node switch
-    {
-        CoreConditional conditional => [conditional.Condition],
-        CoreDecision decision => decision.Scrutinees.Select(scrutinee => scrutinee.Value),
-        CoreBinary { Operator: CoreBinaryOperator.And or CoreBinaryOperator.Or } chain => [chain.Left],
-        CoreLambda => [],
-        CoreBlock => [],
-        _ => CoreWalk.Children(node).SelectMany(child => child switch
-        {
-            CoreExpr value => [value],
-            CoreFieldValue field => [field.Value],
-            CoreMapEntry entry => [entry.Key, entry.Value],
-            _ => Enumerable.Empty<CoreExpr>(),
-        }),
-    };
 
     // ── Branches ────────────────────────────────────────────────────────────────────────────────────────────────
 

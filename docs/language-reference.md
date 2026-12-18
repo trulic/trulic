@@ -6957,20 +6957,25 @@ behavior never depend on invisible context, in keeping with the language's
 explicitness stance.
 
 A fallible sub-expression rejects at its own call boundary (`rejects`
-propagation) and the operator that follows sees the unwrapped value. The
-compiler generates that propagation at the CALL SITE: before a statement runs,
-every rejecting call in it is evaluated in order, and the caller returns the
-rejection as soon as one call rejects. The same lowering reads an emitting
-callee's value and merges its intents into the caller's. So `Risky(n) + 1`,
+propagation) and the operator that follows sees the unwrapped value. A
+statement evaluates each operand and argument that it reaches once, left to
+right, in the order the source writes it
+([ADR-0072](adr/0072-operands-run-once-in-source-order.md)). The first
+rejection or defect ends the statement, and a later operand does not run: the
+caller returns a callee's rejection, and a landing rejects as §3.3 says. In
+`(n + 9223372036854775800) - Risky(n)` the sum overflows before `Risky` runs,
+and in `Quiet(n) - Loud(n)` a rejection of `Quiet` stops `Loud`. A record or a
+case built by name runs its fields in the order the source writes them, not in
+the order of its declaration. An emitting callee's value is read the same way,
+and its intents join the caller's in that order (§7.2.1). So `Risky(n) + 1`,
 `Risky(Risky(n))`, `Box { Value: Risky(n) }`, `Risky(n).Text` and a `match`
 over an emitting call all see the value.
 
-A call the statement evaluates only on SOME paths cannot be hoisted ahead of the
-test without running it when the program says it must not. A rejecting or
-emitting call in a branch of `?:`, an arm of a `match` expression, a
-guard of a `match` of either form, the right operand of `&&` or `||`, a lambda
-body or a decision-table row is therefore refused with
-**`TRULIC2139`**.
+The propagation is part of the statement, so it cannot reach a position that
+the statement evaluates only on SOME paths. A rejecting or emitting call in a
+branch of `?:`, an arm of a `match` expression, a guard of a `match` of either
+form, the right operand of `&&` or `||`, a lambda body or a decision-table row
+is therefore refused with **`TRULIC2139`**.
 The remedy is the statement form of `if` or `match`, whose blocks propagate on
 their own; a `let` before the expression also works, and it runs the call on
 every path, which is a different program when the test was meant to gate it.
@@ -6978,7 +6983,7 @@ every path, which is a different program when the test was meant to gate it.
 Some positions are outside this lowering, and each refuses a rejecting or
 emitting call with **`TRULIC2141`** at the call, outside the handling form
 (§4.2). A `check` condition is lowered as a plain predicate, with no statement to
-hoist a call ahead of: a
+propagate a rejection through: a
 function's `check` condition refuses a callee rejecting on the function's channel or
 emitting, and the `check` of a type alias, a shape, an entity or a transition
 arrow, which carries no channel, refuses a callee rejecting on any channel or
@@ -9579,7 +9584,7 @@ The enclosing function's OWN `check` preconditions are not conditional on anythi
 
 A rejection the function raises in its body reads the same way (#751). A `reject` statement, and a landing that rejects on the function's `rejects` clause (§3.3), are paths on which no value is produced, so a value claim is answered on the domain without them, as for a `check`: `if (i < 0) { reject E.Neg } return i` and `check i >= 0 rejects E.Neg` get one verdict. The payload of a `reject` runs before the path ends, so the tier reads each part of it that can fail on that path. A failed `check` evaluates its rejection payload after the earlier checks pass. This applies to the function, each inlined callee and each alias or record that the function constructs. The proof tier checks the payload on that path. The sampler and the counterexample replay evaluate it before they exclude the rejected input from a value claim. A defect that the run confirms fails the claim.
 
-The proof tier assumes a callee's checks only after the call reaches them. In a statement, calls that propagate a rejection run before the other operands (§4.3). If the tier cannot establish the call order or read a payload on a reachable path, it refuses the proof and the sampler answers.
+The proof tier assumes a callee's checks only for what runs after the call. It reads the operands of a statement and the parts of a payload in source order (§4.3), so an operand to the left of a call does not assume the call's checks. If the tier cannot read a payload on a reachable path, it refuses the proof and the sampler answers.
 
 A claim false on an input the function returns on still fails. An inlined callee's landing rejects on the callee's own clause, so a landing in a callee without one adds no rejection to the caller. A landing in a position the tier does not encode, in the function or in any callee it inlines, refuses the claim. A row's `is { … }` runs after the function returns, so no `rejects` clause carries a record it builds, and a failing check of that record rejects the row. When the tier reaches a checked shape or entity construction it can otherwise encode in an `is { … }` row, it refuses the claim before it reads the record's checks (#1592). This rule covers literals and `with` updates, also in an inlined callee's arguments, checks or body. The refusal names the record's declaration and where the row builds it, and the sampler answers the claim (§6.10). A record the function's body builds is read as above. A `rejects` claim that states a payload is refused, because the tier compares the rejection's kind and not its payload.
 
@@ -10007,7 +10012,7 @@ The rejection discards `LimitExceeded`, so the second row states no event
 
 The emitted event stream is the **write-side output** of the domain — hosts consume it as an ordered log and commit it atomically alongside the result (outbox pattern). Its shape is a guaranteed part of the contract, not an incidental property of code generation. Three rules hold for every emitting function:
 
-1. **Ordering is guaranteed.** Intents appear in **program-execution order**: source order through sequential statements and through the *taken* branch of any `if` or `match`. Trulic is deterministic, so execution order is well-defined given the inputs. A host may rely on this order as an event log.
+1. **Ordering is guaranteed.** Intents appear in **program-execution order**: source order through sequential statements, through the operands of one statement (§4.3), and through the *taken* branch of any `if` or `match`. Trulic is deterministic, so execution order is well-defined given the inputs. A host may rely on this order as an event log.
 
 2. **No implicit deduplication.** Every `emit` appends. Two `emit Foo(id)` statements — including one reached in a branch — yield exactly `[Foo, Foo]`; identical events never collapse. Duplicates are meaningful (two facts happened). Because identical events have identical content, content alone cannot distinguish two intentionally-emitted duplicates: a host that needs idempotency must include a per-occurrence discriminator in its key — for example the event's occurrence index within the operation's event stream, or a host-assigned per-event id — rather than relying on the language to merge events.
 

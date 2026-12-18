@@ -15,16 +15,18 @@ using Xunit;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Effect lowering at the call site (#694): a rejecting or emitting call is
-/// hoisted ahead of its statement, unwrapped once, and read where it stood.
+/// Effect lowering at the call site (#694): a rejecting or emitting call runs
+/// in its statement's source order (ADR-0072), is unwrapped once, and is read
+/// where it stood.
 /// Two grids and the execution facts.
 /// <list type="number">
 ///   <item>Every CONDITIONAL position <c>SyntaxWalk.ConditionalEdges</c> names —
 ///   an if-expression branch, a match-expression arm and guard, the right
 ///   operand of <c>&amp;&amp;</c> and <c>||</c>, a lambda body, a
 ///   decision-table row — refuses the call with exactly one
-///   <c>TRULIC2139</c>, for a rejecting and for an emitting callee. A hoist
-///   ahead of the test would run the call when the program says it must not.</item>
+///   <c>TRULIC2139</c>, for a rejecting and for an emitting callee. Running
+///   the call with its statement would run it when the program says it must
+///   not.</item>
 ///   <item>Every UNCONDITIONAL position beside those — the condition of an
 ///   <c>if</c> statement, the left operand of <c>&amp;&amp;</c>, a call
 ///   argument, a list element, a binary operand, a member receiver, the
@@ -1034,6 +1036,121 @@ public class CallSiteEffectLoweringE2ETests
         var relayed = Function(assembly, "Cs.App", "AppFunctions", "ThroughRelay").Invoke(null, [2L])!;
         Assert.Equal(6L, Member(relayed, "Result"));
         Assert.Single((IEnumerable<object>)Member(relayed, "Intents"));
+    }
+
+    /// <summary>
+    /// A .NET caller sees one source order (ADR-0072): each reached operand
+    /// runs once, left to right, and the first rejection or defect ends the
+    /// call. Two calls with different rejections give the left one in either
+    /// order, an overflow on the left wins over a rejection on the right, and
+    /// a success carries the events in the order the calls are written.
+    /// </summary>
+    [Fact]
+    public void ACaller_RunsItsOperandsInSourceOrder()
+    {
+        var module = TrulicParser.Parse("""
+            module Cs.Order
+
+            /// A failure.
+            error Fault {
+              Halt
+              Stop
+            }
+
+            /// Which call ran.
+            union Ran {
+              FirstRan
+              SecondRan
+            }
+
+            /// Rejects at three and from five.
+            pure First(n: Integer): Integer
+              rejects Fault.Halt
+              check n < 5 && n != 3 rejects Fault.Halt
+              verify "first" {
+                (1) == 1 emits [Ran.FirstRan]
+                (5) rejects Fault.Halt
+              }
+            {
+              emit Ran.FirstRan
+              return n
+            }
+
+            /// Rejects at two and from five.
+            pure Second(n: Integer): Integer
+              rejects Fault.Stop
+              check n < 5 && n != 2 rejects Fault.Stop
+              verify "second" {
+                (1) == 1 emits [Ran.SecondRan]
+                (5) rejects Fault.Stop
+              }
+            {
+              emit Ran.SecondRan
+              return n
+            }
+
+            /// Calls First, then Second.
+            pure HaltFirst(n: Integer): Integer
+              rejects Fault
+              verify "first, then second" {
+                (1) == 2 emits [Ran.FirstRan, Ran.SecondRan]
+                (2) rejects Fault.Stop
+                (3) rejects Fault.Halt
+                (6) rejects Fault.Halt
+              }
+            {
+              return First(n) + Second(n)
+            }
+
+            /// Calls Second, then First.
+            pure StopFirst(n: Integer): Integer
+              rejects Fault
+              verify "second, then first" {
+                (1) == 2 emits [Ran.SecondRan, Ran.FirstRan]
+                (2) rejects Fault.Stop
+                (3) rejects Fault.Halt
+                (6) rejects Fault.Stop
+              }
+            {
+              return Second(n) + First(n)
+            }
+
+            /// Adds before it calls First, so the sum overflows before First rejects.
+            pure OverflowFirst(n: Integer): Integer
+              rejects Fault.Halt
+              verify "the sum runs first" {
+                (1) == 9223372036854775800 emits [Ran.FirstRan]
+                (6) rejects Fault.Halt
+              }
+            {
+              return n + 9223372036854775800 - First(n)
+            }
+            """);
+        var assembly = Load([module], ["Order.trulic"], "source order");
+
+        object Call(string name, long n) => Function(assembly, "Cs.Order", "OrderFunctions", name).Invoke(null, [n])!;
+        string Rejection(string name, long n)
+        {
+            var result = Call(name, n);
+            Assert.True((bool)Member(result, "IsError"), $"{name}({n}) returned a value");
+            return Member(result, "Error").GetType().Name;
+        }
+        string[] Events(string name, long n)
+        {
+            var result = Call(name, n);
+            Assert.False((bool)Member(result, "IsError"), $"{name}({n}) rejected");
+            return ((IEnumerable<object>)Member(Member(result, "Value"), "Intents")).Select(intent => intent.GetType().Name).ToArray();
+        }
+
+        Assert.Equal(["FirstRan", "SecondRan"], Events("HaltFirst", 1));
+        Assert.Equal(["SecondRan", "FirstRan"], Events("StopFirst", 1));
+        Assert.Equal(
+            [("Stop", "Halt", "Halt"), ("Stop", "Halt", "Stop")],
+            new[] { "HaltFirst", "StopFirst" }.Select(name => (Rejection(name, 2), Rejection(name, 3), Rejection(name, 6))));
+
+        Assert.Equal("Halt", Rejection("OverflowFirst", 6));
+        var fault = Assert.Throws<TargetInvocationException>(() => Call("OverflowFirst", 8));
+        Assert.IsType<OverflowException>(fault.InnerException);
     }
 
     /// <summary>

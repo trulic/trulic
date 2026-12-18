@@ -2269,7 +2269,7 @@ internal sealed class SmtExprEncoder
         var values = new Expr[fields.Count];
         var sorts = new Sort[fields.Count];
         var bases = new string[fields.Count];
-        for (var i = 0; i < fields.Count; i++)
+        foreach (var i in built.Written)
         {
             if (_variants!.PayloadBaseType(union, variant, fields[i]) is not { } baseType
                 || HasNoScalarSort(baseType)
