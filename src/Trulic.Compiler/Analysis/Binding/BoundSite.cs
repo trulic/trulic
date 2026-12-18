@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -16,4 +17,7 @@ internal readonly record struct BoundSite(
     SyntaxView Root,
     ISet<string> Binders,
     ISet<string> UntypedCallbacks,
-    bool UnrecordedCondition = false);
+    bool UnrecordedCondition = false)
+{
+    public bool InLambda => Node.Node.FirstAncestor(SyntaxKind.LambdaExpression) is not null;
+}

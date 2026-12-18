@@ -3835,31 +3835,15 @@ union Other {
   Bumped(Amount: String)
   Reset
 }");
-        // The subject `Id(evt)` is a call, not a bare identifier, but its type still
-        // resolves — so the positional arm recovers `Ev` from the qualified pattern
-        // and `amount` types Integer, exactly as the bare-identifier sibling above.
-        // The partition then covers the integers and the table discharges. This
-        // Refused before the owner was recoverable; that residual is gone for this
-        // shape (#586). The one that remains is the NESTED inner pattern
-        // (`Wrap(Bumped(amount))`), whose inner owner is still not recovered.
-        //
-        // Refused here was a capability gap, not a safety property, so lifting it is
-        // sound — and the tier is genuinely partitioning rather than rubber-stamping
-        // a typed value: narrow the rows to `(< 0)` / `(> 0)` and the same module
-        // reports Failed/TableCoverageGap on the hole at 0, which
-        // `PositionalArm_OwnerFromCallSubject_WithACoverageHole_Fails` pins.
+        // A complete partition needs only the payload type, even if the call result is unknown.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
 
-    /// <summary>
-    /// The discriminating half of the test above. Recovering the owner types
-    /// <c>amount</c>, and a typed value is only worth having if the tier still
-    /// finds a real hole in it — otherwise "Verified" would just mean "typed".
-    /// Same module, rows narrowed to leave 0 uncovered.
-    /// </summary>
-    [Fact]
-    public void PositionalArm_OwnerFromCallSubject_WithACoverageHole_Fails()
+    [Theory]
+    [InlineData("e")]
+    [InlineData("Ev.Bumped(1)")]
+    public void PositionalArm_UnmodelledCallCannotWitnessAGap(string value)
     {
         var results = RunResultsMulti(
             @"module Test.A
@@ -3871,12 +3855,12 @@ union Ev {
   Reset
 }
 
-pure Id(e: Ev): Ev {
-  return e
+pure Choose(e: Ev): Ev {
+  return " + value + @"
 }
 
 pure Handle(evt: Ev): Integer {
-  return match Id(evt) {
+  return match Choose(evt) {
     Bumped(amount) => table (amount) {
       (< 0) => 1
       (> 0) => 2
@@ -3891,7 +3875,9 @@ union Other {
   Reset
 }");
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+        Assert.Null(cov.Witness);
     }
 
     // ------------------------------------------------------------------

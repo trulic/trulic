@@ -103,6 +103,118 @@ public class DecisionParityTests
     }
 
     [Theory]
+    [InlineData(true, "kg != 20 &&", "false")]
+    [InlineData(false, "kg != 20 &&", "false")]
+    [InlineData(true, "kg == 20 ||", "true")]
+    [InlineData(false, "kg == 20 ||", "true")]
+    public void ShortCircuitExcludesTheGap(bool table, string guard, string atBoundary)
+    {
+        var decision = table ? "table (kg) { (< 20) => true, (> 20) => false }"
+            : "match kg { < 20 => true, > 20 => false }";
+        var run = Check(SourceModule.Parse($$"""
+            module Audit.Bands
+            pure Ok(kg: Integer): Boolean
+              verify "rates" {
+                (19) == true
+                (20) == {{atBoundary}}
+                (21) == false
+              }
+            {
+              return {{guard}} {{decision}}
+            }
+            """));
+        Assert.Empty(run.Diagnostics);
+        Assert.Equal(3, run.Results.Count);
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+    }
+
+    [Theory]
+    [InlineData("match k { < 20 => 5, > 20 => 12 }")]
+    [InlineData("table (k) { (< 20) => 5, (> 20) => 12 }")]
+    public void AFilteredElementIsNotAWitness(string decision)
+    {
+        var run = Check(SourceModule.Parse($$"""
+            module Audit.Bands
+            pure Fees(ks: List<Integer>): List<Integer>
+              verify "rates" { ([19, 21, 20]) == [5, 12] }
+            {
+              return ks.filter(k => k != 20).map(k => {{decision}})
+            }
+            """));
+        Assert.Equal(3, run.Results.Count);
+        Assert.All(run.Results, row =>
+        {
+            Assert.Equal(VerificationState.Refused, row.State);
+            Assert.Null(row.Witness);
+        });
+        var error = Assert.Single(run.Diagnostics);
+        Assert.Equal("TRULIC3027", error.Code);
+        Assert.Contains("Cannot establish decision coverage", error.Message);
+    }
+
+    [Fact]
+    public void RepeatedInputHasOneLengthInEveryRow()
+    {
+        var run = Check(SourceModule.Parse("""
+            module Audit.Text
+            pure Fee(s: String): Integer
+              verify "rates" { ("a") == 5
+                ("ab") == 12 }
+            {
+              return table (s, s) {
+                (String { Length: < 2 }, _) => 5
+                (_, String { Length: >= 2 }) => 12
+              }
+            }
+            """));
+        Assert.Empty(run.Diagnostics);
+        Assert.Equal(3, run.Results.Count);
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+        var arms = run.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability).ToList();
+        Assert.Equal(2, arms.Count);
+        for (var i = 0; i < arms.Count; i++)
+        {
+            var fields = arms[i].Witness!.Fields!;
+            var text = fields["s"].PrimitiveValue!;
+            Assert.Equal(text, fields["s#2"].PrimitiveValue);
+            Assert.Equal(i == 0, System.Text.Json.JsonSerializer.Deserialize<string>(text)!.Length < 2);
+        }
+    }
+
+    [Theory]
+    [InlineData("Paid", true)]
+    [InlineData("Paid(_)", true)]
+    [InlineData("Paid(2)", false)]
+    public void CompleteCasesNeedNoWildcardEvenWhenAPayloadCannotBeEncoded(string paid, bool total)
+    {
+        var run = Check(SourceModule.Parse($$"""
+            module Audit.Pay
+            union Status { Draft, Paid(Amount: Integer) }
+            pure Ready(s: Status): Boolean
+              verify "two" {
+                (Status.Draft) == false
+                (Status.Paid(2)) == true
+              }
+            {
+              return table (s) { (Draft) => false, ({{paid}}) => true }
+            }
+            """));
+        var result = Assert.Single(run.Results);
+        Assert.Equal(ModuleVcClaim.DecisionTableCoverage, result.Claim);
+        Assert.Null(result.Witness);
+        if (total)
+        {
+            Assert.Equal(VerificationState.Verified, result.State);
+            Assert.Empty(run.Diagnostics);
+        }
+        else
+        {
+            Assert.Equal(VerificationState.Refused, result.State);
+            Assert.Equal("TRULIC3027", Assert.Single(run.Diagnostics).Code);
+        }
+    }
+
+    [Theory]
     [InlineData("union")]
     [InlineData("enum")]
     public void MissingCaseHasAConcreteWitness(string kind)

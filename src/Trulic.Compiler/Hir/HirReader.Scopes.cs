@@ -705,8 +705,11 @@ internal sealed partial class HirReader
             }
             case BinaryExpressionSyntax be:
                 Visit(be.Left, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
-                Visit(be.Right, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks,
-                    unrecorded || be.Operator is "&&" or "||", snapshot);
+                var rightGuards = be.Operator is "&&" or "||" && be.Left is { } left
+                    ? Append(guards, new PathGuard(left, Negated: be.Operator == "||"))
+                    : guards;
+                Visit(be.Right, scope, types, lets, bindingInitializers, sites, analysis, rightGuards,
+                    select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
             case BinaryPatternSyntax bp:
                 Visit(bp.Left, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
