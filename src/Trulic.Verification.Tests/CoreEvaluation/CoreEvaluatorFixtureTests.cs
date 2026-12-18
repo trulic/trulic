@@ -12,6 +12,33 @@ namespace Trulic.Verification.Tests.CoreEvaluation;
 /// mod and rem, overflow, Rational and Decimal, unions, records and landings, with rows that fail and throw.</summary>
 public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
 {
+    [Fact]
+    public void MappedTraitReadsUseTheSelectedTraitAndItsFullPath()
+    {
+        const string source = """
+            module Test.Mapped
+            trait Rated { Rating: Integer }
+            trait Ranked { Rating: Integer }
+            shape Detail { Score: Integer }
+            shape Product : Rated, Ranked {
+              Rating: Integer
+              Data: Detail
+              Rank: Integer
+              implement Rated { Rating = Data.Score }
+              implement Ranked { Rating = Rank }
+            }
+            pure Read(p: Product): Integer
+              verify "mapped" { (Product { Rating: 1, Data: Detail { Score: 2 }, Rank: 3 }) == 123 }
+              verify "wrong" { (Product { Rating: 1, Data: Detail { Score: 2 }, Rank: 3 }) == 111 }
+            { let score: Rated = p; let rank: Ranked = p; return p.Rating * 100 + score.Rating * 10 + rank.Rating }
+            """;
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("mapped.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran && comparison.Compared == 2 && comparison.Mismatches.Count == 0, comparison.Report);
+        var rows = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default);
+        Assert.Equal([VerificationState.Verified, VerificationState.Failed], rows.Select(row => row.Result!.State));
+    }
+
     internal const string Fixture = """
         module Probe.Evidence
 

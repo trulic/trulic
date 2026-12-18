@@ -26,12 +26,12 @@ internal static class LandingSites
     }
 
     public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ParsedModule Declaring)> ConversionLandingsAt(
-        SyntaxView node, ModuleAnalysis analysis)
+        SyntaxView node, ModuleAnalysis analysis, BoundFacts? facts = null)
     {
-        var typed = analysis.Facts;
+        var typed = facts ?? analysis.Facts;
         if (typed.IsOperand(node) || typed.IsOwnTypeSeed(node) || typed.IsMappedResult(node))
             return [];
-        if (LiteralTypedAsAlias(node, analysis) is { } literal)
+        if (LiteralTypedAsAlias(node, analysis, typed) is { } literal)
             return Checked(literal.TargetLandings, analysis);
         // A builder's receiver may branch, and `Some(...)` lands its own payload; only the completed container enters the outer alias.
         if (ConstructedContainerName(node) is { } container
@@ -46,7 +46,7 @@ internal static class LandingSites
             && Binding.ConversionLattice.ConstructedLands(builderType, builderSlot, analysis))
             return Checked(ContainerAliasLandings(builderType, builderSlot, analysis), analysis);
         if (typed.SlotAt(node) is null
-            && StoredContainerAt(node, analysis) is ({ } source, { } target)
+            && StoredContainerAt(node, analysis, typed) is ({ } source, { } target)
             && (Binding.ConversionLattice.IsStoredContainer(source, analysis) || RebuiltInstance(source, target, analysis))
             && Binding.ConversionLattice.StoredLands(source, target, analysis))
             return Checked(ContainerAliasLandings(source, target, analysis), analysis);
@@ -79,13 +79,14 @@ internal static class LandingSites
             ? spelled.TargetLandings
             : [];
 
-    internal static BoundTypeConversion? LiteralTypedAsAlias(SyntaxView node, ModuleAnalysis analysis)
+    internal static BoundTypeConversion? LiteralTypedAsAlias(SyntaxView node, ModuleAnalysis analysis, BoundFacts? facts = null)
     {
+        var typed = facts ?? analysis.Facts;
         if (node is not (ListExpressionSyntax or NoneExpressionSyntax or SomeExpressionSyntax
                 or ConstructExpressionSyntax { Type.Name: "Map" or "Set" or "List" })
-            || analysis.Facts.IsOperand(node)
-            || analysis.Facts.SlotAt(node) is not { } slot
-            || analysis.Facts.TypeOf(node) is not { } type
+            || typed.IsOperand(node)
+            || typed.SlotAt(node) is not { } slot
+            || typed.TypeOf(node) is not { } type
             || !ModuleAnalysis.SameType(type, slot)
             || analysis.ResolveBaseType(type) is not { AliasHops: > 0 } resolution)
             return null;
@@ -97,10 +98,10 @@ internal static class LandingSites
         SyntaxView.Of(node) is { } view ? LiteralTypedAsAlias(view, analysis) : null;
 
     internal static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ParsedModule Declaring)> StoredContainerLandingsAt(
-        SyntaxView node, ModuleAnalysis analysis)
+        SyntaxView node, ModuleAnalysis analysis, BoundFacts? facts = null)
     {
         var found = new List<(TypeAliasDeclarationSyntax, ParsedModule)>();
-        if (StoredContainerAt(node, analysis) is not ({ } source, { } slot))
+        if (StoredContainerAt(node, analysis, facts ?? analysis.Facts) is not ({ } source, { } slot))
             return found;
         var visited = new HashSet<string>(StringComparer.Ordinal);
         Visit(source, slot, false);
@@ -133,16 +134,16 @@ internal static class LandingSites
         SyntaxNode node, ModuleAnalysis analysis) =>
         SyntaxView.Of(node) is { } view ? StoredContainerLandingsAt(view, analysis) : [];
 
-    private static (BoundType Source, BoundType Slot)? StoredContainerAt(SyntaxView node, ModuleAnalysis analysis)
+    private static (BoundType Source, BoundType Slot)? StoredContainerAt(SyntaxView node, ModuleAnalysis analysis, BoundFacts typed)
     {
         if (node is SomeExpressionSyntax or NoneExpressionSyntax || Binding.ListBuilders.Builds(node)
             || node is ConstructExpressionSyntax { Type: { Name: "Set" } or { Name: "Map" or "List", TypeArgs.Count: 0 } }
-            || analysis.Facts.IsOperand(node) || analysis.Facts.IsOwnTypeSeed(node)
-            || analysis.Facts.IsMappedResult(node)
-            || (analysis.Facts.SlotAt(node) ?? analysis.Facts.MisfitSlotAt(node)) is not { } slot
-            || analysis.Facts.TypeOf(node) is not { } source
+            || typed.IsOperand(node) || typed.IsOwnTypeSeed(node)
+            || typed.IsMappedResult(node)
+            || (typed.SlotAt(node) ?? typed.MisfitSlotAt(node)) is not { } slot
+            || typed.TypeOf(node) is not { } source
             || Binding.ResultFlow.ElementCallbackBody(node) is null
-               && analysis.Facts.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node.Node, node.Node)))
+               && typed.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node.Node, node.Node)))
             return null;
         return (source, slot);
     }

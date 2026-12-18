@@ -1065,6 +1065,7 @@ internal sealed partial class HirTyping
                 typer.TypeRoot(root);
             }
         typer.TypeForallBindings();
+        typer._typed.IncludeOverloadDiagnostics();
         return typer._typed;
     }
 
@@ -1073,11 +1074,10 @@ internal sealed partial class HirTyping
 
     private void TypeRoot(ExpressionRoot root)
     {
-        if (root.SecondaryOverload)
+        if (root.SecondaryOverload is { } overload)
         {
             var saved = _typed;
-            var scratch = new BoundFacts(_module);
-            _typed = scratch;
+            _typed = saved.ForOverload(overload);
             try
             {
                 TypeRootCore(root);
@@ -1085,7 +1085,6 @@ internal sealed partial class HirTyping
             finally
             {
                 _typed = saved;
-                saved.AddSecondaryOverload(scratch);
             }
             return;
         }
@@ -3814,6 +3813,11 @@ internal sealed partial class HirTyping
             if (node is NameExpressionSyntax && _typed.SymbolOf(node) is Symbol.ArmBinder { Binder: var armBinder }
                 && _typed.TypeOf(armBinder) is { } armType)
                 return armType;
+            // The arms already enter the alias. Their unconverted common type would add a second landing at the join.
+            if (node is TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax
+                && expected is not null && _analysis.ResolveBaseType(expected) is { AliasHops: > 0 }
+                && ResultFlow.Leaves(node).All(leaf => _typed.SlotAt(leaf) is { } slot && ModuleAnalysis.SameType(slot, expected)))
+                return expected;
             if ((node is TableExpressionSyntax || node is MatchExpressionSyntax or TernaryExpressionSyntax && !Statements(node)) && expected is null
                 && JoinTypeOf(ResultFlow.Leaves(node)) is not null)
                 return ResultJoin(node);
@@ -5365,14 +5369,16 @@ internal sealed partial class HirTyping
                 && IntrinsicMemberCalls.IsReserved(memberName)
                 && IntrinsicCallSignatures.CollectionOperation(memberName) is { ResultKind: CollectionResultKind.Receiver } contract)
                 _writtenMapReceivers = projected = new HashSet<SyntaxView>(ResultFlow.Leaves(memberObj).Where(leaf =>
-                    leaf is ConstructExpressionSyntax { Type: { Name: "Map", TypeArgs.Count: > 0 } writtenType }
-                    && _analysis.ConstructType(writtenType) is { } source && IsBuiltIn(source, "Map")
+                    (leaf is ConstructExpressionSyntax { Type: { Name: "Map", TypeArgs.Count: > 0 } writtenType }
+                        ? _analysis.ConstructType(writtenType) : Peek(leaf)) is { } source && IsBuiltIn(source, "Map")
                     && ConversionLattice.Between(source, expected, _analysis) is null
                     && ConversionLattice.StoredLands(source, expected, _analysis)
                     && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, source, _analysis) is not null));
             try
             {
-                Value(memberObj, env, expected);
+                // When every arm supplies its own map, the receiver joins before the call converts its result.
+                var independent = projected is { Count: > 0 } && ResultFlow.Leaves(memberObj).All(projected.Contains);
+                Value(memberObj, env, independent ? null : expected);
                 // A mixed branch can join at a different entry type; that receiver join is a real destination.
                 if (projected is { Count: > 0 }
                     && _typed.TypeOf(memberObj) is { } joined)

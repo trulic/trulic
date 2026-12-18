@@ -10,6 +10,35 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class TransitionSelfFieldReadTests
 {
+    [Theory]
+    [InlineData("self.F != None ? self.F.Value : 0")]
+    [InlineData("F != None ? self.F.Value : 0")]
+    [InlineData("self.F.Value", 26)]
+    [InlineData("self.G != None ? self.F.Value : 0", 43)]
+    public void ExplicitOptionReadRequiresAGuardForTheSameField(string value, int column = 0)
+    {
+        var errors = Errors($$"""
+            module Test.Presence
+            union Light { Off, On(N: Integer) }
+            shape Lamp {
+              State: Light
+              F: Option<Integer>
+              G: Option<Integer>
+              transitions on State {
+                Go: Off => On({{value}})
+              }
+            }
+            """);
+        if (column == 0)
+            Assert.Empty(errors);
+        else
+        {
+            var error = Assert.Single(errors);
+            Assert.Equal(("TRULIC2186", 8, column), (error.Code, error.Location.Line, error.Location.Column));
+            Assert.Contains("self.F.Value", error.Message);
+        }
+    }
+
     private static List<Diagnostic> Errors(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)

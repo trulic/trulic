@@ -89,9 +89,7 @@ internal static class Orderability
         IReadOnlyList<FieldDeclarationSyntax> fields, IReadOnlyList<string> typeParameters, string label, BoundType owner,
         ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope, HashSet<string> visiting, bool classifyArguments)
     {
-        var substitutions = typeParameters
-            .Select((name, index) => (name, type: index < owner.TypeArguments.Count ? owner.TypeArguments[index] : null))
-            .ToDictionary(pair => pair.name, pair => pair.type, StringComparer.Ordinal);
+        var substitutions = ModuleAnalysis.TypeSubstitutions(typeParameters, owner);
         foreach (var field in fields)
         {
             var fieldName = field.Name ?? "";
@@ -112,9 +110,7 @@ internal static class Orderability
         IReadOnlyList<VariantField> fields, IReadOnlyList<string> typeParameters, string label, BoundType owner,
         ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope, HashSet<string> visiting, bool classifyArguments)
     {
-        var substitutions = typeParameters
-            .Select((name, index) => (name, type: index < owner.TypeArguments.Count ? owner.TypeArguments[index] : null))
-            .ToDictionary(pair => pair.name, pair => pair.type, StringComparer.Ordinal);
+        var substitutions = ModuleAnalysis.TypeSubstitutions(typeParameters, owner);
         foreach (var field in fields)
         {
             var bound = analysis.BindType(field.Type);
@@ -128,10 +124,10 @@ internal static class Orderability
         return OrderabilityResult.Orderable;
     }
 
-    private static BoundType Substitute(BoundType type, IReadOnlyDictionary<string, BoundType?> substitutions)
+    private static BoundType Substitute(BoundType type, IReadOnlyDictionary<string, BoundType> substitutions)
     {
         if (type.Identity is BoundTypeIdentity.TypeParameter parameter
-            && substitutions.TryGetValue(parameter.Name, out var replacement) && replacement is not null)
+            && substitutions.TryGetValue(parameter.Name, out var replacement))
             return replacement;
         if (type.TypeArguments.Count == 0) return type;
         var arguments = type.TypeArguments.Select(a => Substitute(a, substitutions)).ToList();

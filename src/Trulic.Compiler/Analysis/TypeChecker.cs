@@ -539,9 +539,7 @@ public sealed partial class TypeChecker
         var fields = record.Fields;
         var examples = record.Examples;
 
-        // Register generic type params for this scope
-        foreach (var tp in typeParams)
-            _typeParamsInScope.Add(tp);
+        RegisterTypeParameters(record);
 
         var seenFields = new HashSet<string>(StringComparer.Ordinal);
         foreach (var field in fields)
@@ -889,10 +887,21 @@ public sealed partial class TypeChecker
         return current;
     }
 
+    private void RegisterTypeParameters(BoundDecl declaration)
+    {
+        if (declaration.Syntax.ChildNode(SyntaxKind.TypeParameterList) is not { } list)
+            return;
+        foreach (var parameter in list.ChildTokens(TokenKind.TypeIdentifier))
+            if (!_typeParamsInScope.Add(parameter.Value))
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"{declaration.Name} declares the type parameter '{parameter.Value}' twice.",
+                    DiagnosticSeverity.Error, parameter.Location));
+    }
+
     private void CheckUnion(BoundUnionDecl union)
     {
-        foreach (var tp in union.TypeParameters)
-            _typeParamsInScope.Add(tp);
+        RegisterTypeParameters(union);
 
         // A type case names a type as a field does (#1241, D8).
         foreach (var typeCase in union.TypeCases)

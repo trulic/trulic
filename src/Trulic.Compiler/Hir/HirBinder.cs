@@ -130,11 +130,11 @@ internal sealed partial class HirBinder
     private HashSet<string>? _capabilities;
     private BoundType? _predicateSubject;
 
-    private HirBinder(ParsedModule module, ModuleAnalysis analysis)
+    private HirBinder(ParsedModule module, ModuleAnalysis analysis, BoundFacts? facts = null)
     {
         _module = module;
         _analysis = analysis;
-        _facts = analysis.Facts;
+        _facts = facts ?? analysis.Facts;
     }
 
     private BoundModule BindModule(Func<ImmutableArray<Diagnostic>> diagnostics)
@@ -553,7 +553,15 @@ internal sealed partial class HirBinder
                 boundParams.Add(new BoundParameter(written.Syntax.Node, written.Name, boundTypeRef, BindTags(written.Tags)));
             }
         }
-        var clauses = boundDecoration?.Clauses;
+        // A decorating clause shares syntax across overloads, but each signature gives it its own types.
+        var clauses = lent.Decoration?.Clauses is { } writtenClauses && _facts.FactsFor(lent) is { } facts
+            ? new HirBinder(_module, _analysis, facts)
+            {
+                _capabilities = _capabilities,
+                _predicateSubject = _predicateSubject,
+                _recordFields = _recordFields,
+            }.BindArrow(writtenClauses)
+            : boundDecoration?.Clauses;
         var hasClausesOrLinks = clauses is not null
             && (clauses.Checks.Length > 0 || clauses.Updates.Length > 0 || clauses.Fulfills.Length > 0);
         var isPlain = clauses is null || (clauses.Checks.Length == 0 && clauses.Updates.Length == 0);

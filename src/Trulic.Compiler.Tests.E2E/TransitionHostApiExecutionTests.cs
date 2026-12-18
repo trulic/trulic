@@ -3,6 +3,8 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 
@@ -18,6 +20,54 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class TransitionHostApiExecutionTests
 {
+    [Fact]
+    public void DecoratedChecksUseTheArithmeticOfEachOverload()
+    {
+        const string source = """
+            module Test.Overloads
+            error E { Bad }
+            union Light {
+              Off
+              On
+              Dim
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Decimal): Off => Dim
+                Go(x: Rational): Off => Off
+              }
+            }
+            shape Lamp {
+              State: Light
+              transitions on State {
+                Go check x + 1 > 0 rejects E.Bad
+              }
+            }
+            """;
+        var parsed = TrulicParser.Parse(source);
+        foreach (var bound in new[] { HirBinder.Bind(parsed, [parsed]), SemanticAnalyzer.Analyze([parsed]).Hir.Single() })
+        {
+            var operations = CoreLowerer.Lower(bound).DeclarationsOf<CoreShape>().Single().Transitions!.Operations;
+            Assert.Equal(["Integer", "Decimal", "Rational"], operations.Select(operation =>
+            {
+                var condition = Assert.Single(Assert.Single(operation.Arms).Checks).Condition;
+                var sum = Assert.IsType<CoreBinary>(Assert.IsType<CoreBinary>(condition).Left);
+                Assert.Equal(operation.Parameters.Single().Type, sum.Left.Type);
+                return sum.Left.Type!.Name.Format();
+            }));
+        }
+
+        var assembly = Compile(source);
+        var lamp = new Machine(assembly, "Test.Overloads", "Lamp");
+        var light = new Machine(assembly, "Test.Overloads", "Light");
+        var off = lamp.RestoreRecord(("State", light.State("Off")));
+        object Go(object x) => lamp.Transitions.GetMethod("Go", [lamp.Owner, x.GetType()])!.Invoke(null, [off, x])!;
+        Assert.Equal(light.State("On"), Property(Property(Go(0L), "Value"), "State"));
+        Assert.Equal(light.State("Dim"), Property(Property(Go(-0.5m), "Value"), "State"));
+        Assert.Equal(light.State("Off"), Property(Property(Go((Rational)1L), "Value"), "State"));
+        foreach (var rejected in new[] { Go(-1L), Go(-1.5m), Go((Rational)(-2L)) })
+            Assert.Equal("Bad", Property(Property(rejected, "Error"), "RejectedError").GetType().Name);
+    }
+
     private const string Lifecycle = """
         module Probe.HostApi
 

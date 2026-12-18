@@ -6,6 +6,33 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TypeCheckerTests
 {
+    [Theory]
+    [InlineData("union Box<T, T> { Empty transitions { Create: init => Empty } }")]
+    [InlineData("""
+        shape Box<T, T> { Item: T }
+        pure F(b: Box<Integer, String>): Integer
+          verify "field" { (Box<Integer, String> { Item: 1 }) == 1 }
+        { return b.Item }
+        """)]
+    [InlineData("""
+        union Box<T, T> { Empty, Full(V: T) }
+        pure F(b: Box<Integer, String>): Integer
+          verify "payload" {
+            (Box.Empty) == 2
+            (Box.Full(1)) == 1
+          }
+        { return match b { Full(v) => v, Empty => 2 } }
+        """)]
+    [InlineData("shape Box<T, T> { Item: T }\nshape Index { Items: Map<Box<Integer, String>, Integer> }")]
+    [InlineData("union Box<T, T> { Empty, Full(V: T) }\nshape Index { Items: Map<Box<Integer, String>, Integer> }")]
+    public void DuplicateTypeParameterReportsTheRepeatedName(string declaration)
+    {
+        var error = Assert.Single(AnalyzeParsed("module Test.Generic\n" + declaration));
+        Assert.Equal(("TRULIC2003", DiagnosticSeverity.Error, 2, 14),
+            (error.Code, error.Severity, error.Location.Line, error.Location.Column));
+        Assert.Equal("Box declares the type parameter 'T' twice.", error.Message);
+    }
+
     /// <summary>The whole analysis, for a rule the type checker hands to a
     /// later phase (a `with` field name is FieldNameAnalyzer's, #1353).</summary>
     private static IReadOnlyList<Diagnostic> AnalyzeParsed(string source) =>

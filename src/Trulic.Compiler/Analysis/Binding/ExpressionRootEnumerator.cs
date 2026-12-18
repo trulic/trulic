@@ -21,7 +21,7 @@ internal readonly record struct ExpressionRoot(
 
     public HashSet<string>? HostFields { get; init; }
 
-    public bool SecondaryOverload { get; init; }
+    public (TransitionSyntax Decoration, int At)? SecondaryOverload { get; init; }
 }
 
 [Flags]

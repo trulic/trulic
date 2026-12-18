@@ -34,7 +34,7 @@ internal readonly record struct CodeRoot(
 {
     public HashSet<string>? HostFields { get; init; }
 
-    public bool SecondaryOverload { get; init; }
+    public (TransitionSyntax Decoration, int At)? SecondaryOverload { get; init; }
 }
 
 internal static class CodeRootEnumerator
@@ -221,7 +221,7 @@ internal static class CodeRootEnumerator
                 var declaredName = lent.Declared.Name ?? "";
                 var isFirst = seenDecorations.Add(lent.Decoration);
                 string? entryScope = null;
-                var secondaryOverload = false;
+                (TransitionSyntax Decoration, int At)? secondaryOverload = null;
                 if (isFirst)
                 {
                     writtenScopes[declaredName] = types;
@@ -234,7 +234,7 @@ internal static class CodeRootEnumerator
                     if (sameScope)
                         continue;
                     entryScope = $"{name}.{decoration.NameOf(lent)}";
-                    secondaryOverload = true;
+                    secondaryOverload = (lent.Decoration, lent.At);
                 }
 
                 var arrowPassed = new List<PathGuard>();
