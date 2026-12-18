@@ -27,6 +27,68 @@ public sealed class DeclarationTagArgumentTests
         ]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)];
 
     [Fact]
+    public void RowTags_CheckFieldsBeforeValues()
+    {
+        const string source = """
+            module Test.Use
+            import Test.Events
+            tag Level {
+              N: String
+              M: Integer
+            }
+            pure Mid(n: Integer): Integer
+              verify "use" {
+                (1) is 1 not tagged [@Level(N: 4)]
+                (2) is 2 not tagged [@Level(M: Events.Number(2), N: "ok")]
+              }
+            { return n }
+            """;
+        Assert.Equal(["TRULIC2153", "TRULIC2115"], Analyze(source).Select(d => d.Code));
+    }
+
+    [Fact]
+    public void MissingFields_PointAtEachApplicationInDeclarationOrder()
+    {
+        const string source = """
+            module Test.Use
+            tag Level {
+              N: String
+              M: Integer
+            }
+            shape Item {
+              @Level(N: "a")
+              X: Integer
+            }
+            union U { Found(@Level X: Integer) }
+            """;
+        Assert.Equal([
+            ("TRULIC2153", "Tag '@Level' requires field 'M'.", 7, 3),
+            ("TRULIC2153", "Tag '@Level' requires fields 'N', 'M'.", 10, 17),
+        ], Analyze(source).Select(d => (d.Code, d.Message, d.Location.Line, d.Location.Column)));
+    }
+
+    [Fact]
+    public void VariantAndReturnTags_ReportEachWrongValue()
+    {
+        const string source = """
+            module Test.Use
+            tag Level { N: String }
+            union U {
+              Found(@Level(N: 5) X: Integer)
+            }
+            pure Mid(n: Integer): @Level(N: 1.5) Integer
+              verify "use" { (1) == 1 }
+            {
+              return n
+            }
+            """;
+        Assert.Equal([
+            ("TRULIC2115", "Argument 'N' of '@Level' requires String, but this value has type Integer.", 4, 19),
+            ("TRULIC2115", "Argument 'N' of '@Level' requires String, but this value has type Rational.", 6, 33),
+        ], Analyze(source).Select(d => (d.Code, d.Message, d.Location.Line, d.Location.Column)));
+    }
+
+    [Fact]
     public void FormattingPreservesDeclarationArguments()
     {
         const string source = """
@@ -67,6 +129,7 @@ public sealed class DeclarationTagArgumentTests
     }
 
     [Theory]
+    [InlineData("Events.Number(1)", "TRULIC2115")]
     [InlineData("TextFor()", "TRULIC2128")]
     [InlineData("TextFor(1 + true)", "TRULIC2117")]
     [InlineData("TextFor(1.mod(0))", "TRULIC2053")]
@@ -97,6 +160,11 @@ public sealed class DeclarationTagArgumentTests
     public void DeclarationArguments_ResolveInTheApplyingModule(string declaration, bool attribute)
     {
         string Source(string name) => Prefix + declaration.Replace("@Mark", $"@Level(N: TextFor({name}.Number(1)))", StringComparison.Ordinal);
+
+        var omitted = Prefix + declaration.Replace("@Mark", "@Level", StringComparison.Ordinal);
+        Assert.Equal("TRULIC2153", Assert.Single(Analyze(omitted)).Code);
+        var wrong = Prefix + declaration.Replace("@Mark", "@Level(N: false)", StringComparison.Ordinal);
+        Assert.Equal("TRULIC2115", Assert.Single(Analyze(wrong)).Code);
 
         var resolved = Source("Events");
         if (attribute)

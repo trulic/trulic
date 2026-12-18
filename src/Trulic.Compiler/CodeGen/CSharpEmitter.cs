@@ -215,15 +215,13 @@ public static class CSharpEmitter
         string Wrap(string body) =>
             CommonEmitter.WrapInNamespace(ns, body);
 
-        // Collect all declarations by kind, in the order the module declares them. A trait, a tag and a function of
+        // Collect all declarations by kind, in the order the module declares them. A trait and a function of
         // another module are read from the summaries of the module set: its EmitContext, ModuleAnalysis.TraitFieldTypes
         // and ExternContracts.RejectingFunctions.
         var types = hir.DeclarationsOf<Hir.BoundTypeAliasDecl>().ToList();
         var traitSource = allModules ?? (IReadOnlyList<ParsedModule>)[module];
         var emitContext = EmitContext.Build(traitSource);
-        var moduleLookupForTags = lookupForNamespaces ?? BuildModuleLookup([module]);
         session.SetProjectConfig(config);
-        session.Common.SetTagTypeNames(TagTypeNames(module, emitContext, moduleLookupForTags, config));
         var unions = hir.DeclarationsOf<Hir.BoundUnionDecl>().ToList();
         var enums = hir.DeclarationsOf<Hir.BoundEnumDecl>().ToList();
         var parserModules = allModules ?? (IReadOnlyList<ParsedModule>)[module];
@@ -233,19 +231,19 @@ public static class CSharpEmitter
         var entities = hir.DeclarationsOf<Hir.BoundEntityDecl>().ToList();
         var functions = hir.DeclarationsOf<Hir.BoundFunctionDecl>().ToList();
 
-        var aliasChainLookup = lookupForNamespaces
+        var moduleLookup = lookupForNamespaces
             ?? BuildModuleLookup([module]);
         var redactingTags = CollectRedactingTags(traitSource);
         var rejectionScope = RejectionScope.For(module, traitSource);
         foreach (var decl in types)
         {
-            var chainTypes = VariantDomains.AliasBaseChain(decl.Name, module, aliasChainLookup)
+            var chainTypes = VariantDomains.AliasBaseChain(decl.Name, module, moduleLookup)
                 .Skip(1)
                 // An alias chain is still read from the written aliases (#1651).
                 .Select(hop => session.Common.ResolveWrittenType(hop.Base, context: null, head =>
                 {
                     var declaring = VariantDomains.TypeDeclaringModule(
-                        hop.Scope, head, aliasChainLookup);
+                        hop.Scope, head, moduleLookup);
                     if (declaring is null)
                         return null; // built-in (or unresolvable): standard mapping
                     var headNs = EmitNamespaceResolver.Resolve(declaring, config);
@@ -335,7 +333,7 @@ public static class CSharpEmitter
             var transitions = decl.Transitions;
             var commands = session.Transitions.EmitCommands(decl.TypeParameters, transitions, emitContext, decl.Name, parserRegistry);
             var (nestedTransitions, forwardingTransitions) = transitions is not null
-                ? emitTransitions(TransitionSurface.GovernedUnion(decl, module, moduleLookupForTags))
+                ? emitTransitions(TransitionSurface.GovernedUnion(decl, module, moduleLookup))
                 : ("", "");
             var writer = new IndentedCodeWriter();
             writer.WriteRendered(emitBody(CombineNested(commands.Members, nestedTransitions)));
@@ -476,25 +474,5 @@ public static class CSharpEmitter
                 _ => [],
             });
         return names;
-    }
-
-    /// <summary>The C# name of the attribute each tag of <paramref name="emitContext"/> emits as, where
-    /// <paramref name="module"/> reads it: bare when the module declares it, else qualified by its declaring
-    /// namespace.</summary>
-    private static Dictionary<string, string> TagTypeNames(
-        ParsedModule module, EmitContext emitContext, IReadOnlyDictionary<string, ParsedModule> moduleLookup, TrulicProjectConfig? config)
-    {
-        var tagTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var tagName in emitContext.TagDecls.Keys)
-        {
-            var declaring = VariantDomains.TypeDeclaringModule(module, tagName, moduleLookup);
-            if (declaring is null)
-                continue;
-            var emittedTag = EmittedTypeNames.ForTag(tagName);
-            tagTypeNames[tagName] = string.Equals(declaring.Name, module.Name, StringComparison.Ordinal)
-                ? emittedTag
-                : $"global::{EmitNamespaceResolver.Resolve(declaring, config)}.{emittedTag}";
-        }
-        return tagTypeNames;
     }
 }

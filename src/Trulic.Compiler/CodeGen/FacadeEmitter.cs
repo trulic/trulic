@@ -90,7 +90,7 @@ public static class FacadeEmitter
         var parameters = new List<string>();
         foreach (var p in written)
         {
-            var tagAttrs = session.Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
+            var tagAttrs = session.Common.EmitParameterTagAttributes(p.Tags);
             var name = CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(p.Name));
             var paramType = aliasMap.TryGetValue(p.Type.Head, out var alias)
                 ? session.Common.ResolveType(alias.Base, context)

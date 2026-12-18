@@ -11,7 +11,26 @@ using Trulic.Compiler.Syntax.Views;
 namespace Trulic.Compiler.Hir;
 
 /// <summary>A top-level declaration. <see cref="Doc"/> is its doc comment as written.</summary>
-internal abstract record BoundDecl(SyntaxNode Syntax, string Name, Visibility Visibility, string? Doc) : BoundNode(Syntax);
+internal abstract record BoundDecl(SyntaxNode Syntax, string Name, Visibility Visibility, string? Doc) : BoundNode(Syntax)
+{
+    internal IEnumerable<BoundVerifyRow> VerificationRows()
+    {
+        (ImmutableArray<BoundVerify> examples, ImmutableArray<BoundForall> claims) = this switch
+        {
+            BoundFunctionDecl function => (function.Verify, function.Forall),
+            BoundTypeAliasDecl alias => (alias.Verify, []),
+            BoundRecordDecl { Transitions: { } block } => (block.Verify, block.Forall),
+            BoundUnionDecl { Transitions: { } block } => (block.Verify, block.Forall),
+            _ => ([], []),
+        };
+        foreach (var example in examples)
+            foreach (var row in example.Rows)
+                yield return row;
+        foreach (var claim in claims)
+            foreach (var row in claim.Rows)
+                yield return row;
+    }
+}
 
 /// <summary>A shape or an entity: fields, checks, transitions, examples, tags and trait implementations.</summary>
 internal abstract record BoundRecordDecl(

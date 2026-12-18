@@ -92,6 +92,11 @@ public sealed class FailedBuildDocsTests : IDisposable
             module Shop.Policy
             tag Secret propagates
             tag Level { N: String }
+            pure Show(x: String): String
+              verify "show" { ("visible") == "visible" }
+            {
+              return x
+            }
             pure Label(_x: @Secret String): String
               verify "label" { ("HIDDEN_INPUT_51") == "public" }
             {
@@ -101,6 +106,9 @@ public sealed class FailedBuildDocsTests : IDisposable
         File.WriteAllText(Path.Combine(root, "Use.trulic"), """
             module Shop.Use
             import Shop.Policy
+            union Status {
+              Found(@Level(N: Policy.Show("PUBLIC_TAG_53")) X: Integer)
+            }
             pure Mid(n: Integer): @Level(N: Policy.Label("HIDDEN_TAG_52")) Integer
               verify "one" { (1) == 1 }
             {
@@ -114,6 +122,9 @@ public sealed class FailedBuildDocsTests : IDisposable
         var consumer = docs.RootElement.GetProperty("modules").EnumerateArray().Single(m => m.GetProperty("name").GetString() == "Shop.Use");
         var tag = Assert.Single(consumer.GetProperty("functions")[0].GetProperty("returnTags").EnumerateArray());
         Assert.Equal("@Level(N: Policy.Label([redacted]))", tag.GetProperty("text").GetString());
+        var field = consumer.GetProperty("unions")[0].GetProperty("variants")[0].GetProperty("fields")[0];
+        var visible = Assert.Single(field.GetProperty("tags").EnumerateArray());
+        Assert.Equal("@Level(N: Policy.Show(\"PUBLIC_TAG_53\"))", visible.GetProperty("text").GetString());
         foreach (var file in Directory.GetFiles(Path.Combine(root, "docs", "generated"), "*", SearchOption.AllDirectories))
             Assert.DoesNotContain("HIDDEN_", File.ReadAllText(file));
     }

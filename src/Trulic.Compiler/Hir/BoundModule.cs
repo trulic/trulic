@@ -56,6 +56,17 @@ internal sealed partial class BoundModule
 
     public ImmutableArray<(BoundTag Tag, bool Attribute)> DeclarationTags => _declarationTags.Value;
 
+    internal IEnumerable<(BoundTag Tag, bool Attribute)> TagApplications()
+    {
+        foreach (var application in DeclarationTags)
+            yield return application;
+        foreach (var declaration in Declarations)
+            foreach (var row in declaration.VerificationRows())
+                if (row.Expectation.TaggedWith is { } tags)
+                    foreach (var tag in tags)
+                        yield return (tag, false);
+    }
+
     internal IEnumerable<BoundExpr> DeclarationTagArguments(bool emittedOnly = false)
     {
         foreach (var (tag, attribute) in DeclarationTags)
@@ -74,36 +85,25 @@ internal sealed partial class BoundModule
                     yield return (tag, attribute);
     }
 
-    internal BoundTagDecl? ResolveTag(string tagName)
+    internal (BoundModule Module, BoundTagDecl Declaration)? ResolveTag(string tagName)
     {
         if (Declaration<BoundTagDecl>(tagName) is { } own)
-            return own;
+            return (this, own);
 
         var dot = tagName.LastIndexOf('.');
-        if (dot > 0)
-        {
-            var qualifier = tagName.Substring(0, dot);
-            var simple = tagName.Substring(dot + 1);
-            foreach (var import in Imports)
-            {
-                if (!import.Qualifiers.Contains(qualifier, StringComparer.Ordinal))
-                    continue;
-                if (Analysis.ModuleNamed(import.Module) is { } imported
-                    && !string.Equals(imported.Name, Name, StringComparison.Ordinal)
-                    && Declaring(imported).Declaration<BoundTagDecl>(simple) is { } found)
-                    return found;
-            }
-            return null;
-        }
-
+        var qualifier = dot > 0 ? tagName.Substring(0, dot) : null;
+        var simple = dot > 0 ? tagName.Substring(dot + 1) : tagName;
         foreach (var import in Imports)
         {
-            if (!import.Types.IsEmpty && !import.Types.Contains(tagName, StringComparer.Ordinal))
+            if (qualifier is not null
+                ? !import.Qualifiers.Contains(qualifier, StringComparer.Ordinal)
+                : !import.Types.IsEmpty && !import.Types.Contains(simple, StringComparer.Ordinal))
                 continue;
-            if (Analysis.ModuleNamed(import.Module) is { } imported
-                && !string.Equals(imported.Name, Name, StringComparison.Ordinal)
-                && Declaring(imported).Declaration<BoundTagDecl>(tagName) is { } found)
-                return found;
+            if (Analysis.ModuleNamed(import.Module) is not { } imported || imported.Name == Name)
+                continue;
+            var owner = Declaring(imported);
+            if (owner.Declaration<BoundTagDecl>(simple) is { } found)
+                return (owner, found);
         }
         return null;
     }

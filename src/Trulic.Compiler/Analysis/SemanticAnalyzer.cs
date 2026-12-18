@@ -660,7 +660,7 @@ public sealed class SemanticAnalyzer
                     || d.Code is DiagnosticCodes.UnreachableMatchArm or DiagnosticCodes.RedundantVariantMatchArm
                         or DiagnosticCodes.UnreachableTableRow)
                 .Select(d => d.Location));
-            AddModuleDiagnostics(moduleName, TagAttributeArguments.Analyze(hir[moduleIndex], errorsAt));
+            AddModuleDiagnostics(moduleName, TagArguments.Analyze(hir[moduleIndex], errorsAt));
             AddModuleDiagnostics(moduleName, BindingUseAnalyzer.Analyze(hir[moduleIndex], reportedAt, errorsAt, writtenAnalyses, Unreachable));
         }
 

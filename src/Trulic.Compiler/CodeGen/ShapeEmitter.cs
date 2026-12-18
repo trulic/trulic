@@ -61,7 +61,7 @@ internal static class ShapeEmitter
         var isClosedClass = checks.Length > 0 || isGoverned;
 
         var recordWireForm = WireFormWriter.RecordConverter(decl, parserRegistry);
-        string PropertyAttributes(BoundField f) => session.Common.EmitFieldTagAttributes(f.Tags, context.TagDecls);
+        string PropertyAttributes(BoundField f) => session.Common.EmitFieldTagAttributes(f.Tags);
         var positionalAttrs = !isEntity || identityFields!.Count > 0;
         var selfType = name + typeParamStr;
 

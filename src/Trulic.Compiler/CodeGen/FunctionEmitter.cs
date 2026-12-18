@@ -115,7 +115,7 @@ public static class FunctionEmitter
             var p = decl.Parameters[argument.Index];
             var paramType = session.Common.ResolveType(p.Type, context);
             var thisPrefix = isFirstParam && emitsThis ? "this " : "";
-            var tagAttrs = session.Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
+            var tagAttrs = session.Common.EmitParameterTagAttributes(p.Tags);
             parameters.Add($"{tagAttrs}{thisPrefix}{paramType} {CSharpSpelling.EscapeCSharpIdentifier(p.Name)}");
             isFirstParam = false;
         }

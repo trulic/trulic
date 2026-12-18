@@ -1418,6 +1418,36 @@ public class CodeGenExecutionTests
         return Assembly.Load(peStream.ToArray());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ImportedTag_UsesTheDeclaredFieldsAndFlagsOfTheVisibleTag(bool collision)
+    {
+        const string policy = """
+            module Policy
+            tag Owner {
+              Team: String
+              Tier: Integer
+            }
+            """;
+        const string billing = """
+            module Billing
+            import Policy { Owner }
+            shape Ledger {
+              @Owner(Tier: 2, Team: "Payments")
+              Amount: Integer
+            }
+            """;
+        var assembly = CompileModulesToAssembly(collision
+            ? ["module Other\ntag Owner redacts", policy, billing]
+            : [policy, billing]);
+        var attributes = assembly.GetType("Billing.Ledger")!.GetProperty("Amount")!.GetCustomAttributes(false);
+        var owner = Assert.Single(attributes, a => a.GetType().FullName == "Policy.OwnerAttribute");
+        Assert.Equal("Payments", owner.GetType().GetProperty("Team")!.GetValue(owner));
+        Assert.Equal(2L, owner.GetType().GetProperty("Tier")!.GetValue(owner));
+        Assert.False(Assert.Single(attributes.OfType<Trulic.Runtime.TrulicTagAttribute>()).Redacts);
+    }
+
     [Fact]
     public void ImportedUnionPayloadMatch_UsesItsDeclaringUnionAcrossALocalNameCollision()
     {
