@@ -169,7 +169,7 @@ public sealed partial class ConjectureSampler
         var crossedCount = ranked.Count;
         var phaseCases = BoundaryPhaseLength(sweepRadix, crossedCount);
 
-        var limit = Math.Min(50, Math.Max(0, caseCount));
+        var limit = Math.Clamp(caseCount, 0, DefaultCaseCount / 4);
         var examples = Examples(conjecture, judge, limit).ToList();
         var comparisons = ComparisonInputs(conjecture, bindings, limit);
         var comparisonCount = comparisons.Length == 0 ? 0 : comparisons.Max(values => values.Count);
@@ -260,21 +260,21 @@ public sealed partial class ConjectureSampler
         }
 
         var minimum = judge.Accepted.Length == 0 ? 0 : judge.Accepted.Min();
-        var counts = string.Join(", ", judge.Accepted.Select((n, i) => $"{i + 1}: {n}"));
-        var summary = $"samples per assertion ({counts})";
+        string Summary() => "samples per assertion (" +
+            string.Join(", ", judge.Accepted.Select((n, i) => $"{i + 1}: {n}")) + ")";
         if (minimum == 0)
         {
             var cause = caseCount == 0 ? "no assertions were evaluated (caseCount = 0)"
                 : casesRun == 0 ? $"no assertions were evaluated in {caseCount} attempted samples"
                 : $"some assertions were not evaluated in {caseCount} attempted samples";
             return new Result(Outcome.Refused,
-                $"{cause}, seed 0x{seed:X8}; {summary}{Excluded(filterUnevaluated, recordExhausted)}",
+                $"{cause}, seed 0x{seed:X8}; {Summary()}{Excluded(filterUnevaluated, recordExhausted)}",
                 seed, 0, Decline.NoSampleReached);
         }
 
         return new Result(Outcome.Verified,
             $"sampled {minimum} cases, seed 0x{seed:X8}, no counter-example"
-            + (judge.Accepted.Length > 1 ? "; " + summary : "")
+            + (judge.Accepted.Length > 1 ? "; " + Summary() : "")
             + Excluded(filterUnevaluated, recordExhausted)
             + Truncated((int)Math.Min(int.MaxValue, (long)phaseCases + prefix), caseCount),
             seed, minimum, Taken: judge.Taken());

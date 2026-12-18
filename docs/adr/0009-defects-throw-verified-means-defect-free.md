@@ -42,7 +42,7 @@ amended: 2026-11-09
 > refusal. The defect-freedom rule binds both tiers of one claim. A Z3 refusal
 > for an undischarged side-condition (`TRULIC3016`) sends the claim to the
 > sampler, so a reachable defect becomes a `failed` counter-example and a claim
-> that holds on every sample is `sampled(N)`, never `proven`. Where Z3 proves a
+> with samples that satisfy each assertion is `sampled(N)`, never `proven`. Where Z3 proves a
 > claim, the sampler is not asked; the scale-limit cases below compare the two
 > tiers' own answers.
 

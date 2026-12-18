@@ -299,9 +299,9 @@ verify "Submitted orders cannot be re-submitted" {
 |-------|-----------|-------|--------------|
 | `verify` | Executes each row against the compiled code | `verified` / `failed` | These enumerated cases hold |
 | `verify … forall`, Z3 answers | The SMT solver (Z3), encoding `Integer → Int`, `Decimal/Rational → Real`, with distinct typed domains | `proven` | The claim holds for **every** input in the domain |
-| `verify … forall`, Z3 refuses | The sampler | `sampled(N)` | No counter-example was found in `N` sampled cases — evidence, never proof; `TRULIC3006` still warns |
+| `verify … forall`, Z3 refuses | The sampler | `sampled(N)` | Each assertion held on at least `N` samples. The claim still warns (`TRULIC3006`). |
 
-A counter-example from either tier is `failed`. A claim neither tier can answer is `refused` (`TRULIC3008`).
+A counter-example from either tier is `failed`. An unsupported generator leaves the claim `refused` (`TRULIC3008`). A completed sample that misses an assertion leaves it `unverified` (`TRULIC3007`). Add a direct example inside the domain or check the filter ([§6.10](language-reference.md#610-sampling-when-z3-refuses)).
 
 A `verify … forall` block attaches to a function like `verify` and quantifies over its inputs. A `forall (...)` — on the same line as the block title — names the quantified variables; an optional `where` clause narrows the domain:
 
@@ -326,7 +326,7 @@ verify "non-negative input passes through unchanged" forall (n: Integer) where n
 
 ### Refusal — "Refuse Rather Than Pretend"
 
-The SMT tier only encodes what it can encode exactly. When a claim reaches an operation outside that tier — an unbounded collection fold, an unsupported quantified Real pattern, or a defect side-condition it cannot discharge — Z3 **refuses** it (`TRULIC3006`), and the sampler answers the same claim instead. A claim that holds on every sample is `sampled(N)`, never `proven`, and the refusal still warns. When the sampler cannot answer either, the claim is **`refused`** (`TRULIC3008`), the fourth verification state (alongside `verified` / `failed` / `unverified`), warning-level by default. This is the "Refuse Rather Than Pretend" rule: Trulic never reports a proof it did not actually establish.
+The SMT tier only encodes what it can encode exactly. When a claim reaches an operation outside that tier — an unbounded collection fold, an unsupported quantified Real pattern, or a defect side-condition it cannot discharge — Z3 **refuses** it (`TRULIC3006`), and the sampler answers the same claim instead. A claim with samples that satisfy every assertion is `sampled(N)`, never `proven`, and the refusal still warns. When the sampler declines or cannot finish, the claim is **`refused`** (`TRULIC3008`), the fourth verification state (alongside `verified` / `failed` / `unverified`), warning-level by default. This is the "Refuse Rather Than Pretend" rule: Trulic never reports a proof it did not actually establish.
 
 A Z3 refusal is the signal to bound the input — a `where` clause or a precondition that lands the claim back inside the tier — or to accept a sampled claim:
 

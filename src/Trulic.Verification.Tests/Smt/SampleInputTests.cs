@@ -15,8 +15,10 @@ public sealed class SampleInputTests
     private const string Policy = """
         module Audit.Policy
         pure Approved(n: Integer): Boolean
-          verify "cutoff" { (20) == false
-            (19) == true }
+          verify "cutoff" {
+            (20) == false
+            (19) == true
+          }
         {
           return n < 20
         }
@@ -40,7 +42,7 @@ public sealed class SampleInputTests
         ParsedModule[] modules = local ? [TrulicParser.Parse(desk)] : [TrulicParser.Parse(policy), TrulicParser.Parse(desk)];
         Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var output = ProofConjectureDispatcher.Run(modules, [.. modules.Select(m => m.Name + ".trulic")],
-            cache, LogicHasher.ComputeTargetHashes(modules));
+            cache, cache is null ? LogicHasher.ComputeTargetHashes(modules) : null);
         return Assert.Single(output.Results);
     }
 
@@ -108,12 +110,59 @@ public sealed class SampleInputTests
     }
 
     [Theory]
+    [InlineData("false", VerificationState.Failed)]
+    [InlineData("true", VerificationState.Unverified)]
+    public void AnUnreachedAssertionCannotHideACounterexample(string expected, VerificationState state)
+    {
+        var result = Quote($$"""
+            verify "admitted" forall (n) where n == 20 {
+              (-n) == true
+              (n) != {{expected}}
+            }
+            """, positive: true);
+        Assert.Equal(state, result.State);
+    }
+
+    [Fact]
+    public void SeparateInputsCanReachSeparateAssertions()
+    {
+        var result = Quote("""
+            verify "positive inputs" forall (n) where n == 20 || n == -20 {
+              (n) == false
+              (-n) == false
+            }
+            """, positive: true);
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.Equal(1, result.SampledCases);
+        Assert.Contains("samples per assertion (1: 2, 2: 1)", result.Message);
+    }
+
+    [Fact]
+    public void AnExampleSuppliesOnlyTheParameterToTheClaimsOwnCollation()
+    {
+        var result = Sample("""
+            module Test.Collation
+            contextual Rank(n: Integer): List<String>
+              using [Collation]
+              verify "ordinal" { (7654322) == ["Zed", "Åke"] }
+              verify "supplied" forall (n) where n == 7654321 + 1 {
+                (n, Collation: "en") == ["Åke", "Zed"]
+              }
+            {
+              return ["Zed", "Åke"].sort(value => value, Collation)
+            }
+            """);
+        Assert.Equal(ConjectureSampler.Outcome.Verified, result.Outcome);
+        Assert.Equal(1, result.CasesRun);
+    }
+
+    [Theory]
     [InlineData("n >= 2.0 && n < 10.0", "n < 10.0", ConjectureSampler.Outcome.Verified)]
     [InlineData("n > 2.0 && n < 2.0000000000000000000000000002", "false", ConjectureSampler.Outcome.Failed)]
     [InlineData("n > 2.0 && n < 2.0000000000000000000000000001", "false", ConjectureSampler.Outcome.Refused)]
     public void NarrowDecimalInterval(string where, string expected, ConjectureSampler.Outcome outcome)
     {
-        var module = TrulicParser.Parse($$"""
+        var result = Sample($$"""
             module Narrow
             pure Approved(n: Decimal): Boolean
               verify "cutoff" { (10.0) == false }
@@ -122,12 +171,17 @@ public sealed class SampleInputTests
               return n < 10.0
             }
             """);
-        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var hir = EngineModules.Bind(module);
-        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single();
-        var result = ConjectureSampler.Sample(fn.Forall.Single(), fn, hir, 0xC971BB1D514F0BEE);
         Assert.Equal(outcome, result.Outcome);
         if (outcome == ConjectureSampler.Outcome.Failed)
             Assert.Contains("n = 2.0000000000000000000000000001", result.Detail);
+    }
+
+    private static ConjectureSampler.Result Sample(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var hir = EngineModules.Bind(module);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single();
+        return ConjectureSampler.Sample(fn.Forall.Single(), fn, hir, 0xC971BB1D514F0BEE);
     }
 }

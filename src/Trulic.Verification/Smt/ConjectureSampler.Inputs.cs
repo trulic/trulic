@@ -14,7 +14,7 @@ public sealed partial class ConjectureSampler
     private static IEnumerable<Dictionary<string, object>> Examples(
         BoundForall claim, EvaluatedForall judge, int limit)
     {
-        if (limit == 0) yield break;
+        if (limit == 0 || claim.Bindings.IsEmpty) yield break;
         foreach (var assertion in claim.Rows)
         {
             var slots = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -57,14 +57,14 @@ public sealed partial class ConjectureSampler
             var values = inputs[index];
             switch (bindings[index].TypeName)
             {
-                case "Integer" when value == decimal.Truncate(value):
+                case "Integer" when value >= long.MinValue && value <= long.MaxValue && value == decimal.Truncate(value):
                     foreach (var n in new[] { value, value - 1, value + 1 })
                         if (n >= long.MinValue && n <= long.MaxValue) Include((BigInteger)n);
                     break;
                 case "Decimal":
                     Include(value);
-                    if (value > decimal.MinValue) Include(Neighbor(value, -1));
-                    if (value < decimal.MaxValue) Include(Neighbor(value, 1));
+                    if (MatchArmSubsumption.NextDecimal(-value) is { } below) Include(-below);
+                    if (MatchArmSubsumption.NextDecimal(value) is { } above) Include(above);
                     break;
                 case "Rational":
                     Include(Rational.FromDecimal(value));
@@ -76,12 +76,5 @@ public sealed partial class ConjectureSampler
                 if (values.Count < limit && !values.Contains(candidate)) values.Add(candidate);
             }
         }
-    }
-
-    private static decimal Neighbor(decimal value, int direction)
-    {
-        var step = direction * 0.0000000000000000000000000001m;
-        while (value + step == value) step *= 10m;
-        return value + step;
     }
 }

@@ -134,6 +134,9 @@ public static class ProofConjectureDispatcher
             return new Output([], []);
         }
 
+        if (cache is not null)
+            targetHashes ??= LogicHasher.ComputeBoundTargetHashes(boundModules);
+
         var skipped = new List<SkippedClaim>();
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
 
@@ -143,10 +146,13 @@ public static class ProofConjectureDispatcher
 
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
-        ulong ClaimKey(string moduleName, BoundDecl declaration, string owner, BoundForall block) =>
-            declaration is BoundFunctionDecl function
-                ? ProofClaimKeys.For(moduleName, function, block, targetHashes)
-                : ProofClaimKeys.For(moduleName, owner, block, targetHashes);
+        (ulong Key, ulong Seed) ClaimKey(string moduleName, BoundDecl declaration, string owner, BoundForall block)
+        {
+            if (declaration is BoundFunctionDecl function)
+                return ProofClaimKeys.For(moduleName, function, block, targetHashes);
+            var key = ProofClaimKeys.For(moduleName, owner, block, targetHashes);
+            return (key, key);
+        }
 
         var work = new List<ClaimWork>();
         var moduleKeys = new List<(string Name, HashSet<ulong> Keys)>();
@@ -195,7 +201,7 @@ public static class ProofConjectureDispatcher
                         continue;
                     var entryName = VerifyEntryNaming.ClaimEntryName(
                         RuntimeClaimKind.Forall, owner, source.Name);
-                    var claimKey = ClaimKey(hir.Name, decl, owner, source);
+                    var (claimKey, claimSeed) = ClaimKey(hir.Name, decl, owner, source);
                     moduleClaimKeys.Add(claimKey);
                     if (skipTargets?.Contains(targetFunction) == true)
                     {
@@ -225,7 +231,7 @@ public static class ProofConjectureDispatcher
                     var capturedBlock = claimBlock;
                     var capturedSource = source;
                     var seed = targetHashes is not null
-                        ? claimKey
+                        ? claimSeed
                         : SeedFor(hir.Name, owner, source.Name);
                     Func<ClaimSlot> discharge = capturedFn is null || capturedBlock is null
                         ? () => new ClaimSlot(

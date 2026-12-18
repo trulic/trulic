@@ -27,7 +27,7 @@ public static partial class LogicHasher
         if (subject is null) throw new ArgumentNullException(nameof(subject));
         var rows = ClaimRows.Of(block, subject);
         if (targetHashes is SourceHashes source)
-            seed = FoldClaimReferences(seed, block, subject, rows, self, source);
+            seed = FoldClaimReferences(seed, block, rows, self, source);
         else if (targetHashes is not null)
             throw new ArgumentException("Dependency folding requires source-bound hashes from ComputeTargetHashes.", nameof(targetHashes));
         var form = new StringBuilder(256);
@@ -35,42 +35,49 @@ public static partial class LogicHasher
         return Combine(seed, HashText(form.ToString()));
     }
 
-    private static ulong FoldClaimReferences(ulong seed, BoundForall block, BoundFunctionDecl subject, ClaimRows rows, string self, SourceHashes hashes)
+    private static ulong FoldClaimReferences(ulong seed, BoundForall block, ClaimRows rows, string self, SourceHashes hashes)
     {
         if (BoundFor(self, hashes) is not { } bound) return seed;
         var references = new HashSet<string>(StringComparer.Ordinal);
         CollectClaimReferences(block, rows, bound.Analysis, references);
-        if (subject.Verify.Length != 0)
-        {
-            var text = new StringBuilder();
-            var examples = new HashSet<string>(StringComparer.Ordinal);
-            var form = new HirForm(bound.Analysis, text, references) { ExampleOwners = examples };
-            foreach (var row in subject.Verify.SelectMany(verify => verify.Rows))
-            {
-                text.Append('[');
-                foreach (var input in row.Inputs) form.Node(input);
-                text.Append(']');
-            }
-
-            // Named examples may use other examples. Their values do not enter a type's Logic Hash.
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            while (examples.Count > 0)
-            {
-                var owners = examples.OrderBy(name => name, StringComparer.Ordinal).ToArray();
-                examples.Clear();
-                foreach (var owner in owners)
-                {
-                    if (!seen.Add(owner) || BoundFor(owner, hashes) is not { } module) continue;
-                    var record = module.Declarations.OfType<BoundRecordDecl>()
-                        .FirstOrDefault(d => module.Name + "." + d.Name == owner);
-                    if (record is null) continue;
-                    var nested = new HirForm(module.Analysis, text, references) { ExampleOwners = examples };
-                    foreach (var example in record.Examples) nested.Node(example);
-                }
-            }
-            seed = Combine(seed, HashText(text.ToString()));
-        }
         return FoldQualified(seed, references, self, hashes);
+    }
+
+    /// <summary>An example edit changes which inputs run, but must not reseed the random draws.</summary>
+    internal static ulong WithExampleInputs(ulong seed, BoundFunctionDecl subject, string self,
+        IReadOnlyDictionary<string, ulong>? targetHashes)
+    {
+        if (subject.Verify.Length == 0) return seed;
+        var hashes = targetHashes as SourceHashes;
+        var references = new HashSet<string>(StringComparer.Ordinal);
+        var text = new StringBuilder();
+        var examples = new HashSet<string>(StringComparer.Ordinal);
+        var form = new HirForm(hashes is null ? null : BoundFor(self, hashes)?.Analysis, text, references) { ExampleOwners = examples };
+        foreach (var row in subject.Verify.SelectMany(verify => verify.Rows))
+        {
+            text.Append('[');
+            foreach (var input in row.Inputs) form.Node(input);
+            text.Append(']');
+        }
+
+        // Named examples may use other examples. Their values do not enter a type's Logic Hash.
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        while (hashes is not null && examples.Count > 0)
+        {
+            var owners = examples.OrderBy(name => name, StringComparer.Ordinal).ToArray();
+            examples.Clear();
+            foreach (var owner in owners)
+            {
+                if (!seen.Add(owner) || BoundFor(owner, hashes) is not { } module) continue;
+                var record = module.Declarations.OfType<BoundRecordDecl>()
+                    .FirstOrDefault(d => module.Name + "." + d.Name == owner);
+                if (record is null) continue;
+                var nested = new HirForm(module.Analysis, text, references) { ExampleOwners = examples };
+                foreach (var example in record.Examples) nested.Node(example);
+            }
+        }
+        var key = Combine(seed, HashText(text.ToString()));
+        return hashes is null ? key : FoldQualified(key, references, self, hashes);
     }
 
     private static void CollectClaimReferences(

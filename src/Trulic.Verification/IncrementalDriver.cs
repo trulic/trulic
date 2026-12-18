@@ -628,7 +628,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         {
             var key = function is null
                 ? ProofClaimKeys.For(moduleName, owner, forall, targetHashes)
-                : ProofClaimKeys.For(moduleName, function, forall, targetHashes);
+                : ProofClaimKeys.For(moduleName, function, forall, targetHashes).Key;
             entries.Add(new EntryDescriptor(
                 Name: VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, owner, forall.Name),
                 SourceFile: file,

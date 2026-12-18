@@ -25,7 +25,7 @@ _Project: `src/Trulic.Compiler`_
 |---|---|---|
 | `"verified"` | `"listed examples checked"` | ["Recorded evidence", row 1](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/1) |
 | `"proven"` | `"proved for every input in the stated scope; value comparisons assume applicable preconditions"` | ["Recorded evidence", row 2](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/2) |
-| `"sampled"` | `"random samples checked; not a proof"` | ["Recorded evidence", row 3](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/3) |
+| `"sampled"` | `"each assertion held on at least this many samples"` | ["Recorded evidence", row 3](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/3) |
 | `_` | `""` | ["Recorded evidence", row 10](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/10), ["Recorded evidence", row 4](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/4), ["Recorded evidence", row 5](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/5), ["Recorded evidence", row 6](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/6), ["Recorded evidence", row 7](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/7), ["Recorded evidence", row 8](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/8), ["Recorded evidence", row 9](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/9) |
 
 **Verified behaviors:**
@@ -33,7 +33,7 @@ _Project: `src/Trulic.Compiler`_
 - **Recorded evidence** _[verified]_ — listed examples checked
   - <a id="/functions/Describe/verify/1/row/1"></a>`"verified"` == "listed examples checked" _[verified]_ — returned `"listed examples checked"`
   - <a id="/functions/Describe/verify/1/row/2"></a>`"proven"` == "proved for every input in the stated scope; value comparisons assume applicable preconditions" _[verified]_ — returned `"proved for every input in the stated scope; value comparisons assume applicable preconditions"`
-  - <a id="/functions/Describe/verify/1/row/3"></a>`"sampled"` == "random samples checked; not a proof" _[verified]_ — returned `"random samples checked; not a proof"`
+  - <a id="/functions/Describe/verify/1/row/3"></a>`"sampled"` == "each assertion held on at least this many samples" _[verified]_ — returned `"each assertion held on at least this many samples"`
   - <a id="/functions/Describe/verify/1/row/4"></a>`"not run"` == "" _[verified]_ — returned `""`
   - <a id="/functions/Describe/verify/1/row/5"></a>`"no result"` == "" _[verified]_ — returned `""`
   - <a id="/functions/Describe/verify/1/row/6"></a>`"refused"` == "" _[verified]_ — returned `""`

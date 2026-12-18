@@ -1,10 +1,13 @@
 ---
 status: accepted
 date: 2026-05-27
-amended: 2026-12-08
+amended: 2026-12-18
 ---
 
 # Unified verification runtime
+
+> **Amendment 2026-12-18.** [ADR-0065](0065-evidence-for-each-sampled-assertion.md) defines the verdict when a completed sample misses an assertion.
+> The cache also tracks the example inputs and their dependencies.
 
 > **Amendment 2026-12-08 (#1635, #1636, #1638).** The parent process builds
 > managed SMT IR (`Trulic.Verification.Smt.Ir`) instead of native
@@ -235,7 +238,7 @@ A formal JSON schema in `docs/spec/` from day one (mirroring `doc-artifact.schem
 
 - **Parallelism model** — recommended approach is parallel execution with results stably sorted by source location (file, line, column) before rendering, for diagnostic stability. Decided in implementation.
 - **Debugger attach point** — `trulic compile --debug` is the entry point when specified; specifics deferred until the runtime stabilizes.
-- **Conjecture sampling parameters** — seed is fixed per build, derived from the claim's cache key for reproducibility; default case count and distribution decided in implementation.
+- **Conjecture sampling parameters** — seed is fixed per build, derived from the claim and its logic dependencies, independent of example edits; default case count and distribution decided in implementation.
 - **SMT discharge bound** — a query that exceeds its bound produces `unverified`. Z3's `rlimit` remains the deterministic work bound, and its timeout remains a 300-second internal backstop. An external 300-second watchdog terminates a child that does not reach either Z3 checkpoint (#716). A watchdog expiry is `TimeoutInDischarge` and stays out of the proof cache. `Trulic.Verification.Smt.SolverBounds` owns all three bounds for every query in the discharge cluster.
 - **Source-mapping mechanism** — attributes on emitted members vs. sidecar mapping file. Decided in implementation.
 - **Whole-module VC claim catalog (#201)** — what claims the compiler synthesizes (rejection completeness, invariant preservation, forbidden-state unreachability per the issue's stated examples). Decided on #201 before implementation begins.

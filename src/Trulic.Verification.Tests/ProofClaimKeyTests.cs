@@ -8,8 +8,8 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// The key a <c>forall</c> claim of a function is cached under. It keys the proof cache and seeds sampling, so a
-/// toolchain that keys the same claim differently proves every claim again and samples other cases. Each claim below
+/// The key a <c>forall</c> claim of a function is cached under. The cache key includes the example inputs,
+/// which do not affect the random seed. Each claim below
 /// reads a form <see cref="LogicHasher.ClaimHash"/> keys specially: an application of <c>it</c>, bare or applied, in a
 /// value, a field predicate, a branch or an arm, and a receiver call of another function, whose target the key folds.
 /// </summary>
@@ -114,12 +114,12 @@ public sealed class ProofClaimKeyTests : IDisposable
     }
 
     [Theory]
-    [InlineData("forall_Measure_a_receiver_call", 13348904831833124940UL)]
-    [InlineData("forall_Measure_a_subject_application_in_a_field_predicate", 10828185433603586711UL)]
-    [InlineData("forall_Measure_a_construction", 12978236798559524102UL)]
-    [InlineData("forall_Measure_applications_under_a_branch", 2710255205919351618UL)]
-    [InlineData("forall_Sum_addition_commutes", 12882391599802023485UL)]
-    [InlineData("forall_Zero_a_bare_subject", 1908050287835090807UL)]
+    [InlineData("forall_Measure_a_receiver_call", 9320553392298365078UL)]
+    [InlineData("forall_Measure_a_subject_application_in_a_field_predicate", 10423846335694370767UL)]
+    [InlineData("forall_Measure_a_construction", 15035798991484283679UL)]
+    [InlineData("forall_Measure_applications_under_a_branch", 4238721354584744658UL)]
+    [InlineData("forall_Sum_addition_commutes", 15824706417124226945UL)]
+    [InlineData("forall_Zero_a_bare_subject", 13903216706674012707UL)]
     public void AFunctionClaim_IsCachedUnderItsPinnedKey(string entryName, ulong key)
     {
         var modules = new[] { TrulicParser.Parse(Source) };

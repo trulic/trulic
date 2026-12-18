@@ -543,6 +543,27 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
+    public void ExampleInputEditsInvalidateForallEvidenceWithoutChangingTheRule()
+    {
+        const string source = """
+            module Desk
+            pure Quote(n: Integer): Boolean
+              verify "example" { (20) == false }
+              verify "law" forall (n) { (n) == (n <= 20) }
+            {
+              return n < 20
+            }
+            """;
+        using var driver = IncrementalDriver.Create([("desk.trulic", Parse(source))], configuredSeverities: null);
+        ulong Key() => Assert.Single(driver.ListEntries(), e => e.Kind == EntryKind.Forall).LogicHash;
+        var before = Key();
+        var logic = driver.CurrentTargetHashes()["Desk.Quote"];
+        driver.ApplyEdit("desk.trulic", Parse(source.Replace("(20)", "(21)", StringComparison.Ordinal)));
+        Assert.NotEqual(before, Key());
+        Assert.Equal(logic, driver.CurrentTargetHashes()["Desk.Quote"]);
+    }
+
+    [Fact]
     public void ApplyEdit_VerifyRowOnlyEdit_ChangesThatEntryHash_AndNothingElse()
     {
         // Editing only a verify row's expectation must change that row's

@@ -45,13 +45,13 @@ public sealed partial class ConjectureSampler
         {
             foreach (var row in _scope.Function.Core.Verify.SelectMany(block => block.Rows).Take(limit))
             {
-                if (row.Inputs.Any(input => input.Slot?.Kind != BoundRowSlotKind.Parameter)) continue;
                 var values = new Dictionary<string, object>(StringComparer.Ordinal);
                 try
                 {
                     foreach (var (slot, raw) in _run.Run(() => _run.Evaluator.RowInputs(Module.Name, row)))
                     {
-                        if (slots.TryGetValue(slot.Name, out var name)
+                        // A candidate supplies parameters only. The assertion evaluates its own capabilities.
+                        if (slot.Kind == BoundRowSlotKind.Parameter && slots.TryGetValue(slot.Name, out var name)
                             && SampleValues.FromEvaluator(raw, _run.Program.Program) is { } value)
                             values.TryAdd(name, value);
                     }
