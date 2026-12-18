@@ -1114,7 +1114,7 @@ public class CSharpEmitterTests
             }
             """);
 
-        Assert.Contains("IsPositive(box)", output);
+        Assert.Contains("IsPositive__Body(box)", output);
         Assert.DoesNotContain("box.IsPositive()", output);
     }
 

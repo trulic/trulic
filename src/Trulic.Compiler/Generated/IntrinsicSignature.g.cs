@@ -15,8 +15,16 @@ public sealed record IntrinsicSignature(
     ResultContract Returns,
     bool AllowsProperty,
     bool RequiresDeclaredEquality,
-    MutationContract Mutation) : global::System.IComparable<IntrinsicSignature>
+    MutationContract Mutation) : global::System.IComparable<IntrinsicSignature>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Receiver, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Arguments, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Returns, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Mutation, parameter);
+    }
+
     public bool Equals(IntrinsicSignature? other)
     {
         if (other is null) return false;
@@ -191,7 +199,7 @@ public sealed record IntrinsicSignature(
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<IntrinsicSignature>(draft ? default! : new IntrinsicSignature(Receiver, Arguments, Returns, AllowsProperty, RequiresDeclaredEquality, Mutation)) : global::Trulic.Runtime.ParseResult.Failure<IntrinsicSignature>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<IntrinsicSignature>(new IntrinsicSignature(Receiver, Arguments, Returns, AllowsProperty, RequiresDeclaredEquality, Mutation)) : global::Trulic.Runtime.ParseResult.Failure<IntrinsicSignature>(errors);
     }
 }
 

@@ -21,7 +21,7 @@ public closed record CollectionOperationLookup : global::System.IComparable<Coll
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic25CollectionOperationLookup5FoundCaseWireForm))]
-        public sealed record Found(CollectionOperationContract Value) : CollectionOperationLookup, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Found(CollectionOperationContract Value) : CollectionOperationLookup, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Found? other)
             {
@@ -44,6 +44,10 @@ public closed record CollectionOperationLookup : global::System.IComparable<Coll
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Value, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic25CollectionOperationLookup7UnknownCaseWireForm))]
@@ -122,7 +126,7 @@ public closed record CollectionOperationLookup : global::System.IComparable<Coll
                         else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CollectionOperationLookup>(draft ? default! : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<CollectionOperationLookup>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<CollectionOperationLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<CollectionOperationLookup>(errors);
             }
             case "Unknown":
             {
@@ -356,7 +360,7 @@ internal sealed class __Trulic25CollectionOperationLookup5FoundCaseWireForm : gl
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Variants.Found>(draft ? default! : new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Variants.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Variants.Found>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Variants.Found>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Variants.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Variants.Found>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Value" };

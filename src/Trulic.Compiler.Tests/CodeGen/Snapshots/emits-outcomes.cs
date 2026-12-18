@@ -230,7 +230,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10OrderEvent9SubmittedCaseWireForm))]
-        public sealed record Submitted(string OrderId, long Total) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Submitted(string OrderId, long Total) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Submitted? other)
             {
@@ -256,10 +256,14 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                if (this.OrderId is null) throw new global::System.ArgumentNullException(parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("OrderId", this.OrderId), new global::System.Collections.Generic.KeyValuePair<string, object?>("Total", this.Total) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10OrderEvent8ReservedCaseWireForm))]
-        public sealed record Reserved(string OrderId) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Reserved(string OrderId) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Reserved? other)
             {
@@ -282,6 +286,10 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                if (this.OrderId is null) throw new global::System.ArgumentNullException(parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("OrderId", this.OrderId) };
         }
     }
@@ -369,7 +377,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                     if (__TrulicParseSupport.TryLong(__raw_Total, out long __v_1)) { Total = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Total"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Total)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(draft ? default! : global::Snapshot.EmitOutcomes.OrderEvent.Submitted(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<OrderEvent>(global::Snapshot.EmitOutcomes.OrderEvent.Submitted(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
             }
             case "Reserved":
             {
@@ -383,7 +391,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                     if (__TrulicParseSupport.TryString(__raw_OrderId, out string __v_0)) { OrderId = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_OrderId)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(draft ? default! : global::Snapshot.EmitOutcomes.OrderEvent.Reserved(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<OrderEvent>(global::Snapshot.EmitOutcomes.OrderEvent.Reserved(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Submitted, Reserved" }));
@@ -495,7 +503,7 @@ internal sealed class __Trulic10OrderEvent9SubmittedCaseWireForm : global::Syste
             if (__TrulicParseSupport.TryLong(__raw_Total, out long __v_1)) { Total = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Total"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Total)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted>(draft ? default! : new global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted>(new global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "OrderId", "Total" };
@@ -581,7 +589,7 @@ internal sealed class __Trulic10OrderEvent8ReservedCaseWireForm : global::System
             if (__TrulicParseSupport.TryString(__raw_OrderId, out string __v_0)) { OrderId = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "OrderId"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_OrderId)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved>(draft ? default! : new global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved>(new global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "OrderId" };
@@ -722,8 +730,13 @@ namespace Snapshot.EmitOutcomes;
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7ReceiptWireForm))]
 public sealed record Receipt(
     string OrderId,
-    long Total) : global::System.IComparable<Receipt>
+    long Total) : global::System.IComparable<Receipt>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        if (this.OrderId is null) throw new global::System.ArgumentNullException(parameter);
+    }
+
     public bool Equals(Receipt? other)
     {
         if (other is null) return false;
@@ -796,7 +809,7 @@ public sealed record Receipt(
             if (__TrulicParseSupport.TryLong(__raw_Total, out long __v_0)) { Total = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Total"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Total)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Receipt>(draft ? default! : new Receipt(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<Receipt>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Receipt>(new Receipt(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<Receipt>(errors);
     }
 }
 
@@ -913,6 +926,12 @@ public static class EmitOutcomesFunctions
 
     public static global::Trulic.Runtime.DomainOutcome<string> Submit(string orderId, long total)
     {
+        if (orderId is null) throw new global::System.ArgumentNullException(nameof(orderId));
+        return Submit__Body(orderId, total);
+    }
+
+    internal static global::Trulic.Runtime.DomainOutcome<string> Submit__Body(string orderId, long total)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Submit", 0, new object?[] { orderId, total }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -940,6 +959,12 @@ public static class EmitOutcomesFunctions
 
     public static global::Trulic.Runtime.DomainOutcome<Receipt> BuildReceipt(string orderId, long total)
     {
+        if (orderId is null) throw new global::System.ArgumentNullException(nameof(orderId));
+        return BuildReceipt__Body(orderId, total);
+    }
+
+    internal static global::Trulic.Runtime.DomainOutcome<Receipt> BuildReceipt__Body(string orderId, long total)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.BuildReceipt", 0, new object?[] { orderId, total }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -966,6 +991,12 @@ public static class EmitOutcomesFunctions
     }
 
     public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
+    {
+        if (orderId is null) throw new global::System.ArgumentNullException(nameof(orderId));
+        return Confirm__Body(orderId, isDraft);
+    }
+
+    internal static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm__Body(string orderId, bool isDraft)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Confirm", 1, new object?[] { orderId, isDraft }) : -1;
         long __stage = 0;
@@ -1001,6 +1032,7 @@ public static class EmitOutcomesFunctions
 
     public static global::Trulic.Runtime.DomainOutcome<string> Reserve(string orderId, Quantity qty)
     {
+        if (orderId is null) throw new global::System.ArgumentNullException(nameof(orderId));
         global::Snapshot.EmitOutcomes.Quantity.__Verify(qty);
         return Reserve__Body(orderId, qty);
     }

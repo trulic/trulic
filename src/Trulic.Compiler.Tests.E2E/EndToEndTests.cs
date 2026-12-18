@@ -58,7 +58,7 @@ public class EndToEndTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
         // The return's operand; the function records its call (#1281), so it
         // returns through VerificationContext.Exited.
-        Assert.Contains("__line, GetTotal(order));", code);
+        Assert.Contains("__line, GetTotal__Body(order));", code);
         Assert.DoesNotContain("order.GetTotal()", code);
     }
 

@@ -55,8 +55,8 @@ public class RuntimeAbiTests
         Assert.False(default(Option<string>).IsSome);
 
     [Fact]
-    public void DefaultResult_IsError() =>
-        Assert.True(default(Result<int, string>).IsError);
+    public void DefaultResult_IsNotError() =>
+        Assert.False(default(Result<int, string>).IsError);
 
     [Fact]
     public void DefaultResult_IsNotOk() =>

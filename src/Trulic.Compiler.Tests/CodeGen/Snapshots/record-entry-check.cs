@@ -12,7 +12,7 @@ namespace Snapshot.EntryCheck;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid)]
-public readonly record struct Pile : global::System.IComparable<Pile>, global::Trulic.Runtime.Internal.IRechecked
+public readonly record struct Pile : global::System.IComparable<Pile>, global::Trulic.Runtime.Internal.IHostInput, global::Trulic.Runtime.Internal.IRechecked
 {
     private readonly global::Trulic.Runtime.TrulicMap<Account, Pile> __value;
 
@@ -28,6 +28,7 @@ public readonly record struct Pile : global::System.IComparable<Pile>, global::T
 
     public void Deconstruct(out global::Trulic.Runtime.TrulicMap<Account, Pile> Value) => Value = __value;
 
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter) => global::Trulic.Runtime.Internal.HostInput.Require(Value, parameter);
     internal static void __Verify(Pile alias)
     {
         foreach (global::System.Collections.Generic.KeyValuePair<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile> __entry0 in alias.Value)
@@ -41,12 +42,14 @@ public readonly record struct Pile : global::System.IComparable<Pile>, global::T
 
     public static Pile Create(global::Trulic.Runtime.TrulicMap<Account, Pile> value)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         return new Pile(value, __checked: true);
     }
 
     [global::Trulic.Runtime.Internal.TrulicAliasValidatorAttribute]
     public static bool Validate(global::Trulic.Runtime.TrulicMap<Account, Pile> value)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         return true;
     }
 
@@ -114,8 +117,10 @@ public readonly record struct Pile : global::System.IComparable<Pile>, global::T
             }
             if (__mapOk_1) { if (!draft) { global::Trulic.Runtime.TrulicMap<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile> __mb_1 = global::Trulic.Runtime.TrulicMap.Empty<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile>(); foreach (global::System.Collections.Generic.KeyValuePair<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile> __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); value = __mb_1; } __covok = true; }
         }
+        if (draft && !__covok && errors.Count == 0) return default;
         if (!__covok) return global::Trulic.Runtime.ParseResult.Failure<Pile>(errors);
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Pile>((draft ? default : new Pile(value, __checked: true))) : global::Trulic.Runtime.ParseResult.Failure<Pile>(errors);
+        if (draft && errors.Count == 0) return default;
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Pile>(new Pile(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Pile>(errors);
     }
 }
 
@@ -145,7 +150,7 @@ public closed record Slot : global::System.IComparable<Slot>, global::Trulic.Run
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4Slot4HeldCaseWireForm))]
-        public sealed record Held(Account Item) : Slot, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Held(Account Item) : Slot, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Held? other)
             {
@@ -168,6 +173,10 @@ public closed record Slot : global::System.IComparable<Slot>, global::Trulic.Run
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Item, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Item", this.Item) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4Slot6VacantCaseWireForm))]
@@ -246,7 +255,7 @@ public closed record Slot : global::System.IComparable<Slot>, global::Trulic.Run
                         else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Slot>(draft ? default! : global::Snapshot.EntryCheck.Slot.Held(Item)) : global::Trulic.Runtime.ParseResult.Failure<Slot>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Slot>(global::Snapshot.EntryCheck.Slot.Held(Item)) : global::Trulic.Runtime.ParseResult.Failure<Slot>(errors);
             }
             case "Vacant":
             {
@@ -378,7 +387,7 @@ internal sealed class __Trulic4Slot4HeldCaseWireForm : global::System.Text.Json.
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.EntryCheck.Slot.Variants.Held>(draft ? default! : new global::Snapshot.EntryCheck.Slot.Variants.Held(Item)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EntryCheck.Slot.Variants.Held>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.EntryCheck.Slot.Variants.Held>(new global::Snapshot.EntryCheck.Slot.Variants.Held(Item)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EntryCheck.Slot.Variants.Held>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Item" };
@@ -839,7 +848,7 @@ public sealed class Account : global::System.IEquatable<Account>, global::System
         }
         if (__ok_Limit && !(__Check1(Limit))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Limit"), "OutOfRange"));
         if (!draft && __ok_Balance && __ok_Limit && !(__Check0(Balance, Limit))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Overdrawn", "a balance stays above the limit"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Account>(draft ? default! : new Account(Balance, Limit)) : global::Trulic.Runtime.ParseResult.Failure<Account>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Account>(new Account(Balance, Limit)) : global::Trulic.Runtime.ParseResult.Failure<Account>(errors);
     }
 }
 
@@ -939,8 +948,14 @@ namespace Snapshot.EntryCheck;
 public sealed record Holder(
     Account Main,
     global::Trulic.Runtime.Option<Account> Spare,
-    long Plain) : global::System.IComparable<Holder>, global::Trulic.Runtime.Internal.IRechecked
+    long Plain) : global::System.IComparable<Holder>, global::Trulic.Runtime.Internal.IHostInput, global::Trulic.Runtime.Internal.IRechecked
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Main, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Spare, parameter);
+    }
+
     public bool Equals(Holder? other)
     {
         if (other is null) return false;
@@ -1055,7 +1070,7 @@ public sealed record Holder(
             if (__TrulicParseSupport.TryLong(__raw_Plain, out long __v_0)) { Plain = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Plain"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Plain)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Holder>(draft ? default! : new Holder(Main, Spare, Plain)) : global::Trulic.Runtime.ParseResult.Failure<Holder>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Holder>(new Holder(Main, Spare, Plain)) : global::Trulic.Runtime.ParseResult.Failure<Holder>(errors);
     }
 }
 
@@ -1190,8 +1205,13 @@ namespace Snapshot.EntryCheck;
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic3BoxWireFormFactory))]
 public sealed record Box<T>(
-    global::Trulic.Runtime.TrulicList<T> Items) : global::System.IComparable<Box<T>>, global::Trulic.Runtime.Internal.IRechecked
+    global::Trulic.Runtime.TrulicList<T> Items) : global::System.IComparable<Box<T>>, global::Trulic.Runtime.Internal.IHostInput, global::Trulic.Runtime.Internal.IRechecked
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Items, parameter);
+    }
+
     public bool Equals(Box<T>? other)
     {
         if (other is null) return false;
@@ -1272,7 +1292,8 @@ public sealed record Box<T>(
                     else
                     {
                         global::Trulic.Runtime.ParseResult<T> __r_2 = __parse_T(__list_1[__i_1], __elemPath_1, draft);
-                        if (__r_2.IsSuccess) { if (!draft || typeof(T).IsValueType || !object.ReferenceEquals(__r_2.Value, null)) { __elem_1 = __r_2.Value; __elemOk_1 = true; } }
+                        if (!draft && !__r_2.IsSuccess && __r_2.Errors.Count == 0) throw new global::System.InvalidOperationException("The element parser returned no result.");
+                        if (__r_2.IsSuccess) { __elem_1 = __r_2.Value; __elemOk_1 = true; }
                         else foreach (global::Trulic.Runtime.ParseError __e_2 in __r_2.Errors) errors.Add(__e_2);
                     }
                     if (__elemOk_1) { if (!draft || typeof(T).IsValueType || !object.ReferenceEquals(__elem_1, null)) __acc_1.Add(__elem_1); else __listOk_1 = false; } else __listOk_1 = false;
@@ -1280,7 +1301,7 @@ public sealed record Box<T>(
                 if (__listOk_1) { Items = global::Trulic.Runtime.TrulicList.Of<T>(__acc_1.ToArray()); _ = true; }
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box<T>>(draft ? default! : new Box<T>(Items)) : global::Trulic.Runtime.ParseResult.Failure<Box<T>>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Box<T>>(new Box<T>(Items)) : global::Trulic.Runtime.ParseResult.Failure<Box<T>>(errors);
     }
 }
 
@@ -1423,6 +1444,7 @@ public static class EntryCheckFunctions
 {
     public static global::Trulic.Runtime.Result<long, global::Snapshot.EntryCheck.Account.Rejection> Guarded(this Account a)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(a, nameof(a));
         try
         {
             global::Snapshot.EntryCheck.Account.__Verify(a);
@@ -1458,6 +1480,9 @@ public static class EntryCheckFunctions
 
     public static long Main(this Holder h, Slot _s, Box<Account> _b, long n)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(h, nameof(h));
+        global::Trulic.Runtime.Internal.HostInput.Require(_s, nameof(_s));
+        global::Trulic.Runtime.Internal.HostInput.Require(_b, nameof(_b));
         global::Snapshot.EntryCheck.Holder.__Verify(h);
         global::Snapshot.EntryCheck.Slot.__Verify(_s);
         global::Snapshot.EntryCheck.Box<global::Snapshot.EntryCheck.Account>.__Verify(_b, (global::Snapshot.EntryCheck.Account __value0) =>
@@ -1489,6 +1514,7 @@ public static class EntryCheckFunctions
 
     public static long Ranks(this global::Trulic.Runtime.TrulicList<Account> xs)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(xs, nameof(xs));
         foreach (global::Snapshot.EntryCheck.Account __item0 in xs)
         {
             global::Snapshot.EntryCheck.Account.__Verify(__item0);
@@ -1515,6 +1541,7 @@ public static class EntryCheckFunctions
 
     public static long Read(this Account a)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(a, nameof(a));
         global::Snapshot.EntryCheck.Account.__Verify(a);
         return Read__Body(a);
     }
@@ -1538,6 +1565,7 @@ public static class EntryCheckFunctions
 
     public static long Depth(this Pile p)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(p, nameof(p));
         global::Snapshot.EntryCheck.Pile.__Verify(p);
         return Depth__Body(p);
     }

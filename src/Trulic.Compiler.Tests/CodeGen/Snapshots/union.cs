@@ -29,7 +29,7 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13PaymentMethod4CardCaseWireForm))]
-        public sealed record Card(string Last4) : PaymentMethod, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Card(string Last4) : PaymentMethod, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Card? other)
             {
@@ -52,10 +52,14 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                if (this.Last4 is null) throw new global::System.ArgumentNullException(parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Last4", this.Last4) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13PaymentMethod12BankTransferCaseWireForm))]
-        public sealed record BankTransfer(string Iban, string Reference) : PaymentMethod, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record BankTransfer(string Iban, string Reference) : PaymentMethod, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(BankTransfer? other)
             {
@@ -81,6 +85,11 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                if (this.Iban is null) throw new global::System.ArgumentNullException(parameter);
+                if (this.Reference is null) throw new global::System.ArgumentNullException(parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Iban", this.Iban), new global::System.Collections.Generic.KeyValuePair<string, object?>("Reference", this.Reference) };
         }
     }
@@ -166,7 +175,7 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
                     if (__TrulicParseSupport.TryString(__raw_Last4, out string __v_0)) { Last4 = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Last4)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<PaymentMethod>(draft ? default! : global::Snapshot.Unions.PaymentMethod.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<PaymentMethod>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<PaymentMethod>(global::Snapshot.Unions.PaymentMethod.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<PaymentMethod>(errors);
             }
             case "BankTransfer":
             {
@@ -189,7 +198,7 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
                     if (__TrulicParseSupport.TryString(__raw_Reference, out string __v_1)) { Reference = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Reference"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reference)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<PaymentMethod>(draft ? default! : global::Snapshot.Unions.PaymentMethod.BankTransfer(Iban, Reference)) : global::Trulic.Runtime.ParseResult.Failure<PaymentMethod>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<PaymentMethod>(global::Snapshot.Unions.PaymentMethod.BankTransfer(Iban, Reference)) : global::Trulic.Runtime.ParseResult.Failure<PaymentMethod>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Cash, Card, BankTransfer" }));
@@ -336,7 +345,7 @@ internal sealed class __Trulic13PaymentMethod4CardCaseWireForm : global::System.
             if (__TrulicParseSupport.TryString(__raw_Last4, out string __v_0)) { Last4 = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Last4"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Last4)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Unions.PaymentMethod.Variants.Card>(draft ? default! : new global::Snapshot.Unions.PaymentMethod.Variants.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.Card>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Unions.PaymentMethod.Variants.Card>(new global::Snapshot.Unions.PaymentMethod.Variants.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.Card>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Last4" };
@@ -423,7 +432,7 @@ internal sealed class __Trulic13PaymentMethod12BankTransferCaseWireForm : global
             if (__TrulicParseSupport.TryString(__raw_Reference, out string __v_1)) { Reference = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Reference"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reference)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer>(draft ? default! : new global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer(Iban, Reference)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer>(new global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer(Iban, Reference)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Iban", "Reference" };

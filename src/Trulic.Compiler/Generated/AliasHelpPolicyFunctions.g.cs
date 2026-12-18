@@ -109,6 +109,13 @@ public static class AliasHelpPolicyFunctions
     /// </summary>
     public static string Text(this AliasAdvice advice, string reason)
     {
+        if (advice is not (global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapOperands or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapOperandsAndElements or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContained or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContainedAndElements or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.NoEquality or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapBase or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContainedBase or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapContainerAlias or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapBuilderSource or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UseOrValidate or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UseOrRevalidate or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UseExpected or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassOrRevalidate or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassOrRevalidateElements or global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassExpected)) throw new global::System.ArgumentOutOfRangeException(nameof(advice));
+        if (reason is null) throw new global::System.ArgumentNullException(nameof(reason));
+        return Text__Body(advice, reason);
+    }
+
+    internal static string Text__Body(AliasAdvice advice, string reason)
+    {
         #line default
         #line 127 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
         global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice @__trulic_match_subject0 = advice;

@@ -24,7 +24,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10OrderEvent9ItemAddedCaseWireForm))]
-        public sealed record ItemAdded(string Sku, long Quantity) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record ItemAdded(string Sku, long Quantity) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(ItemAdded? other)
             {
@@ -50,6 +50,10 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                if (this.Sku is null) throw new global::System.ArgumentNullException(parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Sku", this.Sku), new global::System.Collections.Generic.KeyValuePair<string, object?>("Quantity", this.Quantity) };
         }
     }
@@ -126,7 +130,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                     if (__TrulicParseSupport.TryLong(__raw_Quantity, out long __v_1)) { Quantity = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Quantity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Quantity)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(draft ? default! : global::Snapshot.Events.OrderEvent.ItemAdded(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<OrderEvent>(global::Snapshot.Events.OrderEvent.ItemAdded(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ItemAdded" }));
@@ -233,7 +237,7 @@ internal sealed class __Trulic10OrderEvent9ItemAddedCaseWireForm : global::Syste
             if (__TrulicParseSupport.TryLong(__raw_Quantity, out long __v_1)) { Quantity = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Quantity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Quantity)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(draft ? default! : new global::Snapshot.Events.OrderEvent.Variants.ItemAdded(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(new global::Snapshot.Events.OrderEvent.Variants.ItemAdded(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Sku", "Quantity" };
@@ -289,6 +293,12 @@ namespace Snapshot.Events;
 public static class EventsFunctions
 {
     public static global::Trulic.Runtime.DomainOutcome<string> AddItem(string sku, long quantity)
+    {
+        if (sku is null) throw new global::System.ArgumentNullException(nameof(sku));
+        return AddItem__Body(sku, quantity);
+    }
+
+    internal static global::Trulic.Runtime.DomainOutcome<string> AddItem__Body(string sku, long quantity)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.Events.AddItem", 0, new object?[] { sku, quantity }) : -1;
         long __stage = 0;

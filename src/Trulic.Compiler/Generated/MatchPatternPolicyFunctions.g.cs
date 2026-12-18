@@ -42,6 +42,12 @@ public static class MatchPatternPolicyFunctions
     /// </summary>
     public static ScalarClass ClassOfType(string name)
     {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return ClassOfType__Body(name);
+    }
+
+    internal static ScalarClass ClassOfType__Body(string name)
+    {
         #line default
         #line 98 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         string @__trulic_match_subject0 = name;
@@ -117,6 +123,12 @@ public static class MatchPatternPolicyFunctions
     /// </summary>
     public static ScalarClass ClassOfLiteral(string kind)
     {
+        if (kind is null) throw new global::System.ArgumentNullException(nameof(kind));
+        return ClassOfLiteral__Body(kind);
+    }
+
+    internal static ScalarClass ClassOfLiteral__Body(string kind)
+    {
         #line default
         #line 131 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         string @__trulic_match_subject1 = kind;
@@ -165,6 +177,13 @@ public static class MatchPatternPolicyFunctions
     /// second answer, rather than per-width classes squaring this table.</para>
     /// </summary>
     public static LiteralPatternFit ClassifyLiteralPattern(this ScalarClass literal, ScalarClass subject)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(literal, nameof(literal));
+        global::Trulic.Runtime.Internal.HostInput.Require(subject, nameof(subject));
+        return ClassifyLiteralPattern__Body(literal, subject);
+    }
+
+    internal static LiteralPatternFit ClassifyLiteralPattern__Body(ScalarClass literal, ScalarClass subject)
     {
         #line default
         #line 197 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
@@ -221,6 +240,12 @@ public static class MatchPatternPolicyFunctions
     /// </summary>
     public static bool ClosableByWildcard(this ScalarClass subject)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(subject, nameof(subject));
+        return ClosableByWildcard__Body(subject);
+    }
+
+    internal static bool ClosableByWildcard__Body(ScalarClass subject)
+    {
         #line default
         #line 231 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_subject4 = subject;
@@ -259,6 +284,12 @@ public static class MatchPatternPolicyFunctions
     /// subject in each covered class.
     /// </summary>
     public static LiteralRemedy RemediesFor(this ScalarClass subject)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(subject, nameof(subject));
+        return RemediesFor__Body(subject);
+    }
+
+    internal static LiteralRemedy RemediesFor__Body(ScalarClass subject)
     {
         #line default
         #line 255 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
@@ -299,6 +330,13 @@ public static class MatchPatternPolicyFunctions
     /// </summary>
     public static bool SpellsCase(string binder, string caseName)
     {
+        if (binder is null) throw new global::System.ArgumentNullException(nameof(binder));
+        if (caseName is null) throw new global::System.ArgumentNullException(nameof(caseName));
+        return SpellsCase__Body(binder, caseName);
+    }
+
+    internal static bool SpellsCase__Body(string binder, string caseName)
+    {
         #line default
         #line 288 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return global::Trulic.Runtime.Internal.TrulicString.EqualsIgnoringCase(binder, caseName);
@@ -323,6 +361,12 @@ public static class MatchPatternPolicyFunctions
     /// The word a message uses for a case of each owner.
     /// </summary>
     public static string CaseNoun(this CaseOwner owner)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(owner, nameof(owner));
+        return CaseNoun__Body(owner);
+    }
+
+    internal static string CaseNoun__Body(CaseOwner owner)
     {
         #line default
         #line 317 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"

@@ -24,7 +24,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10OrderEvent14OrderConfirmedCaseWireForm))]
-        public sealed record OrderConfirmed(string OrderId) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record OrderConfirmed(string OrderId) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(OrderConfirmed? other)
             {
@@ -47,6 +47,10 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                if (this.OrderId is null) throw new global::System.ArgumentNullException(parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("OrderId", this.OrderId) };
         }
     }
@@ -112,7 +116,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                     if (__TrulicParseSupport.TryString(__raw_OrderId, out string __v_0)) { OrderId = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_OrderId)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(draft ? default! : global::Snapshot.Events.OrderEvent.OrderConfirmed(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<OrderEvent>(global::Snapshot.Events.OrderEvent.OrderConfirmed(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "OrderConfirmed" }));
@@ -208,7 +212,7 @@ internal sealed class __Trulic10OrderEvent14OrderConfirmedCaseWireForm : global:
             if (__TrulicParseSupport.TryString(__raw_OrderId, out string __v_0)) { OrderId = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "OrderId"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_OrderId)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Events.OrderEvent.Variants.OrderConfirmed>(draft ? default! : new global::Snapshot.Events.OrderEvent.Variants.OrderConfirmed(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Events.OrderEvent.Variants.OrderConfirmed>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Events.OrderEvent.Variants.OrderConfirmed>(new global::Snapshot.Events.OrderEvent.Variants.OrderConfirmed(OrderId)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Events.OrderEvent.Variants.OrderConfirmed>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "OrderId" };
@@ -349,6 +353,12 @@ namespace Snapshot.Events;
 public static class EventsFunctions
 {
     public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
+    {
+        if (orderId is null) throw new global::System.ArgumentNullException(nameof(orderId));
+        return Confirm__Body(orderId, isDraft);
+    }
+
+    internal static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm__Body(string orderId, bool isDraft)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.Events.Confirm", 1, new object?[] { orderId, isDraft }) : -1;
         long __stage = 0;

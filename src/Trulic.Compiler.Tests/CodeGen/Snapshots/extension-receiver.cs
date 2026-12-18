@@ -256,7 +256,7 @@ public sealed record Reading(
             if (__TrulicParseSupport.TryDecimal(__raw_Celsius, out decimal __v_0)) { Celsius = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Celsius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Celsius)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Reading>(draft ? default! : new Reading(Celsius)) : global::Trulic.Runtime.ParseResult.Failure<Reading>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Reading>(new Reading(Celsius)) : global::Trulic.Runtime.ParseResult.Failure<Reading>(errors);
     }
 }
 
@@ -379,6 +379,12 @@ public static class ExtensionReceiverFunctions
     /// </summary>
     public static bool IsFreezing(this Reading reading)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(reading, nameof(reading));
+        return IsFreezing__Body(reading);
+    }
+
+    internal static bool IsFreezing__Body(Reading reading)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.ExtensionReceiver.IsFreezing", 0, new object?[] { reading }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -471,6 +477,12 @@ public static class ExtensionReceiverFunctions
     /// </summary>
     /// <param name="moment"><c>Moment</c> capability: the frozen UTC instant for this operation. A required host-supplied value — the domain never reads the clock itself (ADR-0011).</param>
     public static decimal StampReading(this Reading reading, global::System.DateTimeOffset moment)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(reading, nameof(reading));
+        return StampReading__Body(reading, moment);
+    }
+
+    internal static decimal StampReading__Body(Reading reading, global::System.DateTimeOffset moment)
     {
         moment = moment.ToUniversalTime();
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.ExtensionReceiver.StampReading", 0, new object?[] { reading }, new string[] { "Moment" }, new object?[] { moment }) : -1;

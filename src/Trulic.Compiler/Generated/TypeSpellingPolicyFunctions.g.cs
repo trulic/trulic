@@ -28,6 +28,12 @@ public static class TypeSpellingPolicyFunctions
     /// </summary>
     public static string ForeignSpellingAdvice(string name)
     {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return ForeignSpellingAdvice__Body(name);
+    }
+
+    internal static string ForeignSpellingAdvice__Body(string name)
+    {
         #line default
         #line 45 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
         string @__trulic_match_subject0 = name;
@@ -100,6 +106,12 @@ public static class TypeSpellingPolicyFunctions
     }
 
     public static string ArticleOf(string name)
+    {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return ArticleOf__Body(name);
+    }
+
+    internal static string ArticleOf__Body(string name)
     {
         #line default
         #line 85 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
@@ -174,6 +186,12 @@ public static class TypeSpellingPolicyFunctions
 
     public static string ExactRepresentationMember(string name)
     {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return ExactRepresentationMember__Body(name);
+    }
+
+    internal static string ExactRepresentationMember__Body(string name)
+    {
         #line default
         #line 112 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
         string @__trulic_match_subject2 = name;
@@ -197,6 +215,12 @@ public static class TypeSpellingPolicyFunctions
     /// The type of an uncaptured literal. Empty means the literal needs a slot.
     /// </summary>
     public static string DefaultLiteralType(string kind)
+    {
+        if (kind is null) throw new global::System.ArgumentNullException(nameof(kind));
+        return DefaultLiteralType__Body(kind);
+    }
+
+    internal static string DefaultLiteralType__Body(string kind)
     {
         #line default
         #line 131 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"

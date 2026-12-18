@@ -14,8 +14,13 @@ namespace Snapshot.Examples;
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic8LineItemWireForm))]
 public sealed record LineItem(
     string Sku,
-    long Quantity) : global::System.IComparable<LineItem>
+    long Quantity) : global::System.IComparable<LineItem>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        if (this.Sku is null) throw new global::System.ArgumentNullException(parameter);
+    }
+
     public bool Equals(LineItem? other)
     {
         if (other is null) return false;
@@ -88,7 +93,7 @@ public sealed record LineItem(
             if (__TrulicParseSupport.TryLong(__raw_Quantity, out long __v_0)) { Quantity = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Quantity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Quantity)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LineItem>(draft ? default! : new LineItem(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<LineItem>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<LineItem>(new LineItem(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<LineItem>(errors);
     }
 }
 

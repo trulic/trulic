@@ -17,8 +17,15 @@ public sealed record Product(
     decimal Price,
     global::Trulic.Runtime.Option<decimal> Discount,
     global::Trulic.Runtime.TrulicList<string> Tags,
-    global::Trulic.Runtime.TrulicMap<string, string> Attributes) : global::System.IComparable<Product>
+    global::Trulic.Runtime.TrulicMap<string, string> Attributes) : global::System.IComparable<Product>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        if (this.Name is null) throw new global::System.ArgumentNullException(parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Tags, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Attributes, parameter);
+    }
+
     public bool Equals(Product? other)
     {
         if (other is null) return false;
@@ -182,7 +189,7 @@ public sealed record Product(
                 if (__mapOk_1) { global::Trulic.Runtime.TrulicMap<string, string> __mb_1 = global::Trulic.Runtime.TrulicMap.Empty<string, string>(); foreach (global::System.Collections.Generic.KeyValuePair<string, string> __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); Attributes = __mb_1; _ = true; }
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Product>(draft ? default! : new Product(Name, Price, Discount, Tags, Attributes)) : global::Trulic.Runtime.ParseResult.Failure<Product>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Product>(new Product(Name, Price, Discount, Tags, Attributes)) : global::Trulic.Runtime.ParseResult.Failure<Product>(errors);
     }
 }
 

@@ -285,7 +285,7 @@ public static class Input
         {
             _draftDepth--;
         }
-        var errors = partial.IsSuccess ? Array.Empty<ParseError>() : partial.Errors;
+        var errors = partial.Errors;
         return new Input<T>(
             retainedRaw,
             errors,
@@ -707,8 +707,9 @@ public static class Input
             if (TrulicParseSupport.IsNull(raw))
                 return ParseResult.Success(Option.None<TElem>());
             var parsed = inner(raw, path, draft);
+            if (draft && parsed.Errors.Count == 0) return default;
             return parsed.IsSuccess
-                ? ParseResult.Success(draft ? default : Option.Some(parsed.Value))
+                ? ParseResult.Success(Option.Some(parsed.Value))
                 : ParseResult.Failure<Option<TElem>>(parsed.Errors);
         };
 
@@ -744,7 +745,7 @@ public static class Input
                 }
             }
             return errors.Count == 0
-                ? ParseResult.Success(draft ? default! : TrulicList.Of(acc.ToArray()))
+                ? draft ? default : ParseResult.Success(TrulicList.Of(acc.ToArray()))
                 : ParseResult.Failure<TrulicList<TElem>>(errors);
         };
 
@@ -781,7 +782,7 @@ public static class Input
             if (errors.Count > 0)
                 return ParseResult.Failure<TrulicMap<TKey, TVal>>(errors);
             if (draft)
-                return ParseResult.Success<TrulicMap<TKey, TVal>>(default!);
+                return default;
             var map = TrulicMap.Empty<TKey, TVal>();
             foreach (var p in pairs)
                 map = map.Set(p.Key, p.Value);

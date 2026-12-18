@@ -953,7 +953,7 @@ The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<strin
 
 #### The contract
 
-A `ParseError` carries a structural **`Path`**, a stable **`Code`**, an optional **`Message`**, and an optional **`Meta`** payload. A `ParseResult` carries the `Value` (populated iff there are no errors) and the `Errors` list. The full contract — schema, path format, error-code vocabulary, draft-mode rules, accumulation order — is locked in `docs/spec/parse-result.schema.json`, versioned in `docs/spec/parse-result.CHANGELOG.md`, with the code vocabulary in `docs/parse-codes.md`.
+A `ParseError` carries a structural **`Path`**, a stable **`Code`**, an optional **`Message`**, and an optional **`Meta`** payload. The wire schema covers completed parses. A completed `ParseResult` carries a `Value` if and only if its `Errors` list is empty. The full contract — schema, path format, error-code vocabulary, draft-mode rules, accumulation order — is locked in `docs/spec/parse-result.schema.json`, versioned in `docs/spec/parse-result.CHANGELOG.md`, with the code vocabulary in `docs/parse-codes.md`.
 
 **Paths** mirror the language's deep-path syntax (language-reference §5.2) and use the field names verbatim by default (`"pascal"`): `""` is the root, `Email` a field, `Items[1].Quantity` a list element's field, `Tags["region"]` a map entry. Set `{ "boundary": { "casing": "camel" } }` in `trulic.json` to emit camelCase JSON keys and camelCase `ParseError.Path` segments (`email`, `items[1].quantity`). If two fields normalize to the same wire name, analysis rejects both declarations with `TRULIC2198`; an invalid `boundary` setting fails with `TRULIC4022`.
 
@@ -1049,6 +1049,10 @@ Note the `@PII` discipline: an error for a PII-tagged field never carries the of
 `Input<T>` is for in-progress form input — the user has not filled every field yet, but each *supplied* field must already be valid. `T.ParseInput(raw)`, `Input.From<T>(raw)`, and `JsonSerializer.Deserialize<Input<T>>(json)` always produce an `Input<T>`. It **skips** `MissingRequired` for **absent** fields, every cross-field check, and any check on an absent field; it **enforces** every check on supplied fields, nested-shape validation (recursively), and union discriminator validation. An **explicit `null`** on a required field is *not* an unfilled field — it is an affirmatively-sent invalid value, so it is reported as `MissingRequired`.
 
 Inspect `input.Raw` to read the original input, `input.Errors` or `input.ToErrorMap(...)` for supplied-field failures, and `input.IsValid` to check whether supplied fields are clean. A dictionary key lookup distinguishes an omitted field from a field supplied as zero. Optional null and omission both bind to `None` during full parsing.
+
+An empty error list alone cannot authorize an action. A partial form can omit
+required fields. An [untouched result](language-reference.md#46-typed-net-calls)
+has no value. Use `IsSuccess` on the full parse before you read `Value`.
 
 Call `input.Parse()` or `T.Parse(input)` to run the full creation parser, including required-field and cross-field checks. Both entry points run the same parser and return the same `ParseResult<T>`. Keep the host input unedited between calls. The generated parser retains the contents of sequences and JSON elements it consumes. Host-supplied generic element parsers must support both partial and full parsing on the input they receive.
 

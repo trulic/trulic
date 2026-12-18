@@ -7,38 +7,53 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable, IH
 {
     private readonly T _value;
     private readonly E _error;
-    private readonly bool _isOk;
+    private enum State : byte { Uninitialized, Ok, Error }
+    private readonly State _state;
 
     private Result(T value)
     {
         _value = value;
         _error = default!;
-        _isOk = true;
+        _state = State.Ok;
     }
 
     private Result(E error, bool _)
     {
         _value = default!;
         _error = error;
-        _isOk = false;
+        _state = State.Error;
     }
 
-    public bool IsOk => _isOk;
-    public bool IsError => !_isOk;
+    public bool IsOk => _state == State.Ok;
+    public bool IsError => _state == State.Error;
+
+    private void RequireResult()
+    {
+        if (_state == State.Uninitialized)
+            throw new InvalidOperationException("The result is uninitialized.");
+    }
+
+    void IHeldValues.ValidateInput(string parameter)
+    {
+        RequireResult();
+        if (IsOk) HostInput.Require(_value, parameter);
+        else HostInput.Require(_error, parameter);
+    }
 
     void IHeldValues.RecheckHeld()
     {
-        if (_isOk) EntryVerify.For<T>()?.Invoke(_value);
+        RequireResult();
+        if (IsOk) EntryVerify.For<T>()?.Invoke(_value);
         else EntryVerify.For<E>()?.Invoke(_error);
     }
 
-    public T Value => _isOk
+    public T Value => IsOk
         ? _value
-        : throw new InvalidOperationException("Cannot access Value of an Error result.");
+        : throw new InvalidOperationException("Cannot access Value without an Ok result.");
 
-    public E Error => !_isOk
+    public E Error => IsError
         ? _error
-        : throw new InvalidOperationException("Cannot access Error of an Ok result.");
+        : throw new InvalidOperationException("Cannot access Error without an Error result.");
 
     public TResult Match<TResult>(Func<T, TResult> ok, Func<E, TResult> error)
     {
@@ -46,7 +61,8 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable, IH
         // handler is a caller bug even when this instance would not invoke it.
         if (ok is null) throw new ArgumentNullException(nameof(ok));
         if (error is null) throw new ArgumentNullException(nameof(error));
-        return _isOk ? ok(_value) : error(_error);
+        RequireResult();
+        return IsOk ? ok(_value) : error(_error);
     }
 
     /// <summary>
@@ -58,13 +74,13 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable, IH
     /// from #511), so a null result is a programming error and throws
     /// <see cref="InvalidOperationException"/> naming the selector rather than
     /// surfacing as the Ok factory's ArgumentNullException. On Error the
-    /// selector is not invoked; the existing error propagates via the private
-    /// constructor so even <c>default(Result&lt;,&gt;)</c> maps without throwing.
+    /// selector is not invoked.
     /// </remarks>
     public Result<TResult, E> Map<TResult>(Func<T, TResult> map)
     {
         if (map is null) throw new ArgumentNullException(nameof(map));
-        if (!_isOk) return new Result<TResult, E>(_error, false);
+        RequireResult();
+        if (!IsOk) return new Result<TResult, E>(_error, false);
         var result = map(_value);
         if (result is null)
             throw new InvalidOperationException(
@@ -75,7 +91,8 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable, IH
     public Result<TResult, E> Bind<TResult>(Func<T, Result<TResult, E>> bind)
     {
         if (bind is null) throw new ArgumentNullException(nameof(bind));
-        return _isOk ? bind(_value) : new Result<TResult, E>(_error, false);
+        RequireResult();
+        return IsOk ? bind(_value) : new Result<TResult, E>(_error, false);
     }
 
     /// <summary>
@@ -90,7 +107,8 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable, IH
     public Result<T, EResult> MapError<EResult>(Func<E, EResult> mapError)
     {
         if (mapError is null) throw new ArgumentNullException(nameof(mapError));
-        if (_isOk) return new Result<T, EResult>(_value);
+        RequireResult();
+        if (IsOk) return new Result<T, EResult>(_value);
         var result = mapError(_error);
         if (result is null)
             throw new InvalidOperationException(
@@ -100,8 +118,9 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable, IH
 
     public bool Equals(Result<T, E> other)
     {
-        if (_isOk != other._isOk) return false;
-        return _isOk
+        if (_state != other._state) return false;
+        if (_state == State.Uninitialized) return true;
+        return IsOk
             ? TrulicEquality.AreEqual(_value, other._value)
             : TrulicEquality.AreEqual(_error, other._error);
     }
@@ -110,7 +129,8 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable, IH
         obj is Result<T, E> other && Equals(other);
 
     public override int GetHashCode() =>
-        _isOk ? TrulicEquality.HashOf(_value) : TrulicEquality.HashOf(_error);
+        _state == State.Uninitialized ? 0 :
+        IsOk ? TrulicEquality.HashOf(_value) : TrulicEquality.HashOf(_error);
 
     public static bool operator ==(Result<T, E> left, Result<T, E> right) => left.Equals(right);
     public static bool operator !=(Result<T, E> left, Result<T, E> right) => !left.Equals(right);
@@ -122,15 +142,11 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable, IH
 
     /// <inheritdoc cref="ToString()"/>
     public string ToString(string? format, IFormatProvider? formatProvider) =>
-        _isOk
+        _state == State.Uninitialized ? "Uninitialized" :
+        IsOk
             ? $"Ok({InvariantFormat.FormatValue(_value, format, formatProvider)})"
             : $"Error({InvariantFormat.FormatValue(_error, format, formatProvider)})";
 
-    // No-null policy (#475): wrapped values are never null, rejected at the
-    // write boundary like Option.CreateSome (#511). The guards live in this
-    // single factory funnel; default(Result<,>) still exists as a struct with
-    // a null error payload and still hashes/compares without throwing — the
-    // policy governs the factories, not the default value.
     internal static Result<T, E> CreateOk(T value)
     {
         if (value is null) throw new ArgumentNullException(nameof(value));

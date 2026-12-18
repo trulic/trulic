@@ -20,6 +20,11 @@ public readonly struct Option<T> : IEquatable<Option<T>>, IComparable<Option<T>>
 
     public bool IsNone => !_isSome;
 
+    void IHeldValues.ValidateInput(string parameter)
+    {
+        if (_isSome) HostInput.Require(_value, parameter);
+    }
+
     void IHeldValues.RecheckHeld()
     {
         if (_isSome) EntryVerify.For<T>()?.Invoke(_value);

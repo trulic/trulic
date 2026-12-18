@@ -5,24 +5,15 @@ using System.Linq;
 namespace Trulic.Runtime;
 
 /// <summary>
-/// The outcome of an accumulating boundary parse: either a successful
-/// <typeparamref name="T"/> payload, or the complete set of
-/// <see cref="ParseError"/>s gathered in deterministic declaration order. The
-/// shape is the binding contract from <c>docs/spec/parse-result.schema.json</c>:
-/// <see cref="Value"/> is populated iff <see cref="Errors"/> is empty, and
-/// <see cref="IsSuccess"/> is exactly <c>Errors.Count == 0</c>.
-/// <para>
-/// Unlike the fail-fast <c>Validate</c> surface, a parse never stops at the
-/// first failure — every error a host needs to render inline (UX forms, API
-/// responses, batch imports) is present in one result.
-/// </para>
+/// A completed parse has a value or one or more errors. An uninitialized
+/// slot has neither. Check <see cref="IsSuccess"/> before reading <see cref="Value"/>.
 /// </summary>
 public readonly struct ParseResult<T> : IEquatable<ParseResult<T>>, IFormattable
 {
     private readonly T _value;
     private readonly IReadOnlyList<ParseError>? _errors;
 
-    private ParseResult(T value, IReadOnlyList<ParseError>? errors)
+    private ParseResult(T value, IReadOnlyList<ParseError> errors)
     {
         _value = value;
         _errors = errors;
@@ -31,8 +22,8 @@ public readonly struct ParseResult<T> : IEquatable<ParseResult<T>>, IFormattable
     /// <summary>The accumulated errors; empty on success. Never null.</summary>
     public IReadOnlyList<ParseError> Errors => _errors ?? Array.Empty<ParseError>();
 
-    /// <summary>True when no errors were accumulated.</summary>
-    public bool IsSuccess => Errors.Count == 0;
+    /// <summary>True only for a completed success.</summary>
+    public bool IsSuccess => _errors is { Count: 0 };
 
     /// <summary>
     /// The parsed value. Valid only when <see cref="IsSuccess"/>; accessing it
@@ -41,7 +32,7 @@ public readonly struct ParseResult<T> : IEquatable<ParseResult<T>>, IFormattable
     public T Value => IsSuccess
         ? _value
         : throw new InvalidOperationException(
-            "Cannot access Value of a ParseResult with errors.");
+            "Cannot access Value without a successful parse.");
 
     /// <summary>The parsed value, or <paramref name="defaultValue"/> on failure.</summary>
     public T GetValueOrDefault(T defaultValue) => IsSuccess ? _value : defaultValue;
@@ -52,6 +43,7 @@ public readonly struct ParseResult<T> : IEquatable<ParseResult<T>>, IFormattable
     {
         if (success is null) throw new ArgumentNullException(nameof(success));
         if (failure is null) throw new ArgumentNullException(nameof(failure));
+        if (_errors is null) throw new InvalidOperationException("The parse result is uninitialized.");
         return IsSuccess ? success(_value) : failure(Errors);
     }
 
@@ -122,11 +114,13 @@ public readonly struct ParseResult<T> : IEquatable<ParseResult<T>>, IFormattable
 
     /// <inheritdoc cref="ToString()"/>
     public string ToString(string? format, IFormatProvider? formatProvider) =>
+        _errors is null ? "Uninitialized" :
         IsSuccess
             ? $"Success({InvariantFormat.FormatValue(_value, format, formatProvider)})"
             : $"Errors([{string.Join(", ", Errors)}])";
 
-    internal static ParseResult<T> CreateSuccess(T value) => new(value, null);
+    internal static ParseResult<T> CreateSuccess(T value) =>
+        new(value is null ? throw new ArgumentNullException(nameof(value)) : value, Array.Empty<ParseError>());
 
     internal static ParseResult<T> CreateFailure(IReadOnlyList<ParseError> errors) =>
         new(default!, errors);
@@ -140,27 +134,19 @@ public static class ParseResult
 
     /// <summary>A failed parse carrying the accumulated <paramref name="errors"/>.</summary>
     /// <remarks>
-    /// Guarded at the public boundary: a null <em>or empty</em> list would
-    /// otherwise surface as <see cref="ParseResult{T}.Errors"/> being empty,
-    /// silently turning the failure into a success carrying a null value — a
-    /// refactor collapsing <c>errors.Any() ? Failure(errors) : …</c> into an
-    /// unconditional call would mint a "valid" null domain value with no
-    /// exception. The list is snapshotted, and the snapshot is handed out
-    /// read-only, so neither a caller mutating its own list afterwards nor a
-    /// receiver casting <see cref="ParseResult{T}.Errors"/> back to the array
-    /// behind it can change the result (`README.md`, "a value never changes
-    /// after it exists").
+    /// Snapshot the errors so a caller cannot change the result after construction.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="errors"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="errors"/> is empty or contains a null entry.</exception>
     public static ParseResult<T> Failure<T>(IReadOnlyList<ParseError> errors)
     {
         if (errors is null) throw new ArgumentNullException(nameof(errors));
-        if (errors.Count == 0)
+        var count = errors.Count;
+        if (count == 0)
             throw new ArgumentException(
-                "A failed ParseResult requires at least one error; an empty list would read back as a success carrying a null value.",
+                "A failed ParseResult cannot have an empty error list.",
                 nameof(errors));
-        var copy = new ParseError[errors.Count];
+        var copy = new ParseError[count];
         for (var i = 0; i < copy.Length; i++)
         {
             copy[i] = errors[i] ?? throw new ArgumentException(

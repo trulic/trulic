@@ -22,7 +22,7 @@ public closed record UnusedInline<T> : global::System.IComparable<UnusedInline<T
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12UnusedInline4ItemCaseWireFormFactory))]
-        public sealed record Item(T Value) : UnusedInline<T>, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Item(T Value) : UnusedInline<T>, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Item? other)
             {
@@ -45,6 +45,10 @@ public closed record UnusedInline<T> : global::System.IComparable<UnusedInline<T
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Value, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
     }
@@ -110,7 +114,8 @@ public closed record UnusedInline<T> : global::System.IComparable<UnusedInline<T
                         if (!draft || __present_Value)
                         {
                             global::Trulic.Runtime.ParseResult<T> __r_0 = __parse_T((__present_Value ? __raw_Value : null), __TrulicParseSupport.Combine(__vp, "Value"), draft);
-                            if (__r_0.IsSuccess) { if (!draft || typeof(T).IsValueType || !object.ReferenceEquals(__r_0.Value, null)) { Value = __r_0.Value; _ = true; } }
+                            if (!draft && !__r_0.IsSuccess && __r_0.Errors.Count == 0) throw new global::System.InvalidOperationException("The element parser returned no result.");
+                            if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
                             else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                         }
                     }
@@ -120,10 +125,11 @@ public closed record UnusedInline<T> : global::System.IComparable<UnusedInline<T
                 else
                 {
                     global::Trulic.Runtime.ParseResult<T> __r_1 = __parse_T(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
-                    if (__r_1.IsSuccess) { if (!draft || typeof(T).IsValueType || !object.ReferenceEquals(__r_1.Value, null)) { Value = __r_1.Value; _ = true; } }
+                    if (!draft && !__r_1.IsSuccess && __r_1.Errors.Count == 0) throw new global::System.InvalidOperationException("The element parser returned no result.");
+                    if (__r_1.IsSuccess) { Value = __r_1.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_1 in __r_1.Errors) errors.Add(__e_1);
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<UnusedInline<T>>(draft ? default! : global::Probe.Control.UnusedInline<T>.Item(Value)) : global::Trulic.Runtime.ParseResult.Failure<UnusedInline<T>>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<UnusedInline<T>>(global::Probe.Control.UnusedInline<T>.Item(Value)) : global::Trulic.Runtime.ParseResult.Failure<UnusedInline<T>>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Item" }));
@@ -279,7 +285,8 @@ internal sealed class __Trulic12UnusedInline4ItemCaseWireForm<__T0> : global::Sy
                 if (!draft || __present_Value)
                 {
                     global::Trulic.Runtime.ParseResult<__T0> __r_0 = __parse_T((__present_Value ? __raw_Value : null), __TrulicParseSupport.Combine(path, "Value"), draft);
-                    if (__r_0.IsSuccess) { if (!draft || typeof(__T0).IsValueType || !object.ReferenceEquals(__r_0.Value, null)) { Value = __r_0.Value; _ = true; } }
+                    if (!draft && !__r_0.IsSuccess && __r_0.Errors.Count == 0) throw new global::System.InvalidOperationException("The element parser returned no result.");
+                    if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
             }
@@ -289,10 +296,11 @@ internal sealed class __Trulic12UnusedInline4ItemCaseWireForm<__T0> : global::Sy
         else
         {
             global::Trulic.Runtime.ParseResult<__T0> __r_1 = __parse_T(__raw_Value, __TrulicParseSupport.Combine(path, "Value"), draft);
-            if (__r_1.IsSuccess) { if (!draft || typeof(__T0).IsValueType || !object.ReferenceEquals(__r_1.Value, null)) { Value = __r_1.Value; _ = true; } }
+            if (!draft && !__r_1.IsSuccess && __r_1.Errors.Count == 0) throw new global::System.InvalidOperationException("The element parser returned no result.");
+            if (__r_1.IsSuccess) { Value = __r_1.Value; _ = true; }
             else foreach (global::Trulic.Runtime.ParseError __e_1 in __r_1.Errors) errors.Add(__e_1);
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(draft ? default! : new global::Probe.Control.UnusedInline<__T0>.Variants.Item(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(new global::Probe.Control.UnusedInline<__T0>.Variants.Item(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Value" };
@@ -441,7 +449,7 @@ public sealed record Simple(
             if (__TrulicParseSupport.TryLong(__raw_Qty, out long __v_0)) { Qty = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Qty"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Qty)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Simple>(draft ? default! : new Simple(Qty)) : global::Trulic.Runtime.ParseResult.Failure<Simple>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Simple>(new Simple(Qty)) : global::Trulic.Runtime.ParseResult.Failure<Simple>(errors);
     }
 }
 
@@ -527,8 +535,13 @@ namespace Probe.Control;
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6HolderWireFormFactory))]
 public sealed record Holder<T>(
-    T Item) : global::System.IComparable<Holder<T>>, global::Trulic.Runtime.Internal.IRechecked
+    T Item) : global::System.IComparable<Holder<T>>, global::Trulic.Runtime.Internal.IHostInput, global::Trulic.Runtime.Internal.IRechecked
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Item, parameter);
+    }
+
     public bool Equals(Holder<T>? other)
     {
         if (other is null) return false;
@@ -595,7 +608,8 @@ public sealed record Holder<T>(
                 if (!draft || __present_Item)
                 {
                     global::Trulic.Runtime.ParseResult<T> __r_0 = __parse_T((__present_Item ? __raw_Item : null), __TrulicParseSupport.Combine(path, "Item"), draft);
-                    if (__r_0.IsSuccess) { if (!draft || typeof(T).IsValueType || !object.ReferenceEquals(__r_0.Value, null)) { Item = __r_0.Value; _ = true; } }
+                    if (!draft && !__r_0.IsSuccess && __r_0.Errors.Count == 0) throw new global::System.InvalidOperationException("The element parser returned no result.");
+                    if (__r_0.IsSuccess) { Item = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
             }
@@ -605,10 +619,11 @@ public sealed record Holder<T>(
         else
         {
             global::Trulic.Runtime.ParseResult<T> __r_1 = __parse_T(__raw_Item, __TrulicParseSupport.Combine(path, "Item"), draft);
-            if (__r_1.IsSuccess) { if (!draft || typeof(T).IsValueType || !object.ReferenceEquals(__r_1.Value, null)) { Item = __r_1.Value; _ = true; } }
+            if (!draft && !__r_1.IsSuccess && __r_1.Errors.Count == 0) throw new global::System.InvalidOperationException("The element parser returned no result.");
+            if (__r_1.IsSuccess) { Item = __r_1.Value; _ = true; }
             else foreach (global::Trulic.Runtime.ParseError __e_1 in __r_1.Errors) errors.Add(__e_1);
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Holder<T>>(draft ? default! : new Holder<T>(Item)) : global::Trulic.Runtime.ParseResult.Failure<Holder<T>>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Holder<T>>(new Holder<T>(Item)) : global::Trulic.Runtime.ParseResult.Failure<Holder<T>>(errors);
     }
 }
 

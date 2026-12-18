@@ -128,7 +128,7 @@ internal sealed class __Trulic13DivisionError12DivideByZeroCaseWireForm : global
             if (__TrulicParseSupport.TryLong(__raw_Attempted, out long __v_0)) { Attempted = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Attempted"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Attempted)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(draft ? default! : new global::Snapshot.Functions.DivisionError.Variants.DivideByZero(Attempted)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(new global::Snapshot.Functions.DivisionError.Variants.DivideByZero(Attempted)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Attempted" };

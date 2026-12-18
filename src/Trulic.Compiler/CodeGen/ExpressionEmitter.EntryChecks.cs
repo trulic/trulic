@@ -276,5 +276,70 @@ internal sealed partial class ExpressionEmitSession
         return checkedParams;
     }
 
+    internal bool WrapEntry(IEnumerable<BoundType?> parameters, IEnumerable<string> capabilities) =>
+        parameters.Any(type => NeedsHostCheck(type) || type is not null && CarriesChecks(type)) || capabilities.Contains("Collation");
+
+    internal bool NeedsHostCheck(BoundType? type) => type?.Identity switch
+    {
+        null => false,
+        // Stop at containers. An alias can hold itself through a list.
+        BoundTypeIdentity.Declared when _typeAnalysis?.ResolveBaseType(type) is
+            { AliasHops: > 0, Base.Identity: BoundTypeIdentity.BuiltIn, Base.TypeArguments.Count: 0 } alias =>
+            NeedsHostCheck(alias.Base),
+        BoundTypeIdentity.BuiltIn { Name: "Boolean" or "Integer" or "Decimal" or "Rational"
+            or "Bytes" or "Uuid" or "Instant" or "Date" or "Time" or "LocalDateTime"
+            or "Duration" or "CalendarDuration" } => false,
+        BoundTypeIdentity.BuiltIn { Name: "Option" or "List" or "Map" } => type.TypeArguments.Any(NeedsHostCheck),
+        _ => true,
+    };
+
+    internal List<Hir.BoundField> HostFields(IEnumerable<Hir.BoundField> fields) =>
+        fields.Where(f => NeedsHostCheck(f.Type.Type)).ToList();
+
+    internal void WriteHostFields(IndentedCodeWriter writer, IReadOnlyList<Hir.BoundField> fields, string contract = EmittedTypeNames.IHostInput)
+    {
+        if (fields.Count == 0) return;
+        using (writer.Block($"void {contract}.ValidateInput(string parameter)"))
+            foreach (var field in fields)
+                WriteHostCheck(writer, field.Type.Type, $"this.{field.Name}", "parameter");
+    }
+
+    internal void WriteHostCheck(IndentedCodeWriter writer, BoundType? type, string value, string parameter, bool nullChecked = false)
+    {
+        if (!NeedsHostCheck(type)) return;
+        if (type?.Identity is BoundTypeIdentity.BuiltIn { Name: "String" })
+        {
+            if (!nullChecked)
+                writer.WriteLine($"if ({value} is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}({parameter});");
+            return;
+        }
+        if (type is not null && _typeAnalysis?.DeclarationOf(type)?.Declaration is Syntax.Views.EnumDeclarationSyntax { Members.Count: > 0 } declared)
+        {
+            var members = string.Join(" or ", declared.Members.Select(m => $"{Spell(type)}.{m.Name}"));
+            writer.WriteLine($"if ({value} is not ({members})) throw new global::System.ArgumentOutOfRangeException({parameter});");
+            return;
+        }
+        writer.WriteLine($"{EmittedTypeNames.HostInput}.Require({value}, {parameter});");
+    }
+
+    internal void WriteHostArguments(IndentedCodeWriter writer, IEnumerable<Hir.BoundParameter> parameters, IEnumerable<string> capabilities)
+    {
+        foreach (var p in parameters)
+        {
+            var name = CSharpSpelling.EscapeCSharpIdentifier(p.Name);
+            WriteHostCheck(writer, p.Type.Type, name, $"nameof({name})");
+        }
+        WriteHostCapabilities(writer, capabilities);
+    }
+
+    internal static void WriteHostCapabilities(IndentedCodeWriter writer, IEnumerable<string> capabilities)
+    {
+        foreach (var capability in capabilities.Where(c => c == "Collation"))
+        {
+            var name = CSharpSpelling.CapabilityReference(capability);
+            writer.WriteLine($"{EmittedTypeNames.HostInput}.Require({name}, nameof({name}));");
+        }
+    }
+
     internal static string EntryBodyName(string function) => function + "__Body";
 }

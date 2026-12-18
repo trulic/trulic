@@ -19,6 +19,12 @@ public static class IntrinsicCallPolicyFunctions
 {
     public static SignatureLookup Lookup(string name)
     {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return Lookup__Body(name);
+    }
+
+    internal static SignatureLookup Lookup__Body(string name)
+    {
         #line default
         #line 200 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject0 = name;
@@ -99,6 +105,12 @@ public static class IntrinsicCallPolicyFunctions
     }
 
     public static CollectionOperationLookup CollectionOperationOf(string name)
+    {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return CollectionOperationOf__Body(name);
+    }
+
+    internal static CollectionOperationLookup CollectionOperationOf__Body(string name)
     {
         #line default
         #line 564 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
@@ -212,6 +224,12 @@ public static class IntrinsicCallPolicyFunctions
     /// </summary>
     public static bool IsCollatedSort(string name, long arity)
     {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return IsCollatedSort__Body(name, arity);
+    }
+
+    internal static bool IsCollatedSort__Body(string name, long arity)
+    {
         #line default
         #line 745 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "sort")) && (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(arity, 2)));
@@ -224,6 +242,13 @@ public static class IntrinsicCallPolicyFunctions
     /// kind does not carry, or one whose argument is a callback, is Unknown.
     /// </summary>
     public static ArgumentLookup ArgumentsOf(string kind, string member)
+    {
+        if (kind is null) throw new global::System.ArgumentNullException(nameof(kind));
+        if (member is null) throw new global::System.ArgumentNullException(nameof(member));
+        return ArgumentsOf__Body(kind, member);
+    }
+
+    internal static ArgumentLookup ArgumentsOf__Body(string kind, string member)
     {
         #line default
         #line 799 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
@@ -388,6 +413,13 @@ public static class IntrinsicCallPolicyFunctions
     /// </summary>
     public static ResultLookup ResultOf(string kind, string member)
     {
+        if (kind is null) throw new global::System.ArgumentNullException(nameof(kind));
+        if (member is null) throw new global::System.ArgumentNullException(nameof(member));
+        return ResultOf__Body(kind, member);
+    }
+
+    internal static ResultLookup ResultOf__Body(string kind, string member)
+    {
         #line default
         #line 873 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column4 = kind;
@@ -487,6 +519,13 @@ public static class IntrinsicCallPolicyFunctions
     /// <c>Join</c> is the separator join, static or with one argument.
     /// </summary>
     public static HostSpellingLookup HostSpelling(string name, string comparison, long arguments, bool onString)
+    {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        if (comparison is null) throw new global::System.ArgumentNullException(nameof(comparison));
+        return HostSpelling__Body(name, comparison, arguments, onString);
+    }
+
+    internal static HostSpellingLookup HostSpelling__Body(string name, string comparison, long arguments, bool onString)
     {
         #line default
         #line 948 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"

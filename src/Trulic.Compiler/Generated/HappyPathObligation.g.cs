@@ -145,7 +145,7 @@ public closed record HappyPathObligation : global::System.IComparable<HappyPathO
                     if (__TrulicParseSupport.TryLong(__raw_Count, out long __v_0)) { Count = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Count"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Count)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<HappyPathObligation>(draft ? default! : global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.UntakenOutcomes(Count)) : global::Trulic.Runtime.ParseResult.Failure<HappyPathObligation>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<HappyPathObligation>(global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.UntakenOutcomes(Count)) : global::Trulic.Runtime.ParseResult.Failure<HappyPathObligation>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Satisfied, MissingHappyPath, UntakenOutcomes" }));
@@ -329,7 +329,7 @@ internal sealed class __Trulic19HappyPathObligation15UntakenOutcomesCaseWireForm
             if (__TrulicParseSupport.TryLong(__raw_Count, out long __v_0)) { Count = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Count"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Count)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes>(draft ? default! : new global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes(Count)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes>(new global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes(Count)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Count" };

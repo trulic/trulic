@@ -842,7 +842,7 @@ public class TimeTypeSetTests
         // The emitted body must CALL the declaration, never a parse of the text.
         var emitted = string.Join("\n", CSharpEmitter.Emit(TrulicParser.Parse(source))
             .Select(e => e.SourceText));
-        Assert.Contains($"{type}(\"{text}\")", emitted, StringComparison.Ordinal);
+        Assert.Contains($"{type}__Body(\"{text}\")", emitted, StringComparison.Ordinal);
         Assert.DoesNotContain($"Parse(\"{text}\"", emitted, StringComparison.Ordinal);
 
         foreach (var entry in RunnableRows(source))

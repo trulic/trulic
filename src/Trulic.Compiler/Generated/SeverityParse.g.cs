@@ -25,7 +25,7 @@ public closed record SeverityParse : global::System.IComparable<SeverityParse>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13SeverityParse10RecognizedCaseWireForm))]
-        public sealed record Recognized(ConfigSeverity Value) : SeverityParse, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Recognized(ConfigSeverity Value) : SeverityParse, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Recognized? other)
             {
@@ -48,6 +48,10 @@ public closed record SeverityParse : global::System.IComparable<SeverityParse>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Value, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13SeverityParse12UnrecognizedCaseWireForm))]
@@ -126,7 +130,7 @@ public closed record SeverityParse : global::System.IComparable<SeverityParse>
                         else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<SeverityParse>(draft ? default! : global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(Value)) : global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<SeverityParse>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(Value)) : global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors);
             }
             case "Unrecognized":
             {
@@ -256,7 +260,7 @@ internal sealed class __Trulic13SeverityParse10RecognizedCaseWireForm : global::
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized>(draft ? default! : new global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized>(new global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Value" };

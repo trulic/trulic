@@ -177,7 +177,7 @@ public closed record Shape : global::System.IComparable<Shape>
                     if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Shape>(draft ? default! : global::Test.MatchDestructure.Shape.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Shape>(global::Test.MatchDestructure.Shape.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
             }
             case "Rect":
             {
@@ -200,7 +200,7 @@ public closed record Shape : global::System.IComparable<Shape>
                     if (__TrulicParseSupport.TryLong(__raw_Height, out long __v_1)) { Height = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Height"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Height)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Shape>(draft ? default! : global::Test.MatchDestructure.Shape.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Shape>(global::Test.MatchDestructure.Shape.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
             }
             case "Point":
             {
@@ -310,7 +310,7 @@ internal sealed class __Trulic5Shape6CircleCaseWireForm : global::System.Text.Js
             if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Shape.Variants.Circle>(draft ? default! : new global::Test.MatchDestructure.Shape.Variants.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Circle>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Shape.Variants.Circle>(new global::Test.MatchDestructure.Shape.Variants.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Circle>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Radius" };
@@ -397,7 +397,7 @@ internal sealed class __Trulic5Shape4RectCaseWireForm : global::System.Text.Json
             if (__TrulicParseSupport.TryLong(__raw_Height, out long __v_1)) { Height = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Height"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Height)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Shape.Variants.Rect>(draft ? default! : new global::Test.MatchDestructure.Shape.Variants.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Rect>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Shape.Variants.Rect>(new global::Test.MatchDestructure.Shape.Variants.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Rect>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Width", "Height" };
@@ -613,7 +613,7 @@ public closed record Blob : global::System.IComparable<Blob>
                     if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Blob>(draft ? default! : global::Test.MatchDestructure.Blob.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<Blob>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Blob>(global::Test.MatchDestructure.Blob.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<Blob>(errors);
             }
             case "Blank":
             {
@@ -716,7 +716,7 @@ internal sealed class __Trulic4Blob6CircleCaseWireForm : global::System.Text.Jso
             if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Blob.Variants.Circle>(draft ? default! : new global::Test.MatchDestructure.Blob.Variants.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Circle>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Blob.Variants.Circle>(new global::Test.MatchDestructure.Blob.Variants.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Circle>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Radius" };
@@ -807,8 +807,13 @@ namespace Test.MatchDestructure;
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic3BoxWireForm))]
 public sealed record Box(
-    Shape Content) : global::System.IComparable<Box>
+    Shape Content) : global::System.IComparable<Box>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Content, parameter);
+    }
+
     public bool Equals(Box? other)
     {
         if (other is null) return false;
@@ -870,7 +875,7 @@ public sealed record Box(
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box>(draft ? default! : new Box(Content)) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Box>(new Box(Content)) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
     }
 }
 
@@ -993,6 +998,12 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static long Area(this Shape s)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(s, nameof(s));
+        return Area__Body(s);
+    }
+
+    internal static long Area__Body(Shape s)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Area", 0, new object?[] { s }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -1029,6 +1040,12 @@ public static class MatchDestructureFunctions
     /// by TRULIC2067).
     /// </summary>
     public static string Label(this Shape s)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(s, nameof(s));
+        return Label__Body(s);
+    }
+
+    internal static string Label__Body(Shape s)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Label", 0, new object?[] { s }) : -1;
         long __stage = 0;
@@ -1071,6 +1088,12 @@ public static class MatchDestructureFunctions
     /// and unguarded, with a literal sub-pattern in payload position.
     /// </summary>
     public static string Describe(this Shape s)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(s, nameof(s));
+        return Describe__Body(s);
+    }
+
+    internal static string Describe__Body(Shape s)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Describe", 0, new object?[] { s }) : -1;
         long __stage = 0;
@@ -1149,6 +1172,12 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static string BlobKind(this Blob b)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(b, nameof(b));
+        return BlobKind__Body(b);
+    }
+
+    internal static string BlobKind__Body(Blob b)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchDestructure.BlobKind", 0, new object?[] { b }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -1184,6 +1213,12 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static Box Wrap(this Shape s)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(s, nameof(s));
+        return Wrap__Body(s);
+    }
+
+    internal static Box Wrap__Body(Shape s)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Wrap", 0, new object?[] { s }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -1207,6 +1242,12 @@ public static class MatchDestructureFunctions
     /// pattern but not the binding, which is what let the row-scope defect hide.
     /// </summary>
     public static long Score(this Shape s, bool urgent)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(s, nameof(s));
+        return Score__Body(s, urgent);
+    }
+
+    internal static long Score__Body(Shape s, bool urgent)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Score", 0, new object?[] { s, urgent }) : -1;
         long __stage = 0;

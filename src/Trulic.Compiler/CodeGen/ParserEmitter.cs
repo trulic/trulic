@@ -235,6 +235,7 @@ public static class ParserEmitter
             EmitParseValue(sb, "            ", "input", "path", innerType, "__opt",
                 registry, new HashSet<string>(StringComparer.Ordinal), type => registry.Render(type),
                 redact: false, "__optOk", new Ctr());
+            sb.AppendLine($"            if (draft && !__optOk && errors.Count == 0) return default;");
             sb.AppendLine($"            if (!__optOk) return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
             if (TypeContainsRecordOrUnion(innerType.Type, registry.Analysis))
                 sb.AppendLine($"            if (!draft) value = {EmittedTypeNames.Option}.Some<{innerCs}>(__opt);");
@@ -262,10 +263,9 @@ public static class ParserEmitter
             sb.AppendLine($"        if ({guard}!({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
         }
 
-        var aliasReturn = deferAliasInDraft
-            ? $"(draft ? default : new {name}(value, __checked: true))"
-            : $"new {name}(value, __checked: true)";
-        sb.AppendLine($"        return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{name}>({aliasReturn}) : {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
+        if (deferAliasInDraft)
+            sb.AppendLine("        if (draft && errors.Count == 0) return default;");
+        sb.AppendLine($"        return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{name}>(new {name}(value, __checked: true)) : {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
         sb.AppendLine("    }");
         return sb.ToString();
     }
@@ -367,7 +367,7 @@ public static class ParserEmitter
         }
 
         var ctorArgs = string.Join(", ", fields.Select(f => CSharpSpelling.EscapeCSharpIdentifier(f.Name)));
-        sb.AppendLine($"        return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>(draft ? default! : new {resultType}({ctorArgs})) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
+        sb.AppendLine($"        return errors.Count == 0 ? draft ? default : {EmittedTypeNames.ParseResult}.Success<{resultType}>(new {resultType}({ctorArgs})) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
         sb.AppendLine("    }");
         return sb.ToString();
     }
@@ -507,6 +507,7 @@ public static class ParserEmitter
                 new HashSet<string>(typeParams, StringComparer.Ordinal), Render, redact, "ok", new Ctr());
             sb.AppendLine("        }");
         }
+        sb.AppendLine("        if (draft && errors.Count == 0 && !ok) return default;");
         sb.AppendLine($"        return ok && errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>(value) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
         sb.AppendLine("    }");
         return sb.ToString();
@@ -531,11 +532,8 @@ public static class ParserEmitter
         {
             var tpCs = render(type);
             sb.AppendLine($"{ind}{EmittedTypeNames.ParseResult}<{tpCs}> __r{t} = {DelegateName(type.Head)}({rawExpr}, {pathExpr}, draft);");
-            sb.AppendLine($"{ind}if (__r{t}.IsSuccess) {{ if (!draft || typeof({tpCs}).IsValueType || !object.ReferenceEquals(__r{t}.Value, null)) {{ {assignTo} = __r{t}.Value; {okFlag} = true; }} }}");
-            var addTp = redact
-                ? $"errors.Add({EmittedTypeNames.ParseSupportClass}.Redact(__e{t}))"
-                : $"errors.Add(__e{t})";
-            sb.AppendLine($"{ind}else foreach ({EmittedTypeNames.ParseError} __e{t} in __r{t}.Errors) {addTp};");
+            sb.AppendLine($"{ind}if (!draft && !__r{t}.IsSuccess && __r{t}.Errors.Count == 0) throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"The element parser returned no result.\");");
+            EmitMerge(sb, ind, $"__r{t}", assignTo, okFlag, redact, t);
             return;
         }
 
@@ -928,7 +926,7 @@ public static class ParserEmitter
             }
             var safeTypeCase = EmittedTypeNames.SafeCaseMethodSuffix(typeCase.CaseName);
             var buildTypeCase = governed ? $"__New_{safeTypeCase}(__value)" : $"new {resultType}(__value)";
-            sb.AppendLine($"                return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>(draft ? default! : {buildTypeCase}) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
+            sb.AppendLine($"                return errors.Count == 0 ? draft ? default : {EmittedTypeNames.ParseResult}.Success<{resultType}>({buildTypeCase}) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
             sb.AppendLine("            }");
         }
         foreach (var variant in decl.Variants)
@@ -1100,7 +1098,7 @@ public static class ParserEmitter
             }
         }
         var ctorArgs = string.Join(", ", variant.Fields.Select(f => CSharpSpelling.EscapeCSharpIdentifier(f.Name)));
-        sb.AppendLine($"{indent}return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>(draft ? default! : {buildResult(ctorArgs)}) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
+        sb.AppendLine($"{indent}return errors.Count == 0 ? draft ? default : {EmittedTypeNames.ParseResult}.Success<{resultType}>({buildResult(ctorArgs)}) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
     }
 
     private static bool TypeContainsRecordOrUnion(BoundType? type, ModuleAnalysis analysis, bool includeTypeParameters = true, HashSet<string>? visited = null)
@@ -1358,6 +1356,7 @@ public static class ParserEmitter
             sb.AppendLine(parser.IsExternal
                 ? $"{ind}{(acceptsExisting ? "else " : "")}__bv = __restoreToken is not null ? {callTarget}.__RestoreAt({rawExpr}, path, __restoreToken{elemArgs}) : {EmittedTypeNames.TrulicJson}.ParseExternal<{baseCs}>({rawExpr}, path, draft, __r{p} => {callTarget}.Parse(__r{p}{elemArgs}), __r{p} => {callTarget}.ParseInput(__r{p}{elemArgs}));"
                 : $"{ind}{(acceptsExisting ? "else " : "")}__bv = __restoreToken is not null ? {callTarget}.__RestoreAt({rawExpr}, path, __restoreToken{elemArgs}) : {callTarget}.ParseAt({rawExpr}, path, draft{elemArgs});");
+            sb.AppendLine($"{ind}if (draft && !__bv.IsSuccess && __bv.Errors.Count == 0) return default;");
             sb.AppendLine($"{ind}if (!__bv.IsSuccess) {{ foreach ({EmittedTypeNames.ParseError} __e in __bv.Errors) errors.Add(__e); return {EmittedTypeNames.ParseResult}.Failure<{resultTypeName}>(errors); }}");
             sb.AppendLine($"{ind}{baseCs} {assignTo} = __bv.Value;");
             return;
@@ -1383,6 +1382,7 @@ public static class ParserEmitter
                 registry, new HashSet<string>(StringComparer.Ordinal), type => registry.Render(type),
                 redact: false, "__covok", new Ctr());
             // EmitParseValue already accumulated the specific element/format errors.
+            sb.AppendLine($"{ind}if (draft && !__covok && errors.Count == 0) return default;");
             sb.AppendLine($"{ind}if (!__covok) return {EmittedTypeNames.ParseResult}.Failure<{resultTypeName}>(errors);");
             return;
         }

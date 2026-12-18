@@ -12,7 +12,7 @@ namespace Snapshot.AliasChainLocal;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid)]
-public readonly record struct Mid : global::System.IComparable<Mid>
+public readonly record struct Mid : global::System.IComparable<Mid>, global::Trulic.Runtime.Internal.IHostInput
 {
     private readonly Status __value;
 
@@ -28,14 +28,17 @@ public readonly record struct Mid : global::System.IComparable<Mid>
 
     public void Deconstruct(out Status Value) => Value = __value;
 
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter) => global::Trulic.Runtime.Internal.HostInput.Require(Value, parameter);
     public static Mid Create(Status value)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         return new Mid(value, __checked: true);
     }
 
     [global::Trulic.Runtime.Internal.TrulicAliasValidatorAttribute]
     public static bool Validate(Status value)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         return true;
     }
 
@@ -73,9 +76,11 @@ public readonly record struct Mid : global::System.IComparable<Mid>
         global::Trulic.Runtime.ParseResult<global::Snapshot.AliasChainLocal.Status> __bv;
         if (input is global::Snapshot.AliasChainLocal.Status __exb) { global::Trulic.Runtime.Internal.EntryVerify.Value(__exb); __bv = global::Trulic.Runtime.ParseResult.Success<global::Snapshot.AliasChainLocal.Status>(__exb); }
         else __bv = __restoreToken is not null ? global::Snapshot.AliasChainLocal.Status.__RestoreAt(input, path, __restoreToken) : global::Snapshot.AliasChainLocal.Status.ParseAt(input, path, draft);
+        if (draft && !__bv.IsSuccess && __bv.Errors.Count == 0) return default;
         if (!__bv.IsSuccess) { foreach (global::Trulic.Runtime.ParseError __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Mid>(errors); }
         global::Snapshot.AliasChainLocal.Status value = __bv.Value;
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Mid>((draft ? default : new Mid(value, __checked: true))) : global::Trulic.Runtime.ParseResult.Failure<Mid>(errors);
+        if (draft && errors.Count == 0) return default;
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Mid>(new Mid(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Mid>(errors);
     }
 }
 
@@ -93,7 +98,7 @@ namespace Snapshot.AliasChainLocal;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid)]
-public readonly record struct Public : global::System.IComparable<Public>
+public readonly record struct Public : global::System.IComparable<Public>, global::Trulic.Runtime.Internal.IHostInput
 {
     private readonly Mid __value;
 
@@ -109,14 +114,17 @@ public readonly record struct Public : global::System.IComparable<Public>
 
     public void Deconstruct(out Mid Value) => Value = __value;
 
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter) => global::Trulic.Runtime.Internal.HostInput.Require(Value, parameter);
     public static Public Create(Mid value)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         return new Public(value, __checked: true);
     }
 
     [global::Trulic.Runtime.Internal.TrulicAliasValidatorAttribute]
     public static bool Validate(Mid value)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         return true;
     }
 
@@ -155,9 +163,11 @@ public readonly record struct Public : global::System.IComparable<Public>
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Public>(errors); }
         global::Trulic.Runtime.ParseResult<global::Snapshot.AliasChainLocal.Mid> __bv;
         __bv = __restoreToken is not null ? global::Snapshot.AliasChainLocal.Mid.__RestoreAt(input, path, __restoreToken) : global::Snapshot.AliasChainLocal.Mid.ParseAt(input, path, draft);
+        if (draft && !__bv.IsSuccess && __bv.Errors.Count == 0) return default;
         if (!__bv.IsSuccess) { foreach (global::Trulic.Runtime.ParseError __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Public>(errors); }
         global::Snapshot.AliasChainLocal.Mid value = __bv.Value;
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Public>((draft ? default : new Public(value, __checked: true))) : global::Trulic.Runtime.ParseResult.Failure<Public>(errors);
+        if (draft && errors.Count == 0) return default;
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Public>(new Public(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Public>(errors);
     }
 }
 
@@ -287,7 +297,7 @@ public closed record Status : global::System.IComparable<Status>
                     if (__TrulicParseSupport.TryLong(__raw_Level, out long __v_0)) { Level = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Level"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Level)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Status>(draft ? default! : global::Snapshot.AliasChainLocal.Status.Active(Level)) : global::Trulic.Runtime.ParseResult.Failure<Status>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Status>(global::Snapshot.AliasChainLocal.Status.Active(Level)) : global::Trulic.Runtime.ParseResult.Failure<Status>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Draft, Active" }));
@@ -427,7 +437,7 @@ internal sealed class __Trulic6Status6ActiveCaseWireForm : global::System.Text.J
             if (__TrulicParseSupport.TryLong(__raw_Level, out long __v_0)) { Level = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Level"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Level)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.AliasChainLocal.Status.Variants.Active>(draft ? default! : new global::Snapshot.AliasChainLocal.Status.Variants.Active(Level)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.AliasChainLocal.Status.Variants.Active>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.AliasChainLocal.Status.Variants.Active>(new global::Snapshot.AliasChainLocal.Status.Variants.Active(Level)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.AliasChainLocal.Status.Variants.Active>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Level" };

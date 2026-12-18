@@ -155,6 +155,7 @@ public static class UnionEmitter
         if (isDomainEvent) baseTypes.Add(EmittedTypeNames.IDomainEvent);
         baseTypes.Add($"{EmittedFrameworkTypeNames.IEquatable}<{self}>");
         baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{self}>");
+        baseTypes.Add(EmittedTypeNames.IHostInput);
         if (session.Expressions.DeclarationVerifies(decl))
             baseTypes.Add(ExpressionEmitSession.RecheckedInterface);
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
@@ -179,6 +180,18 @@ public static class UnionEmitter
             writer.WriteLine();
             writer.WriteLine("/// <summary>The value of the case this union holds.</summary>");
             writer.WriteLine("public object? Value => _value;");
+            using (writer.Block($"void {EmittedTypeNames.IHostInput}.ValidateInput(string parameter)"))
+            {
+                writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(_value, parameter);");
+                // A host can implement two trait cases. A match can read either, regardless of the stored tag.
+                for (var i = 0; i < decl.TypeCases.Length; i++)
+                {
+                    if (!isTrait(decl.TypeCases[i])) continue;
+                    writer.WriteLine($"if (_value is not {EmittedTypeNames.IHostInput} && _value is {EmittedTypeNames.IHostInput}<{cases[i].Type}> __trait{i})");
+                    using (writer.Indent())
+                        writer.WriteLine($"__trait{i}.ValidateInput(parameter);");
+                }
+            }
             writer.WriteLine();
             writer.WriteLine("/// <summary>The case this union holds, as its declaration writes it.</summary>");
             writer.WriteLine("public string Case => _case switch");
@@ -295,8 +308,11 @@ public static class UnionEmitter
                         }
                         var fields = string.Join(", ", variant.Fields.Select(f =>
                             $"{session.Common.ResolveType(f.Type)} {f.Name}"));
-                        using (writer.Block($"public sealed record {variant.Name}({fields}) : {EmittedTypeNames.IDeclaredVariant}"))
+                        var inputs = session.Expressions.HostFields(variant.Fields);
+                        var contract = inputs.Count == 0 ? "" : $", {EmittedTypeNames.IHostInput}";
+                        using (writer.Block($"public sealed record {variant.Name}({fields}) : {EmittedTypeNames.IDeclaredVariant}{contract}"))
                         {
+                            session.Expressions.WriteHostFields(writer, inputs);
                             WriteRendered(writer, (sb, indent) =>
                                 CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: indent));
                             WriteRendered(writer, (sb, indent) => CommonEmitter.EmitValueEquality(
@@ -535,6 +551,9 @@ public static class UnionEmitter
                     if (caseAttributes?.Invoke(variant.Name) is { } caseAttr)
                         writer.WriteLine(caseAttr);
                     var marker = declaredVariants ? $", {EmittedTypeNames.IDeclaredVariant}" : "";
+                    var inputs = session.Expressions.HostFields(variant.Fields);
+                    if (declaredVariants && inputs.Count > 0)
+                        marker += $", {EmittedTypeNames.IHostInput}";
                     if (!governed)
                     {
                         if (variant.Fields.Length > 0)
@@ -557,7 +576,10 @@ public static class UnionEmitter
                                 WriteRendered(writer, (sb, indent) =>
                                     CommonEmitter.EmitValueRendering(sb, variantFields, derived: true, indent: indent));
                                 if (declaredVariants)
+                                {
+                                    session.Expressions.WriteHostFields(writer, inputs);
                                     WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), indent));
+                                }
                             }
                         }
                         else if (declaredVariants)
@@ -617,7 +639,10 @@ public static class UnionEmitter
                                     CommonEmitter.EmitClassValueMembers(sb, variant.Name, variant.Name, members, members, emitDeconstruct: true, indent: indent));
                             }
                             if (declaredVariants)
+                            {
+                                session.Expressions.WriteHostFields(writer, inputs);
                                 WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), indent));
+                            }
                         }
                     }
                 }

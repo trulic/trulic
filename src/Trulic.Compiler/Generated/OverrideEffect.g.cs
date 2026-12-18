@@ -30,7 +30,7 @@ public closed record OverrideEffect : global::System.IComparable<OverrideEffect>
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic14OverrideEffect8AdjustedCaseWireForm))]
-        public sealed record Adjusted(RenderedSeverity Severity) : OverrideEffect, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Adjusted(RenderedSeverity Severity) : OverrideEffect, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Adjusted? other)
             {
@@ -53,6 +53,10 @@ public closed record OverrideEffect : global::System.IComparable<OverrideEffect>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Severity, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Severity", this.Severity) };
         }
     }
@@ -130,7 +134,7 @@ public closed record OverrideEffect : global::System.IComparable<OverrideEffect>
                         else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(draft ? default! : global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Dropped, Adjusted" }));
@@ -294,7 +298,7 @@ internal sealed class __Trulic14OverrideEffect8AdjustedCaseWireForm : global::Sy
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(draft ? default! : new global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(new global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Severity" };

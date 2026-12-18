@@ -717,7 +717,8 @@ internal sealed partial class ExpressionEmitSession
             arguments.AddRange(callee.Capabilities.Select(capability =>
                 CSharpSpelling.CapabilityReference(Analysis.Capabilities.Resolve(capability) ?? capability)));
         var name = function is not null
-            && _typeAnalysis!.ParameterTypesOf(function).Any(type => type is not null && CarriesChecks(type))
+            && !_session.IsExternalModule(target.Module)
+            && WrapEntry(_typeAnalysis!.ParameterTypesOf(function), function.Capabilities)
             ? EntryBodyName(target.Name)
             : target.Name;
         return $"{FunctionTarget(target.Module, name)}({string.Join(", ", arguments)})";

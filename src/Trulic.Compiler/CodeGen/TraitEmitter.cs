@@ -17,8 +17,14 @@ public static class TraitEmitter
         var writer = new IndentedCodeWriter();
         writer.WriteRendered(CommonEmitter.EmitDocText(decl.Doc, crefs: docCrefs));
         writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
-        using (writer.Block($"{decl.Visibility.CSharpAccessibility()} interface {EmittedTypeNames.ForTrait(decl.Name)}"))
+        var inputs = session.Expressions.HostFields(decl.Fields);
+        var name = EmittedTypeNames.ForTrait(decl.Name);
+        // A host can implement several traits. Each needs its own default interface method.
+        var contract = $"{EmittedTypeNames.IHostInput}<{name}>";
+        var baseClause = inputs.Count == 0 ? "" : $" : {contract}";
+        using (writer.Block($"{decl.Visibility.CSharpAccessibility()} interface {name}{baseClause}"))
         {
+            session.Expressions.WriteHostFields(writer, inputs, contract);
             foreach (var field in decl.Fields)
             {
                 writer.WriteRendered(CommonEmitter.EmitDocText(field.Doc, writer.CurrentIndent, docCrefs));

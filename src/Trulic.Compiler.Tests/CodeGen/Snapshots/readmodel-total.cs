@@ -120,7 +120,7 @@ public closed record CounterEvent : global::System.IComparable<CounterEvent>
                     if (__TrulicParseSupport.TryLong(__raw_By, out long __v_0)) { By = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "By"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_By)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CounterEvent>(draft ? default! : global::Snapshot.ReadModels.CounterEvent.Incremented(By)) : global::Trulic.Runtime.ParseResult.Failure<CounterEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<CounterEvent>(global::Snapshot.ReadModels.CounterEvent.Incremented(By)) : global::Trulic.Runtime.ParseResult.Failure<CounterEvent>(errors);
             }
             case "Reset":
             {
@@ -223,7 +223,7 @@ internal sealed class __Trulic12CounterEvent11IncrementedCaseWireForm : global::
             if (__TrulicParseSupport.TryLong(__raw_By, out long __v_0)) { By = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "By"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_By)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(draft ? default! : new global::Snapshot.ReadModels.CounterEvent.Variants.Incremented(By)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(new global::Snapshot.ReadModels.CounterEvent.Variants.Incremented(By)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "By" };
@@ -405,7 +405,7 @@ public sealed class Counter : global::System.IEquatable<Counter>, global::System
             if (__TrulicParseSupport.TryLong(__raw_Total, out long __v_0)) { Total = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Total"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Total)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Counter>(draft ? default! : new Counter(Total)) : global::Trulic.Runtime.ParseResult.Failure<Counter>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Counter>(new Counter(Total)) : global::Trulic.Runtime.ParseResult.Failure<Counter>(errors);
     }
 
     [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -462,6 +462,7 @@ public sealed class Counter : global::System.IEquatable<Counter>, global::System
             Counter __state = state;
             foreach (global::Snapshot.ReadModels.CounterEvent __event in events)
             {
+                global::Trulic.Runtime.Internal.HostInput.Require(__event, nameof(events));
                 __state = Apply(__state, __event);
             }
             return __state;
@@ -550,8 +551,17 @@ public static class CounterTransitions
     public static Counter Initial => Counter.__Transitions.Initial;
 
     /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
-    public static Counter Apply(Counter self, global::Snapshot.ReadModels.CounterEvent @event) => Counter.__Transitions.Apply(self, @event);
-    public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<global::Snapshot.ReadModels.CounterEvent> events) => Counter.__Transitions.Replay(state, events);
+    public static Counter Apply(Counter self, global::Snapshot.ReadModels.CounterEvent @event)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        global::Trulic.Runtime.Internal.HostInput.Require(@event, nameof(@event));
+        return Counter.__Transitions.Apply(self, @event);
+    }
+    public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<global::Snapshot.ReadModels.CounterEvent> events)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(state, nameof(state));
+        return Counter.__Transitions.Replay(state, events);
+    }
     public static Counter Replay(global::System.Collections.Generic.IEnumerable<global::Snapshot.ReadModels.CounterEvent> events) => Counter.__Transitions.Replay(events);
 
 }

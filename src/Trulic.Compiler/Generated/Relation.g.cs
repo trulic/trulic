@@ -35,7 +35,7 @@ public closed record Relation : global::System.IComparable<Relation>
         /// Two built-in scalars, by name.
         /// </summary>
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic8Relation7ScalarsCaseWireForm))]
-        public sealed record Scalars(string Value, string Slot) : Relation, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Scalars(string Value, string Slot) : Relation, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Scalars? other)
             {
@@ -61,6 +61,11 @@ public closed record Relation : global::System.IComparable<Relation>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                if (this.Value is null) throw new global::System.ArgumentNullException(parameter);
+                if (this.Slot is null) throw new global::System.ArgumentNullException(parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value), new global::System.Collections.Generic.KeyValuePair<string, object?>("Slot", this.Slot) };
         }
         /// <summary>
@@ -200,7 +205,7 @@ public closed record Relation : global::System.IComparable<Relation>
                     if (__TrulicParseSupport.TryString(__raw_Slot, out string __v_1)) { Slot = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Slot)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Relation>(draft ? default! : global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Scalars(Value, Slot)) : global::Trulic.Runtime.ParseResult.Failure<Relation>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Relation>(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Scalars(Value, Slot)) : global::Trulic.Runtime.ParseResult.Failure<Relation>(errors);
             }
             case "AlongAliasChain":
             {
@@ -386,7 +391,7 @@ internal sealed class __Trulic8Relation7ScalarsCaseWireForm : global::System.Tex
             if (__TrulicParseSupport.TryString(__raw_Slot, out string __v_1)) { Slot = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Slot"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Slot)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars>(draft ? default! : new global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars(Value, Slot)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars>(new global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars(Value, Slot)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Value", "Slot" };

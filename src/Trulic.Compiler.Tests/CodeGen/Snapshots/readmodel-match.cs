@@ -470,7 +470,7 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ReviewEvent6ScoredCaseWireForm))]
-        public sealed record Scored(Grade G) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Scored(Grade G) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Scored? other)
             {
@@ -493,10 +493,14 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.G, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ReviewEvent8WeightedCaseWireForm))]
-        public sealed record Weighted(Grade G, long Weight) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Weighted(Grade G, long Weight) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Weighted? other)
             {
@@ -522,10 +526,14 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.G, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G), new global::System.Collections.Generic.KeyValuePair<string, object?>("Weight", this.Weight) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ReviewEvent6TabledCaseWireForm))]
-        public sealed record Tabled(Grade G) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Tabled(Grade G) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Tabled? other)
             {
@@ -548,10 +556,14 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.G, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ReviewEvent5BoundCaseWireForm))]
-        public sealed record Bound(Grade G) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Bound(Grade G) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Bound? other)
             {
@@ -574,6 +586,10 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.G, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ReviewEvent6ClosedCaseWireForm))]
@@ -687,7 +703,7 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
                         else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(draft ? default! : global::Test.ReadModelMatch.ReviewEvent.Scored(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Scored(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Weighted":
             {
@@ -715,7 +731,7 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
                     if (__TrulicParseSupport.TryLong(__raw_Weight, out long __v_1)) { Weight = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Weight"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Weight)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(draft ? default! : global::Test.ReadModelMatch.ReviewEvent.Weighted(G, Weight)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Weighted(G, Weight)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Tabled":
             {
@@ -734,7 +750,7 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
                         else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(draft ? default! : global::Test.ReadModelMatch.ReviewEvent.Tabled(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Tabled(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Bound":
             {
@@ -753,7 +769,7 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
                         else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(draft ? default! : global::Test.ReadModelMatch.ReviewEvent.Bound(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Bound(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Closed":
             {
@@ -894,7 +910,7 @@ internal sealed class __Trulic11ReviewEvent6ScoredCaseWireForm : global::System.
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored>(draft ? default! : new global::Test.ReadModelMatch.ReviewEvent.Variants.Scored(G)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored>(new global::Test.ReadModelMatch.ReviewEvent.Variants.Scored(G)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "G" };
@@ -1006,7 +1022,7 @@ internal sealed class __Trulic11ReviewEvent8WeightedCaseWireForm : global::Syste
             if (__TrulicParseSupport.TryLong(__raw_Weight, out long __v_1)) { Weight = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Weight"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Weight)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted>(draft ? default! : new global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted(G, Weight)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted>(new global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted(G, Weight)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "G", "Weight" };
@@ -1117,7 +1133,7 @@ internal sealed class __Trulic11ReviewEvent6TabledCaseWireForm : global::System.
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled>(draft ? default! : new global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled(G)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled>(new global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled(G)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "G" };
@@ -1220,7 +1236,7 @@ internal sealed class __Trulic11ReviewEvent5BoundCaseWireForm : global::System.T
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound>(draft ? default! : new global::Test.ReadModelMatch.ReviewEvent.Variants.Bound(G)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound>(new global::Test.ReadModelMatch.ReviewEvent.Variants.Bound(G)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "G" };
@@ -1327,8 +1343,13 @@ namespace Test.ReadModelMatch;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5TallyWireForm))]
-public sealed class Tally : global::System.IEquatable<Tally>, global::System.IComparable<Tally>
+public sealed class Tally : global::System.IEquatable<Tally>, global::System.IComparable<Tally>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Stage, parameter);
+    }
+
     public long Passed { get; }
     public long Failed { get; }
     public Phase Stage { get; }
@@ -1465,7 +1486,7 @@ public sealed class Tally : global::System.IEquatable<Tally>, global::System.ICo
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Tally>(draft ? default! : new Tally(Passed, Failed, Stage)) : global::Trulic.Runtime.ParseResult.Failure<Tally>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<Tally>(new Tally(Passed, Failed, Stage)) : global::Trulic.Runtime.ParseResult.Failure<Tally>(errors);
     }
 
     [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -1595,7 +1616,7 @@ public sealed class Tally : global::System.IEquatable<Tally>, global::System.ICo
                         {
                             return self switch
                             {
-                                _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled __m2 && __m2 is var evt) => (((__line = 72) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(8, 0)) ? self.__TransitionCopy(Passed: ((__line = 73) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, global::Test.ReadModelMatch.ReadModelMatchFunctions.TablePassed(evt.G, self.Stage)) : throw new global::System.InvalidOperationException()), Failed: ((__line = 74) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Failed, global::Test.ReadModelMatch.ReadModelMatchFunctions.TableFailed(evt.G, self.Stage)) : throw new global::System.InvalidOperationException())) : throw new global::System.InvalidOperationException()),
+                                _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled __m2 && __m2 is var evt) => (((__line = 72) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(8, 0)) ? self.__TransitionCopy(Passed: ((__line = 73) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, global::Test.ReadModelMatch.ReadModelMatchFunctions.TablePassed__Body(evt.G, self.Stage)) : throw new global::System.InvalidOperationException()), Failed: ((__line = 74) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Failed, global::Test.ReadModelMatch.ReadModelMatchFunctions.TableFailed__Body(evt.G, self.Stage)) : throw new global::System.InvalidOperationException())) : throw new global::System.InvalidOperationException()),
                                 _ => throw new global::System.InvalidOperationException("the fact 'Tabled' has no arrow from this state"),
                             };
                         }
@@ -1680,6 +1701,7 @@ public sealed class Tally : global::System.IEquatable<Tally>, global::System.ICo
             Tally __state = state;
             foreach (global::Test.ReadModelMatch.ReviewEvent __event in events)
             {
+                global::Trulic.Runtime.Internal.HostInput.Require(__event, nameof(events));
                 __state = Apply(__state, __event);
             }
             return __state;
@@ -1808,8 +1830,17 @@ public static class TallyTransitions
     public static Tally Initial => Tally.__Transitions.Initial;
 
     /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
-    public static Tally Apply(Tally self, global::Test.ReadModelMatch.ReviewEvent @event) => Tally.__Transitions.Apply(self, @event);
-    public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events) => Tally.__Transitions.Replay(state, events);
+    public static Tally Apply(Tally self, global::Test.ReadModelMatch.ReviewEvent @event)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        global::Trulic.Runtime.Internal.HostInput.Require(@event, nameof(@event));
+        return Tally.__Transitions.Apply(self, @event);
+    }
+    public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(state, nameof(state));
+        return Tally.__Transitions.Replay(state, events);
+    }
     public static Tally Replay(global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events) => Tally.__Transitions.Replay(events);
 
 }
@@ -1833,6 +1864,13 @@ public static class ReadModelMatchFunctions
     /// The passing step a tabled grade takes in a phase.
     /// </summary>
     public static long TablePassed(this Grade g, Phase phase)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(g, nameof(g));
+        global::Trulic.Runtime.Internal.HostInput.Require(phase, nameof(phase));
+        return TablePassed__Body(g, phase);
+    }
+
+    internal static long TablePassed__Body(Grade g, Phase phase)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.ReadModelMatch.TablePassed", 0, new object?[] { g, phase }) : -1;
         long __stage = 0;
@@ -1864,6 +1902,13 @@ public static class ReadModelMatchFunctions
     /// The failing step a tabled grade takes in a phase.
     /// </summary>
     public static long TableFailed(this Grade g, Phase phase)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(g, nameof(g));
+        global::Trulic.Runtime.Internal.HostInput.Require(phase, nameof(phase));
+        return TableFailed__Body(g, phase);
+    }
+
+    internal static long TableFailed__Body(Grade g, Phase phase)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.ReadModelMatch.TableFailed", 0, new object?[] { g, phase }) : -1;
         long __stage = 0;

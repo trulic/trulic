@@ -21,7 +21,7 @@ public closed record SignatureLookup : global::System.IComparable<SignatureLooku
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic15SignatureLookup5FoundCaseWireForm))]
-        public sealed record Found(IntrinsicSignature Value) : SignatureLookup, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Found(IntrinsicSignature Value) : SignatureLookup, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Found? other)
             {
@@ -44,6 +44,10 @@ public closed record SignatureLookup : global::System.IComparable<SignatureLooku
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Value, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic15SignatureLookup7UnknownCaseWireForm))]
@@ -122,7 +126,7 @@ public closed record SignatureLookup : global::System.IComparable<SignatureLooku
                         else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                     }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<SignatureLookup>(draft ? default! : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors);
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<SignatureLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors);
             }
             case "Unknown":
             {
@@ -366,7 +370,7 @@ internal sealed class __Trulic15SignatureLookup5FoundCaseWireForm : global::Syst
                 else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found>(draft ? default! : new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found>(errors);
+        return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Value" };

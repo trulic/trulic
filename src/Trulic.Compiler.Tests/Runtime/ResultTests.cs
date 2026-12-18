@@ -278,12 +278,17 @@ public class ResultTests
             () => Result.Ok<int, string>(1).Bind<int>(null!)).ParamName);
 
     [Fact]
-    public void Map_OnDefaultResult_PropagatesErrorWithoutThrow()
+    public void UntouchedSlot_CannotDispatchEitherBranch()
     {
-        // The policy governs the factories, not the degenerate default struct:
-        // propagating the (null) error payload of default(Result<,>) through
-        // Map/Bind must not trip the factory guards.
-        Assert.True(default(Result<int, string>).Map(v => v + 1).IsError);
-        Assert.True(default(Result<int, string>).Bind(v => Result.Ok<int, string>(v)).IsError);
+        var slot = default(Result<int, string>);
+        Assert.Throws<InvalidOperationException>(() => slot.Value);
+        Assert.Throws<InvalidOperationException>(() => slot.Error);
+        Assert.Throws<InvalidOperationException>(() => slot.Match(x => x, _ => -1));
+        Assert.Throws<InvalidOperationException>(() => slot.Map(x => x));
+        Assert.Throws<InvalidOperationException>(() => slot.Bind(x => Result.Ok<int, string>(x)));
+        Assert.Throws<InvalidOperationException>(() => slot.MapError(x => x));
+        Assert.Equal("Uninitialized", slot.ToString());
+        Assert.NotEqual(default, Result.Error<int, int>(0));
+        Assert.NotEqual(default, Result.Ok<int, int>(0));
     }
 }
