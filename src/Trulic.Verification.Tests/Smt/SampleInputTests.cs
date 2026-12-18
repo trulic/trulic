@@ -109,6 +109,19 @@ public sealed class SampleInputTests
         Assert.Contains("Approved", result.SolverRefusal);
     }
 
+    [Fact]
+    public void APartialCrossCheckKeepsTheCountsOfTheAssertionsItReached()
+    {
+        var result = Quote("""
+            verify "admitted" forall (n) where n >= 20 {
+              (n) == false
+              (-n) == true
+            }
+            """, local: true, positive: true);
+        Assert.Equal(CrossCheckKind.NotRun, result.CrossCheck!.Kind);
+        Assert.Matches(@"samples per assertion \(1: [1-9][0-9]*, 2: 0\)", result.CrossCheck.Detail);
+    }
+
     [Theory]
     [InlineData("false", VerificationState.Failed)]
     [InlineData("true", VerificationState.Unverified)]

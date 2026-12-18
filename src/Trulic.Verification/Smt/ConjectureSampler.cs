@@ -22,7 +22,7 @@ public sealed partial class ConjectureSampler
         Verified,   // No counter-example in any sample; reports evaluated case count and seed
         Failed,     // A sample produced a counter-example
         Unverified, // The Core-IR evaluator could not run a sample (a form it refuses)
-        Refused,    // Sampler declined; `Decline` says which of the four declines it was
+        Refused,    // The sampler declined for the reason in `Decline`.
     }
 
     public enum Decline
@@ -34,6 +34,8 @@ public sealed partial class ConjectureSampler
         BindingDomain,
 
         NoSampleReached,
+
+        AssertionUnreached,
     }
 
     public readonly record struct Result(
@@ -269,7 +271,7 @@ public sealed partial class ConjectureSampler
                 : $"some assertions were not evaluated in {caseCount} attempted samples";
             return new Result(Outcome.Refused,
                 $"{cause}, seed 0x{seed:X8}; {Summary()}{Excluded(filterUnevaluated, recordExhausted)}",
-                seed, 0, Decline.NoSampleReached);
+                seed, 0, casesRun == 0 ? Decline.NoSampleReached : Decline.AssertionUnreached);
         }
 
         return new Result(Outcome.Verified,
@@ -627,32 +629,21 @@ public sealed partial class ConjectureSampler
 
     private abstract record ValueGen
     {
-        public abstract bool HasChecks { get; }
-
         /// <summary>The type the generator draws values of.</summary>
         public BoundType? Type { get; init; }
     }
 
     private sealed record ScalarGen(
-        string BaseType, IReadOnlyList<BoundCheck> AliasChecks, List<object> Boundaries) : ValueGen
-    {
-        public override bool HasChecks => AliasChecks.Count > 0;
-    }
+        string BaseType, IReadOnlyList<BoundCheck> AliasChecks, List<object> Boundaries) : ValueGen;
 
-    private sealed record ListGen(ValueGen? Element) : ValueGen
-    {
-        public override bool HasChecks => Element?.HasChecks == true;
-    }
+    private sealed record ListGen(ValueGen? Element) : ValueGen;
 
     private sealed record RecordGen(
         string TypeName,
         IReadOnlyList<(string Name, ValueGen Gen)> Fields,
         IReadOnlyList<BoundCheck> Checks,
         IReadOnlyList<string> EqualityFields,
-        IReadOnlyList<BoundCheck> AliasChecks) : ValueGen
-    {
-        public override bool HasChecks => Checks.Count > 0 || AliasChecks.Count > 0 || Fields.Any(f => f.Gen.HasChecks);
-    }
+        IReadOnlyList<BoundCheck> AliasChecks) : ValueGen;
 
     internal const int MaxRecordDepth = 3;
 

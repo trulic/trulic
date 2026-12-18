@@ -507,7 +507,7 @@ public static class ProofConjectureDispatcher
         var sampleResult = ConjectureSampler.Sample(block, fn, hir, seed);
         var sampled = MapConjectureOutcome(sampleResult.Outcome);
         var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState(
-                sampleResult.Declined == ConjectureSampler.Decline.NoSampleReached)
+                sampleResult.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.AssertionUnreached)
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));
         var (message, reason, solverRefusal) = state switch
         {
@@ -568,7 +568,8 @@ public static class ProofConjectureDispatcher
             ConjectureSampler.Decline.ExternTarget => VerificationFailureReason.ExternTaint,
             ConjectureSampler.Decline.BodylessTarget => VerificationFailureReason.OutOfModuleCall,
             ConjectureSampler.Decline.BindingDomain => VerificationFailureReason.DischargeDeferred,
-            ConjectureSampler.Decline.NoSampleReached => VerificationFailureReason.DischargeDeferred,
+            ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.AssertionUnreached
+                => VerificationFailureReason.DischargeDeferred,
             _ => throw new System.ArgumentOutOfRangeException(
                 nameof(declined), declined, "a refused sampling names no decline"),
         },

@@ -9448,8 +9448,8 @@ A claim false on an input the function returns on still fails. An inlined callee
 The sampler (§6.10), which answers a claim Z3 refuses, reaches its answer by a different route: it evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. A landing reads the same way: the sampler evaluates `.Value` of an alias value, and a landing whose rejection the function's clause carries rejects the sample when the value fails the alias's check. A row argument first lands on its parameter slot, so both tiers exclude an input that fails the slot's alias or record checks before the function runs. Both tiers therefore answer under the same precondition.
 
 One shape parts them. Where the guards leave **no** input, Z3's goal is
-vacuously true and Z3 proves the claim. The sampler would find no sample and
-report `refused` with **TRULIC3008**. The run's check of the proof (§6.9.7)
+vacuously true and Z3 proves the claim. After a proof refusal, a completed sample
+that reaches no assertion gives `unverified` with **TRULIC3007**. The run's check of the proof (§6.9.7)
 asks Z3 for one input in the domain, finds none, and reports the empty domain
 with the error **TRULIC3025**.
 
@@ -9662,6 +9662,8 @@ When the run contradicts Z3, the run wins, because it executes the program and Z
 | `proven` | a case fails | `failed`, with the case as the counterexample |
 
 Both report **TRULIC3024**, an error that `trulic.json` cannot lower. The program is not at fault, the toolchain is: report the claim with the message. A `proven` badge that a run contradicts must not ship.
+
+If the sample reaches only some assertions of a proven claim, the cross-check reports `NotRun` with the counts for each assertion.
 
 When no sample reaches a proven claim's domain, or the sampler cannot draw a binding's values (a raw `String`), the run asks Z3 for one input that satisfies the domain: the `where` clause, the bindings' checks and the preconditions of at least one row. The input holds only values the binding's type holds at run time, so a `Decimal` has at most 28 places. Z3 answers from the same encoding as the proof:
 
