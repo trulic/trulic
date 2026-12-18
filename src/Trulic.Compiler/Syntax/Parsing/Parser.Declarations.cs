@@ -622,7 +622,7 @@ public sealed partial class Parser
         }
     }
 
-    private void ParseCheckClause()
+    private void ParseCheckClause(bool allowUpdateClause = false)
     {
         using var node = Node(SyntaxKind.CheckClause);
         AdvanceContextual(TokenKind.Check); // check
@@ -652,7 +652,7 @@ public sealed partial class Parser
 
         ExpectContextual("rejects", TokenKind.Rejects, "after the check condition",
             help: "check clauses are written `check <condition> rejects <error> [because \"reason\"]`");
-        _ = ParseExpr();
+        _ = ParseTernary(allowWith: !allowUpdateClause);
 
         var saved = Mark();
         SkipNewlines();
@@ -2388,7 +2388,7 @@ public sealed partial class Parser
         while (NextPastNewlinesIsContextual("check"))
         {
             SkipNewlines();
-            ParseCheckClause();
+            ParseCheckClause(allowUpdateClause: !targetOmitted);
         }
 
         if (!targetOmitted && NextPastNewlinesIsContextual("with"))

@@ -2584,6 +2584,17 @@ pure Greet(user: User): String
     }
 
     [Fact]
+    public void TransitionArrow_KeepsAnUpdateInsideTheRejectionPayload()
+    {
+        const string arrowText = "Draft => Submitted check ok rejects E.Bad(doc with { N: 1 }) with { UpdatedAt: None }";
+        var arrow = SingleArrow(WithArrowShape.Replace("{ARROW}", arrowText, StringComparison.Ordinal));
+        var error = Assert.IsType<CallExpressionSyntax>(Assert.Single(arrow.Checks).RejectsExpr);
+        var payload = Assert.IsType<WithExpressionSyntax>(Assert.Single(error.Arguments));
+        Assert.Equal(["N"], Assert.IsType<FieldAssignmentSyntax>(Assert.Single(payload.Assignments)).Path);
+        Assert.Equal(["UpdatedAt"], Assert.Single(arrow.WithUpdates).Path);
+    }
+
+    [Fact]
     public void TransitionArrow_PayloadCarryingTarget_SameLineWith_TargetIsCall()
     {
         var arrow = SingleArrow("""

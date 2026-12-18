@@ -20,6 +20,33 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class TransitionHostApiExecutionTests
 {
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("\n      ")]
+    public void UpdateAfterRejectionChangesTheRecordOnlyOnSuccess(string separator)
+    {
+        var assembly = Compile($$"""
+            module Test.Clause
+            error E { Bad }
+            union Light { Off, On }
+            shape Lamp {
+              State: Light
+              Total: Integer
+              transitions on State {
+                Go(x: Integer): Off => On check x > 0 rejects E.Bad{{separator}}with { Total: Total + x }
+              }
+            }
+            """);
+        var lamp = new Machine(assembly, "Test.Clause", "Lamp");
+        var light = new Machine(assembly, "Test.Clause", "Light");
+        var off = lamp.RestoreRecord(("State", light.State("Off")), ("Total", 2L));
+        var on = Property(lamp.Call("Go", off, 3L), "Value");
+        Assert.Equal(light.State("On"), Property(on, "State"));
+        Assert.Equal(5L, Property(on, "Total"));
+        var error = Property(lamp.Call("Go", off, 0L), "Error");
+        Assert.Equal("Bad", Property(error, "RejectedError").GetType().Name);
+    }
+
     [Fact]
     public void DecoratedChecksUseTheArithmeticOfEachOverload()
     {
