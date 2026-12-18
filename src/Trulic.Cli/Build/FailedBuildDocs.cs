@@ -9,7 +9,8 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Cli.Build;
 
 /// <summary>An effective diagnostic with its module attribution and relative source path.</summary>
-internal sealed record AttributedDiagnostic(string? ModuleName, Diagnostic Diagnostic, string? SourceFile);
+internal sealed record AttributedDiagnostic(string? ModuleName, Diagnostic Diagnostic, string? SourceFile,
+    string? Owner = null, VerificationResult? Claim = null);
 
 /// <summary>A project's documentation build prepared from a failed compile (parse, analysis, or execution abort),
 /// containing any valid independent modules alongside unavailable modules and redacted diagnostics.</summary>

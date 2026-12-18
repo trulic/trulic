@@ -13,7 +13,9 @@ namespace Trulic.Cli.Build;
 internal sealed record MutationGateResult(
     int Errors,
     IReadOnlyDictionary<string, MutationRatchet.Entry>? Evidence,
-    IReadOnlyList<AttributedDiagnostic>? ErrorDiagnostics = null);
+    IReadOnlyList<AttributedDiagnostic>? ErrorDiagnostics = null,
+    IReadOnlySet<string>? SkippedTargets = null,
+    string? Failure = null);
 
 internal static class MutationGate
 {
@@ -91,7 +93,7 @@ internal static class MutationGate
         {
             case MutationGateStatus.FailedPreflight:
                 AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(outcome.PreflightError ?? "mutation analysis failed.")}");
-                return new MutationGateResult(outcome.Errors, outcome.Evidence);
+                return new MutationGateResult(outcome.Errors, outcome.Evidence, Failure: outcome.PreflightError);
 
             case MutationGateStatus.SkippedHasErrors:
                 AnsiConsole.MarkupLine("[yellow]Mutation analysis skipped: the build has errors.[/]");
@@ -117,7 +119,7 @@ internal static class MutationGate
                         : Path.GetFullPath(Path.Combine(system.Directory, emitted.SourceFile));
                     moduleByCanonicalFile.TryGetValue(ProjectFolders.Canonical(full), out moduleName);
                 }
-                errorDiagnostics.Add(new AttributedDiagnostic(moduleName, emitted.Diagnostic, shown));
+                errorDiagnostics.Add(new AttributedDiagnostic(moduleName, emitted.Diagnostic, shown, emitted.Owner));
             }
         }
 
@@ -156,7 +158,7 @@ internal static class MutationGate
             },
             display?.Slowest() ?? []));
 
-        return new MutationGateResult(outcome.Errors, outcome.Evidence, errorDiagnostics);
+        return new MutationGateResult(outcome.Errors, outcome.Evidence, errorDiagnostics, targets, outcome.LossMessage);
     }
 
     internal static string StepSummary(

@@ -10,29 +10,55 @@ namespace Trulic.Verification;
 
 public static class JUnitExporter
 {
-    public static string ToJUnitXml(IReadOnlyList<VerificationResult> results)
+    public static string ToJUnitXml(IReadOnlyList<VerificationResult> results) =>
+        ToJUnitXml(results, []);
+
+    internal static string ToJUnitXml(IReadOnlyList<VerificationResult> results, IReadOnlyList<BuildProblem> problems)
     {
         ArgumentNullException.ThrowIfNull(results);
 
-        var failures = results.Count(r => r.State.ToPolicy().CountsAsFailure());
-        var skipped = results.Count(r => r.State.ToPolicy().CountsAsSkipped());
+        var errors = problems.Count(p => p.Kind == BuildProblemKind.Error);
+        var excluded = problems.Count(p => p.Kind == BuildProblemKind.Excluded);
+        var failures = results.Count(r => r.State.ToPolicy().CountsAsFailure()) + problems.Count - errors - excluded;
+        var skipped = results.Count(r => r.State.ToPolicy().CountsAsSkipped()) + excluded;
         var now = System.DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
 
         var doc = new XDocument(
             new XDeclaration("1.0", "utf-8", null),
             new XElement("testsuite",
                 new XAttribute("name", "Trulic"),
-                new XAttribute("tests", results.Count.ToString(CultureInfo.InvariantCulture)),
+                new XAttribute("tests", (results.Count + problems.Count).ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("failures", failures.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("skipped", skipped.ToString(CultureInfo.InvariantCulture)),
-                new XAttribute("errors", "0"),
+                new XAttribute("errors", errors),
                 new XAttribute("timestamp", now),
                 results.Select(BuildCase),
-                results.Count == 0
+                problems.Select(BuildCase),
+                results.Count == 0 && problems.Count == 0
                     ? new XElement("system-out", VerificationRunNotes.NoRowsEvaluated + ".")
                     : null));
 
         return doc.ToString(SaveOptions.None);
+    }
+
+    private static XElement BuildCase(BuildProblem p)
+    {
+        var (outcome, type) = p.Kind switch
+        {
+            BuildProblemKind.Error => ("error", "Infrastructure"),
+            BuildProblemKind.Excluded => ("skipped", "Excluded"),
+            BuildProblemKind.Aborted => ("failure", "Unverified"),
+            _ => ("failure", "Build"),
+        };
+        return new XElement("testcase",
+            new XAttribute("name", p.Name),
+            new XAttribute("classname", "Trulic.Build"),
+            new XAttribute("file", p.File),
+            p.Line > 0 ? new XAttribute("line", p.Line) : null,
+            new XElement(outcome,
+                new XAttribute("message", p.Message),
+                new XAttribute("type", type),
+                $"{p.Message}\nSource:   {p.Location}"));
     }
 
     private static XElement BuildCase(VerificationResult r)
@@ -48,7 +74,7 @@ public static class JUnitExporter
         switch (r.State.ToPolicy().JUnitOutcome())
         {
             case "failure":
-                var failureMessage = r.State == VerificationState.Failed
+                var failureMessage = r.State == VerificationState.Failed && (r.Actual is not null || r.Expected is not null)
                     ? $"actual: {r.Actual}; expected: {r.Expected}"
                     : (r.Message ?? "unverified");
                 element.Add(new XElement("failure",

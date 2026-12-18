@@ -257,7 +257,30 @@ trulic compile fix --check
 
 **A run that evaluated no row says so.** A system whose declarations carry no verification measures nothing. That is legal, so the exit code stays 0, but the verdict reads `Build passed (0 rows evaluated — no declaration in this tree carries a verification, so a passing suite is not evidence).` and a JUnit or TRX report carries the same sentence beside its zero counters. Read it as an unmeasured system, not a clean one.
 
-**An aborted build still writes its JUnit or TRX report.** When the config, analysis, an empty system or a missing `trulic.json` stops the build, the report holds one `unverified` entry named `trulic compile (aborted)` that names the offending file and carries the aborting diagnostics. Both formats count it as a failure, so a CI publisher reports a failing suite instead of no suite. An invalid command line is the exception: it is checked before the tree is read, so it reports itself and writes no report.
+<a id="ci-reports"></a>
+
+**Use the exit code to gate CI.** JUnit and TRX include the results of the whole build. A report can fail to reach disk. Treat an old file as stale if the command cannot replace it.
+
+| Result | JUnit | TRX |
+| --- | --- | --- |
+| Verified example or claim | Pass | `Passed` |
+| Failed or unverified example | `failure` | `Failed` |
+| Optional refusal or claim outside `verify.failOn` with no error diagnostic | `skipped` | `NotExecuted` |
+| Unmet obligation, error diagnostic or failed mutation check | `failure` | `Failed` |
+| Verification infrastructure error, cancellation or output failure | `error` | `Error` |
+
+For example, two fee examples can pass while a change from `>` to `>=` survives at 20 kg.
+Each report then has three results, with one failure for `TRULIC3017`.
+A failed example keeps its result. Its declaration gets a separate failure for the skipped mutation check.
+A stricter `verify.failOn` adds a failure for a refusal or a sample and keeps the original claim result.
+A mandatory claim and its diagnostic count once. The detail gives the claim state, even when the verifier refused the claim.
+Report totals include build checks. Only the examples supply example evidence.
+
+A workspace keeps completed results if a member fails.
+A configuration or compilation error can stop a run before verification.
+The report names missing obligations individually and summarizes other causes in `trulic compile (aborted)`.
+Ctrl+C exits 130. A write failure fails the command and appears in any other writable test report.
+Invalid command lines write no reports.
 
 **The mutation step shows its progress.** It prints its plan first, then a live display on a terminal or a line in a log when a phase passes into a new tenth; `--verbose` adds each survivor as it is found and the slowest declarations. The first Ctrl+C stops the build, prints what it measured and exits 130; the next build reuses the finished variant runs the outcome cache keeps. See [§6.12](language-reference.md#612-mutation-analysis).
 

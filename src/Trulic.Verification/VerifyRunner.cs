@@ -315,7 +315,7 @@ public static class VerifyRunner
         var obligation = OutcomeObligationRule.Check(
             parsedModules, outcomeCoverage, suggest: true, cancellationToken: cancellationToken, config: config, callerContext: callerContext);
         AddAttributedDiagnostics(obligation.Select(f =>
-            new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
+            new VerificationDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic, f.Target)));
         untakenOutcomes = UntakenByTarget(obligation);
         suggestedRows = [.. obligation.Where(f => f.Row is not null && !referenceModules.Contains(parsedModules[f.Row.ModuleIndex].Name)).Select(f => f.Row!)];
 
@@ -477,7 +477,9 @@ public static class VerifyRunner
                     }
                 }
             }
-            yield return new ModuleDiagnostic(module, diagnostic);
+            yield return output.Claims?.TryGetValue(diagnostic, out var claim) == true
+                ? new VerificationDiagnostic(module, diagnostic, claim.TargetFunction, claim)
+                : new ModuleDiagnostic(module, diagnostic);
         }
     }
 

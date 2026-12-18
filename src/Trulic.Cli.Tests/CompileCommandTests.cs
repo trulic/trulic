@@ -215,14 +215,11 @@ public sealed class CompileCommandTests
             """;
         InTempWorkspace(source, dir =>
         {
-            var report = Path.Combine(dir, "loss.trx");
-            var (exit, output) = RunVerify(dir, "--report", "trx=" + report);
+            var report = Path.Combine(dir, "cases.trx");
+            var (exit, output) = RunVerify(dir, "--report", "trx=" + report, "--report", "junit=cases.xml");
             Assert.Equal(1, exit);
-            var rows = XDocument.Load(report).Descendants().Where(e => e.Name.LocalName == "UnitTestResult").ToArray();
-            Assert.Equal(2, rows.Length);
-            Assert.Equal(1, rows.Count(row => (string?)row.Attribute("outcome") == "Passed"));
-            Assert.Equal(1, rows.Count(row => (string?)row.Attribute("outcome") == "Failed"));
-            Assert.Equal(0, rows.Count(row => (string?)row.Attribute("outcome") == "NotExecuted"));
+            BuildReportTests.Check(dir, ("F_zero", "Passed"), ("vc.outcomes.F", "Error"),
+                ("TRULIC3005 MissingBudget.F (4,13)", "Failed"), ("TRULIC3017 MissingBudget.F (4,3)", "Failed"));
             Assert.Contains("TRULIC3005", output, StringComparison.Ordinal);
             Assert.Contains("backend numeral encoding budget", File.ReadAllText(report), StringComparison.Ordinal);
         });
@@ -242,18 +239,10 @@ public sealed class CompileCommandTests
             """;
         InTempWorkspace(source, dir =>
         {
-            var report = Path.Combine(dir, "result.trx");
-            var (exit, output) = RunVerify(dir, "--report", "trx=" + report);
+            var report = Path.Combine(dir, "cases.trx");
+            var (exit, output) = RunVerify(dir, "--report", "trx=" + report, "--report", "junit=cases.xml");
             Assert.True(exit == 1, $"Exit {exit}: {output}");
-            var results = XDocument.Load(report).Descendants().Where(e => e.Name.LocalName == "UnitTestResult").ToArray();
-            Assert.Equal(2, results.Length);
-            Assert.Equal(1, results.Count(row => (string?)row.Attribute("outcome") == "Passed"));
-            Assert.Equal(1, results.Count(row => (string?)row.Attribute("outcome") == "Failed"));
-            Assert.Equal(0, results.Count(row => (string?)row.Attribute("outcome") == "NotExecuted"));
-            var counters = XDocument.Load(report).Descendants().Single(e => e.Name.LocalName == "Counters");
-            Assert.Equal("2", (string?)counters.Attribute("total"));
-            Assert.Equal("1", (string?)counters.Attribute("passed"));
-            Assert.Equal("1", (string?)counters.Attribute("failed"));
+            BuildReportTests.Check(dir, ("Fine_row", "Passed"), ("TRULIC3007 GridBudget.Fine (4,3)", "Error"));
             Assert.Contains("backend numeral encoding budget", File.ReadAllText(report), StringComparison.Ordinal);
             Assert.DoesNotContain("sampled(", File.ReadAllText(report), StringComparison.Ordinal);
         });
@@ -315,7 +304,7 @@ public sealed class CompileCommandTests
     // cannot draw the raw `String` the claim also quantifies, so neither tier answers
     // and the claim stays Refused (TRULIC3008, #922). The verify row still
     // passes, so the module yields one Verified and one Refused.
-    private const string RefusedModule = """
+    internal const string RefusedModule = """
         module Test.Verify.Refused
 
         pure Half(n: Decimal, note: String): Rational
@@ -700,7 +689,8 @@ public sealed class CompileCommandTests
         {
             File.WriteAllText(Path.Combine(dir, "trulic.json"),
                 $$"""{ "diagnostics": { "TRULIC3025": "{{severity}}" }, "verify": { "failOn": [] } }""");
-            var (exit, output) = RunVerify(dir);
+            var (exit, output) = RunVerify(dir, "--report", "trx=cases.trx", "--report", "junit=cases.xml");
+            BuildReportTests.Check(dir, ("Identity_identity", "Passed"), ("TRULIC3025 Test.Verify.Vacuous.Identity (5,3)", "Failed"));
             Assert.Equal(1, exit);
             Assert.Contains($"ERR TRULIC3025 Module.trulic(5,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains("Diagnostic 'TRULIC3025' cannot be overridden", Unwrapped(output), StringComparison.Ordinal);
@@ -728,7 +718,8 @@ public sealed class CompileCommandTests
                 $$"""{ "diagnostics": { "TRULIC3026": "{{severity}}" }, "verify": { "failOn": [] } }""");
             for (var attempt = 0; attempt < 2; attempt++)
             {
-                var (exit, output) = RunVerify(dir);
+                var (exit, output) = RunVerify(dir, "--report", "trx=cases.trx", "--report", "junit=cases.xml");
+                BuildReportTests.Check(dir, ("Credit_below", "Passed"), ($"TRULIC3026 Audit.Amount.Credit ({4 + attempt},33)", "Failed"));
                 Assert.Equal(1, exit);
                 Assert.Contains("Diagnostic 'TRULIC3026' cannot be overridden", Unwrapped(output), StringComparison.Ordinal);
                 Assert.Contains($"ERR TRULIC3026 Module.trulic({4 + attempt},33): Forall claim 'all' on `Audit.Amount.Credit`: arithmetic overflow is reachable in the `where` clause",
@@ -821,7 +812,8 @@ public sealed class CompileCommandTests
             // longer gates the build, then drop unverified from the failing set.
             // The Unverified *result* remains but no longer trips the exit code.
             WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3007": "warning" }""");
-            var (exit, output) = RunVerify(dir);
+            var (exit, output) = RunVerify(dir, "--report", "junit=cases.xml", "--report", "trx=cases.trx");
+            BuildReportTests.Check(dir, ("Wrap_wraps", "Passed"), ("forall_Wrap_a_list_is_not_SMT_encodable", "NotExecuted"));
             Assert.Equal(0, exit);
             // Non-vacuous: the fixture must still produce exactly one Unverified
             // result and no Failed/Refused, or exit 0 wouldn't exercise the
@@ -1878,7 +1870,7 @@ public sealed class CompileCommandTests
     // phase: the shape whose row must stay one line. `PassingModule` cannot
     // stand in for it — it declares no claim Z3 refuses, so it produces no
     // sampler bookkeeping to suppress.
-    private const string CleanSampledModule = """
+    internal const string CleanSampledModule = """
         module Test.Verify.Clean
 
         pure Id(n: Decimal): Rational

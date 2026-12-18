@@ -9589,6 +9589,8 @@ See [ADR-0009](adr/0009-defects-throw-verified-means-defect-free.md).
 
 A `forall` block can supply outcome evidence under §6.6.1. It does not replace a public function's own successful row or a rejection demonstration: only the concrete row demonstrates the specified example or rejection. A `rejects` row inside `forall` is a parse error (§6.9.1).
 
+The [JUnit and TRX reports](getting-started.md#ci-reports) include build checks. These checks do not count as examples or proofs.
+
 ### 6.9.5 Checked proof artifacts
 
 `trulic compile --report proofs=<DIR>` can preserve the canonical primary SMT

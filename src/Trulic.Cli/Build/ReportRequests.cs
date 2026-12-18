@@ -6,7 +6,14 @@ internal sealed record ReportRequest(ReportKind Kind, string Name, string Path);
 
 internal sealed class ReportRequests
 {
-    private ReportRequests(IReadOnlyList<ReportRequest> requests) => All = requests;
+    private ReportRequests(IReadOnlyList<ReportRequest> requests)
+    {
+        All = requests;
+        var files = requests.Where(r => r.Kind is ReportKind.Variants.Trx or ReportKind.Variants.Junit).ToList();
+        if (files.Count > 0) Results = new BuildReports(files);
+    }
+
+    public BuildReports? Results { get; }
 
     public IReadOnlyList<ReportRequest> All { get; }
 

@@ -32,6 +32,13 @@ public sealed class DocDiagnosticRedaction
         }
     }
 
+    internal bool ProtectsResult(string? module, SourceLocation at, string? message, string? actual, string? expected) =>
+        (module is not null && _protectedByModule.TryGetValue(module, out var declarations)
+            && declarations.Any(decl => Contains(decl.Start, decl.End, at)))
+        || (message is not null && _taggedFields?.Renders(message) == true)
+        || (actual is not null && _taggedFields?.Renders(actual) == true)
+        || (expected is not null && _taggedFields?.Renders(expected) == true);
+
     public DocBuildDiagnostic ToDocDiagnostic(
         Diagnostic diagnostic,
         string? moduleName,

@@ -146,9 +146,21 @@ A new project hosts the runtime: Roslyn host, the four-state `VerificationResult
 
 The source generator does not emit xUnit `[Fact]` files. `Trulic.Compiler/TestGen/XUnitTestEmitter.cs` is deleted alongside the cutover PR. The `<TrulicEmitXUnit>` csproj property is not introduced. Rationale: under the in-process runtime, an xUnit export is either a thin shell delegating to the manifest (offering no durable value past Test Explorer integration, and pulling Z3 native binaries into the adopter's `dotnet test` runtime), or a duplicated implementation that compounds the maintenance tax Branch C set out to eliminate. Either path is foreclosed once #200 lands because `proof` and `conjecture` cannot be expressed as xUnit `[Fact]`s at all. The simpler stance is to commit fully to the runtime and serve the CI-consumer use case directly via exporters.
 
-### TRX / JUnit XML exporters on `trulic compile` (amended 2026-05-27, 2026-10-21)
+### TRX / JUnit XML exporters on `trulic compile` (amended 2026-12-18)
 
-`trulic compile` accepts `--report trx=<file>` and `--report junit=<file>`, which serialize the run's `VerificationResult` records to TRX or JUnit XML for consumption by Azure DevOps, GitHub Actions, Octopus, and other CI test-result aggregators. The exporters serialize from the unified `VerificationResult`, so they cover all four verification kinds, not only `verify` rows. Each report is written to the path its option names.
+A CI publisher can derive success from individual results alone (#1885).
+It could show two successful fee examples even when neither caught a change at 20 kg.
+We assume that a publisher counts failures and errors, and can ignore a summary or a log.
+
+Both reports include all verification kinds and the checks that determine the [build verdict](../getting-started.md#ci-reports).
+A diagnostic that explains a mandatory claim shares its result.
+An independent failure gets its own result, even if every example passes.
+A separate error identifies a failure of the infrastructure.
+Changing an example's result would misstate the evidence. A summary alone could leave the publisher green.
+
+The reports can therefore have more entries than the verification run.
+Report entries never supply evidence to the compiler, the guide or the [test surface](0025-test-surface-on-microsoft-testing-platform.md).
+No command can guarantee that a publisher sees a new file after an output failure. CI must check the exit code.
 
 ### IDE Test Explorer — deferred to follow-up
 

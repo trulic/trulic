@@ -17,7 +17,8 @@ internal sealed record MutationGatePreflightError(string Message);
 internal sealed record MutationGateDiagnostic(
     (string Target, string Op, string Edit, int Occurrence) Key,
     Diagnostic Diagnostic,
-    string? SourceFile);
+    string? SourceFile,
+    string Owner);
 
 internal enum MutationGateStatus
 {
@@ -270,7 +271,8 @@ internal static class MutationGateRunner
                 continue;
             var key = (variant.Subject, variant.Op, variant.Edit, variant.Occurrence);
             diagnosticsByKey[key] = adjusted;
-            emittedDiagnostics.Add(new MutationGateDiagnostic(key, adjusted, SourceFileOf(rootDirectory, baseline, variant.Subject)));
+            emittedDiagnostics.Add(new MutationGateDiagnostic(key, adjusted, SourceFileOf(rootDirectory, baseline, variant.Subject),
+                MutationOracleIndex.OutcomeTarget(site)));
             if (adjusted.Severity == DiagnosticSeverity.Error) errors++;
         }
 

@@ -12,7 +12,10 @@ public static class ModuleVcGenerator
 {
     public readonly record struct Output(
         IReadOnlyList<VerificationResult> Results,
-        IReadOnlyList<Diagnostic> Diagnostics);
+        IReadOnlyList<Diagnostic> Diagnostics)
+    {
+        internal IReadOnlyDictionary<Diagnostic, VerificationResult>? Claims { get; init; }
+    }
 
     public static Output Run(
         IReadOnlyList<ParsedModule> modules,
@@ -123,13 +126,18 @@ public static class ModuleVcGenerator
         }, cancellationToken);
 
         var diagnostics = new List<Diagnostic>();
-        foreach (var slot in diagSlots)
+        Dictionary<Diagnostic, VerificationResult>? claims = null;
+        for (var i = 0; i < diagSlots.Length; i++)
         {
-            if (slot is { Count: > 0 })
-                diagnostics.AddRange(slot);
+            foreach (var diagnostic in diagSlots[i])
+            {
+                diagnostics.Add(diagnostic);
+                claims ??= new(ReferenceEqualityComparer.Instance);
+                claims[diagnostic] = results[i];
+            }
         }
 
-        return new Output(results, diagnostics);
+        return new Output(results, diagnostics) { Claims = claims };
     }
 
     internal static Diagnostic? DecisionCoverageDiagnostic(VerificationResult result)

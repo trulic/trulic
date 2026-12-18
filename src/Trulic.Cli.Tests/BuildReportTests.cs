@@ -1,0 +1,298 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Xml.Linq;
+using Trulic.Cli.Commands;
+using Xunit;
+
+namespace Trulic.Cli.Tests;
+
+[Collection("CliConsole")]
+public sealed class BuildReportTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("trulic-reports-").FullName;
+    private const string Minimum = """{"verify":{"failOn":[]}}""";
+    private const string Rush = """
+        module Shipping.Rates
+        pure Fee(rush: Boolean): Integer
+          verify "fees" { (false) == 5 }
+        { return rush ? 12 : 5 }
+        """;
+    private const string Ok = """
+        module Other
+        pure Id(x: Integer): Integer
+          verify "identity" { (2) == 2 }
+        { return x }
+        """;
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private void Write(string file, string body) => File.WriteAllText(Path.Combine(_root, file), body);
+
+    private void Compile(int expected, params string[] extra)
+    {
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile",
+            ["--report", "junit=cases.xml", "--report", "trx=cases.trx", .. extra]);
+        Assert.True(exit == expected, output);
+    }
+
+    internal static void Check(string root, params (string Name, string Outcome)[] expected)
+    {
+        var junit = XElement.Load(Path.Combine(root, "cases.xml"));
+        var trx = XElement.Load(Path.Combine(root, "cases.trx"));
+        var ns = trx.Name.Namespace;
+        var summary = trx.Element(ns + "ResultSummary")!;
+        var counters = summary.Element(ns + "Counters")!;
+        var definitions = trx.Descendants(ns + "UnitTest").ToDictionary(e => (string)e.Attribute("id")!);
+        Assert.Equal(expected.Length, definitions.Count);
+        var results = trx.Descendants(ns + "UnitTestResult").ToArray();
+        Assert.Equal(expected.Length, results.Length);
+        var cases = junit.Elements("testcase").ToArray();
+        Assert.Equal(expected.Length, cases.Length);
+        foreach (var (name, outcome) in expected)
+        {
+            var result = Assert.Single(results, r => (string?)r.Attribute("testName") == name);
+            Assert.Equal(outcome, (string?)result.Attribute("outcome"));
+            var definition = definitions[(string)result.Attribute("testId")!];
+            Assert.Equal(name, (string?)definition.Attribute("name"));
+            var item = Assert.Single(cases, r => (string?)r.Attribute("name") == name);
+            Assert.Equal(outcome switch
+            {
+                "Failed" => "failure", "Error" => "error", "NotExecuted" => "skipped", _ => null,
+            }, item.Elements().SingleOrDefault()?.Name.LocalName);
+            Assert.StartsWith((string)item.Attribute("file")!, definition.Element(ns + "Description")!.Value);
+        }
+        var failed = expected.Count(x => x.Outcome == "Failed");
+        var errors = expected.Count(x => x.Outcome == "Error");
+        var skipped = expected.Count(x => x.Outcome == "NotExecuted");
+        Assert.Equal(expected.Length, (int)junit.Attribute("tests")!);
+        Assert.Equal(expected.Length, (int)counters.Attribute("total")!);
+        Assert.Equal(failed, (int)junit.Attribute("failures")!);
+        Assert.Equal(failed, (int)counters.Attribute("failed")!);
+        Assert.Equal(errors, (int)junit.Attribute("errors")!);
+        Assert.Equal(errors, (int?)counters.Attribute("error") ?? 0);
+        Assert.Equal(skipped, (int)junit.Attribute("skipped")!);
+        Assert.Equal(skipped, (int)counters.Attribute("notExecuted")!);
+        Assert.Equal(expected.Length - failed - errors - skipped, (int)counters.Attribute("passed")!);
+        Assert.Equal(failed + errors > 0 ? "Failed" : "Passed", (string?)summary.Attribute("outcome"));
+    }
+
+    [Fact]
+    public void AWorkspaceKeepsOtherMembersWhenTheRushFeeFailsOrAborts()
+    {
+        Write("trulic.json", """{"projects":["Standard","Rush"],"verify":{"failOn":[]}}""");
+        foreach (var folder in new[] { "Standard", "Rush" })
+        {
+            Directory.CreateDirectory(Path.Combine(_root, folder));
+            Write(folder + "/trulic.json", "{}");
+        }
+        Write("Standard/Module.trulic", Ok);
+        Write("Rush/Module.trulic", Rush);
+        for (var i = 0; i < 2; i++)
+        {
+            Compile(1);
+            Check(_root, ("Id_identity", "Passed"), ("Fee_fees", "Passed"),
+                ("TRULIC3005 Shipping.Rates.Fee (4,17)", "Failed"));
+            foreach (var file in new[] { "cases.xml", "cases.trx" })
+                Assert.Contains("Rush/Module.trulic(4,17)", File.ReadAllText(Path.Combine(_root, file)).Replace('\\', '/'));
+        }
+        Write("Rush/Module.trulic", Rush.Replace("== 5", "== 5\n    (true) == 12", StringComparison.Ordinal));
+        Compile(0);
+        Check(_root, ("Id_identity", "Passed"), ("Fee_fees_Case1", "Passed"), ("Fee_fees_Case2", "Passed"));
+        Write("Rush/Module.trulic", "module Shipping.Rates\npure Broken(");
+        Compile(1);
+        Check(_root, ("Id_identity", "Passed"), ("trulic compile (aborted)", "Failed"));
+    }
+
+    [Fact]
+    public void OnlyTheFunctionHasASurvivorWhileTheAliasFails()
+    {
+        Write("trulic.json", """{"verify":{"failOn":[]},"diagnostics":{"TRULIC3017":"none"}}""");
+        const string source = """
+            module Examples.SkipOwner
+            error Fault { Bad }
+            type Item: Integer check value > 0 rejects Fault.Bad
+             verify "alias" { (1) == 1
+             (2) == 3
+             (0) rejects Fault.Bad }
+            pure Item(n: Integer): Integer
+              verify "function" { (30) == 12
+                (10) == 5 }
+            { return n > 20 ? 12 : 5 }
+            """;
+        (string, string)[] common = [("type_Item_alias_Case1", "Passed"), ("type_Item_alias_Case3", "Passed"),
+            ("Item_function_Case1", "Passed"), ("Item_function_Case2", "Passed"), ("vc.check.Item", "Passed")];
+        var survivor = ("TRULIC3017 Examples.SkipOwner.Item (10,10)", "Failed");
+        Write("Module.trulic", source);
+        Compile(1);
+        Check(_root, [.. common, ("type_Item_alias_Case2", "Failed"),
+            ("Mutation skipped check:Examples.SkipOwner.Item", "Failed"), survivor]);
+        var fixedAlias = source.Replace("(2) == 3", "(2) == 2", StringComparison.Ordinal);
+        Write("Module.trulic", fixedAlias);
+        Compile(1);
+        Check(_root, [.. common, ("type_Item_alias_Case2", "Passed"), survivor]);
+        Write("Module.trulic", fixedAlias.Replace("== 5", "== 5\n    (20) == 5", StringComparison.Ordinal));
+        Compile(0);
+        Check(_root, [.. common, ("type_Item_alias_Case2", "Passed"), ("Item_function_Case3", "Passed")]);
+    }
+
+    [Fact]
+    public void OnlyMeasuredEditsCanSurvive()
+    {
+        Write("trulic.json", Minimum);
+        const string source = """
+            module Test.Limits
+            pure Over(x: Integer): Boolean
+              verify "limit" { (20) == true
+                (0) == false
+                (5) == true }
+            { return x > 10 }
+            """;
+        Write("Module.trulic", source);
+        Compile(1);
+        Check(_root, ("Over_limit_Case1", "Passed"), ("Over_limit_Case2", "Passed"),
+            ("Over_limit_Case3", "Failed"), ("Mutation skipped Test.Limits.Over", "Failed"));
+        var fixedRow = source.Replace("(5) == true", "(5) == false", StringComparison.Ordinal);
+        Write("Module.trulic", fixedRow);
+        Compile(1);
+        Check(_root, ("Over_limit_Case1", "Passed"), ("Over_limit_Case2", "Passed"),
+            ("Over_limit_Case3", "Passed"), ("TRULIC3017 Test.Limits.Over (6,10)", "Failed"));
+        Write("Module.trulic", fixedRow.Replace("(5) == false", "(5) == false\n    (10) == false", StringComparison.Ordinal));
+        Compile(0);
+        Check(_root, ("Over_limit_Case1", "Passed"), ("Over_limit_Case2", "Passed"),
+            ("Over_limit_Case3", "Passed"), ("Over_limit_Case4", "Passed"));
+    }
+
+    [Theory]
+    [InlineData("refused", "Half_concrete_case", "forall_Half_refused__neither_tier_answers", "NotExecuted")]
+    [InlineData("sampled", "Id_concrete_case", "forall_Id_halves", "Passed")]
+    public void AStricterSettingKeepsTheClaim(string state, string row, string claim, string outcome)
+    {
+        Write("trulic.json", "{}");
+        Write("Module.trulic", state == "refused" ? CompileCommandTests.RefusedModule : CompileCommandTests.CleanSampledModule);
+        Compile(0);
+        Check(_root, (row, "Passed"), (claim, outcome));
+        Write("trulic.json", $$$"""{"verify":{"failOn":["{{{state}}}"]}}""");
+        Compile(1);
+        Check(_root, (row, "Passed"), (claim, outcome), ($"verify.failOn {state} {claim}", "Failed"));
+    }
+
+    [Fact]
+    public void MissingRowsAreSeparateObligationsEvenAtTheSameLocation()
+    {
+        Write("trulic.json", Minimum);
+        Write("Module.trulic", RejectionObligationExitCodeTests.Undemonstrated
+            + "\n\npure Price(n: Integer): Integer { return n }");
+        Compile(1);
+        Check(_root, ("TRULIC3002 Test.Billing.StartOfBillingDay (3,1)", "Failed"),
+            ("TRULIC3002 Test.Billing.StartOfBillingDay (3,1) #2", "Failed"),
+            ("TRULIC3001 Test.Billing.Price (12,1)", "Failed"));
+        foreach (var file in new[] { "cases.xml", "cases.trx" })
+        {
+            var xml = File.ReadAllText(Path.Combine(_root, file));
+            Assert.Contains("SkippedByDaylightSaving", xml);
+            Assert.Contains("AmbiguousByDaylightSaving", xml);
+        }
+    }
+
+    [Fact]
+    public void ACancelledMeasurementReplacesAPassAndKeepsTheCompletedExamples()
+    {
+        Write("trulic.json", Minimum);
+        Write("Module.trulic", Ok);
+        Compile(0);
+        Check(_root, ("Id_identity", "Passed"));
+        Write("Module.trulic", MutationGateTests.StrengthenedSource);
+        using var cancellation = new System.Threading.CancellationTokenSource();
+        using var observer = Build.MutationGate.Observe(new MutationGateTests.CancelAtFirstRun(cancellation));
+        var result = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(_root, "compile",
+            ["--report", "junit=cases.xml", "--report", "trx=cases.trx"], cancellation.Token);
+        Assert.Equal(130, result.ExitCode);
+        Check(_root, ("ParcelFee_Bulk_and_standard_rates_Case1", "Passed"),
+            ("ParcelFee_Bulk_and_standard_rates_Case2", "Passed"),
+            ("ParcelFee_Bulk_and_standard_rates_Case3", "Passed"), ("Build cancelled", "Error"));
+    }
+
+    [Fact]
+    public void AReportWriteFailureAlsoFailsTheProofManifest()
+    {
+        Write("trulic.json", Minimum);
+        Write("Module.trulic", """
+            module Test.Simple
+            pure Id(n: Integer): Integer
+              verify "row" { (1) == 1 }
+              verify "identity" forall (n) { (n) == n }
+            { return n }
+            """);
+        Directory.CreateDirectory(Path.Combine(_root, "cases.xml"));
+        Compile(1, "--report", "proofs=out");
+        using var manifest = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(_root, "out", "trulic-proofs", "current.json")));
+        Assert.Equal("failed", manifest.RootElement.GetProperty("buildStatus").GetString());
+        var trx = XElement.Load(Path.Combine(_root, "cases.trx"));
+        Assert.Equal("Failed", (string?)trx.Element(trx.Name.Namespace + "ResultSummary")!.Attribute("outcome"));
+    }
+
+    [Fact]
+    public void ProofFailureReplacesBothSuccessfulReports()
+    {
+        Write("trulic.json", Minimum);
+        Write("Module.trulic", Ok);
+        Compile(0);
+        Compile(1, "--report", "proofs=out");
+        Check(_root, ("Id_identity", "Passed"), ("Proof artifact failed", "Error"));
+        Write("occupied", "file");
+        Compile(1, "--report", "proofs=occupied");
+        Check(_root, ("Proof artifact failed", "Error"));
+    }
+
+    [Fact]
+    public void UnreadableBaselineReplacesAPassWithAnError()
+    {
+        Write("trulic.json", "{}");
+        Write("Module.trulic", Ok);
+        Compile(0);
+        Write("mutation-baseline.json", "invalid");
+        Compile(1);
+        Check(_root, ("Id_identity", "Passed"), ("Mutation analysis failed", "Error"));
+    }
+
+    [Fact]
+    public void UnwritableTrxFailsTheBuildAndTheWritableReport()
+    {
+        Write("trulic.json", "{}");
+        Write("Module.trulic", Ok);
+        Compile(0);
+        File.Delete(Path.Combine(_root, "cases.trx"));
+        Directory.CreateDirectory(Path.Combine(_root, "cases.trx"));
+        Compile(1);
+        var junit = XElement.Load(Path.Combine(_root, "cases.xml"));
+        Assert.Equal(1, (int)junit.Attribute("errors")!);
+        Assert.Equal("Cannot write trx", (string?)Assert.Single(junit.Descendants("error")).Parent!.Attribute("name"));
+    }
+
+    [Fact]
+    public void ProtectedRowAndMutationValuesStayOutOfBothReports()
+    {
+        Write("trulic.json", Minimum);
+        Write("Module.trulic", """
+            module Access
+            tag Secret propagates redacts
+            pure Gate(pin: @Secret Integer): Boolean
+              verify "gate" { (5) == false
+                (2000001) == true }
+            { return pin > 1000001 }
+            pure Id(n: @Secret Integer): Integer
+              verify "secret" { (987654) == 987655 }
+            { return n }
+            """);
+        Compile(1);
+        foreach (var file in new[] { "cases.xml", "cases.trx" })
+        {
+            var xml = File.ReadAllText(Path.Combine(_root, file));
+            Assert.Contains("TRULIC3017", xml);
+            Assert.Contains("[redacted]", xml);
+            Assert.DoesNotMatch("987654|987655|1000001", xml);
+        }
+    }
+}

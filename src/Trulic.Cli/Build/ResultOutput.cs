@@ -1,61 +1,11 @@
 using Spectre.Console;
-using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
 using Trulic.Verification.Smt;
-using ReportKind = Trulic.Cli.CliPolicy.ReportKind;
 
 namespace Trulic.Cli.Build;
 
 internal static class ResultOutput
 {
-    public static void WriteResultReports(ReportRequests reports, IReadOnlyList<VerificationResult> results)
-    {
-        foreach (var report in reports.All)
-        {
-            switch (report.Kind)
-            {
-                case ReportKind.Variants.Trx:
-                    Write(report.Path, TrxExporter.ToTrx(results));
-                    AnsiConsole.MarkupLine($"[dim]TRX written:[/] {Markup.Escape(report.Path)}");
-                    break;
-                case ReportKind.Variants.Junit:
-                    Write(report.Path, JUnitExporter.ToJUnitXml(results));
-                    AnsiConsole.MarkupLine($"[dim]JUnit XML written:[/] {Markup.Escape(report.Path)}");
-                    break;
-            }
-        }
-    }
-
-    public static void WriteAbortReports(
-        ReportRequests reports,
-        string cause,
-        string sourceFile,
-        IReadOnlyList<string> lines,
-        int line = 0,
-        int column = 0)
-    {
-        var message = $"Build aborted: {cause}.";
-        if (lines.Count > 0)
-            message += Environment.NewLine + string.Join(Environment.NewLine, lines);
-
-        WriteResultReports(reports, [new VerificationResult(
-            EntryName: "trulic compile (aborted)",
-            SourceFile: sourceFile,
-            Line: line,
-            Column: column,
-            State: VerificationState.Unverified,
-            Message: message)]);
-    }
-
-    public static List<string> AbortLines(IEnumerable<(Diagnostic Diagnostic, string? SourceFile)> diagnostics) =>
-    [
-        .. diagnostics
-            .Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
-            .Select(d =>
-                $"{d.Diagnostic.Code}: {d.Diagnostic.Message}"
-                + DiagnosticOutput.Location(d.Diagnostic, d.SourceFile)),
-    ];
-
     public static bool CarriesADomainNote(VerificationResult result) =>
         result.Message is { } message
         && (message.Contains(ConjectureSampler.ExclusionMarker, StringComparison.Ordinal)
@@ -129,11 +79,4 @@ internal static class ResultOutput
 
     public static string? Relative(string rootDirectory, string? path) =>
         path is null || !Path.IsPathRooted(path) ? path : Path.GetRelativePath(rootDirectory, path);
-
-    private static void Write(string path, string contents)
-    {
-        if (Path.GetDirectoryName(path) is { Length: > 0 } directory)
-            Directory.CreateDirectory(directory);
-        File.WriteAllText(path, contents, new System.Text.UTF8Encoding(false));
-    }
 }
