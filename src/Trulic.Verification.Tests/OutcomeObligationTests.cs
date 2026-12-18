@@ -474,6 +474,48 @@ public sealed class OutcomeObligationTests : IDisposable
     }
 
     /// <summary>
+    /// A table row no input reaches is dead code as a <c>match</c> arm is: it owes no row, and the branches inside
+    /// its result report nothing of their own. The table keeps its dead catch-all quiet, since the rows need it to
+    /// close the input; the <c>match</c> still reports its catch-all (#1913).
+    /// </summary>
+    [Theory]
+    [InlineData("table", "table row")]
+    [InlineData("match", "match arm")]
+    public void ADeadRow_OwesNoRow_AndHidesTheBranchesInItsResult(string form, string what)
+    {
+        var source = $$"""
+            module Audit.Dead
+
+            error E {
+              Small
+            }
+
+            pure Pick(n: Integer): Integer
+              rejects E
+              check n > 10 rejects E.Small
+              verify "rows" {
+                (11) == 1
+                (5) rejects E.Small
+              }
+            {
+              return {{(form == "table"
+                  ? "table (n) {\n    (> 5) => 1\n    (> 3) => (n > 100 ? 2 : 3)\n    (_) => 4\n  }"
+                  : "match n {\n    > 5 => 1\n    > 3 => (n > 100 ? 2 : 3)\n    _ => 4\n  }")}}
+            }
+            """;
+
+        string[] expected =
+        [
+            $"TRULIC3022 17:5 Pick: {what} 2 (line 17) is unreachable: the conditions on lines 16 and 17 and the check on line 9 leave no input for it. Remove it.",
+            .. form == "table" ? [] : new[]
+            {
+                $"TRULIC3022 18:5 Pick: {what} 3 (line 18) is unreachable: the conditions on lines 16 and 17 and the check on line 9 leave no input for it. Remove it.",
+            },
+        ];
+        Assert.Equal(expected, Errors(Run(source)));
+    }
+
+    /// <summary>
     /// A proven <c>verify … forall</c> claim reaches the outcomes Z3 found for
     /// it, and that meets the obligation without a row (#302 Q4).
     /// </summary>
@@ -536,11 +578,11 @@ public sealed class OutcomeObligationTests : IDisposable
 
         Assert.Equal(
             [
-                "TRULIC3005 10:5 Fee: table row `(_) => 20` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 12:26 Fee: else branch of `rush ? …` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 14:5 Fee: arm `_ when rush && vip => 0` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 14:12 Fee: the false side of guard `rush` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 14:20 Fee: the true side of guard `vip` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 10:5 Fee: table row `(_) => 20` (line 10) is reached by no verify row. The inputs (zone = 2, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(2, false, false) == ___`, and the expected value is yours to state",
+                "TRULIC3005 12:26 Fee: else branch of `rush ? …` (line 12) is reached by no verify row. The inputs (zone = 0, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(0, false, false) == ___`, and the expected value is yours to state",
+                "TRULIC3005 14:5 Fee: arm `_ when rush && vip => 0` (line 14) is reached by no verify row. The inputs (zone = 0, rush = true, vip = true) reach it: `trulic compile fix` adds the row `(0, true, true) == ___`, and the expected value is yours to state",
+                "TRULIC3005 14:12 Fee: the false side of guard `rush` (line 14) is reached by no verify row. The inputs (zone = 0, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(0, false, false) == ___`, and the expected value is yours to state",
+                "TRULIC3005 14:20 Fee: the true side of guard `vip` (line 14) is reached by no verify row. The inputs (zone = 0, rush = true, vip = true) reach it: `trulic compile fix` adds the row `(0, true, true) == ___`, and the expected value is yours to state",
             ],
             Errors(run));
     }

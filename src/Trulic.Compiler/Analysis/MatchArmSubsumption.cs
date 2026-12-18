@@ -495,8 +495,8 @@ internal static class MatchArmSubsumption
     }
 
     // A verification check can use the effective cases without changing which rows the emitter lowers.
-    public static bool CoversResolvedInputs(TableExpressionSyntax table, ModuleAnalysis analysis) =>
-        ClosingRowIndexOver(table, TableColumnDomains(table, analysis, includeCases: true), analysis, typed: null) >= 0;
+    public static bool CoversResolvedInputs(TableExpressionSyntax table, ModuleAnalysis analysis, ReadOnlyIndexSet? without = null) =>
+        ClosingRowIndexOver(table, TableColumnDomains(table, analysis, includeCases: true), analysis, typed: null, without) >= 0;
 
     private static List<CoverageDomain> TableColumnDomains(
         TableExpressionSyntax table, ModuleAnalysis? analysis, bool includeCases = false) =>
@@ -530,12 +530,13 @@ internal static class MatchArmSubsumption
         ClosingRowIndexOver(table, TableColumnDomains(table, analysis), analysis, typed: null);
 
     private static int ClosingRowIndexOver(
-        TableExpressionSyntax table, List<CoverageDomain> domains, ModuleAnalysis? analysis, BoundFacts? typed)
+        TableExpressionSyntax table, List<CoverageDomain> domains, ModuleAnalysis? analysis, BoundFacts? typed,
+        ReadOnlyIndexSet? without = null)
     {
         Work.Value?.Computed(table.Rows.Count);
         var rows = new List<(IReadOnlyList<PatternCell> Patterns, int Index)>();
         for (var i = 0; i < table.Rows.Count; i++)
-            if (table.Rows[i].Patterns.Count == domains.Count)
+            if (table.Rows[i].Patterns.Count == domains.Count && without?.Contains(i) != true)
                 rows.Add(([.. table.Rows[i].Patterns.Select(PatternCell.Of)], i));
         bool CoversPrefix(int count) =>
             CoversColumns(domains, rows.Take(count).Select(row => row.Patterns).ToList(), analysis, typed);

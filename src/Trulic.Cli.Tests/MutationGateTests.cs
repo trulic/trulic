@@ -1946,20 +1946,21 @@ public sealed class MutationGateTests : IDisposable
     {
         Write("Sample.trulic", """
             module Probe.SampledWitness
-            pure Grade(n: Decimal): Rational
+            shape Box<T> { Value: T }
+            pure Grade(b: Box<Decimal>): Rational
               verify "sides" {
-                (3.0) == 1.0
-                (20.0) == 5.0
+                (Box { Value: 3.0 }) == 1.0
+                (Box { Value: 20.0 }) == 5.0
               }
-            { return table (n) { (_) => (n < 10.0 ? n / 3.0 : n / 4.0) } }
+            { return b.Value < 10.0 ? b.Value / 3.0 : b.Value / 4.0 }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
         var result = Compile();
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(
             Plan(3)
-            + "  ERR TRULIC3017 Sample.trulic(7,30): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
-            + "10): add the row `(10.0) == (5.0 / 2.0)` to a verify block of `Grade`. Its expected side is read from the code, so check it against the rule first.\n"
+            + "  ERR TRULIC3017 Sample.trulic(8,10): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (b =\n"
+            + "Box { Value: 10 }): add the row `(Box { Value: 10.0 }) == (5.0 / 2.0)` to a verify block of `Grade`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\nBuild failed.\n",
             AfterSummary(result.Output));
     }
