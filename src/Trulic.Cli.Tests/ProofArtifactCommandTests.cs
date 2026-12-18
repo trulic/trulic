@@ -471,7 +471,9 @@ public sealed class ProofArtifactCommandTests : IDisposable
             Assert.Contains("Proof artifact failed:", failure.Output, StringComparison.Ordinal);
             Assert.DoesNotContain("Checked proof artifacts written", failure.Output, StringComparison.Ordinal);
         }
-        Assert.Equal(1, Export().ExitCode);
+        var retry = Export();
+        Assert.Equal(1, retry.ExitCode);
+        Assert.Equal($"Proof artifact failed: Unrelated file at {current}.\nBuild failed.\n", retry.Output.ReplaceLineEndings("\n"));
         Assert.Equal("unrelated", File.ReadAllText(current));
         Assert.All(ArtifactDirectories(directory, first), path => Assert.True(Directory.Exists(path)));
     }

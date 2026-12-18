@@ -60,10 +60,7 @@ internal sealed class ProofArtifactWriter : IDisposable
             // Invalidate before project discovery. A cancelled build must leave no current proof.
             if (File.Exists(Current))
             {
-                using var previous = JsonDocument.Parse(File.ReadAllBytes(Current));
-                if (previous.RootElement.ValueKind != JsonValueKind.Object
-                    || !previous.RootElement.TryGetProperty("format", out var format)
-                    || format.ValueKind != JsonValueKind.String || !format.ValueEquals(Format))
+                if (!IsProofManifest(Current))
                     throw new IOException($"Unrelated file at {Current}.");
                 File.Delete(Current);
             }
@@ -72,6 +69,21 @@ internal sealed class ProofArtifactWriter : IDisposable
         {
             _lock.Dispose();
             throw;
+        }
+    }
+
+    private static bool IsProofManifest(string path)
+    {
+        try
+        {
+            using var previous = JsonDocument.Parse(File.ReadAllBytes(path));
+            return previous.RootElement.ValueKind == JsonValueKind.Object
+                && previous.RootElement.TryGetProperty("format", out var format)
+                && format.ValueKind == JsonValueKind.String && format.ValueEquals(Format);
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 
