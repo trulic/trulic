@@ -329,6 +329,7 @@ public class VerificationResultSchemaTests
     /// </summary>
     [Theory]
     [InlineData(CrossCheckKind.Confirmed, 200)]
+    [InlineData(CrossCheckKind.Confirmed, null)]
     [InlineData(CrossCheckKind.Disputed, null)]
     [InlineData(CrossCheckKind.NotRun, null)]
     [InlineData(CrossCheckKind.EmptyDomain, null)]

@@ -499,10 +499,9 @@ public static class ProofConjectureDispatcher
         var sampleResult = ConjectureSampler.Sample(block, fn, hir, seed);
         var sampled = MapConjectureOutcome(sampleResult.Outcome);
         var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState(
-                sampleResult.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.AssertionUnreached)
+                sampleResult.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.AssertionUnreached
+                    || sampleResult.Reason == VerificationFailureReason.SolverIncomplete)
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));
-        if (sampleResult.Reason == VerificationFailureReason.SolverIncomplete)
-            state = VerificationState.Unverified;
         var (message, reason, solverRefusal) = state switch
         {
             VerificationState.Failed when refusal.Reason == VerificationFailureReason.DefectFreedomUnproven => (

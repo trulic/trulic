@@ -139,7 +139,7 @@ public sealed partial class ConjectureSampler
                         Complete(binder.Type!, Module, witness?.Fields?.GetValueOrDefault(binder.SourceName), 0)).ToArray();
                     bound = _run.Evaluator.Bind(_scope, values);
                 }
-                catch (Exception filterEscape) when (DefectOf(filterEscape) is not null)
+                catch (Exception bindingEscape) when (DefectOf(bindingEscape) is not null)
                 {
                     return new(CaseKind.BindingUnevaluated, Counted: false);
                 }

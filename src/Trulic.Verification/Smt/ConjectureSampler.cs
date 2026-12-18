@@ -49,7 +49,7 @@ public sealed partial class ConjectureSampler
         VerificationFailureReason? Reason = null,
         ThrownValidation? ThrownValidation = null,
         DefectKind? Defect = null,
-        bool InFilter = false))
+        bool InFilter = false)
     {
         internal IReadOnlyList<int>? AcceptedPerAssertion { get; init; }
     }
@@ -275,8 +275,7 @@ public sealed partial class ConjectureSampler
         }
 
         var minimum = judge.Accepted.Length == 0 ? 0 : judge.Accepted.Min();
-        string Summary() => "samples per assertion (" +
-            string.Join(", ", judge.Accepted.Select((n, i) => $"{i + 1}: {n}")) + ")";
+        string Summary() => Counts(judge.Accepted);
         if (minimum == 0)
         {
             var cause = caseCount == 0 ? "no assertions were evaluated (caseCount = 0)"
@@ -296,6 +295,9 @@ public sealed partial class ConjectureSampler
             seed, minimum, Taken: judge.Taken())
         { AcceptedPerAssertion = judge.Accepted };
     }
+
+    internal static string Counts(IReadOnlyList<int> accepted) =>
+        "samples per assertion (" + string.Join(", ", accepted.Select((n, i) => $"{i + 1}: {n}")) + ")";
 
     private static (List<DrawnBinding> Bindings, Result? Refusal) ResolveBindings(
         BoundForall conjecture, BoundModule hir, ulong seed)

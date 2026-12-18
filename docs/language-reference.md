@@ -9501,9 +9501,9 @@ no language order.
 
 | State | Meaning | Default severity |
 |---|---|---|
-| `verified` | Z3 discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain (`proven`), or Z3 refused and every assertion had samples and held on all of them (`sampled(N)`) | — (`TRULIC3006` warns on a sampled claim) |
+| `verified` | Each assertion has an input and Z3 proves the claim and defect-freedom (`proven`), or Z3 refused and every assertion had samples and held on all of them (`sampled(N)`) | — (`TRULIC3006` warns on a sampled claim) |
 | `failed` | The prover or sampler supplied an admitted concrete counterexample, with numeric evidence validated under §4.8.8, or a sample falsified a claim Z3 proved (`TRULIC3024`, §6.9.7) | error |
-| `unverified` | The claim has no certified answer: the solver returned `unknown` or timed out, Z3 cannot read the construct, a completed sample missed an assertion, a `verify` row's execution raised, or Z3's counterexample held when run (`TRULIC3024`, §6.9.7); operational allocation, cancellation or budget loss grants no proof or domain outcome | error |
+| `unverified` | The claim has no certified answer: the solver returned `unknown` or timed out, Z3 cannot read the construct, an assertion lacks a witness, a helper rejected in the filter, a `verify` row's execution raised, or Z3's counterexample held when run (`TRULIC3024`, §6.9.7); operational allocation, cancellation or budget loss grants no proof or domain outcome | error |
 | `refused` | Z3 declined — unsupported encoding or evidence (including an algebraic-only Rational model, a zone conversion or an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition — and the sampler could not answer either: it has no generator for a binding or it could not finish (a sample raised an exception naming no defect, or a fault occurred before any sample was drawn) | warning (`TRULIC3008`) |
 
 For declared claims without result rows, the module rollup follows [ADR-0002](adr/0002-unified-verification-runtime.md#four-state-model).
@@ -9512,7 +9512,7 @@ Operational resource loss leaves the claim `unverified`.
 
 The state is the four-state vocabulary every surface shares; the badge (§6.9) says which tier answered. Only a `refused` row from Z3 is answered by the sampler. The run checks a Z3 `failed` or `proven` row (§6.9.7), and a Z3 `unverified` row is final.
 
-Severities are overridable via `trulic.json` per the #194 policy.
+The project can change diagnostic severities in `trulic.json` except for locked errors (§6.9.7).
 
 `trulic compile` defaults to one concurrent SMT worker per available processor.
 Set `verify.maxParallelSmt` to a positive integer in `trulic.json` to override
@@ -9624,7 +9624,8 @@ When the run contradicts Z3, the run wins, because it executes the program and Z
 
 Both report **TRULIC3024**, an error that `trulic.json` cannot lower. The program is not at fault, the toolchain is: report the claim with the message. A `proven` badge that a run contradicts must not ship.
 
-The run reports the sample counts separately from the inputs Z3 supplies.
+When a sample reaches only some assertions, the run lists the counts and names the assertions it replays.
+The combined result has no single case count.
 The query includes the binding types and their refinements, the filter and that assertion's own preconditions and rejection paths.
 An input establishes reachability only. The proof must still establish the assertion for every input in its domain.
 

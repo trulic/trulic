@@ -39,6 +39,37 @@ public class PropertyVerificationIntegrationTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 
     [Fact]
+    public void ForallDomain_OnlyTheMissedAssertionNeedsASolverWitness()
+    {
+        WriteSource("one.trulic", """
+            module Audit.One
+            error E { Invalid }
+            pure One(n: Integer): Integer
+              rejects E
+              check n == 1 rejects E.Invalid
+              verify "works" {
+                (0) rejects E.Invalid
+                (1) == 1
+              }
+              verify "shift" forall (n) where n >= 0 {
+                (n) == 1
+                (n - 1234567) == 1
+              }
+            { return n }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.DoesNotContain(run.Analysis!.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_One_shift");
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.Null(claim.SampledCases);
+        var check = Assert.IsType<CrossCheck>(claim.CrossCheck);
+        Assert.Equal(CrossCheckKind.Confirmed, check.Kind);
+        Assert.Equal("samples per assertion (1: 3, 2: 0); the run confirmed Z3's input for assertion 2", check.Detail);
+        Assert.Null(check.Cases);
+    }
+
+    [Fact]
     public void ForallDomain_AnIrrationalModelCannotWitnessARationalInput()
     {
         WriteSource("root.trulic", """
@@ -128,21 +159,26 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("", VerificationState.Unverified)]
-    [InlineData("n >= 0 && ", VerificationState.Verified)]
-    public void ForallFilter_ARejectedCallDoesNotReturnFalse(string guard, VerificationState expected)
+    [InlineData("", false, VerificationState.Unverified)]
+    [InlineData("", true, VerificationState.Unverified)]
+    [InlineData("n >= 0 && ", false, VerificationState.Verified)]
+    [InlineData("n >= 0 && ", true, VerificationState.Verified)]
+    public void ForallFilter_ARejectedCallDoesNotReturnFalse(string guard, bool inBody, VerificationState expected)
     {
         WriteSource("checked.trulic", $$"""
             module Audit.Checked
             error E { Negative }
             pure Id(n: Integer): Integer
               rejects E
-              check n >= 0 rejects E.Negative
+              {{(inBody ? "" : "check n >= 0 rejects E.Negative")}}
               verify "works" {
                 (-1) rejects E.Negative
                 (0) == 0
               }
-            { return n }
+            {
+              {{(inBody ? "if (n < 0) { reject E.Negative }" : "")}}
+              return n
+            }
             pure Keep(n: Integer): Integer
               verify "zero" { (0) == 0 }
               verify "law" forall (n) where {{guard}}Id(n) == n {
@@ -156,6 +192,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Keep_law");
         Assert.Equal(expected, claim.State);
+        Assert.Null(claim.SampledCases);
+        Assert.Null(claim.Defect);
         if (expected == VerificationState.Unverified)
         {
             Assert.Contains("`where`", claim.Message, StringComparison.Ordinal);

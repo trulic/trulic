@@ -28,6 +28,7 @@ When the shape changes:
 
 `Defect` records the kind of defect the run confirms in a `forall` claim.
 A defect in the filter carries its line and column. The claim keeps its own location.
+For a mix of samples and solver inputs, `CrossCheck.Cases` is null. `Detail` lists the counts and the assertions the run replays.
 An empty assertion domain now gives `Unverified` with `CrossCheck.Kind = EmptyDomain`.
 
 ## 0.15 — Structured Help, ClaimKind, SolverRefusal, and ThrownValidation

@@ -447,7 +447,7 @@
     "crossCheckKind": {
       "type": "string",
       "enum": ["Confirmed", "Disputed", "NotRun", "EmptyDomain"],
-      "description": "`Confirmed`: the run agrees with Z3 (its counterexample fails when run, every sample of a proven claim holds, or the domain input Z3 supplies holds when no sample reached the domain). `Disputed`: the run contradicts Z3, and TRULIC3024 reports it. `NotRun`: the run could not answer; `Detail` says why. `EmptyDomain`: no input reaches an assertion. TRULIC3025 reports the unverified claim."
+      "description": "`Confirmed` means a counterexample failed when run or the run confirmed every assertion through samples or solver inputs. `Disputed` means the run contradicts Z3 (TRULIC3024). `NotRun` records why the run could not confirm the answer. `EmptyDomain` identifies an assertion that no input reaches (TRULIC3025)."
     },
     "crossCheck": {
       "type": "object",
@@ -462,7 +462,7 @@
         "Cases": {
           "type": ["integer", "null"],
           "minimum": 1,
-          "description": "The runs that agreed with Z3: one for a confirmed counterexample or a domain input Z3 supplied, the sampled cases for a proven claim. Null when nothing ran, the run disagreed, or the domain is empty."
+          "description": "One for a confirmed counterexample or a single assertion checked on a solver input. The smallest accepted count when samples confirm every assertion. Null when several assertions need separate evidence or the run cannot confirm the answer. `Detail` distinguishes sample counts from solver inputs."
         }
       }
     },

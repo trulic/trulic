@@ -245,6 +245,7 @@ internal sealed partial class SmtEncoder : IDisposable
     {
         using var solver = SolverBounds.NewSolver(_ctx, 0);
         foreach (var assumption in assumptions) solver.Assert(assumption);
+        foreach (var axiom in _exprEncoder.DomainAxioms) solver.Assert(axiom);
         foreach (var bound in _inputWidthBounds) solver.Assert(bound);
         var row = RowDomain(rows.Single());
         solver.Assert(row);
@@ -271,7 +272,7 @@ internal sealed partial class SmtEncoder : IDisposable
         return proof.Bindings.All(binding => _hir.RangeOf(binding) is { } type
                 && _analysis.BaseTypeName(type) is "Integer" or "Boolean")
             && (row.Features & abstractTerms) == 0
-            && assumptions.SkipLast(_exprEncoder.DomainAxioms.Count).All(fact => (fact.Features & abstractTerms) == 0);
+            && assumptions.All(fact => (fact.Features & abstractTerms) == 0);
     }
 
     private BoolExpr RowDomain(RowEncoding row)
@@ -353,6 +354,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 condition, new ProofAssumption("where clause", where.Location.Line, where.Location.Column)));
         }
 
+        var filterAxioms = _exprEncoder.DomainAxioms.Count;
         var rows = new List<RowEncoding>(proof.Rows.Length);
         foreach (var assertion in proof.Rows)
         {
@@ -372,10 +374,6 @@ internal sealed partial class SmtEncoder : IDisposable
         assumptions.AddRange(_calleeCheckAssumptions);
         trackedAssumptions.AddRange(_calleeCheckEvidence);
 
-        assumptions.AddRange(_exprEncoder.DomainAxioms);
-        if (CompareCalleeRejections)
-            assumptions.AddRange(_inputWidthBounds);
-        AntecedentSink?.Invoke(assumptions);
         var evaluations = goals.Cast<Expr>()
             .Concat(recordFields.Select(f => f.Value))
             .Concat(unionInputs.SelectMany(u => u.Recognisers.Select(r => r.Test)))
@@ -385,6 +383,10 @@ internal sealed partial class SmtEncoder : IDisposable
         if (_findDomainInput)
             return DomainInput(assumptions, rows, goals, evaluations, proof, recordFields, unionInputs, recordInputs);
 
+        assumptions.AddRange(_exprEncoder.DomainAxioms);
+        if (CompareCalleeRejections)
+            assumptions.AddRange(_inputWidthBounds);
+        AntecedentSink?.Invoke(assumptions);
         BoolExpr fullGoal = assumptions.Count switch
         {
             0 => conjunction,
@@ -396,21 +398,22 @@ internal sealed partial class SmtEncoder : IDisposable
             BuildFailure(model, goals, proof, recordFields, unionInputs, recordInputs, _exprEncoder.IsMintedSymbol, lead);
 
         // The filter runs before its truth or any successful call in a row can be assumed.
-        if (!CompareCalleeRejections && (filterObligations > 0 || filterChecks < _calleeCheckAssumptions.Count || rejections?.Count > 0))
+        if (!CompareCalleeRejections && rejections is not null
+            && (filterObligations > 0 || filterChecks < _calleeCheckAssumptions.Count || rejections.Count > 0))
         {
             List<BoolExpr> inputs = [.. assumptions.Take(filterFacts), .. _inputWidthBounds,
-                .. _exprEncoder.DomainAxioms, .. _calleeCheckAssumptions.Take(filterChecks)];
+                .. _exprEncoder.DomainAxioms.Take(filterAxioms), .. _calleeCheckAssumptions.Take(filterChecks)];
             var checks = CalleeChecksSince(filterChecks);
             var defect = CheckOverflowSlice(0, filterObligations, inputs, checks, evaluations,
                 (model, lead) => Counterexample(model, $"{lead} in the `where` clause"));
             if (defect is not null) return defect.Value;
 
-            if (checks.Count > 0 || rejections?.Count > 0)
+            if (checks.Count > 0 || rejections.Count > 0)
             {
                 using var rejection = SolverBounds.NewSolver(_ctx);
                 foreach (var fact in inputs) rejection.Assert(fact);
                 rejection.Assert(_ctx.MkOr([.. checks.Select(c => _ctx.MkNot(c.Condition)),
-                    .. rejections!.Select(r => r.When)]));
+                    .. rejections.Select(r => r.When)]));
                 if (rejection.Check(evaluations) != Status.UNSATISFIABLE)
                     return new(DischargeStatus.Unverified,
                         "a call in the `where` clause may reject before the filter returns a Boolean",
