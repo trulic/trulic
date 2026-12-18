@@ -300,6 +300,10 @@ npm ci
 ## Releasing
 
 1. Push a `v*` tag. [Release](.github/workflows/release.yml) prepares a draft with the packages, VS Code extension, docs and website.
+   The workflow requires all seven .NET suites and the extension type check, tests and bundle.
+   It reuses successful CI steps for the same commit and runs each missing check before it packs the CLI.
+   A pull request can test a merge commit, so only pushes and manual CI runs qualify.
+   The job summary lists the commit and links each result to its CI or tag job.
    The workflow builds the solution once, packs the CLI with `--no-build` and installs that package.
    The [workspace check](.github/actions/verify-workspace/action.yml) runs that CLI on all projects and checks the mutation baselines and generated docs.
    The site generator verifies the parcel fee example before and after the fix and builds the previews from the compiler output.

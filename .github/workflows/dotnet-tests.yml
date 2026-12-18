@@ -162,10 +162,10 @@ jobs:
       - uses: ./.github/actions/restore-linux-build
 
       - name: Unit Tests
-        run: dotnet test src/Trulic.Compiler.Tests/bin/Release/net11.0/Trulic.Compiler.Tests.dll
+        run: bash .github/ci/test-suite.sh Trulic.Compiler.Tests
 
       - name: Host Analyzer Tests
-        run: dotnet test src/Trulic.Analyzers.Tests/bin/Release/net11.0/Trulic.Analyzers.Tests.dll
+        run: bash .github/ci/test-suite.sh Trulic.Analyzers.Tests
 
   e2e-tests:
     needs: [build]
@@ -182,7 +182,7 @@ jobs:
       - name: E2E Tests
         env:
           TZ: UTC
-        run: dotnet test src/Trulic.Compiler.Tests.E2E/bin/Release/net11.0/Trulic.Compiler.Tests.E2E.dll
+        run: bash .github/ci/test-suite.sh Trulic.Compiler.Tests.E2E
 
   lsp-tests:
     needs: [build]
@@ -197,7 +197,7 @@ jobs:
       - uses: ./.github/actions/restore-linux-build
 
       - name: LSP Tests
-        run: dotnet test src/Trulic.Lsp.Tests/bin/Release/net11.0/Trulic.Lsp.Tests.dll
+        run: bash .github/ci/test-suite.sh Trulic.Lsp.Tests
 
   cli-tests:
     needs: [build]
@@ -212,7 +212,7 @@ jobs:
       - uses: ./.github/actions/restore-linux-build
 
       - name: CLI Tests
-        run: dotnet test src/Trulic.Cli.Tests/bin/Release/net11.0/Trulic.Cli.Tests.dll
+        run: bash .github/ci/test-suite.sh Trulic.Cli.Tests
 
   verification-tests:
     needs: [build]
@@ -230,7 +230,7 @@ jobs:
         timeout-minutes: 15
         env:
           TRULIC_SMT_SOLVER: ${{ github.event_name != 'pull_request' && 'cross-check' || '' }}
-        run: dotnet test src/Trulic.Verification.Tests/bin/Release/net11.0/Trulic.Verification.Tests.dll --settings src/Trulic.Verification.Tests/Trulic.Verification.Tests.runsettings
+        run: bash .github/ci/test-suite.sh Trulic.Verification.Tests
 
   dogfood:
     needs: [build]
@@ -308,7 +308,7 @@ jobs:
 
       - name: Testing framework Tests (dogfood gate)
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release
+        run: bash .github/ci/test-suite.sh Trulic.Testing.Tests
 
   benchmark-smoke:
     needs: [build]
@@ -478,7 +478,7 @@ jobs:
       - name: E2E Tests (TZ=${{ matrix.tz }})
         env:
           TZ: ${{ matrix.tz }}
-        run: dotnet test src/Trulic.Compiler.Tests.E2E/bin/Release/net11.0/Trulic.Compiler.Tests.E2E.dll
+        run: bash .github/ci/test-suite.sh Trulic.Compiler.Tests.E2E
 
   test:
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
