@@ -25,7 +25,7 @@ public sealed partial class ConjectureSampler
 
         public static EvaluatedForall Of(BoundForall conjecture, BoundFunctionDecl function, BoundModule hir)
         {
-            var run = new SampleRun(SampleProgram.For(hir, function), $"{hir.Name}.{function.Name}");
+            var run = new SampleRun(SampleProgram.For(hir, function), $"{hir.Name}.{function.Name}") { EvaluatesForall = true };
             var scope = run.Evaluator.Forall(hir.Name, function.Name, conjecture.Location)
                 ?? throw new InvalidOperationException($"the claim `{conjecture.Name}` has no core IR to run");
             return new EvaluatedForall(run, scope, function);

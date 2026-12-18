@@ -105,13 +105,7 @@ public static class ProofRefusalPredicate
         }
 
         // The function body is invoked implicitly by every (args) tuple.
-        if (enclosingFunction.Body is { } body)
-        {
-            var r = walker.WalkNode(body);
-            if (r is not null) return r;
-        }
-
-        return null;
+        return walker.WalkBody(enclosingFunction);
     }
 
     private sealed class Walker
@@ -125,6 +119,15 @@ public static class ProofRefusalPredicate
         private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
 
         private int _patternDepth;
+        private BoundFunctionDecl? _body;
+
+        public Refusal? WalkBody(BoundFunctionDecl function)
+        {
+            var previous = _body;
+            _body = function;
+            try { return WalkNode(function.Body); }
+            finally { _body = previous; }
+        }
 
         public Walker(
             BoundModule hir,
@@ -297,6 +300,13 @@ public static class ProofRefusalPredicate
                 || !_byName.TryGetValue(name, out var callee))
             {
                 if (call is not null && _buildsPayloadCase(call)) return null;
+                if (call is { Arguments.Length: 1, IsReceiverCall: false }
+                    && _body is { EffectiveRejects: not null, Synthesized: false }
+                    && _hir.Analysis.AliasCall(call.Callee.Syntax) is not null
+                    && LandingSites.TypesAt(call.Syntax, _hir.Analysis).Any(landing =>
+                        RejectionChannels.AcceptedAt(_body.ChannelsIn(_hir.Analysis.RejectionDomains),
+                            landing.Type, landing.Declaring, _hir.Analysis).Count > 0))
+                    return null;
                 if (_taintOnly) return null;
                 if (call is not null && VariantsOwner(call) is { } owner)
                 {
@@ -339,7 +349,7 @@ public static class ProofRefusalPredicate
                     var cr = WalkNode(check.Condition);
                     if (cr is not null) return cr;
                 }
-                return WalkNode(callee.Body);
+                return WalkBody(callee);
             }
             finally
             {

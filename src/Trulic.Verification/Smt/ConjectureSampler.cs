@@ -104,7 +104,7 @@ public sealed partial class ConjectureSampler
             : $"; {TruncationMarker} — the phase is {phaseCases} case(s) and this run reached "
               + $"{caseCount}, so some boundary tuples were never drawn";
 
-    internal static DefectKind? DefectOf(Exception escaped) => SampleDefects.KindOf(escaped);
+    internal static DefectKind? DefectOf(Exception escaped) => RuntimeDefects.KindOf(escaped);
 
     internal static Result EscapedSample(
         Exception escaped,
@@ -117,7 +117,7 @@ public sealed partial class ConjectureSampler
         ArgumentNullException.ThrowIfNull(escaped);
         return DefectOf(escaped) is { } kind
             ? new Result(Outcome.Failed,
-                $"defect ({kind.Label()}) {site}: {SampleDefects.Text(escaped, kind)}{witness}",
+                $"defect ({kind.Label()}) {site}: {RuntimeDefects.Text(escaped, kind)}{witness}",
                 seed, counted ? casesRun : casesRun + 1)
             : new Result(Outcome.Unverified,
                 $"interpreter could not evaluate {site}: "

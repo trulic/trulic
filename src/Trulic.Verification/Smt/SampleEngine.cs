@@ -143,8 +143,8 @@ internal sealed class SampleProgram
 
 /// <summary>
 /// One sampler run over the evaluator: the run context the evaluator records calls and branches on, and the observer
-/// that turns a failed check into the sampler's outcome. A failed check of the enclosing function itself, or of a
-/// function that declares no rejection, stops the run with <see cref="SampleCheckRejectedException"/>; a failed
+/// that turns a failed check into the sampler's outcome. A forall row evaluates a rejection before it excludes
+/// the input. Other observers can inspect the enclosing check via <see cref="SampleCheckRejectedException"/>. A failed
 /// landing the enclosing body carries stops it with <see cref="SampleLandingRejectedException"/>. A nested function
 /// that rejects returns its rejection, so its caller propagates it or a handling <c>match</c> takes it. A failed
 /// landing nothing carries throws on, and <see cref="LandingOf"/> reads where it failed.
@@ -165,6 +165,8 @@ internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
         Enclosing = enclosing;
         CancellationToken = cancellationToken;
     }
+
+    public bool EvaluatesForall { get; init; }
 
     public SampleProgram Program { get; }
 
@@ -237,6 +239,12 @@ internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
 
     public void FunctionCheckFailed(CoreProgramFunction function, int clause, Func<object?> rejection)
     {
+        // ForallRow excludes a returned rejection after its payload runs. A throwing check has no result.
+        if (EvaluatesForall)
+        {
+            if (function.Rejects) return;
+            _ = rejection();
+        }
         if (!function.Rejects || (InEnclosingBody && string.Equals(function.Target, Enclosing, StringComparison.Ordinal)))
             throw new SampleCheckRejectedException(function, clause, rejection);
     }
@@ -441,44 +449,4 @@ internal static class SampleValues
         var dot = qualified.LastIndexOf('.');
         return dot < 0 ? qualified : qualified[(dot + 1)..];
     }
-}
-
-/// <summary>The defect a sampled run met, named by the site that raised it as the language names it: an exact number
-/// that does not fit the Decimal or Integer it lands in is a non-representable conversion, the Decimal range the prover
-/// states; any other overflow is an Integer overflow; a zero divisor is a division by zero. The evaluator runs the host
-/// arithmetic, so the site is the method that threw.</summary>
-internal static class SampleDefects
-{
-    public static DefectKind? KindOf(Exception raised) => raised switch
-    {
-        DivideByZeroException => DefectKind.DivisionByZero,
-        OverflowException or InvalidOperationException when FromExactConversion(raised) => DefectKind.NonRepresentableConversion,
-        OverflowException when FromHostNumber(raised) || FromBigInteger(raised) => DefectKind.NonRepresentableConversion,
-        OverflowException => DefectKind.ArithmeticOverflow,
-        _ => null,
-    };
-
-    /// <summary>The sentence a row carries for the defect <paramref name="kind"/> that <paramref name="raised"/> is:
-    /// the language's own, never the host's.</summary>
-    public static string Text(Exception raised, DefectKind kind) => kind switch
-    {
-        DefectKind.DivisionByZero => "divisor is zero",
-        DefectKind.NonRepresentableConversion when FromExactConversion(raised) => raised.Message,
-        DefectKind.NonRepresentableConversion => "the exact value is outside the range of its number type",
-        DefectKind.ArithmeticOverflow => "the result exceeds the Integer range",
-        _ => raised.Message,
-    };
-
-    /// <summary>An exact Rational's big numerator cast to an Integer: the evaluator's own Integer arithmetic is checked
-    /// <see cref="long"/> arithmetic, so a <see cref="BigInteger"/> narrowing is an exact conversion out of range.</summary>
-    private static bool FromBigInteger(Exception raised) => raised.TargetSite?.DeclaringType == typeof(BigInteger);
-
-    private static bool FromExactConversion(Exception raised) => raised.TargetSite?.DeclaringType == typeof(Rational);
-
-    /// <summary>Whether the host's Decimal raised <paramref name="raised"/>: its arithmetic and conversions throw from
-    /// <c>System.Decimal</c> or <c>System.Number</c>, where a checked Integer operation throws from the JIT's helper.</summary>
-    private static bool FromHostNumber(Exception raised) =>
-        raised.TargetSite?.DeclaringType is { } site
-        && (site == typeof(decimal) || site.DeclaringType == typeof(decimal)
-            || (site.Assembly == typeof(decimal).Assembly && site.FullName == "System.Number"));
 }
