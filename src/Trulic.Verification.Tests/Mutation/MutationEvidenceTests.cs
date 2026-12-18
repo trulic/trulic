@@ -24,11 +24,11 @@ public class MutationEvidenceTests
             verdict switch
             {
                 EquivalenceVerdict.Proved => MutationVariantOutcome.EquivalentProved,
-                EquivalenceVerdict.EquivalentBySampling => MutationVariantOutcome.EquivalentBySampling,
+                EquivalenceVerdict.EquivalentByExhaustion => MutationVariantOutcome.EquivalentByExhaustion,
                 _ => MutationVariantOutcome.Indistinguishable,
             }, 5, 1, 4, true, true, new EquivalenceAssessment(verdict)),
             ("ArithmeticSwap", "+ -> -", 1), module)).ToArray();
-        Assert.Equal(new DocEquivalenceVerdict?[] { DocEquivalenceVerdict.Proved, DocEquivalenceVerdict.EquivalentBySampling,
+        Assert.Equal(new DocEquivalenceVerdict?[] { DocEquivalenceVerdict.Proved, DocEquivalenceVerdict.EquivalentByExhaustion,
             DocEquivalenceVerdict.Disproved, DocEquivalenceVerdict.Refused }, projected.Select(value => value.Equivalence));
         Assert.Equal(4, projected.Select(value => value.Equivalence).Distinct().Count());
         var refused = MutationEvidence.Of(new MutationVariantResult(variant,
@@ -68,7 +68,7 @@ public class MutationEvidenceTests
             ["DistinguishedByRowFailure"] = "DistinguishedByRowFailure", ["DistinguishedByDefect"] = "DistinguishedByDefect",
             ["DistinguishedByAnalysis"] = "DistinguishedByAnalysis", ["DistinguishedByProof"] = "DistinguishedByProof",
             ["Indistinguishable"] = "Indistinguishable", ["NoIndependentOracle"] = "NoIndependentOracle",
-            ["Unassessed"] = "Unassessed", ["EquivalentProved"] = "EquivalentProved", ["EquivalentBySampling"] = "EquivalentBySampling",
+            ["Unassessed"] = "Unassessed", ["EquivalentProved"] = "EquivalentProved", ["EquivalentByExhaustion"] = "EquivalentByExhaustion",
         }.OrderBy(pair => pair.Key), mapping.OrderBy(pair => pair.Key));
         var variants = native.Select((value, index) => new DocMutationVariant("M.F", ["M.F"], "ArithmeticSwap", "+ -> -", index + 1,
             MutationEvidence.Verdict(value), null, null, null, null, null, null)).ToArray();

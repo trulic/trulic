@@ -222,7 +222,7 @@ The canonical interpreter of Trulic: it runs pure Trulic over the lowered Core I
 _Avoid_: interpreter (unqualified), simulator, schema (the retired mutant schemata).
 
 **Equivalent variant**:
-A variant judged equivalent by proof or deterministic sampling, excluded from distinguishing-power measurement. The evidence kind remains explicit. [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md) defines shared-fault comparison, sampled evidence and refusal. A final refusal stays **indistinguishable** with its diagnostic code and cause.
+A variant judged equivalent by proof or exhaustive comparison, excluded from distinguishing-power measurement. The evidence kind remains explicit. [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md) defines shared-fault comparison, sampled evidence and refusal. A final refusal stays **indistinguishable** with its diagnostic code and cause.
 _Avoid_: equivalent mutant.
 
 **Logic Hash**:
@@ -315,7 +315,7 @@ A CLI command a pipeline gates on, so its exit code must report what the run mea
 _Avoid_: check command, CI command.
 
 **Measurement loss**:
-What the mutation step of a build lost, as one value the build reads. Four shapes: `VariantsLost` (the harness dropped a variant before anything judged it), `NothingAssessed` (the assessed denominator is empty and a no-independent-oracle variant is part of why), `NothingDerived` (the catalog derived no variant, so the run measured its own reach) and `NoLoss`. A variant the type system rejected or the SMT tier proved equivalent leaves the denominator carrying evidence, so a denominator only they empty is `NoLoss`. The first two fail the build. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+What the mutation step of a build lost, as one value the build reads. Four shapes: `VariantsLost` (the harness dropped a variant before anything judged it), `NothingAssessed` (the assessed denominator is empty and a no-independent-oracle variant is part of why), `NothingDerived` (the catalog derived no variant, so the run measured its own reach) and `NoLoss`. A variant the type system rejected or the comparison established as equivalent leaves the denominator carrying evidence, so a denominator only they empty is `NoLoss`. The first two fail the build. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
 _Avoid_: lost tier, missed variant, skipped variant, lost measurement.
 
 **Variant outcome cache**:
@@ -332,18 +332,18 @@ A hash of the declaration's own specification blocks and those of each caller th
 _Avoid_: spec hash, test hash.
 
 **Mutation equivalence evidence**:
-A comparison of a variant with the original over the declared input domain. Z3 compares their modeled fault domains and successful observations. Deterministic sampling compares shared inputs and retains counts, loss, seed, boundary inputs and input digest. Sampling carries TRULIC3006; a refusal remains a real survivor. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+A comparison of a variant with the original over the declared input domain. Z3 compares their modeled fault domains and successful observations. Deterministic sampling compares shared inputs and retains counts, loss, seed, boundary inputs and input digest. Samples can expose a difference. Agreement on samples alone leaves a survivor. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
 _Avoid_: human acceptance, forgiven survivor.
 
 **Mutation results**:
-The last measured mutation result of each declaration, which every build that runs the mutation step writes to `.trulic/mutation-results.json` under the project's folder (gitignored), and a workspace compile also under the workspace folder with every member's results, for the language server: the hover's full-tier mutation counts, `TRULIC3017` diagnostics, and the quick fix that inserts the row Z3 found. A build entry counts only while the editor's hashes of its declaration match the measured ones, and outranks live editor mutation for identical hashes. When edits move past the build, the language server computes rows-only live mutation evidence in memory for hover without writing `.trulic/mutation-results.json` or `mutation-baseline.json` ([ADR-0046](docs/adr/0046-live-editor-mutation-evidence.md)).
+The last measured mutation result of each declaration, which every build that runs the mutation step writes to `.trulic/mutation-results.json` under the project's folder (gitignored), and a workspace compile also under the workspace folder with every member's results, for the language server: the hover's full-tier mutation counts, `TRULIC3017` diagnostics, and the quick fix that inserts a validated row. A build entry counts only while the editor's hashes of its declaration match the measured ones, and outranks live editor mutation for identical hashes. When edits move past the build, the language server computes rows-only live mutation evidence in memory for hover without writing `.trulic/mutation-results.json` or `mutation-baseline.json` ([ADR-0046](docs/adr/0046-live-editor-mutation-evidence.md)).
 _Avoid_: mutation cache (that is the variant outcome cache).
 
 **Docs render**:
 The documentation of the whole system, which every `trulic compile` writes into `docs/generated` under the root in the formats `docs.formats` names (Markdown by default; JSON and the single HTML page, `index.html`, on request). The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
 
 **Trust report**:
-What a module's claims rest on, which every docs render lists per module and the HTML page lists for the whole system (#1047). Five kinds: an **extern reached** with its extern justification, a `forall` claim **refused**, a claim only **sampled**, a verify block that observes a **contextual default** capability, and a **sampled mutation equivalence**. Coverage and mutation figures are not part of it; [Rendered evidence](docs/language-reference.md#612-mutation-analysis) places them. A module with none says "No trust entries".
+What a module's claims rest on, which every docs render lists per module and the HTML page lists for the whole system (#1047). Five kinds: an **extern reached** with its extern justification, a `forall` claim **refused**, a claim only **sampled**, a verify block that observes a **contextual default** capability, and an **unresolved comparison** after mutation sampling. Coverage and mutation figures are not part of it; [Rendered evidence](docs/language-reference.md#612-mutation-analysis) places them. A module with none says "No trust entries".
 _Avoid_: risk list, assumptions (a proof's assumptions, `TRULIC3018`, are a different thing).
 
 **Project**:

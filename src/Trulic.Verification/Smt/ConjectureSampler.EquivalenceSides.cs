@@ -43,7 +43,7 @@ public sealed partial class ConjectureSampler
 
     /// <summary>One function of an equivalence, run on the evaluator: what it returns or rejects with for an input,
     /// and the value one of its checks gives.</summary>
-    private sealed class EquivalenceSide
+    private sealed partial class EquivalenceSide
     {
         private readonly BoundFunctionDecl _function;
         private readonly BoundModule _hir;

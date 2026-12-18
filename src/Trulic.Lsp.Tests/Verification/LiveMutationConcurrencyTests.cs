@@ -665,7 +665,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
             Path.Combine(_root, ".trulic", "mutation-results.json"),
             $$"""
             {
-              "SchemaVersion": "3",
+              "SchemaVersion": "4",
               "Catalog": {{MutationRatchet.CatalogVersion}},
               "Toolchain": "{{Trulic.Verification.TrulicVersion.ProofCacheKey}}",
               "Declarations": {
@@ -675,7 +675,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
                   "Variants": 1,
                   "Killed": 1,
                   "Equivalent": 0,
-                  "Verdicts": { "Variants": 1, "ByRow": 1, "ByDefect": 0, "ByAnalysis": 0, "ByProof": 0, "EquivalentZ3": 0, "EquivalentSampled": 0, "Survivors": 0, "NoIndependentOracle": 0, "Unassessed": 0 },
+                  "Verdicts": { "Variants": 1, "ByRow": 1, "ByDefect": 0, "ByAnalysis": 0, "ByProof": 0, "EquivalentZ3": 0, "EquivalentExhaustive": 0, "Survivors": 0, "NoIndependentOracle": 0, "Unassessed": 0 },
                   "Survivors": []
                 }
               }
@@ -752,7 +752,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
             Path.Combine(_root, ".trulic", "mutation-results.json"),
             $$"""
             {
-              "SchemaVersion": "3",
+              "SchemaVersion": "4",
               "Catalog": {{MutationRatchet.CatalogVersion}},
               "Toolchain": "{{Trulic.Verification.TrulicVersion.ProofCacheKey}}",
               "Declarations": {
@@ -762,7 +762,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
                   "Variants": 1,
                   "Killed": 1,
                   "Equivalent": 0,
-                  "Verdicts": { "Variants": 1, "ByRow": 1, "ByDefect": 0, "ByAnalysis": 0, "ByProof": 0, "EquivalentZ3": 0, "EquivalentSampled": 0, "Survivors": 0, "NoIndependentOracle": 0, "Unassessed": 0 },
+                  "Verdicts": { "Variants": 1, "ByRow": 1, "ByDefect": 0, "ByAnalysis": 0, "ByProof": 0, "EquivalentZ3": 0, "EquivalentExhaustive": 0, "Survivors": 0, "NoIndependentOracle": 0, "Unassessed": 0 },
                   "Survivors": []
                 }
               }

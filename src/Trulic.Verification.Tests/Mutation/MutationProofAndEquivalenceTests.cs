@@ -12,7 +12,7 @@ namespace Trulic.Verification.Tests.Mutation;
 /// <summary>
 /// The two SMT tiers (ADR-0019): the opt-in proof tier — re-discharging the
 /// baseline-Verified proofs of the mutated declaration and upgrading an
-/// otherwise-indistinguishable variant on a Verified→Failed/Refused flip —
+/// otherwise-indistinguishable variant on a Verified→Failed flip —
 /// and the lazy equivalence slot, whose refusals leave the variant
 /// Indistinguishable with a diagnostic code and cause, never silently Equivalent.
 /// </summary>
@@ -117,12 +117,6 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(1, report.DistinguishedCount);
     }
 
-    /// <summary>
-    /// A rounded division the forall tier sees two ways (#922). Z3 proves the
-    /// whole-number `Floor` and refuses `Ceiling`, so the same claim is proven
-    /// over one mode and sampled over the other. The rows sit where both modes
-    /// agree, so the rounding flip is row-indistinguishable.
-    /// </summary>
     private static string RoundingTierSource(string mode, string claim) => $$"""
         module Probe.MutationForallTier
 
@@ -145,9 +139,6 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     [Fact]
     public void ForallTier_ExactCeilingClaim_JudgesTheVariant()
     {
-        // `Ceiling` is sampled at baseline, and every third rounds up to at
-        // least one. Flipped to `Floor`, a third of one is zero: the sampler
-        // finds it, and the variant is distinguished.
         var baseline = Baseline(RoundingTierSource("Ceiling", "(n) >= 1"));
         var claim = Assert.Single(baseline.Results, r => r.EntryName == "forall_Third_the_claim");
         Assert.Equal(VerificationState.Verified, claim.State);
@@ -161,14 +152,6 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(MutationVariantOutcome.Indistinguishable, withoutTier.Outcome);
     }
 
-    /// <summary>
-    /// The forall tier re-samples a variant under the BASELINE's seed
-    /// (ADR-0019: the seed is pinned to the original program), so the variant
-    /// is judged on the case set the baseline held on. Rerun against the
-    /// unmutated modules, the sampled claim reproduces the baseline row
-    /// exactly — its message names the seed and the case count. A seed
-    /// derived from anything else would draw other cases.
-    /// </summary>
     [Fact]
     public void ForallTier_RerunsTheExactBaselineClaim()
     {
@@ -189,9 +172,6 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     [Fact]
     public void ForallTier_ExactRoundingPreservesTheValidClaim()
     {
-        // `Floor` is proven at baseline. Flipped to `Ceiling`, Z3 refuses, and
-        // the sampler would hold the claim. A proven claim is judged by Z3, so
-        // the refusal is the flip, as it was before sampling took refusals.
         var baseline = Baseline(RoundingTierSource("Floor", "(n) >= 0"));
         var claim = Assert.Single(baseline.Results, r => r.EntryName == "forall_Third_the_claim");
         Assert.Equal(VerificationState.Verified, claim.State);
@@ -1877,7 +1857,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 && result.Variant.Replacement == "value.Length <= 1").EquivalenceAssessment;
 
         Assert.NotNull(assessment);
-        Assert.Equal(EquivalenceVerdict.EquivalentBySampling, assessment.Verdict);
+        Assert.Equal(EquivalenceVerdict.Refused, assessment.Verdict);
         Assert.Null(assessment.Row);
     }
 

@@ -14,7 +14,7 @@ namespace Trulic.Verification.Mutation;
 
 internal static class MutationRatchet
 {
-    public const string SchemaVersion = "0.4";
+    public const string SchemaVersion = "0.5";
 
     public const int CatalogVersion = 8;
 
@@ -139,6 +139,7 @@ internal static class MutationRatchet
                 if (!document.RootElement.TryGetProperty("SchemaVersion", out var version) || version.ValueKind != JsonValueKind.String)
                     return (null, ReadProblem.Malformed);
                 if (version.GetString() is "0.1" or "0.2" or "0.3") return (null, ReadProblem.OlderSchema);
+                if (version.GetString() == "0.4") return (new Stored(new Dictionary<string, Entry>(), 0), null);
                 if (version.GetString() != SchemaVersion) return (null, ReadProblem.Malformed);
             }
             var file = JsonSerializer.Deserialize<BaselineFile>(json, JsonOptions);
@@ -161,8 +162,8 @@ internal static class MutationRatchet
                     if (variant.Owners.Distinct(StringComparer.Ordinal).Count() != variant.Owners.Count
                         || variant.Verdict == DocMutationVerdict.EquivalentProved
                             && (variant.Equivalence != DocEquivalenceVerdict.Proved || variant.Sampling?.ProverDiagnosticCode is not null)
-                        || variant.Verdict is not (DocMutationVerdict.EquivalentProved or DocMutationVerdict.EquivalentBySampling)
-                            && variant.Equivalence is DocEquivalenceVerdict.Proved or DocEquivalenceVerdict.EquivalentBySampling)
+                        || variant.Verdict is not (DocMutationVerdict.EquivalentProved or DocMutationVerdict.EquivalentByExhaustion)
+                            && variant.Equivalence is DocEquivalenceVerdict.Proved or DocEquivalenceVerdict.EquivalentByExhaustion)
                         return (null, ReadProblem.Malformed);
                     if (variant.Sampling is { } measured
                         && (measured.Requested <= 0 || measured.Attempted < 0 || measured.Compared < 0 || measured.Excluded < 0 || measured.Lost < 0
@@ -172,15 +173,16 @@ internal static class MutationRatchet
                             || measured.BoundaryInputs.Count != Math.Min(measured.RequiredBoundaryCases, measured.Attempted)
                             || measured.InputDigest is not { Length: 64 } || measured.InputDigest.Any(character => !char.IsAsciiHexDigitLower(character))))
                         return (null, ReadProblem.Malformed);
-                    if (variant.Verdict == DocMutationVerdict.EquivalentBySampling
-                        && (variant.Equivalence != DocEquivalenceVerdict.EquivalentBySampling
-                            || variant.DiagnosticCode != Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedNonExactOperation
-                            || string.IsNullOrWhiteSpace(variant.Cause) || variant.Sampling is not { Compared: > 0, Lost: 0, BoundariesComplete: true } sample
-                            || string.IsNullOrWhiteSpace(sample.ProverDiagnosticCode) || string.IsNullOrWhiteSpace(sample.ProverCause)
-                            || sample.Requested <= 0 || sample.Attempted < 0 || sample.Excluded < 0 || sample.RequiredBoundaryCases < 0
-                            || sample.Attempted > sample.Requested || sample.Attempted != sample.Compared + sample.Excluded
-                            || sample.BoundaryInputs is null || sample.ParameterDomains is null || sample.BoundaryInputs.Count != sample.RequiredBoundaryCases
-                            || sample.InputDigest is not { Length: 64 } || sample.InputDigest.Any(character => !char.IsAsciiHexDigitLower(character)))) return (null, ReadProblem.Malformed);
+                    if (variant is { Verdict: DocMutationVerdict.Indistinguishable, Equivalence: DocEquivalenceVerdict.Refused,
+                            Comparison: null, Sampling: { Attempted: > 0, Limitation: null } agreement }
+                        && (agreement.Compared == 0 || !agreement.BoundariesComplete || agreement.Lost != 0
+                            || string.IsNullOrWhiteSpace(agreement.ProverDiagnosticCode)
+                            || string.IsNullOrWhiteSpace(agreement.ProverCause)))
+                        return (null, ReadProblem.Malformed);
+                    if (variant.Verdict == DocMutationVerdict.EquivalentByExhaustion
+                        && (variant.Equivalence != DocEquivalenceVerdict.EquivalentByExhaustion
+                            || variant.Sampling is not null || string.IsNullOrWhiteSpace(variant.Cause)))
+                        return (null, ReadProblem.Malformed);
                 }
             }
             return (new Stored(file.Declarations, catalog), null);

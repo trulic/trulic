@@ -95,7 +95,7 @@ public sealed class MutationRatchetTests
         Assert.DoesNotContain("\r", first, StringComparison.Ordinal);
         Assert.EndsWith("\n", first, StringComparison.Ordinal);
         using var json = JsonDocument.Parse(first);
-        Assert.Equal("0.4", json.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("0.5", json.RootElement.GetProperty("SchemaVersion").GetString());
         Assert.Equal(["Probe.RatchetFixture.Next", "Probe.RatchetFixture.Same"], json.RootElement.GetProperty("Declarations").EnumerateObject().Select(property => property.Name));
         var (read, problem) = MutationRatchet.Read(first);
         Assert.Null(problem);
@@ -147,15 +147,15 @@ public sealed class MutationRatchetTests
     [InlineData("{}")]
     [InlineData("""{ "SchemaVersion": "9.9", "Declarations": {} }""")]
     // Schema 0.3 names its catalog, from 1; schema 0.2 predates the field.
-    [InlineData("""{ "SchemaVersion": "0.4", "Declarations": {} }""")]
-    [InlineData("""{ "SchemaVersion": "0.4", "Catalog": 0, "Declarations": {} }""")]
+    [InlineData("""{ "SchemaVersion": "0.5", "Declarations": {} }""")]
+    [InlineData("""{ "SchemaVersion": "0.5", "Catalog": 0, "Declarations": {} }""")]
     [InlineData("""{ "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000000000000000" } } }""")]
     // A malformed stored HASH is a decline too — read as a hash it would
     // misreport the declaration as changed instead of rejecting the file.
-    [InlineData("""{ "SchemaVersion": "0.4", "Declarations": { "A.B": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }""")]
-    [InlineData("""{ "SchemaVersion": "0.4", "Declarations": { "A.B": { "Logic": "00000000DEADBEEF", "Rows": "0000000000000000" } } }""")]
-    [InlineData("""{ "SchemaVersion": "0.4", "Declarations": { "A.B": { "Logic": "0000000000000000" } } }""")]
-    [InlineData("""{ "SchemaVersion": "0.4", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000" } } }""")]
+    [InlineData("""{ "SchemaVersion": "0.5", "Declarations": { "A.B": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }""")]
+    [InlineData("""{ "SchemaVersion": "0.5", "Declarations": { "A.B": { "Logic": "00000000DEADBEEF", "Rows": "0000000000000000" } } }""")]
+    [InlineData("""{ "SchemaVersion": "0.5", "Declarations": { "A.B": { "Logic": "0000000000000000" } } }""")]
+    [InlineData("""{ "SchemaVersion": "0.5", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000" } } }""")]
     public void Read_DeclinesOnAnythingItCannotPositivelyRead(string text)
     {
         Assert.Equal((null, MutationRatchet.ReadProblem.Malformed), MutationRatchet.Read(text));
@@ -347,8 +347,6 @@ public sealed class MutationRatchetTests
     [InlineData("duplicateOwner")]
     [InlineData("otherSubject")]
     [InlineData("negativeRows")]
-    [InlineData("missingWarning")]
-    [InlineData("missingSample")]
     [InlineData("falseProved")]
     [InlineData("loss")]
     [InlineData("incomplete")]
@@ -363,7 +361,7 @@ public sealed class MutationRatchetTests
         var sample = new DocSamplingEvidence(1285, 1000, 1000, 1000, 0, 0, 1, true,
             ["n = 0"], new string('0', 64), ["n: Integer"], null, "TRULIC3015", "unknown");
         var variant = new DocMutationVariant("M.F", ["M.F"], "ArithmeticSwap", "+ -> -", 1,
-            DocMutationVerdict.EquivalentBySampling, DocEquivalenceVerdict.EquivalentBySampling,
+            DocMutationVerdict.Indistinguishable, DocEquivalenceVerdict.Refused,
             "TRULIC3006", "1000 compared", null, null, sample);
         var entry = new MutationRatchet.Entry("0000000000000000", "0000000000000000", DocMutationCounts.Of([variant]), [variant]);
         var json = System.Text.Json.Nodes.JsonNode.Parse(MutationRatchet.Write(new Dictionary<string, MutationRatchet.Entry> { ["M.F"] = entry }))!;
@@ -380,8 +378,6 @@ public sealed class MutationRatchetTests
             case "duplicateOwner": detail["Owners"]!.AsArray().Add("M.F"); break;
             case "otherSubject": detail["Subject"] = "M.G"; break;
             case "negativeRows": detail["OracleRows"] = -1; break;
-            case "missingWarning": detail["DiagnosticCode"] = null; break;
-            case "missingSample": detail["Sampling"] = null; break;
             case "falseProved": detail["Equivalence"] = "Proved"; break;
             case "loss": detail["Sampling"]!["Lost"] = 1; break;
             case "incomplete": detail["Sampling"]!["BoundariesComplete"] = false; break;

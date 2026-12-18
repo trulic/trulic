@@ -1,5 +1,5 @@
 {
-  "SchemaVersion": "0.4",
+  "SchemaVersion": "0.5",
   "Catalog": 8,
   "Declarations": {
     "Trulic.Cli.CliPolicy.NeedsCompileDefault": {
@@ -12,7 +12,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -135,7 +135,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -195,7 +195,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -212,7 +212,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -229,7 +229,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -352,7 +352,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -369,7 +369,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -386,7 +386,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -572,7 +572,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -589,7 +589,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0

@@ -857,7 +857,7 @@ public class DocPagePresentationTests
         Assert.Equal("""
             <section id="trust-report" class="page">
             <h1>Trust report</h1>
-            <p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>
+            <p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the unresolved mutation comparisons.</p>
             <p>No trust entries.</p>
             </section>
             """.ReplaceLineEndings("\n"), html[html.IndexOf("<section id=\"trust-report\"", StringComparison.Ordinal)..(html.IndexOf("</section>", html.IndexOf("<section id=\"trust-report\"", StringComparison.Ordinal), StringComparison.Ordinal) + "</section>".Length)]);

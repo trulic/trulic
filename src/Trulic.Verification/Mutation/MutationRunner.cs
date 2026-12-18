@@ -1072,7 +1072,7 @@ internal sealed class MutationRunner : IMutationRunner
             typed = analysis.Analyses;
         }
 
-        var landingFailed = false;
+        var landingRejected = false;
         if (!analysisRejected && HasAnyCheckedType(scoped))
         {
             if (landingZ3Gate is not null)
@@ -1080,7 +1080,7 @@ internal sealed class MutationRunner : IMutationRunner
                 landingZ3Gate.Wait(cancellationToken);
                 try
                 {
-                    landingFailed = !TargetLandingsProve(scoped, scope.ModulePaths, variant, baselineHashState, cancellationToken);
+                    landingRejected = TargetLandingRejected(scoped, scope.ModulePaths, variant, baselineHashState, cancellationToken);
                 }
                 finally
                 {
@@ -1089,11 +1089,11 @@ internal sealed class MutationRunner : IMutationRunner
             }
             else
             {
-                landingFailed = !TargetLandingsProve(scoped, scope.ModulePaths, variant, baselineHashState, cancellationToken);
+                landingRejected = TargetLandingRejected(scoped, scope.ModulePaths, variant, baselineHashState, cancellationToken);
             }
         }
 
-        if (analysisRejected || landingFailed)
+        if (analysisRejected || landingRejected)
         {
             return Finish(
                 variant, MutationOutcomePolicy.Classify(true, oracleEmpty: false, MutationOutcomePolicy.AgreesSignal),
@@ -1412,7 +1412,7 @@ internal sealed class MutationRunner : IMutationRunner
         foreach (var baselineProof in baselineProofs)
         {
             if (byEntry.TryGetValue(baselineProof.EntryName, out var rerun)
-                && MutationOutcomePolicy.ProofFlipDistinguishes(RerunVerdict(baselineProof, rerun)))
+                && MutationOutcomePolicy.ProofFlipDistinguishes(rerun.State))
             {
                 return true;
             }
@@ -1431,11 +1431,6 @@ internal sealed class MutationRunner : IMutationRunner
             substituted[moduleIndex].Name, targetName,
             targetHashes: baseline.TargetHashes,
             cancellationToken: cancellationToken);
-
-    private static VerificationState RerunVerdict(VerificationResult baseline, VerificationResult rerun) =>
-        VerificationStatePolicy.IsProven(baseline) && rerun.SampledCases is not null
-            ? VerificationState.Refused
-            : rerun.State;
 
     private static MutationVariantResult Finish(
         MutationVariant variant,
@@ -1508,13 +1503,13 @@ internal sealed class MutationRunner : IMutationRunner
         return false;
     }
 
-    private static bool TargetLandingsProve(
+    private static bool TargetLandingRejected(
         List<ParsedModule> modules, IReadOnlyList<string> modulePaths, MutationVariant variant,
         LogicHasher.BaselineHashState? baselineHashState,
         CancellationToken cancellationToken)
     {
         if (!HasAnyCheckedType(modules))
-            return true;
+            return false;
         var target = variant.TargetFqn;
         bool Named(string name) => string.Equals($"{variant.Module.Name}.{name}", target, StringComparison.Ordinal);
         var variantHir = HirBinder.Bind(variant.Module, [variant.Module]);
@@ -1558,16 +1553,14 @@ internal sealed class MutationRunner : IMutationRunner
                     && subject.TargetFunction.StartsWith(target + ".", StringComparison.Ordinal))
             .OrderBy(subject => subject.TargetFunction.StartsWith(variant.Module.Name + ".", StringComparison.Ordinal) ? 0 : 1)
             .ToList();
-        if (subjects.Count == 0)
-            return true;
         for (var i = 0; i < subjects.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var output = ModuleVcGenerator.Discharge([subjects[i]], maxParallelSmt: 1, cancellationToken: cancellationToken);
-            if (output.Results[0].State != VerificationState.Verified)
-                return false;
+            if (MutationOutcomePolicy.ProofFlipDistinguishes(output.Results[0].State))
+                return true;
         }
-        return true;
+        return false;
     }
 
     private static void ImportersOf(List<ParsedModule> modules, HashSet<string> names)

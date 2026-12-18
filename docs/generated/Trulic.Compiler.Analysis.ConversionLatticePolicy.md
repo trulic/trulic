@@ -96,7 +96,7 @@ widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs 
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 
-**Mutation:** 13 variants · 12 by rows · 1 equivalent (Sampled)
+**Mutation:** 13 variants · 12 by rows · 1 equivalent (exhaustive)
 
 - `(value: String, slot: String) -> (slot: String, value: String)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep` ["scalar steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/3), `Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep` ["scalar steps", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/4), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf` ["steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf` ["steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/3)
 - `if (value == slot) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep` ["scalar steps", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/1), `Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep` ["scalar steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/2)
@@ -230,7 +230,7 @@ it is on (#1120). An empty name is no join.
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 
-**Mutation:** 9 variants · 7 by rows · 2 equivalent (Sampled)
+**Mutation:** 9 variants · 7 by rows · 2 equivalent (exhaustive)
 
 - `if (left == right) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` ["numeric joins", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/6)
 - `== -> !=` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` ["numeric joins", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` ["numeric joins", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/4), `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` ["numeric joins", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/5), `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` ["numeric joins", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/6)
@@ -481,7 +481,7 @@ Numeric equality compares exact values at their common numeric representation.
 
 **Evidence:** no decision · CC 1
 
-**Mutation:** 6 variants · 5 by rows · 1 equivalent (Sampled)
+**Mutation:** 6 variants · 5 by rows · 1 equivalent (exhaustive)
 
 - `|| -> &&` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/3), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/4), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/6)
 - `== -> !=` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 10](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/10), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 11](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/11), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/5), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/6), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/7), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 8](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/8), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 9](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/9)
@@ -581,14 +581,9 @@ Which case of a union a value fills (#1241, D8b).
 
 **Evidence:** 51 outcomes · 51 by rows · CC 41
 
-**Mutation:** 78 variants · 74 by rows · 4 equivalent (Sampled)
+**Mutation:** 78 variants · 74 by rows · 4 equivalent (exhaustive)
 
 ## Trust
 
-| Kind | Declaration | Rests on | Reason |
-|------|-------------|----------|--------|
-| sampled equivalence | `EqualityAccepts` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 11 required boundary cases; inputs: left = "", right = ""; left = "", right = ""; left = "Decimal", right = ""; left = "Integer", right = ""; left = "Rational", right = ""; left = "__trulic_unseen", right = ""; left = "", right = ""; left = "", right = "Decimal"; left = "", right = "Integer"; left = "", right = "Rational"; left = "", right = "__trulic_unseen"; input SHA-256 41a3d4d077d6b952e1e5a04c80481e1bc8c198ba4969fe4984c0073461527b27 |
-| sampled equivalence | `NumericJoin` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 11 required boundary cases; inputs: left = "", right = ""; left = "", right = ""; left = "Decimal", right = ""; left = "Integer", right = ""; left = "Rational", right = ""; left = "__trulic_unseen", right = ""; left = "", right = ""; left = "", right = "Decimal"; left = "", right = "Integer"; left = "", right = "Rational"; left = "", right = "__trulic_unseen"; input SHA-256 41a3d4d077d6b952e1e5a04c80481e1bc8c198ba4969fe4984c0073461527b27 |
-| sampled equivalence | `NumericJoin` | `RelationalSwap < -> <= #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 11 required boundary cases; inputs: left = "", right = ""; left = "", right = ""; left = "Decimal", right = ""; left = "Integer", right = ""; left = "Rational", right = ""; left = "__trulic_unseen", right = ""; left = "", right = ""; left = "", right = "Decimal"; left = "", right = "Integer"; left = "", right = "Rational"; left = "", right = "__trulic_unseen"; input SHA-256 41a3d4d077d6b952e1e5a04c80481e1bc8c198ba4969fe4984c0073461527b27 |
-| sampled equivalence | `ScalarStep` | `RelationalSwap > -> >= #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 11 required boundary cases; inputs: value = "", slot = ""; value = "", slot = ""; value = "Decimal", slot = ""; value = "Integer", slot = ""; value = "Rational", slot = ""; value = "__trulic_unseen", slot = ""; value = "", slot = ""; value = "", slot = "Decimal"; value = "", slot = "Integer"; value = "", slot = "Rational"; value = "", slot = "__trulic_unseen"; input SHA-256 e15c584d248ca4edea75d3371d92880c7c9d2792482b94e307d9b60b6a7dc516 |
+No trust entries.
 

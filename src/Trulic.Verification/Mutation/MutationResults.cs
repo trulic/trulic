@@ -12,7 +12,7 @@ namespace Trulic.Verification.Mutation;
 
 internal static class MutationResults
 {
-    public const string SchemaVersion = "3";
+    public const string SchemaVersion = "4";
     public static readonly string RelativePath = Path.Combine(".trulic", "mutation-results.json");
     internal sealed record Survivor(string Op, string Edit, int Occurrence, string Verdict,
         string? Witness, string? Row, string? Severity = null, string? Message = null);
@@ -61,7 +61,7 @@ internal static class MutationResults
                     variant.Witness, variant.Row, diagnostic?.Severity.ToString(), diagnostic?.Message);
             }).ToArray();
             results[target] = new Declaration(entry.Logic, entry.Rows, counts.Variants,
-                counts.ByRow + counts.ByDefect + counts.ByAnalysis + counts.ByProof, counts.EquivalentZ3 + counts.EquivalentSampled,
+                counts.ByRow + counts.ByDefect + counts.ByAnalysis + counts.ByProof, counts.EquivalentZ3 + counts.EquivalentExhaustive,
                 survivors, counts, variants);
         }
         return results;

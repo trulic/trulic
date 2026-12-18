@@ -156,7 +156,7 @@ public class SampledEquivalenceTests
         var result = Check(source,
             "if (n > 10) { emit Audit.Approved; } else { emit Audit.Denied; } return n;",
             "if (n >= 10) { emit Audit.Approved; } else { emit Audit.Denied; } return n;", new RefusingProver());
-        Assert.NotEqual(EquivalenceVerdict.EquivalentBySampling, result.Verdict);
+        Assert.NotEqual(EquivalenceVerdict.EquivalentByExhaustion, result.Verdict);
     }
 
     // Two cases of a type union that hold equal values are different values.
@@ -284,12 +284,12 @@ public class SampledEquivalenceTests
     }
 
     [Fact]
-    public void AGenuineSolverRefusal_CanStillBecomeEquivalentBySampling()
+    public void AgreementOnEverySampleLeavesASolverRefusalUnresolved()
     {
         var first = Check(DecimalSource, "return n / 3.0;", "return n / 3.0;", new RefusingProver());
         var second = Check(DecimalSource, "return n / 3.0;", "return n / 3.0;", new RefusingProver());
         Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first), System.Text.Json.JsonSerializer.Serialize(second));
-        Assert.Equal(EquivalenceVerdict.EquivalentBySampling, first.Verdict);
+        Assert.Equal(EquivalenceVerdict.Refused, first.Verdict);
         Assert.Equal(new EquivalenceSamplingEvidence(1285, 1000, 1000, 1000, 0, 0,
             first.Sampling!.RequiredBoundaryCases, true, ProverDiagnosticCode: "TRULIC3015", ProverCause: "solver unknown",
             BoundaryInputs: first.Sampling.BoundaryInputs, InputDigest: first.Sampling.InputDigest, ParameterDomains: first.Sampling.ParameterDomains), first.Sampling);
@@ -335,7 +335,7 @@ public class SampledEquivalenceTests
     }
 
     [Theory]
-    [InlineData("return (n * 2.0).toDecimalExact() / 2.0;", "return (n * 2.0).toDecimalExact() / 2.0;", "EquivalentBySampling")]
+    [InlineData("return (n * 2.0).toDecimalExact() / 2.0;", "return (n * 2.0).toDecimalExact() / 2.0;", "Refused")]
     [InlineData("return (n * 2.0).toDecimalExact() / 2.0;", "return n;", "Disproved")]
     [InlineData("return n;", "return (n * 2.0).toDecimalExact() / 2.0;", "Disproved")]
     public void SharedFaultsAgree_AndAsymmetricFaultsDistinguish(string original, string candidate, string verdict)
@@ -359,7 +359,7 @@ public class SampledEquivalenceTests
             { return n }
             """;
         var shared = Check(source, "(n * 2.0).toDecimalExact() / 2.0", "(n * 2.0).toDecimalExact() / 2.0", new RefusingProver());
-        Assert.Equal(EquivalenceVerdict.EquivalentBySampling, shared.Verdict);
+        Assert.Equal(EquivalenceVerdict.Refused, shared.Verdict);
         Assert.Equal(1000, shared.Sampling!.Compared);
         Assert.Equal(0, shared.Sampling.Lost);
         foreach (var (left, right) in new[] { ("(n * 2.0).toDecimalExact() / 2.0", "n"), ("n", "(n * 2.0).toDecimalExact() / 2.0") })
@@ -426,14 +426,14 @@ public class SampledEquivalenceTests
     {
         const string source = """
             module Probe.SampledBudget
-            pure Compute(name: String): Integer
-              verify "ordinary" { ("ok") == 0 }
+            pure Compute(name: String, other: String): Integer
+              verify "ordinary" { ("ok", "ok") == 0 }
             { BODY }
             """;
         var body = "return match name { " + string.Join("\n", Enumerable.Range(0, 1000).Select(index => $"\"name{index}\" => 0")) + "\n _ => 0 };";
         var result = Check(source, body, body, new RefusingProver());
         Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
-        Assert.Equal(1003, result.Sampling!.RequiredBoundaryCases);
+        Assert.Equal(2005, result.Sampling!.RequiredBoundaryCases);
         Assert.Equal(0, result.Sampling.Attempted);
         Assert.Equal(0, result.Sampling.Compared);
         Assert.False(result.Sampling.BoundariesComplete);
@@ -599,14 +599,15 @@ public class SampledEquivalenceTests
             var assessment = new EquivalenceChecker().Check(module, [module], variant, default);
             Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
             Assert.NotNull(assessment.Witness);
-            Assert.Equal(0, assessment.Sampling!.Lost);
+            Assert.Null(assessment.Sampling);
+            Assert.NotNull(assessment.Row);
         }
     }
     [Fact]
     public void RefusedDecimalDivision_UsesDeterministicSampling()
     {
         var module = TrulicParser.Parse("""
-            module Probe.SampledEquivalent
+            module Probe.NoDifferenceFound
             pure Divide(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
             { return n / 3.0 }
@@ -616,7 +617,7 @@ public class SampledEquivalenceTests
         var variant = new MutationVariant(module, module.Name + ".Divide", MutationOp.ArgumentTransposition,
             new SourceLocation(4, 1), null, "same", "same");
         var result = new EquivalenceChecker(new RefusingProver()).Check(module, [module], variant, default);
-        Assert.Equal("EquivalentBySampling", result.Verdict.ToString());
+        Assert.Equal("Refused", result.Verdict.ToString());
     }
 
     [Fact]
@@ -650,7 +651,7 @@ public class SampledEquivalenceTests
             var identity = (acceptance.GetProperty("Op").GetString(), edit, acceptance.GetProperty("Occurrence").GetInt32());
             var variant = Assert.Single(variants, variant => variant.TargetFqn == target && identities[variant] == identity);
             var assessment = new EquivalenceChecker().Check(module, modules, variant, default);
-            Assert.True(assessment.Verdict is EquivalenceVerdict.Proved or EquivalenceVerdict.EquivalentBySampling,
+            Assert.True(assessment.Verdict is EquivalenceVerdict.Proved or EquivalenceVerdict.EquivalentByExhaustion,
                 target + " " + edit + ": " + assessment);
             Assert.Equal(acceptance.GetProperty("ExpectedVerdict").GetString(), assessment.Verdict.ToString());
             if (assessment.Sampling is { } sampling)
@@ -666,27 +667,47 @@ public class SampledEquivalenceTests
         Assert.Equal(12, measured.Count);
         Assert.Equal(8, measured.Select(row => row.Target).Distinct().Count());
         Assert.Equal(2, measured.Count(row => row.Verdict == "Proved"));
-        Assert.Equal(10, measured.Count(row => row.Verdict == "EquivalentBySampling"));
+        Assert.Equal(10, measured.Count(row => row.Verdict == "EquivalentByExhaustion"));
     }
 
     [Fact]
-    public void CurrentRankRules_HaveNoUnclassifiedHistoricalAcceptances()
+    public void ExhaustionChecksDistinctNamesEvenWithoutAnyLiteral()
+    {
+        const string source = """
+            module Probe.Names
+            pure Compute(a: String, b: String): String
+              verify "same" { ("a", "a") == "a" }
+            { BODY }
+            """;
+        var result = Check(source, "return a;", "return b;", new RefusingProver());
+        Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
+        Assert.NotNull(result.Row);
+        Assert.Null(result.Sampling);
+    }
+
+    [Fact]
+    public void AProductAboveTheLimitGetsNoExhaustiveCredit()
+    {
+        const string source = """
+            module Probe.ManyNames
+            pure Compute(a: String, b: String, c: String, d: String, e: String, f: String): String
+              verify "first" { ("a", "b", "c", "d", "e", "f") == "a" }
+            { BODY }
+            """;
+        var result = Check(source, "return a;", "return a;", new RefusingProver());
+        Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
+        Assert.Equal(1000, result.Sampling!.Compared);
+    }
+
+    [Fact]
+    public void EqualityAccepts_ExhaustsEveryPairOfNames()
     {
         var path = Path.Combine(Trulic.Testing.GoldenFile.RepoRoot(), "src", "Trulic.Compiler", "Analysis", "ConversionLatticePolicy.trulic");
         var parsed = SourceModule.Parse(File.ReadAllText(path));
-        var module = parsed.Module;
-        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
-            diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-        var variants = MutationVariantGenerator.Generate(parsed);
-        var selected = variants.Where(variant =>
-            (variant.TargetFqn.EndsWith(".NumericJoin", StringComparison.Ordinal) &&
-                (variant.Op == MutationOp.ParameterTransposition || variant.Original == "<")) ||
-            (variant.TargetFqn.EndsWith(".ScalarStep", StringComparison.Ordinal) && variant.Original == ">")).ToArray();
-        Assert.Equal(3, selected.Length);
-        foreach (var variant in selected)
-        {
-            var assessment = new EquivalenceChecker().Check(module, [module], variant, default);
-            Assert.Contains(assessment.Verdict.ToString(), new[] { "Proved", "EquivalentBySampling" });
-        }
+        var variant = Assert.Single(MutationVariantGenerator.Generate(parsed), v =>
+            v.TargetFqn.EndsWith(".EqualityAccepts", StringComparison.Ordinal) && v.Op == MutationOp.ParameterTransposition);
+        var assessment = new EquivalenceChecker().Check(parsed.Module, [parsed.Module], variant, default);
+        Assert.Equal(EquivalenceVerdict.EquivalentByExhaustion, assessment.Verdict);
+        Assert.Null(assessment.Sampling);
     }
 }

@@ -326,12 +326,12 @@ public sealed class DocsMutationRedactionTests : IDisposable
         pure Blend(op: String): @Secret Integer
           verify "blend" {
             ("+") == 432543
-            ("/") == 7
+            ("//") == 2
           }
         {
-          return match op {
-            "+" => Spread(987654, 555111)
-            _ => 7
+          return table (op) {
+            ("+") => Spread(987654, 555111)
+            (_) => op.Length
           }
         }
         """;
@@ -386,7 +386,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
                 Directory.GetFiles(generated).ToDictionary(path => Path.GetFileName(path), File.ReadAllText);
 
             var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
-            Assert.True(exit == 0, output);
+            Assert.True(exit == 1, output);
             Assert.Contains("Mutation: 26 variant(s) from 10 changed declaration(s)", output, StringComparison.Ordinal);
             var fresh = Pages();
 
@@ -408,8 +408,8 @@ public sealed class DocsMutationRedactionTests : IDisposable
                 Assert.Equal(expected.Where(edit => edit.StartsWith(target + " ", StringComparison.Ordinal)), shown);
             Assert.Equal(5, ShownEdits.Count(e => e.Edit == "[redacted]"));
 
-            // The sampled equivalence's Trust row, on the page and in the HTML.
-            const string trust = "| sampled equivalence | `Blend` | `ArgumentTransposition [redacted] #1` | [redacted]; seed 1285;";
+            // The unresolved comparison's Trust row, on the page and in the HTML.
+            const string trust = "| unresolved comparison | `Blend` | `ArgumentTransposition [redacted] #1` | [redacted]; seed 1285;";
             Assert.Equal(1, fresh["Probe.Edits.md"].Split('\n').Count(line => line.StartsWith(trust, StringComparison.Ordinal)));
             Assert.Contains("<code>ArgumentTransposition [redacted] #1</code>", fresh["index.html"], StringComparison.Ordinal);
             foreach (var (name, text) in fresh)
@@ -425,7 +425,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
 
             // A second build reuses every variant from the baseline and writes the same docs.
             (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
-            Assert.True(exit == 0, output);
+            Assert.True(exit == 1, output);
             Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", output, StringComparison.Ordinal);
             Assert.Equal(fresh, Pages());
             Assert.Equal(baseline, File.ReadAllText(Path.Combine(root, "mutation-baseline.json")));

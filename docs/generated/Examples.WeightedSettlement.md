@@ -106,13 +106,14 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 11 variants · 5 by rows · 6 by analysis
+**Mutation:** 11 variants · 6 by rows · 5 by analysis
 
 - `(firstWeight: Rational, secondWeight: Rational) -> (secondWeight: Rational, firstWeight: Rational)` (occurrence 1) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 1](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/1), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 4](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/4), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 5](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/5), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 1](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/1)
 - `firstWeight >= 0.0 -> true` (occurrence 1) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 6](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/6), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 2](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/2)
 - `>= -> >` (occurrence 1) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 4](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/4), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 8](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/8), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 3](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/3)
 - `>= -> >` (occurrence 2) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 5](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/5), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 8](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/8), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 3](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/3)
 - `Floor -> Ceiling` (occurrence 1) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 1](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/1), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 2](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/2), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 1](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/1)
+- `by 0.01 -> by 0.1` (occurrence 1) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 1](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/1), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 1](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/1)
 
 <a id="/declarations/function/546f53746f72616765"></a>
 
@@ -201,12 +202,13 @@ Storage conversion checks the representation after the domain has settled its am
 
 **Evidence:**
 
-- checks: 6 outcomes · 6 by rows · CC 4; mutation: 10 variants · 4 by rows · 1 by defect · 4 by analysis · 1 equivalent (Z3)
+- checks: 6 outcomes · 6 by rows · CC 4; mutation: 10 variants · 5 by rows · 1 by defect · 3 by analysis · 1 equivalent (Z3)
 
 - `&& -> ||` (occurrence 1) caught by `check:Examples.WeightedSettlement.Money` ["money", row 4](Examples.WeightedSettlement.md#/types/Money/verify/1/row/4), `check:Examples.WeightedSettlement.Money` ["money", row 5](Examples.WeightedSettlement.md#/types/Money/verify/1/row/5)
 - `value >= 0.0 && value <= 1000000.0 -> value <= 1000000.0` (occurrence 1) caught by `check:Examples.WeightedSettlement.Money` ["money", row 4](Examples.WeightedSettlement.md#/types/Money/verify/1/row/4)
 - `value >= 0.0 && value <= 1000000.0 -> value >= 0.0` (occurrence 1) caught by `check:Examples.WeightedSettlement.Money` ["money", row 5](Examples.WeightedSettlement.md#/types/Money/verify/1/row/5)
 - `value == value rounded Floor by 0.01 -> true` (occurrence 1) caught by `check:Examples.WeightedSettlement.Money` ["money", row 6](Examples.WeightedSettlement.md#/types/Money/verify/1/row/6)
+- `by 0.01 -> by 0.001` (occurrence 1) caught by `check:Examples.WeightedSettlement.Money` ["money", row 6](Examples.WeightedSettlement.md#/types/Money/verify/1/row/6)
 
 ## Errors
 
@@ -253,7 +255,7 @@ Storage conversion checks the representation after the domain has settled its am
 
 **Evidence:** 14 outcomes · 14 by rows · CC 12
 
-**Mutation:** 30 variants · 13 by rows · 1 by defect · 15 by analysis · 1 equivalent (Z3)
+**Mutation:** 30 variants · 15 by rows · 1 by defect · 13 by analysis · 1 equivalent (Z3)
 
 ## Trust
 

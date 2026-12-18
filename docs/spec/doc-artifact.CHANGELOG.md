@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.54 — Mutation evidence (#1883, #1849)
+
+- `equivalentExhaustive` counts variants that agree on every input class. It replaces `equivalentSampled`.
+- The variant and equivalence verdicts use `EquivalentByExhaustion`. The comparison kind `NoDifferenceFound` replaces `SampledEquivalent`.
+- A sample that finds no difference leaves a survivor. The trust entry `unresolvedComparison` replaces `sampledEquivalence` and keeps the sample evidence.
+
 ## 0.53 — Local source files (#1816)
 
 - A module can include `sourceFile`, the path relative to its project. In a workspace, prepend `project` to locate the file. Both fields use `/` between segments.

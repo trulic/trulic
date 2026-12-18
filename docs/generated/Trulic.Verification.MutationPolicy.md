@@ -10,7 +10,7 @@ _Project: `src/Trulic.Verification`_
 > (ADR-0019): fold the (state, reason) evidence of the variant's executed
 > oracle rows into a native outcome — distinguished (by row failure, by
 > defect, by analysis, by a forall claim), indistinguishable, no independent
-> oracle, unassessed, or equivalent by proof or sampling. The mutation
+> oracle, unassessed, or equivalent by proof or exhaustive comparison. The mutation
 > runner calls the generated functions instead of re-implementing the fold;
 > the C# adapter translates vocabulary only.
 
@@ -160,35 +160,30 @@ Indistinguishable.
 
 ### `pure ProofFlipDistinguishes`(variantOutcome: [RowState](Trulic.Verification.MutationPolicy.md#/declarations/union/526f775374617465)): `Boolean`
 
-Whether a re-discharged forall claim's outcome, against its
-baseline-Verified self, distinguishes the variant: a flip to Failed or
-Refused is evidence (the claim no longer holds, or no longer even
-encodes); a flip to Unverified is solver loss, evidence of nothing;
-Verified is no flip at all.
+Only a counterexample can distinguish a variant by a landing or a claim.
+A refusal or a timeout leaves the other oracles to judge the variant.
 
 **Rule:** cases of `variantOutcome`
 
 | case | result | shown by |
 |---|---|---|
 | `Failed` | `true` | ["Proof flip per variant outcome", row 2](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/2) |
-| `Refused` | `true` | ["Proof flip per variant outcome", row 3](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/3) |
-| `_` | `false` | ["Proof flip per variant outcome", row 1](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/1), ["Proof flip per variant outcome", row 4](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/4) |
+| `_` | `false` | ["Proof flip per variant outcome", row 1](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/1), ["Proof flip per variant outcome", row 3](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/3), ["Proof flip per variant outcome", row 4](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/4) |
 
 **Verified behaviors:**
 
 - **Proof flip per variant outcome** _[verified]_ — listed examples checked
   - <a id="/functions/ProofFlipDistinguishes/verify/1/row/1"></a>`RowState.Verified` == false _[verified]_ — returned `false`
   - <a id="/functions/ProofFlipDistinguishes/verify/1/row/2"></a>`RowState.Failed` == true _[verified]_ — returned `true`
-  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/3"></a>`RowState.Refused` == true _[verified]_ — returned `true`
+  - <a id="/functions/ProofFlipDistinguishes/verify/1/row/3"></a>`RowState.Refused` == false _[verified]_ — returned `false`
   - <a id="/functions/ProofFlipDistinguishes/verify/1/row/4"></a>`RowState.Unverified` == false _[verified]_ — returned `false`
 
-**Evidence:** 3 outcomes · 3 by rows · CC 3
+**Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 3 variants · 3 by rows
+**Mutation:** 2 variants · 2 by rows
 
 - `true -> false` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` ["Proof flip per variant outcome", row 2](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/2)
-- `true -> false` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` ["Proof flip per variant outcome", row 3](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/3)
-- `false -> true` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` ["Proof flip per variant outcome", row 1](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/1), `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` ["Proof flip per variant outcome", row 4](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/4)
+- `false -> true` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` ["Proof flip per variant outcome", row 1](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/1), `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` ["Proof flip per variant outcome", row 3](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/3), `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` ["Proof flip per variant outcome", row 4](Trulic.Verification.MutationPolicy.md#/functions/ProofFlipDistinguishes/verify/1/row/4)
 
 <a id="/declarations/function/4170706c7950726f6f6654696572"></a>
 
@@ -234,7 +229,7 @@ Select guidance from typed evidence, never from diagnostic prose.
 | case | result | shown by |
 |---|---|---|
 | `DistinguishedAtInput` | `!rowPresent ? SurvivorGuidance.OfferRowNeutral : match variant { Returned => SurvivorGuidance.OfferRowWithDirection, Rejected => SurvivorGuidance.OfferRowWithDirection, _ => SurvivorGuidance.OfferRowNeutral }` | ["Comparison guidance", row 1](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/1), ["Comparison guidance", row 2](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/2), ["Comparison guidance", row 3](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/3), ["Comparison guidance", row 4](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/4) |
-| `SampledEquivalent` | `SurvivorGuidance.AdviseDeletion` | ["Comparison guidance", row 5](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/5) |
+| `NoDifferenceFound` | `SurvivorGuidance.AdviseDeletion` | ["Comparison guidance", row 5](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/5) |
 | `Inconclusive` | `SurvivorGuidance.ExplainInconclusive` | ["Comparison guidance", row 6](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/6) |
 | `OperationalLoss` | `SurvivorGuidance.ExplainOperationalLoss` | ["Comparison guidance", row 7](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/7) |
 
@@ -245,7 +240,7 @@ Select guidance from typed evidence, never from diagnostic prose.
   - <a id="/functions/GuidanceForComparison/verify/1/row/2"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection _[verified]_ — returned a value
   - <a id="/functions/GuidanceForComparison/verify/1/row/3"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Faulted, rowPresent: true)` == SurvivorGuidance.OfferRowNeutral _[verified]_ — returned a value
   - <a id="/functions/GuidanceForComparison/verify/1/row/4"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.OfferRowNeutral _[verified]_ — returned a value
-  - <a id="/functions/GuidanceForComparison/verify/1/row/5"></a>`(evidence: ComparisonEvidence.SampledEquivalent, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.AdviseDeletion _[verified]_ — returned a value
+  - <a id="/functions/GuidanceForComparison/verify/1/row/5"></a>`(evidence: ComparisonEvidence.NoDifferenceFound, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.AdviseDeletion _[verified]_ — returned a value
   - <a id="/functions/GuidanceForComparison/verify/1/row/6"></a>`(evidence: ComparisonEvidence.Inconclusive, variant: ObservedOutcome.Returned, rowPresent: false)` == SurvivorGuidance.ExplainInconclusive _[verified]_ — returned a value
   - <a id="/functions/GuidanceForComparison/verify/1/row/7"></a>`(evidence: ComparisonEvidence.OperationalLoss, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.ExplainOperationalLoss _[verified]_ — returned a value
 
@@ -266,21 +261,21 @@ Select guidance from typed evidence, never from diagnostic prose.
 
 ### `pure ApplyEquivalence`(rowOutcome: [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65), verdict: [EquivalenceVerdict](Trulic.Verification.MutationPolicy.md#/declarations/union/4571756976616c656e636556657264696374)): [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65)
 
-Fold proof or sampled evidence into an outcome. Only an
+Fold proof or exhaustive evidence into an outcome. Only an
 Indistinguishable candidate is submitted; disproof and refusal leave it.
 
 **Rule:** cases of `rowOutcome`
 
 | case | result | shown by |
 |---|---|---|
-| `Indistinguishable` | `match verdict { Proved => MutationOutcome.Equivalent(EquivalenceEvidence.Proved), EquivalentBySampling => MutationOutcome.Equivalent(EquivalenceEvidence.Sampled), _ => MutationOutcome.Indistinguishable }` | ["Equivalence application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/1), ["Equivalence application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/2), ["Equivalence application", row 3](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/3), ["Equivalence application", row 4](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/4) |
+| `Indistinguishable` | `match verdict { Proved => MutationOutcome.Equivalent(EquivalenceEvidence.Proved), EquivalentByExhaustion => MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive), _ => MutationOutcome.Indistinguishable }` | ["Equivalence application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/1), ["Equivalence application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/2), ["Equivalence application", row 3](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/3), ["Equivalence application", row 4](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/4) |
 | `_` | `rowOutcome` | ["Equivalence application", row 5](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/5), ["Equivalence application", row 6](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/6) |
 
 **Verified behaviors:**
 
 - **Equivalence application** _[verified]_ — listed examples checked
   - <a id="/functions/ApplyEquivalence/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.Proved)` == MutationOutcome.Equivalent(EquivalenceEvidence.Proved) _[verified]_ — returned a value
-  - <a id="/functions/ApplyEquivalence/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentBySampling)` == MutationOutcome.Equivalent(EquivalenceEvidence.Sampled) _[verified]_ — returned a value
+  - <a id="/functions/ApplyEquivalence/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentByExhaustion)` == MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive) _[verified]_ — returned a value
   - <a id="/functions/ApplyEquivalence/verify/1/row/3"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.Disproved)` == MutationOutcome.Indistinguishable _[verified]_ — returned a value
   - <a id="/functions/ApplyEquivalence/verify/1/row/4"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.RefusedCheck)` == MutationOutcome.Indistinguishable _[verified]_ — returned a value
   - <a id="/functions/ApplyEquivalence/verify/1/row/5"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), EquivalenceVerdict.Proved)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure) _[verified]_ — returned a value
@@ -290,8 +285,8 @@ Indistinguishable candidate is submitted; disproof and refusal leave it.
 
 **Mutation:** 3 variants · 3 by rows
 
-- `EquivalenceEvidence.Proved -> EquivalenceEvidence.Sampled` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ApplyEquivalence` ["Equivalence application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/1)
-- `EquivalenceEvidence.Sampled -> EquivalenceEvidence.Proved` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ApplyEquivalence` ["Equivalence application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/2)
+- `EquivalenceEvidence.Proved -> EquivalenceEvidence.Exhaustive` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ApplyEquivalence` ["Equivalence application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/1)
+- `EquivalenceEvidence.Exhaustive -> EquivalenceEvidence.Proved` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ApplyEquivalence` ["Equivalence application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/2)
 - `MutationOutcome.Indistinguishable -> MutationOutcome.NoIndependentOracle` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ApplyEquivalence` ["Equivalence application", row 3](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/3), `Trulic.Verification.MutationPolicy.ApplyEquivalence` ["Equivalence application", row 4](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/4)
 
 <a id="/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72"></a>
@@ -436,7 +431,7 @@ and proved-equivalent variants carry no under-constraint claim.
 
 Whether an outcome enters the distinguishing-power denominator.
 Analysis-rejected variants are evidence about the type system, not the
-rows; equivalent variants carry proof or sampled evidence; a variant
+rows; equivalent variants carry proof or exhaustive evidence; a variant
 with no independent oracle, or one lost to infrastructure, asserts
 nothing either way.
 
@@ -560,7 +555,7 @@ The tally column of a variant's result, for the progress a build shows.
   - <a id="/functions/ProgressTallyOf/verify/1/row/6"></a>`MutationOutcome.NoIndependentOracle` == ProgressTally.Other _[verified]_ — returned a value
   - <a id="/functions/ProgressTallyOf/verify/1/row/7"></a>`MutationOutcome.Unassessed` == ProgressTally.Other _[verified]_ — returned a value
   - <a id="/functions/ProgressTallyOf/verify/1/row/8"></a>`MutationOutcome.Equivalent(EquivalenceEvidence.Proved)` == ProgressTally.Equivalent _[verified]_ — returned a value
-  - <a id="/functions/ProgressTallyOf/verify/1/row/9"></a>`MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)` == ProgressTally.Equivalent _[verified]_ — returned a value
+  - <a id="/functions/ProgressTallyOf/verify/1/row/9"></a>`MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive)` == ProgressTally.Equivalent _[verified]_ — returned a value
 
 **Evidence:** 6 outcomes · 6 by rows · CC 5
 
@@ -619,7 +614,7 @@ Which channel separated a variant from the original.
 How a variant was judged equivalent to the original.
 
 - **`Proved`** — The SMT tier proved variant and original compute the same function over the declared input domain, with equal modeled fault behavior and equal successful observations (ADR-0019).
-- **`Sampled`** — The deterministic sample found no distinguishing input.
+- **`Exhaustive`** — Every input class gave the same result.
 
 <a id="/declarations/union/4d75746174696f6e4f7574636f6d65"></a>
 
@@ -652,7 +647,7 @@ What the lazy equivalence check concluded about an indistinguishable
 candidate.
 
 - **`Proved`** — Variant and original have equal modeled fault domains and observations.
-- **`EquivalentBySampling`** — No distinguishing input in the deterministic sample.
+- **`EquivalentByExhaustion`** — All input classes agree.
 - **`Disproved`** — The check found a separating input — the variant is distinguishable in principle, just not by the current rows.
 - **`RefusedCheck`** — Neither mechanism can compare the variant. The runner records the diagnostic code and cause; the variant stays indistinguishable.
 
@@ -663,7 +658,7 @@ candidate.
 Omitted when the run stored no comparison evidence kind.
 
 - **`DistinguishedAtInput`** — The whole subjects differed at an input from a predicate or sampled disproof.
-- **`SampledEquivalent`** — Sampling compared whole-subject outcomes and found agreement.
+- **`NoDifferenceFound`** — Sampling compared whole-subject outcomes and found agreement.
 - **`Inconclusive`** — Whole-subject comparison ran but did not decide equivalence.
 - **`OperationalLoss`** — A resource failure stopped comparison, possibly before any input was compared.
 
@@ -710,7 +705,7 @@ The column of a running mutation tally a variant's result counts in.
 
 - **`Killed`** — A row, a runtime defect or a re-discharged proof told the variant apart.
 - **`Survived`** — No row told the variant apart.
-- **`Equivalent`** — Z3 proved the variant equivalent, or sampling found no difference.
+- **`Equivalent`** — A proof or an exhaustive comparison established equivalence.
 - **`Other`** — Analysis rejected the variant, no row could judge it, or the run lost it. The result says nothing about the rows.
 
 ## Enums
@@ -728,9 +723,9 @@ Fixed equivalence sampling constants; no project configuration overrides them.
 
 ## Module evidence
 
-**Evidence:** 67 outcomes · 67 by rows · CC 52
+**Evidence:** 66 outcomes · 66 by rows · CC 51
 
-**Mutation:** 65 variants · 61 by rows · 4 equivalent (Z3)
+**Mutation:** 64 variants · 60 by rows · 4 equivalent (Z3)
 
 ## Trust
 

@@ -5,17 +5,17 @@ namespace Trulic.Compiler.Docs;
 public enum DocMutationVerdict
 {
     DistinguishedByRowFailure, DistinguishedByDefect, DistinguishedByAnalysis, DistinguishedByProof,
-    Indistinguishable, NoIndependentOracle, Unassessed, EquivalentProved, EquivalentBySampling,
+    Indistinguishable, NoIndependentOracle, Unassessed, EquivalentProved, EquivalentByExhaustion,
 }
 
-public enum DocEquivalenceVerdict { Proved, EquivalentBySampling, Disproved, Refused }
+public enum DocEquivalenceVerdict { Proved, EquivalentByExhaustion, Disproved, Refused }
 
 public enum DocComparisonEvidence
 {
     [Description("The whole subjects differed at an input from a predicate or sampled disproof.")]
     DistinguishedAtInput,
     [Description("Sampling compared whole-subject outcomes and found agreement.")]
-    SampledEquivalent,
+    NoDifferenceFound,
     [Description("Whole-subject comparison ran but did not decide equivalence.")]
     Inconclusive,
     [Description("A resource failure stopped comparison, possibly before any input was compared.")]
@@ -69,7 +69,7 @@ public sealed record DocMutationVariant(
 
 public sealed record DocMutationCounts(
     int Variants, int ByRow, int ByDefect, int ByAnalysis, int ByProof, int EquivalentZ3,
-    int EquivalentSampled, int Survivors, int NoIndependentOracle, int Unassessed)
+    int EquivalentExhaustive, int Survivors, int NoIndependentOracle, int Unassessed)
 {
     public static DocMutationCounts Of(IEnumerable<DocMutationVariant> source)
     {
@@ -77,13 +77,13 @@ public sealed record DocMutationCounts(
         int Count(DocMutationVerdict verdict) => variants.Count(variant => variant.Verdict == verdict);
         return new(variants.Length, Count(DocMutationVerdict.DistinguishedByRowFailure), Count(DocMutationVerdict.DistinguishedByDefect),
             Count(DocMutationVerdict.DistinguishedByAnalysis), Count(DocMutationVerdict.DistinguishedByProof),
-            Count(DocMutationVerdict.EquivalentProved), Count(DocMutationVerdict.EquivalentBySampling),
+            Count(DocMutationVerdict.EquivalentProved), Count(DocMutationVerdict.EquivalentByExhaustion),
             Count(DocMutationVerdict.Indistinguishable), Count(DocMutationVerdict.NoIndependentOracle), Count(DocMutationVerdict.Unassessed));
     }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string Summary => Variants == 0 ? "no variants"
         : $"{Variants} variants · " + DocBuckets.Nonzero((ByRow, "by rows"), (ByDefect, "by defect"), (ByAnalysis, "by analysis"),
-            (ByProof, "by proof"), (EquivalentZ3, "equivalent (Z3)"), (EquivalentSampled, "equivalent (Sampled)"),
+            (ByProof, "by proof"), (EquivalentZ3, "equivalent (Z3)"), (EquivalentExhaustive, "equivalent (exhaustive)"),
             (Survivors, "survivors"), (NoIndependentOracle, "no independent oracle"), (Unassessed, "unassessed"));
 }

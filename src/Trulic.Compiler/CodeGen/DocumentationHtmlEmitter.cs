@@ -152,7 +152,7 @@ public static class DocumentationHtmlEmitter
         if (!noModel)
         {
             WriteTrustReport(Line, docs);
-            WriteSampledEquivalences(Line, modules);
+            WriteUnresolvedComparisons(Line, modules);
             WriteExternJustifications(Line, modules);
             WriteObligationMap(Line, modules);
         }
@@ -219,7 +219,7 @@ public static class DocumentationHtmlEmitter
     private static readonly (string Id, string Title)[] AggregateSections =
     [
         ("trust-report", "Trust report"),
-        ("sampled-equivalences", "Sampled mutation equivalences"),
+        ("unresolved-comparisons", "Unresolved mutation comparisons"),
         ("extern-justifications", "Extern justifications"),
         ("obligation-map", "Obligation map"),
     ];
@@ -315,8 +315,9 @@ public static class DocumentationHtmlEmitter
     }
 
     private static DeclarationSide SideOf(DocModule module, TrustEntry entry) =>
-        entry.Kind is TrustKind.Refused or TrustKind.Sampled
-        && !module.Functions.Any(f => f.Name == entry.Declaration && f.ForallClaims.Any(c => c.Name == entry.Subject))
+        (entry.IsTypeCheck(module.Name)
+            || entry.Kind is TrustKind.Refused or TrustKind.Sampled
+            && !module.Functions.Any(f => f.Name == entry.Declaration && f.ForallClaims.Any(c => c.Name == entry.Subject)))
             ? DeclarationSide.Type
             : DeclarationSide.Function;
 
@@ -363,7 +364,7 @@ public static class DocumentationHtmlEmitter
     {
         line("<section id=\"trust-report\" class=\"page\">");
         line("<h1>Trust report</h1>");
-        line("<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>");
+        line("<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the unresolved mutation comparisons.</p>");
         var rows = docs.Modules.SelectMany(m => m.Trust.Select(e => (Module: m, Entry: e))).ToList();
         if (rows.Count == 0)
         {
@@ -385,15 +386,15 @@ public static class DocumentationHtmlEmitter
         line("</section>");
     }
 
-    private static void WriteSampledEquivalences(Action<string> line, IReadOnlyList<DocModule> modules)
+    private static void WriteUnresolvedComparisons(Action<string> line, IReadOnlyList<DocModule> modules)
     {
-        line("<section id=\"sampled-equivalences\" class=\"page\">");
-        line("<h1>Sampled mutation equivalences</h1>");
-        line("<p>Deterministic samples compare each variant with the original declaration. Sampling is evidence, not proof.</p>");
-        var rows = modules.SelectMany(m => m.Trust.Where(e => e.Kind == TrustKind.SampledEquivalence).Select(e => (Module: m, Entry: e))).ToList();
+        line("<section id=\"unresolved-comparisons\" class=\"page\">");
+        line("<h1>Unresolved mutation comparisons</h1>");
+        line("<p>Each comparison leaves a survivor. The report shows how many inputs the sampler could check.</p>");
+        var rows = modules.SelectMany(m => m.Trust.Where(e => e.Kind == TrustKind.UnresolvedComparison).Select(e => (Module: m, Entry: e))).ToList();
         if (rows.Count == 0)
         {
-            line("<p>No sampled equivalences.</p>");
+            line("<p>No unresolved comparisons.</p>");
         }
         else
         {
@@ -403,7 +404,7 @@ public static class DocumentationHtmlEmitter
             line("</thead>");
             line("<tbody>");
             foreach (var (module, entry) in rows)
-                line($"<tr><td>{MarkdownHtml.Text(module.Name)}</td><td>{DeclarationLink(module, DeclarationSide.Function, entry.Declaration)}</td>"
+                line($"<tr><td>{MarkdownHtml.Text(module.Name)}</td><td>{DeclarationLink(module, SideOf(module, entry), entry.Declaration)}</td>"
                     + $"<td><code>{MarkdownHtml.Text(entry.Subject)}</code></td><td>{Reason(entry.Reason)}</td></tr>");
             line("</tbody>");
             line("</table>");
@@ -555,7 +556,7 @@ public static class DocumentationHtmlEmitter
         :is(.badge, .status).no-claims::before { content: "\2013"; content: "\2013" / ""; }
         :is(.badge, .status).skipped::before { content: "\00BB"; content: "\00BB" / ""; }
         .chip { display: inline-block; padding: 0 8px; border: 1px solid var(--trust-line); border-radius: 999px; background: var(--trust-bg); color: var(--trust); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
-        .chip.sampled, .chip.sampledequivalence { background: var(--info-bg); border-color: var(--info-line); color: var(--info); }
+        .chip.sampled { background: var(--info-bg); border-color: var(--info-line); color: var(--info); }
         .chip.contextualdefault { background: var(--cap-bg); border-color: var(--cap-line); color: var(--cap); }
         .build-banner { margin: 0 0 12px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--bad-mid); background: var(--bad-bg); color: var(--bad); font-size: 13px; }
         .build-alert { margin: 0 0 20px; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--bad-mid); border-left: 4px solid var(--bad); background: var(--bad-bg); color: var(--bad); }

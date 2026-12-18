@@ -240,7 +240,7 @@ internal static class MutationGateRunner
         var emittedDiagnostics = new List<MutationGateDiagnostic>();
         var all = evidence.Values.SelectMany(entry => entry.Variants!).ToArray();
 
-        foreach (var variant in all.Where(variant => variant.Verdict is DocMutationVerdict.EquivalentBySampling or DocMutationVerdict.Indistinguishable
+        foreach (var variant in all.Where(variant => variant.Verdict == DocMutationVerdict.Indistinguishable
             || variant.DiagnosticCode == DiagnosticCodes.ToolchainDisagreement))
         {
             var site = Locate(variant);
@@ -256,9 +256,6 @@ internal static class MutationGateRunner
                     + "Z3 and the run disagree, so the toolchain is wrong here. Report it with this variant; trulic.json cannot lower it."
                     + (variant.Equivalence == DocEquivalenceVerdict.Disproved ? Guidance(variant, site) : ""),
                     DiagnosticSeverity.Error, site.Location)
-                : variant.Verdict == DocMutationVerdict.EquivalentBySampling
-                ? new Diagnostic(variant.DiagnosticCode ?? throw new InvalidOperationException("Sampled equivalence needs a diagnostic code."),
-                    $"Sampled mutation equivalence of '{variant.Subject}': {variant.Cause}.", DiagnosticSeverity.Warning, site.Location)
                 : new Diagnostic(DiagnosticCodes.IndistinguishableMutationVariant,
                     $"Indistinguishable mutation variant of '{variant.Subject}': {RenderedEdit(site)} — "
                     + (variant.ExecutedRows > 0 ? $"{variant.ExecutedRows} oracle row(s) ran and passed."

@@ -1,10 +1,34 @@
 ---
 status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037, and the execution of pure-scope variants by ADR-0049; editor-only mutation projection superseded in part by ADR-0046)
 date: 2026-08-05
-amended: 2026-12-17
+amended: 2026-12-18
 ---
 
 # Mutation analysis measures distinguishing power natively
+
+> **Amendment 2026-12-18 (#1883, #1849).** A shipping fee changed at
+> exactly 20 characters. A thousand samples missed that length when a
+> helper read it in another module. More samples only move the blind spot.
+> This supersedes the sampled credit of 2026-11-04. Only a proof or a
+> complete comparison can remove an equivalent variant. Keep the samples
+> to find differences and explain unresolved comparisons. Discard old
+> baseline and editor verdicts because they can hide survivors.
+>
+> A complete comparison can cover an infinite set of names when all
+> operations respect a renaming that fixes the literals. Include every
+> literal from both programs and enough distinct fresh names for all
+> parameters. Each assignment then has a representative with the same
+> equality relations. Check every combination with the finite union
+> cases. An unsupported operation in any callee, an incomplete run or a
+> product over the limit gives no credit. This restriction can leave
+> equivalent variants for an author to investigate.
+>
+> A solver budget could also change a row failure into an apparent
+> rejection by analysis. This supersedes the lost proof rule of
+> 2026-10-21 and point 6 of [ADR-0042](0042-an-unproven-landing-does-not-build.md).
+> A failed obligation distinguishes a variant. A refusal or a timeout
+> leaves other evidence, including independent rows, available to judge it.
+> The original source still needs a proof for every landing.
 
 > **Amendment 2026-12-17 (#1816).** A caller can route an unchanged example
 > around a boundary. This let a build reuse a verdict after the example
@@ -52,10 +76,10 @@ amended: 2026-12-17
 > assignment for both versions, including concrete body literals, numeric
 > boundaries, String names and an unseen name, supported record fields and a
 > seeded random fill. `MutationPolicy.EquivalenceSampling` owns its constants.
-> Lost or unsupported evaluations never establish equivalence. A sampled
-> equivalence carries TRULIC3006 and typed counts, exclusions, loss, seed and
+> Lost or unsupported evaluations never establish equivalence. Sampling retains
+> typed counts, exclusions, loss, seed and
 > prover provenance. TRULIC3017 offers a sampled counterexample row only after
-> that row passes the original and fails the variant. Schema 0.4 stores exact counts and typed variant verdicts,
+> that row passes the original and fails the variant. Schema 0.5 stores exact counts and typed variant verdicts,
 > including the actual sample counts, seed, boundary inputs, parameter domains
 > and a digest of the complete assignment schedule. Unchanged declarations
 > reuse only complete current-producer measurements, as required by
@@ -81,7 +105,7 @@ amended: 2026-12-17
 > (`TRULIC3006`). Claim badges follow
 > [the language reference §6.9](../language-reference.md#69-universal-claims-verify--forall). Below, read "`proof`" as the Z3 tier of a `verify …
 > forall` claim and "`conjecture`" as the sampler tier that answers after a Z3
-> refusal. Universal blocks — proven and sampled — judge mutation variants. A proven baseline whose variant Z3 no longer proves
+> refusal. Universal blocks — proven and sampled — judge mutation variants. A failed claim
 > distinguishes the variant. A sampled baseline is judged by the sampler under
 > the pinned seed.
 
@@ -272,9 +296,8 @@ printed as context; it is never a gate.
 are lazily submitted to the encoder to prove variant ≡ original over the
 declared runtime input domain, with equal modeled fault domains and equal
 observations where neither version faults. Ordinary claims retain ADR-0009
-safety. Refused or unknown queries use the deterministic sampler; extern-tainted
-functions keep the row oracle. Proven and sampled equivalences remain distinct
-outcomes, and sampled evidence carries TRULIC3006. The sampler never turns an
+safety. Refused or unknown queries can use exhaustive comparison or a search
+for differences. Extern-tainted functions keep the row oracle. The sampler never turns an
 unsupported evaluation or a lost input into agreement. A distinguishing sample
 offers the original outcome as a row only after that row passes the original
 and fails the variant. The row renderer searches the owner's legal type
@@ -304,7 +327,7 @@ it. `NothingAssessed` is an empty ASSESSED denominator holding at least one
 and reading the assessed denominator rather than the derived count is what stops
 one variant leaving by another door from hiding it. The remaining two outcomes
 the "in denominator" table above excludes leave the denominator *with* evidence
-— the type system rejected the variant, or the SMT tier certified it equivalent
+— the type system rejected the variant, or a proof or exhaustive comparison established equivalence
 — so a denominator only they empty is `NoLoss`, and the denominator column stays
 a ratio and never a gate. `NothingDerived` is the catalog's reach, which is
 #755's question.

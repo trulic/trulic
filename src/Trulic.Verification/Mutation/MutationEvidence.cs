@@ -23,7 +23,7 @@ internal static class MutationEvidence
             Verdict(result.Outcome), assessment?.Verdict switch
             {
                 EquivalenceVerdict.Proved => DocEquivalenceVerdict.Proved,
-                EquivalenceVerdict.EquivalentBySampling => DocEquivalenceVerdict.EquivalentBySampling,
+                EquivalenceVerdict.EquivalentByExhaustion => DocEquivalenceVerdict.EquivalentByExhaustion,
                 EquivalenceVerdict.Disproved => DocEquivalenceVerdict.Disproved,
                 EquivalenceVerdict.Refused => DocEquivalenceVerdict.Refused,
                 null => null,
@@ -33,7 +33,7 @@ internal static class MutationEvidence
             assessment?.EvidenceKind switch
             {
                 EquivalenceEvidenceKind.DistinguishedAtInput => DocComparisonEvidence.DistinguishedAtInput,
-                EquivalenceEvidenceKind.SampledEquivalent => DocComparisonEvidence.SampledEquivalent,
+                EquivalenceEvidenceKind.NoDifferenceFound => DocComparisonEvidence.NoDifferenceFound,
                 EquivalenceEvidenceKind.Inconclusive => DocComparisonEvidence.Inconclusive,
                 EquivalenceEvidenceKind.OperationalLoss => DocComparisonEvidence.OperationalLoss,
                 null => null,
@@ -68,7 +68,7 @@ internal static class MutationEvidence
         MutationVariantOutcome.NoIndependentOracle => DocMutationVerdict.NoIndependentOracle,
         MutationVariantOutcome.Unassessed => DocMutationVerdict.Unassessed,
         MutationVariantOutcome.EquivalentProved => DocMutationVerdict.EquivalentProved,
-        MutationVariantOutcome.EquivalentBySampling => DocMutationVerdict.EquivalentBySampling,
+        MutationVariantOutcome.EquivalentByExhaustion => DocMutationVerdict.EquivalentByExhaustion,
         _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
     };
 

@@ -59,18 +59,19 @@ public static class DocTrustEntries
         return refusal is null ? held : $"{held}; Z3 refused to prove it: {refusal}";
     }
 
-    internal static IReadOnlyList<ModuleTrustEntry> SampledEquivalences(
+    internal static IReadOnlyList<ModuleTrustEntry> UnresolvedComparisons(
         IReadOnlyList<ParsedModule> modules, IReadOnlyDictionary<string, MutationRatchet.Entry> evidence)
     {
         var entries = new List<ModuleTrustEntry>();
         var redaction = new DocMutationRedaction(modules);
         foreach (var variant in evidence.Values.SelectMany(entry => entry.Variants ?? [])
-            .Where(variant => variant.Verdict == DocMutationVerdict.EquivalentBySampling)
+            .Where(variant => variant.Verdict == DocMutationVerdict.Indistinguishable
+                && variant.Equivalence == DocEquivalenceVerdict.Refused && variant.Sampling is not null)
             .Select(redaction.Shown))
         {
             var module = modules.Where(module => variant.Subject.StartsWith(module.Name + ".", StringComparison.Ordinal))
                 .OrderByDescending(module => module.Name.Length).First();
-            entries.Add(new ModuleTrustEntry(module.Name, new TrustEntry(TrustKind.SampledEquivalence,
+            entries.Add(new ModuleTrustEntry(module.Name, new TrustEntry(TrustKind.UnresolvedComparison,
                 variant.Subject[(module.Name.Length + 1)..], $"{variant.Op} {variant.Edit} #{variant.Occurrence}",
                 variant.Sampling is { } sample ? $"{variant.Cause}; {sample.Summary}" : variant.Cause)
                 { Mutation = variant }));
