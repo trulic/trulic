@@ -13,7 +13,6 @@ public class HoverHandlerTests
     [InlineData("LastOrNone", "LastOrNone: Option<Integer>")]
     [InlineData("any(x => x > 0)", "any(predicate): Boolean")]
     [InlineData("all(x => x > 0)", "all(predicate): Boolean")]
-    [InlineData("get(0)", "get(index: Integer): Option<Integer>")]
     public void ListMembersShowTheResult(string expression, string signature)
     {
         const string uri = "file:///list-hover.trulic";

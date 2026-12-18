@@ -94,19 +94,14 @@ public static class HoverProvider
         var token = snapshot.Tokens.FirstOrDefault(t => t.Line == line
             && t.Column <= column && t.EndLine == line && column < t.EndColumn);
         if (token is null || snapshot.Hir is not { } module) return null;
-        if (token.Value is "FirstOrNone" or "LastOrNone" or "any" or "all" or "get"
+        if (token.Value is "FirstOrNone" or "LastOrNone" or "any" or "all"
             && MemberSurfaceAnalyzer.BuiltInReceiverAt(module, token.Value, new SourceLocation(line, token.Column)) is { } type)
         {
-            var element = type.TypeArguments.Count > 0 ? type.TypeArguments[0].Name.Format() : null;
-            var signature = token.Value switch
-            {
-                "FirstOrNone" or "LastOrNone" => $"{token.Value}: Option<{element}>",
-                "any" or "all" => $"{token.Value}(predicate): Boolean",
-                "get" when type.Name.Head == "List" => $"get(index: Integer): Option<{element}>",
-                _ => null,
-            };
-            if (signature is not null)
-                return new HoverResult($"```trulic\n{type.Name.Format()}.{signature}\n```");
+            var signature = IntrinsicMemberCalls.ZeroArgument(token.Value)
+                ? type.TypeArguments is [var element] ? $"{token.Value}: Option<{element.Name.Format()}>" : null
+                : $"{token.Value}(predicate): Boolean";
+            if (signature is null) return null;
+            return new HoverResult($"```trulic\n{type.Name.Format()}.{signature}\n```");
         }
         if (!TemporalMembers.CallNames.Contains(token.Value)) return null;
 

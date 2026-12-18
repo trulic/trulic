@@ -149,17 +149,20 @@ internal static class MemberSurfaceAnalyzer
             var invocation = final ? call : null;
             if (invocation is not null && (invocation.Target is BoundDeclarationSymbol or BoundVariantSymbol
                 || hir.Analysis.NamesAFunction([old]))) return null;
-            if (current is "any" or "all")
-            {
-                if (invocation is not { Arguments.Length: 1 }
-                    || HirBinder.Unwrap(invocation.Arguments[0]) is not BoundLambda { Parameters.Length: 1 })
-                    return null;
-            }
-            else if (invocation is { Arguments.Length: > 0 }) return null;
-            return ReceiverOf(node, scope, old, at, hir)?.Base.Identity is BoundTypeIdentity.BuiltIn receiver
-                && IntrinsicReceivers.Carries(receiver.Name, current)
-                ? MemberSpellings.OldSpelling(old, at)
-                : null;
+            if (ReceiverOf(node, scope, old, at, hir)?.Base.Identity is not BoundTypeIdentity.BuiltIn receiver
+                || !IntrinsicReceivers.Carries(receiver.Name, current))
+                return null;
+
+            var predicate = current is "any" or "all";
+            var equivalent = predicate
+                ? invocation is { Arguments.Length: 1 }
+                    && HirBinder.Unwrap(invocation.Arguments[0]) is BoundLambda { Parameters.Length: 1 }
+                : invocation is null or { Arguments.Length: 0 };
+            if (equivalent) return MemberSpellings.OldSpelling(old, at);
+
+            var form = predicate ? $"{current}(predicate)" : current;
+            return new Diagnostic(DiagnosticCodes.MemberSpelling,
+                $"`{old}` has changed. Write `.{form}`.", DiagnosticSeverity.Error, at) { Length = old.Length };
         }
     }
 

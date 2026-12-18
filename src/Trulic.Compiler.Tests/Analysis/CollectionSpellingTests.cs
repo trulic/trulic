@@ -68,12 +68,29 @@ public sealed class CollectionSpellingTests
     [InlineData("missing.Head")]
     [InlineData("missing.some(x => true)")]
     [InlineData("1.Last")]
-    [InlineData("xs.some()")]
-    [InlineData("xs.some(1)")]
-    [InlineData("xs.every((x, y) => true)")]
-    [InlineData("xs.Head(1)")]
-    [InlineData("xs.every")]
-    public void InvalidReceiversAndCallsStayAsWritten(string expression)
+    public void InvalidReceiversStayAsWritten(string expression) =>
+        AssertUnchanged(expression);
+
+    [Theory]
+    [InlineData("some()", "any(predicate)")]
+    [InlineData("some(1)", "any(predicate)")]
+    [InlineData("every((x, y) => true)", "all(predicate)")]
+    [InlineData("Head(1)", "FirstOrNone")]
+    [InlineData("every", "all(predicate)")]
+    [InlineData("forall", "all(predicate)")]
+    public void InvalidCallsNameTheReplacementButRequireAnAuthorEdit(string expression, string replacement)
+    {
+        var source = AssertUnchanged("xs." + expression);
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Code == DiagnosticCodes.MemberSpelling);
+        var name = expression.Split('(')[0];
+        Assert.Equal(new SourceLocation(3, 13), diagnostic.Location);
+        Assert.Equal(name.Length, diagnostic.Length);
+        Assert.Null(diagnostic.Found);
+        Assert.Equal($"`{name}` has changed. Write `.{replacement}`.", diagnostic.Message);
+    }
+
+    private static string AssertUnchanged(string expression)
     {
         var source = $$"""
             module Test.Unknown
@@ -82,6 +99,7 @@ public sealed class CollectionSpellingTests
             }
             """;
         Assert.Equal(new MemberSpellingRewriter.RewriteResult(source, 0), MemberSpellingRewriter.Rewrite(source));
+        return source;
     }
 
     [Fact]
