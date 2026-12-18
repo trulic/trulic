@@ -47,7 +47,10 @@ public sealed partial class ConjectureSampler
         IReadOnlyList<Coverage.OutcomeKey>? Taken = null,
         bool LandingThrew = false,
         VerificationFailureReason? Reason = null,
-        ThrownValidation? ThrownValidation = null);
+        ThrownValidation? ThrownValidation = null)
+    {
+        internal IReadOnlyList<int>? AcceptedPerAssertion { get; init; }
+    }
 
     internal static Result Sample(
         BoundForall conjecture,
@@ -271,7 +274,8 @@ public sealed partial class ConjectureSampler
                 : $"some assertions were not evaluated in {caseCount} attempted samples";
             return new Result(Outcome.Refused,
                 $"{cause}, seed 0x{seed:X8}; {Summary()}{Excluded(filterUnevaluated, recordExhausted)}",
-                seed, 0, casesRun == 0 ? Decline.NoSampleReached : Decline.AssertionUnreached);
+                seed, 0, casesRun == 0 ? Decline.NoSampleReached : Decline.AssertionUnreached)
+            { AcceptedPerAssertion = judge.Accepted };
         }
 
         return new Result(Outcome.Verified,
@@ -279,7 +283,8 @@ public sealed partial class ConjectureSampler
             + (judge.Accepted.Length > 1 ? "; " + Summary() : "")
             + Excluded(filterUnevaluated, recordExhausted)
             + Truncated((int)Math.Min(int.MaxValue, (long)phaseCases + prefix), caseCount),
-            seed, minimum, Taken: judge.Taken());
+            seed, minimum, Taken: judge.Taken())
+        { AcceptedPerAssertion = judge.Accepted };
     }
 
     private static (List<DrawnBinding> Bindings, Result? Refusal) ResolveBindings(

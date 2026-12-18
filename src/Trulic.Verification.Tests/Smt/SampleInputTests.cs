@@ -150,6 +150,35 @@ public sealed class SampleInputTests
         Assert.Contains("samples per assertion (1: 2, 2: 1)", result.Message);
     }
 
+    [Theory]
+    [InlineData("n == 20", 2, 0)]
+    [InlineData("n == -20", 0, 1)]
+    [InlineData("n == 0", 0, 0)]
+    [InlineData("n == 20 || n == -20", 2, 1)]
+    public void CompletedSamplesKeepTheAcceptedCountsInSourceOrder(string where, int first, int second)
+    {
+        var result = Sample($$"""
+            module Audit.Counts
+            error E { Invalid }
+            pure Accept(n: Integer): Integer
+              rejects E
+              check n > 0 rejects E.Invalid
+              verify "examples" {
+                (0) rejects E.Invalid
+                (20) == 20
+              }
+              verify "positive" forall (n) where {{where}} {
+                (n) == n
+                (-n) == -n
+              }
+            {
+              return n
+            }
+            """, caseCount: 8);
+        Assert.Equal([first, second], result.AcceptedPerAssertion);
+        Assert.Equal(Math.Min(first, second), result.CasesRun);
+    }
+
     [Fact]
     public void AnExampleSuppliesOnlyTheParameterToTheClaimsOwnCollation()
     {
@@ -189,12 +218,12 @@ public sealed class SampleInputTests
             Assert.Contains("n = 2.0000000000000000000000000001", result.Detail);
     }
 
-    private static ConjectureSampler.Result Sample(string source)
+    private static ConjectureSampler.Result Sample(string source, int caseCount = ConjectureSampler.DefaultCaseCount)
     {
         var module = TrulicParser.Parse(source);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var hir = EngineModules.Bind(module);
         var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single();
-        return ConjectureSampler.Sample(fn.Forall.Single(), fn, hir, 0xC971BB1D514F0BEE);
+        return ConjectureSampler.Sample(fn.Forall.Single(), fn, hir, 0xC971BB1D514F0BEE, caseCount);
     }
 }
