@@ -81,7 +81,7 @@ internal static class MutationGate
                         Console.IsOutputRedirected, AnsiConsole.Console.Profile.Capabilities.Interactive),
                     verbose, github, displayRoot ?? system.Directory,
                     new MutationReuse(execContext.ReusedVariants, execContext.ReusedDeclarations),
-                    survivor => $"  survived {survivor.Variant.TargetFqn}: {MutationGateRunner.RenderedEdit(survivor.Variant)}"
+                    survivor => $"  survived {survivor.Variant.TargetFqn}: {execContext.Edit(survivor.Variant)}"
                         + At(Shown(MutationGateRunner.SourceFileOf(system.Directory, execContext.Baseline, survivor.Variant.TargetFqn)), survivor.Variant));
                 var progress = Observer.Value is { } observer ? new Both(tally, observer) : (IMutationProgress)tally;
                 return display.Run(() => execute(progress));
@@ -153,8 +153,8 @@ internal static class MutationGate
             outcome.DiagnosticsByKey ?? new Dictionary<(string, string, string, int), Diagnostic>(),
             variant =>
             {
-                var (site, file) = outcome.LocateSite!(variant);
-                return (site, Shown(file));
+                var (site, file, edit) = outcome.LocateSite!(variant);
+                return (site, Shown(file), edit);
             },
             display?.Slowest() ?? []));
 
@@ -167,7 +167,7 @@ internal static class MutationGate
         int measuredDeclarations,
         int reusedDeclarations,
         IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> diagnostics,
-        Func<DocMutationVariant, (MutationVariant Site, string? SourceFile)> locate,
+        Func<DocMutationVariant, (MutationVariant Site, string? SourceFile, string Edit)> locate,
         IReadOnlyList<(string Target, TimeSpan Spent, int Variants)> slowest)
     {
         var counts = DocMutationCounts.Of(all);
@@ -190,11 +190,11 @@ internal static class MutationGate
             text.Append("\n**Survivors**\n\n");
             foreach (var survivor in survivors)
             {
-                var (site, file) = locate(survivor);
+                var (site, file, edit) = locate(survivor);
                 var code = diagnostics.TryGetValue((survivor.Subject, survivor.Op, survivor.Edit, survivor.Occurrence), out var diagnostic)
                     ? $" ({diagnostic.Code} {diagnostic.Severity.ToString().ToLowerInvariant()})" : "";
                 var location = At(file, site);
-                text.Append(CultureInfo.InvariantCulture, $"- `{survivor.Subject}`{(location.Length == 0 ? "" : " " + CodeSpan(location.TrimStart()))}: {MutationGateRunner.RenderedEdit(site)}{code}\n");
+                text.Append(CultureInfo.InvariantCulture, $"- `{survivor.Subject}`{(location.Length == 0 ? "" : " " + CodeSpan(location.TrimStart()))}: {edit}{code}\n");
             }
         }
         if (slowest.Count > 0)

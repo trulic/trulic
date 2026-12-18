@@ -43,12 +43,14 @@ internal sealed record MutationGateOutcome(
     IReadOnlySet<string>? SkippedTargets = null,
     int StoredBaselineCount = 0,
     bool BaselineExisted = false,
-    Func<DocMutationVariant, (MutationVariant Site, string? SourceFile)>? LocateSite = null);
+    Func<DocMutationVariant, (MutationVariant Site, string? SourceFile, string Edit)>? LocateSite = null);
 
+/// <param name="Edit">A variant's edit as a build hint prints it.</param>
 internal sealed record MutationGateExecutionContext(
     MutationBaseline Baseline,
     int ReusedVariants,
-    int ReusedDeclarations);
+    int ReusedDeclarations,
+    Func<MutationVariant, string> Edit);
 
 internal static class MutationGateRunner
 {
@@ -174,7 +176,10 @@ internal static class MutationGateRunner
         }
 
         var reusedVariantCount = reused.Sum(target => currentMeasurements[target].Details!.Count);
-        var execContext = new MutationGateExecutionContext(baseline, reusedVariantCount, reused.Count);
+        // A hint hides what the guide hides; binding for it waits for the first hint.
+        var redaction = new Lazy<DocMutationRedaction>(() => new DocMutationRedaction(baseline.Modules));
+        string Edit(MutationVariant site) => redaction.Value.ShowsEdit(site) ? RenderedEdit(site) : DocRedaction.Placeholder;
+        var execContext = new MutationGateExecutionContext(baseline, reusedVariantCount, reused.Count, Edit);
 
         using var runner = new MutationRunner();
         MutationRunReport Execute(IMutationProgress? progress) => runner.Run(baseline, new MutationRunOptions
@@ -248,6 +253,7 @@ internal static class MutationGateRunner
             || variant.DiagnosticCode == DiagnosticCodes.ToolchainDisagreement))
         {
             var site = Locate(variant);
+            var shown = redaction.Value.Shown(variant);
             var disputed = variant.DiagnosticCode == DiagnosticCodes.ToolchainDisagreement;
             if (!disputed && variant.Verdict == DocMutationVerdict.Indistinguishable
                 && !MutationOutcomePolicy.SurfacesContractDiagnostic(MutationVariantOutcome.Indistinguishable,
@@ -257,15 +263,15 @@ internal static class MutationGateRunner
 
             var diagnostic = disputed
                 ? new Diagnostic(DiagnosticCodes.ToolchainDisagreement,
-                    $"Mutation equivalence of '{variant.Subject}' ({RenderedEdit(site)}): {variant.Cause}. "
+                    $"Mutation equivalence of '{variant.Subject}' ({Edit(site)}): {CauseFragment(shown.Cause)}. "
                     + "Z3 and the run disagree, so the toolchain is wrong here. Report it with this variant; trulic.json cannot lower it."
-                    + (variant.Equivalence == DocEquivalenceVerdict.Disproved ? Guidance(variant, site) : ""),
+                    + (variant.Equivalence == DocEquivalenceVerdict.Disproved ? Guidance(shown, site) : ""),
                     DiagnosticSeverity.Error, site.Location)
                 : new Diagnostic(DiagnosticCodes.IndistinguishableMutationVariant,
-                    $"Indistinguishable mutation variant of '{variant.Subject}': {RenderedEdit(site)} — "
+                    $"Indistinguishable mutation variant of '{variant.Subject}': {Edit(site)} — "
                     + (variant.ExecutedRows > 0 ? $"{variant.ExecutedRows} oracle row(s) ran and passed."
                         : $"no oracle row reaches the edited site ({variant.OracleRows} row(s) in its oracle).")
-                    + Guidance(variant, site), DiagnosticSeverity.Error, site.Location);
+                    + Guidance(shown, site), DiagnosticSeverity.Error, site.Location);
 
             if (!TrulicProjectConfigLoader.TryApplyOverride(diagnostic, config, out var adjusted))
                 continue;
@@ -299,15 +305,16 @@ internal static class MutationGateRunner
             writtenBaselinePath = baselinePath;
         }
 
-        MutationResults.Record(rootDirectory, evidence, diagnosticsByKey, report.SkippedSubjects);
+        MutationResults.Record(rootDirectory, evidence, diagnosticsByKey, report.SkippedSubjects, variant => redaction.Value.Shown(variant));
         var measuredDeclarations = report.Variants.Select(result => (result.Variant.TargetFqn, result.Variant.SubjectKind)).Distinct().Count();
 
         // Pre-resolve survivor sites before disposing runner so callers can render step summaries without a live runner.
-        var survivorSites = new Dictionary<(string Target, string Op, string Edit, int Occurrence), (MutationVariant Site, string? SourceFile)>();
+        var survivorSites = new Dictionary<(string Target, string Op, string Edit, int Occurrence), (MutationVariant Site, string? SourceFile, string Edit)>();
         foreach (var survivor in all.Where(v => v.Verdict == DocMutationVerdict.Indistinguishable))
         {
             var key = (survivor.Subject, survivor.Op, survivor.Edit, survivor.Occurrence);
-            survivorSites[key] = (Locate(survivor), SourceFileOf(rootDirectory, baseline, survivor.Subject));
+            var site = Locate(survivor);
+            survivorSites[key] = (site, SourceFileOf(rootDirectory, baseline, survivor.Subject), Edit(site));
         }
 
         return new MutationGateOutcome(
@@ -387,10 +394,11 @@ internal static class MutationGateRunner
     };
 
     private static string Direction(DocMutationVariant evidence, MutationVariant variant) =>
-        variant.Op != MutationOp.CheckOperandDrop ? "" : evidence.VariantOutcome switch
+        variant.Op != MutationOp.CheckOperandDrop || Hidden(evidence.Witness) || Hidden(evidence.Row) ? "" : evidence.VariantOutcome switch
         {
             DocMutationOutcomeKind.Returned => $" If the rule should accept that input, delete the {Noun(variant)} instead.",
-            DocMutationOutcomeKind.Rejected when !string.IsNullOrWhiteSpace(evidence.VariantRejectionDisplay) =>
+            DocMutationOutcomeKind.Rejected when !string.IsNullOrWhiteSpace(evidence.VariantRejectionDisplay)
+                && !Hidden(evidence.VariantRejectionDisplay) =>
                 $" If the rule should reject that input with {evidence.VariantRejectionDisplay}, delete the {Noun(variant)} instead.",
             _ => "",
         };
@@ -416,6 +424,8 @@ internal static class MutationGateRunner
 
     private static string CauseFragment(string? cause, bool lowerFirst = false)
     {
+        if (Hidden(cause))
+            return "the hint leaves out the cause, because a protected value decides it";
         var text = string.IsNullOrWhiteSpace(cause)
             ? "the whole-subject comparison did not decide equivalence"
             : cause.Trim().TrimEnd('.', '!', '?');
@@ -423,7 +433,10 @@ internal static class MutationGateRunner
         return char.ToLowerInvariant(text[0]) + text[1..];
     }
 
-    private static string ComparedInput(DocMutationVariant variant) => variant.ComparedInput is { Count: > 0 } values
+    private static string ComparedInput(DocMutationVariant variant) =>
+        Hidden(variant.Witness) || variant.ComparedInput?.Any(value => Hidden(value.Display)) == true
+            ? " The hint leaves out the compared input, because a protected value decides it."
+        : variant.ComparedInput is { Count: > 0 } values
         ? $" The compared input was {string.Join(", ", values.Select(value => value.Name + " = " + value.Display))}."
         : variant.Witness is null ? "" : $" The compared input was {variant.Witness}.";
 
@@ -431,9 +444,15 @@ internal static class MutationGateRunner
         " Add a verify row that pins the intended outcome."
         + (site.Op == MutationOp.CheckOperandDrop ? $" Delete the {Noun(site)} if the rule does not need it." : "");
 
+    /// <summary>Whether <paramref name="text"/> is a value the guide hides (<see cref="DocMutationRedaction"/>).</summary>
+    private static bool Hidden(string? text) => text == DocRedaction.Placeholder;
+
     private static string Disproof(EquivalenceAssessment assessment, MutationVariant variant)
     {
         var function = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
+        if (Hidden(assessment.Witness) || Hidden(assessment.Row))
+            return (assessment.Sampling is null ? " An input tells it apart" : " Sampling found an input that tells it apart")
+                + ", but the hint leaves it out, because a protected value decides it." + NeutralActions(variant);
         if (assessment.Sampling is not null)
             return assessment.Row is null
                 ? $" Sampling found an input that tells it apart ({assessment.Witness}), but no row could be written at that input."

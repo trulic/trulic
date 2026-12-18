@@ -55,8 +55,10 @@ internal static class MutationResults
         { return false; }
     }
 
+    /// <param name="shown">A survivor as its hint shows it: the editor offers no row the hint leaves out.</param>
     private static SortedDictionary<string, Declaration> Project(IReadOnlyDictionary<string, MutationRatchet.Entry> evidence,
-        IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported)
+        IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported,
+        Func<DocMutationVariant, DocMutationVariant> shown)
     {
         var results = new SortedDictionary<string, Declaration>(StringComparer.Ordinal);
         foreach (var (target, entry) in evidence)
@@ -65,8 +67,10 @@ internal static class MutationResults
             var survivors = variants.Where(variant => variant.Verdict == DocMutationVerdict.Indistinguishable).Select(variant =>
             {
                 reported.TryGetValue((target, variant.Op, variant.Edit, variant.Occurrence), out var diagnostic);
+                var hint = shown(variant);
+                var hidden = hint.Witness == DocRedaction.Placeholder || hint.Row == DocRedaction.Placeholder;
                 return new Survivor(variant.Op, variant.Edit, variant.Occurrence, variant.Equivalence?.ToString() ?? "NotRun",
-                    variant.Witness, variant.Row, diagnostic?.Severity.ToString(), diagnostic?.Message);
+                    hidden ? null : variant.Witness, hidden ? null : variant.Row, diagnostic?.Severity.ToString(), diagnostic?.Message);
             }).ToArray();
             results[target] = new Declaration(entry.Logic, entry.Rows, counts.Variants,
                 counts.ByRow + counts.ByDefect + counts.ByAnalysis + counts.ByProof, counts.EquivalentZ3 + counts.EquivalentExhaustive,
@@ -76,10 +80,11 @@ internal static class MutationResults
     }
 
     public static void Record(string root, IReadOnlyDictionary<string, MutationRatchet.Entry> evidence,
-        IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported, IReadOnlySet<MutationSubject> skipped)
+        IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported, IReadOnlySet<MutationSubject> skipped,
+        Func<DocMutationVariant, DocMutationVariant> shown)
     {
         ArgumentNullException.ThrowIfNull(root);
-        Write(root, Project(evidence, reported), skippedTargets: skipped.OrderBy(s => s.Target, StringComparer.Ordinal).ThenBy(s => s.Kind).ToArray());
+        Write(root, Project(evidence, reported, shown), skippedTargets: skipped.OrderBy(s => s.Target, StringComparer.Ordinal).ThenBy(s => s.Kind).ToArray());
     }
 
     public static void RecordSkipped(string root) =>

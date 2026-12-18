@@ -96,18 +96,26 @@ internal sealed class DocMutationRedaction
         foreach (var variant in variants)
         {
             var (op, edit, occurrence) = identities[variant];
-            _functions.TryGetValue(variant.TargetFqn, out var function);
-            var (position, node) = function is null ? (Policy.EditPosition.Value, null) : Locate(function, variant.Location, variant.End);
-            // A rounding step edits a `by` increment's literal or a precision.
-            var byIncrement = node is not BoundRounded rounded || rounded.Increment is not null;
-            var text = Policy.MutationDisclosurePolicyFunctions.TextOf(OperatorOf(variant.Op), byIncrement);
-            var protectedEdit = text != Policy.EditText.Operator && _hiddenValues.TryGetValue(variant.TargetFqn, out var hidden)
-                && (node is null || hidden.Any(value => value.Span.Start < node.Syntax.Span.End && node.Syntax.Span.Start < value.Span.End));
-            edits[(variant.TargetFqn, op, edit, occurrence)] = !protectedEdit
-                && Policy.MutationDisclosurePolicyFunctions.ShowsEdit(text, position, _redaction.Results.Contains(function));
+            edits[(variant.TargetFqn, op, edit, occurrence)] = ShowsSource(variant);
         }
         _edits[module.Name] = edits;
         return edits;
+    }
+
+    /// <summary>Whether a page or a build hint shows the edit of <paramref name="variant"/>.</summary>
+    public bool ShowsEdit(MutationVariant variant) =>
+        ShowsSource(variant) && !_redaction.Fields.Renders(MutationRatchet.EditOf(variant));
+
+    private bool ShowsSource(MutationVariant variant)
+    {
+        _functions.TryGetValue(variant.TargetFqn, out var function);
+        var (position, node) = function is null ? (Policy.EditPosition.Value, null) : Locate(function, variant.Location, variant.End);
+        // A rounding step edits a `by` increment's literal or a precision.
+        var byIncrement = node is not BoundRounded rounded || rounded.Increment is not null;
+        var text = Policy.MutationDisclosurePolicyFunctions.TextOf(OperatorOf(variant.Op), byIncrement);
+        var protectedEdit = text != Policy.EditText.Operator && _hiddenValues.TryGetValue(variant.TargetFqn, out var hidden)
+            && (node is null || hidden.Any(value => value.Span.Start < node.Syntax.Span.End && node.Syntax.Span.Start < value.Span.End));
+        return !protectedEdit && Policy.MutationDisclosurePolicyFunctions.ShowsEdit(text, position, _redaction.Results.Contains(function));
     }
 
     private static (Policy.EditPosition Position, BoundNode? Node) Locate(BoundFunctionDecl function, SourceLocation at, SourceLocation? end)

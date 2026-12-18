@@ -150,6 +150,51 @@ public sealed class GitHubActionsOutputTests : IDisposable
             page);
     }
 
+    /// <summary>A function with a protected result: the guide hides the `!b` -> `b` edit, and every row states the
+    /// result. The annotation, the job summary and a verbose build hide the same text (#1934).</summary>
+    [Fact]
+    public void InAWorkflow_AProtectedResult_StaysOutOfTheAnnotationsAndTheJobSummary()
+    {
+        File.WriteAllText(Path.Combine(_dir, "Flag.trulic"), """
+            module Demo.Flag
+
+            pure Flag(b: Boolean, c: Boolean): @Secret Boolean
+              verify "f" {
+                (false, false) == false
+              }
+            {
+              return !b && c
+            }
+            """);
+        var summary = Path.Combine(_dir, "summary.md");
+
+        int exit;
+        string output;
+        using (GitHubActions.Simulate(summary))
+            (exit, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(_dir, "compile", "-v");
+
+        Assert.Equal(1, exit);
+        var lines = output.ReplaceLineEndings("\n").Split('\n');
+        const string hint = " — 1 oracle row(s) ran and passed. An input tells it apart, but the hint leaves it out, "
+            + "because a protected value decides it. Add a verify row that pins the intended outcome.";
+        Assert.Equal(
+        [
+            "::error file=Flag.trulic,line=3,col=11,title=TRULIC3017::Indistinguishable mutation variant of 'Demo.Flag.Flag': "
+                + "`(b: Boolean, c: Boolean)` -> `(c: Boolean, b: Boolean)`" + hint,
+            "::error file=Flag.trulic,line=8,col=10,title=TRULIC3017::Indistinguishable mutation variant of 'Demo.Flag.Flag': [redacted]" + hint,
+        ], lines.Where(line => line.StartsWith("::error ", StringComparison.Ordinal)));
+        Assert.Equal(
+        [
+            "  survived Demo.Flag.Flag: [redacted] Flag.trulic(8,10)",
+            "  survived Demo.Flag.Flag: `(b: Boolean, c: Boolean)` -> `(c: Boolean, b: Boolean)` Flag.trulic(3,11)",
+        ], lines.Where(line => line.StartsWith("  survived ", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        Assert.Equal(
+        [
+            "- `Demo.Flag.Flag` `Flag.trulic(3,11)`: `(b: Boolean, c: Boolean)` -> `(c: Boolean, b: Boolean)` (TRULIC3017 error)",
+            "- `Demo.Flag.Flag` `Flag.trulic(8,10)`: [redacted] (TRULIC3017 error)",
+        ], File.ReadAllText(summary).ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("- `Demo.Flag.Flag` `", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void ARootInASubfolder_NamesTheAnnotatedFileFromTheCheckout()
     {
