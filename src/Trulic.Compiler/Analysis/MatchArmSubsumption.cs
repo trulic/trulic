@@ -494,13 +494,19 @@ internal static class MatchArmSubsumption
             && row.Patterns.Select((pattern, i) => IsWildcardColumn(domains[i], PatternCell.Of(pattern), analysis)).All(wildcard => wildcard);
     }
 
-    private static List<CoverageDomain> TableColumnDomains(TableExpressionSyntax table, ModuleAnalysis? analysis) =>
-        table.InputVars
-            .Select(input => ColumnDomain(analysis is { IsTyping: false }
-                && analysis.Facts.TypeOf(input) is { } type
+    // A verification check can use the effective cases without changing which rows the emitter lowers.
+    public static bool CoversResolvedInputs(TableExpressionSyntax table, ModuleAnalysis analysis) =>
+        ClosingRowIndexOver(table, TableColumnDomains(table, analysis, includeCases: true), analysis, typed: null) >= 0;
+
+    private static List<CoverageDomain> TableColumnDomains(
+        TableExpressionSyntax table, ModuleAnalysis? analysis, bool includeCases = false) =>
+        table.InputVars.Select(input =>
+        {
+            var domain = analysis is { IsTyping: false } && analysis.Facts.TypeOf(input) is { } type
                 ? TransitionAnalyzer.CoverageDomainOf(type, analysis)
-                : null))
-            .ToList();
+                : CoverageDomain.Open;
+            return includeCases ? domain : ColumnDomain(domain);
+        }).ToList();
 
     private static CoverageDomain ColumnDomain(CoverageDomain? domain) =>
         domain is { Kind: not CoverageKind.Union } closable ? closable : CoverageDomain.Open;

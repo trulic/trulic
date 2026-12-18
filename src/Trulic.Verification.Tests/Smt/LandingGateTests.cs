@@ -390,6 +390,22 @@ public class LandingGateTests
         }
         type SmallWireId: Integer
           check value >= 0 && value <= 1000000 rejects OutOfRange("outside increment range")
+
+        pure Big(p: Quantity): Boolean
+          verify "large" { (6) == true }
+        { return p.Value > 5 }
+
+        pure SafeAnd(n: Integer): Boolean
+          verify "large" { (6) == true }
+        { return n > 5 && Big(n) }
+
+        pure UnsafeAnd(n: Integer): Boolean
+          verify "large" { (6) == true }
+        { return n > -5 && Big(n) }
+
+        pure UnsafeOr(n: Integer): Boolean
+          verify "large" { (6) == true }
+        { return n < -5 || Big(n) }
         """;
 
     private Diagnostic UnprovenAt(int line, int column) =>
@@ -400,6 +416,24 @@ public class LandingGateTests
         Assert.Single(_run.Results, r => r.Claim == ModuleVcClaim.AliasLanding
             && r.EntryName.StartsWith($"vc.landing.{function}.", StringComparison.Ordinal)
             && r.Line == line && r.Column == column);
+
+    [Theory]
+    [InlineData("SafeAnd", VerificationState.Verified)]
+    [InlineData("UnsafeAnd", VerificationState.Failed)]
+    [InlineData("UnsafeOr", VerificationState.Failed)]
+    public void ShortCircuitGuardsConstrainTheArgument(string function, VerificationState expected)
+    {
+        var landing = Assert.Single(_run.Results, r => r.Claim == ModuleVcClaim.AliasLanding
+            && r.TargetFunction == $"Gate.Probe.{function}");
+        Assert.Equal(expected, landing.State);
+        if (expected == VerificationState.Failed)
+        {
+            Assert.Equal(VerificationFailureReason.ProofDisproven, landing.Reason);
+            Assert.Equal("`n` may not be a valid Quantity: Z3 found it can be 0, which fails `value > 0` (Quantity.OutOfRange).",
+                landing.Message);
+            Assert.Equal(landing.Message, UnprovenAt(landing.Line, landing.Column).Message);
+        }
+    }
 
     [Fact]
     public void AnUnguardedLanding_FailsWithACounterexample_AndTheRemediesInOrder()

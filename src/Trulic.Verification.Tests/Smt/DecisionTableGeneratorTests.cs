@@ -9,13 +9,6 @@ using Xunit;
 
 namespace Trulic.Verification.Tests.Smt;
 
-/// <summary>
-/// Decision-table coverage &amp; reachability VCs (#394). Pins the four-state
-/// outcome of the SMT discharge for the issue's three cases — a partitioning
-/// table (Verified), a bounded gap table (Failed with a witness), a shadowed
-/// row (Failed) — plus the open-domain and unencodable refusal paths, asserting
-/// the full per-claim state mapping with exact counts (AGENTS.md N→M rule).
-/// </summary>
 public class DecisionTableGeneratorTests
 {
     private static IReadOnlyList<VerificationResult> RunResults(string source) =>
@@ -148,13 +141,9 @@ pure Shadow(x: Integer): String {
         Assert.Contains("first-match shadowing", dead.Message);
     }
 
-    // ------------------------------------------------------------------
-    // Case 4 — an open (unbounded) domain is Refused, not silently passed
-    // and not a false Failed: it defers to the TRULIC2014 warning.
-    // ------------------------------------------------------------------
 
     [Fact]
-    public void OpenDomainTable_NoWildcard_IsRefused_DeferringToWarning()
+    public void OpenDomainTable_NoWildcard_ReportsTheGap()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -166,12 +155,10 @@ pure OpenLow(x: Rational): String {
 }
 ");
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
-        Assert.Contains("open", cov.Message);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        Assert.NotNull(cov.Witness);
 
-        // The lone row is still reachability-checked (row 0), and it is
-        // satisfiable, so it verifies even though coverage is open.
         var row = Assert.Single(Reachability(results));
         Assert.Equal(VerificationState.Verified, row.State);
     }
@@ -188,7 +175,7 @@ module Test.Tables
 
 union Status {
   Active
-  Inactive
+  Inactive(Reason: String)
 }
 
 pure Route(s: Status, x: Integer): String {
@@ -198,8 +185,6 @@ pure Route(s: Status, x: Integer): String {
   }
 }
 ");
-        // A union column is unencodable and there is no all-wildcard catch-all,
-        // so totality can't be established here → one honest Refusal.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Refused, cov.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
@@ -291,9 +276,6 @@ pure Neg(x: Integer): String {
     [Fact]
     public void NegativeRefinementBound_GapHasNegativeWitness()
     {
-        // Score is [-50, 50]; `(>= 0)` leaves [-50, 0) uncovered — a bounded
-        // hole (the -50 refinement bound must encode as a unary-minus ArithExpr
-        // and be harvested into the tail probe). The witness is negative.
         var results = RunResults(@"
 module Test.Tables
 
@@ -322,10 +304,6 @@ pure Grade(x: Score): String {
     [Fact]
     public void RefinedColumn_TotalOverRefinedDomain_IsVerified_NoFalseGap()
     {
-        // PositiveInt is value > 0; `>= 1` covers the whole refined domain. The
-        // only uncovered base values are x <= 0, which cannot occur — so without
-        // the refinement this would be a (false) open-domain Refusal, and with
-        // it, Verified.
         var results = RunResults(@"
 module Test.Tables
 
@@ -397,11 +375,6 @@ pure Tier(x: PositiveInt): String {
     [Fact]
     public void DoublyBoundedRefinement_MakesASingleThresholdGapBounded_Failed_NotOpen()
     {
-        // The subtle tail-probe interaction: Pct is [0,100], so the refinement
-        // itself bounds the domain. A single-threshold table leaves [0,50)
-        // uncovered — a BOUNDED hole (bounded below by the refinement, above by
-        // the threshold), which must be Failed, not Refused as open. Sound only
-        // because the refinement's literals feed the bounded-vs-open tail probe.
         var results = RunResults(@"
 module Test.Tables
 
@@ -446,18 +419,10 @@ pure Hole(x: Integer): String {
         Assert.Equal("100", witness.Fields!["x"].PrimitiveValue);
     }
 
-    // ------------------------------------------------------------------
-    // A thresholdless encoded column is a free, unbounded dimension: a gap
-    // that is bounded in one column but free in another is OPEN, not a
-    // bounded coverage error (multi-column tail-probe soundness).
-    // ------------------------------------------------------------------
 
     [Fact]
-    public void FreeEncodedDimension_MakesGapOpen_NotBoundedFailure()
+    public void FreeEncodedDimension_ReportsTheGap()
     {
-        // x partitions into (< 0) and (> 0), leaving the line x = 0 uncovered
-        // for ANY y. y is never constrained, so the uncovered strip is
-        // unbounded in y → open (Refused), not a bounded gap.
         var results = RunResults(@"
 module Test.Tables
 
@@ -469,8 +434,8 @@ pure Grid(x: Rational, y: Rational): String {
 }
 ");
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
     // ------------------------------------------------------------------
@@ -676,12 +641,8 @@ pure Handle(f: ExternFault): String {
     }
 
     [Fact]
-    public void MatchArmOverExternFaultPayload_OpenDomain_RefusedAsOpen_NotUnresolved()
+    public void MatchArmOverExternFaultPayload_OpenDomain_ReportsTheGap()
     {
-        // Without a catch-all the typed String column is honestly Refused as an
-        // OPEN domain — the same verdict the declared-error control gets —
-        // not a "columns could not be resolved" refusal that concedes typing,
-        // and with the row's reachability checked.
         var results = RunResults(@"
 module Test.Tables
 
@@ -694,8 +655,8 @@ pure Handle(f: ExternFault): String {
 }
 ");
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
         var reach = Assert.Single(Reachability(results));
         Assert.Equal(VerificationState.Verified, reach.State);
     }
@@ -826,13 +787,9 @@ pure Grade(x: Rational, flag: Boolean): String {
   return ""nonpos""
 }
 ");
-        // The `if flag` guard is unrelated to column `s` (aliasing `x`), so it is
-        // correctly dropped and `(> 0)` leaves (-∞, 0] open → Refused. The let
-        // machinery must not manufacture a spurious narrowing from an unrelated
-        // guard.
         var cov = Assert.Single(Coverage(results));
-        Assert.NotEqual(VerificationState.Verified, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
     [Fact]
@@ -1060,11 +1017,6 @@ pure Pick(items: List<Integer>, x: Integer): Integer {
   return 0
 }
 ");
-        // Control: `items.Length > 0` is satisfiable under `Length >= 0`, so the
-        // branch stays reachable — the domain axiom must not vacuously verify it.
-        // The guard on `items.Length` does not constrain the independent column
-        // `x`, so `(> 0)` leaves x <= 0 uncovered → open domain Refused (a genuine
-        // non-Verified, proving the branch is still analyzed).
         var cov = Assert.Single(Coverage(results));
         Assert.NotEqual(VerificationState.Verified, cov.State);
     }
@@ -1135,10 +1087,6 @@ shape Acct {
   }
 }
 ");
-        // `check amount >= Cap` (rewritten to `self.Cap`) with `Cap > 0` narrows the
-        // target-payload `table (amount)` to `amount >= Cap > 0`, so `(>= 0)` is
-        // total → Verified. Without normalizing `self.Cap` to the bare field the
-        // check is dropped and (-inf, 0) reads as an uncovered open domain.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
@@ -1298,9 +1246,6 @@ error TxErr {
   }
 }
 ");
-        // Control: the check narrows `amount`, but the table is over the independent
-        // param `other`, so it must NOT be narrowed — `(>= 0)` leaves other < 0
-        // uncovered → open domain Refused, not a spurious Verified.
         var cov = Assert.Single(Coverage(results));
         Assert.NotEqual(VerificationState.Verified, cov.State);
     }
@@ -1365,9 +1310,6 @@ shape Acct {
   }
 }
 ");
-        // Control: no arrow check, so the target-payload table over `amount` ranges
-        // over the FULL Integer domain — `(>= 0)` leaves amount < 0 open → Refused,
-        // never a spurious Verified.
         var cov = Assert.Single(Coverage(results));
         Assert.NotEqual(VerificationState.Verified, cov.State);
     }
@@ -1629,11 +1571,6 @@ pure Handle(x: Ev): String {
         Assert.Equal(VerificationState.Verified, cov.State);
     }
 
-    // ------------------------------------------------------------------
-    // Finding B — a compound refinement bound (`value <= 50 + 50`) is
-    // harvested at its EFFECTIVE constant (100), not the leaf 50, so a gap
-    // below the effective bound stays a bounded Failure, not softened to open.
-    // ------------------------------------------------------------------
 
     [Fact]
     public void CompoundRefinementBound_HarvestsEffectiveConstant_BoundedFailure()
@@ -1649,9 +1586,6 @@ pure Grade(x: Capped): String {
   }
 }
 ");
-        // Domain [0,100]; `< 60` leaves [60,100] uncovered — a bounded hole.
-        // Leaf-harvesting 50 (from 50 + 50) would wrongly make [60,100] look
-        // open (Refused); the effective bound 100 keeps it Failed.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -1748,19 +1682,8 @@ pure Flag(b: Boolean): Integer {
         Assert.All(reach, r => Assert.Equal(VerificationState.Verified, r.State));
     }
 
-    // ------------------------------------------------------------------
-    // Two columns sharing a label must each contribute a
-    // distinct witness field (no clobbering the counter-example).
-    // ------------------------------------------------------------------
-
-    // ------------------------------------------------------------------
-    // A MIXED unencodable + Boolean table must Refuse, not
-    // slip through every tier silently (Boolean literal must not suppress the
-    // unencodable refusal).
-    // ------------------------------------------------------------------
-
     [Fact]
-    public void MixedUnionAndBooleanTable_OnFunctionRoot_Refuses_NotSilentlyPassed()
+    public void MixedUnionAndBooleanTable_ReportsTheMissingPair()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -1777,13 +1700,13 @@ pure Route(s: Status, flag: Boolean): Integer {
   }
 }
 ");
-        // status is a union (unencodable) and there is no all-wildcard catch-all,
-        // so the whole table Refuses — the Boolean column must not make the
-        // syntactic boolean tier "own" (and silently pass) it.
-        var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
-        Assert.Empty(Reachability(results));
+        var gap = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, gap.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, gap.Reason);
+        var fields = gap.Witness!.Fields!;
+        Assert.Contains((fields["s"].PrimitiveValue!, fields["flag"].PrimitiveValue!),
+            new[] { ("Status.Active", "false"), ("Status.Inactive", "true") });
+        Assert.Equal(2, Reachability(results).Count);
     }
 
     [Fact]
@@ -1797,7 +1720,7 @@ module Test.Tables
 
 union Status {
   Active
-  Inactive
+  Inactive(Reason: String)
 }
 
 pure Route(s: Status, flag: Boolean): Integer {
@@ -1829,7 +1752,6 @@ pure Dup(x: Integer): String {
   }
 }
 ");
-        // The same x is bounded to [100,200) — a bounded hole, not an open tail.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -1839,7 +1761,7 @@ pure Dup(x: Integer): String {
     }
 
     [Fact]
-    public void DuplicateInput_GenuinelyOpen_StaysRefusedOpen()
+    public void DuplicateInput_GenuinelyOpen_ReportsTheGap()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -1851,16 +1773,10 @@ pure Dup(x: Rational): String {
 }
 ");
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
-    // ------------------------------------------------------------------
-    // The tail probe must harvest a refinement's EFFECTIVE
-    // affine bound (isolate `value`), not its leaf literals. `value + 50 >= 0`
-    // bounds value at -50; harvesting the leaves 0/50 would leave the lower gap
-    // looking unbounded and soften a bounded coverage hole to a refusal.
-    // ------------------------------------------------------------------
 
     [Fact]
     public void AffineRefinementLowerBound_BoundedGap_IsFailed_NotSoftenedOpen()
@@ -1877,11 +1793,6 @@ pure Route(x: T): Integer {
   }
 }
 ");
-        // Domain is [-50, 100] (value + 50.0 >= 0 ⇒ value >= -50). Coverage is
-        // value > 10, so the hole is [-50, 10] — BOUNDED below by the refinement's
-        // effective bound -50. Pre-fix the harvest recorded leaves {0, 50, 100} and
-        // missed -50, so the probe read the lower gap as an open tail → Refused;
-        // now -50 is harvested and the hole is a bounded Failed.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -1905,10 +1816,6 @@ pure Route(x: T): Integer {
   }
 }
 ");
-        // `value + 0.0 + value <= 100` ⇒ value <= 50 (coefficient 2). Domain [0, 50],
-        // coverage value < 30, hole [30, 50] — bounded above by the effective bound
-        // 50, which is not a leaf of the refinement. Pre-fix softened to open;
-        // now the scaled affine bound 50 is harvested → bounded Failed.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -1918,7 +1825,7 @@ pure Route(x: T): Integer {
     }
 
     [Fact]
-    public void AffineRefinement_GenuinelyOpenDomain_StaysRefusedOpen()
+    public void AffineRefinement_GenuinelyOpenDomain_ReportsTheGap()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -1932,13 +1839,9 @@ pure Route(x: T): Rational {
   }
 }
 ");
-        // Only a lower affine bound (value >= -50); the domain is open above. The
-        // uncovered region value >= 5 is a genuine unbounded tail — harvesting -50
-        // doesn't bound it — so it stays correctly Refused-open (the fix tightens
-        // the beyond-set, it doesn't force bounded).
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
     [Fact]
@@ -1984,10 +1887,6 @@ pure Route(z: String): Integer {
   return 0
 }
 ");
-        // The guard `z == ""abc""` binds z's hybrid id to a single value, so the
-        // gap (z is ""abc"", which the `""xyz""` row doesn't cover) is BOUNDED —
-        // the Optimize finds max == min over the asserted guard. Failed, not
-        // Refused/open.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -2144,7 +2043,7 @@ module Test.Tables
 
 union Status {
   Active
-  Inactive
+  Inactive(Reason: String)
 }
 
 pure Route(s: Status): Integer {
@@ -2445,7 +2344,7 @@ module Test.Tables
 
 union AccountStatus {
   Active
-  Frozen
+  Frozen(Reason: String)
 }
 
 entity Account {
@@ -2463,9 +2362,6 @@ entity Account {
   }
 }
 ");
-        // The `s` column is a union (unencodable), so no SMT predicate can be
-        // built — but the all-wildcard row 1 shadows row 2 syntactically, and the
-        // transition root is NOT covered by the syntactic tier, so it must fire.
         Assert.Empty(Coverage(results));
 
         var dead = Assert.Single(Reachability(results));
@@ -2486,7 +2382,7 @@ module Test.Tables
 
 union Status {
   Active
-  Inactive
+  Inactive(Reason: String)
 }
 
 pure Route(s: Status): Integer {
@@ -2616,10 +2512,6 @@ pure Route(x: Pct, flag: Boolean): Integer {
   }
 }
 ");
-        // For flag = false the rows cover x >= 50 only, so [0,50) is uncovered —
-        // a BOUNDED hole (Pct bounds it below at 0). The Boolean column is finite
-        // so it does not open the tail probe; the gap stays Failed with a witness
-        // naming flag = false.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -2630,11 +2522,8 @@ pure Route(x: Pct, flag: Boolean): Integer {
     }
 
     [Fact]
-    public void MixedBoolNumeric_OpenGap_IsRefused()
+    public void MixedBoolNumeric_ReportsTheGap()
     {
-        // A mixed table whose uncovered region is unbounded in the numeric
-        // dimension (no Pct bound, flag = false slice covered only for x >= 50)
-        // is genuinely open → Refused, deferring to the wildcard-required warning.
         var results = RunResults(@"
 module Test.Tables
 
@@ -2647,8 +2536,8 @@ pure Route(x: Rational, flag: Boolean): Rational {
 }
 ");
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
     // ------------------------------------------------------------------
@@ -2845,10 +2734,6 @@ pure Route(x: Integer, flag: Boolean): Integer {
     [Fact]
     public void MixedTable_NumericOnlyWildcardMatched_Gap_OnFunctionRoot_CoverageFailed_WithBoolWitness()
     {
-        // A bounded numeric type (Pct) so the missing `flag = false` slice is a
-        // BOUNDED hole (0..100) → Failed with a witness naming flag = false —
-        // not silently skipped. (With an unbounded Integer column the same shape
-        // is a genuinely open domain → Refused; see the report note.)
         var results = RunResults(@"
 module Test.Tables
 
@@ -3064,8 +2949,6 @@ pure Route(x: Integer): Integer {
   }
 }
 ");
-        // Each table is total on its reachable path (x < 0 / x >= 0). Without the
-        // guard each is a false open gap; with it both Verify.
         var coverage = Coverage(results);
         Assert.Equal(2, coverage.Count);
         Assert.All(coverage, c => Assert.Equal(VerificationState.Verified, c.State));
@@ -3190,12 +3073,9 @@ pure Route(x: Rational, y: Rational): Rational {
   }
 }
 ");
-        // The table is over `y`, not the subject `x`, so the `< 50` arm pattern
-        // doesn't constrain it (same-variable only): no spurious narrowing and no
-        // refuse — `y >= 50` is genuinely open, as with no match at all.
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
     [Fact]
@@ -3651,12 +3531,9 @@ pure Route(x: Rational, y: Rational): Rational {
   }
 }
 ");
-        // The inner table is over `y`, not the outer column `x`, so the outer row
-        // pattern doesn't narrow it (same-variable only): `y >= 50` is genuinely
-        // open — Refused, exactly as with no enclosing table.
         var inner = Assert.Single(Coverage(results), c => c.State != VerificationState.Verified);
-        Assert.Equal(VerificationState.Refused, inner.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, inner.Reason);
+        Assert.Equal(VerificationState.Failed, inner.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, inner.Reason);
     }
 
     [Fact]
@@ -3958,31 +3835,15 @@ union Other {
   Bumped(Amount: String)
   Reset
 }");
-        // The subject `Id(evt)` is a call, not a bare identifier, but its type still
-        // resolves — so the positional arm recovers `Ev` from the qualified pattern
-        // and `amount` types Integer, exactly as the bare-identifier sibling above.
-        // The partition then covers the integers and the table discharges. This
-        // Refused before the owner was recoverable; that residual is gone for this
-        // shape (#586). The one that remains is the NESTED inner pattern
-        // (`Wrap(Bumped(amount))`), whose inner owner is still not recovered.
-        //
-        // Refused here was a capability gap, not a safety property, so lifting it is
-        // sound — and the tier is genuinely partitioning rather than rubber-stamping
-        // a typed value: narrow the rows to `(< 0)` / `(> 0)` and the same module
-        // reports Failed/TableCoverageGap on the hole at 0, which
-        // `PositionalArm_OwnerFromCallSubject_WithACoverageHole_Fails` pins.
+        // A complete partition needs only the payload type, even if the call result is unknown.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
 
-    /// <summary>
-    /// The discriminating half of the test above. Recovering the owner types
-    /// <c>amount</c>, and a typed value is only worth having if the tier still
-    /// finds a real hole in it — otherwise "Verified" would just mean "typed".
-    /// Same module, rows narrowed to leave 0 uncovered.
-    /// </summary>
-    [Fact]
-    public void PositionalArm_OwnerFromCallSubject_WithACoverageHole_Fails()
+    [Theory]
+    [InlineData("e")]
+    [InlineData("Ev.Bumped(1)")]
+    public void PositionalArm_UnmodelledCallCannotWitnessAGap(string value)
     {
         var results = RunResultsMulti(
             @"module Test.A
@@ -3994,12 +3855,12 @@ union Ev {
   Reset
 }
 
-pure Id(e: Ev): Ev {
-  return e
+pure Choose(e: Ev): Ev {
+  return " + value + @"
 }
 
 pure Handle(evt: Ev): Integer {
-  return match Id(evt) {
+  return match Choose(evt) {
     Bumped(amount) => table (amount) {
       (< 0) => 1
       (> 0) => 2
@@ -4014,7 +3875,9 @@ union Other {
   Reset
 }");
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+        Assert.Null(cov.Witness);
     }
 
     // ------------------------------------------------------------------
@@ -4130,9 +3993,6 @@ pure Route(x: Integer): Integer
   }
 }
 ");
-        // The body runs only when `x >= 0`, so `(>= 0)` is total on the reachable
-        // domain — Verified. Pre-fix the body carried no precondition → open gap
-        // over x < 0 → Refused.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
@@ -4156,9 +4016,6 @@ pure Route(x: Integer): Integer
   return 0
 }
 ");
-        // The rejects payload runs only when the check FAILED — `x < 0` — so its
-        // `(< 0)` table is total on that reachable domain — Verified. Pre-fix it
-        // carried no ¬check precondition → open gap over x >= 0 → Refused.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
@@ -4237,9 +4094,6 @@ entity E {
   }
 }
 ");
-        // The target payload runs only when every arrow check passed (n >= 0), so
-        // its `(>= 0)` table is total on the reachable domain — Verified. Pre-fix
-        // the transition target carried no precondition → open gap over n < 0.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
@@ -4288,7 +4142,7 @@ pure Route(x: Integer): Integer
 {
   return table (x) {
     (< 0) => 1
-    (>= 0) => 2
+    (> 0) => 2
   }
 }
 ");
@@ -4333,12 +4187,6 @@ pure Route(x: Integer): Integer
         Assert.Equal(VerificationState.Verified, cov.State);
     }
 
-    // ------------------------------------------------------------------
-    // Path-guard column bounds are harvested into the
-    // tail-probe threshold set, so a gap bounded by a branch/precondition guard
-    // is classified BOUNDED (Failed), not softened to open (Refused) — the guard
-    // analog of the refinement/row harvest.
-    // ------------------------------------------------------------------
 
     [Fact]
     public void GuardBoundedGap_IsFailedBounded_NotSoftenedOpen()
@@ -4355,10 +4203,6 @@ pure Route(x: Integer): Integer {
   return 0
 }
 ");
-        // The branch guard bounds x to [0, 10], and `(< 0)` covers nothing there,
-        // so the hole [0, 10] is BOUNDED. Pre-fix the probe only harvested the row
-        // threshold 0 → the gap looked open above → Refused; now the guard bound
-        // 10 is harvested → bounded Failed with a witness in [0, 10].
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -4368,7 +4212,7 @@ pure Route(x: Integer): Integer {
     }
 
     [Fact]
-    public void GuardOnlyLowerBound_TailGap_StaysRefusedOpen()
+    public void GuardOnlyLowerBound_TailGap_ReportsTheGap()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -4382,13 +4226,9 @@ pure Route(x: Rational): Rational {
   return 0
 }
 ");
-        // The guard bounds x only below (>= 0); the uncovered region x >= 0 is a
-        // genuine unbounded tail — harvesting the lower bound 0 doesn't close it —
-        // so it stays correctly Refused-open (the fix tightens, never forces
-        // bounded).
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
     // ------------------------------------------------------------------
@@ -4417,8 +4257,6 @@ pure Route(e: Ev): Integer {
   }
 }
 ");
-        // The arm runs only when `x < 0`, so `(< 0)` is exhaustive on that path —
-        // Verified, not a false open Refusal.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
@@ -4598,11 +4436,6 @@ pure Route(x: Integer, y: Integer): Integer {
         Assert.Equal(VerificationState.Verified, cov.State);
     }
 
-    // ------------------------------------------------------------------
-    // A String refinement's in-domain literal ids are
-    // harvested as tail thresholds, so a gap among them is a BOUNDED coverage
-    // error (Failed), not softened to open (Refused).
-    // ------------------------------------------------------------------
 
     [Fact]
     public void StringRefinement_GapAmongInDomainLiterals_IsBoundedFailed_NotOpen()
@@ -4629,7 +4462,7 @@ pure Route(z: Zone): Integer {
     }
 
     [Fact]
-    public void StringTable_NoRefinement_OpenDomain_StillRefusesOpen()
+    public void StringTable_NoRefinement_OpenDomain_ReportsTheGap()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -4640,11 +4473,9 @@ pure Route(z: String): Integer {
   }
 }
 ");
-        // Control: a wildcard-less String table with no refinement is genuinely
-        // open (any other string is uncovered) → Refused, unchanged.
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
     [Fact]
@@ -4662,11 +4493,9 @@ pure Route(x: Rational, flag: Boolean): Rational {
   return 0
 }
 ");
-        // `flag` is not the table column, so the guard neither narrows nor
-        // refuses: the `(< 0)`-only table stays open (as with no guard at all).
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
     // ------------------------------------------------------------------
@@ -4709,60 +4538,6 @@ shape Bumped {
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
-    }
-
-    // ------------------------------------------------------------------
-    // The bounded-vs-open
-    // CLASSIFICATION maps its three outcomes to distinct verdicts. Only a BOUNDED
-    // gap may Fail; an UNDECIDED classification (the boundedness Optimize returned
-    // UNKNOWN) must surface as Unverified, never a build-breaking Failed (ADR-0003).
-    // ------------------------------------------------------------------
-
-    private static ModuleVcSubject TailSubject() => new(
-        EntryName: "vc.test",
-        SourceFile: "t.trulic",
-        Line: 1,
-        Column: 1,
-        TargetFunction: "T.F",
-        Claim: ModuleVcClaim.DecisionTableCoverage,
-        Tier: VcTier.Fast,
-        Discharge: (_, _) => null!);
-
-    private static (WitnessModel Model, string Rendered) TailWitness() =>
-        (new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "0"), "x = 0");
-
-    [Fact]
-    public void ClassifyGapBoundedness_Undecided_IsUnverified_NotFailed()
-    {
-        // The load-bearing branch: an UNDECIDED classification — the
-        // boundedness optimizer could not decide — must map to Unverified, NEVER a
-        // build-breaking bounded Failed (ADR-0003).
-        var result = DecisionTableGenerator.ClassifyGapBoundedness(
-            DecisionTableGenerator.GapBoundedness.Undecided, TailSubject(), TailWitness(), "Ctx");
-
-        Assert.NotEqual(VerificationState.Failed, result.State);
-        Assert.Equal(VerificationState.Unverified, result.State);
-        Assert.NotEqual(VerificationFailureReason.TableCoverageGap, result.Reason);
-    }
-
-    [Fact]
-    public void ClassifyGapBoundedness_Bounded_IsBoundedFailed()
-    {
-        // Control: a BOUNDED classification is a genuine bounded hole.
-        var result = DecisionTableGenerator.ClassifyGapBoundedness(
-            DecisionTableGenerator.GapBoundedness.Bounded, TailSubject(), TailWitness(), "Ctx");
-        Assert.Equal(VerificationState.Failed, result.State);
-        Assert.Equal(VerificationFailureReason.TableCoverageGap, result.Reason);
-    }
-
-    [Fact]
-    public void ClassifyGapBoundedness_Open_IsOpenDomainRefused()
-    {
-        // Control: an OPEN classification witnesses an unbounded uncovered tail.
-        var result = DecisionTableGenerator.ClassifyGapBoundedness(
-            DecisionTableGenerator.GapBoundedness.Open, TailSubject(), TailWitness(), "Ctx");
-        Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, result.Reason);
     }
 
     // ------------------------------------------------------------------
@@ -4815,9 +4590,6 @@ pure Band(n: Integer, k: Integer): Integer {
     [Fact]
     public void LetOverComparisonColumn_BoundedHole_CoverageFails_WithTheHoleAsWitness()
     {
-        // The differential companion. `> 5` instead of `>= 5` leaves exactly
-        // `b == false && k == 5` uncovered — a BOUNDED hole, so this is a
-        // build-breaking Failed, not an open-domain Refused.
         var results = RunResults(LetComparisonColumnTable.Replace("{{TAIL}}", "> 5"));
 
         var cov = Assert.Single(Coverage(results));
@@ -4855,11 +4627,6 @@ pure Holed(n: Integer): String {
         Assert.Equal(VerificationState.Verified, cov.State);
     }
 
-    // ------------------------------------------------------------------
-    // A String column's LENGTH refinement is encoded over the literal ids
-    // (#897 cause C), so a `.Length` constraint answers the table instead of
-    // refusing it — while the unconstrained tail keeps an open domain open.
-    // ------------------------------------------------------------------
 
     /// <summary>
     /// Every row literal satisfies the alias's length, so the table discharges
@@ -4909,20 +4676,8 @@ pure Holed(n: Integer): String {
         Assert.Contains("row 2", dead.Message, System.StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// A length refinement does NOT bound the column, so an uncovered region of
-    /// admissible strings stays an open domain.
-    /// </summary>
-    /// <remarks>
-    /// This is the direction the length facts must not close. Only the interned
-    /// literals carry a length; the tail id carries none beyond non-negativity,
-    /// so a five-character string outside every row exists in the model exactly
-    /// as it does at run time. The boundedness probe reads each COLUMN const,
-    /// and the length term is not one, so a bounded length can never be read as
-    /// a bounded column.
-    /// </remarks>
     [Fact]
-    public void LengthRefinement_NoCatchAll_IsStillRefusedAsOpen()
+    public void LengthRefinement_NoCatchAll_ReportsTheGap()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -4938,8 +4693,13 @@ pure Fee(z: Zip): Integer {
 }
 ");
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var zip = Assert.Single(cov.Witness!.Fields!).Value.PrimitiveValue!;
+        Assert.StartsWith("\"", zip);
+        Assert.EndsWith("\"", zip);
+        Assert.Equal(5, zip[1..^1].EnumerateRunes().Count());
+        Assert.DoesNotContain(zip[1..^1], new[] { "90210", "10001" });
     }
 
     /// <summary>

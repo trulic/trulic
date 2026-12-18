@@ -258,6 +258,7 @@
 | TRULIC3024 | ToolchainDisagreement |
 | TRULIC3025 | EmptyClaimDomain |
 | TRULIC3026 | ConfirmedDefect |
+| TRULIC3027 | IncompleteDecision |
 
 ## 4xxx — Configuration (trulic.json)
 

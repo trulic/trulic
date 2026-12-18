@@ -143,6 +143,7 @@ evidence, a failed proof gate or a failure to build the program.
 | `_` | `"TRULIC3024"` | `false` | ["Override bands", row 26](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/26) |
 | `_` | `"TRULIC3025"` | `false` | ["Override bands", row 36](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/36) |
 | `_` | `"TRULIC3026"` | `false` | ["Override bands", row 37](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/37) |
+| `_` | `"TRULIC3027"` | `false` | ["Override bands", row 38](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/38) |
 | `_` | `"TRULIC0001"` | `false` | ["Override bands", row 27](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/27) |
 | `_` | `"TRULIC3004"` | `false` | ["Override bands", row 28](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/28) |
 | `_` | `"TRULIC3012"` | `false` | ["Override bands", row 29](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/29) |
@@ -150,7 +151,7 @@ evidence, a failed proof gate or a failure to build the program.
 | `_` | `"TRULIC4020"` | `false` | ["Override bands", row 31](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/31) |
 | `_` | `"TRULIC4024"` | `false` | ["Override bands", row 32](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/32) |
 | `_` | `"TRULIC4025"` | `false` | ["Override bands", row 33](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/33) |
-| `_` | `_` | `true` | ["Override bands", row 34](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/34), ["Override bands", row 35](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/35), ["Override bands", row 38](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/38), ["Override bands", row 39](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/39) |
+| `_` | `_` | `true` | ["Override bands", row 34](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/34), ["Override bands", row 35](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/35), ["Override bands", row 39](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/39), ["Override bands", row 40](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/40) |
 
 **Verified behaviors:**
 
@@ -192,12 +193,13 @@ evidence, a failed proof gate or a failure to build the program.
   - <a id="/functions/IsOverridable/verify/1/row/35"></a>`(3, "TRULIC3018")` == true _[verified]_ — returned `true`
   - <a id="/functions/IsOverridable/verify/1/row/36"></a>`(3, "TRULIC3025")` == false _[verified]_ — returned `false`
   - <a id="/functions/IsOverridable/verify/1/row/37"></a>`(3, "TRULIC3026")` == false _[verified]_ — returned `false`
-  - <a id="/functions/IsOverridable/verify/1/row/38"></a>`(6, "TRULIC6006")` == true _[verified]_ — returned `true`
-  - <a id="/functions/IsOverridable/verify/1/row/39"></a>`(9, "TRULIC9001")` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOverridable/verify/1/row/38"></a>`(3, "TRULIC3027")` == false _[verified]_ — returned `false`
+  - <a id="/functions/IsOverridable/verify/1/row/39"></a>`(6, "TRULIC6006")` == true _[verified]_ — returned `true`
+  - <a id="/functions/IsOverridable/verify/1/row/40"></a>`(9, "TRULIC9001")` == true _[verified]_ — returned `true`
 
-**Evidence:** 24 outcomes · 24 by rows · CC 24
+**Evidence:** 25 outcomes · 25 by rows · CC 25
 
-**Mutation:** 24 variants · 24 by rows
+**Mutation:** 25 variants · 25 by rows
 
 - `false -> true` (occurrence 1) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 1](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/1)
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 2](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/2)
@@ -215,14 +217,15 @@ evidence, a failed proof gate or a failure to build the program.
 - `false -> true` (occurrence 10) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 26](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/26)
 - `false -> true` (occurrence 11) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 36](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/36)
 - `false -> true` (occurrence 12) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 37](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/37)
-- `false -> true` (occurrence 13) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 27](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/27)
-- `false -> true` (occurrence 14) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 28](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/28)
-- `false -> true` (occurrence 15) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 29](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/29)
-- `false -> true` (occurrence 16) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 30](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/30)
-- `false -> true` (occurrence 17) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 31](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/31)
-- `false -> true` (occurrence 18) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 32](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/32)
-- `false -> true` (occurrence 19) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 33](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/33)
-- `true -> false` (occurrence 5) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 34](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/34), `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 35](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/35), `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 38](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/38), `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 39](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/39)
+- `false -> true` (occurrence 13) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 38](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/38)
+- `false -> true` (occurrence 14) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 27](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/27)
+- `false -> true` (occurrence 15) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 28](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/28)
+- `false -> true` (occurrence 16) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 29](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/29)
+- `false -> true` (occurrence 17) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 30](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/30)
+- `false -> true` (occurrence 18) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 31](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/31)
+- `false -> true` (occurrence 19) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 32](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/32)
+- `false -> true` (occurrence 20) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 33](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/33)
+- `true -> false` (occurrence 5) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 34](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/34), `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 35](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/35), `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 39](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/39), `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 40](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/40)
 
 ## Unions
 
@@ -269,9 +272,9 @@ anything else adjusts its severity.
 
 ## Module evidence
 
-**Evidence:** 34 outcomes · 34 by rows · CC 34
+**Evidence:** 35 outcomes · 35 by rows · CC 35
 
-**Mutation:** 31 variants · 31 by rows
+**Mutation:** 32 variants · 32 by rows
 
 ## Trust
 

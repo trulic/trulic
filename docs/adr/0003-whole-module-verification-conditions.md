@@ -1,10 +1,19 @@
 ---
 status: accepted
 date: 2026-05-28
-amended: 2026-12-06
+amended: 2026-12-18
 ---
 
 # Whole-module verification conditions
+
+> **Amendment 2026-12-18 (#1872).** A fee rule with `< 20` and `> 20` could pass at 19 and 21 and throw at 20.
+> The same rule in a table exposed the gap. A witness disproves coverage even when infinitely many inputs have no result.
+> Require coverage of [admitted inputs](../language-reference.md#473-semantics--tooling-guarantees) for either spelling.
+> An analysis warning cannot enforce this rule because it can miss constraints and a project can suppress it.
+> A compulsory wildcard on every decision would hide missing cases and add dead arms to complete decisions.
+> Keep an inconclusive answer separate from a witness. Require a fallback when the verifier cannot establish coverage.
+> This can require an extra arm for constraints the solver cannot express. TRULIC3027 locks both failures.
+> Use the same first-match order for reachability and the same boundary edits for both spellings.
 
 > **Correction (2026-12-06, #1565).** No module VC asserts a proven claim.
 > `VerifyRunner` and `IncrementalDriver` each build an index of the run's
@@ -81,7 +90,7 @@ families. Adding a fifth requires its own ADR.
 | Rejection completeness | `pure` / `contextual` fn with `rejects T` union | ∃ input | one VC per declared variant | dead variant (`failed`) | variant reachable (`verified`) |
 | Invariant preservation | transition arrows, projection step/init | ∀ pre-state | one VC per (transformer × individual check) | invariant holds (`verified`) | violation witness (`failed`) |
 | Check satisfiability | shapes / entities / refined types with `check` | ∃ value | one VC per type | uninhabited (`failed`) | inhabited witness (`verified`) |
-| Match exhaustiveness (under guards) | guarded matches no unguarded arm closes, plus literal-only matches over a refined numeric alias | ∀ input | one VC per match expression | covered (`verified`) | uncovered input witness (`failed`), naming the uncovered variant over a union |
+| Match exhaustiveness (under guards) | guarded matches no unguarded arm closes, plus unclosed decisions over admitted inputs | ∀ input | one VC per match expression | covered (`verified`) | uncovered input witness (`failed`), naming the uncovered variant over a union |
 
 **What a Verified match exhaustiveness promises over a union.** The domain
 the VC is discharged against is the **effective** variant set — the list the
@@ -98,8 +107,7 @@ suppresses the obligation.
 The four families are wired through the unified runtime under the same
 four-state outcomes (`Verified` / `Failed` / `Unverified` / `Refused`) as
 `verify` / `proof` / `conjecture`. Severity defaults follow ADR-0002's
-*module-VC* column (error / error / warning / warning). All four are
-overridable per #194.
+*module-VC* column (error / error / warning / warning). Decision coverage has the locked error above.
 
 ### Encoder substrate — reuse, do not fork
 
@@ -282,9 +290,7 @@ structural analyzers that ship today:
   reachability still run. See the language reference §4.7.6.
   `MatchArmSubsumption.ClosedByUnguardedArms` is the one definition of "what
   closes a match", and the VC is raised only for a match it does not close —
-  so a structurally derived cover leaves no obligation for this tier. A
-  literal-only refined subject is the exception because its checks define the
-  domain that this proof already asserts.
+  so a structurally derived cover leaves no obligation for this tier. The verifier checks unclosed scalar decisions against the admitted inputs (§4.7.3).
 - `Fulfills` strings — documentation / traceability, no logical claim.
 
 ## Out of scope — deferred to dedicated work

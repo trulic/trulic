@@ -42,6 +42,13 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    private static void AssertCoverageErrors(VerifyRun run, int count)
+    {
+        var errors = run.Diagnostics.Where(IsErrorBesidesUntakenOutcomes).ToList();
+        Assert.Equal(count, errors.Count);
+        Assert.All(errors, error => Assert.Equal(DiagnosticCodes.IncompleteDecision, error.Code));
+    }
+
     /// <summary>
     /// An error other than an untaken outcome (TRULIC3005). These fixtures pin
     /// the exhaustiveness proof's answer, and several hold a genuine gap no row
@@ -75,7 +82,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         // TRULIC2097 leaves the match to the proof, so check reports no error.
-        Assert.DoesNotContain(run.Diagnostics, d => IsErrorBesidesUntakenOutcomes(d));
+        AssertCoverageErrors(run, 1);
         Assert.DoesNotContain(run.Diagnostics,
             d => string.Equals(d.Code, DiagnosticCodes.GuardedArmCannotCloseMatch, StringComparison.Ordinal));
 
@@ -109,7 +116,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, d => IsErrorBesidesUntakenOutcomes(d));
+        AssertCoverageErrors(run, 1);
         var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
         Assert.Equal(VerificationState.Failed, matchVc.State);
         Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
@@ -156,9 +163,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // The program compiles and runs: the gap is a VERIFICATION verdict, not
-        // a build failure, which is what makes the row worth reading.
-        Assert.DoesNotContain(run.Diagnostics, d => IsErrorBesidesUntakenOutcomes(d));
+        AssertCoverageErrors(run, 1);
 
         var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
         Assert.Equal(VerificationState.Failed, matchVc.State);
@@ -383,8 +388,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, diagnostic =>
-            IsErrorBesidesUntakenOutcomes(diagnostic));
+        AssertCoverageErrors(run, 1);
         Assert.Collection(
             run.Results.OrderBy(result => result.EntryName, StringComparer.Ordinal),
             holeNegative =>
@@ -504,10 +508,17 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, diagnostic =>
-            IsErrorBesidesUntakenOutcomes(diagnostic));
+        AssertCoverageErrors(run, 2);
         var results = run.Results.ToDictionary(result => result.EntryName, StringComparer.Ordinal);
-        Assert.Equal(16, results.Count);
+        Assert.Equal(20, results.Count);
+        AssertExact(results, "vc.table.reach.MatchTotal.12_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
+        AssertExact(results, "vc.table.reach.MatchTotal.13_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
+        AssertExact(results, "vc.table.reach.MatchHole.29_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
+        AssertExact(results, "vc.table.reach.MatchHole.30_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
         AssertExact(results, "MatchTotal_positive_selection", VerificationState.Verified);
         AssertExact(results, "MatchTotal_negative_selection", VerificationState.Verified);
         AssertExact(results, "MatchHole_positive_selection", VerificationState.Verified);
@@ -599,8 +610,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, diagnostic =>
-            IsErrorBesidesUntakenOutcomes(diagnostic));
+        AssertCoverageErrors(run, 2);
         var results = run.Results.ToDictionary(result => result.EntryName, StringComparer.Ordinal);
         Assert.Equal(8, results.Count);
         foreach (var ordinary in new[]

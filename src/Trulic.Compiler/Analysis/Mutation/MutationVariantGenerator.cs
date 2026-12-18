@@ -352,6 +352,8 @@ internal static class MutationVariantGenerator
                     Visit(match.Subject);
                     foreach (var arm in match.Arms)
                     {
+                        foreach (var comparison in HirWalk.DescendantsAndSelf(arm.Pattern).OfType<BoundComparisonPattern>())
+                            Visit(comparison);
                         if (arm.Guard is { } guard)
                             Visit(guard);
                         Visit(arm.Body);

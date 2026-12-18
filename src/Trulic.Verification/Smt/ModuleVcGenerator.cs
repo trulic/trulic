@@ -117,6 +117,8 @@ public static class ModuleVcGenerator
             }
             results[i] = result.Reason == VerificationFailureReason.OperationalResourceFailure
                 ? result with { State = VerificationState.Unverified } : result;
+            if (DecisionCoverageDiagnostic(results[i]) is { } diagnostic)
+                localDiags.Add(diagnostic);
             diagSlots[i] = localDiags;
         }, cancellationToken);
 
@@ -128,6 +130,25 @@ public static class ModuleVcGenerator
         }
 
         return new Output(results, diagnostics);
+    }
+
+    internal static Diagnostic? DecisionCoverageDiagnostic(VerificationResult result)
+    {
+        if (result.State == VerificationState.Verified
+            || result.Claim is not (ModuleVcClaim.DecisionTableCoverage or ModuleVcClaim.MatchExhaustivenessUnderGuards))
+            return null;
+
+        var message = result.State == VerificationState.Failed
+            ? result.Message!
+            : $"Cannot establish decision coverage. {result.Message}";
+        return new Diagnostic(DiagnosticCodes.IncompleteDecision, message, DiagnosticSeverity.Error,
+            new SourceLocation(result.Line, result.Column))
+        {
+            SourceFile = result.SourceFile,
+            Help = result.State == VerificationState.Failed
+                ? "Cover the missing input or restrict the admitted inputs."
+                : "Add an unguarded wildcard (_) fallback for all inputs.",
+        };
     }
 
     private static readonly IReadOnlyDictionary<string, VerificationResult> EmptyVerifiedProofs

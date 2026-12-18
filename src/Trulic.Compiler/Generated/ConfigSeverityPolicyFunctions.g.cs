@@ -108,7 +108,7 @@ public static class ConfigSeverityPolicyFunctions
     public static bool IsOverridable(long band, string code)
     {
         #line default
-        #line 142 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 143 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         long @__trulic_match_column3 = ((long)(band));
         string @__trulic_match_column4 = code;
         {
@@ -173,6 +173,10 @@ public static class ConfigSeverityPolicyFunctions
         }
         {
             if (@__trulic_match_column4 is "TRULIC3026")
+                return false;
+        }
+        {
+            if (@__trulic_match_column4 is "TRULIC3027")
                 return false;
         }
         {

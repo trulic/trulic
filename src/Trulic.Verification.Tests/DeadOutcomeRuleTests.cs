@@ -482,19 +482,12 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             Dead(run));
     }
 
-    /// <summary>
-    /// An arm the emitter drops after a typed closer (a numeric cover, a
-    /// Boolean pair, or a redundant numeric arm) is the pattern rules'
-    /// (TRULIC2049), not this rule's: the proof tier encodes only the arms the
-    /// emitter keeps, so no outcome of it is reported, and `compile fix` keeps
-    /// it. The guarded `_` above is kept by the emitter, so its TRULIC3022
-    /// stands.
-    /// </summary>
+    // Coverage checks each written arm. The outcome rule only checks emitted arms.
     [Theory]
     [InlineData("n: Integer", "(3) == 1|(-3) == 2", ">= 0 => 1|< 0 => 2|_ => 99")]
     [InlineData("b: Boolean", "(true) == 1|(false) == 2", "true => 1|false => 2|_ => 99")]
     [InlineData("n: Integer", "(7) == 1|(0) == 0", "> 5 => 1|> 6 => 99|_ => 0")]
-    public void ArmTheEmitterDrops_IsNotReported(string parameter, string rows, string arms)
+    public void ArmTheEmitterDrops_FailsReachabilityOnly(string parameter, string rows, string arms)
     {
         var lines = (string text) => text.Replace("|", Environment.NewLine + "    ", StringComparison.Ordinal);
         var run = Run($$"""
@@ -512,7 +505,9 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             """);
 
         Assert.Equal("", Dead(run));
-        Assert.DoesNotContain(run.Results, r => r.State != VerificationState.Verified);
+        var dead = Assert.Single(run.Results, r => r.State != VerificationState.Verified);
+        Assert.Equal((ModuleVcClaim.DecisionTableReachability, VerificationState.Failed, VerificationFailureReason.TableRowUnreachable),
+            (dead.Claim, dead.State, dead.Reason));
     }
 
     /// <summary>

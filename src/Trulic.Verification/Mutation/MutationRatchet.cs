@@ -16,7 +16,7 @@ internal static class MutationRatchet
 {
     public const string SchemaVersion = "0.5";
 
-    public const int CatalogVersion = 8;
+    public const int CatalogVersion = 9;
 
     public const string FileName = "mutation-baseline.json";
 

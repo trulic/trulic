@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 8,
+  "Catalog": 9,
   "Declarations": {
     "Standard.Digests.HmacSha256Tag": {
       "Logic": "9a9dc3eb01c87202",

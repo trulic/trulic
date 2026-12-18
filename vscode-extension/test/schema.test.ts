@@ -55,6 +55,7 @@ describe("trulic.json diagnostics severity overrides", () => {
     { code: "TRULIC3024", overridable: false }, // Z3 and the run disagree — toolchain alarm (#1049)
     { code: "TRULIC3025", overridable: false },
     { code: "TRULIC3026", overridable: false },
+    { code: "TRULIC3027", overridable: false },
     { code: "TRULIC3019", overridable: true }, // verification — open
     { code: "TRULIC3001", overridable: false },
     { code: "TRULIC3005", overridable: false },

@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 8,
+  "Catalog": 9,
   "Declarations": {
     "Trulic.Verification.VerificationPolicy.ClaimBadge": {
       "Logic": "dd903841f3afea44",

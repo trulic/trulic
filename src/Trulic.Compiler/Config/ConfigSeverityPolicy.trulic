@@ -135,6 +135,7 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (3, "TRULIC3018") == true
     (3, "TRULIC3025") == false
     (3, "TRULIC3026") == false
+    (3, "TRULIC3027") == false
     (6, "TRULIC6006") == true
     (9, "TRULIC9001") == true
   }
@@ -156,6 +157,7 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (_, "TRULIC3024") => false
     (_, "TRULIC3025") => false
     (_, "TRULIC3026") => false
+    (_, "TRULIC3027") => false
     (_, "TRULIC0001") => false
     (_, "TRULIC3004") => false
     (_, "TRULIC3012") => false

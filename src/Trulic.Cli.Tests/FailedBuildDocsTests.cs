@@ -500,6 +500,43 @@ public sealed class FailedBuildDocsTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("@Secret ", true)]
+    [InlineData("@Vault ", true)]
+    [InlineData("", false)]
+    public void FailedBuild_ProtectsTheMissingDecisionInput(string tag, bool redact)
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Gate.trulic"), $$"""
+            module Demo.SecretDecision
+            tag Secret propagates
+            tag Vault propagates redacts
+            pure Gate(pin: {{tag}}Integer): Boolean
+              verify "both" {
+                (1) == true
+                (9000000) == false
+              }
+            {
+              return match pin { <= 8765431 => true, >= 8765433 => false }
+            }
+            """);
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        using var docs = JsonDocument.Parse(ReadGenerated(root, "docs.json"));
+        var gap = Assert.Single(docs.RootElement.GetProperty("build").GetProperty("diagnostics").EnumerateArray(),
+            d => d.GetProperty("code").GetString() == "TRULIC3027");
+        Assert.Equal(("Gate.trulic", 10, 10), (gap.GetProperty("file").GetString(),
+            gap.GetProperty("line").GetInt32(), gap.GetProperty("column").GetInt32()));
+        Assert.Equal(redact ? "[redacted]" : "match in `Gate` is not exhaustive: no arm matches pin = 8765432",
+            gap.GetProperty("message").GetString());
+        if (redact)
+            foreach (var file in GeneratedEntries(root))
+                Assert.DoesNotContain("8765432", ReadGenerated(root, file), StringComparison.Ordinal);
+        else
+            foreach (var file in new[] { "README.md", "Demo.SecretDecision.md", "index.html" })
+                Assert.Contains("pin = 8765432", ReadGenerated(root, file), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void FailedBuild_RedactsProtectedValuesInDiagnosticsAndPreservesNoResultVerdicts()
     {

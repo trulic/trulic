@@ -1092,6 +1092,7 @@ public sealed class OutcomeObligationTests : IDisposable
             [
                 "TRULIC3005 11:12 Pick: the false side of guard `a` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
                 "TRULIC3005 11:17 Pick: the true side of guard `b` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3027 9:10 match in `Pick` has uncovered input under guards (subject: Integer)",
             ],
             Errors(run));
         // The compound guard is one site: `a` false and true, then `b` false
