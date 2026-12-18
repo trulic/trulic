@@ -325,7 +325,8 @@ internal sealed partial class TreeDocBuilder
         List<MemberItem> items,
         SyntaxToken? closing,
         bool blankBetween = false,
-        bool spaceBeforeBrace = true)
+        bool spaceBeforeBrace = true,
+        int? blankBefore = null)
     {
         var headerTrailing = TakeTrailing(headerLine);
         var entries = new List<Doc>();
@@ -333,7 +334,7 @@ internal sealed partial class TreeDocBuilder
         {
             var item = items[i];
             var leading = TakeLeading(item.First);
-            if (blankBetween && i > 0)
+            if ((blankBetween || i == blankBefore) && i > 0)
             {
                 while (leading.Count > 0 && IsBlankEntry(leading[0]))
                     leading.RemoveAt(0);

@@ -27,7 +27,8 @@ internal static class GovernanceViews
     internal sealed record TagDeclaration(
         string Module,
         bool Propagates,
-        bool Redacts);
+        bool Redacts,
+        string? Doc);
 
     internal sealed record TagApplicationSite(
         string Module,
@@ -98,7 +99,7 @@ internal static class GovernanceViews
         {
             foreach (var tag in module.DeclarationsOf<BoundTagDecl>())
                 declarations.GetOrAdd(tag.Name).Add(
-                    new TagDeclaration(module.Name, tag.Propagates, tag.Redacts));
+                    new TagDeclaration(module.Name, tag.Propagates, tag.Redacts, tag.Doc));
 
             foreach (var shape in module.DeclarationsOf<BoundShapeDecl>())
                 CollectShapeOrEntityTagApplications(applications, module.Name, shape.Name, "shape", shape.Tags, shape.Fields);

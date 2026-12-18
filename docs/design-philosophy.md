@@ -204,6 +204,9 @@ module Billing.Refusal
 /// The instant a billing day starts at, in the customer's zone.
 pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
   rejects DaylightSavingFault
+{
+  return local.at(zone)
+
   verify "a gap label and an overlap label each name their refusal" {
     (LocalDateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm"))
       == Instant("2026-06-11T00:30:00Z")
@@ -212,8 +215,6 @@ pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
     (LocalDateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
       rejects DaylightSavingFault.AmbiguousByDaylightSaving
   }
-{
-  return local.at(zone)
 }
 ```
 

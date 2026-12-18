@@ -124,6 +124,7 @@ public static partial class DocSystemBuilder
     private static DocForallClaim Forall(
         ModuleScope scope, BoundForall block, string target, BoundFunctionDecl? function, bool transitionRows = false) =>
         new(block.Name,
+            Docs(block.Doc),
             ResultOf(scope, target, DocVerificationStatus.Forall, block.Location),
             [.. block.Bindings.Select(binding => new DocBinding(binding.Name, binding.TypeSpelling))],
             block.Where is { } where ? scope.Disclose(where) : null,

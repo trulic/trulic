@@ -62,17 +62,18 @@ shape User {
 }
 
 pure Submit(order: Order, actor: User): Order rejects OrderError
+{
+  match order.Status {
+    Draft => return order with { Status: OrderStatus.Submitted }
+    _     => reject OrderError.InvalidStateTransition
+  }
+
   verify "Order Submission" {
     // Check the returned order.
     (Order.Standard, User.Standard) == Order.Standard with { Status: OrderStatus.Submitted }
 
     // Error case - using rejects operator
     (Order.Standard with { Status: OrderStatus.Submitted }, User.Standard) rejects OrderError.InvalidStateTransition
-  }
-{
-  match order.Status {
-    Draft => return order with { Status: OrderStatus.Submitted }
-    _     => reject OrderError.InvalidStateTransition
   }
 }
 ```

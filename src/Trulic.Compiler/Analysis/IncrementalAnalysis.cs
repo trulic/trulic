@@ -189,16 +189,22 @@ internal sealed class IncrementalAnalysis
         program[moduleIndex] = skeleton;
         var analysis = SemanticAnalyzer.AnalyzeChange(program, _config, new Change(this, moduleIndex, declarationIndex));
 
+        var writtenFn = writtenSyntax.Declarations[declarationIndex];
         IReadOnlyList<(SourceLocation Start, SourceLocation End)> span = [(changedStart, changedEnd)];
+        IReadOnlyList<(SourceLocation Start, SourceLocation End)> writtenSpan = [(writtenFn.Location, writtenFn.End)];
         bool InChange(ModuleDiagnostic report) =>
             string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal)
             && TransitionDecoration.Within(report.Diagnostic.Location, span);
+        // The baseline reports of the changed function sit inside its written span, which a shorter body leaves behind.
+        bool InWritten(ModuleDiagnostic report) =>
+            string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal)
+            && TransitionDecoration.Within(report.Diagnostic.Location, writtenSpan);
         // A module with an error below TRULIC3000 reports no complexity ceiling (SemanticAnalyzer.AnalyzeCore).
         var ceilingDropped = _config?.Complexity?.Max is not null
             && analysis.ModuleDiagnostics.Any(report => InChange(report) && report.Diagnostic.Severity == DiagnosticSeverity.Error
                 && string.CompareOrdinal(report.Diagnostic.Code, "TRULIC3000") < 0);
         bool Kept(ModuleDiagnostic report) =>
-            !InChange(report)
+            !InWritten(report)
             && !(ceilingDropped && report.Diagnostic.Code == DiagnosticCodes.ComplexityCeilingExceeded
                 && string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal));
         var diagnostics = _baseline.ModuleDiagnostics.Where(Kept)
@@ -285,8 +291,8 @@ internal sealed class IncrementalAnalysis
             || !SyntaxListEqual(before.ReturnTags, after.ReturnTags)
             || !before.Fulfills.SequenceEqual(after.Fulfills, StringComparer.Ordinal)
             || !string.Equals(before.Because, after.Because, StringComparison.Ordinal)
-            || !SyntaxListEqual(before.VerifyBlocks, after.VerifyBlocks)
-            || !SyntaxListEqual(before.ForallBlocks, after.ForallBlocks))
+            || !SyntaxTextEqual(before.VerifyBlocks, after.VerifyBlocks)
+            || !SyntaxTextEqual(before.ForallBlocks, after.ForallBlocks))
         {
             fullBecause = "the change reaches the function's signature or its verify blocks";
             return -1;
@@ -317,6 +323,12 @@ internal sealed class IncrementalAnalysis
             && Equals(left.Location, right.Location)
             && Equals(left.End, right.End)
             && string.Equals(left.Node.ToString(), right.Node.ToString(), StringComparison.Ordinal));
+
+    /// <summary>Whether the views read alike wherever they sit. A function's verification follows its statements, so a
+    /// body change that adds a line moves it; the new run reports everything inside the changed function.</summary>
+    private static bool SyntaxTextEqual<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : SyntaxView =>
+        left.Count == right.Count
+        && left.Select((view, i) => string.Equals(view.Node.ToString(), right[i].Node.ToString(), StringComparison.Ordinal)).All(same => same);
 
     private static bool SyntaxListEqual<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : SyntaxView
     {

@@ -8,15 +8,29 @@ namespace Trulic.Compiler.Formatting;
 
 internal sealed partial class TreeDocBuilder
 {
-    private Doc BuildBlock(SyntaxNode block)
+    /// <param name="statementsOnly">Leaves out a function body's verification and the comments after it, as a
+    /// listing of what the body runs does.</param>
+    private Doc BuildBlock(SyntaxNode block, bool statementsOnly = false)
     {
         if (IsRedacted(block))
             return T(DocRedaction.Placeholder);
-        var items = block.ChildNodes()
+        var children = block.ChildNodes().ToList();
+        if (statementsOnly && children.FindIndex(IsVerification) is var first and >= 0)
+        {
+            var statements = children.Take(first).Select(s => Member(s, () => BuildStatement(s))).ToList();
+            return BracedMembers(Doc.Nil, LineOf(block), statements, closing: null, spaceBeforeBrace: false);
+        }
+        var items = children
             .Select(s => Member(s, () => BuildStatement(s)))
             .ToList();
-        return BracedMembers(Doc.Nil, LineOf(block), items, Closing(block), spaceBeforeBrace: false);
+        // A function's verification follows its statements after one blank line.
+        var verification = children.FindIndex(IsVerification);
+        return BracedMembers(Doc.Nil, LineOf(block), items, Closing(block), spaceBeforeBrace: false,
+            blankBefore: verification > 0 ? verification : null);
     }
+
+    private static bool IsVerification(SyntaxNode node) =>
+        node.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock;
 
     private Doc BuildStatement(SyntaxNode node)
     {
@@ -38,6 +52,10 @@ internal sealed partial class TreeDocBuilder
                 return BuildIfStatement(node);
             case SyntaxKind.ExpressionStatement:
                 return Expr(node.ChildNodes().Single());
+            case SyntaxKind.VerifyBlock:
+                return BuildVerifyBlock(node);
+            case SyntaxKind.VerifyForallBlock:
+                return BuildForall(node);
             default:
                 return Expr(node);
         }

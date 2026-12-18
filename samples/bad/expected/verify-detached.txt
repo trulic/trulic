@@ -1,0 +1,7 @@
+error[TRULIC1015]: a `verify` block cannot appear outside a declaration
+  --> verify-detached.trulic:7:1
+  |
+7 | verify "doubles" { (2) == 4 }
+  | ^^^^^^ verification out of place
+  |
+help: put each `verify` block of a function last inside its body, after every statement

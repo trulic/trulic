@@ -89,8 +89,9 @@ internal sealed partial class TreeDocBuilder
         var doc = header;
         if (spec.Count > 0)
             doc = Doc.Concat(doc, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, spec))));
+        // A body opens on the signature's line, unless clauses come between them.
         if (f.ChildNode(SyntaxKind.Block) is { } body)
-            doc = Doc.Concat(doc, Doc.Hardline, BuildBlock(body));
+            doc = Doc.Concat(doc, spec.Count > 0 ? Doc.Hardline : T(" "), BuildBlock(body));
 
         return WithDocAndTags(f, doc);
     }
@@ -180,7 +181,15 @@ internal sealed partial class TreeDocBuilder
         var header = T("verify " + Quote(v.ChildToken(TokenKind.StringLiteral)!.Value));
         if (v.ChildNode(SyntaxKind.FulfillsClause) is { } fulfills)
             header = Doc.Concat(header, T(" "), FulfillsClause(fulfills));
-        var rows = v.ChildNodes(SyntaxKind.VerifyRow).Select(a => Member(a, () => BuildAssertion(a))).ToList();
+        var assertions = v.ChildNodes(SyntaxKind.VerifyRow).ToList();
+        // A block of one row and no comment stays on one line when it fits.
+        if (assertions is [var only]
+            && v.ChildToken(TokenKind.LBrace) is { } open
+            && Closing(v) is { } close
+            && SyntaxEdits.CommentIn(_tree, open.Span.End, close.Span.Start) is null)
+            return Doc.Group(Doc.Concat(
+                header, T(" {"), Doc.Indent(Doc.Concat(Doc.Line, BuildAssertion(only))), Doc.Line, T("}")));
+        var rows = assertions.Select(a => Member(a, () => BuildAssertion(a))).ToList();
         return BracedMembers(header, SelfLine(v), rows, Closing(v));
     }
 
@@ -281,7 +290,7 @@ internal sealed partial class TreeDocBuilder
             header = Doc.Concat(header, T(" where "), Expr(where.ChildNodes().Single()));
 
         var rows = block.ChildNodes(SyntaxKind.VerifyRow).Select(a => Member(a, () => BuildAssertion(a))).ToList();
-        return BracedMembers(header, LineOf(block.ChildToken(TokenKind.LBrace)!), rows, Closing(block));
+        return WithDocAndTags(block, BracedMembers(header, LineOf(block.ChildToken(TokenKind.LBrace)!), rows, Closing(block)));
     }
 
     private Doc BuildTransitions(SyntaxNode t)

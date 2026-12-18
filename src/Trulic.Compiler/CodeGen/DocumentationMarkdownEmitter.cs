@@ -88,6 +88,7 @@ public static class DocumentationMarkdownEmitter
                     sb.Append("- `").Append(d.Module).Append('`');
                     if (d.Propagates) sb.Append(" — propagates");
                     if (d.Redacts) sb.Append(" — redacts");
+                    AppendDocSummary(sb, d.Docs);
                     sb.Append('\n');
                 }
                 sb.Append('\n');
@@ -1380,6 +1381,7 @@ public static class DocumentationMarkdownEmitter
             var claimAnchor = DocEvidenceLinks.ClaimAnchor(anchorBase, index);
             sb.Append("- ").Append(page.Reader?.Passage(claimAnchor, "Claim", claim.Result) ?? page.AnchorAt(claimAnchor));
             page.Label(claim.Name);
+            AppendDocSummary(sb, claim.Docs);
             AppendResult(page, claim.Result);
             sb.Append(" — `forall (").Append(bindingList).Append(')');
             if (claim.Where is not null)
@@ -1789,6 +1791,7 @@ public static class DocumentationMarkdownEmitter
             return;
 
         sb.Append("**State transitions:**\n\n");
+        WriteDoc(page, graph.Docs);
 
         // #504: the `using [...]` capability clause on the transitions block.
         if (page.Reader is null && graph.Capabilities.Count > 0)

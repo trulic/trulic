@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.56",
+      "const": "0.57",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -1647,6 +1647,10 @@
         "name": {
           "type": "string",
           "description": "Label string written after the `verify` keyword."
+        },
+        "docs": {
+          "type": "string",
+          "description": "Documentation from a `///` comment on the claim."
         },
         "result": {
           "$ref": "#/$defs/claimResult",
@@ -3573,6 +3577,10 @@
         "redacts": {
           "type": "boolean",
           "description": "Whether the declaration specifies `redacts`. The guide always hides `@Secret`."
+        },
+        "docs": {
+          "type": "string",
+          "description": "Documentation from a `///` comment on the declaration."
         }
       }
     },
@@ -3926,6 +3934,10 @@
             "$ref": "#/$defs/transitionRequirement"
           },
           "description": "Each arrow that fulfils a reference."
+        },
+        "docs": {
+          "type": "string",
+          "description": "Documentation from a `///` comment on the `transitions` block."
         },
         "stateCommands": {
           "type": "array",

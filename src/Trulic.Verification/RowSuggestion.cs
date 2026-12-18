@@ -144,11 +144,22 @@ public static class RowSuggestion
         if (BlocksOf(declaration) is { Count: > 0 } blocks && blocks[0] is var block)
         {
             var node = block.Node;
-            if (node.LastToken() is not { Kind: TokenKind.RBrace } close
-                || !SyntaxEdits.StartsLine(close)) return null;
+            if (node.LastToken() is not { Kind: TokenKind.RBrace } close) return null;
+            var blockIndent = SyntaxEdits.Indentation(node.ChildToken(TokenKind.Verify)!);
+            if (!SyntaxEdits.StartsLine(close))
+            {
+                // A block on one line opens onto its own lines.
+                if (node.ChildToken(TokenKind.LBrace) is not { } open || open.Location.Line != close.Location.Line)
+                    return null;
+                var written = tree.Text.Substring(open.Span.End, close.Span.Start - open.Span.End).Trim();
+                var rowIndent = blockIndent + unit;
+                return new TextChange(new SourceSpan(open.Span.End, close.Span.Start - open.Span.End),
+                    nl + (written.Length == 0 ? "" : rowIndent + written + nl)
+                    + string.Concat(rows.Select(r => $"{rowIndent}{r}{nl}")) + blockIndent);
+            }
             var indent = block.Assertions.Count > 0 && block.Assertions[^1].Node.FirstToken() is { } lastRow
                 ? SyntaxEdits.Indentation(lastRow)
-                : SyntaxEdits.Indentation(node.ChildToken(TokenKind.Verify)!) + unit;
+                : blockIndent + unit;
             return TextChange.Insert(SyntaxEdits.LineStart(close), string.Concat(rows.Select(r => $"{indent}{r}{nl}")));
         }
         if (declaration is TypeAliasDeclarationSyntax alias)
@@ -164,18 +175,9 @@ public static class RowSuggestion
                     + string.Concat(rows.Select(row => $"{indent}{unit}{unit}{row}{nl}"))
                     + $"{indent}{unit}}}");
         }
-        if (declaration is not FunctionDeclarationSyntax { Body: { } body } fn
-            || !SyntaxEdits.StartsLine(body.Node)
-            || (fn.Node.ChildToken(TokenKind.Pure)
-                ?? fn.Node.ChildToken(TokenKind.Contextual)
-                ?? fn.Node.ChildToken(TokenKind.Extern)
-                ?? fn.Node.FirstToken()) is not { } functionToken) return null;
-        var outer = SyntaxEdits.Indentation(functionToken);
-        return TextChange.Insert(
-            SyntaxEdits.LineStart(body.Node),
-            $"{outer}{unit}verify \"{fn.Name}\" {{{nl}"
-                + string.Concat(rows.Select(r => $"{outer}{unit}{unit}{r}{nl}"))
-                + $"{outer}{unit}}}{nl}");
+        return declaration is FunctionDeclarationSyntax fn
+            ? VerificationLayout.AppendBlock(fn, [$"verify \"{fn.Name}\" {{", .. rows.Select(r => unit + r), "}"], unit)
+            : null;
     }
 
     /// <summary>The insertion for <paramref name="rows"/> in <paramref name="function"/>, planned on

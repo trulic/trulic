@@ -266,7 +266,6 @@ public sealed partial class Parser
 
         if (IsContextual("tag"))
         {
-            RequireNoDoc(hasDoc, "tag");
             RequireNoTags(hasTags, "tag");
             ParseTagDecl();
             return;
@@ -349,6 +348,9 @@ public sealed partial class Parser
                 "a file contains exactly one `module` header, on its first line",
             _ => null,
         };
+
+        if (IsContextual("verify") && Peek().Kind == TokenKind.StringLiteral)
+            return MisplacedVerification("outside a declaration");
 
         return Error(
             $"expected a declaration, found {DescribeActual(Current)}",
@@ -789,12 +791,21 @@ public sealed partial class Parser
             ParseUnionVariant();
         }
 
-        SkipNonCode();
+        SkipNewlines();
+        var transitionsStart = Checkpoint();
+        var beforeDoc = Mark();
+        ParseDocComments();
         if (kind == "union" && Kind == TokenKind.TypeIdentifier)
             throw Error($"Expected a separator before `{Current.Value}` in union `{name}`. Put each case on its own line.", Current);
         if (IsContextual("transitions") && kind == "union")
         {
             ParseTransitionsBlock(unionHost: true);
+            _cst.AbsorbLeading(transitionsStart);
+            SkipNonCode();
+        }
+        else
+        {
+            Reset(beforeDoc);
             SkipNonCode();
         }
         ExpectTerminator(TokenKind.RBrace, $"to close {kind} `{name}`");
@@ -993,7 +1004,7 @@ public sealed partial class Parser
     {
         var start = Checkpoint();
         var hasDoc = ParseDocComments();
-        if (!hasDoc && IsContextual("transitions"))
+        if (IsContextual("transitions"))
         {
             ParseTransitionsBlock();
         }
@@ -1017,9 +1028,9 @@ public sealed partial class Parser
         else if (hasDoc)
         {
             throw Error(
-                "a doc comment in a shape or entity must describe a field or example",
+                "a doc comment in a shape or entity must describe a field, an example, or its transitions",
                 Current,
-                help: "move the comment before a field or an `example` block, or use `//` for a regular comment");
+                help: "move the comment before a field, an `example` block, or the `transitions` block, or use `//` for a regular comment");
         }
         else
         {
@@ -1280,13 +1291,13 @@ public sealed partial class Parser
             else if (IsContextual("verify") || Kind == TokenKind.DocComment)
             {
                 var verifyStart = Checkpoint();
-                var verifyHasDoc = ParseDocComments();
+                ParseDocComments();
                 if (!IsContextual("verify"))
                     throw Error(
                         "a doc comment in a function signature must describe a verify block",
                         Current,
-                        help: "move the comment before a `verify` block, or use `//` for a regular comment");
-                ParseFunctionVerifyOrForall(verifyHasDoc);
+                        help: "move the comment above a `verify` block last inside the body, or use `//` for a regular comment");
+                ParseFunctionVerifyOrForall();
                 _cst.AbsorbLeading(verifyStart);
             }
             else if (IsRemovedClaimKeyword())
@@ -1308,8 +1319,82 @@ public sealed partial class Parser
                 label: "expected the function body here",
                 help: $"`{kindToken.Value}` functions require a body; declare the function `extern` if it is implemented by the host");
         }
-        ParseBlockInternal();
+        ParseFunctionBody();
     }
+
+    /// <summary>A function body: its statements, then its verify and <c>forall</c> blocks. The blocks are children
+    /// of the body's <see cref="SyntaxKind.Block"/> but are no statements, so they never run or see a local.</summary>
+    private void ParseFunctionBody()
+    {
+        using (Newlines(NewlineMode.Whitespace))
+        {
+            using var node = Node(SyntaxKind.Block);
+            Expect(TokenKind.LBrace, "to open the block");
+            SkipNewlines();
+
+            var verifying = false;
+            while (Kind != TokenKind.RBrace && Kind != TokenKind.Eof && !AtDeclarationLine)
+            {
+                var before = _pos;
+                var depth = TreeDepth;
+                try
+                {
+                    if (StartsVerification())
+                    {
+                        verifying = true;
+                        var verifyStart = Checkpoint();
+                        ParseDocComments();
+                        // Rows are items: a line break ends one, as it does before a body.
+                        using (Newlines(NewlineMode.Separator))
+                            ParseFunctionVerifyOrForall();
+                        _cst.AbsorbLeading(verifyStart);
+                    }
+                    else if (verifying && Kind != TokenKind.DocComment)
+                    {
+                        _ = Error(
+                            $"expected a `verify` block or `}}` after the verification, found {DescribeActual(Current)}",
+                            Current,
+                            label: "a statement after the verification",
+                            help: "move the statement above the first `verify` block: a function's verification comes last in its body",
+                            code: DiagnosticCodes.VerificationOutOfPlace);
+                        // The whole statement is the one error; it stays out of the body's statements.
+                        using (Node(SyntaxKind.Error))
+                            ParseBlockItem();
+                    }
+                    else
+                    {
+                        ParseBlockItem();
+                    }
+                }
+                catch (ParseFailureException)
+                {
+                    if (_speculationDepth > 0)
+                        throw;
+                    Recover(depth, before, () => SyncToStatement(before));
+                }
+                SkipNewlines();
+            }
+
+            ExpectTerminator(TokenKind.RBrace, "to close the block");
+        }
+    }
+
+    /// <summary>Whether a <c>verify "…"</c> block starts here, after any <c>///</c> comments.</summary>
+    private bool StartsVerification()
+    {
+        var offset = 0;
+        while (Peek(offset).Kind is TokenKind.DocComment or TokenKind.Newline)
+            offset++;
+        return IsContextual("verify", offset) && Peek(offset + 1).Kind is TokenKind.StringLiteral or TokenKind.LBrace;
+    }
+
+    private ParseFailureException MisplacedVerification(string where) =>
+        Error(
+            $"a `verify` block cannot appear {where}",
+            Current,
+            label: "verification out of place",
+            help: "put each `verify` block of a function last inside its body, after every statement",
+            code: DiagnosticCodes.VerificationOutOfPlace);
 
     private void RejectGenericFunction(string functionName)
     {
@@ -1375,13 +1460,13 @@ public sealed partial class Parser
             {
                 var beforeDoc = Mark();
                 var verifyStart = Checkpoint();
-                var verifyHasDoc = ParseDocComments();
+                ParseDocComments();
                 if (!IsContextual("verify"))
                 {
                     Reset(beforeDoc);
                     break;
                 }
-                ParseFunctionVerifyOrForall(verifyHasDoc);
+                ParseFunctionVerifyOrForall();
                 _cst.AbsorbLeading(verifyStart);
             }
             else if (IsRemovedClaimKeyword())
@@ -1405,21 +1490,12 @@ public sealed partial class Parser
         Transition,
     }
 
-    private void ParseFunctionVerifyOrForall(bool hasDoc)
+    private void ParseFunctionVerifyOrForall()
     {
         if (IsForallVerify())
-        {
-            if (hasDoc)
-                throw Error(
-                    "a doc comment cannot describe a `verify … forall` block",
-                    Current,
-                    help: "use `//` for a regular comment, or move the doc comment before a `verify` block without `forall`");
             ParseForallBlock();
-        }
         else
-        {
             ParseFunctionVerifyBlock();
-        }
     }
 
     private bool IsForallVerify()
@@ -1977,11 +2053,6 @@ public sealed partial class Parser
             }
             else if (IsContextual("verify") && IsForallVerify())
             {
-                if (hasDoc)
-                    throw Error(
-                        "a doc comment cannot describe a `verify … forall` block",
-                        Current,
-                        help: "use `//` for a regular comment, or move the doc comment before a `verify` block without `forall`");
                 ParseTransitionForallBlock();
             }
             else if (IsContextual("verify"))

@@ -1,0 +1,7 @@
+error[TRULIC1015]: a `verify` block cannot appear inside a branch or a nested block
+  --> verify-in-branch.trulic:7:5
+  |
+7 |     verify "negative" { (-2) == -1 }
+  |     ^^^^^^ verification out of place
+  |
+help: put each `verify` block of a function last inside its body, after every statement

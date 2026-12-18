@@ -1,4 +1,8 @@
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using Trulic.Lsp.Refactoring;
+using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
+using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
+using Protocol = OmniSharp.Extensions.LanguageServer.Protocol.Models;
 
 namespace Trulic.Lsp.Tests.Refactoring;
 
@@ -443,6 +447,42 @@ public class ExtractEngineTests
         Assert.Null(outcome.Edits);
         Assert.NotNull(outcome.Refusal);
         Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
+    }
+
+    [Theory]
+    [InlineData(4, 9, 4, 14, true)]   // "n * 2" in the return statement
+    [InlineData(7, 5, 7, 10, false)]  // "2 + 1" in the row, inside the body's braces but no statement
+    public async Task ExtractFunction_IsOfferedOnlyInTheStatements(
+        int line, int startCharacter, int endLine, int endCharacter, bool offered)
+    {
+        const string source = """
+            module Ex.Verified
+
+            pure Double(n: Integer): Integer
+            {
+              return n * 2
+
+              verify "doubles" {
+                (2 + 1) == 6
+              }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///verified.trulic", source);
+        var handler = new TrulicCodeActionHandler(workspace);
+
+        var result = await handler.Handle(
+            new Protocol.CodeActionParams
+            {
+                TextDocument = new Protocol.TextDocumentIdentifier { Uri = DocumentUri.From("file:///verified.trulic") },
+                Range = new LspRange(new Protocol.Position(line, startCharacter), new Protocol.Position(endLine, endCharacter)),
+                Context = new Protocol.CodeActionContext { Diagnostics = new Protocol.Container<LspDiagnostic>() },
+            },
+            CancellationToken.None);
+
+        var titles = (result ?? new Protocol.CommandOrCodeActionContainer()).Where(item => item.IsCodeAction)
+            .Select(item => item.CodeAction!.Title).ToList();
+        Assert.Equal(offered, titles.Contains("Extract function from selection"));
     }
 
     [Theory]

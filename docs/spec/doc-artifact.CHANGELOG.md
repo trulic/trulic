@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.57 — Notes on laws, tags and transition blocks (#1671)
+
+- A `forall` claim can include `docs`, the `///` note written above the law.
+- A tag declaration can include `docs`, the `///` note written above the `tag`.
+- A transition graph can include `docs`, the `///` note written above its `transitions` block. Each command keeps its own note.
+
 ## 0.56 — Module constants (#1674)
 
 - Each module has a `constants` list. An entry gives the name, the visibility, the declared type, the initializer as `definition`, the computed `value`, and the tags.

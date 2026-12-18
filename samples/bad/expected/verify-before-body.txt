@@ -1,0 +1,7 @@
+error[TRULIC2212]: the verification of `Double` comes before its body; a function's verification belongs last inside its body
+  --> verify-before-body.trulic:4:3
+  |
+4 |   verify "doubles" { (2) == 4 }
+  |   ^^^^^^ verification before the body
+  |
+help: move each `verify` block after the body's statements, before its closing `}`; `trulic compile fix` moves them

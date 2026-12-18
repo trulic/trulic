@@ -321,7 +321,14 @@ public static class DeadOutcomeRule
         if (node is null) return null;
         if (node is BoundBlock { Form: BoundBlockForm.Block, End: { Column: > 1 } closing } block
             && block.Statements.Any(s => ReferenceEquals(s, ifs)))
+        {
+            // A function's verification follows its statements inside the body; the dead code stops before it.
+            var verification = block.Syntax.ChildNodes().FirstOrDefault(n =>
+                n.Kind is Trulic.Compiler.Syntax.Tree.SyntaxKind.VerifyBlock or Trulic.Compiler.Syntax.Tree.SyntaxKind.VerifyForallBlock);
+            if (verification?.FirstToken()?.PreviousToken() is { } last)
+                return last.EndLocation;
             return new SourceLocation(closing.Line, closing.Column - 1);
+        }
         foreach (var child in HirWalk.Children(node))
             if (EndOfBlockHolding(child, ifs) is { } end)
                 return end;

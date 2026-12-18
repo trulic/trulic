@@ -86,6 +86,7 @@ public static partial class DocSystemBuilder
                 .Where(arrow => arrow.Fulfills.Length > 0)
                 .Select(arrow => new DocTransitionRequirement(entry.Name, GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), arrow.Fulfills.ToList())))])
         {
+            Docs = Docs(transitions.WrittenSyntax?.Doc?.Text),
             StateCommands = transitions.WholeRecord ? [] : [.. shown.Entries.Select(entry =>
                 new DocCommandSignature(entry.Name, [.. entry.Parameters.Select(p => new DocParam(p.Name, p.Type.Spelling, TagUses(scope, p.Tags)))]))],
         };

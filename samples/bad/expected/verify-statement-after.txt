@@ -1,0 +1,7 @@
+error[TRULIC1015]: expected a `verify` block or `}` after the verification, found `return`
+  --> verify-statement-after.trulic:8:3
+  |
+8 |   return twice
+  |   ^^^^^^ a statement after the verification
+  |
+help: move the statement above the first `verify` block: a function's verification comes last in its body

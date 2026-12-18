@@ -346,16 +346,17 @@ public sealed partial class ConjectureSampler
         var ownerName = aliasOwner ?? function.Name;
         var ownedByAlias = aliasOwner is not null;
         var label = PickNoncollidingEquivalenceLabel(syntax, owner, ownerName, ownedByAlias);
+        // A function's verification goes last inside its body (ADR-0073).
         var insertOffset = owner switch
         {
-            FunctionDeclarationSyntax { Body: { } body } => body.Node.Span.Start,
+            FunctionDeclarationSyntax { Body: { } body } => body.Node.LastToken() is { Kind: TokenKind.RBrace } close ? close.Span.Start : -1,
             FunctionDeclarationSyntax fn => fn.Node.Span.End,
             TypeAliasDeclarationSyntax alias => alias.Node.Span.End,
             _ => -1,
         };
         if (insertOffset < 0) return null;
 
-        var inserted = $" verify \"{label}\" {{ {row} }} ";
+        var inserted = $"\n verify \"{label}\" {{ {row} }}\n";
         var editedText = TextChange.Apply(tree.Text, [TextChange.Insert(insertOffset, inserted)]);
         var (parsed, _) = TrulicParser.TryParseByGrammar(editedText);
         if (parsed?.SyntaxTree is not { } editedTree || ModuleSyntax.Of(editedTree) is not { } editedSyntax)

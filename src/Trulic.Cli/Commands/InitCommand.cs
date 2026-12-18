@@ -288,12 +288,10 @@ public sealed class InitCommand : Command<InitCommand.Settings>
 
         type Quantity: Integer
 
-        pure Double(n: Quantity): Quantity
-            verify "doubling three yields six" {
-                (3) == 6
-            }
-        {
+        pure Double(n: Quantity): Quantity {
             return n * 2
+
+            verify "doubling three yields six" { (3) == 6 }
         }
 
         """;

@@ -226,7 +226,7 @@ internal sealed partial class HirBinder
         TraitDeclarationSyntax trait => new BoundTraitDecl(
             trait.Node, trait.Name ?? "", trait.Visibility, DocOf(trait.Doc), BindFields(trait.Fields)),
         TagDeclarationSyntax tag => new BoundTagDecl(
-            tag.Node, tag.Name ?? "", tag.Propagates, tag.Redacts, BindFields(tag.Fields)),
+            tag.Node, tag.Name ?? "", tag.Propagates, tag.Redacts, BindFields(tag.Fields), DocOf(tag.Doc)),
         FunctionDeclarationSyntax function => BindFunction(function),
         ProjectionDeclarationSyntax projection => BindProjection(projection),
         ConstDeclarationSyntax constant => new BoundConstDecl(
@@ -421,7 +421,7 @@ internal sealed partial class HirBinder
                 binding.Node, binding.Name ?? "", ForallBindingTypes.Resolved(binding, _facts), _facts.TypeOf(binding),
                 _facts.UsedAtTwoTypes(binding))))],
             block.Where is null ? null : BindExpr(block.Where),
-            BindRows(block.Assertions), [.. block.Fulfills])))];
+            BindRows(block.Assertions), [.. block.Fulfills], DocOf(block.Doc))))];
 
     private ImmutableArray<BoundVerifyRow> BindRows(IEnumerable<VerifyRowSyntax> rows) => [.. rows.Select(BindRow)];
 

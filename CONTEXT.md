@@ -153,7 +153,7 @@ _Avoid_: blocked transition, denied transition, banned path.
 ### Verification
 
 **Verify block**:
-The `verify "Name" { ... }` construct attached to a function, alias, or `transitions` block that lists executable assertions. The subject determines which row forms apply; see [§6.1](docs/language-reference.md#61-the-verify-block).
+The `verify "Name" { ... }` construct attached to a function, alias, or `transitions` block that lists executable assertions. A function's blocks go last inside its body and never run with it. The subject determines which row forms apply; see [§6.1](docs/language-reference.md#61-the-verify-block).
 _Avoid_: test, spec, unit test.
 
 **Verification obligation**:
