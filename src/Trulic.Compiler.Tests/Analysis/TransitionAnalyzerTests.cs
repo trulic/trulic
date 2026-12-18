@@ -7,6 +7,27 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TransitionAnalyzerTests
 {
+    [Fact]
+    public void ConditionalRejection_BareCaseNeedsItsOwner()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.Clause
+            error E { Bad, Worse }
+            union Light {
+              Off
+              On
+              transitions {
+                Go(x: Integer): Off => On check x > 0 rejects x == 0 ? Bad : E.Worse
+              }
+            }
+            """)]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("TRULIC2095", 7, 60), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal("transition 'Go' rejects 'Bad', which names no error type; "
+            + "a member of a declared error is written with its type", error.Message);
+        Assert.Equal("write `E.Bad`", error.Help);
+    }
+
     [Theory]
     [InlineData("Other.Awful", "Other", "TRULIC2056")]
     [InlineData("1", "Integer", "TRULIC2103")]

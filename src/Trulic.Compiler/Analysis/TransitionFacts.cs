@@ -401,10 +401,10 @@ internal static class TransitionFacts
                                 "a creation arrow is a transition's",
                             DiagnosticSeverity.Error,
                             arrow.Location);
-                    foreach (var check in arrow.Checks)
+                    foreach (var rejects in arrow.Checks.Select(check => check.RejectsExpr)
+                        .OfType<SyntaxView>().SelectMany(Binding.ResultFlow.Leaves))
                     {
-                        if (check.RejectsExpr is not { } rejects
-                            || RejectionForms.Resolve(rejects) is not { Owner: null } bare
+                        if (RejectionForms.Resolve(rejects) is not { Owner: null } bare
                             || TransitionRejections.ReadsAValue(rejects, analysis.Facts))
                             continue;
                         yield return new Diagnostic(
@@ -631,17 +631,17 @@ internal static class TransitionFacts
                                 "a creation arrow is a transition's",
                             DiagnosticSeverity.Error,
                             arrow.Location);
-                    foreach (var check in arrow.Checks)
+                    foreach (var rejects in arrow.Checks.SelectMany(check => Binding.ResultFlow.Leaves(check.Rejects)))
                     {
-                        if (RejectionForms.Resolve(check.Rejects) is not { Owner: null } bare
-                            || TransitionRejections.ReadsAValue(check.Rejects))
+                        if (RejectionForms.Resolve(rejects) is not { Owner: null } bare
+                            || TransitionRejections.ReadsAValue(rejects))
                             continue;
                         yield return new Diagnostic(
                             DiagnosticCodes.ProjectionRejectionWithoutContract,
                             $"fact '{fact.Name}' in {declKind} '{declName}' rejects '{bare.Variant}', which names no error union; " +
                                 "a fact is refused only through its own `check … rejects E.Member`",
                             DiagnosticSeverity.Error,
-                            check.Rejects.Location)
+                            rejects.Location)
                         {
                             Help = $"name the error union the member belongs to, `rejects SomeError.{bare.Variant}`, or drop the check",
                         };

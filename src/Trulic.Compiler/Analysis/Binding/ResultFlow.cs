@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -13,6 +14,39 @@ internal static class ResultFlow
         TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax => true,
         _ => false,
     };
+
+    internal static IEnumerable<BoundExpr> Leaves(BoundExpr value)
+    {
+        var unwrapped = HirBinder.Unwrap(value);
+        switch (unwrapped)
+        {
+            case BoundConditional conditional:
+                foreach (var leaf in Leaves(conditional.Then)) yield return leaf;
+                foreach (var leaf in Leaves(conditional.Else)) yield return leaf;
+                yield break;
+            case BoundMatch match:
+                foreach (var arm in match.Arms)
+                    foreach (var leaf in Leaves(arm.Body))
+                        yield return leaf;
+                yield break;
+            case BoundTable table:
+                foreach (var row in table.Rows)
+                    foreach (var leaf in Leaves(row.Result))
+                        yield return leaf;
+                yield break;
+            case BoundBlock { Form: BoundBlockForm.Statement }:
+                yield return unwrapped;
+                yield break;
+            case BoundBlock block:
+                if (block.Result is { } result)
+                    foreach (var leaf in Leaves(result))
+                        yield return leaf;
+                yield break;
+            default:
+                yield return unwrapped;
+                yield break;
+        }
+    }
 
     public static IEnumerable<SyntaxView> Leaves(SyntaxView value) => Leaves(value, null);
 
