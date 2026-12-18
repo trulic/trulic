@@ -837,7 +837,8 @@ public static class DocumentationHtmlEmitter
               summary.append(totals);
             }
             evidence.append(summary);
-            decl.insertBefore(evidence, listing || null);
+            var rule = listing && listing.compareDocumentPosition(parts[0]) & Node.DOCUMENT_POSITION_FOLLOWING;
+            decl.insertBefore(evidence, (rule ? parts[0] : listing) || null);
             parts.forEach(function (part) {
               if (part.matches(".examples") && count <= 8) {
                 part.querySelector("summary").remove();

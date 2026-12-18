@@ -1128,6 +1128,8 @@ public static partial class DocumentationMarkdownEmitter
                 var compact = f.Capabilities.Count == 0 && rule is DocRule.Conditional { Test: not null } decision && page.Labels(owner) is not null
                     && page.Reader?.Decision(sb.Length, decision, f, page.Owners[(true, owner)], ruleAnchor) == true;
                 listedRule = page.HasListing && rule is DocRule.Source;
+                // A listing that is the only rule stands where the rule stands, before the examples (#1946).
+                if (listedRule) page.Listing(ruleAnchor);
                 if (!compact && !listedRule)
                 {
                     var start = sb.Length;
@@ -1167,7 +1169,7 @@ public static partial class DocumentationMarkdownEmitter
                 WriteForallSection(page, f.ForallClaims, DocEvidenceLinks.Base("functions", f.Name));
 
             WriteEvidence(page, f.Name, f);
-            page.Listing(listedRule ? ruleAnchor : null);
+            if (!listedRule) page.Listing();
             if (page.Reader is not null) WriteDoc(page, f.Docs);
         }
     }
