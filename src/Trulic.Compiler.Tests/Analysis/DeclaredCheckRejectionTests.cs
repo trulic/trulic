@@ -44,6 +44,7 @@ public sealed class DeclaredCheckRejectionTests
     [InlineData("E.Low", "Declare `rejects E.Low`.")]
     [InlineData("Low", "Declare `rejects E.Low`.")]
     [InlineData("Positive.NonPositive", "Declare `rejects Positive.NonPositive`.")]
+    [InlineData("Nope", "Declare `Nope` in an error, and declare a `rejects` clause that names that error.")]
     public void ACheckWithoutAClause_IsRefusedAtItsHead(string head, string help)
     {
         Assert.Equal(

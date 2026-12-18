@@ -567,11 +567,14 @@ public sealed class ContractValidator
     {
         if (judged is { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } owned })
             return $"Declare `rejects {owned.Spelling}`.";
-        if (judged.Verdict == HeadVerdict.Outside
-            && TypeChecker.HiddenOwners(analysis.Module, analysis, member) is [var hidden]
-            && (hidden.IsError || hidden.IsAliasRejection)
-            && hidden.DeclaringModule is { } declaring)
-            return $"Add `{hidden.Name}` to the import of `{declaring}`, and declare `rejects {hidden.Name}.{member}`.";
+        if (judged.Verdict == HeadVerdict.Outside)
+        {
+            var hiddenOwners = TypeChecker.HiddenOwners(analysis.Module, analysis, member);
+            if (hiddenOwners is [var hidden] && (hidden.IsError || hidden.IsAliasRejection) && hidden.DeclaringModule is { } declaring)
+                return $"Add `{hidden.Name}` to the import of `{declaring}`, and declare `rejects {hidden.Name}.{member}`.";
+            if (hiddenOwners.Count == 0)
+                return $"Declare `{member}` in an error, and declare a `rejects` clause that names that error.";
+        }
         return "Declare a `rejects` clause that carries it.";
     }
 
