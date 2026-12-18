@@ -305,6 +305,7 @@ describe("top-level declaration keywords", () => {
   it("reads the parser's own dispatch", () => {
     const words = topLevelDeclarationKeywords();
     expect([...words].sort()).toEqual([
+      "const",
       "contextual",
       "entity",
       "enum",

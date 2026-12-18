@@ -248,6 +248,7 @@ internal static class DocRowDisclosure
         {
             BoundFieldReference field => names.Contains(field.Name)
                 || (field.WrittenWithSelf && (names.Contains("self") || fields.Contains(field.Name))),
+            BoundConstReference { Symbol: BoundDeclarationSymbol constant } => results.Contains(constant),
             BoundReference reference => names.Contains(reference.Name),
             BoundPath path => path.Parts.Length > 0
                 && (names.Contains(path.Parts[0]) || path.Parts.Skip(1).Any(fields.Contains)),

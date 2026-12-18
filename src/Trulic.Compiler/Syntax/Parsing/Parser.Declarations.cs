@@ -260,7 +260,7 @@ public sealed partial class Parser
                     TokenKind.Private => "write `private` once",
                     TokenKind.Extern or TokenKind.Public =>
                         "an extern's visibility is `extern` (library-internal) or `public extern` (ADR-0005)",
-                    _ => "`private` modifies a `pure` or `contextual` function, or a `type`, `shape`, `entity`, `union`, `enum`, `error` or `trait`",
+                    _ => "`private` modifies a `pure` or `contextual` function, a `const`, or a `type`, `shape`, `entity`, `union`, `enum`, `error` or `trait`",
                 });
         }
 
@@ -277,6 +277,12 @@ public sealed partial class Parser
             RequireNoDoc(hasDoc, "projection");
             RequireNoTags(hasTags, "projection");
             ParseProjectionDecl();
+            return;
+        }
+
+        if (IsContextual("const"))
+        {
+            ParseConstDecl();
             return;
         }
 
@@ -360,7 +366,7 @@ public sealed partial class Parser
         throw Error(
             $"tags cannot be applied to a {declarationKind} declaration",
             Current,
-            help: "`@Tag` annotations are only valid on shapes, entities, and fields");
+            help: "`@Tag` annotations are only valid on shapes, entities, constants, and fields");
     }
 
     private void RequireNoDoc(bool hasDoc, string declarationKind)
@@ -1116,6 +1122,25 @@ public sealed partial class Parser
             }
             SkipNewlines();
             ExpectTerminator(TokenKind.RBrace, $"to close tag `{name.Value}`");
+        }
+    }
+
+    private void ParseConstDecl()
+    {
+        using (Newlines(NewlineMode.Whitespace))
+        {
+            using var node = Node(SyntaxKind.ConstDeclaration);
+            AdvanceContextual(TokenKind.Const); // const
+
+            var name = Expect(TokenKind.TypeIdentifier, "after `const` to name the constant",
+                help: "constants are written `const Name: Type = value` (names start with an uppercase letter)");
+            Expect(TokenKind.Colon, $"after the constant name `{name.Value}`",
+                help: "constants are written `const Name: Type = value`");
+            _ = ParseTypeRefInternal();
+            Expect(TokenKind.Equals, $"to give the constant `{name.Value}` its value",
+                help: "constants are written `const Name: Type = value`");
+            SkipNewlines();
+            _ = ParseExpr();
         }
     }
 

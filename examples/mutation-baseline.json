@@ -3273,7 +3273,7 @@
     },
     "Examples.GroupAndRank.Accumulate": {
       "Logic": "8c0e89dadf94eefb",
-      "Rows": "2b7ff90c378db4d5",
+      "Rows": "1319d1a0a23439b6",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 1,
@@ -3311,8 +3311,8 @@
       ]
     },
     "Examples.GroupAndRank.Counts": {
-      "Logic": "9b34956026d86ee4",
-      "Rows": "e4d483608eae3630",
+      "Logic": "ca8964668ad7f499",
+      "Rows": "0857081e63d35aad",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 3,
@@ -3393,7 +3393,7 @@
     },
     "Examples.GroupAndRank.GroupingKey": {
       "Logic": "fa0db3afc1f778c2",
-      "Rows": "5a68d82130a62f7a",
+      "Rows": "b2cd827a1caa58b8",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3410,7 +3410,7 @@
     },
     "Examples.GroupAndRank.MediaImpression": {
       "Logic": "de0a711d767fb53d",
-      "Rows": "a508b7c43f8b1652",
+      "Rows": "71442aedd73e66b1",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3426,8 +3426,8 @@
       "Variants": []
     },
     "Examples.GroupAndRank.Placeholder": {
-      "Logic": "faa0de5dec6f1ad6",
-      "Rows": "f0de83d5d7fc3459",
+      "Logic": "a9975fe7efa5092a",
+      "Rows": "2bde4f49cf810715",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3460,7 +3460,7 @@
       "Variants": []
     },
     "Examples.GroupAndRank.TopMedia": {
-      "Logic": "b725f6eea35f4875",
+      "Logic": "82be02907297b8ac",
       "Rows": "67222f2df69fce48",
       "Verdicts": {
         "Variants": 0,
@@ -3478,7 +3478,7 @@
     },
     "Examples.GroupAndRank.TotalFor": {
       "Logic": "4734cea217c7c5b6",
-      "Rows": "94b91235c444e4cc",
+      "Rows": "055ec347a169f72b",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3494,8 +3494,8 @@
       "Variants": []
     },
     "Examples.GroupAndRank.Totals": {
-      "Logic": "b48d3ed7e35718d5",
-      "Rows": "bd0a20c3ce3255ca",
+      "Logic": "b798bc41c73e774c",
+      "Rows": "6f64578ed058b17b",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

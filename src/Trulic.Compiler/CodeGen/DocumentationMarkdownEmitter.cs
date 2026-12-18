@@ -506,6 +506,10 @@ public static class DocumentationMarkdownEmitter
 
         void WriteDeclarations(DeclarationHeadings headings, bool functions)
         {
+            var constants = module.Constants.Where(d => headings.Shows(d.Visibility)).ToList();
+            if (constants.Count > 0)
+                WriteConstantsSection(page, headings, constants);
+
             var types = module.Types.Where(d => headings.Shows(d.Visibility)).ToList();
             if (types.Count > 0)
                 WriteTypesSection(page, headings, types);
@@ -634,6 +638,10 @@ public static class DocumentationMarkdownEmitter
             }
             Write("Calls", links.Calls);
             Write("Called by Trulic functions", links.CalledBy);
+            if (links.Reads.Count > 0)
+                Builder.Append("**Reads constants:** ").Append(string.Join(", ", links.Reads.Select(t =>
+                    $"[{t.Module}.{t.Name}]({t.Module}.md#{t.Anchor})"
+                    + (ConstantNamed(t) is { Value: { } value } ? $" = `{ValueText(value)}`" : "")))).Append("\n\n");
             Part(start, "contract");
         }
 
@@ -647,6 +655,9 @@ public static class DocumentationMarkdownEmitter
                 ? $"{char.ToUpperInvariant(meaning.Short[0])}{meaning.Short.Substring(1)} ({raw})" : raw;
         }
 
+        private DocConstant? ConstantNamed(DocDeclarationTarget target) =>
+            docs.Modules.FirstOrDefault(m => m.Name == target.Module)?.Constants.FirstOrDefault(c => c.Name == target.Name);
+
         public string Type(string spelling)
         {
             var type = Current?.Types.SingleOrDefault(t => t.Text == spelling);
@@ -659,7 +670,8 @@ public static class DocumentationMarkdownEmitter
     }
 
     private static bool HasPrivate(DocModule module) =>
-        module.Types.Any(d => d.Visibility == DocVisibility.Private)
+        module.Constants.Any(d => d.Visibility == DocVisibility.Private)
+        || module.Types.Any(d => d.Visibility == DocVisibility.Private)
         || module.Traits.Any(d => d.Visibility == DocVisibility.Private)
         || module.Unions.Any(d => d.Visibility == DocVisibility.Private)
         || module.Enums.Any(d => d.Visibility == DocVisibility.Private)
@@ -708,6 +720,24 @@ public static class DocumentationMarkdownEmitter
         foreach (var row in rows)
             sb.Append('|').Append(string.Concat(shown.Select(column => $" {row[column] ?? "—"} |"))).Append('\n');
         sb.Append('\n');
+    }
+
+    private static void WriteConstantsSection(Page page, DeclarationHeadings headings, List<DocConstant> constants)
+    {
+        var sb = page.Builder;
+        headings.Section(sb, "Constants");
+        foreach (var c in constants)
+        {
+            page.Declaration("const", c.Name);
+            sb.Append("### `").Append(FormatTagPrefix(c.Tags)).Append(headings.TypeLead("const")).Append(c.Name).Append("`\n\n");
+            page.Relationships();
+            WriteDoc(page, c.Docs);
+            sb.Append("**Type:** ").Append(page.Type(c.Type)).Append("\n\n");
+            if (c.Value is { } value)
+                sb.Append("**Value:** `").Append(ValueText(value)).Append("`\n\n");
+            if (c.Value is not { } shown || ValueText(shown) != ValueText(c.Definition))
+                sb.Append("**Defined as:** `").Append(ValueText(c.Definition)).Append("`\n\n");
+        }
     }
 
     private static void WriteTypesSection(Page page, DeclarationHeadings headings, List<DocTypeAlias> types)

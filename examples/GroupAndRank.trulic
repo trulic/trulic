@@ -22,15 +22,9 @@ shape MediaImpression {
   Clicks: Integer
 }
 
-/// The placeholder row a reporting feed uses for everything it could not
-/// attribute. It is not a media channel, so it never ranks.
-pure Placeholder(): String
-  verify "the placeholder key" {
-    () == "long tail"
-  }
-{
-  return "long tail"
-}
+/// The key a reporting feed gives every row it could not attribute. It is
+/// not a media channel, so it never ranks.
+const Placeholder: String = "long tail"
 
 /// A row, built from the two fields the ranking reads. Keeps the verify rows
 /// below short enough to read as claims rather than as construction.
@@ -69,7 +63,7 @@ pure Counts(row: MediaImpression): Boolean
     (Row("expressen.se", 90)) == true
   }
 {
-  return row.Impressions > 0 && GroupingKey(row) != Placeholder()
+  return row.Impressions > 0 && GroupingKey(row) != Placeholder
 }
 
 /// A key's running total, or zero when the key is not yet present.

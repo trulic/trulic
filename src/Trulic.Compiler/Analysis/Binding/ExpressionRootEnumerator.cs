@@ -124,6 +124,8 @@ internal static class ExpressionRootEnumerator
                 HostFields = root.HostFields,
                 SecondaryOverload = root.SecondaryOverload,
             });
+        foreach (var root in ConstantRoots(module))
+            list.Add(root);
         foreach (var root in NonExecutableRoots(module, filter, resolvedFold))
             list.Add(root);
         var roots = list.ToArray();
@@ -151,6 +153,17 @@ internal static class ExpressionRootEnumerator
             if (!ReferenceEquals(cached[i], modules![i]))
                 return false;
         return true;
+    }
+
+    /// <summary>The initializer of each module constant: executable and emitted, with nothing in scope. It is no
+    /// verification obligation of its own (<see cref="CodeRootEnumerator"/>): the build evaluates it.</summary>
+    internal static IEnumerable<ExpressionRoot> ConstantRoots(ParsedModule module)
+    {
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            yield break;
+        foreach (var decl in syntax.Declarations)
+            if (decl is ConstDeclarationSyntax { Value: { } value })
+                yield return new ExpressionRoot(value, EmptyScope);
     }
 
     public static IEnumerable<ExpressionRoot> EmittedNonExecutableValueRoots(ParsedModule module) =>

@@ -37,6 +37,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [4.6 Typed .NET calls](#46-typed-net-calls)
   - [4.7 Decision Tables](#47-decision-tables-combinatorial-logic)
   - [4.8 Arithmetic Division and Rounding](#48-arithmetic-division-and-rounding)
+  - [4.9 Module Constants](#49-module-constants)
 - [5. With Expressions & Immutable Updates](#5-with-expressions--immutable-updates)
 - [6. Verification & Attached Verification Blocks](#6-verification--attached-verification-blocks)
   - [6.9 Universal Claims](#69-universal-claims-verify--forall)
@@ -8038,6 +8039,96 @@ pure RemainderInPack(quantity: Integer, packSize: Integer): Integer
 }
 ```
 
+## 4.9 Module Constants
+
+A module constant names one typed value: `const Name: Type = value`. The
+build computes the value once, before any reader uses it. Every reader gets
+that value, and a constant that nothing reads is computed too. A constant is
+public, or `private const` when only its own module reads it. An import
+reaches a public constant by the rules for a function ([§2](#2-file-structure--modules)).
+Constants and functions share one namespace, so a constant cannot have the
+name of a function in the same module. A reader reads a member of a constant
+with a dot, as in `Standard.High` or `L.Standard.High`.
+
+```trulic emit
+module Docs.Constants
+
+/// The limit that the thresholds derive from.
+const BaseLimit: Integer = 10
+
+/// Orders above this total need a manager.
+const ApprovalLimit: Integer = Doubled(BaseLimit)
+
+pure Doubled(n: Integer): Integer
+  verify "doubles" {
+    (3) == 6
+  }
+{
+  return n * 2
+}
+
+pure NeedsApproval(total: Integer): Boolean
+  verify "the limit" {
+    (19) == false
+    (20) == false
+    (21) == true
+  }
+  verify "above the limit needs approval" forall (total) where total > 20 {
+    (total) == true
+  }
+{
+  return total > ApprovalLimit
+}
+```
+
+The value reads literals, other constants and `pure` functions. The build
+checks it at compile time and refuses each constant it cannot compute:
+
+- `TRULIC2210`: the value reads the constant itself, directly or through other
+  constants and functions.
+- `TRULIC2211`: the value reads a capability or calls a `contextual` function,
+  reaches an `extern`, lets a rejection escape (handle it with `match`), fails
+  a check of the declared type, divides by zero, or overflows.
+- The rules of a function body apply too. An `example` value is `TRULIC2199`
+  ([§8](#8-attached-examples)). A construction that bypasses a `transitions`
+  block is `TRULIC2200`, `TRULIC2201` or `TRULIC2092` ([§3.6.1](#361-declarative-state-transitions-transitions-block)).
+
+```trulic fails TRULIC2210
+module Docs.ConstantCycle
+
+const Limit: Integer = Twice()
+
+pure Twice(): Integer
+  verify "twice" {
+    () == 40
+  }
+{
+  return Limit * 2
+}
+```
+
+A declaration that reads a constant depends on the constant's definition,
+and on each constant and function that definition reads. An edit to a
+threshold therefore runs the readers' rows and proofs again, and measures
+their mutants again. A proof reads the computed value, so a threshold in an
+imported module proves the same as a local one. A constant is not a mutation
+subject: the rows of its readers pin the threshold.
+
+In generated C#, a constant is a static property of the module's functions
+class. The runtime computes the one value at most once, before the first read.
+The computation belongs to no row. A row that reads the constant does not
+reach the branches of the functions the value calls, so those functions need
+rows of their own (`TRULIC3005`).
+
+The generated guide lists each constant with its definition and, for a
+scalar, its computed value. A rule that reads a constant shows the value beside
+the rule and links to the constant.
+[§9.6](#96-generated-documentation-governance-406) applies to the value: a
+constant that carries `@Secret` or a tag with `redacts`, or whose value reads
+a protected value, shows `[redacted]`. In a definition, a value that a tagged
+field holds shows `[redacted]`, and the computed value is then hidden too. This redaction applies to the guide
+only. The generated C# holds the value, and a host can read a public constant.
+
 ## 5. With Expressions & Immutable Updates
 
 Trulic embraces **immutability** as a core principle. All data structures (shapes, unions, aliases) are immutable by default. To update values, Trulic provides the **`with` expression**, which creates a modified copy of an existing value while preserving the original.
@@ -10244,8 +10335,8 @@ tag DataOwner {
 ## 9.2 Applying Tags
 
 Tags apply to shapes and entities, their fields, trait and tag fields,
-union and error variant fields, function and transition parameters, and
-function return types. These fragments show some of those positions.
+union and error variant fields, function and transition parameters,
+function return types, and module constants ([§4.9](#49-module-constants)). These fragments show some of those positions.
 
 ```trulic ignore
 @DataOwner(Team: "Compliance", Contact: "dpo@example.com")
@@ -10457,6 +10548,8 @@ non-configurable policy:
   or a transition result also hides each field that receives a protected
   value. Other fields stay visible. The same rule applies to checks,
   caller quotes, search and failed builds. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
+  A module constant follows the same rule, and so does a constant whose value
+  reads a protected one ([§4.9](#49-module-constants)).
   The guide hides a mutation edit that quotes a protected value or could
   disclose a protected result. Operators, modes and precisions stay visible. This is
   non-configurable and pinned by emitter tests, so a credential in an `example`

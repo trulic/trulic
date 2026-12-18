@@ -166,6 +166,27 @@ public static class VerificationContext
     }
 
     /// <summary>
+    /// Computes a module constant's value with no run context, so no row records the branches, calls or bindings
+    /// of the computation, whichever row reads the constant first.
+    /// </summary>
+    public static T Unrecorded<T>(Func<T> value)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        var context = _current.Value;
+        if (context is null)
+            return value();
+        _current.Value = null;
+        try
+        {
+            return value();
+        }
+        finally
+        {
+            _current.Value = context;
+        }
+    }
+
+    /// <summary>
     /// Records a branch visit (when a verification is in flight) and returns
     /// <c>true</c>. Used by emitted code for expression positions whose value
     /// is the target-typed <c>default</c> literal (a Trulic <c>None</c> arm

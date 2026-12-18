@@ -146,8 +146,8 @@ public static class SemanticTokensEncoder
             }
         }
 
-        if (symbolTable.ResolveFunction(token.Value) is not null)
-            return TrulicSemanticTokenTypes.Function;
+        if (symbolTable.ResolveFunction(token.Value) is { } function)
+            return function.Syntax is ConstDeclarationSyntax ? TrulicSemanticTokenTypes.Variable : TrulicSemanticTokenTypes.Function;
 
         if (symbolTable.ResolveType(token.Value) is { } typeEntry)
             return typeEntry.IsEnum

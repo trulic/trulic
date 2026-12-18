@@ -206,6 +206,7 @@ internal static class Synthesis
         SyntaxKind.TraitDeclaration => "TraitDecl",
         SyntaxKind.TagDeclaration => "TagDecl",
         SyntaxKind.ProjectionDeclaration => "ProjectionDecl",
+        SyntaxKind.ConstDeclaration => "ConstDecl",
         SyntaxKind.ExampleBlock => "ExampleBlock",
         SyntaxKind.TransitionsBlock => "TransitionsBlock",
         SyntaxKind.Transition or SyntaxKind.Fact => "TransitionEntry",

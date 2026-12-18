@@ -771,7 +771,7 @@ public sealed partial class Parser
         TokenKind.Type or TokenKind.Trait or TokenKind.Union or TokenKind.Enum or TokenKind.Error
         or TokenKind.Entity or TokenKind.Shape or TokenKind.Pure or TokenKind.Contextual
         or TokenKind.Extern or TokenKind.Public or TokenKind.Private
-        || (token.Kind == TokenKind.Identifier && token.Value is "tag" or "projection");
+        || (token.Kind == TokenKind.Identifier && token.Value is "tag" or "projection" or "const");
 
     /// <summary>Whether a declaration header starts a line here: a keyword that starts a declaration and nothing inside
     /// a body, followed on its line by a type name or another such keyword. Recovery inside a body stops there even

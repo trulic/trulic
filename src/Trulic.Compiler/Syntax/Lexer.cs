@@ -428,7 +428,7 @@ public static class Lexer
                             if (tokens.Count > tokenIndex + 1)
                                 tokens[tokenIndex] = tokens[tokenIndex] with { Kind = TokenKind.Rationale };
                         }
-                        else if (word is "tag" or "projection")
+                        else if (word is "tag" or "projection" or "const")
                         {
                             seenDeclaration = true;
                             inImportHeader = false;

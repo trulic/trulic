@@ -229,6 +229,8 @@
 | TRULIC2207 | TagAttributeConstant |
 | TRULIC2208 | ChosenConstructionRejection |
 | TRULIC2209 | VariantsHolderSpelling |
+| TRULIC2210 | ConstantCycle |
+| TRULIC2211 | ConstantWithoutValue |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

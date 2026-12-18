@@ -222,6 +222,9 @@ public static class TaintAnalyzer
         public BoundFunctionDecl? FindFunction(string name) =>
             _hir.Declaration<BoundFunctionDecl>(name);
 
+        public BoundConstDecl? FindConstant(string name) =>
+            _hir.Declaration<BoundConstDecl>(name);
+
         public BoundType? Bind(WrittenType? type) =>
             type is null ? null : _hir.Analysis.BindType(type);
 
@@ -1090,6 +1093,10 @@ public static class TaintAnalyzer
                 tags.UnionWith(fieldTagsInScope);
                 break;
 
+            case BoundConstReference { Symbol: BoundDeclarationSymbol constant }:
+                tags.UnionWith(ConstantTags(constant, ctx));
+                break;
+
             case BoundReference { SelfObject: null } reference:
                 if (locals.TryGetTags(reference.Name, out var localTags))
                 {
@@ -1321,6 +1328,29 @@ public static class TaintAnalyzer
         direct = tag.StartsWith("\u0001field:", StringComparison.Ordinal);
         return (direct || tag.StartsWith("\u0001param:", StringComparison.Ordinal)) &&
                int.TryParse(tag.Substring("\u0001param:".Length), out index);
+    }
+
+    /// <summary>The tags a read of a module constant carries: its own propagating tags, and those its value takes from
+    /// what it reads.</summary>
+    private static HashSet<string> ConstantTags(BoundDeclarationSymbol constant, TaintContext ctx)
+    {
+        var owner = ctx.ContextForModule(constant.Module);
+        var key = (constant.Module, "const " + constant.Name);
+        if (owner.OutputTagsCache.TryGetValue(key, out var cached))
+            return cached;
+        if (owner.FindConstant(constant.Name) is not { } declaration || !owner.InProgress.Add(key))
+            return [];
+        try
+        {
+            var tags = new HashSet<string>(declaration.Tags.Select(tag => tag.Name).Where(owner.IsPropagating));
+            tags.UnionWith(InferExpressionTags(declaration.Value, null, owner, new LocalScope()));
+            owner.OutputTagsCache[key] = tags;
+            return tags;
+        }
+        finally
+        {
+            owner.InProgress.Remove(key);
+        }
     }
 
     private static HashSet<string> InferCalleeOutputSummary(BoundFunctionDecl callee, TaintContext ctx)
@@ -1589,6 +1619,13 @@ public static class TaintAnalyzer
         public bool Contains(BoundFunctionDecl? function) =>
             function is not null && _contexts.TryGetValue(function, out var context)
                 && InferCalleeOutputSummary(function, context).Overlaps(_protectedTags);
+
+        /// <summary>Whether a read of <paramref name="constant"/> discloses a protected value: the constant carries a
+        /// protected tag, or its value reads one. Here every protected tag propagates, whether its declaration says
+        /// <c>propagates</c> or not.</summary>
+        public bool Contains(BoundDeclarationSymbol constant) =>
+            _modules.TryGetValue(constant.Module, out var context)
+            && ConstantTags(constant, context).Overlaps(_protectedTags);
 
         public HashSet<int>? Arguments(BoundFunctionDecl? function, BoundVerifyRow row)
         {

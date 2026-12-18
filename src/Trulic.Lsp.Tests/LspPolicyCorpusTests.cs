@@ -71,9 +71,11 @@ public class LspPolicyAdapterTests
             Lsp.CompletionItemKindMapper.Map(Lsp.Handlers.CompletionItemKind.Variable));
         Assert.Equal(OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItemKind.EnumMember,
             Lsp.CompletionItemKindMapper.Map(Lsp.Handlers.CompletionItemKind.EnumMember));
-        // Exactly the 6 engine kinds above exist; a 7th would need an
+        Assert.Equal(OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItemKind.Constant,
+            Lsp.CompletionItemKindMapper.Map(Lsp.Handlers.CompletionItemKind.Constant));
+        // Exactly the 7 engine kinds above exist; an 8th would need an
         // explicit policy mapping.
-        Assert.Equal(6, Enum.GetValues<Lsp.Handlers.CompletionItemKind>().Length);
+        Assert.Equal(7, Enum.GetValues<Lsp.Handlers.CompletionItemKind>().Length);
     }
 
     [Fact]
@@ -87,6 +89,7 @@ public class LspPolicyAdapterTests
             [Lsp.LspPolicy.OutlineDecl.Error] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Enum,
             [Lsp.LspPolicy.OutlineDecl.Trait] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Interface,
             [Lsp.LspPolicy.OutlineDecl.Function] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Function,
+            [Lsp.LspPolicy.OutlineDecl.Constant] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Constant,
             [Lsp.LspPolicy.OutlineDecl.TypeAlias] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.TypeParameter,
             [Lsp.LspPolicy.OutlineDecl.Tag] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Key,
             [Lsp.LspPolicy.OutlineDecl.Field] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Field,
@@ -97,9 +100,9 @@ public class LspPolicyAdapterTests
         foreach (var (decl, expected) in lsp)
             Assert.Equal(expected, Lsp.Handlers.DocumentSymbolExtractor.KindFor(decl));
 
-        // Exactly the 12 outline constructs above exist in the policy union;
-        // a 13th would need an explicit mapping here and in the policy.
-        Assert.Equal(12, lsp.Count);
-        Assert.Equal(12, typeof(Lsp.LspPolicy.OutlineDecl.Variants).GetNestedTypes().Length);
+        // Exactly the 13 outline constructs above exist in the policy union;
+        // a 14th would need an explicit mapping here and in the policy.
+        Assert.Equal(13, lsp.Count);
+        Assert.Equal(13, typeof(Lsp.LspPolicy.OutlineDecl.Variants).GetNestedTypes().Length);
     }
 }

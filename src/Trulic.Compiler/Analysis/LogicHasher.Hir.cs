@@ -414,6 +414,13 @@ public static partial class LogicHasher
                     Node(projection.Init);
                     Nodes(projection.Handlers);
                     break;
+                case BoundConstDecl constant:
+                    _out.Open("const");
+                    _out.Text(constant.Name);
+                    Node(constant.Type);
+                    Nodes(constant.Tags);
+                    Node(constant.Value);
+                    break;
                 case BoundUnknownDecl unknown:
                     _out.Open("unknown");
                     _out.Text(unknown.FormName);

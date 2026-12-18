@@ -121,6 +121,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.BareVariantOneUnion",
         "docs/language-reference.md#Docs.CaseList",
         "docs/language-reference.md#Docs.ChainedDivision",
+        "docs/language-reference.md#Docs.Constants",
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
         "docs/language-reference.md#Docs.DecoratedMachine",
@@ -199,6 +200,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.CapabilityScope",
         "docs/language-reference.md#Docs.CompoundDivisor",
         "docs/language-reference.md#Docs.DirectResult",
+        "docs/language-reference.md#Docs.ConstantCycle",
         "docs/language-reference.md#Docs.HostMemberPattern",
         "docs/language-reference.md#Docs.LetTwoUses",
         "docs/language-reference.md#Docs.Loaded",
@@ -383,6 +385,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.BareVariantOneUnion", 1),
         ("docs/language-reference.md#Docs.CaseList", 3),
         ("docs/language-reference.md#Docs.ChainedDivision", 4),
+        ("docs/language-reference.md#Docs.Constants", 5),
         ("docs/language-reference.md#Docs.ContextualVerification", 3),
         // §4.8.7's two measured division figures: the reference states them as
         // rows a run produces rather than as prose nothing re-takes.
@@ -632,10 +635,10 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(21, ignored);
-        Assert.Equal(14, demonstratesFailure);
+        Assert.Equal(15, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(10, checkedOnly);
-        Assert.Equal(45, unexecuted.Count);
+        Assert.Equal(46, unexecuted.Count);
     }
 
     /// <summary>

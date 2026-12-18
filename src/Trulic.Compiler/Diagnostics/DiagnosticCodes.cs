@@ -468,6 +468,13 @@ public static class DiagnosticCodes
     public const string ChosenConstructionRejection = "TRULIC2208";
     public const string VariantsHolderSpelling = "TRULIC2209";
 
+    /// <summary>A module constant reads itself, directly or through other constants and the functions it calls.</summary>
+    public const string ConstantCycle = "TRULIC2210";
+
+    /// <summary>The build cannot give a module constant its one value: the initializer reads a capability, calls host
+    /// code, lets a rejection escape, or fails when the build evaluates it.</summary>
+    public const string ConstantWithoutValue = "TRULIC2211";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -439,6 +439,7 @@ internal static class AstShape
     {
         BoundPath path => path.Parts,
         BoundMemberAccess { Synthesized: false, WrittenPath: { } parts } => parts,
+        BoundConstReference { Synthesized: false, WrittenPath: { Count: > 1 } parts } => parts,
         _ => null,
     };
 

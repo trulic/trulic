@@ -1329,6 +1329,9 @@ public static class TransitionAnalyzer
                 foreach (var handler in projection.Handlers)
                     yield return handler.Body;
                 break;
+            case BoundConstDecl constant:
+                yield return constant.Value;
+                break;
         }
     }
 

@@ -22,6 +22,7 @@ internal static class SyntaxViews
         SyntaxKind.FunctionDeclaration => new FunctionDeclarationSyntax(node),
         SyntaxKind.TagDeclaration => new TagDeclarationSyntax(node),
         SyntaxKind.ProjectionDeclaration => new ProjectionDeclarationSyntax(node),
+        SyntaxKind.ConstDeclaration => new ConstDeclarationSyntax(node),
 
         SyntaxKind.TagApplication => new TagApplicationSyntax(node),
         SyntaxKind.TypeReference => new TypeReferenceSyntax(node),

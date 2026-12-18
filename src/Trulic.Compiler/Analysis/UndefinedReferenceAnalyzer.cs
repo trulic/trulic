@@ -1724,8 +1724,12 @@ public static class UndefinedReferenceAnalyzer
                 Walk(obj, scope, context);
                 break;
 
+            case BoundConstReference:
+                break;
+
             case BoundExpr dotted when dotted.WrittenPath is { Count: > 0 } parts:
-                CheckQualifiedHead(parts, dotted.Location, dotted, scope, context, value: true);
+                if (!RefuseUnreadableConstant(parts, dotted.Location, scope, context))
+                    CheckQualifiedHead(parts, dotted.Location, dotted, scope, context, value: true);
                 break;
 
             case BoundReference reference:
@@ -1982,6 +1986,32 @@ public static class UndefinedReferenceAnalyzer
             return;
         foreach (var child in HirWalk.Children(node))
             CheckQualifiedHeadsUnder(child, scope, context);
+    }
+
+    /// <summary>Refuses a module-qualified path to a constant that the module declares but that this module cannot
+    /// read: the import's list leaves it out, or the constant is private. A constant this module can read binds as one
+    /// and does not reach here.</summary>
+    private static bool RefuseUnreadableConstant(
+        IReadOnlyList<string> parts, SourceLocation location, HashSet<string> scope, Context context)
+    {
+        if (parts.Count < 2 || scope.Contains(parts[0]) || context.Analysis?.Facts.PathConstantRootOf(location) is not null)
+            return false;
+        var qualifier = string.Join(".", parts.Take(parts.Count - 1));
+        var member = parts[parts.Count - 1];
+        var path = string.Equals(qualifier, context.Hir.Name, StringComparison.Ordinal)
+            ? null
+            : context.Hir.Imports.FirstOrDefault(import => import.Qualifiers.Contains(qualifier, StringComparer.Ordinal))?.Module;
+        if (path is null || !context.ModuleLookup.TryGetValue(path, out var target)
+            || VariantDomains.TryModuleSyntax(target) is not { } syntax
+            || !syntax.Declarations.Any(declaration => declaration is ConstDeclarationSyntax && declaration.Name == member))
+            return false;
+        context.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UndefinedSymbol,
+            $"'{string.Join(".", parts)}' names no constant: '{qualifier}' is a module qualifier, and the module it "
+                + $"names declares no constant '{member}' this module can see, or the import's list does not name it.",
+            DiagnosticSeverity.Error,
+            location));
+        return true;
     }
 
     private static void CheckQualifiedHead(

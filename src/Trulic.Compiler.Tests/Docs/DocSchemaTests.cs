@@ -17,7 +17,7 @@ public class DocSchemaTests
         using var schema = System.Text.Json.JsonDocument.Parse(DocSchema.Generate());
         var defs = schema.RootElement.GetProperty("$defs");
         foreach (var name in new[] { "declarationTarget", "referenceEdge" })
-            Assert.Equal(new[] { "alias", "trait", "union", "enum", "error", "shape", "entity", "function" },
+            Assert.Equal(new[] { "alias", "trait", "union", "enum", "error", "shape", "entity", "function", "const" },
                 defs.GetProperty(name).GetProperty("properties").GetProperty("kind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
         foreach (var name in new[] { "usedBy", "declarationLinks" })
             Assert.False(string.IsNullOrWhiteSpace(defs.GetProperty("module").GetProperty("properties").GetProperty(name).GetProperty("description").GetString()));

@@ -35,6 +35,9 @@ internal static class CoreWalk
             case CoreTypeAlias alias:
                 foreach (var child in Concat(alias.Checks, alias.Verify)) yield return child;
                 break;
+            case CoreConstant constant:
+                yield return constant.Value;
+                break;
             case CoreRecordDecl record:
                 foreach (var child in Concat(record.Fields, record.Checks)) yield return child;
                 if (record.Transitions is not null) yield return record.Transitions;

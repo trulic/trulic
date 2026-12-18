@@ -24,7 +24,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.55";
+    public const string ArtifactVersion = "0.56";
 
     [DocOptional]
     [Description("Optional wording of disclosed rules. The rules and their evidence stand on their own.")]
@@ -124,6 +124,8 @@ public sealed record DocModule(
     IReadOnlyList<DocShape> Shapes,
     IReadOnlyList<DocEntity> Entities,
     IReadOnlyList<DocFunction> Functions,
+    [property: Description("Module constants (`const`), in source order. Always present; empty when the module declares none.")]
+    IReadOnlyList<DocConstant> Constants,
     [property: Description("What the module's claims rest on, ordered by kind, then declaration, then subject. An empty list states that nothing is trusted.")]
     IReadOnlyList<TrustEntry> Trust,
     [property: DocOptional]
@@ -256,6 +258,23 @@ public sealed record DocTypeAlias(
     IReadOnlyList<DocCheck> Checks,
     [property: Description("The alias's `verify` blocks, which construct values of it.")]
     IReadOnlyList<DocVerification> Verifications);
+
+[Description("A module constant: one typed value the build computes once, before any reader uses it.")]
+public sealed record DocConstant(
+    string Name,
+    [property: Description("`public`, or `private` when only its own module reads it.")]
+    DocVisibility Visibility,
+    [property: DocOptional]
+    string? Docs,
+    [property: Description("The declared type as written.")]
+    string Type,
+    [property: Description("The initializer as canonical source, with each value that a field with a redacting tag holds redacted. Redacted as a whole when the constant carries `@Secret` or a tag with `redacts`, or reads a protected value.")]
+    DocValue Definition,
+    [property: DocOptional]
+    [property: Description("The value the build computes, as canonical source. Redacted when `definition` redacts any part. Absent when the value has no literal spelling, such as a record, or when the build cannot compute it.")]
+    DocValue? Value,
+    [property: DocOptional]
+    IReadOnlyList<DocTagUse> Tags);
 
 public sealed record DocTrait(
     string Name,

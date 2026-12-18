@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.55",
+      "const": "0.56",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -651,6 +651,51 @@
         }
       }
     },
+    "constant": {
+      "type": "object",
+      "description": "A module constant: one typed value the build computes once, before any reader uses it.",
+      "required": [
+        "name",
+        "visibility",
+        "type",
+        "definition"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal",
+            "private"
+          ],
+          "description": "`public`, or `private` when only its own module reads it."
+        },
+        "docs": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "description": "The declared type as written."
+        },
+        "definition": {
+          "$ref": "#/$defs/value",
+          "description": "The initializer as canonical source, with each value that a field with a redacting tag holds redacted. Redacted as a whole when the constant carries `@Secret` or a tag with `redacts`, or reads a protected value."
+        },
+        "value": {
+          "$ref": "#/$defs/value",
+          "description": "The value the build computes, as canonical source. Redacted when `definition` redacts any part. Absent when the value has no literal spelling, such as a record, or when the build cannot compute it."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tagUse"
+          }
+        }
+      }
+    },
     "coverageArrow": {
       "type": "object",
       "required": [
@@ -779,7 +824,8 @@
         "usedBy",
         "calls",
         "calledBy",
-        "types"
+        "types",
+        "reads"
       ],
       "additionalProperties": false,
       "properties": {
@@ -813,6 +859,13 @@
             "$ref": "#/$defs/typeText"
           },
           "description": "Displayed type spellings and ordered linkable parts, sorted by spelling. Punctuation, built-ins, type parameters and unresolved names have no target."
+        },
+        "reads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/declarationTarget"
+          },
+          "description": "The module constants the declaration reads, its checks, rules and verify blocks included. Sorted by module, then name. Empty when it reads none."
         }
       }
     },
@@ -831,7 +884,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "Declaration kind; `alias` names an entry in the module's `types` section.",
+          "description": "Declaration kind; `alias` names an entry in the module's `types` section, and `const` an entry in its `constants` section.",
           "enum": [
             "alias",
             "trait",
@@ -840,7 +893,8 @@
             "error",
             "shape",
             "entity",
-            "function"
+            "function",
+            "const"
           ]
         },
         "name": {
@@ -2027,6 +2081,7 @@
         "shapes",
         "entities",
         "functions",
+        "constants",
         "trust",
         "usedBy",
         "declarationLinks"
@@ -2128,6 +2183,13 @@
           "items": {
             "$ref": "#/$defs/function"
           }
+        },
+        "constants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/constant"
+          },
+          "description": "Module constants (`const`), in source order. Always present; empty when the module declares none."
         },
         "trust": {
           "type": "array",
@@ -2883,7 +2945,8 @@
             "error",
             "shape",
             "entity",
-            "function"
+            "function",
+            "const"
           ]
         }
       }

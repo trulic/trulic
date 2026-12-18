@@ -186,7 +186,7 @@ internal sealed partial class ExpressionEmitSession
         {
             case (CoreSymbolKind.EnumMember, BoundVariantSymbol variant):
                 return $"{OwnerSpelling(variant.Owner ?? symbol.Type)}.{CSharpSpelling.EscapeCSharpIdentifier(variant.Name)}";
-            case (CoreSymbolKind.Function, BoundDeclarationSymbol function):
+            case (CoreSymbolKind.Function or CoreSymbolKind.Constant, BoundDeclarationSymbol function):
                 return FunctionTarget(function.Module, function.Name);
             case (CoreSymbolKind.Example, BoundExampleSymbol example):
                 return ExampleCall(example.Owner, example.Name);

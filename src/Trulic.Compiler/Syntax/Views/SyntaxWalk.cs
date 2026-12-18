@@ -295,6 +295,10 @@ public static class SyntaxWalk
                     foreach (var root in TransitionRoots(unionTransitions))
                         yield return root;
                     break;
+
+                case ConstDeclarationSyntax { Value: { } value }:
+                    yield return value;
+                    break;
             }
         }
     }
@@ -381,8 +385,8 @@ public static class SyntaxWalk
                 yield return (tag, false);
             yield break;
         }
-        if (declaration is RecordDeclarationSyntax owner)
-            foreach (var tag in owner.Tags)
+        if (declaration is RecordDeclarationSyntax or ConstDeclarationSyntax)
+            foreach (var tag in declaration.Tags)
                 yield return (tag, false);
 
         var fields = declaration switch

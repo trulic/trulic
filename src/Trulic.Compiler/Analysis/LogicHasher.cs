@@ -1216,7 +1216,7 @@ public static partial class LogicHasher
             SyntaxKind.TypeAliasDeclaration or SyntaxKind.TraitDeclaration or SyntaxKind.UnionDeclaration
             or SyntaxKind.EnumDeclaration or SyntaxKind.ErrorDeclaration or SyntaxKind.ShapeDeclaration
             or SyntaxKind.EntityDeclaration or SyntaxKind.FunctionDeclaration or SyntaxKind.TagDeclaration
-            or SyntaxKind.ProjectionDeclaration;
+            or SyntaxKind.ProjectionDeclaration or SyntaxKind.ConstDeclaration;
 
         private static GreenNode StripSiblingDeclarationGreen(GreenNode declaration) => declaration.Kind switch
         {
@@ -1826,14 +1826,15 @@ public static partial class LogicHasher
     internal static string? DeclName(BoundDecl decl) => decl switch
     {
         BoundFunctionDecl or BoundShapeDecl or BoundEntityDecl or BoundUnionDecl
-            or BoundEnumDecl or BoundErrorDecl or BoundTraitDecl or BoundTypeAliasDecl => decl.Name,
+            or BoundEnumDecl or BoundErrorDecl or BoundTraitDecl or BoundTypeAliasDecl or BoundConstDecl => decl.Name,
         _ => null,
     };
 
     internal static string? DeclName(DeclarationSyntax decl) => decl switch
     {
         FunctionDeclarationSyntax or ShapeDeclarationSyntax or EntityDeclarationSyntax or UnionDeclarationSyntax
-            or EnumDeclarationSyntax or ErrorDeclarationSyntax or TraitDeclarationSyntax or TypeAliasDeclarationSyntax => decl.Name,
+            or EnumDeclarationSyntax or ErrorDeclarationSyntax or TraitDeclarationSyntax or TypeAliasDeclarationSyntax
+            or ConstDeclarationSyntax => decl.Name,
         _ => null,
     };
 
