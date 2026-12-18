@@ -226,7 +226,7 @@ internal sealed partial class CoreInterpreter
             case CoreRecord record:
                 return RecordValue(record, frame);
             case CoreRecordUpdate update:
-                return UpdateValue(update, frame);
+                return UpdateInWrittenOrder(update, frame);
             case CoreListUpdate update:
             {
                 var list = AsList(Eval(update.List, frame), update);

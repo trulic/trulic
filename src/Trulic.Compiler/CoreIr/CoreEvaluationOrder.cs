@@ -17,6 +17,7 @@ internal static class CoreEvaluationOrder
     /// conditional or a decision, the right side of <c>&amp;&amp;</c> or <c>||</c>, or the body of a lambda.</summary>
     internal static IEnumerable<CoreExpr> ReachedOperands(CoreExpr node) => node switch
     {
+        CoreRecordUpdate { Written.IsEmpty: false } update => [update.Receiver, .. update.Written],
         CoreConditional conditional => [conditional.Condition],
         CoreDecision decision => decision.Scrutinees.Select(scrutinee => scrutinee.Value),
         CoreBinary { Operator: CoreBinaryOperator.And or CoreBinaryOperator.Or } chain => [chain.Left],
@@ -59,6 +60,19 @@ internal static class CoreEvaluationOrder
         _ => false,
     };
 
+    /// <summary>The receiver and the values of <paramref name="update"/> that it runs first, in written order, when it
+    /// rebuilds them in another order and no prelude <paramref name="held"/> them: none when at most one is left, such
+    /// as in a statement whose prelude ran the others, and in a branch the prelude does not reach.</summary>
+    internal static IReadOnlyList<CoreExpr> RunsFirst(CoreRecordUpdate update, Func<CoreExpr, bool> held)
+    {
+        if (update.Written.IsEmpty)
+            return [];
+        var left = update.Written.Prepend(update.Receiver).Where(value => !held(value) && !Inert(value)).ToList();
+        return left.Count > 1 ? left : [];
+    }
+
+    private static bool Reorders(CoreExpr node) => node is CoreRecordUpdate { Written.IsEmpty: false };
+
     private sealed class Planner(Func<CoreExpr, bool, bool> holds)
     {
         private readonly HashSet<CoreExpr> _held = new(ReferenceComparer.Instance);
@@ -75,6 +89,8 @@ internal static class CoreEvaluationOrder
             var subjects = node is CoreDecision { Handled: not null };
             foreach (var operand in ReachedOperands(node))
                 any |= Mark(operand, subjects);
+            // An update that rebuilds its values in another order runs them first, as if each could fail.
+            any |= Reorders(node);
             if (holds(node, subjectPosition))
             {
                 _held.Add(node);
@@ -88,7 +104,7 @@ internal static class CoreEvaluationOrder
         public void Plan(CoreExpr node)
         {
             var operands = ReachedOperands(node).ToList();
-            var last = operands.FindLastIndex(_effectful.Contains);
+            var last = Reorders(node) ? operands.Count - 1 : operands.FindLastIndex(_effectful.Contains);
             for (var i = 0; i <= last; i++)
             {
                 var operand = operands[i];

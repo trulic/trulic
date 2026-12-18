@@ -682,6 +682,23 @@ internal sealed partial class CoreInterpreter
         return Eval(info.Core.Checks[index].Rejects, RecordCheckFrame(info, values));
     }
 
+    /// <summary><paramref name="update"/>, with the values it rebuilds out of written order run first
+    /// (<see cref="CoreEvaluationOrder.RunsFirst"/>).</summary>
+    private EvaluatedRecord? UpdateInWrittenOrder(CoreRecordUpdate update, Frame frame)
+    {
+        var registered = new List<CoreExpr>();
+        try
+        {
+            foreach (var value in CoreEvaluationOrder.RunsFirst(update, node => frame.Hoisted?.ContainsKey(node) == true))
+                Hold(value, Eval(value, frame), frame, registered);
+            return UpdateValue(update, frame);
+        }
+        finally
+        {
+            Release(registered, frame);
+        }
+    }
+
     /// <summary>An update of a record. A transition's next state records the line of each value it sets
     /// (<paramref name="linesAtLeaves"/>) and runs the record's checks again on any re-check
     /// (<paramref name="recheckAll"/>), as the emitted <c>__Rechecked()</c> does.</summary>

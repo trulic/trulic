@@ -6966,7 +6966,9 @@ caller returns a callee's rejection, and a landing rejects as §3.3 says. In
 `(n + 9223372036854775800) - Risky(n)` the sum overflows before `Risky` runs,
 and in `Quiet(n) - Loud(n)` a rejection of `Quiet` stops `Loud`. A record or a
 case built by name runs its fields in the order the source writes them, not in
-the order of its declaration. An emitting callee's value is read the same way,
+the order of its declaration. A `with` runs its values and indexes as written
+too, also where a nested or indexed path rebuilds a field in one place: in
+`r with { A.X: n, B: Risky(n), A.Y: Loud(n) }`, `Risky` runs before `Loud`. An emitting callee's value is read the same way,
 and its intents join the caller's in that order (§7.2.1). So `Risky(n) + 1`,
 `Risky(Risky(n))`, `Box { Value: Risky(n) }`, `Risky(n).Text` and a `match`
 over an emitting call all see the value.
@@ -8266,6 +8268,8 @@ var updated = current with {
 **Key Points:**
 
 - The transformation is deterministic and predictable
+- The values run in written order (§4.3). When the grouping would run one before a value written ahead of it, the
+  generated code holds the values in temporaries first
 - No runtime overhead - same performance as manual nested updates
 - Type safety is enforced at compile-time
 - Each intermediate level maintains immutability

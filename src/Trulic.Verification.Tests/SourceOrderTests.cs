@@ -145,6 +145,150 @@ public sealed class SourceOrderTests
         Assert.Equal(comparison.Emitted, comparison.Compared);
     }
 
+    private const string NestedPrelude = """
+
+        error Fault {
+          Middle
+          Later
+        }
+
+        type Small: Integer
+          check value < 3 rejects SmallTooBig("small is below three")
+
+        type Medium: Integer
+          check value < 5 rejects MediumTooBig("medium is below five")
+
+        shape Inner {
+          X: Integer
+          Y: Integer
+        }
+
+        shape Outer {
+          A: Inner
+          B: Integer
+        }
+
+        shape Limits {
+          X: Integer
+          Y: Medium
+        }
+
+        shape Guarded {
+          A: Limits
+          S: Small
+        }
+
+        shape Rows {
+          L: List<Inner>
+        }
+
+        pure G(n: Integer): Integer
+          rejects Fault.Middle
+          check n < 5 rejects Fault.Middle
+          verify "below five" {
+            (1) == 1
+            (5) rejects Fault.Middle
+          }
+        {
+          return n
+        }
+
+        pure H(n: Integer): Integer
+          rejects Fault.Later
+          check n < 5 rejects Fault.Later
+          verify "below five" {
+            (1) == 1
+            (5) rejects Fault.Later
+          }
+        {
+          return n
+        }
+        """;
+
+    private const string NestedCalls = """
+        pure Calls(n: Integer): Integer
+          rejects Fault
+          verify "the call written first rejects first" {
+            (1) == 1
+            (9) rejects Fault.Middle
+          }
+        {
+          let start = Outer { A: Inner { X: 0, Y: 0 }, B: 0 }
+          let o = start with { A.X: n, B: G(n), A.Y: H(n) }
+          return o.B
+        }
+        """;
+
+    private const string NestedLandings = """
+        pure Landings(n: Integer): Integer
+          rejects Small.SmallTooBig | Medium.MediumTooBig
+          verify "the landing written first rejects first" {
+            (1) == 1
+            (2) rejects Medium.MediumTooBig
+            (4) rejects Small.SmallTooBig
+          }
+        {
+          let start = Guarded { A: Limits { X: 0, Y: 0 }, S: 0 }
+          let g = start with { A.X: n, S: n, A.Y: n + 3 }
+          return g.A.X
+        }
+        """;
+
+    private const string NestedBranch = """
+        pure Branch(n: Integer): Integer
+          rejects Small.SmallTooBig | Medium.MediumTooBig
+          verify "the landing written first rejects first" {
+            (1) == 1
+            (2) rejects Medium.MediumTooBig
+            (4) rejects Small.SmallTooBig
+            (200) == 0
+          }
+        {
+          let start = Guarded { A: Limits { X: 0, Y: 0 }, S: 0 }
+          return n > 100 ? 0 : (start with { A.X: n, S: n, A.Y: n + 3 }).A.X
+        }
+        """;
+
+    private const string NestedIndexed = """
+        pure Indexed(n: Integer): Integer
+          rejects Fault
+          verify "the call written first rejects first" {
+            (1) == 1
+            (9) rejects Fault.Middle
+          }
+        {
+          let start = Rows { L: [Inner { X: 0, Y: 0 }, Inner { X: 0, Y: 0 }] }
+          let _rows = start with { L[0].X: G(n), L[1].X: H(n), L[0].Y: 0 }
+          return n
+        }
+        """;
+
+    /// <summary>A <c>with</c> rebuilds a nested or indexed path in one place, but it runs its values in written
+    /// order: <c>B</c> runs before <c>A.Y</c>, <c>S</c> lands before <c>A.Y</c>, also in a branch that no statement
+    /// prelude reaches, and <c>L[0].X</c> runs before <c>L[1].X</c>. The emitted C# and the Core-IR evaluator give the
+    /// same result for every row.</summary>
+    [Theory]
+    [InlineData("Calls", NestedCalls, 2)]
+    [InlineData("Landings", NestedLandings, 3)]
+    [InlineData("Branch", NestedBranch, 4)]
+    [InlineData("Indexed", NestedIndexed, 2)]
+    public void NestedUpdates_RunTheirValuesInWrittenOrder_OnTheEmittedCSharpAndTheEvaluator(string subject, string function, int count)
+    {
+        var source = $"module Check.Nested{subject}\n\n{NestedPrelude}\n\n{function}";
+        var run = Verify(source);
+        var rows = run.Results.Where(result => result.EntryName.StartsWith(subject + "_", StringComparison.Ordinal)).ToList();
+        Assert.Equal(
+            Enumerable.Repeat((VerificationState.Verified, ""), count),
+            rows.Select(result => (result.State, result.State == VerificationState.Verified ? "" : result.EntryName + ": " + result.Message)));
+
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([(subject + ".trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran, comparison.Report);
+        Assert.True(comparison.Mismatches.Count == 0, comparison.Report);
+        Assert.True(comparison.Refusals.Count == 0, comparison.Report);
+        Assert.Equal(comparison.Emitted, comparison.Compared);
+    }
+
     /// <summary>The proof tier reads a body's operands in source order, so a callee's check covers only what runs
     /// after the call. With the overflow on the left, Z3 finds it and the run confirms it. With the call on the left,
     /// its check excludes every input that would overflow, and Z3 proves the claim.</summary>
