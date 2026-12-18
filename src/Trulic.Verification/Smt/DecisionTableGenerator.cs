@@ -254,7 +254,7 @@ internal static class DecisionTableGenerator
                     // Closure alone cannot rule out shadowing, for example when two columns read the same input.
                     if (rowIndex > 0 && row.IsTrue && constrained
                         && !hir.RemovableRows(table.Expression, [rowIndex]).Contains(rowIndex)
-                        && enc.CanMissEarlierRows(columns, prior, lets, site.Scope))
+                        && enc.CanMissEarlierRows(columns, prior))
                         return Verified(subject, ModuleVcClaim.DecisionTableReachability) with
                         {
                             Message = "No admitted input selects this arm. The decision needs it to cover the full input domain.",
@@ -391,6 +391,7 @@ internal static class DecisionTableGenerator
         private readonly BoundModule _hir;
         private readonly SmtExprEncoder _encoder;
         private bool _completeWitness;
+        private List<BoolExpr>? _definitions;
         private readonly List<(Column Column, Expr Value)> _hybridBindings = new();
         private readonly Dictionary<string, Expr> _witnessTerms = new(System.StringComparer.Ordinal);
 
@@ -403,11 +404,11 @@ internal static class DecisionTableGenerator
         public Status CheckWitness(BoundedSolver solver, IReadOnlyList<Column> columns) =>
             _encoder.CheckWitness(solver, _encoder.DomainAxioms, WitnessTerms(columns));
 
-        public bool CanMissEarlierRows(IReadOnlyList<Column> columns, BoolExpr prior,
-            IReadOnlyDictionary<string, BoundExpr> lets, IReadOnlyDictionary<string, string> scope)
+        public bool CanMissEarlierRows(IReadOnlyList<Column> columns, BoolExpr prior)
         {
+            // Drop input restrictions but keep the definitions that relate the columns.
             var domain = new List<BoolExpr>();
-            if (lets.Count > 0) CollectGuards(columns, [], lets, scope, domain);
+            if (_definitions is not null) domain.AddRange(_definitions);
             CollectDomainAxioms(domain);
             CollectStringLengthFacts(columns, domain);
             using var solver = SolverBounds.NewSolver(_ctx);
@@ -750,7 +751,11 @@ internal static class DecisionTableGenerator
                 catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException && !isColumn) { _completeWitness = false; return; }
                 finally { _encoder.TrimPath(depth); }
                 if (encoded.Sort == nameConst.Sort)
-                    into.Add(_ctx.MkEq(nameConst, encoded));
+                {
+                    var definition = _ctx.MkEq(nameConst, encoded);
+                    into.Add(definition);
+                    (_definitions ??= []).Add(definition);
+                }
                 else if (isColumn)
                     throw new EncoderUnknownException(
                         $"decision-table column '{name}' is a let-alias whose initializer encodes to sort " +
@@ -834,15 +839,19 @@ internal static class DecisionTableGenerator
             if (!env.TryGetValue(name, out var subject))
                 throw new EncoderUnknownException($"path subject `{name}` has no encoded input");
             var predicate = _encoder.PatternPredicate(pattern, subject, bindings);
+            var definesName = false;
             if (bind)
                 foreach (var (binding, value) in bindings)
                     if (env.TryGetValue(binding, out var known) && !known.Equals(value))
                     {
+                        definesName = true;
                         if (columns.TryGetValue(binding, out var hybrid) && hybrid.Kind == ColKind.StringHybrid)
                             _hybridBindings.Add((hybrid, value));
                         else
                             predicate = _ctx.MkAnd(predicate, _ctx.MkEq(known, value));
                     }
+            // The payload has this value only on the constructor that binds it.
+            if (definesName) (_definitions ??= []).Add(predicate);
             return predicate;
         }
 
