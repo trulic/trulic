@@ -49,21 +49,23 @@ public sealed class CoreEvaluatorExampleTests(ITestOutputHelper output)
         }
 
         pure Double(value: Integer): Integer
+        {
+          return value * 2
+
           verify "doubles" {
             (2) == 4
           }
-        {
-          return value * 2
         }
 
         pure Twice(parcel: Parcel): Integer
+        {
+          return parcel.Twice
+
           verify "reads the example" {
             (Parcel.Small) == 4
             (Parcel.Small) == 5
             (Parcel { Items: [Item.One], Weight: 4, Twice: 1 }) == 1
           }
-        {
-          return parcel.Twice
         }
         """;
 

@@ -43,8 +43,11 @@ public class CallerRowGatingTests
                 (1 / 3) rejects NotFine.Coarse
               }
             pure G(x: Integer): Integer
+            {
+              return x
+
               verify "g" { (1) == 1 }
-            { return x }
+            }
             """;
         var module = Parse(source);
         Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module.Module]).Diagnostics,
@@ -85,8 +88,11 @@ public class CallerRowGatingTests
         var module = Parse($$"""
             module SuggestionLoss
             pure F(x: Rational, flag: Boolean): Rational
+            {
+              if (flag) { return x rounded Floor to {{precision}} } return 0
+
               verify "zero" { (1, false) == 0 }
-            { if (flag) { return x rounded Floor to {{precision}} } return 0 }
+            }
             """);
         Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module.Module]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -314,7 +320,7 @@ public class CallerRowGatingTests
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         string Source(int copies) => "module Edit.Owners\nerror Fault { Bad }\n"
             + string.Join("\n", Enumerable.Repeat(declaration.Replace("rejects Bad", "rejects Fault.Bad", System.StringComparison.Ordinal), copies))
-            + "\npure F(): Integer verify \"ok\" { () == 1 } { return 1 }\n";
+            + "\npure F(): Integer {\n  return 1\n\n  verify \"ok\" { () == 1 }\n}\n";
         workspace.OpenDocument(uri, Source(1));
         await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
         workspace.UpdateDocument(uri, Source(count));
@@ -341,24 +347,28 @@ public class CallerRowGatingTests
             type Item: Integer
               check value > 0 && value < 10 rejects Fault.Bad
             pure Other(flag: Boolean): Integer
-              verify "other" { (false) == 0 }
             {
               if (flag) { return 1 }
               return 0
+
+              verify "other" { (false) == 0 }
             }
             """;
         const string appSource = """
             module Gate.CheckApp
             import Gate.CheckLib { Item, Fault }
             pure Caller(n: Integer): Integer rejects Fault
+            {
+              let item = Item(n); return n
+
               verify "all leaves" {
                 (0) rejects Fault.Bad
                 (1) == 1
                 (10) rejects Fault.Bad
               }
-            { let item = Item(n); return n }
+            }
             """;
-        const string sentinel = "TRULIC3005: Other: then branch of `if (flag)` (line 8) is reached by no verify row. "
+        const string sentinel = "TRULIC3005: Other: then branch of `if (flag)` (line 7) is reached by no verify row. "
             + "The inputs (flag = true) reach it: `trulic compile fix` adds the row `(true) == ___`, and the expected value is yours to state";
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
@@ -377,7 +387,7 @@ public class CallerRowGatingTests
         var actual = Errors();
         Assert.Equal(2, actual.Length);
         AssertIntegerSuggestion(actual[0],
-            "TRULIC3005: Item: the false side of check `value < 10` (line 4) is reached by no verify row. Previously reached through Gate.CheckApp.Caller: Caller \"all leaves\" row at 7:5. ",
+            "TRULIC3005: Item: the false side of check `value < 10` (line 4) is reached by no verify row. Previously reached through Gate.CheckApp.Caller: Caller \"all leaves\" row at 10:5. ",
             "value", value => value >= 10);
         Assert.Equal(sentinel, actual[1]);
     }
@@ -394,9 +404,6 @@ public class CallerRowGatingTests
         module Gate.Lib
 
         pure Clamp(n: Integer): Integer
-          verify "clamp" {
-            (5) == 5
-          }
         {
           if (n < 0) {
             return 0
@@ -405,17 +412,22 @@ public class CallerRowGatingTests
             return 100
           }
           return n
+
+          verify "clamp" {
+            (5) == 5
+          }
         }
 
         pure Other(n: Integer): Integer
-          verify "other" {
-            (1) == 1
-          }
         {
           if (n > 9) {
             return 9
           }
           return n
+
+          verify "other" {
+            (1) == 1
+          }
         }
         """;
 
@@ -425,11 +437,12 @@ public class CallerRowGatingTests
         import Gate.Lib { Clamp }
 
         pure Price(n: Integer): Integer
+        {
+          return Clamp(n)
+
           verify "price" {
             (-3) == 0
           }
-        {
-          return Clamp(n)
         }
         """;
 
@@ -437,7 +450,7 @@ public class CallerRowGatingTests
     {
         Assert.Equal(2, actual.Length);
         AssertIntegerSuggestion(actual[0],
-            "TRULIC3005 (11,16): Clamp: then branch of `if (n > 100)` (line 11) is reached by no verify row. ",
+            "TRULIC3005 (8,16): Clamp: then branch of `if (n > 100)` (line 8) is reached by no verify row. ",
             "n", n => n > 100);
         AssertOtherOwed(actual[1]);
     }
@@ -446,13 +459,13 @@ public class CallerRowGatingTests
     {
         Assert.Equal(2, actual.Length);
         var clamp = AssertIntegerSuggestion(actual[0],
-            $"TRULIC3005 (8,14): Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row. Previously reached through {previousCaller}. ",
+            $"TRULIC3005 (5,14): Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. Previously reached through {previousCaller}. ",
             "n", n => n < 0);
         return (clamp, AssertOtherOwed(actual[1]));
     }
 
     private static string AssertOtherOwed(string actual) => AssertIntegerSuggestion(actual,
-        "TRULIC3005 (22,14): Other: then branch of `if (n > 9)` (line 22) is reached by no verify row. ",
+        "TRULIC3005 (20,14): Other: then branch of `if (n > 9)` (line 20) is reached by no verify row. ",
         "n", n => n > 9);
 
     private static string AssertIntegerSuggestion(string actual, string diagnostic, string parameter, Func<long, bool> reachesOutcome)
@@ -501,9 +514,9 @@ public class CallerRowGatingTests
 
     private static async Task PartialCallbacksAsync(bool closeCallee, bool rejectRecheck, int finalRace = 0, int wrongPopulation = 0)
     {
-        const string dependency = "module Gate.Dependency\npure Normalize(n: Integer): Integer verify \"own\" { (5) == 5 } { return n }";
-        const string sentinelSource = "module Gate.Sentinel\npure Sentinel(flag: Boolean): Integer verify \"own\" { (false) == 0 } { if (flag) { return 1 } return 0 }";
-        const string sentinelOwed = "TRULIC3005 (2,81): Sentinel: then branch of `if (flag)` (line 2) is reached by no verify row. The inputs (flag = true) reach it: `trulic compile fix` adds the row `(true) == ___`, and the expected value is yours to state";
+        const string dependency = "module Gate.Dependency\npure Normalize(n: Integer): Integer {\n  return n\n\n  verify \"own\" { (5) == 5 }\n}";
+        const string sentinelSource = "module Gate.Sentinel\npure Sentinel(flag: Boolean): Integer {\n  if (flag) { return 1 } return 0\n\n  verify \"own\" { (false) == 0 }\n}";
+        const string sentinelOwed = "TRULIC3005 (3,13): Sentinel: then branch of `if (flag)` (line 3) is reached by no verify row. The inputs (flag = true) reach it: `trulic compile fix` adds the row `(true) == ___`, and the expected value is yours to state";
         var lib = Parse(Lib.Replace("module Gate.Lib", "module Gate.Lib\nimport Gate.Dependency { Normalize }", System.StringComparison.Ordinal)
             .Replace("return n", "return Normalize(n)", System.StringComparison.Ordinal));
         var app = Parse(App);
@@ -518,12 +531,12 @@ public class CallerRowGatingTests
             await coordinator.OnDocumentChangedAsync(path, module);
         string[] observed = [];
         await WaitUntilAsync(() => (observed = Owed(coordinator, Workspace)).Length == 2);
-        const string other = "TRULIC3005 (23,14): Other: then branch of `if (n > 9)` (line 23) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested";
-        Assert.True(new[] { "TRULIC3005 (12,16): Clamp: then branch of `if (n > 100)` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested", other }.SequenceEqual(observed), string.Join("\n", observed));
+        const string other = "TRULIC3005 (21,14): Other: then branch of `if (n > 9)` (line 21) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested";
+        Assert.True(new[] { "TRULIC3005 (9,16): Clamp: then branch of `if (n > 100)` (line 9) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested", other }.SequenceEqual(observed), string.Join("\n", observed));
         app = Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal));
         await coordinator.OnDocumentChangedAsync("app.trulic", app);
         await WaitUntilAsync(() => (observed = Owed(coordinator, Workspace)).Any(s => s.Contains("if (n < 0)", System.StringComparison.Ordinal)));
-        var expected = new[] { "TRULIC3005 (9,14): Clamp: then branch of `if (n < 0)` (line 9) is reached by no verify row. Previously reached through Gate.App.Price: Price \"price\" row at 7:5. The verifier could not name inputs a row can write that reach it, so no row is suggested", other };
+        var expected = new[] { "TRULIC3005 (6,14): Clamp: then branch of `if (n < 0)` (line 6) is reached by no verify row. Previously reached through Gate.App.Price: Price \"price\" row at 10:5. The verifier could not name inputs a row can write that reach it, so no row is suggested", other };
         Assert.True(expected.SequenceEqual(observed), string.Join("\n", observed));
         await coordinator.OnDocumentClosedAsync("dep.trulic");
         if (closeCallee) await coordinator.OnDocumentClosedAsync("lib.trulic");
@@ -666,7 +679,7 @@ public class CallerRowGatingTests
             await WaitUntilAsync(() => Owed(coordinator).Any(s => s.Contains("if (n < 0)", System.StringComparison.Ordinal)));
             gate.Release();
             await older.WaitAsync(HangGuard.Bound);
-            AssertLowOwed(Owed(coordinator), "Gate.App.Checkout: Checkout \"price\" row at 7:5");
+            AssertLowOwed(Owed(coordinator), "Gate.App.Checkout: Checkout \"price\" row at 10:5");
         }
         finally
         {
@@ -702,7 +715,7 @@ public class CallerRowGatingTests
         var edited = Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal));
         System.Collections.Generic.IReadOnlyList<SourceModule> Edited() => [lib, edited];
         await WaitUntilAsync(() => Owed(coordinator, Edited).Length == 2);
-        AssertLowOwed(Owed(coordinator, Edited), "Gate.App.Price: Price \"price\" row at 7:5");
+        AssertLowOwed(Owed(coordinator, Edited), "Gate.App.Price: Price \"price\" row at 10:5");
     }
 
     /// <summary>
@@ -726,7 +739,7 @@ public class CallerRowGatingTests
         await coordinator.OnDocumentClosedAsync("app.trulic");
 
         var originalText = Lib.ReplaceLineEndings("\n");
-        var editedText = originalText.Replace("return n\n}\n\npure Other", "return n + 0\n}\n\npure Other", System.StringComparison.Ordinal);
+        var editedText = originalText.Replace("return n\n\n  verify \"clamp\"", "return n + 0\n\n  verify \"clamp\"", System.StringComparison.Ordinal);
         Assert.NotEqual(originalText, editedText);
         var edited = Parse(editedText);
         await coordinator.OnDocumentChangedAsync("lib.trulic", edited);
@@ -759,7 +772,7 @@ public class CallerRowGatingTests
         await SettledAsync(coordinator);
         Assert.Contains("lib.trulic", refreshed);
         var owed = Owed(coordinator);
-        var rows = AssertLowOwed(owed, "Gate.App.Price: Price \"price\" row at 7:5");
+        var rows = AssertLowOwed(owed, "Gate.App.Price: Price \"price\" row at 10:5");
         Assert.Equal(owed, Owed(coordinator));
         var suggested = coordinator.ExtraDiagnosticsForFile("lib.trulic").Where(d => d.Code == "TRULIC3005").Select(d => (d.SuggestedRow!.Function, d.SuggestedRow.Row)).ToArray();
         Assert.Equal(new[] { ("Clamp", rows.Clamp), ("Other", rows.Other) }, suggested);
@@ -795,9 +808,6 @@ public class CallerRowGatingTests
         module Gate.Door
 
         pure Ok(n: Integer): Boolean
-          verify "ok" {
-            (0) == false
-          }
         {
           if (n > 1) {
             return true
@@ -806,6 +816,10 @@ public class CallerRowGatingTests
             return true
           }
           return false
+
+          verify "ok" {
+            (0) == false
+          }
         }
 
         union Door {
@@ -845,12 +859,12 @@ public class CallerRowGatingTests
 
         await WaitUntilAsync(() => Owed(coordinator).Length > 0);
         AssertIntegerSuggestion(Assert.Single(Owed(coordinator)),
-            "TRULIC3005 (11,15): Ok: then branch of `if (n < -5)` (line 11) is reached by no verify row. ",
+            "TRULIC3005 (8,15): Ok: then branch of `if (n < -5)` (line 8) is reached by no verify row. ",
             "n", n => n < -5);
         await coordinator.OnDocumentChangedAsync("lib.trulic", Parse(Guarded.Replace("Lock(Closed, 2)", "Lock(Closed, -6)", System.StringComparison.Ordinal)));
         await WaitUntilAsync(() => Owed(coordinator).Any(s => s.Contains("if (n > 1)", System.StringComparison.Ordinal)));
         AssertIntegerSuggestion(Assert.Single(Owed(coordinator)),
-            "TRULIC3005 (8,14): Ok: then branch of `if (n > 1)` (line 8) is reached by no verify row. Previously reached through Gate.Door.Door: Door \"locking\" row at 29:7. ",
+            "TRULIC3005 (5,14): Ok: then branch of `if (n > 1)` (line 5) is reached by no verify row. Previously reached through Gate.Door.Door: Door \"locking\" row at 30:7. ",
             "n", n => n > 1);
     }
 

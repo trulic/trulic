@@ -38,12 +38,13 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         module Editor.Active
 
         pure Passes(n: Integer): Boolean
+        {
+          return n > 12
+
           verify "boundary" {
             (5) == false
             (20) == true
           }
-        {
-          return n > 12
         }
         """;
 
@@ -51,12 +52,13 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         module Editor.Active
 
         pure Passes(n: Integer): Boolean
+        {
+          return n > 10
+
           verify "boundary" {
             (5) == false
             (20) == true
           }
-        {
-          return n > 10
         }
         """;
 
@@ -66,11 +68,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         import Editor.Active
 
         pure Calls(n: Integer): Boolean
+        {
+          return Passes(n)
+
           verify "through caller" {
             (20) == true
           }
-        {
-          return Passes(n)
         }
         """;
 
@@ -80,11 +83,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         import Editor.Active
 
         pure Calls(n: Integer): Boolean
+        {
+          return Passes(n)
+
           verify "through caller" {
             (12) == false
           }
-        {
-          return Passes(n)
         }
         """;
 
@@ -92,11 +96,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         module Editor.Unrelated
 
         pure Other(n: Integer): Integer
+        {
+          return n + 1
+
           verify "adds" {
             (1) == 2
           }
-        {
-          return n + 1
         }
         """;
 
@@ -203,12 +208,13 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             module Lib.Gate
 
             pure Big(n: Integer): Boolean
+            {
+              return n > 20
+
               verify "sizes" {
                 ({{big}}) == true
                 (10) == false
               }
-            {
-              return n > 20
             }
             """;
         Write("trulic.json", """{ "projects": ["Lib", "App"] }""");
@@ -221,11 +227,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             import Lib.Gate
 
             pure AtTwenty(n: Integer): Boolean
+            {
+              BODY
+
               verify "edge" {
                 (20) == false
               }
-            {
-              BODY
             }
             """.Replace("BODY", appBody, StringComparison.Ordinal));
         var workspace = new TrulicWorkspace();
@@ -395,11 +402,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             module Editor.Caller
 
             pure Calls(n: Integer): Boolean
+            {
+              return n > 0
+
               verify "standalone" {
                 (12) == true
               }
-            {
-              return n > 0
             }
             """;
         workspace.UpdateDocument(callerUri, callerNoImport.ReplaceLineEndings("\n"), version: 3);
@@ -418,11 +426,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             import Editor.Active
 
             pure ExtraCheck(n: Integer): Boolean
+            {
+              return Passes(n)
+
               verify "extra" {
                 (13) == false
               }
-            {
-              return Passes(n)
             }
             """.ReplaceLineEndings("\n");
         var extraUri = WriteFile("Extra.trulic", extraSource);
@@ -724,15 +733,16 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             module Editor.Days
 
             pure Size(day: Date): Integer
-              verify "size" {
-                ("2026-01-02") == 2
-                ("2026-01-03") == 3
-              }
             {
               if (day.Day == 3) {
                 return 3
               }
               return 2
+
+              verify "size" {
+                ("2026-01-02") == 2
+                ("2026-01-03") == 3
+              }
             }
             """;
         var daysUri = WriteFile("Days.trulic", sizeInitial);
@@ -777,12 +787,13 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             import Editor.Ext { Twice }
 
             pure Passes(n: Integer): Boolean
+            {
+              return n > 10
+
               verify "boundary" {
                 (10) == false
                 (20) == true
               }
-            {
-              return n > 10
             }
             """;
         WriteFile("Ext.trulic", externSource);
@@ -817,12 +828,13 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             module Editor.Active
 
             pure Passes(n: Integer): Boolean
+            {
+              return n > 10
+
               verify "boundary" {
                 (10) == false
                 (20) == true
               }
-            {
-              return n > 10
             }
             """;
         var activeUri = WriteFile("Active.trulic", source);
@@ -878,12 +890,13 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             module Editor.Active
 
             pure Passes(n: Integer): Boolean
+            {
+              return n > 10
+
               verify "boundary" {
                 (10) == false
                 (20) == true
               }
-            {
-              return n > 10
             }
             """;
         var activeUri = WriteFile("Active.trulic", killedAtTen);
@@ -931,12 +944,13 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             module Editor.Active
 
             pure Passes(n: Integer): Boolean
+            {
+              return n > 10
+
               verify "boundary" {
                 (5) == false
                 (20) == true
               }
-            {
-              return n > 10
             }
 
             pure Helper(n: Integer): Integer
@@ -1108,11 +1122,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             module Editor.Helper
 
             pure Allows(n: Integer): Boolean
+            {
+              return n > 0
+
               verify "allows" {
                 (12) == true
               }
-            {
-              return n > 0
             }
             """;
         var hostImplPath = Path.Combine(_root, "SiblingHost.impl.cs");
@@ -1295,11 +1310,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             module Editor.Helper
 
             pure Allows(n: Integer): Boolean
+            {
+              return n > 0
+
               verify "allows" {
                 (12) == true
               }
-            {
-              return n > 0
             }
             """;
         var hostImplPath = Path.Combine(_root, "DelHelperHost.impl.cs");
@@ -1365,11 +1381,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             module Editor.Helper
 
             pure Allows(n: Integer): Boolean
+            {
+              return n > 0
+
               verify "allows" {
                 (12) == true
               }
-            {
-              return n > 0
             }
             """;
         var hostImplPath = Path.Combine(_root, "DelHelperBuildOnlyHost.impl.cs");
@@ -1750,26 +1767,33 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             import Editor.Host
 
             pure ViaHost(n: Integer): Boolean
-              verify "through host" { (12) == false }
             {
                 return match CheckViaHost(n) {
                     Unexpected => true,
                     value => value,
                 }
+
+                verify "through host" { (12) == false }
             }
 
             pure Same(n: Integer): Integer
+            {
+              return n
+
               verify "same row" { (1) == 1 }
               verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
-            { return n }
+            }
             """);
         var unrelatedUri = WriteFile("Unrelated.trulic", """
             module Editor.Unrelated
 
             pure Same(n: Integer): Integer
+            {
+              return n
+
               verify "same row" { (1) == 1 }
               verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
-            { return n }
+            }
             """);
         var workspace = OpenWatchedHostWorkspace(hostUri);
         var publisher = new RecordingDecorationPublisher();
@@ -1828,9 +1852,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             import Editor.Host
 
             pure Same(n: Integer): Integer
+            {
+              return n
+
               verify "same row" { (1) == 1 }
               verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
-            { return n }
+            }
             """);
         var workspace = OpenWatchedHostWorkspace(hostUri);
         using var verification = new LiveVerificationCoordinator(
@@ -1876,9 +1903,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             import Editor.Host
 
             pure Same(n: Integer): Integer
+            {
+              return n
+
               verify "same row" { (1) == 1 }
               verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
-            { return n }
+            }
             """;
         var callerUri = WriteFile("Caller.trulic", callerSource);
         var workspace = OpenWatchedHostWorkspace(hostUri);
@@ -1925,21 +1955,25 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             import Editor.Host
 
             pure Classify(n: Integer): Integer
-              verify "branches" {
-                (1) == 1
-                (2) == 1
-              }
             {
               return match CheckViaHost(n) {
                 Unexpected => 0,
                 value => value ? 1 : 1,
               }
+
+              verify "branches" {
+                (1) == 1
+                (2) == 1
+              }
             }
 
             pure Same(n: Integer): Integer
+            {
+              return n
+
               verify "same row" { (1) == 1 }
               verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
-            { return n }
+            }
             """;
         var callerUri = WriteFile("Caller.trulic", callerSource);
         var workspace = OpenWatchedHostWorkspace(hostUri);
@@ -1999,9 +2033,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             import Editor.Host
 
             pure Same(n: Integer): Integer
+            {
+              return n
+
               verify "same row" { (1) == 1 }
               verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
-            { return n }
+            }
             """);
         var workspace = OpenWatchedHostWorkspace(hostUri);
         using var verification = new LiveVerificationCoordinator(

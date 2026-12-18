@@ -24,14 +24,15 @@ public sealed class DocsVerificationStatusTests
         module Test.Docs.Refused
 
         pure Half(n: Decimal, note: String): Rational
+        {
+          return n / 2.0 rounded HalfUp to 2
+
           verify "concrete case" {
             (11.23, "a") == 5.62
           }
           verify "halving rounds" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
             (n, note) == n / 2.0 rounded HalfUp to 2
           }
-        {
-          return n / 2.0 rounded HalfUp to 2
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -41,14 +42,15 @@ public sealed class DocsVerificationStatusTests
         module Test.Docs.Sampled
 
         pure Half(n: Decimal): Rational
+        {
+          return n / 2.0
+
           verify "concrete case" {
             (10.0) == 5.0
           }
           verify "halves" forall (n, scope: SampleScope) where scope.Values == scope.Values {
             (n) == n / 2.0
           }
-        {
-          return n / 2.0
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -57,12 +59,13 @@ public sealed class DocsVerificationStatusTests
         module Test.Docs.Vacuous
 
         pure Identity(n: Integer): Integer
+        {
+          return n
+
           verify "identity" { (1) == 1 }
           verify "contradictory domain" forall (n) where n > 0 && n < 0 {
             (n) == n
           }
-        {
-          return n
         }
         """;
 
@@ -178,14 +181,15 @@ public sealed class DocsVerificationStatusTests
         module Test.Docs.Skipped
 
         pure Double(n: Integer): Integer
+        {
+          return n * 2
+
           verify "wrong expectation" {
             (3) == 7
           }
           verify "doubling is even" forall (n) where n >= 0 && n <= 1000 {
             (n) == n + n
           }
-        {
-          return n * 2
         }
         """;
 

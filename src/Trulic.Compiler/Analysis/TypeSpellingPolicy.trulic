@@ -14,7 +14,26 @@ rationale {
 
 /// The advice the pointing error gives for a foreign spelling of a
 /// built-in. Empty for a name that is no known foreign spelling.
-pure ForeignSpellingAdvice(name: String): String
+pure ForeignSpellingAdvice(name: String): String {
+  return match name {
+    "Int64" => "write `Integer`; bound it with a `check` clause"
+    "Int32" => "write `Integer`; bound it with a `check` clause"
+    "Byte" => "write `Integer`; bound it with a `check` clause"
+    "int" => "write `Integer`; bound it with a `check` clause"
+    "long" => "write `Integer`; bound it with a `check` clause"
+    "short" => "write `Integer`; bound it with a `check` clause"
+    "uint" => "write `Integer`; bound it with a `check` clause"
+    "ulong" => "write `Integer`; bound it with a `check` clause"
+    "DateTime" => "it names no zone; write `LocalDateTime`, or `Instant` for a point in time"
+    "Guid" => "write `Uuid`"
+    "string" => "write `String`"
+    "bool" => "write `Boolean`"
+    "decimal" => "write `Decimal`"
+    "double" => "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
+    "float" => "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
+    _ => ""
+  }
+
   verify "whole-number spellings" {
     ("Int64") == "write `Integer`; bound it with a `check` clause"
     ("Int32") == "write `Integer`; bound it with a `check` clause"
@@ -41,47 +60,9 @@ pure ForeignSpellingAdvice(name: String): String
     ("Bytes") == ""
     ("Invoice") == ""
   }
-{
-  return match name {
-    "Int64" => "write `Integer`; bound it with a `check` clause"
-    "Int32" => "write `Integer`; bound it with a `check` clause"
-    "Byte" => "write `Integer`; bound it with a `check` clause"
-    "int" => "write `Integer`; bound it with a `check` clause"
-    "long" => "write `Integer`; bound it with a `check` clause"
-    "short" => "write `Integer`; bound it with a `check` clause"
-    "uint" => "write `Integer`; bound it with a `check` clause"
-    "ulong" => "write `Integer`; bound it with a `check` clause"
-    "DateTime" => "it names no zone; write `LocalDateTime`, or `Instant` for a point in time"
-    "Guid" => "write `Uuid`"
-    "string" => "write `String`"
-    "bool" => "write `Boolean`"
-    "decimal" => "write `Decimal`"
-    "double" => "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
-    "float" => "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
-    _ => ""
-  }
 }
 
-pure ArticleOf(name: String): String
-  verify "closed vocabulary" {
-    ("Boolean") == "a"
-    ("Bytes") == "a"
-    ("CalendarDuration") == "a"
-    ("Date") == "a"
-    ("DayOfWeek") == "a"
-    ("Decimal") == "a"
-    ("Duration") == "a"
-    ("Instant") == "an"
-    ("Integer") == "an"
-    ("LocalDateTime") == "a"
-    ("Rational") == "a"
-    ("String") == "a"
-    ("Time") == "a"
-    ("Uuid") == "a"
-    ("Zone") == "a"
-    ("Invoice") == ""
-  }
-{
+pure ArticleOf(name: String): String {
   return match name {
     "Boolean" => "a"
     "Bytes" => "a"
@@ -100,34 +81,43 @@ pure ArticleOf(name: String): String
     "Zone" => "a"
     _ => ""
   }
-}
 
-pure ExactRepresentationMember(name: String): String
   verify "closed vocabulary" {
-    ("Integer") == "toIntegerExact()"
-    ("Decimal") == "toDecimalExact()"
+    ("Boolean") == "a"
+    ("Bytes") == "a"
+    ("CalendarDuration") == "a"
+    ("Date") == "a"
+    ("DayOfWeek") == "a"
+    ("Decimal") == "a"
+    ("Duration") == "a"
+    ("Instant") == "an"
+    ("Integer") == "an"
+    ("LocalDateTime") == "a"
+    ("Rational") == "a"
+    ("String") == "a"
+    ("Time") == "a"
+    ("Uuid") == "a"
+    ("Zone") == "a"
     ("Invoice") == ""
   }
-{
+}
+
+pure ExactRepresentationMember(name: String): String {
   return match name {
     "Integer" => "toIntegerExact()"
     "Decimal" => "toDecimalExact()"
     _ => ""
   }
+
+  verify "closed vocabulary" {
+    ("Integer") == "toIntegerExact()"
+    ("Decimal") == "toDecimalExact()"
+    ("Invoice") == ""
+  }
 }
 
 /// The type of an uncaptured literal. Empty means the literal needs a slot.
-pure DefaultLiteralType(kind: String): String
-  verify "literal kinds" {
-    ("String") == "String"
-    ("Integer") == "Integer"
-    ("Decimal") == "Rational"
-    ("Boolean") == "Boolean"
-    ("None") == ""
-    ("HexByte") == "Integer"
-    ("unknown") == ""
-  }
-{
+pure DefaultLiteralType(kind: String): String {
   return match kind {
     "String" => "String"
     "Integer" => "Integer"
@@ -136,5 +126,15 @@ pure DefaultLiteralType(kind: String): String
     "None" => ""
     "HexByte" => "Integer"
     _ => ""
+  }
+
+  verify "literal kinds" {
+    ("String") == "String"
+    ("Integer") == "Integer"
+    ("Decimal") == "Rational"
+    ("Boolean") == "Boolean"
+    ("None") == ""
+    ("HexByte") == "Integer"
+    ("unknown") == ""
   }
 }

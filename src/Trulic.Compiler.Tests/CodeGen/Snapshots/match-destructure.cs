@@ -1010,7 +1010,7 @@ public static class MatchDestructureFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-            __line = 25;
+            __line = 20;
             global::Test.MatchDestructure.Shape @__trulic_match_subject0 = s;
             {
                 if (@__trulic_match_subject0 is global::Test.MatchDestructure.Shape.Variants.Circle __m0 && __m0.Radius is var r)
@@ -1053,7 +1053,7 @@ public static class MatchDestructureFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-            __line = 46;
+            __line = 40;
             global::Test.MatchDestructure.Shape @__trulic_match_subject1 = s;
             {
                 if (@__trulic_match_subject1 is global::Test.MatchDestructure.Shape.Variants.Circle __m2 && __m2.Radius is var r && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 10))))
@@ -1101,7 +1101,7 @@ public static class MatchDestructureFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-            __line = 67;
+            __line = 61;
             global::Test.MatchDestructure.Shape @__trulic_match_subject2 = s;
             bool @__trulic_match_matched3 = false;
             {
@@ -1109,7 +1109,7 @@ public static class MatchDestructureFunctions
                 {
                     @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 0);
-                    __line = 69;
+                    __line = 63;
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "flat");
                 }
             }
@@ -1118,7 +1118,7 @@ public static class MatchDestructureFunctions
                 {
                     @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 1);
-                    __line = 72;
+                    __line = 66;
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "big");
                 }
             }
@@ -1127,7 +1127,7 @@ public static class MatchDestructureFunctions
                 {
                     @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 2);
-                    __line = 75;
+                    __line = 69;
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "small");
                 }
             }
@@ -1136,7 +1136,7 @@ public static class MatchDestructureFunctions
                 {
                     @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 3);
-                    __line = 78;
+                    __line = 72;
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "tall");
                 }
             }
@@ -1145,7 +1145,7 @@ public static class MatchDestructureFunctions
                 {
                     @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 4);
-                    __line = 81;
+                    __line = 75;
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "wide");
                 }
             }
@@ -1154,7 +1154,7 @@ public static class MatchDestructureFunctions
                 {
                     @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 5);
-                    __line = 84;
+                    __line = 78;
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "dot");
                 }
             }
@@ -1184,7 +1184,7 @@ public static class MatchDestructureFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Blob>(0, "b", b);
-            __line = 110;
+            __line = 108;
             global::Test.MatchDestructure.Blob @__trulic_match_subject4 = b;
             {
                 if (@__trulic_match_subject4 is global::Test.MatchDestructure.Blob.Variants.Circle __m7 && __m7.Radius is var r && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 3))))
@@ -1225,7 +1225,7 @@ public static class MatchDestructureFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-            __line = 135;
+            __line = 131;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Box>(__call, __stage, __line, new Box(Content: s));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -1256,7 +1256,7 @@ public static class MatchDestructureFunctions
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(1, "urgent", urgent);
-            __line = 151;
+            __line = 150;
             global::Test.MatchDestructure.Shape @__trulic_match_column5 = s;
             bool @__trulic_match_column6 = urgent;
             {

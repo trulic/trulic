@@ -25,21 +25,22 @@ public class HandlingFormSuccessArmLspTests
 
         /// Makes a status.
         pure Make(s: String): Status
-          verify "makes" {
-            ("a") == Status.Full("a")
-            ("") == Status.Empty
-          }
         {
           if (s == "") {
             return Status.Empty
           }
           return Status.Full(s)
+
+          verify "makes" {
+            ("a") == Status.Full("a")
+            ("") == Status.Empty
+          }
         }
         """;
 
-    /// <summary>The handling form's success arm on line 31, column 5, its
-    /// error arm on line 33 and an ordinary match of the success type on
-    /// line 45. <c>Shade</c> declares a namesake of the success case and the
+    /// <summary>The handling form's success arm on line 27, column 5, its
+    /// error arm on line 29 and an ordinary match of the success type on
+    /// line 43. <c>Shade</c> declares a namesake of the success case and the
     /// error union declares none.</summary>
     private static string App(string successArm) => $$"""
         module Gq.App
@@ -55,39 +56,42 @@ public class HandlingFormSuccessArmLspTests
         pure Risky(s: String): Status
           rejects L
           check s != "x" rejects L.Bad
+        {
+          return Make(s)
+
           verify "r" {
             ("a") == Make("a")
             ("x") rejects L.Bad
           }
-        {
-          return Make(s)
         }
 
         /// The host.
         pure Host(s: String): String
-          verify "v" {
-            ("a") == "other"
-            ("") == "-"
-            ("x") == "bad"
-          }
         {
           return match Risky(s) {
             {{successArm}} => "-"
             v => "other"
             L.Bad => "bad"
           }
+
+          verify "v" {
+            ("a") == "other"
+            ("") == "-"
+            ("x") == "bad"
+          }
         }
 
         /// Plain.
         pure Plain(s: String): String
-          verify "p" {
-            ("") == "-"
-            ("a") == "other"
-          }
         {
           return match Make(s) {
             Empty => "-"
             _ => "other"
+          }
+
+          verify "p" {
+            ("") == "-"
+            ("a") == "other"
           }
         }
 
@@ -118,7 +122,7 @@ public class HandlingFormSuccessArmLspTests
     [MemberData(nameof(SuccessArms))]
     public void Definition_OfTheSuccessArm_IsTheSuccessTypesCase(string arm, int column)
     {
-        var definition = DefinitionResolver.Resolve(Open(arm), AppUri, 31, column);
+        var definition = DefinitionResolver.Resolve(Open(arm), AppUri, 27, column);
 
         Assert.NotNull(definition);
         Assert.Equal((LibUri, 6, 3), (definition.Uri, definition.Line, definition.Column));
@@ -129,9 +133,9 @@ public class HandlingFormSuccessArmLspTests
     public void References_OfTheSuccessCase_ListTheArmOnce_FromEitherEnd(string arm, int column)
     {
         var workspace = Open(arm);
-        var expected = new[] { (AppUri, 31, column), (AppUri, 45, 5), (LibUri, 13, 20), (LibUri, 17, 19) };
+        var expected = new[] { (AppUri, 27, column), (AppUri, 43, 5), (LibUri, 13, 19), (LibUri, 19, 20) };
 
-        foreach (var (uri, line, col) in new[] { (AppUri, 31, column), (LibUri, 6, 3) })
+        foreach (var (uri, line, col) in new[] { (AppUri, 27, column), (LibUri, 6, 3) })
         {
             var references = ReferencesResolver.Resolve(workspace, uri, line, col, includeDeclaration: false);
             Assert.Equal(expected, Sorted(references.Select(r => (r.Uri, r.Line, r.Column))));
@@ -144,11 +148,11 @@ public class HandlingFormSuccessArmLspTests
     {
         var workspace = Open(arm);
 
-        var outcome = RenameEngine.Rename(workspace, AppUri, 31, column, "Void");
+        var outcome = RenameEngine.Rename(workspace, AppUri, 27, column, "Void");
 
         Assert.Null(outcome.Refusal);
         Assert.Equal(
-            new[] { (AppUri, 31, column), (AppUri, 45, 5), (LibUri, 6, 3), (LibUri, 13, 20), (LibUri, 17, 19) },
+            new[] { (AppUri, 27, column), (AppUri, 43, 5), (LibUri, 6, 3), (LibUri, 13, 19), (LibUri, 19, 20) },
             Sorted(outcome.Edits!.Select(e => (e.Uri, e.Line, e.Column))));
         Assert.All(outcome.Edits!, e => Assert.Equal(("Void", 5), (e.NewText, e.Length)));
     }
@@ -160,7 +164,7 @@ public class HandlingFormSuccessArmLspTests
         workspace.OpenDocument(LibUri, Lib);
         workspace.OpenDocument(AppUri, App("Empty").Replace("v => \"other\"", "Full(m) => \"other\"", StringComparison.Ordinal));
 
-        var definition = DefinitionResolver.Resolve(workspace, AppUri, 32, 5);
+        var definition = DefinitionResolver.Resolve(workspace, AppUri, 28, 5);
 
         Assert.NotNull(definition);
         Assert.Equal((LibUri, 5, 3), (definition.Uri, definition.Line, definition.Column));
@@ -175,10 +179,10 @@ public class HandlingFormSuccessArmLspTests
 
         var bad = ReferencesResolver.Resolve(workspace, AppUri, 7, 3, includeDeclaration: false);
         Assert.Equal(
-            new[] { (AppUri, 13, 28), (AppUri, 16, 21), (AppUri, 33, 7) },
+            new[] { (AppUri, 13, 28), (AppUri, 19, 21), (AppUri, 29, 7) },
             Sorted(bad.Select(r => (r.Uri, r.Line, r.Column))));
 
-        var shade = ReferencesResolver.Resolve(workspace, AppUri, 52, 3, includeDeclaration: true);
-        Assert.Equal(new[] { (AppUri, 52, 3) }, Sorted(shade.Select(r => (r.Uri, r.Line, r.Column))));
+        var shade = ReferencesResolver.Resolve(workspace, AppUri, 55, 3, includeDeclaration: true);
+        Assert.Equal(new[] { (AppUri, 55, 3) }, Sorted(shade.Select(r => (r.Uri, r.Line, r.Column))));
     }
 }

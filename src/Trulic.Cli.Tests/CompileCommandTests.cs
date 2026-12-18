@@ -30,12 +30,13 @@ public sealed class CompileCommandTests
             import Audit.Policy
 
             pure Quote(n: Integer): Boolean
+            {
+              return Approved(n)
+
               verify "example" { (20) == false }
               verify "all" forall (n) where n == 8000000 + 1 {
                 (n) == false
               }
-            {
-              return Approved(n)
             }
             """;
         InTempWorkspace(desk, dir =>
@@ -44,12 +45,13 @@ public sealed class CompileCommandTests
                 module Audit.Policy
 
                 pure Approved(n: Integer): Boolean
+                {
+                  return n < 20
+
                   verify "cutoff" {
                     (20) == false
                     (19) == true
                   }
-                {
-                  return n < 20
                 }
                 """);
             string Guide() => File.ReadLines(Path.Combine(dir, "docs", "generated", "Audit.Desk.md"))
@@ -57,7 +59,7 @@ public sealed class CompileCommandTests
 
             var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
-            Assert.Contains("ERR TRULIC3007 Module.trulic(7,3): Forall claim 'all' on `Audit.Desk.Quote` undischarged", output);
+            Assert.Contains("ERR TRULIC3007 Module.trulic(10,3): Forall claim 'all' on `Audit.Desk.Quote` undischarged", output);
             Assert.Equal("- **all** _[unverified]_ — `forall (n) where n == 8000000 + 1`", Guide());
 
             File.WriteAllText(Path.Combine(dir, "Module.trulic"), desk.Replace("(20)", "(8000001)", StringComparison.Ordinal));
@@ -65,7 +67,7 @@ public sealed class CompileCommandTests
             {
                 (exit, output) = RunVerify(dir);
                 Assert.Equal(0, exit);
-                Assert.Contains("WRN TRULIC3006 Module.trulic(7,3)", output);
+                Assert.Contains("WRN TRULIC3006 Module.trulic(10,3)", output);
                 Assert.Equal("- **all** _[sampled(1)]_ — each assertion held on at least this many samples — `forall (n) where n == 8000000 + 1`", Guide());
             }
         });
@@ -80,14 +82,17 @@ public sealed class CompileCommandTests
             type OrderId: Integer
             type Orders: List<OrderId>
             pure Same(): List<UserId>
-            verify "mixed" { () == Orders([1]).Value }
-            { return [1] }
+            {
+              return [1]
+
+              verify "mixed" { () == Orders([1]).Value }
+            }
             """, dir =>
         {
             var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
             var generated = Path.Combine(dir, "docs", "generated");
-            Assert.Equal("  ERR TRULIC2093 Module.trulic(6,18): operator `==` mixes distinct constrained aliases `UserId` and `OrderId` inside its operands — sibling aliases are nominally distinct even when they share a base \ntype, so comparing them defeats the distinction the aliases exist to create\n"
+            Assert.Equal("  ERR TRULIC2093 Module.trulic(9,20): operator `==` mixes distinct constrained aliases `UserId` and `OrderId` inside its operands — sibling aliases are nominally distinct even when they share a base \ntype, so comparing them defeats the distinction the aliases exist to create\n"
                 + "       unwrap the contained alias chains to their raw bases before comparing the containers\n"
                 + $"Docs: 1 file(s) written to {generated}.\n"
                 + "Build aborted due to compilation errors.\n", output);
@@ -104,16 +109,17 @@ public sealed class CompileCommandTests
         InTempWorkspace("""
             module Bare
             pure F(n: Integer): Integer
-              verify "v" { (1) == 1 }
             {
               n
+
+              verify "v" { (1) == 1 }
             }
             """, dir =>
         {
             var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
             var generated = Path.Combine(dir, "docs", "generated");
-            Assert.Equal("  ERR TRULIC1001 Module.trulic(5,3): expected a statement (`let`, `return`, `reject`, `emit`, `if`, or `match`), found `n`\n"
+            Assert.Equal("  ERR TRULIC1001 Module.trulic(4,3): expected a statement (`let`, `return`, `reject`, `emit`, `if`, or `match`), found `n`\n"
                 + "       blocks contain only statements; write `return <value>` to return a value\n"
                 + $"Docs: 1 file(s) written to {generated}.\n"
                 + "Build aborted due to compilation errors.\n", output);
@@ -145,12 +151,13 @@ public sealed class CompileCommandTests
                 pure Number(n: Integer): Integer
                     rejects Fault
                     check n != 0 rejects Fault.Zero
+                {
+                    return n
+
                     verify "checked" {
                         (2) == 2
                         (0) rejects Fault.Zero
                     }
-                {
-                    return n
                 }
 
                 """);
@@ -160,12 +167,10 @@ public sealed class CompileCommandTests
                 import Test.Cases { Answer }
                 import Test.Events as Answer
 
-                pure Mid(n: Integer): Answer
-                    verify "wraps" {
-                        (0) == Cases.Answer.Number(0)
-                    }
-                {
+                pure Mid(n: Integer): Answer {
                     return Cases.Answer.Number(n)
+
+                    verify "wraps" { (0) == Cases.Answer.Number(0) }
                 }
 
                 """);
@@ -186,8 +191,11 @@ public sealed class CompileCommandTests
             module Incomplete
             union State { A, B }
             pure Pick(s: State): Integer
+            {
+              return match s { A => 1 }
+
               verify "a" { (State.A) == 1 }
-            { return match s { A => 1 } }
+            }
             """, dir =>
         {
             var (exit, output) = RunVerify(dir);
@@ -210,8 +218,11 @@ public sealed class CompileCommandTests
         const string source = """
             module MissingBudget
             pure F(x: Rational, flag: Boolean): Rational
+            {
+              if (flag) { return x rounded Floor to 2000 } return 0
+
               verify "zero" { (1, false) == 0 }
-            { if (flag) { return x rounded Floor to 2000 } return 0 }
+            }
             """;
         InTempWorkspace(source, dir =>
         {
@@ -233,16 +244,19 @@ public sealed class CompileCommandTests
         var source = $$"""
             module GridBudget
             pure Fine(x: Rational): Rational
+            {
+              return x rounded HalfUp to {{precision}}
+
               verify "row" { (1.0) == 1.0 }
               verify "identity" forall(x) { (x) == x }
-            { return x rounded HalfUp to {{precision}} }
+            }
             """;
         InTempWorkspace(source, dir =>
         {
             var report = Path.Combine(dir, "cases.trx");
             var (exit, output) = RunVerify(dir, "--report", "trx=" + report, "--report", "junit=cases.xml");
             Assert.True(exit == 1, $"Exit {exit}: {output}");
-            BuildReportTests.Check(dir, ("Fine_row", "Passed"), ("TRULIC3007 GridBudget.Fine (4,3)", "Error"));
+            BuildReportTests.Check(dir, ("Fine_row", "Passed"), ("TRULIC3007 GridBudget.Fine (7,3)", "Error"));
             Assert.Contains("backend numeral encoding budget", File.ReadAllText(report), StringComparison.Ordinal);
             Assert.DoesNotContain("sampled(", File.ReadAllText(report), StringComparison.Ordinal);
         });
@@ -259,9 +273,12 @@ public sealed class CompileCommandTests
         const string source = """
             module Test.Metrics
             pure Pick(b: Boolean): Integer
+            {
+              return b ? 1 : 0
+
               verify "both" { (true) == 1
                 (false) == 0 }
-            { return b ? 1 : 0 }
+            }
             """;
         InTempWorkspace(source, dir =>
         {
@@ -278,11 +295,12 @@ public sealed class CompileCommandTests
         module Test.Verify.Pass
 
         pure Double(n: Integer): Integer
+        {
+          return n * 2
+
           verify "concrete case" {
             (3) == 6
           }
-        {
-          return n * 2
         }
         """;
 
@@ -292,11 +310,12 @@ public sealed class CompileCommandTests
         module Test.Verify.Fail
 
         pure Double(n: Integer): Integer
+        {
+          return n * 2
+
           verify "wrong expectation" {
             (3) == 7
           }
-        {
-          return n * 2
         }
         """;
 
@@ -308,14 +327,15 @@ public sealed class CompileCommandTests
         module Test.Verify.Refused
 
         pure Half(n: Decimal, note: String): Rational
+        {
+          return n / 2.0 rounded HalfUp to 2
+
           verify "concrete case" {
             (11.23, "a") == 5.62
           }
           verify "refused: neither tier answers" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
             (n, note) == n / 2.0 rounded HalfUp to 2
           }
-        {
-          return n / 2.0 rounded HalfUp to 2
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -328,14 +348,15 @@ public sealed class CompileCommandTests
         module Test.Verify.Unverified
 
         pure Wrap(n: Integer): List<Integer>
+        {
+          return [n]
+
           verify "wraps" {
             (5) == [5]
           }
           verify "a list is not SMT-encodable" forall (n) {
             (n) == [n]
           }
-        {
-          return [n]
         }
         """;
 
@@ -345,11 +366,12 @@ public sealed class CompileCommandTests
         module Test.Verify.Broken
 
         pure Double(n: Integer): Integer
+        {
+          return n * missing
+
           verify "concrete case" {
             (3) == 6
           }
-        {
-          return n * missing
         }
         """;
 
@@ -369,12 +391,13 @@ public sealed class CompileCommandTests
         module Test.Verify.Vacuous
 
         pure Identity(n: Integer): Integer
+        {
+          return n
+
           verify "identity" { (1) == 1 }
           verify "contradictory domain" forall (n) where n > 0 && n < 0 {
             (n) == n
           }
-        {
-          return n
         }
         """;
 
@@ -440,9 +463,10 @@ public sealed class CompileCommandTests
             module Test.RowLabels
 
             pure Margin(revenue: Decimal, cost: Decimal): Rational
-              verify "row" { (1000.0, 600.0) == 400.0 }
             {
               return revenue - cost
+
+              verify "row" { (1000.0, 600.0) == 400.0 }
             }
             """, dir =>
         {
@@ -482,12 +506,10 @@ public sealed class CompileCommandTests
         InTempWorkspace("""
             module Test.Spelling
 
-            pure FirstPlusCount(xs: List<Integer>): Integer
-                verify "row" {
-                    ([0, 1, -1, 2]) == 3
-                }
-            {
+            pure FirstPlusCount(xs: List<Integer>): Integer {
                 return xs.filter(x => x > 0)[0] + xs.filter(x => x > 0).Length
+
+                verify "row" { ([0, 1, -1, 2]) == 3 }
             }
             """.ReplaceLineEndings("\n") + "\n", dir =>
         {
@@ -636,9 +658,9 @@ public sealed class CompileCommandTests
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(1, exit);
-            Assert.Contains($"ERR TRULIC3025 Module.trulic(5,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains($"ERR TRULIC3025 Module.trulic(8,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains(
-                "  UNV  Module.trulic(5,3) forall_Identity_contradictory_domain",
+                "  UNV  Module.trulic(8,3) forall_Identity_contradictory_domain",
                 Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains("Cross-check: the run confirmed 0 of 1 Z3 answer(s), found 1 claim(s) with an empty assertion domain.", Unwrapped(output), StringComparison.Ordinal);
             Assert.DoesNotContain("TRULIC3018", output, StringComparison.Ordinal);
@@ -658,10 +680,11 @@ public sealed class CompileCommandTests
             module Test.Verify.Text
 
             pure Same(s: String): String
-              verify "base" { ("a") == "a" }
-              verify "identity" forall (s) { (s) == s }
             {
               return s
+
+              verify "base" { ("a") == "a" }
+              verify "identity" forall (s) { (s) == s }
             }
             """, dir =>
         {
@@ -669,7 +692,7 @@ public sealed class CompileCommandTests
 
             Assert.Equal(0, exit);
             Assert.Contains(
-                "  PASS Module.trulic(5,3) forall_Same_identity"
+                "  PASS Module.trulic(8,3) forall_Same_identity"
                 + "       not cross-checked: the interpreter cannot judge Z3's input: "
                 + "binding `s` is `String`; raw String is not in the day-one generator set (#279)",
                 Unwrapped(output), StringComparison.Ordinal);
@@ -690,9 +713,9 @@ public sealed class CompileCommandTests
             File.WriteAllText(Path.Combine(dir, "trulic.json"),
                 $$"""{ "diagnostics": { "TRULIC3025": "{{severity}}" }, "verify": { "failOn": [] } }""");
             var (exit, output) = RunVerify(dir, "--report", "trx=cases.trx", "--report", "junit=cases.xml");
-            BuildReportTests.Check(dir, ("Identity_identity", "Passed"), ("TRULIC3025 Test.Verify.Vacuous.Identity (5,3)", "Failed"));
+            BuildReportTests.Check(dir, ("Identity_identity", "Passed"), ("TRULIC3025 Test.Verify.Vacuous.Identity (8,3)", "Failed"));
             Assert.Equal(1, exit);
-            Assert.Contains($"ERR TRULIC3025 Module.trulic(5,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains($"ERR TRULIC3025 Module.trulic(8,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains("Diagnostic 'TRULIC3025' cannot be overridden", Unwrapped(output), StringComparison.Ordinal);
         });
     }
@@ -706,11 +729,14 @@ public sealed class CompileCommandTests
         const string source = """
             module Audit.Amount
             pure Credit(n: Integer): Integer
+            {
+              return n
+
               verify "below" { (-12) == -12 }
               verify "all" forall (n) where n * n >= 0 {
                 (n) != 4000000000
               }
-            { return n }
+            }
             """;
         InTempWorkspace(source, dir =>
         {
@@ -719,10 +745,10 @@ public sealed class CompileCommandTests
             for (var attempt = 0; attempt < 2; attempt++)
             {
                 var (exit, output) = RunVerify(dir, "--report", "trx=cases.trx", "--report", "junit=cases.xml");
-                BuildReportTests.Check(dir, ("Credit_below", "Passed"), ($"TRULIC3026 Audit.Amount.Credit ({4 + attempt},33)", "Failed"));
+                BuildReportTests.Check(dir, ("Credit_below", "Passed"), ($"TRULIC3026 Audit.Amount.Credit ({7 + attempt},33)", "Failed"));
                 Assert.Equal(1, exit);
                 Assert.Contains("Diagnostic 'TRULIC3026' cannot be overridden", Unwrapped(output), StringComparison.Ordinal);
-                Assert.Contains($"ERR TRULIC3026 Module.trulic({4 + attempt},33): Forall claim 'all' on `Audit.Amount.Credit`: arithmetic overflow is reachable in the `where` clause",
+                Assert.Contains($"ERR TRULIC3026 Module.trulic({7 + attempt},33): Forall claim 'all' on `Audit.Amount.Credit`: arithmetic overflow is reachable in the `where` clause",
                     Unwrapped(output), StringComparison.Ordinal);
                 File.WriteAllText(Path.Combine(dir, "Module.trulic"), "\n" + source);
             }
@@ -738,10 +764,11 @@ public sealed class CompileCommandTests
         InTempWorkspace("""
             module Audit.Bands
             pure Fee(kg: Integer): Integer
-              verify "rates" { (19) == 5
-                (21) == 12 }
             {
               return match kg { < 20 => 5, > 20 => 12 }
+
+              verify "rates" { (19) == 5
+                (21) == 12 }
             }
             """, dir =>
         {
@@ -750,7 +777,7 @@ public sealed class CompileCommandTests
             var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
             Assert.Contains("Diagnostic 'TRULIC3027' cannot be overridden", Unwrapped(output), StringComparison.Ordinal);
-            Assert.Contains("ERR TRULIC3027 Module.trulic(6,10)", Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains("ERR TRULIC3027 Module.trulic(4,10)", Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains("kg = 20", Unwrapped(output), StringComparison.Ordinal);
         });
     }
@@ -863,7 +890,7 @@ public sealed class CompileCommandTests
                         <class name="Test.Verify.Pass.Double" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="1">
                           <methods />
                           <lines>
-                            <line number="8" hits="1" branch="false" />
+                            <line number="5" hits="1" branch="false" />
                           </lines>
                         </class>
                       </classes>
@@ -879,17 +906,18 @@ public sealed class CompileCommandTests
         module Test.Verify.Abs
 
         pure Abs(n: Integer): Integer
-          verify "negative input flips sign" {
-            (-5) == 5
-          }
-          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
-            (n) == n
-          }
         {
           if (n < 0) {
             return 0 - n
           } else {
             return n
+          }
+
+          verify "negative input flips sign" {
+            (-5) == 5
+          }
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
           }
         }
         """;
@@ -917,9 +945,9 @@ public sealed class CompileCommandTests
                         <class name="Test.Verify.Abs.Abs" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="2">
                           <methods />
                           <lines>
-                            <line number="11" hits="2" branch="true" condition-coverage="100% (2/2)" />
-                            <line number="12" hits="1" branch="false" />
-                            <line number="14" hits="1" branch="false" proven="true" />
+                            <line number="5" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                            <line number="6" hits="1" branch="false" />
+                            <line number="8" hits="1" branch="false" proven="true" />
                           </lines>
                         </class>
                       </classes>
@@ -935,10 +963,6 @@ public sealed class CompileCommandTests
         module Test.Verify.Dead
 
         pure Sign(n: Integer): Integer
-          verify "signs" {
-            (-3) == -1
-            (0) == 1
-          }
         {
           if (n < 0) {
             return -1
@@ -949,11 +973,16 @@ public sealed class CompileCommandTests
               return 0
             }
           }
+
+          verify "signs" {
+            (-3) == -1
+            (0) == 1
+          }
         }
         """;
 
     private const string DeadElseMessage =
-        "Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it.";
+        "Sign: else branch (line 10) is unreachable: the conditions on lines 5 and 8 leave no input for it. Remove it.";
 
     [Fact]
     public void DeadOutcome_FailsTheBuild_ByDefault()
@@ -963,7 +992,7 @@ public sealed class CompileCommandTests
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(1, exit);
-            Assert.Contains($"ERR TRULIC3022 Module.trulic(14,12): {DeadElseMessage}", Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains($"ERR TRULIC3022 Module.trulic(10,12): {DeadElseMessage}", Unwrapped(output), StringComparison.Ordinal);
         });
     }
 
@@ -977,7 +1006,7 @@ public sealed class CompileCommandTests
             var (exit, output) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
 
             Assert.Equal(0, exit);
-            Assert.Contains($"WRN TRULIC3022 Module.trulic(14,12): {DeadElseMessage}", Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains($"WRN TRULIC3022 Module.trulic(10,12): {DeadElseMessage}", Unwrapped(output), StringComparison.Ordinal);
             var expected = """
                 <?xml version="1.0" encoding="utf-8"?>
                 <coverage line-rate="1" branch-rate="1" lines-covered="4" lines-valid="4" branches-covered="3" branches-valid="3" complexity="3" version="trulic" timestamp="0">
@@ -990,10 +1019,10 @@ public sealed class CompileCommandTests
                         <class name="Test.Verify.Dead.Sign" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="3">
                           <methods />
                           <lines>
-                            <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
-                            <line number="10" hits="1" branch="false" />
-                            <line number="12" hits="1" branch="true" condition-coverage="100% (1/1)" />
-                            <line number="13" hits="1" branch="false" />
+                            <line number="5" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                            <line number="6" hits="1" branch="false" />
+                            <line number="8" hits="1" branch="true" condition-coverage="100% (1/1)" />
+                            <line number="9" hits="1" branch="false" />
                           </lines>
                         </class>
                       </classes>
@@ -1011,19 +1040,21 @@ public sealed class CompileCommandTests
         module Test.Verify.Lowered
 
         pure Identity(n: Integer): Integer
+        {
+          return n
+
           verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
             (n) == n
           }
-        {
-          return n
         }
 
         pure Twice(n: Integer): Integer
+        {
+          return n * 2
+
           verify "doubles" {
             (2) == 5
           }
-        {
-          return n * 2
         }
         """;
 
@@ -1076,11 +1107,12 @@ public sealed class CompileCommandTests
         module Test.App
 
         pure Twice(n: Integer): Integer
+        {
+          return n * 2
+
           verify "doubles" {
             (2) == 5
           }
-        {
-          return n * 2
         }
         """;
 
@@ -1090,11 +1122,12 @@ public sealed class CompileCommandTests
         module Test.App
 
         pure Twice(n: Integer): Integer
+        {
+          return n * 2
+
           verify "doubles" fulfills("ABC-1") {
             (3) == 6
           }
-        {
-          return n * 2
         }
 
         """;
@@ -1102,7 +1135,7 @@ public sealed class CompileCommandTests
     private static string UnknownTrackerLines(string severity) =>
         $"  {severity} TRULIC4007 Module.trulic(3,1): Fulfills reference 'ABC-1' uses prefix 'ABC' but no tracker is configured for it. "
         + "Add a 'ABC' entry to the 'trackers' map in trulic.json to enable linking.\n"
-        + $"  {severity} TRULIC4007 Module.trulic(4,3): Fulfills reference 'ABC-1' uses prefix 'ABC' but no tracker is configured for it. "
+        + $"  {severity} TRULIC4007 Module.trulic(7,3): Fulfills reference 'ABC-1' uses prefix 'ABC' but no tracker is configured for it. "
         + "Add a 'ABC' entry to the 'trackers' map in trulic.json to enable linking.\n";
 
     private static string UnknownTrackerOutput(string docsLines, string verdict) =>
@@ -1167,7 +1200,7 @@ public sealed class CompileCommandTests
             Assert.Equal(1, exit);
             Assert.Equal(
                 $"  WRN TRULIC4006: Diagnostic '{code}' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored.\n"
-                + "  FAIL Module.trulic(5,5) Twice \"doubles\" row 1 (n = 2)\n"
+                + "  FAIL Module.trulic(8,5) Twice \"doubles\" row 1 (n = 2)\n"
                 + "       expected 5\n"
                 + "       actual   4\n"
                 + "  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.\n"
@@ -1235,14 +1268,15 @@ public sealed class CompileCommandTests
         module Test.Verify.ClaimOnly
 
         private pure Abs(n: Integer): Integer
-          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
-            (n) == n
-          }
         {
           if (n < 0) {
             return 0 - n
           } else {
             return n
+          }
+
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
           }
         }
         """;
@@ -1272,9 +1306,9 @@ public sealed class CompileCommandTests
                         <class name="Test.Verify.ClaimOnly.Abs" filename="Module.trulic" line-rate="0.6667" branch-rate="0.5" complexity="2">
                           <methods />
                           <lines>
-                            <line number="8" hits="1" branch="true" condition-coverage="50% (1/2)" proven="true" />
-                            <line number="9" hits="0" branch="false" />
-                            <line number="11" hits="1" branch="false" proven="true" />
+                            <line number="5" hits="1" branch="true" condition-coverage="50% (1/2)" proven="true" />
+                            <line number="6" hits="0" branch="false" />
+                            <line number="8" hits="1" branch="false" proven="true" />
                           </lines>
                         </class>
                       </classes>
@@ -1823,12 +1857,15 @@ public sealed class CompileCommandTests
           }
 
         pure Id(a: Integer): Integer
+        {
+          return a
+
           verify "concrete case" { (1) == 1 }
           verify "identity" forall (a, amount: Positive, scope: SampleScope)
             where amount > 0 && scope.Values == scope.Values {
             (a) == a
           }
-        { return a }
+        }
         shape SampleScope { Values: List<Integer> }
         """;
 
@@ -1872,14 +1909,15 @@ public sealed class CompileCommandTests
         module Test.Verify.Clean
 
         pure Id(n: Decimal): Rational
+        {
+          return n / 2.0
+
           verify "concrete case" {
             (1.0) == 0.5
           }
           verify "halves" forall (n, scope: SampleScope) where scope.Values == scope.Values {
             (n) == n / 2.0
           }
-        {
-          return n / 2.0
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -2002,14 +2040,15 @@ public sealed class CompileCommandTests
           }
 
         pure Add(a: Amount, b: Amount): Rational
+        {
+          return (a + b) / 2.0
+
           verify "concrete case" {
             (1.0, 2.0) == 1.5
           }
           verify "the mean commutes" forall (a, b, scope: SampleScope) where scope.Values == scope.Values {
             (a, b) == (b + a) / 2.0
           }
-        {
-          return (a + b) / 2.0
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -2056,8 +2095,8 @@ public sealed class CompileCommandTests
         Directory.CreateDirectory(Path.Combine(dir, ".git"));
         Directory.CreateDirectory(Path.Combine(dir, "a"));
         Directory.CreateDirectory(Path.Combine(dir, "b"));
-        File.WriteAllText(Path.Combine(dir, "a", "A.trulic"), "module Walk.A\n\npure One(): Integer\n  verify \"one\" {\n    () == 1\n  }\n{\n  return 1\n}\n");
-        File.WriteAllText(Path.Combine(dir, "b", "B.trulic"), "module Walk.B\n\npure Two(): Integer\n  verify \"two\" {\n    () == 3\n  }\n{\n  return 2\n}\n");
+        File.WriteAllText(Path.Combine(dir, "a", "A.trulic"), "module Walk.A\n\npure One(): Integer\n{\n  return 1\n\n  verify \"one\" {\n    () == 1\n  }\n}\n");
+        File.WriteAllText(Path.Combine(dir, "b", "B.trulic"), "module Walk.B\n\npure Two(): Integer\n{\n  return 2\n\n  verify \"two\" {\n    () == 3\n  }\n}\n");
         try
         {
             var (exit, output) = RunVerify(Path.Combine(dir, "a"));

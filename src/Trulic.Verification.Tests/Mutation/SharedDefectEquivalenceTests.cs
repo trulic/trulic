@@ -14,9 +14,10 @@ public class SharedDefectEquivalenceTests
     private static ParsedModule Parse(string body) => TrulicParser.Parse($$"""
         module Probe.SharedDefects
         pure Compute(n: Integer): Integer
-          verify "zero" { (0) == 0 }
         {
           {{body}}
+
+          verify "zero" { (0) == 0 }
         }
         """);
 
@@ -63,9 +64,12 @@ public class SharedDefectEquivalenceTests
             pure Compute(n: Integer): Integer
               rejects Fault
               check {{condition}} rejects Fault.Outside
+            {
+              BODY
+
               verify "zero" { (0) == 0 }
               verify "bound" { (9223372036854775807) rejects Fault.Outside }
-            { BODY }
+            }
             """;
         var result = Compare(TrulicParser.Parse(template.Replace("BODY", originalBody, StringComparison.Ordinal)),
             TrulicParser.Parse(template.Replace("BODY", candidateBody, StringComparison.Ordinal)));
@@ -82,14 +86,20 @@ public class SharedDefectEquivalenceTests
             pure Guard(n: Integer): Integer
               rejects Fault
               check n < 9223372036854775807 rejects Fault.Outside
+            {
+              return n + 1
+
               verify "safe" { (0) == 1 }
               verify "bound" { (9223372036854775807) rejects Fault.Outside }
-            { return n + 1 }
+            }
             pure Compute(n: Integer): Integer
               rejects Fault
+            {
+              return Guard(n) - 1
+
               verify "safe" { (0) == 0 }
               verify "bound" { (9223372036854775807) rejects Fault.Outside }
-            { return Guard(n) - 1 }
+            }
             """);
         Assert.Equal(EquivalenceAssessment.Proved(), Compare(module, module));
     }
@@ -100,8 +110,11 @@ public class SharedDefectEquivalenceTests
         var module = TrulicParser.Parse("""
             module Probe.SharedPrecision
             pure Compute(n: Decimal): Rational
+            {
+              return n / 3.0
+
               verify "zero" { (0.0) == 0.0 }
-            { return n / 3.0 }
+            }
             """);
         var result = Compare(module, module);
         Assert.Equal(EquivalenceVerdict.Proved, result.Verdict);
@@ -137,12 +150,15 @@ public class SharedDefectEquivalenceTests
         var source = """
             module Probe.SharedAbs
             pure Abs(n: Integer): Integer
+            {
+              if (n < 0) { return 0 - n } return n
+
               verify "signs" {
                 (-1) == 1
                 (0) == 0
                 (1) == 1
               }
-            { if (n < 0) { return 0 - n } return n }
+            }
             """;
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -176,9 +192,12 @@ public class SharedDefectEquivalenceTests
         var module = TrulicParser.Parse("""
             module Probe.OrdinaryDefects
             pure Compute(n: Integer): Integer
+            {
+              return (n + 1) - 1
+
               verify "zero" { (0) == 0 }
               verify "identity" forall (n) { (n) == (n + 1) - 1 }
-            { return (n + 1) - 1 }
+            }
             """);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);

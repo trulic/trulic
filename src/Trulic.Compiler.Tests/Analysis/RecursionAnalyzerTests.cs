@@ -334,11 +334,12 @@ public class RecursionAnalyzerTests
         Assert.Empty(AnalyzeSources("""
             module Test.Rec
             pure Loop(n: Integer): Integer
+            {
+              return n
+
               verify "the row calls the function it verifies" {
                 (Loop(0)) == 0
               }
-            {
-              return n
             }
             """));
     }
@@ -354,11 +355,12 @@ public class RecursionAnalyzerTests
         var diags = AnalyzeSources("""
             module Test.Rec
             pure Loop(n: Integer): Integer
+            {
+              return Loop(n)
+
               verify "the row calls the function it verifies" {
                 (Loop(0)) == 0
               }
-            {
-              return Loop(n)
             }
             """);
 
@@ -378,14 +380,16 @@ public class RecursionAnalyzerTests
         Assert.Empty(AnalyzeSources("""
             module Test.Rec
             pure Double(n: Integer): Integer
-              verify "via Half" { (Half(4)) == 4 }
             {
               return n * 2
+
+              verify "via Half" { (Half(4)) == 4 }
             }
             pure Half(n: Integer): Integer
-              verify "half" { (4) == 2 }
             {
               return Double(n) / 4 rounded Floor to 0
+
+              verify "half" { (4) == 2 }
             }
             """));
     }
@@ -401,9 +405,10 @@ public class RecursionAnalyzerTests
         Assert.Empty(AnalyzeSources("""
             module Test.Rec
             pure Clamp(n: Integer): Integer
-              verify "idempotent" { (Clamp(5)) == 5 }
             {
               return n
+
+              verify "idempotent" { (Clamp(5)) == 5 }
             }
             """));
     }

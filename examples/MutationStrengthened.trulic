@@ -10,12 +10,12 @@ rationale {
 }
 
 /// Flat shipping fee: parcels over 20 kg pay the bulk rate.
-pure ParcelFee(weightKg: Integer): Integer
+pure ParcelFee(weightKg: Integer): Integer {
+  return weightKg > 20 ? 12 : 5
+
   verify "Bulk and standard rates" {
     (30) == 12
     (20) == 5
     (10) == 5
   }
-{
-  return weightKg > 20 ? 12 : 5
 }

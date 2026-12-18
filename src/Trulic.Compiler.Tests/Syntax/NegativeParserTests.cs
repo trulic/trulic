@@ -456,11 +456,12 @@ module Test.Orders
             tag PII propagates
 
             pure Anonymize(input: @PII String): String
+            {
+              return "REDACTED";
+
               verify "Declassification" {
                 ("sensitive") is "REDACTED" not [@PII]
               }
-            {
-              return "REDACTED";
             }
             """);
     }
@@ -474,11 +475,12 @@ module Test.Orders
             tag PII propagates
 
             pure Anonymize(input: @PII String): String
+            {
+              return "REDACTED";
+
               verify "Declassification" {
                 ("sensitive") is "REDACTED" not tagged
               }
-            {
-              return "REDACTED";
             }
             """);
     }
@@ -1440,10 +1442,13 @@ module Test.Orders
             module Test.PBad
 
             pure Identity(n: Integer): Integer
+            {
+              return n;
+
               verify forall (n) {
                 (n) == n
               }
-            { return n; }
+            }
             """);
     }
 
@@ -1455,10 +1460,13 @@ module Test.Orders
             module Test.PBad
 
             pure Identity(n: Integer): Integer
+            {
+              return n;
+
               verify "bad-type" forall (raw:) {
                 (raw) == raw
               }
-            { return n; }
+            }
             """);
     }
 
@@ -1469,10 +1477,13 @@ module Test.Orders
             module Test.PBad
 
             pure Identity(n: Integer): Integer
+            {
+              return n;
+
               verify "no-open" forall (n)
                 (n) == n
               }
-            { return n; }
+            }
             """);
     }
 
@@ -1483,9 +1494,12 @@ module Test.Orders
             module Test.PBad
 
             pure Identity(n: Integer): Integer
+            {
+              return n;
+
               verify "no-close" forall (n) {
                 (n) == n
-            { return n; }
+            }
             """);
     }
 
@@ -1498,10 +1512,13 @@ module Test.Orders
             module Test.PBad
 
             pure Identity(n: Integer): Integer
+            {
+              return n;
+
               verify "misplaced-where" where n >= 0 forall (n) {
                 (n) == n
               }
-            { return n; }
+            }
             """);
     }
 
@@ -1513,10 +1530,13 @@ module Test.Orders
             module Test.CBad
 
             pure Identity(n: Integer): Integer
+            {
+              return n;
+
               verify "bad-fulfills" fulfills( forall (n) {
                 (n) == n
               }
-            { return n; }
+            }
             """);
     }
 
@@ -1567,11 +1587,12 @@ module Test.Orders
         AssertParseFailure("""
             module Test
             pure Sum(a: Integer, b: Integer): Integer
+            {
+              return a + b;
+
               verify "bad" {
                 it == 5
               }
-            {
-              return a + b;
             }
             """);
     }
@@ -1583,11 +1604,12 @@ module Test.Orders
             module Test
             shape Order { Total: Decimal }
             pure Check(o: Order): Order
+            {
+              return o;
+
               verify "bad" {
                 (Order { Total: 1.00 }) is { Total: }
               }
-            {
-              return o;
             }
             """);
     }
@@ -1599,11 +1621,12 @@ module Test.Orders
             module Test
             shape Order { Total: Decimal }
             pure Check(o: Order): Order
+            {
+              return o;
+
               verify "bad" {
                 (Order { Total: 1.00 }) is { Total: > }
               }
-            {
-              return o;
             }
             """);
     }
@@ -1616,11 +1639,12 @@ module Test.Orders
             shape Line { Qty: Integer }
             shape Order { Line: Line }
             pure Check(o: Order): Order
+            {
+              return o;
+
               verify "bad" {
                 (Order { Line: Line { Qty: 1 } }) is { Line: { } }
               }
-            {
-              return o;
             }
             """);
     }

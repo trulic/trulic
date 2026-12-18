@@ -40,70 +40,72 @@ public sealed partial class CoreLowererTests
         }
 
         pure First(p: Copy): Integer
-          verify "v" {
-            (Pair { A: 2, B: 1 }) == 1
-            (Pair { A: 3, B: 1 }) == 0
-          }
         {
           return match p {
             Pair { A: 2 } => 1
             _ => 0
           }
+
+          verify "v" {
+            (Pair { A: 2, B: 1 }) == 1
+            (Pair { A: 3, B: 1 }) == 0
+          }
         }
 
         pure Size(s: Option<String>): Integer
-          verify "some" { (Some("ab")) == 2 }
-          verify "none" { (None) == 0 }
         {
           if (s != None) {
             return s.Length
           }
           return 0
+
+          verify "some" { (Some("ab")) == 2 }
+          verify "none" { (None) == 0 }
         }
 
         pure Nested(b: Holder): Integer
-          verify "some" { (Holder { N: Some("ab"), Item: Some(Box { Count: 1 }) }) == 3 }
-          verify "none" { (Holder { N: Some("ab"), Item: None }) == 0 }
         {
           if (b.N != None && b.Item != None) {
             return b.N.Length + b.Item.Count
           }
           return 0
+
+          verify "some" { (Holder { N: Some("ab"), Item: Some(Box { Count: 1 }) }) == 3 }
+          verify "none" { (Holder { N: Some("ab"), Item: None }) == 0 }
         }
 
         pure Total(xs: List<Decimal>): Integer
-          verify "v" { ([1.5]) == 1 }
         {
           return xs.Length
+
+          verify "v" { ([1.5]) == 1 }
         }
 
         pure Held(o: Option<List<Integer>>): Integer
-          verify "some" { (Some([1, 2])) == 2 }
-          verify "none" { (None) == 0 }
         {
           if (o != None) {
             return Total(o)
           }
           return 0
+
+          verify "some" { (Some([1, 2])) == 2 }
+          verify "none" { (None) == 0 }
         }
 
         pure Member(n: Integer): Integer
           rejects Bad.Worse
-          verify "ok" { (1) == 1 }
-          verify "bad" { (0) rejects Bad.Worse }
         {
           if (n <= 0) {
             reject Bad.Worse
           }
           return n
+
+          verify "ok" { (1) == 1 }
+          verify "bad" { (0) rejects Bad.Worse }
         }
 
         pure Both(n: Integer): Integer
           rejects Bad | Other
-          verify "ok" { (5) == 5 }
-          verify "worse" { (0) rejects Bad.Worse }
-          verify "broken" { (1) rejects Bad.Broken }
-          verify "gone" { (2) rejects Other.Gone }
         {
           if (n == 0) {
             reject Bad.Worse
@@ -115,17 +117,23 @@ public sealed partial class CoreLowererTests
             reject Other.Gone
           }
           return n
+
+          verify "ok" { (5) == 5 }
+          verify "worse" { (0) rejects Bad.Worse }
+          verify "broken" { (1) rejects Bad.Broken }
+          verify "gone" { (2) rejects Other.Gone }
         }
 
         pure Calls(n: Integer): Integer
           rejects Bad | Other
+        {
+          let m = Member(n)
+          return m + Both(n)
+
           verify "ok" { (5) == 10 }
           verify "worse" { (0) rejects Bad.Worse }
           verify "broken" { (1) rejects Bad.Broken }
           verify "gone" { (2) rejects Other.Gone }
-        {
-          let m = Member(n)
-          return m + Both(n)
         }
         """;
 

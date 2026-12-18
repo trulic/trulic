@@ -210,25 +210,27 @@ public class MutationSweepBenchmarks
         }
 
         pure Subtotal(a: Integer, b: Integer): Integer
+        {
+          return a + b
+
           verify "adds" {
             (2, 3) == 5
             (10, 0) == 10
           }
-        {
-          return a + b
         }
 
         pure Grade(n: Integer): Integer
-          verify "graded" {
-            (5) == 0
-            (20) == 1
-            (10) == 1
-          }
         {
           if (n < 10) {
             return 0
           }
           return 1
+
+          verify "graded" {
+            (5) == 0
+            (20) == 1
+            (10) == 1
+          }
         }
         """;
 }

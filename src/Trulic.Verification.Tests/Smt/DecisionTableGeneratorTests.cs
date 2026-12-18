@@ -1112,12 +1112,13 @@ error G {
 pure Gap(n: Integer): Integer
   rejects G
   check n >= 0 rejects G.Negative
+{
+  return n
+
   verify ""g"" {
     (1) == 1
     (-1) rejects Negative
   }
-{
-  return n
 }
 
 union St {
@@ -1164,11 +1165,12 @@ error E {
 }
 
 pure Twice(n: Integer): Integer
+{
+  return n * 2
+
   verify ""t"" {
     (2) == 4
   }
-{
-  return n * 2
 }
 
 union St {
@@ -3145,21 +3147,17 @@ error MathError {
 pure Predecessor(n: Integer): Integer
   rejects MathError
   check n > 0 rejects MathError.DivideByZero
+{
+  return n - 1
+
   verify ""p"" {
     (2) == 1
     (0) rejects DivideByZero
   }
-{
-  return n - 1
 }
 
 pure Route(n: Integer): Integer
   rejects MathError
-  verify ""rows"" {
-    (2) == 1
-    (100) == 2
-    (0) rejects DivideByZero
-  }
 {
   let x = Predecessor(n)
   return match x {
@@ -3169,12 +3167,18 @@ pure Route(n: Integer): Integer
       (>= 50) => 2
     }
   }
+
+  verify ""rows"" {
+    (2) == 1
+    (100) == 2
+    (0) rejects DivideByZero
+  }
 }
 ";
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(Source)]).Diagnostics;
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var unreachable = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
-        Assert.Equal((30, 5), (unreachable.Location.Line, unreachable.Location.Column));
+        Assert.Equal((26, 5), (unreachable.Location.Line, unreachable.Location.Column));
 
         var cov = Assert.Single(Coverage(RunResults(Source)));
         Assert.Equal(VerificationState.Verified, cov.State);

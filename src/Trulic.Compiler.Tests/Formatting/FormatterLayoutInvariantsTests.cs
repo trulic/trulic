@@ -77,8 +77,8 @@ public class FormatterLayoutInvariantsTests
     [Fact]
     public void ALinePastTheWidth_IsAFault_OnlyWhenTheTextShowsABreak()
     {
-        const string breakable = "module M\n\npure F(): Integer\n  verify \"v\" {\n"
-            + "    (1) is { Alpha: 1, Beta: 2, Gamma: 3 }\n  }\n{ return 1; }\n";
+        const string breakable = "module M\n\npure F(): Integer {\n  return 1;\n\n  verify \"v\" {\n"
+            + "    (1) is { Alpha: 1, Beta: 2, Gamma: 3 }\n  }\n}\n";
         const string atomic = "module M\n\ntrait Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa {\n  X: Integer\n}\n";
         var narrow = new FormattingOptions(20, IndentStyle.Spaces2);
 
@@ -150,8 +150,8 @@ public class FormatterLayoutInvariantsTests
     [Fact]
     public void TheWidthRule_NamesALineThePrinterWillNotBreak()
     {
-        const string source = "module M\n\npure F(): Integer\n  verify \"v\" {\n"
-            + "    (1) is { Total: > 9 && (a || b) && c }\n  }\n{ return 1 }\n";
+        const string source = "module M\n\npure F(): Integer {\n  return 1\n\n  verify \"v\" {\n"
+            + "    (1) is { Total: > 9 && (a || b) && c }\n  }\n}\n";
         const string unbroken = "Total: > 9 && (a || b) && c";
         var narrow = new FormattingOptions(16, IndentStyle.Spaces2);
 

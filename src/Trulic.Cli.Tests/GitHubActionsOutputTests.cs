@@ -22,13 +22,13 @@ public sealed class GitHubActionsOutputTests : IDisposable
         module Examples.MutationUnderConstrained
 
         /// Flat shipping fee: parcels over 20 kg pay the bulk rate.
-        pure ParcelFee(weightKg: Integer): Integer
+        pure ParcelFee(weightKg: Integer): Integer {
+          return weightKg > 20 ? 12 : 5
+
           verify "Bulk and standard rates" {
             (30) == 12
             (10) == 5
           }
-        {
-          return weightKg > 20 ? 12 : 5
         }
         """;
 
@@ -108,10 +108,10 @@ public sealed class GitHubActionsOutputTests : IDisposable
             "Mutation: measuring 1 variant(s) in 1 declaration(s).",
             "::endgroup::",
             // The console wraps the diagnostic at 200 columns; the annotation is one line.
-            "  ERR TRULIC3017 Weak.trulic(10,10): Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': "
-                + "`>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart ",
-            "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.",
-            "::error file=Weak.trulic,line=10,col=10,title=TRULIC3017::" + message,
+            "  ERR TRULIC3017 Weak.trulic(5,10): Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': "
+                + "`>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart (weightKg",
+            "= 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.",
+            "::error file=Weak.trulic,line=5,col=10,title=TRULIC3017::" + message,
             "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).",
             "Build failed.",
         ], after);
@@ -139,7 +139,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
 
             **Survivors**
 
-            - `Examples.MutationUnderConstrained.ParcelFee` `Weak.trulic(10,10)`: `>` -> `>=` (TRULIC3017 error)
+            - `Examples.MutationUnderConstrained.ParcelFee` `Weak.trulic(5,10)`: `>` -> `>=` (TRULIC3017 error)
 
             **Slowest declarations**
 
@@ -159,11 +159,12 @@ public sealed class GitHubActionsOutputTests : IDisposable
             module Demo.Flag
 
             pure Flag(b: Boolean, c: Boolean): @Secret Boolean
+            {
+              return !b && c
+
               verify "f" {
                 (false, false) == false
               }
-            {
-              return !b && c
             }
             """);
         var summary = Path.Combine(_dir, "summary.md");
@@ -181,17 +182,17 @@ public sealed class GitHubActionsOutputTests : IDisposable
         [
             "::error file=Flag.trulic,line=3,col=11,title=TRULIC3017::Indistinguishable mutation variant of 'Demo.Flag.Flag': "
                 + "`(b: Boolean, c: Boolean)` -> `(c: Boolean, b: Boolean)`" + hint,
-            "::error file=Flag.trulic,line=8,col=10,title=TRULIC3017::Indistinguishable mutation variant of 'Demo.Flag.Flag': [redacted]" + hint,
+            "::error file=Flag.trulic,line=5,col=10,title=TRULIC3017::Indistinguishable mutation variant of 'Demo.Flag.Flag': [redacted]" + hint,
         ], lines.Where(line => line.StartsWith("::error ", StringComparison.Ordinal)));
         Assert.Equal(
         [
-            "  survived Demo.Flag.Flag: [redacted] Flag.trulic(8,10)",
+            "  survived Demo.Flag.Flag: [redacted] Flag.trulic(5,10)",
             "  survived Demo.Flag.Flag: `(b: Boolean, c: Boolean)` -> `(c: Boolean, b: Boolean)` Flag.trulic(3,11)",
         ], lines.Where(line => line.StartsWith("  survived ", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         Assert.Equal(
         [
             "- `Demo.Flag.Flag` `Flag.trulic(3,11)`: `(b: Boolean, c: Boolean)` -> `(c: Boolean, b: Boolean)` (TRULIC3017 error)",
-            "- `Demo.Flag.Flag` `Flag.trulic(8,10)`: [redacted] (TRULIC3017 error)",
+            "- `Demo.Flag.Flag` `Flag.trulic(5,10)`: [redacted] (TRULIC3017 error)",
         ], File.ReadAllText(summary).ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("- `Demo.Flag.Flag` `", StringComparison.Ordinal)));
     }
 
@@ -207,7 +208,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
             (_, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(sub, "compile");
 
         Assert.Equal(
-            ["::error file=..rules/Weak.trulic,line=10,col=10,title=TRULIC3017"],
+            ["::error file=..rules/Weak.trulic,line=5,col=10,title=TRULIC3017"],
             output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("::error", StringComparison.Ordinal))
                 .Select(line => line[..line.IndexOf("::", 2, StringComparison.Ordinal)]));
     }

@@ -31,9 +31,12 @@ public class RejectionHeadReferenceLspTests
         pure F(n: Integer): Integer
           rejects {{channel}}
           check n > 0 rejects {{check}}
+        {
+          return n
+
           verify "f" { (1) == 1
             (0) rejects {{row}} }
-        { return n }
+        }
         {{rest}}
         """;
 
@@ -56,7 +59,7 @@ public class RejectionHeadReferenceLspTests
     public void QualifiedHeads_AreReferencesOfTheMember_FromEitherEnd()
     {
         var workspace = Open(App("L.E", "L.E.Low", "L.E.Low"));
-        var uses = new[] { (AppUri, 6, 27), (AppUri, 8, 21) };
+        var uses = new[] { (AppUri, 6, 27), (AppUri, 11, 21) };
 
         Assert.Equal(uses, References(workspace, LibUri, 3, 11));
         foreach (var (uri, line, column) in uses)
@@ -84,7 +87,7 @@ public class RejectionHeadReferenceLspTests
 
             shape Empty { Code: Integer }
             """), Lib.Replace("Low", lib, StringComparison.Ordinal));
-        var expected = new[] { (AppUri, 6, checkColumn), (AppUri, 8, rowColumn), (LibUri, 3, 11) };
+        var expected = new[] { (AppUri, 6, checkColumn), (AppUri, 11, rowColumn), (LibUri, 3, 11) };
 
         foreach (var (uri, line, column) in expected)
         {
@@ -99,20 +102,20 @@ public class RejectionHeadReferenceLspTests
     {
         var workspace = Open(App("L.E", "L.E.Low", "L.E.Low"));
 
-        var outcome = RenameEngine.Rename(workspace, AppUri, 8, 21, "Under");
+        var outcome = RenameEngine.Rename(workspace, AppUri, 11, 21, "Under");
 
         Assert.Null(outcome.Refusal);
         Assert.Equal(
-            new[] { (AppUri, 6, 27), (AppUri, 8, 21), (LibUri, 3, 11) },
+            new[] { (AppUri, 6, 27), (AppUri, 11, 21), (LibUri, 3, 11) },
             Sorted(outcome.Edits!.Select(e => (e.Uri, e.Line, e.Column))));
         Assert.All(outcome.Edits!, e => Assert.Equal(("Under", 3), (e.NewText, e.Length)));
     }
 
     public static TheoryData<string, string, (string, int, int)[]> ChannelSelectedRows() => new()
     {
-        { "E", "E.Low", [(AppUri, 6, 25), (AppUri, 8, 17)] },
-        { "L.E", "Low", [(AppUri, 6, 23), (AppUri, 8, 17)] },
-        { "E.Low", "Low", [(AppUri, 5, 13), (AppUri, 6, 23), (AppUri, 8, 17)] },
+        { "E", "E.Low", [(AppUri, 6, 25), (AppUri, 11, 17)] },
+        { "L.E", "Low", [(AppUri, 6, 23), (AppUri, 11, 17)] },
+        { "E.Low", "Low", [(AppUri, 5, 13), (AppUri, 6, 23), (AppUri, 11, 17)] },
     };
 
     [Theory]
@@ -123,7 +126,7 @@ public class RejectionHeadReferenceLspTests
         var workspace = Open(App(channel, check, "Low"));
 
         Assert.Equal(uses, References(workspace, LibUri, 3, 11));
-        var definition = DefinitionResolver.Resolve(workspace, AppUri, 8, 17);
+        var definition = DefinitionResolver.Resolve(workspace, AppUri, 11, 17);
         Assert.NotNull(definition);
         Assert.Equal((LibUri, 3, 11), (definition.Uri, definition.Line, definition.Column));
     }
@@ -138,7 +141,7 @@ public class RejectionHeadReferenceLspTests
             Lib.Replace("Low", "Low(Code: Integer)", StringComparison.Ordinal));
 
         Assert.Equal(
-            new[] { (AppUri, 6, checkColumn), (AppUri, 8, rowColumn) },
+            new[] { (AppUri, 6, checkColumn), (AppUri, 11, rowColumn) },
             References(workspace, LibUri, 3, 11));
     }
 
@@ -151,13 +154,16 @@ public class RejectionHeadReferenceLspTests
             pure G(n: Integer): Integer
               rejects Other
               check n > 0 rejects Low
+            {
+              return n
+
               verify "g" { (1) == 1
                 (0) rejects Other.Low }
-            { return n }
+            }
             """));
 
-        Assert.Equal(new[] { (AppUri, 6, 23), (AppUri, 8, 17) }, References(workspace, LibUri, 3, 11));
-        Assert.Equal(new[] { (AppUri, 14, 23), (AppUri, 16, 23) }, References(workspace, AppUri, 11, 15));
+        Assert.Equal(new[] { (AppUri, 6, 23), (AppUri, 11, 17) }, References(workspace, LibUri, 3, 11));
+        Assert.Equal(new[] { (AppUri, 17, 23), (AppUri, 22, 23) }, References(workspace, AppUri, 14, 15));
     }
 
     /// <summary>A type of the case's name, on line 11, is no reading of a
@@ -171,10 +177,10 @@ public class RejectionHeadReferenceLspTests
             shape Low { Code: Integer }
             """));
 
-        Assert.Equal(new[] { (AppUri, 6, 27), (AppUri, 8, 17) }, References(workspace, LibUri, 3, 11));
-        Assert.Empty(References(workspace, AppUri, 11, 7));
+        Assert.Equal(new[] { (AppUri, 6, 27), (AppUri, 11, 17) }, References(workspace, LibUri, 3, 11));
+        Assert.Empty(References(workspace, AppUri, 14, 7));
         Assert.Equal(
-            new[] { (AppUri, 6, 27), (AppUri, 8, 17), (LibUri, 3, 11) },
+            new[] { (AppUri, 6, 27), (AppUri, 11, 17), (LibUri, 3, 11) },
             Sorted(RenameEngine.Rename(workspace, LibUri, 3, 11, "Under").Edits!.Select(e => (e.Uri, e.Line, e.Column))));
     }
 
@@ -192,7 +198,7 @@ public class RejectionHeadReferenceLspTests
         var workspace = Open(App(channel, check, row, rest));
 
         Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, checkColumn));
-        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 8, rowColumn));
+        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 11, rowColumn));
         Assert.Empty(References(workspace, LibUri, 3, 11));
     }
 
@@ -206,7 +212,7 @@ public class RejectionHeadReferenceLspTests
             Lib + "\n\nerror Extra { Bad }");
 
         Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, 27));
-        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 8, 21));
+        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 11, 21));
         Assert.Empty(References(workspace, LibUri, 3, 11));
     }
 
@@ -221,8 +227,11 @@ public class RejectionHeadReferenceLspTests
             import P.Lib as L
             pure F(n: Integer): Integer
               check n > 0 rejects L.E.Low
+            {
+              return n
+
               verify "f" { (1) == 1 }
-            { return n }
+            }
             """);
 
         Assert.Equal(new[] { (AppUri, 5, 27) }, References(workspace, LibUri, 3, 11));
@@ -254,10 +263,10 @@ public class RejectionHeadReferenceLspTests
 
         Assert.Equal(new[] { (RangeUri, 6, 17) }, References(workspace, RangeUri, 4, 27));
         Assert.Equal(
-            selected ? new[] { (AppUri, 7, 25), (AppUri, 9, 17) } : new[] { (AppUri, 7, 25) },
+            selected ? new[] { (AppUri, 7, 25), (AppUri, 12, 17) } : new[] { (AppUri, 7, 25) },
             References(workspace, LibUri, 3, 11));
         if (!selected)
-            Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 9, 17));
+            Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 12, 17));
     }
 
     /// <summary>A parameter that shadows the import's name (TRULIC2165)
@@ -270,7 +279,7 @@ public class RejectionHeadReferenceLspTests
             .Replace("pure F(n: Integer)", "pure F(L: Integer)", StringComparison.Ordinal));
 
         Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, 27));
-        Assert.Equal(new[] { (AppUri, 8, 21) }, References(workspace, LibUri, 3, 11));
+        Assert.Equal(new[] { (AppUri, 11, 21) }, References(workspace, LibUri, 3, 11));
     }
 
     /// <summary>The <c>Unexpected</c> case an extern adds to its error has no
@@ -286,16 +295,19 @@ public class RejectionHeadReferenceLspTests
             import P.Host
             pure F(n: Integer): Integer
               rejects L.E
+            {
+              return Fetch(n)
+
               verify "f" { (1) == 1
                 (0) rejects L.E.Unexpected
                 (-1) rejects Unexpected }
-            { return Fetch(n) }
+            }
             """);
         workspace.OpenDocument(HostUri, Host);
 
-        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 8, 21));
-        Assert.Empty(References(workspace, AppUri, 9, 18));
-        Assert.Null(RenameEngine.Rename(workspace, AppUri, 8, 21, "Other").Refusal);
+        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 11, 21));
+        Assert.Empty(References(workspace, AppUri, 12, 18));
+        Assert.Null(RenameEngine.Rename(workspace, AppUri, 11, 21, "Other").Refusal);
     }
 
     /// <summary>A case with no source declaration (an extern's injected
@@ -313,21 +325,24 @@ public class RejectionHeadReferenceLspTests
             import P.Range
             pure F(n: Integer): Integer
               rejects L.E
+            {
+              return Fetch(n)
+
               verify "f" { (1) == 1
                 (-1) rejects Unexpected }
-            { return Fetch(n) }
+            }
             """);
         injected.OpenDocument(HostUri, Host);
         injected.OpenDocument(RangeUri, Range.Replace("Low", "Unexpected", StringComparison.Ordinal));
 
-        Assert.Null(DefinitionResolver.Resolve(injected, AppUri, 9, 18));
+        Assert.Null(DefinitionResolver.Resolve(injected, AppUri, 12, 18));
         Assert.Equal(new[] { (RangeUri, 6, 17) }, References(injected, RangeUri, 4, 27));
 
         var hidden = Open(App("L.E", "L.E.Low", "Low")
             .Replace("import P.Lib as L", "import P.Lib as L\nimport P.Range", StringComparison.Ordinal), PrivateLib);
         hidden.OpenDocument(RangeUri, Range);
 
-        Assert.Null(DefinitionResolver.Resolve(hidden, AppUri, 9, 17));
+        Assert.Null(DefinitionResolver.Resolve(hidden, AppUri, 12, 17));
         Assert.Equal(new[] { (RangeUri, 6, 17) }, References(hidden, RangeUri, 4, 27));
     }
 
@@ -350,14 +365,14 @@ public class RejectionHeadReferenceLspTests
         var workspace = Open(App("L.E", "L.E.Low", "L.E.Low"), PrivateLib);
 
         Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, 27));
-        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 8, 21));
+        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 11, 21));
         Assert.Empty(References(workspace, LibUri, 3, 19));
 
         var bare = Open(App("E", "Low", "Low")
             .Replace("import P.Lib as L", "import P.Lib", StringComparison.Ordinal), PrivateLib);
 
         Assert.Null(DefinitionResolver.Resolve(bare, AppUri, 6, 23));
-        Assert.Null(DefinitionResolver.Resolve(bare, AppUri, 8, 17));
+        Assert.Null(DefinitionResolver.Resolve(bare, AppUri, 11, 17));
         Assert.Empty(References(bare, LibUri, 3, 19));
     }
 
@@ -366,6 +381,6 @@ public class RejectionHeadReferenceLspTests
     {
         var workspace = Open(App("L.E", "L.E.Low", "L.E.Low"));
 
-        Assert.Equal(new[] { (AppUri, 6, 9), (AppUri, 9, 10) }, References(workspace, AppUri, 4, 8));
+        Assert.Equal(new[] { (AppUri, 6, 9), (AppUri, 8, 10) }, References(workspace, AppUri, 4, 8));
     }
 }

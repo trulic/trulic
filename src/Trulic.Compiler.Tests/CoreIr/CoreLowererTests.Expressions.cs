@@ -37,39 +37,46 @@ public sealed partial class CoreLowererTests
         }
 
         pure Sizes(s: String, xs: List<Integer>, d: Date, e: Email, m: Map<String, Integer>, o: Order): Integer
+        {
+          return s.Length + xs.Length + d.Year + e.Length + m.Keys.Length + o.Items.Length + o.Mail.Length - 3
+
           verify "v" {
             ("ab", [1], Date("2024-01-02"), "x", Map<String, Integer> { "a": 1 }, Order { Items: [1], Mail: "m" }) == 2028
           }
-        {
-          return s.Length + xs.Length + d.Year + e.Length + m.Keys.Length + o.Items.Length + o.Mail.Length - 3
         }
 
         pure Size(s: String): String
-          verify "v" {
-            ("") == "empty"
-            ("ab") == "more"
-          }
         {
           return match s {
             String { Length: 0 } => "empty"
             _ => "more"
           }
+
+          verify "v" {
+            ("") == "empty"
+            ("ab") == "more"
+          }
         }
 
         pure Receivers(e: Email, l: Ladder, codes: List<Code>): Boolean
-          verify "v" { ("ab", 1, ["x"]) == true }
         {
           return e.startsWith("a") && l.toIntegerExact() == 1 && codes.join(",") == "x"
+
+          verify "v" { ("ab", 1, ["x"]) == true }
         }
 
         pure Compared(n: Decimal, d: Date): Boolean
-          verify "v" { (3, Date("2024-01-02")) == true }
         {
           return n > 2 && n != -1 && d == "2024-01-02"
+
+          verify "v" { (3, Date("2024-01-02")) == true }
         }
 
         pure StartOfDay(local: LocalDateTime, zone: Zone): Instant
           rejects DaylightSavingFault
+        {
+          return local.at(zone)
+
           verify "once" {
             (LocalDateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm")) == Instant("2026-06-11T00:30:00Z")
           }
@@ -81,84 +88,92 @@ public sealed partial class CoreLowererTests
             (LocalDateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
               rejects DaylightSavingFault.AmbiguousByDaylightSaving
           }
-        {
-          return local.at(zone)
         }
 
         pure AtUtc(local: LocalDateTime): Instant
-          verify "v" { (LocalDateTime("2026-06-11T02:30")) == Instant("2026-06-11T02:30:00Z") }
         {
           return local.at(Zone.Utc)
+
+          verify "v" { (LocalDateTime("2026-06-11T02:30")) == Instant("2026-06-11T02:30:00Z") }
         }
 
         contextual Sorted(names: List<String>): List<String>
           using [Collation]
-          verify "v" { (["b", "a"], "en") == ["a", "b"] }
         {
           return names.sort(name => name, Collation)
+
+          verify "v" { (["b", "a"], "en") == ["a", "b"] }
         }
 
         contextual SortedTwice(names: List<String>): List<String>
           using [Collation]
-          verify "v" { (["b", "a"], "en") == ["a", "b"] }
         {
           return Sorted(Sorted(names))
+
+          verify "v" { (["b", "a"], "en") == ["a", "b"] }
         }
 
         pure Positive(n: Integer): Integer
           rejects Bad
-          verify "v" { (1) == 1 }
-          verify "bad" { (0) rejects Bad.NonPositive }
         {
           if (n <= 0) {
             reject Bad.NonPositive
           }
           return n
+
+          verify "v" { (1) == 1 }
+          verify "bad" { (0) rejects Bad.NonPositive }
         }
 
         pure Note(text: String): String
-          verify "v" { ("a") == "a" emits [Seen.Noted("a")] }
         {
           emit Seen.Noted(text)
           return text
+
+          verify "v" { ("a") == "a" emits [Seen.Noted("a")] }
         }
 
         pure Calls(n: Integer, text: String): Integer
           rejects Bad
-          verify "v" { (1, "a") == 1 }
-          verify "bad" { (0, "a") rejects Bad.NonPositive }
         {
           let noted = Note(text)
           return Positive(n)
+
+          verify "v" { (1, "a") == 1 }
+          verify "bad" { (0, "a") rejects Bad.NonPositive }
         }
 
         pure Widened(n: Integer): Integer
-          verify "v" { (1) == 2 }
         {
           let xs = [1, 2]
           return Total(xs)
+
+          verify "v" { (1) == 2 }
         }
 
         pure Total(xs: List<Decimal>): Integer
-          verify "v" { ([1.5]) == 1 }
         {
           return xs.Length
+
+          verify "v" { ([1.5]) == 1 }
         }
 
         pure Present(o: Option<Integer>): Integer
-          verify "some" { (Some(2)) == 3 }
-          verify "none" { (None) == 0 }
         {
           if (o != None) {
             return o + 1
           }
           return 0
+
+          verify "some" { (Some(2)) == 3 }
+          verify "none" { (None) == 0 }
         }
 
         pure Make(mail: Email): Order
-          verify "v" { ("m") is { Items.Length == 1 && Mail.Length == 1 } }
         {
           return Order { Items: [1], Mail: mail }
+
+          verify "v" { ("m") is { Items.Length == 1 && Mail.Length == 1 } }
         }
         """;
 
@@ -247,14 +262,15 @@ public sealed partial class CoreLowererTests
             module Core.Civil
 
             pure Seen(at: LocalDateTime): Instant
-              verify "answers" {
-                (LocalDateTime("2026-01-15T10:00:00")) == Instant("2026-01-15T09:00:00Z")
-              }
             {
               return match at.at(Zone.Of("Europe/Stockholm")) {
                 SkippedByDaylightSaving => Instant("1999-01-01T00:00:00Z")
                 AmbiguousByDaylightSaving => Instant("1999-01-01T00:00:00Z")
                 v => v
+              }
+
+              verify "answers" {
+                (LocalDateTime("2026-01-15T10:00:00")) == Instant("2026-01-15T09:00:00Z")
               }
             }
             """)).OfType<CoreIntrinsicCall>().Where(call => call.Name == "at"));
@@ -326,27 +342,31 @@ public sealed partial class CoreLowererTests
           check value == Some(1.0) rejects Missing("must hold one")
 
         pure ListIntoAlias(holder: Holder): Decimals
-          verify "lands" { (Holder.One) == [1.0] }
         {
           return holder.Items
+
+          verify "lands" { (Holder.One) == [1.0] }
         }
 
         pure OptionIntoAlias(holder: Holder): MaybeDecimals
-          verify "lands" { (Holder.One) == Some(1.0) }
         {
           return holder.Maybe
+
+          verify "lands" { (Holder.One) == Some(1.0) }
         }
 
         pure Count(items: Decimals): Integer
-          verify "counts" { ([1.0]) == 1 }
         {
           return items.Length
+
+          verify "counts" { ([1.0]) == 1 }
         }
 
         pure ArgumentIntoAlias(holder: Holder): Integer
-          verify "counts" { (Holder.One) == 1 }
         {
           return Count(holder.Items)
+
+          verify "counts" { (Holder.One) == 1 }
         }
         """;
 

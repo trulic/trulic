@@ -285,7 +285,7 @@ public static class EnumsFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Order>(0, "order", order);
-            __line = 24;
+            __line = 21;
             global::Snapshot.Enums.Channel @__trulic_match_subject0 = order.Channel;
             {
                 if (@__trulic_match_subject0 is global::Snapshot.Enums.Channel.Web)

@@ -25,15 +25,20 @@ public class DocExpectationTests
           M: Integer
         }
         contextual Tick(n: Integer): Integer
-          verify "emits" {
-            (5) == 5 emits [Evt.Ticked(5)]
-          }
         {
           emit Evt.Ticked(n)
           return n
+
+          verify "emits" {
+            (5) == 5 emits [Evt.Ticked(5)]
+          }
         }
         pure Id(n: Integer): Integer
           rejects E
+        {
+          if (n < 0) { reject E.Bad }
+          return n
+
           verify "rows" {
             (1) == 1
             (2) is 2
@@ -49,16 +54,14 @@ public class DocExpectationTests
             (n) > 0
             (n) >= 1
           }
-        {
-          if (n < 0) { reject E.Bad }
-          return n
         }
         pure Build(n: Integer): S
+        {
+          return S { N: n, M: n }
+
           verify "pattern" {
             (1) is { N: 1, M: > 0 }
           }
-        {
-          return S { N: n, M: n }
         }
         """;
 

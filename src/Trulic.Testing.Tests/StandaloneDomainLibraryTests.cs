@@ -299,9 +299,10 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
 
                 pure UseInternal(s: String): Integer
                     rejects ExternFault
-                    verify "call" { ("a") == 2 }
                 {
                     return InternalMix(s);
+
+                    verify "call" { ("a") == 2 }
                 }
                 """);
             var badExportBuild = DotnetCli.Run("build -c Release --no-incremental", orderDomainDir);

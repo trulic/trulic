@@ -30,7 +30,7 @@ public static class MatchGuardFunctions
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(0, "a", a);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(1, "b", b);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(2, "c", c);
-            __line = 15;
+            __line = 10;
             bool @__trulic_match_subject0 = a;
             {
                 if (((global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 0, 1, a) && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 2, 3, b) || global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 4, 5, c)))))
@@ -64,7 +64,7 @@ public static class MatchGuardFunctions
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(1, "p", p);
-            __line = 33;
+            __line = 29;
             bool @__trulic_match_subject1 = n;
             {
                 if (@__trulic_match_subject1 is true)
@@ -95,7 +95,7 @@ public static class MatchGuardFunctions
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(0, "a", a);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(1, "b", b);
-            __line = 46;
+            __line = 44;
             bool @__trulic_match_subject2 = a;
             bool @__trulic_match_matched3 = false;
             {
@@ -103,7 +103,7 @@ public static class MatchGuardFunctions
                 {
                     @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 0);
-                    __line = 48;
+                    __line = 46;
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "first");
                 }
             }
@@ -112,7 +112,7 @@ public static class MatchGuardFunctions
                 {
                     @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 1);
-                    __line = 51;
+                    __line = 49;
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "second");
                 }
             }
@@ -121,7 +121,7 @@ public static class MatchGuardFunctions
                 {
                     @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 2);
-                    __line = 54;
+                    __line = 52;
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "none");
                 }
             }

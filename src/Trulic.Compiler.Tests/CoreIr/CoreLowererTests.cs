@@ -66,39 +66,35 @@ public sealed partial class CoreLowererTests
         pure Risky(n: Integer): Integer
           rejects MathError
           check n != 0 rejects MathError.DivideByZero
-          verify "doubles" {
-            (2) == 4
-            (0) rejects MathError.DivideByZero
-            (-3) rejects MathError.Bad
-          }
         {
           if (n < 0) {
             reject MathError.Bad("negative")
           }
           return n * 2
+
+          verify "doubles" {
+            (2) == 4
+            (0) rejects MathError.DivideByZero
+            (-3) rejects MathError.Bad
+          }
         }
 
         pure Handle(n: Integer): Integer
-          verify "handles" {
-            (2) == 4
-            (0) == -1
-            (-3) == -2
-          }
         {
           return match Risky(n) {
             DivideByZero => -1
             Bad(why) => -2
             v => v
           }
+
+          verify "handles" {
+            (2) == 4
+            (0) == -1
+            (-3) == -2
+          }
         }
 
         pure Area(s: Shape, scale: Option<Integer>): Integer
-          verify "area" {
-            (Shape.Circle(11), None) == 363
-            (Shape.Circle(2), None) == 6
-            (Shape.Square(2), Some(3)) == 12
-            (Shape.Square(2), None) == 4
-          }
         {
           return match s {
             Circle(r) when r > 10 => r * r * 3
@@ -108,41 +104,44 @@ public sealed partial class CoreLowererTests
               None => side * side
             }
           }
+
+          verify "area" {
+            (Shape.Circle(11), None) == 363
+            (Shape.Circle(2), None) == 6
+            (Shape.Square(2), Some(3)) == 12
+            (Shape.Square(2), None) == 4
+          }
         }
 
         pure Shadow(x: Integer): Integer
-          verify "shadow" {
-            (1) == 2
-          }
         {
           let y = x + 1
           return match Some(y) {
             Some(x) => x
             None => x
           }
+
+          verify "shadow" {
+            (1) == 2
+          }
         }
 
         pure Named(n: Integer): String
-          verify "named" {
-            (0) == "zero"
-            (1) == "one"
-            (5) == "many"
-          }
         {
           return match n {
             0 => "zero"
             1 => "one"
             _ => "many"
           }
+
+          verify "named" {
+            (0) == "zero"
+            (1) == "one"
+            (5) == "many"
+          }
         }
 
         pure Fee(zip: String, subtotal: Decimal): Decimal
-          verify "fee" {
-            ("90210", 1.00) == 15.00
-            ("10001", 100.00) == 0.00
-            ("10001", 1.00) == 8.00
-            ("11111", 1.00) == 10.00
-          }
         {
           return table (zip, subtotal) {
             ("90210", _) => 15.00
@@ -150,47 +149,59 @@ public sealed partial class CoreLowererTests
             ("10001", _) => 8.00
             (_, _) => 10.00
           }
+
+          verify "fee" {
+            ("90210", 1.00) == 15.00
+            ("10001", 100.00) == 0.00
+            ("10001", 1.00) == 8.00
+            ("11111", 1.00) == 10.00
+          }
         }
 
         pure Half(x: Decimal): Rational
+        {
+          return x / 2 rounded HalfEven to 2
+
           verify "half" {
             (1.25) == 0.62
           }
-        {
-          return x / 2 rounded HalfEven to 2
         }
 
         pure Widen(n: Integer): Decimal
+        {
+          return n
+
           verify "widen" {
             (2) == 2.0
           }
-        {
-          return n
         }
 
         pure Twice(n: Integer): Integer
+        {
+          return n * 2
+
           verify "twice" {
             (2) == 4
           }
-        {
-          return n * 2
         }
 
         pure Quad(n: Integer): Integer
+        {
+          return n.Twice().Twice()
+
           verify "quad" {
             (2) == 8
           }
-        {
-          return n.Twice().Twice()
         }
 
         pure Prefixed(code: String): Boolean
+        {
+          return code.startsWith("INT-")
+
           verify "prefixed" {
             ("INT-1") == true
             ("X") == false
           }
-        {
-          return code.startsWith("INT-")
         }
 
         shape Counter {
@@ -199,11 +210,12 @@ public sealed partial class CoreLowererTests
         }
 
         pure Grow(d: Counter, n: Integer): Counter
+        {
+          return d with { Seen: d.Seen + n }
+
           verify "grow" {
             (Counter { Status: Gate.Shut, Seen: 1 }, 2) is { Seen: 3 }
           }
-        {
-          return d with { Seen: d.Seen + n }
         }
         """;
 
@@ -288,66 +300,73 @@ public sealed partial class CoreLowererTests
         }
 
         pure Direct(n: Integer): RadiusKm rejects RadiusError
+        {
+          return RadiusKm(n)
+
           verify "direct" {
             (1) == 1
             (0) rejects RadiusError.NotPositive
           }
-        {
-          return RadiusKm(n)
         }
 
         pure Nested(n: Integer): Integer rejects RadiusError
+        {
+          let r: RadiusKm = RadiusKm(n)
+          return r.Value + 1
+
           verify "nested" {
             (1) == 2
             (0) rejects RadiusError.NotPositive
           }
-        {
-          let r: RadiusKm = RadiusKm(n)
-          return r.Value + 1
         }
 
         pure Builds(n: Integer): Disc rejects RadiusError
+        {
+          return Disc { Radius: n }
+
           verify "builds" {
             (1) is { Radius: 1 }
             (0) rejects RadiusError.NotPositive
           }
-        {
-          return Disc { Radius: n }
         }
 
         pure Grows(d: Disc, n: Integer): Disc rejects RadiusError
+        {
+          return d with { Radius: d.Radius + n }
+
           verify "grows" {
             (Disc { Radius: 1 }, 1) is { Radius: 2 }
             (Disc { Radius: 1 }, -1) rejects RadiusError.NotPositive
           }
-        {
-          return d with { Radius: d.Radius + n }
         }
 
         pure Guarded(n: Integer): Integer rejects RadiusError
           check RadiusKm(n).Value > 0 rejects RadiusError.NotPositive
+        {
+          return n
+
           verify "guarded" {
             (1) == 1
             (0) rejects RadiusError.NotPositive
           }
-        {
-          return n
         }
 
         pure Free(n: Integer): Integer
+        {
+          return n + 1
+
           verify "free" {
             (1) == 2
           }
-        {
-          return n + 1
         }
 
         pure Throws(n: Integer): RadiusKm
+        {
+          return RadiusKm(n)
+
           verify "throws" {
             (1) == 1
           }
-        {
-          return RadiusKm(n)
         }
         """;
 
@@ -650,40 +669,43 @@ public sealed partial class CoreLowererTests
             }
 
             pure Area(s: Shape): Integer
-              verify "area" {
-                (Shape.Rect { W: 2, H: 3 }) == 6
-                (Shape.Circle(2)) == 2
-              }
             {
               return match s {
                 Rect { W: w, H: h } => w * h
                 Circle(r) => r
               }
+
+              verify "area" {
+                (Shape.Rect { W: 2, H: 3 }) == 6
+                (Shape.Circle(2)) == 2
+              }
             }
 
             pure Big(s: Option<Shape>): Integer
-              verify "big" {
-                (Some(Shape.Circle(20))) == 1
-                (Some(Shape.Rect { W: 2, H: 3 })) == 2
-                (None) == 0
-              }
             {
               return match s {
                 Some(Circle { Radius: >= 10 }) => 1
                 Some(_) => 2
                 None => 0
               }
+
+              verify "big" {
+                (Some(Shape.Circle(20))) == 1
+                (Some(Shape.Rect { W: 2, H: 3 })) == 2
+                (None) == 0
+              }
             }
 
             pure Unbox(b: Box<Integer>): Integer
-              verify "unbox" {
-                (Box.Wide(4)) == 1
-                (Box.Empty) == 0
-              }
             {
               return match b {
                 Wide { W: > 3 } => 1
                 _ => 0
+              }
+
+              verify "unbox" {
+                (Box.Wide(4)) == 1
+                (Box.Empty) == 0
               }
             }
             """;
@@ -717,13 +739,14 @@ public sealed partial class CoreLowererTests
                 module Core.Civil
 
                 pure Seen(at: LocalDateTime): Instant
-                  verify "answers" {
-                    (LocalDateTime("2026-01-15T10:00:00")) == Instant("2026-01-15T09:00:00Z")
-                  }
                 {
                   return match at.at(Zone.Of("Europe/Stockholm")) {
                     {{arms}}
                   };
+
+                  verify "answers" {
+                    (LocalDateTime("2026-01-15T10:00:00")) == Instant("2026-01-15T09:00:00Z")
+                  }
                 }
                 """
             : $$"""
@@ -786,13 +809,14 @@ public sealed partial class CoreLowererTests
             import Core.Ext
 
             pure Host(n: Integer): Integer
-              verify "answers" {
-                (2) == 4
-              }
             {
               return match Plain(n) {
                 Unexpected { Extern: ext, ExceptionType: kind, Detail: detail } => -9
                 v => v
+              }
+
+              verify "answers" {
+                (2) == 4
               }
             }
             """;
@@ -818,12 +842,18 @@ public sealed partial class CoreLowererTests
             type Marker: String
 
             pure Marker(value: String): String
+            {
+              return "function:" + value
+
               verify "function" { ("x") == "function:x" }
-            { return "function:" + value }
+            }
 
             pure Use(): String
+            {
+              return Marker("x")
+
               verify "call" { () == "function:x" }
-            { return Marker("x") }
+            }
             """;
 
         var call = Assert.IsType<CoreCall>(Returned(Function(source, "Use")));
@@ -849,9 +879,9 @@ public sealed partial class CoreLowererTests
         var area = Function(Decisions, "Area");
         var decision = (CoreDecision)Returned(area);
 
-        Assert.Equal((86, 10), (decision.Origin.Location.Line, decision.Origin.Location.Column));
-        Assert.Equal((87, 5), (decision.Branches[0].Origin.Location.Line, decision.Branches[0].Origin.Location.Column));
-        Assert.Equal(87, decision.Branches[0].Guard!.Origin.Location.Line);
+        Assert.Equal((82, 10), (decision.Origin.Location.Line, decision.Origin.Location.Column));
+        Assert.Equal((83, 5), (decision.Branches[0].Origin.Location.Line, decision.Branches[0].Origin.Location.Column));
+        Assert.Equal(83, decision.Branches[0].Guard!.Origin.Location.Line);
     }
 
     [Fact]
@@ -901,29 +931,32 @@ public sealed partial class CoreLowererTests
 
             pure MoveHome(p: Person, city: String): Person
               rejects AddressError
+            {
+              return p with { Home.City: city }
+
               verify "ok" {
                 (Person { Home: Address { City: "A", Zip: "1" }, Backup: Address { City: "B", Zip: "2" }, Stops: [Address { City: "C", Zip: "3" }] }, "Oslo") is { Home: Address { City: "Oslo", Zip: "1" } }
               }
-            {
-              return p with { Home.City: city }
             }
 
             pure MoveBackup(p: Person, city: String): Person
               rejects AddressError
+            {
+              return p with { Backup.City: city }
+
               verify "ok" {
                 (Person { Home: Address { City: "A", Zip: "1" }, Backup: Address { City: "B", Zip: "2" }, Stops: [Address { City: "C", Zip: "3" }] }, "Oslo") is { Backup: Address { City: "Oslo", Zip: "2" } }
               }
-            {
-              return p with { Backup.City: city }
             }
 
             pure MoveStop(p: Person, city: String): Person
               rejects AddressError
+            {
+              return p with { Stops[0].City: city }
+
               verify "ok" {
                 (Person { Home: Address { City: "A", Zip: "1" }, Backup: Address { City: "B", Zip: "2" }, Stops: [Address { City: "C", Zip: "3" }] }, "Oslo") is { Stops: [Address { City: "Oslo", Zip: "3" }] }
               }
-            {
-              return p with { Stops[0].City: city }
             }
             """;
         var module = Lower(source);
@@ -979,13 +1012,14 @@ public sealed partial class CoreLowererTests
             }
 
             pure Brighten(light: Light): Light
-              verify "ok" {
-                (Light.Green { Level: 1, Label: "go" }) == Light.Green { Level: 2, Label: "go" }
-              }
             {
               return match light {
                 Green g => g with { Level: 2 },
                 Red => Light.Red
+              }
+
+              verify "ok" {
+                (Light.Green { Level: 1, Label: "go" }) == Light.Green { Level: 2, Label: "go" }
               }
             }
             """;
@@ -1024,19 +1058,21 @@ public sealed partial class CoreLowererTests
             }
 
             pure BumpNamed(store: Store, count: Integer): Store
+            {
+              return store with { Named["a"].Count: count }
+
               verify "ok" {
                 (Store { Named: Map { "a": Bucket { Count: 1, Tag: "x" } }, Ordered: [Bucket { Count: 1, Tag: "x" }] }, 2) is { Named: Map { "a": Bucket { Count: 2, Tag: "x" } } }
               }
-            {
-              return store with { Named["a"].Count: count }
             }
 
             pure BumpOrdered(store: Store, count: Integer): Store
+            {
+              return store with { Ordered[0].Count: count }
+
               verify "ok" {
                 (Store { Named: Map { "a": Bucket { Count: 1, Tag: "x" } }, Ordered: [Bucket { Count: 1, Tag: "x" }] }, 2) is { Ordered: [Bucket { Count: 2, Tag: "x" }] }
               }
-            {
-              return store with { Ordered[0].Count: count }
             }
             """;
         var module = Lower(source);
@@ -1087,16 +1123,17 @@ public sealed partial class CoreLowererTests
               check value <= 100 rejects HighError.TooHigh
 
             pure Clamp(n: Integer): Integer
-              verify "ok" {
-                (-1) == 0
-                (101) == 100
-                (50) == 50
-              }
             {
               return match Score(n) {
                 TooLow => 0,
                 TooHigh => 100,
                 v => v
+              }
+
+              verify "ok" {
+                (-1) == 0
+                (101) == 100
+                (50) == 50
               }
             }
             """;
@@ -1131,14 +1168,15 @@ public sealed partial class CoreLowererTests
             union Pay(Card, Integer)
 
             pure Label(pay: Pay): String
-              verify "ok" {
-                (Card { Number: "4111" }) == "4111"
-                (7) == "int"
-              }
             {
               return match pay {
                 Card c => c.Number,
                 Integer n => "int"
+              }
+
+              verify "ok" {
+                (Card { Number: "4111" }) == "4111"
+                (7) == "int"
               }
             }
             """;
@@ -1176,11 +1214,12 @@ public sealed partial class CoreLowererTests
             }
 
             pure ShiftBoth(sheet: Sheet): Sheet
+            {
+              return sheet with { Items[0].Low: 10, Items[0].High: 20 }
+
               verify "ok" {
                 (Sheet { Items: [Range { Low: 1, High: 2 }] }) is { Items: [Range { Low: 10, High: 20 }] }
               }
-            {
-              return sheet with { Items[0].Low: 10, Items[0].High: 20 }
             }
             """;
         var outer = Assert.IsType<CoreRecordUpdate>(Returned(Function(source, "ShiftBoth")));
@@ -1206,11 +1245,12 @@ public sealed partial class CoreLowererTests
             }
 
             pure Many(sheet: Sheet): Sheet
+            {
+              return sheet with { {{chainEntries}} }
+
               verify "ok" {
                 (Sheet { Items: [] }) is { Items: [] }
               }
-            {
-              return sheet with { {{chainEntries}} }
             }
             """;
         var many = Function(chainSource, "Many");
@@ -1236,11 +1276,12 @@ public sealed partial class CoreLowererTests
             }
 
             pure Both(sheet: Sheet, i: Integer, j: Integer): Sheet
+            {
+              return sheet with { Items[i].Low: 1, Items[j].High: 2 }
+
               verify "same item" {
                 (Sheet { Items: [Item { Low: 0, High: 0 }] }, 0, 0) == Sheet { Items: [Item { Low: 0, High: 2 }] }
               }
-            {
-              return sheet with { Items[i].Low: 1, Items[j].High: 2 }
             }
             """;
         var outer = Assert.IsType<CoreRecordUpdate>(Returned(Function(source, "Both")));
@@ -1268,12 +1309,13 @@ public sealed partial class CoreLowererTests
             module Core.TableScrutineeScope
 
             pure Pick(column0: Integer, n: Integer): Integer
-              verify "ok" {
-                (42, 1) == 42
-              }
             {
               return table (n, n) {
                 (_, _) => column0
+              }
+
+              verify "ok" {
+                (42, 1) == 42
               }
             }
             """;
@@ -1322,15 +1364,16 @@ public sealed partial class CoreLowererTests
               check value > 0 rejects Bad.NonPositive
 
             pure ToPositives(xs: List<Integer>): List<Positive> rejects Bad
+              check xs.Length > 0 rejects Bad.NonPositive
+            {
+              return xs
+
               verify "ok" {
                 ([1]) == [1]
               }
               verify "empty" {
                 ([]) rejects Bad.NonPositive
               }
-              check xs.Length > 0 rejects Bad.NonPositive
-            {
-              return xs
             }
             """;
         var fn = Function(source, "ToPositives");
@@ -1352,22 +1395,24 @@ public sealed partial class CoreLowererTests
             }
 
             private pure Marker(raw: String): Integer
+            {
+              return raw.Length
+
               verify "len" {
                 ("ab") == 2
               }
-            {
-              return raw.Length
             }
 
             type Marker: String
               check value.Length > 0 rejects MarkerError.Blank
 
             pure UseLocal(raw: String): Integer
+            {
+              return Marker(raw)
+
               verify "local" {
                 ("ab") == 2
               }
-            {
-              return Marker(raw)
             }
             """);
 
@@ -1376,27 +1421,29 @@ public sealed partial class CoreLowererTests
             import Core.MarkerDef
 
             pure Build(raw: String): Boolean
+            {
+              return match Marker(raw) {
+                Ok(_) => true
+                Blank => false
+              }
+
               verify "ok" {
                 ("x") == true
               }
               verify "blank" {
                 ("") == false
               }
-            {
-              return match Marker(raw) {
-                Ok(_) => true
-                Blank => false
-              }
             }
             pure PassThrough(raw: String): Marker rejects MarkerError
+            {
+              return raw
+
               verify "ok" {
                 ("x") == "x"
               }
               verify "blank" {
                 ("") rejects MarkerError.Blank
               }
-            {
-              return raw
             }
             """);
 

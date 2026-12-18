@@ -61,25 +61,34 @@ public class CodeGenExecutionTests
         ] : [];
         var exceptionalHelpers = string.Join("\n", exceptional.Select(item => $$"""
             pure {{item.Name}}(): {{Type(expected)}}
+            {
+              return {{Value(expected, item.Value)}}
+
               verify "{{item.Name}}Source" { () == {{Value(expected, item.Value)}} }
-            { return {{Value(expected, item.Value)}} }
+            }
             """));
         var helper = $$"""
             pure Expected(): {{Type(expected)}}
+            {
+              return {{Zero(expected)}}
+
               verify "source" { () == {{Zero(expected)}} }
-            { return {{Zero(expected)}} }
+            }
             {{exceptionalHelpers}}
             """;
         var subject = $$"""
             module Test.NumericExpected
             {{(qualified ? "import Test.NumericSource as Lib" : "")}}
             pure Subject(): {{Type(actual)}}
+            {
+              return {{Zero(actual)}}
+
               verify "same" { () == {{(qualified ? "Lib." : "")}}Expected() }
               verify "different" { () != {{(qualified ? "Lib." : "")}}Expected() }
               {{string.Join("\n", exceptional.Select(item =>
                   "verify \"" + item.Name + "Same\" { () == " + (qualified ? "Lib." : "") + item.Name + "() }\n"
                   + "verify \"" + item.Name + "Different\" { () != " + (qualified ? "Lib." : "") + item.Name + "() }"))}}
-            { return {{Zero(actual)}} }
+            }
             {{(qualified ? "" : helper)}}
             """;
         var assembly = qualified
@@ -134,17 +143,23 @@ public class CodeGenExecutionTests
     {
         var helper = $$"""
             pure Expected(n: Integer): {{expected}}
+            {
+              return n == 0 ? 0 : 1
+
               verify "source" { (0) == 0 }
-            { return n == 0 ? 0 : 1 }
+            }
             """;
         var declaration = root switch
         {
             "AliasFunction" => $$"""
                 type Number: {{actual}}
                 pure Subject(): Number
+                {
+                  return 0
+
                   verify "same" { () == Expected(0) }
                   verify "different" { () == Expected(1) }
-                { return 0 }
+                }
                 """,
             "AliasRow" => $$"""
                 type Number: {{actual}}
@@ -154,24 +169,33 @@ public class CodeGenExecutionTests
             "EmitsResult" => $$"""
                 union Event { Done }
                 pure Subject(): {{actual}}
+                {
+                  emit Event.Done; return 0
+
                   verify "same" { () == Expected(0) emits [ Event.Done ] }
                   verify "different" { () == Expected(1) emits [ Event.Done ] }
-                { emit Event.Done; return 0 }
+                }
                 """,
             "PatternField" => $$"""
                 shape Item { Number: {{actual}} }
                 pure Subject(): Item
+                {
+                  return Item { Number: 0 }
+
                   verify "same" { () is { Number: Expected(0) } }
                   verify "different" { () is { Number: Expected(1) } }
-                { return Item { Number: 0 } }
+                }
                 """,
             "PayloadField" => $$"""
                 error Fault { Bad(Number: {{actual}}) }
                 pure Subject(n: Boolean): Integer rejects Fault
+                {
+                  if (n) { reject Fault.Bad { Number: 0 } } return 0
+
                   verify "same" { (true) rejects Fault.Bad { Number: Expected(0) } }
                   verify "different" { (true) rejects Fault.Bad { Number: Expected(1) } }
                   verify "success" { (false) == 0 }
-                { if (n) { reject Fault.Bad { Number: 0 } } return 0 }
+                }
                 """,
             _ => throw new InvalidOperationException(root),
         };
@@ -221,14 +245,18 @@ public class CodeGenExecutionTests
         var assembly = CompileModulesToAssembly($$"""
             module Test.GridArithmetic
             pure Add(n: {{type}}): Rational
-              verify "zero" { (0) == 1.0 }
             {
               let settled = n rounded {{mode}} to 0;
               return settled + 1;
+
+              verify "zero" { (0) == 1.0 }
             }
             pure AddBeforeSettlement(n: {{type}}): Rational
+            {
+              return (n + 1) rounded {{mode}} to 0;
+
               verify "zero" { (0) == 1.0 }
-            { return (n + 1) rounded {{mode}} to 0; }
+            }
             """);
         object input = type switch
         {
@@ -263,8 +291,11 @@ public class CodeGenExecutionTests
         var assembly = CompileModulesToAssembly($$"""
             module Test.ExactWholeCapture
             pure F(): {{type}}
+            {
+              return {{literal}}
+
               verify "capture" { () == {{literal}} }
-            { return {{literal}} }
+            }
             """);
         var actual = GetFunction(assembly, "Test.ExactWholeCapture", "F").Invoke(null, null);
         object expected = type == "Integer" ? (object)long.MinValue
@@ -424,15 +455,17 @@ public class CodeGenExecutionTests
             import Test.AliasVariantLibrary { Status, StatusAlias }
 
             pure Positional(): Integer
-              verify "positional" { () == 11 }
             {
               return match StatusAlias.Active(11) { Status.Active(level) => level, _ => 0 }
+
+              verify "positional" { () == 11 }
             }
 
             pure Named(): Integer
-              verify "named" { () == 13 }
             {
               return match StatusAlias.Active { Level: 13 } { Status.Active(level) => level, _ => 0 }
+
+              verify "named" { () == 13 }
             }
             """);
 
@@ -659,12 +692,18 @@ public class CodeGenExecutionTests
             type Level2: Level1
             shape Box { Value: {{scalar}} }
             pure Keep(value: {{scalar}}): {{scalar}}
+            {
+              return value
+
               verify "keeps" { ({{one}}) == {{one}} }
-            { return value }
+            }
             pure Choose(flag: Boolean, left: {{input}}, right: {{input}}): {{result}}
+            {
+              return {{expression}}
+
               verify "first" { (true, {{one}}, {{two}}) == {{expectedOne}} }
               verify "second" { (false, {{one}}, {{two}}) == {{expectedTwo}} }
-            { return {{expression}} }
+            }
             """);
     }
 
@@ -712,45 +751,49 @@ public class CodeGenExecutionTests
             pure Check(n: Integer): Integer
               rejects E
               check n > 0 rejects E.Invalid
+            {
+              return n
+
               verify "valid" {
                 (1) == 1
                 (0) rejects E.Invalid
               }
-            {
-              return n
             }
 
             pure Caller(n: Integer): Integer
               rejects E
+            {
+              return Check(n)
+
               verify "ok" {
                 (1) == 1
                 (0) rejects E.Invalid
               }
-            {
-              return Check(n)
             }
 
             pure SafeDiv(a: Integer, b: Integer): Rational
               rejects MathError
               check b != 0 rejects MathError.DivideByZero
+            {
+              return a / b
+
               verify "divides" {
                 (a: 10, b: 2) == 5
                 (a: 10, b: 0) rejects MathError.DivideByZero
               }
-            {
-              return a / b
             }
 
             pure Scale(xs: List<Integer>): List<Rational>
-              verify "zero falls back" {
-                ([2, 5]) == [5, 2]
-                ([0, 5]) == [0, 2]
-              }
             {
               return xs.map(x => match SafeDiv(10, x) {
                 DivideByZero => 0,
                 q => q
               })
+
+              verify "zero falls back" {
+                ([2, 5]) == [5, 2]
+                ([0, 5]) == [0, 2]
+              }
             }
             """;
         BuiltInHeadE2ETests.AssertEveryRowPasses(8, source);
@@ -1585,9 +1628,6 @@ public class CodeGenExecutionTests
             union Status { Local }
 
             pure Pick(e: Envelope): Integer
-              verify "the empty envelope uses the fallback" {
-                (Envelope.Empty) == 3
-              }
             {
               return match e {
                 Holds(state) => match state {
@@ -1595,6 +1635,10 @@ public class CodeGenExecutionTests
                   Sent => 2
                 }
                 _ => 3
+              }
+
+              verify "the empty envelope uses the fallback" {
+                (Envelope.Empty) == 3
               }
             }
             """);
@@ -1636,14 +1680,15 @@ public class CodeGenExecutionTests
           }
         }
         pure Read(x: Taxable): Integer
+        {
+          return x.Total
+
           verify "mapped" {
             (Invoice { Amount: 21, Total: 63 }) == 21
           }
           verify "unmapped" {
             (Invoice { Amount: 21, Total: 63 }) == 63
           }
-        {
-          return x.Total
         }
         """;
 
@@ -1715,11 +1760,12 @@ public class CodeGenExecutionTests
             }
 
             pure ApplyDiscount(item: Billable, rate: Decimal): Rational
+            {
+              return item.Total * (1.0 - rate)
+
               verify "10% off a subscription" {
                 (Subscription.Basic, 0.10) == 9.00
               }
-            {
-              return item.Total * (1.0 - rate)
             }
             """,
             """
@@ -1738,11 +1784,12 @@ public class CodeGenExecutionTests
             }
 
             pure DiscountedTotal(invoice: Invoice, rate: Decimal): Rational
+            {
+              return ApplyDiscount(invoice, rate)
+
               verify "10% off an invoice" {
                 (Invoice.Sample, 0.10) == 90.00
               }
-            {
-              return ApplyDiscount(invoice, rate)
             }
             """);
 
@@ -2021,11 +2068,12 @@ public class CodeGenExecutionTests
             }
 
             pure LastSample(items: List<Integer>): Option<Integer>
+            {
+              return items.Last
+
               verify "last" {
                 (Subject.Sample.Items) == Some(2)
               }
-            {
-              return items.Last
             }
             """], withActual: true);
 
@@ -2043,21 +2091,23 @@ public class CodeGenExecutionTests
             }
 
             pure Double(x: Integer): Integer
-              verify "doubles" { (2) == 4 }
             {
               return x * 2
+
+              verify "doubles" { (2) == 4 }
             }
 
             pure F(n: Integer): Integer
               rejects E
+            {
+              if (n == 1) { reject E.Wrap { N: 3.Double() } }
+              return n
+
               verify "a call over a literal receiver in a payload" {
                 (0) == 0
                 (9) == 9
                 (1) rejects Wrap { N: 3.Double() }
               }
-            {
-              if (n == 1) { reject E.Wrap { N: 3.Double() } }
-              return n
             }
             """, withManifest: true);
 
@@ -2089,16 +2139,25 @@ public class CodeGenExecutionTests
             type WorkOffset: Offset
 
             pure HasPrefix(text: String, prefix: WorkPrefix): Boolean
+            {
+              return text.startsWith(prefix)
+
               verify "matches" { ("alpha", "al") == true }
-            { return text.startsWith(prefix) }
+            }
 
             pure Piece(text: String, start: WorkOffset): String
+            {
+              return text.slice(start, 1)
+
               verify "slice" { ("abc", 1) == "b" }
-            { return text.slice(start, 1) }
+            }
 
             pure Without(values: Map<String, Integer>, key: WorkPrefix): Map<String, Integer>
+            {
+              return values.remove(key)
+
               verify "remove" { (Map<String, Integer> { "a": 1 }, "a") == Map<String, Integer> { } }
-            { return values.remove(key) }
+            }
 
             pure RemoveAliasKey(): Map<Prefix, Integer> {
               return Map<Prefix, Integer> { "a": 1 }.remove("a")
@@ -2136,8 +2195,11 @@ public class CodeGenExecutionTests
             type Values: Map<Key, Integer>
 
             pure Seed(): Values
+            {
+              return Map<Key, Integer> { "a": 1 }
+
               verify "seed" { () == Map<Key, Integer> { "a": 1 } }
-            { return Map<Key, Integer> { "a": 1 } }
+            }
             """,
             """
             module Test.KeyConsumer
@@ -2146,8 +2208,11 @@ public class CodeGenExecutionTests
             type Key: Bytes
 
             pure WithoutA(): Values
+            {
+              return Seed().remove("a")
+
               verify "removes" { () == Seed().remove("a") }
-            { return Seed().remove("a") }
+            }
             """);
 
         var without = GetFunction(asm, "Test.KeyConsumer", "WithoutA")
@@ -2166,14 +2231,23 @@ public class CodeGenExecutionTests
             type Texts: List<Money>
 
             pure Alpha(): Money
+            {
+              return "alpha"
+
               verify "alpha" { () == "alpha" }
-            { return "alpha" }
+            }
             pure Beta(): Money
+            {
+              return "beta"
+
               verify "beta" { () == "beta" }
-            { return "beta" }
+            }
             pure Values(): Texts
+            {
+              return [Alpha(), Beta()]
+
               verify "values" { () == [Alpha(), Beta()] }
-            { return [Alpha(), Beta()] }
+            }
             """,
             """
             module Test.ReduceConsumer
@@ -2182,9 +2256,10 @@ public class CodeGenExecutionTests
             type Money: Bytes
 
             pure StartsWithA(): Boolean
-              verify "starts" { () == true }
             {
               return Values().reduce((left, _) => left).startsWith("a")
+
+              verify "starts" { () == true }
             }
             """);
 

@@ -50,11 +50,12 @@ public sealed class TransitionSelfFieldReadTests : IDisposable
         module Test.Reads
         shape Box { G: Integer }
         pure F({{signature}}): Integer
+        {
+          {{body}}
+
           verify "reads" {
             ({{(signature.Contains("List", StringComparison.Ordinal) ? "[Box { G: 1 }]" : "Box { G: 1 }")}}) == 1
           }
-        {
-          {{body}}
         }
         """;
 
@@ -75,9 +76,9 @@ public sealed class TransitionSelfFieldReadTests : IDisposable
         { "lambda parameter", Transition("self.Boxes.count(self => self.G > 0)"), "lambda parameter", 14, 51 },
         { "forall binding", Transition("self.G", "Go(self) is { N: self.G }", binder: "self"), "forall binding", 15, 28 },
         { "function parameter", Function("self: Box", "return self.G;"), "parameter", 3, 8 },
-        { "let binding", Function("b: Box", "let self = b;\n  return self.G;"), "let binding", 8, 3 },
-        { "function lambda parameter", Function("bs: List<Box>", "return bs.count(self => self.G > 0);"), "lambda parameter", 8, 19 },
-        { "function arm binding", Function("b: Box", "return match b { self => self.G };"), "arm binding", 8, 20 },
+        { "let binding", Function("b: Box", "let self = b;\n  return self.G;"), "let binding", 5, 3 },
+        { "function lambda parameter", Function("bs: List<Box>", "return bs.count(self => self.G > 0);"), "lambda parameter", 5, 19 },
+        { "function arm binding", Function("b: Box", "return match b { self => self.G };"), "arm binding", 5, 20 },
     };
 
     /// <summary>

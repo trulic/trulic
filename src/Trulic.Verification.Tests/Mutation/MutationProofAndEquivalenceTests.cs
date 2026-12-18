@@ -63,17 +63,18 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         module Probe.MutationProofTier
 
         pure Sign(n: Integer): Integer
-          verify "sign" {
-            (5) == 1
-          }
-          verify "zero stays zero" forall (n) where n == 0 {
-            (n) == 0
-          }
         {
           if (n > 0) {
             return 1
           } else {
             return 0
+          }
+
+          verify "sign" {
+            (5) == 1
+          }
+          verify "zero stays zero" forall (n) where n == 0 {
+            (n) == 0
           }
         }
         """;
@@ -112,6 +113,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         module Probe.MutationForallTier
 
         pure Third(n: Integer): Rational
+        {
+          return n / 3 rounded {{mode}} to 0;
+
           verify "thirds that both modes agree on" {
             (9) == 3
             (0) == 0
@@ -119,8 +123,6 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
           verify "the claim" forall (n) where n >= 1 && n <= 1000 {
             {{claim}}
           }
-        {
-          return n / 3 rounded {{mode}} to 0;
         }
         """;
 
@@ -155,6 +157,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             pure Net(n: Integer): Integer
               rejects Bad
               check n > 0 rejects Bad.NonPositive
+            {
+              return n
+
               verify "works" {
                 (0) rejects Bad.NonPositive
                 (1) == 1
@@ -163,7 +168,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 (n) == n
                 (-n) == -n
               }
-            { return n }
+            }
             """;
         var baseline = Baseline(source);
         var claim = Assert.Single(baseline.Results, r => r.EntryName == "forall_Net_same");
@@ -220,16 +225,17 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             module Probe.MutationClamp
 
             pure Clamp(n: Integer): Integer
-              verify "positive passes through" {
-                (5) == 5
-                (0) == 0
-                (0 - 3) == 0
-              }
             {
               if (n > 0) {
                 return n
               }
               return 0
+
+              verify "positive passes through" {
+                (5) == 5
+                (0) == 0
+                (0 - 3) == 0
+              }
             }
             """);
 
@@ -255,12 +261,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             module Probe.MutationEquivalent
 
             pure Both(a: Boolean): Boolean
+            {
+              return a && a
+
               verify "both" {
                 (true) == true
                 (false) == false
               }
-            {
-              return a && a
             }
             """);
 
@@ -289,15 +296,16 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             module Probe.MutationDisproof
 
             pure Grade(n: Integer): Integer
-              verify "graded" {
-                (5) == 0
-                (20) == 1
-              }
             {
               if (n < 10) {
                 return 0
               } else {
                 return 1
+              }
+
+              verify "graded" {
+                (5) == 0
+                (20) == 1
               }
             }
             """);
@@ -318,15 +326,16 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             module Probe.MutationUncoveredEquivalent
 
             pure Normalize(n: Integer): Integer
-              verify "zero" {
-                (0) == 0
-              }
-              verify "one" forall (n) where n == 1 { (n) == 1 }
             {
               if (n > 0) {
                 return n + 0
               }
               return 0
+
+              verify "zero" {
+                (0) == 0
+              }
+              verify "one" forall (n) where n == 1 { (n) == 1 }
             }
             """);
 
@@ -351,9 +360,12 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             module Probe.MutationUncoveredProof
 
             pure Positive(n: Integer): Boolean
+            {
+              return n > 0 ? true : false
+
               verify "positive" { (1) == true }
               verify "nonpositive" forall (n) where n <= 0 { (n) == false }
-            { return n > 0 ? true : false }
+            }
             """);
         Assert.Equal(VerificationState.Verified, Assert.Single(baseline.Results,
             result => result.EntryName == "forall_Positive_nonpositive").State);
@@ -381,15 +393,16 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             module Probe.MutationWitness
 
             pure Grade(n: Integer): Integer
-              verify "graded" {
-                (5) == 0
-                (20) == 1
-              }
             {
               if (n < 10) {
                 return 0
               } else {
                 return 1
+              }
+
+              verify "graded" {
+                (5) == 0
+                (20) == 1
               }
             }
             """);
@@ -421,12 +434,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             pure Cheaper(a: Price, b: Price): Boolean
               rejects PriceError
               check a.Currency == b.Currency rejects PriceError.CurrencyMismatch
+            {
+              return a.Amount < b.Amount
+
               verify "orders by amount" {
                 (Price { Amount: 1.0, Currency: "USD" }, Price { Amount: 2.0, Currency: "USD" }) == true
                 (Price { Amount: 1.0, Currency: "USD" }, Price { Amount: 1.0, Currency: "EUR" }) rejects PriceError.CurrencyMismatch
               }
-            {
-              return a.Amount < b.Amount
             }
             """);
 
@@ -454,11 +468,12 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             module Probe.MutationImportLib
 
             pure Double(n: Integer): Integer
+            {
+              return n + n
+
               verify "doubles" {
                 (2) == 4
               }
-            {
-              return n + n
             }
             """,
             """
@@ -473,12 +488,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             pure Twice(n: Integer): Integer
               rejects UseError
               check n >= 0 rejects UseError.Negative
+            {
+              return n.Double()
+
               verify "twice" {
                 (3) == 6
                 (-1) rejects UseError.Negative
               }
-            {
-              return n.Double()
             }
             """);
 
@@ -503,22 +519,24 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             module R
 
             pure F(n: Integer): Integer
+            {
+              return n + 1
+
               verify "adds one" {
                 (2) == 3
               }
-            {
-              return n + 1
             }
             """,
             """
             module Domain.Real
 
             pure F(n: Integer): Integer
+            {
+              return n + n
+
               verify "doubles" {
                 (2) == 4
               }
-            {
-              return n + n
             }
             """,
             """
@@ -527,11 +545,12 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             import R
 
             pure Bumped(n: Integer): Integer
+            {
+              return F(n)
+
               verify "bumps" {
                 (2) == 3
               }
-            {
-              return F(n)
             }
             """,
             """
@@ -547,12 +566,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             pure Twice(n: Integer): Integer
               rejects UseError
               check n >= 0 rejects UseError.Negative
+            {
+              return R.F(n) + Bumped(0) - 1
+
               verify "twice" {
                 (3) == 6
                 (-1) rejects UseError.Negative
               }
-            {
-              return R.F(n) + Bumped(0) - 1
             }
             """);
 
@@ -592,15 +612,16 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         pure Pick(n: Integer): Integer
           rejects PickError
           check n >= 0 rejects PickError.TooSmall
-          verify "pick" {
-            (5) == 1
-            (-1) rejects PickError.TooSmall
-          }
         {
           if (n > -1) {
             return 1
           }
           return 0
+
+          verify "pick" {
+            (5) == 1
+            (-1) rejects PickError.TooSmall
+          }
         }
         """;
 
@@ -668,22 +689,24 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 pure Guard(open: Boolean, v: Integer): Integer
                   rejects GateError
                   check open rejects GateError.Closed
+                {
+                  return v
+
                   verify "passes when open" {
                     (true, 7) == 7
                     (false, 7) rejects GateError.Closed
                   }
-                {
-                  return v
                 }
 
                 pure Use(a: Integer, b: Integer): Integer
                   rejects GateError
+                {
+                  return Guard(a <= b, a)
+
                   verify "use" {
                     (1, 2) == 1
                     (3, 2) rejects GateError.Closed
                   }
-                {
-                  return Guard(a <= b, a)
                 }
                 """)).Variants,
             v => v.Variant.TargetFqn == "Probe.MutationMask.Use" && v.Variant.Original == "<="
@@ -713,22 +736,24 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 pure Guard(open: Boolean, v: Integer): Integer
                   rejects GateError
                   check open rejects GateError.Closed
+                {
+                  return v
+
                   verify "passes when open" {
                     (true, 7) == 7
                     (false, 7) rejects GateError.Closed
                   }
-                {
-                  return v
                 }
 
                 pure Use(a: Integer, b: Integer): Integer
                   rejects GateError
+                {
+                  return Guard(a < b, a)
+
                   verify "use" {
                     (1, 2) == 1
                     (3, 2) rejects GateError.Closed
                   }
-                {
-                  return Guard(a < b, a)
                 }
                 """)).Variants,
             v => v.Variant.TargetFqn == "Probe.MutationMaskRev.Use" && v.Variant.Original == "<"
@@ -758,22 +783,24 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 pure Guard(open: Boolean, a: Integer): Integer
                   rejects GateError
                   check open rejects GateError.Closed(a)
+                {
+                  return a
+
                   verify "passes when open" {
                     (true, 7) == 7
                     (false, 7) rejects GateError.Closed(7)
                   }
-                {
-                  return a
                 }
 
                 pure Use(a: Integer, b: Integer): Integer
                   rejects GateError
+                {
+                  return Guard(a < b, a + 1)
+
                   verify "use" {
                     (1, 2) == 2
                     (3, 2) rejects GateError.Closed(4)
                   }
-                {
-                  return Guard(a < b, a + 1)
                 }
                 """)).Variants,
             v => v.Variant.TargetFqn == "Probe.MutationMaskPayload.Use" && v.Variant.Original == "<"
@@ -804,22 +831,24 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 pure Guard(open: Boolean, late: Boolean): Integer
                   rejects GateError
                   check open rejects GateError.Closed(late)
+                {
+                  return 0
+
                   verify "passes when open" {
                     (true, true) == 0
                     (false, true) rejects GateError.Closed(true)
                   }
-                {
-                  return 0
                 }
 
                 pure Use(a: Integer): Integer
                   rejects GateError
+                {
+                  return Guard(a > 100, a > 50)
+
                   verify "use" {
                     (200) == 0
                     (0) rejects GateError.Closed(false)
                   }
-                {
-                  return Guard(a > 100, a > 50)
                 }
                 """)).Variants,
             v => v.Variant.TargetFqn == "Probe.MutationPayloadOnly.Use" && v.Variant.Original == ">"
@@ -849,24 +878,26 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             private pure Inner(n: Integer): Integer
               rejects CapError
               check n <= 100 rejects CapError.TooBig(200)
+            {
+              return n
+
               verify "inner" {
                 (100) == 100
                 (101) rejects CapError.TooBig(200)
               }
-            {
-              return n
             }
 
             pure Outer(n: Integer): Integer
               rejects CapError
               check n >= 0 && n <= 100 rejects CapError.TooBig(100)
+            {
+              return Inner(n)
+
               verify "outer" {
                 (0) == 0
                 (100) == 100
                 (-1) rejects CapError.TooBig(100)
               }
-            {
-              return Inner(n)
             }
             """;
         using var runner = new MutationRunner();
@@ -899,13 +930,14 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             pure Cap(n: Integer): Integer
               rejects E
               check n >= 0 && n <= 10 rejects E.Bad { A: 1, B: 2 }
+            {
+              return n
+
               verify "cap" {
                 (0) == 0
                 (10) == 10
                 (-1) rejects E.Bad { A: 1, B: 2 }
               }
-            {
-              return n
             }
             """;
         using var runner = new MutationRunner();
@@ -937,13 +969,14 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             pure Cap(n: Integer): Integer
               rejects E
               check n >= 0 && n < 11 rejects E.Bad
+            {
+              return n
+
               verify "equivalence candidate" {
                 (0) == 0
                 (10) == 10
                 (-1) rejects E.Bad
               }
-            {
-              return n
             }
             """;
         using var runner = new MutationRunner();
@@ -981,24 +1014,26 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                   rejects GateError
                   check x rejects GateError.A
                   check y rejects GateError.B
+                {
+                  return 0
+
                   verify "gate" {
                     (true, true) == 0
                     (false, true) rejects GateError.A
                     (true, false) rejects GateError.B
                   }
-                {
-                  return 0
                 }
 
                 pure Use(a: Integer): Integer
                   rejects GateError
+                {
+                  return Gate(a > 4, a > 5)
+
                   verify "use" {
                     (9) == 0
                     (5) rejects GateError.B
                     (0) rejects GateError.A
                   }
-                {
-                  return Gate(a > 4, a > 5)
                 }
                 """)).Variants,
             v => v.Variant.TargetFqn == "Probe.MutationOtherCheck.Use" && v.Variant.Original == ">"
@@ -1058,21 +1093,27 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               rejects WireId.OutOfRange
               check a >= 0 rejects WireId.OutOfRange
               check b >= 0 rejects WireId.OutOfRange
+            {
+              return a + b
+
               verify "inner" {
                 (1, 2) == 3
                 (0, 0) == 0
                 (-1, 0) rejects WireId.OutOfRange
                 (0, -1) rejects WireId.OutOfRange
               }
-            { return a + b }
+            }
             pure Outer(a: Integer, b: Integer): Boolean
               rejects WireId.OutOfRange
+            {
+              return Inner(a, b) >= 0
+
               verify "outer" {
                 (1, 2) == true
                 (0, 0) == true
                 (-1, -1) rejects WireId.OutOfRange
               }
-            { return Inner(a, b) >= 0 }
+            }
             """);
 
         Assert.Equal(2, transpositions.Count);
@@ -1085,51 +1126,69 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               rejects E
               check a >= 0.0 rejects E.Neg
               check b >= 0.0 rejects E.Neg
+            {
+              return a * 2.0 + b
+
               verify "inner" {
                 (1.0, 2.0) == 4.0
                 (-1.0, 0.0) rejects E.Neg
                 (0.0, -1.0) rejects E.Neg
               }
-            { return a * 2.0 + b }
+            }
             pure Mid(a: Rational, b: Rational): Rational
               rejects E
+            {
+              return Inner(a, b) + 1.0
+
               verify "mid" {
                 (1.0, 2.0) == 5.0
                 (-1.0, -1.0) rejects E.Neg
               }
-            { return Inner(a, b) + 1.0 }
+            }
             pure Outer(a: Rational, b: Rational): Boolean
               rejects E
+            {
+              return Mid(a, b) >= 0.0
+
               verify "outer" {
                 (1.0, 2.0) == true
                 (-1.0, -1.0) rejects E.Neg
               }
-            { return Mid(a, b) >= 0.0 }
+            }
             """, 2)]
     [InlineData("""
             pure First(x: Rational): Rational
               rejects E
               check x >= 0.0 rejects E.Neg
+            {
+              return x
+
               verify "first" {
                 (1.0) == 1.0
                 (-1.0) rejects E.Neg
               }
-            { return x }
+            }
             pure Second(y: Rational): Rational
               rejects E
               check y >= 0.0 rejects E.Neg
+            {
+              return y
+
               verify "second" {
                 (1.0) == 1.0
                 (-1.0) rejects E.Neg
               }
-            { return y }
+            }
             pure Outer(a: Rational, b: Rational): Boolean
               rejects E
+            {
+              return First(a) + Second(b) >= 0.0
+
               verify "outer" {
                 (1.0, 2.0) == true
                 (-1.0, -1.0) rejects E.Neg
               }
-            { return First(a) + Second(b) >= 0.0 }
+            }
             """, 1)]
     public void Equivalence_CalleeChecksOfOneMember_AreOneOutcomeAcrossCallees(string declarations, int count)
     {
@@ -1153,6 +1212,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               check a >= 0.0 rejects E.Neg
               check b <= 10.0 rejects E.Big
               check b >= 0.0 rejects E.Neg
+            {
+              return a * 2.0 + b
+
               verify "inner" {
                 (1.0, 2.0) == 4.0
                 (0.0, 0.0) == 0.0
@@ -1160,16 +1222,19 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 (0.0, 11.0) rejects E.Big
                 (0.0, -1.0) rejects E.Neg
               }
-            { return a * 2.0 + b }
+            }
             pure Outer(a: Rational, b: Rational): Boolean
               rejects E
+            {
+              return Inner(a, b) >= 0.0
+
               verify "outer" {
                 (1.0, 2.0) == true
                 (0.0, 0.0) == true
                 (-1.0, -1.0) rejects E.Neg
                 (11.0, 11.0) rejects E.Big
               }
-            { return Inner(a, b) >= 0.0 }
+            }
             """);
 
         Assert.Equal(2, transpositions.Count);
@@ -1236,21 +1301,27 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
           rejects E.Neg
           check x.Flag rejects E.Neg(x)
           {{(second is null ? "" : $"check y.Flag rejects {second}")}}
+        {
+          return 1;
+
           verify "inner" {
             (R { Flag: true }, R { Flag: true }) == 1
             (R { Flag: false }, R { Flag: true }) rejects E.Neg
             {{(second is null ? "" : "(R { Flag: true }, R { Flag: false }) rejects E.Neg")}}
           }
-        { return 1; }
+        }
         pure Outer(p: R, q: R): Boolean
           rejects {{(sameInputs ? "E" : "E.Neg")}}
           {{(sameInputs ? "check p == q rejects E.Diff" : "")}}
+        {
+          return Inner(p, q) >= 0;
+
           verify "outer" {
             (R { Flag: true }, R { Flag: true }) == true
             (R { Flag: false }, R { Flag: false }) rejects E.Neg
             {{(sameInputs ? "(R { Flag: true }, R { Flag: false }) rejects E.Diff" : "")}}
           }
-        { return Inner(p, q) >= 0; }
+        }
         """;
 
     private static void AssertProved(EquivalenceAssessment assessment)
@@ -1280,21 +1351,27 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               rejects E
               check a >= 0.0 rejects {{first}}
               check b >= 0.0 rejects {{second}}
+            {
+              return a * 2.0 + b
+
               verify "inner" {
                 (1.0, 2.0, 1) == 4.0
                 (0.0, 0.0, 1) == 0.0
                 (-1.0, 0.0, 1) rejects {{firstRow}}
                 (0.0, -1.0, 1) rejects {{secondRow}}
               }
-            { return a * 2.0 + b }
+            }
             pure Outer(a: Rational, b: Rational, n: Integer): Boolean
               rejects E
+            {
+              return Inner(a, b, n) >= 0.0
+
               verify "outer" {
                 (1.0, 2.0, 1) == true
                 (0.0, 0.0, 1) == true
                 (-1.0, -1.0, 1) rejects {{outerRow}}
               }
-            { return Inner(a, b, n) >= 0.0 }
+            }
             """);
 
     private List<EquivalenceAssessment> OuterTranspositions(string source)
@@ -1322,16 +1399,17 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 pure Spread(w: Integer): Integer
                   rejects WidthError
                   check w >= -100 && w <= 100 rejects WidthError.TooWide
-                  verify "spread" {
-                    (5) == 15
-                    (-5) == 15
-                    (101) rejects WidthError.TooWide
-                  }
                 {
                   if (w >= 0) {
                     return 10 + w
                   }
                   return 10 - w
+
+                  verify "spread" {
+                    (5) == 15
+                    (-5) == 15
+                    (101) rejects WidthError.TooWide
+                  }
                 }
                 """)).Variants,
             v => v.Variant.Original == ">=" && v.Variant.Replacement == ">" && v.Variant.Location.Line == 9)
@@ -1359,12 +1437,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 pure Spread(w: Integer): Integer
                   rejects WidthError
                   check w < 100 rejects WidthError.TooWide(w)
+                {
+                  return 10 + w
+
                   verify "spread" {
                     (5) == 15
                     (101) rejects WidthError.TooWide(101)
                   }
-                {
-                  return 10 + w
                 }
                 """)).Variants,
             v => v.Variant.Original == "<" && v.Variant.Replacement == "<=").EquivalenceAssessment;
@@ -1393,12 +1472,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 pure Spread(w: Integer): Integer
                   rejects WidthError
                   check w < 100 rejects WidthError.TooWide(w > 200 ? 2 : 1)
+                {
+                  return 10 + w
+
                   verify "spread" {
                     (5) == 15
                     (101) rejects WidthError.TooWide(1)
                   }
-                {
-                  return 10 + w
                 }
                 """)).Variants,
             v => v.Variant.Original == "<" && v.Variant.Replacement == "<=").EquivalenceAssessment;
@@ -1429,12 +1509,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 pure Spread(w: Integer): Integer
                   rejects WidthError
                   check w < 100 rejects WidthError.TooWide { Width: w > 200 ? 2 : 1 }
+                {
+                  return 10 + w
+
                   verify "spread" {
                     (5) == 15
                     (101) rejects WidthError.TooWide { Width: 1 }
                   }
-                {
-                  return 10 + w
                 }
                 """)).Variants,
             v => v.Variant.Original == "<" && v.Variant.Replacement == "<=").EquivalenceAssessment;
@@ -1462,25 +1543,27 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             pure Pick(n: Integer): Integer
               rejects PickError.TooSmall
               check n >= 0 rejects PickError.TooSmall
+            {
+              return 1
+
               verify "pick" {
                 (5) == 1
                 (-1) rejects PickError.TooSmall
               }
-            {
-              return 1
             }
 
             pure Cap(n: Integer): Integer
               rejects PickError.TooBig
-              verify "cap" {
-                (5) == 5
-                (11) rejects PickError.TooBig
-              }
             {
               if (n > 10) {
                 reject PickError.TooBig
               }
               return n
+
+              verify "cap" {
+                (5) == 5
+                (11) rejects PickError.TooBig
+              }
             }
             """);
         var module = baseline.Modules[0];
@@ -1534,11 +1617,12 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             module Probe.MutationProverScope
 
             pure Id(n: Integer): Integer
+            {
+              return n
+
               verify "id" {
                 (4) == 4
               }
-            {
-              return n
             }
             """);
         var module = baseline.Modules[0];
@@ -1565,11 +1649,12 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               check value > 0 rejects BadPick
 
             pure Pick(n: Integer): Integer
+            {
+              return n
+
               verify "Identity" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
 
@@ -1896,11 +1981,14 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             pure Use(name: String): String
               rejects NameError
               check name.Length == 1 rejects NameError.Invalid
+            {
+              return "👍"
+
               verify "glyph" {
                 ("a") == "👍"
                 ("") rejects NameError.Invalid
               }
-            { return "👍" }
+            }
             """;
 
         var module = TrulicParser.Parse(source);
@@ -1934,12 +2022,15 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             pure F(n: Integer): Integer
               rejects E
               check n >= 0 && n <= 100 rejects E.Bad({{pointSpelling}} { X: 200 })
+            {
+              return n
+
               verify "f" {
                 (-1) rejects E.Bad({{pointSpelling}} { X: 200 })
                 (0) == 0
                 (100) == 100
               }
-            { return n }
+            }
             """;
         var module = TrulicParser.Parse(source);
         var candidate = TrulicParser.Parse(source.Replace(
@@ -2011,14 +2102,15 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             pure Allocate(n: Rational): Rational
               rejects Problem
               check n == n rounded Floor by 0.01 rejects Problem.OffGrid
+            {
+              if (n == 0.0) { reject Problem.Empty }
+              return n
+
               verify "whole" {
                 (1.0) == 1.0
                 (0.0) rejects Problem.Empty
                 (0.0001) rejects Problem.OffGrid
               }
-            {
-              if (n == 0.0) { reject Problem.Empty }
-              return n
             }
             """;
         var actualSource = replacement == "positive boundary"
@@ -2103,19 +2195,21 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               check value >= 0 rejects BadPick
 
             pure Pick(n: Integer): Integer
+            {
+              return n
+
               verify "Identity" {
                 (1) == 1
               }
-            {
-              return n
             }
 
             pure Use(p: Pick): Integer
+            {
+              return p
+
               verify "Zero enters the alias boundary" {
                 (0) == 0
               }
-            {
-              return p
             }
             """);
 
@@ -2145,11 +2239,12 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               check value >= 0 rejects BadPick
 
             pure Pick(p: Pick): Integer
+            {
+              return p
+
               verify "Zero enters the alias boundary" {
                 (0) == 0
               }
-            {
-              return p
             }
             """);
 
@@ -2180,13 +2275,14 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
 
             pure Pick(n: Integer): Integer
               rejects Pick.BadPick
+            {
+              let p: Pick = n
+              return p
+
               verify "Zero enters the alias boundary" {
                 (0) == 0
                 (-1) rejects Pick.BadPick
               }
-            {
-              let p: Pick = n
-              return p
             }
             """);
 
@@ -2222,16 +2318,17 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               check value >= 0 rejects OutOfRange("a wire id is not negative")
 
             pure Make(i: Integer): Integer
-              verify "rows" {
-                (5) == 5
-                (-5) == 0
-              }
             {
               if (i >= 0) {
                 let w: WireId = i
                 return w.Value
               }
               return 0
+
+              verify "rows" {
+                (5) == 5
+                (-5) == 0
+              }
             }
             """);
 
@@ -2268,16 +2365,17 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             import Probe.MutationLandingLib
 
             pure Make(i: Integer): Integer
-              verify "rows" {
-                (5) == 5
-                (-5) == 0
-              }
             {
               if (i >= 0) {
                 let w: WireId = i
                 return w.Value
               }
               return 0
+
+              verify "rows" {
+                (5) == 5
+                (-5) == 0
+              }
             }
             """);
 
@@ -2310,16 +2408,17 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             }
 
             pure Make(i: Integer): Integer
-              verify "rows" {
-                (5) == 5
-                (-5) == 0
-              }
             {
               if (i >= 0) {
                 let a = Account { Balance: i }
                 return a.Balance
               }
               return 0
+
+              verify "rows" {
+                (5) == 5
+                (-5) == 0
+              }
             }
             """);
 
@@ -2383,13 +2482,14 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             module Probe.MutationBranchKindCollision
 
             pure Pick(n: Integer): Integer
+            {
+              if (n > 0) { return 1 }
+              return 0
+
               verify "positive" {
                 (1) == 1
                 (0) == 0
               }
-            {
-              if (n > 0) { return 1 }
-              return 0
             }
             """);
         var site = Assert.Single(baseline.BranchTables["Probe.MutationBranchKindCollision.Pick"]);
@@ -2491,11 +2591,12 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse("""
             module Probe.InternalEquivalence
             pure Id(n: Integer): Integer
+            {
+              return n
+
               verify "identity" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
         AssertAnalysisClean(module);
@@ -2538,12 +2639,6 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             }
 
             pure Classify(startMrr: MrrAmount, endMrr: MrrAmount): MrrMovement
-              verify "movement" {
-                (0.0, 0.0) == MrrMovement.NoMovement
-                (0.0, 5.0) == MrrMovement { NewMrr: 5.0, ExpansionMrr: 0.0, ContractionMrr: 0.0, ChurnedMrr: 0.0 }
-                (5.0, 8.0) == MrrMovement { NewMrr: 0.0, ExpansionMrr: 3.0, ContractionMrr: 0.0, ChurnedMrr: 0.0 }
-                (5.0, 5.0) == MrrMovement.NoMovement
-              }
             {
               if (startMrr <= 0.0) {
                 if (endMrr <= 0.0) { return MrrMovement { NewMrr: 0.0, ExpansionMrr: 0.0, ContractionMrr: 0.0, ChurnedMrr: 0.0 } }
@@ -2554,6 +2649,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 return MrrMovement { NewMrr: 0.0, ExpansionMrr: delta, ContractionMrr: 0.0, ChurnedMrr: 0.0 }
               }
               return MrrMovement { NewMrr: 0.0, ExpansionMrr: 0.0, ContractionMrr: 0.0 - delta, ChurnedMrr: 0.0 }
+
+              verify "movement" {
+                (0.0, 0.0) == MrrMovement.NoMovement
+                (0.0, 5.0) == MrrMovement { NewMrr: 5.0, ExpansionMrr: 0.0, ContractionMrr: 0.0, ChurnedMrr: 0.0 }
+                (5.0, 8.0) == MrrMovement { NewMrr: 0.0, ExpansionMrr: 3.0, ContractionMrr: 0.0, ChurnedMrr: 0.0 }
+                (5.0, 5.0) == MrrMovement.NoMovement
+              }
             }
             """);
 

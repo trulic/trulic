@@ -52,26 +52,30 @@ public static class RejectionPositions
             pure F(a: Integer): Integer
               rejects E
               check a >= 0 rejects {{member}}
+            {
+              return a
+
               verify "f" {
                 (1) == 1
                 (2) == 2
                 (-1) rejects Neg
               }
-            { return a }
+            }
             """,
         "reject statement" => $$"""
             pure F(a: Integer): Integer
               rejects E
-              verify "f" {
-                (1) == 1
-                (2) == 2
-                (-1) rejects Neg
-              }
             {
               if (a < 0) {
                 reject {{member}}
               }
               return a
+
+              verify "f" {
+                (1) == 1
+                (2) == 2
+                (-1) rejects Neg
+              }
             }
             """,
         "alias check" => $$"""

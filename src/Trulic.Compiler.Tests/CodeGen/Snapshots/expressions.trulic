@@ -7,41 +7,46 @@ module Test.ExprSnapshot
 // changing the result on the sampled inputs.
 
 pure Calc(a: Integer, b: Integer, c: Integer): Integer
+{
+  return a + b * c
+
   verify "precedence" {
     (2, 3, 4) == 14
   }
-{
-  return a + b * c
 }
 
 pure Between(x: Integer, lo: Integer, hi: Integer): Boolean
+{
+  return x >= lo && x <= hi
+
   verify "in range" {
     (5, 1, 10) == true
   }
-{
-  return x >= lo && x <= hi
 }
 
 pure Negate(a: Integer): Integer
+{
+  return -a
+
   verify "negation" {
     (7) == -7
   }
-{
-  return -a
 }
 
 pure Max(a: Integer, b: Integer): Integer
+{
+  return a > b ? a : b
+
   verify "max picks larger" {
     (9, 4) == 9
   }
-{
-  return a > b ? a : b
 }
 
 pure Incr(items: List<Integer>): List<Integer>
+{
+  return items.map(x => x + 1)
+
   verify "increments each" {
     ([1, 2, 3]) == [2, 3, 4]
   }
-{
-  return items.map(x => x + 1)
 }

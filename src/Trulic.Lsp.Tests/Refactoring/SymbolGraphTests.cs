@@ -87,11 +87,12 @@ public class SymbolGraphTests
         }
 
         pure Anonymize(person: Person): Person
+        {
+          return person with { Email: "" }
+
           verify "clears email" {
             (Person.Standard) is { Email: "" }
           }
-        {
-          return person with { Email: "" }
         }
         """;
 
@@ -100,11 +101,12 @@ public class SymbolGraphTests
 
         pure Double(x: Integer): Integer
           fulfills("SPEC-001", "SPEC-002")
+        {
+          return x * 2
+
           verify "doubles" {
             (2) == 4
           }
-        {
-          return x * 2
         }
 
         pure Triple(x: Integer): Integer
@@ -126,14 +128,15 @@ public class SymbolGraphTests
         }
 
         pure Build(): Order
+        {
+          return Order { Total: 60.00, Items: ["widget"] }
+
           verify "constraints" {
             () is {
               Total > 50.00,
               Items.contains("widget"),
             }
           }
-        {
-          return Order { Total: 60.00, Items: ["widget"] }
         }
         """;
 
@@ -301,8 +304,11 @@ public class SymbolGraphTests
             module Refs.AliasCall
             type Marker: String
             pure Make(): Marker
+            {
+              return Marker("x")
+
               verify "marker" { () == Marker("x") }
-            { return Marker("x") }
+            }
             """));
 
         var refs = graph.GetReferences(
@@ -517,7 +523,7 @@ public class SymbolGraphTests
         Assert.Equal(1, refs.Count(r => r.Usage == UsageKind.InWith));
 
         var withRef = refs.Single(r => r.Usage == UsageKind.InWith);
-        Assert.Equal(23, withRef.Span.Line);
+        Assert.Equal(20, withRef.Span.Line);
     }
 
     [Fact]
@@ -530,7 +536,7 @@ public class SymbolGraphTests
         // (Person.Standard) in the verify block
         Assert.Single(refs);
         Assert.Equal(UsageKind.InVerify, refs[0].Usage);
-        Assert.Equal(20, refs[0].Span.Line);
+        Assert.Equal(23, refs[0].Span.Line);
     }
 
     [Fact]
@@ -541,15 +547,15 @@ public class SymbolGraphTests
         var totalRefs = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Pred", "Order", "Total"));
         var itemsRefs = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Pred", "Order", "Items"));
 
-        // `Total` (bare, line 11) and `Items` (call head, line 12) each resolve to
+        // `Total` (bare, line 14) and `Items` (call head, line 15) each resolve to
         // the subject field exactly once, classified as a verify usage.
         var totalInVerify = totalRefs.Where(r => r.Usage == UsageKind.InVerify).ToList();
         var itemsInVerify = itemsRefs.Where(r => r.Usage == UsageKind.InVerify).ToList();
 
         Assert.Single(totalInVerify);
-        Assert.Equal(11, totalInVerify[0].Span.Line);
+        Assert.Equal(14, totalInVerify[0].Span.Line);
         Assert.Single(itemsInVerify);
-        Assert.Equal(12, itemsInVerify[0].Span.Line);
+        Assert.Equal(15, itemsInVerify[0].Span.Line);
     }
 
     [Fact]
@@ -579,14 +585,15 @@ public class SymbolGraphTests
             }
 
             pure Build(): Account
+            {
+              return Account { Priority: 1, Flags: Flags { Level: 1 } }
+
               verify "constraints" {
                 () is {
                   Priority > 0,
                   Flags.Level > 0,
                 }
               }
-            {
-              return Account { Priority: 1, Flags: Flags { Level: 1 } }
             }
             """));
 
@@ -597,13 +604,13 @@ public class SymbolGraphTests
             .GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Collide", "Account", "Flags"))
             .Where(r => r.Usage == UsageKind.InVerify).ToList();
 
-        // The bare `Priority` (line 20, colliding with the union) and the dotted
-        // `Flags` head (line 21, colliding with the shape) each record exactly
+        // The bare `Priority` (line 23, colliding with the union) and the dotted
+        // `Flags` head (line 24, colliding with the shape) each record exactly
         // one verify-usage field reference rather than a type reference.
         Assert.Single(priorityInVerify);
-        Assert.Equal(20, priorityInVerify[0].Span.Line);
+        Assert.Equal(23, priorityInVerify[0].Span.Line);
         Assert.Single(flagsInVerify);
-        Assert.Equal(21, flagsInVerify[0].Span.Line);
+        Assert.Equal(24, flagsInVerify[0].Span.Line);
     }
 
     // A binder starts lowercase (#1241, D16), so the nested binder is the
@@ -619,6 +626,9 @@ public class SymbolGraphTests
             }
 
             pure Build(value: Option<Option<Integer>>): Account
+            {
+              return Account { Priority: 1 }
+
               verify "nested shadow" {
                 () is {
                   match value {
@@ -627,8 +637,6 @@ public class SymbolGraphTests
                   },
                 }
               }
-            {
-              return Account { Priority: 1 }
             }
             """));
 
@@ -652,11 +660,12 @@ public class SymbolGraphTests
             }
 
             pure Build(Priority: Integer): Account
+            {
+              return Account { Priority: Priority }
+
               verify "result field" {
                 (Priority) is { Priority: > 0 }
               }
-            {
-              return Account { Priority: Priority }
             }
             """));
 
@@ -669,11 +678,11 @@ public class SymbolGraphTests
         var parameterReferences = graph
             .GetReferences(new SymbolKey(
                 SymbolKind.Local, "Refs.ParameterCollision", "Build", "Priority"))
-            .Where(reference => reference.Span.Line == 9)
+            .Where(reference => reference.Span.Line == 12)
             .ToList();
 
         Assert.Single(fieldReferences);
-        Assert.Equal(9, fieldReferences[0].Span.Line);
+        Assert.Equal(12, fieldReferences[0].Span.Line);
         Assert.Equal(21, fieldReferences[0].Span.Column);
         var inputReference = Assert.Single(parameterReferences);
         Assert.Equal(6, inputReference.Span.Column);
@@ -693,11 +702,12 @@ public class SymbolGraphTests
             type Wrapped: Box
 
             pure Make(): Wrapped
+            {
+              return Box { Price: 1 }
+
               verify "through the alias" {
                 () is { Value.Price: > 0 }
               }
-            {
-              return Box { Price: 1 }
             }
             """));
 
@@ -707,7 +717,7 @@ public class SymbolGraphTests
             .ToList();
 
         var reference = Assert.Single(priceInVerify);
-        Assert.Equal(11, reference.Span.Line);
+        Assert.Equal(14, reference.Span.Line);
     }
 
     // A built-in member (`Text`) is no reference to a function or a
@@ -723,12 +733,13 @@ public class SymbolGraphTests
             }
 
             pure Keep(Length: String): String
-              verify "members" {
-                ("ab") is { Text: == "ab", Length: >= 2 }
-              }
             {
               let shown = Text(1)
               return Length
+
+              verify "members" {
+                ("ab") is { Text: == "ab", Length: >= 2 }
+              }
             }
             """));
 
@@ -736,10 +747,10 @@ public class SymbolGraphTests
         var parameter = graph.GetReferences(new SymbolKey(SymbolKind.Local, "Refs.MemberNamesake", "Keep", "Length"));
 
         // The keys are right: the reads in the body are references.
-        Assert.Contains(function, reference => reference.Span.Line == 12);
-        Assert.Contains(parameter, reference => reference.Span.Line == 13);
-        Assert.DoesNotContain(function, reference => reference.Span.Line == 9);
-        Assert.DoesNotContain(parameter, reference => reference.Span.Line == 9);
+        Assert.Contains(function, reference => reference.Span.Line == 9);
+        Assert.Contains(parameter, reference => reference.Span.Line == 10);
+        Assert.DoesNotContain(function, reference => reference.Span.Line == 13);
+        Assert.DoesNotContain(parameter, reference => reference.Span.Line == 13);
     }
 
     [Fact]
@@ -757,14 +768,15 @@ public class SymbolGraphTests
             }
 
             pure Build(): Account
+            {
+              return Account { Ready: true }
+
               verify "call and value" {
                 () is {
                   Ready(),
                   Ready,
                 }
               }
-            {
-              return Account { Ready: true }
             }
             """));
 
@@ -780,9 +792,9 @@ public class SymbolGraphTests
             .ToList();
 
         var functionReference = Assert.Single(functionReferences);
-        Assert.Equal(14, functionReference.Span.Line);
+        Assert.Equal(17, functionReference.Span.Line);
         var fieldReference = Assert.Single(fieldReferences);
-        Assert.Equal(15, fieldReference.Span.Line);
+        Assert.Equal(18, fieldReference.Span.Line);
     }
 
     // A binder starts lowercase (#1241, D16), so the pattern local is the
@@ -813,6 +825,9 @@ public class SymbolGraphTests
             pure Ready(): Boolean { return true }
 
             pure Build(value: Option<Option<Ready>>): Account
+            {
+              return Account { Ready: Ready { Level: true } }
+
               verify "pattern local" {
                 () is {
                   match value {
@@ -821,8 +836,6 @@ public class SymbolGraphTests
                   },
                 }
               }
-            {
-              return Account { Ready: Ready { Level: true } }
             }
             """));
 
@@ -830,15 +843,15 @@ public class SymbolGraphTests
             SymbolKind.Local, "Refs.PatternLocalCollision", "Build", "ready");
         var definition = graph.GetDefinition(localKey);
         Assert.NotNull(definition);
-        Assert.Equal((17, pattern.LastIndexOf("ready", StringComparison.Ordinal) + 9, 5),
+        Assert.Equal((20, pattern.LastIndexOf("ready", StringComparison.Ordinal) + 9, 5),
             (definition.NameSpan.Line, definition.NameSpan.Column, definition.NameSpan.Length));
 
         var reference = Assert.Single(graph.GetReferences(localKey));
         Assert.Equal(UsageKind.InVerify, reference.Usage);
         var useColumn = pattern.Length + 13;
-        Assert.Equal((17, useColumn, 5),
+        Assert.Equal((20, useColumn, 5),
             (reference.Span.Line, reference.Span.Column, reference.Span.Length));
-        Assert.Equal(localKey, graph.FindSymbolAt(reference.Span.Uri, 17, useColumn));
+        Assert.Equal(localKey, graph.FindSymbolAt(reference.Span.Uri, 20, useColumn));
 
         var collisions = new[]
         {
@@ -921,7 +934,7 @@ public class SymbolGraphTests
         Assert.Equal(2, spec1.Count);
         Assert.Equal(2, spec1.Count(r => r.Usage == UsageKind.Fulfills));
         Assert.Contains(spec1, r => r.Span.Line == 4);
-        Assert.Contains(spec1, r => r.Span.Line == 13);
+        Assert.Contains(spec1, r => r.Span.Line == 14);
 
         Assert.Single(spec2);
         Assert.Equal(4, spec2[0].Span.Line);
@@ -934,19 +947,20 @@ public class SymbolGraphTests
             module Refs.VerifySpecs
 
             pure Double(x: Integer): Integer
+            {
+              return x * 2
+
               verify "doubles" fulfills("SPEC-001", "SPEC-002") {
                 (2) == 4
               }
-            {
-              return x * 2
             }
             """));
 
         var spec1 = Assert.Single(graph.GetReferences(new SymbolKey(SymbolKind.FulfillsId, "", "", "SPEC-001")));
         var spec2 = Assert.Single(graph.GetReferences(new SymbolKey(SymbolKind.FulfillsId, "", "", "SPEC-002")));
         Assert.Equal(UsageKind.Fulfills, spec1.Usage);
-        Assert.Equal(4, spec1.Span.Line);
-        Assert.Equal(4, spec2.Span.Line);
+        Assert.Equal(7, spec1.Span.Line);
+        Assert.Equal(7, spec2.Span.Line);
         Assert.True(spec2.Span.Column > spec1.Span.Column);
     }
 
@@ -1266,7 +1280,7 @@ public class SymbolGraphTests
             new SymbolKey(SymbolKind.Field, "Refs.Governance", "Person", "Email"));
 
         Assert.All(exampleRefs, r => Assert.Equal(UsageKind.InVerify, r.Usage));
-        Assert.Contains(fieldRefs, r => r.Usage == UsageKind.InVerify && r.Span.Line == 20);
+        Assert.Contains(fieldRefs, r => r.Usage == UsageKind.InVerify && r.Span.Line == 23);
     }
 
     [Fact]

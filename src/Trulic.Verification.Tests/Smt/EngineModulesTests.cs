@@ -141,11 +141,12 @@ public class EngineModulesTests
             module Test.A
 
             pure Widen(n: Integer): Decimal
+            {
+              return n
+
               verify "widens" {
                 (2) == 2.0
               }
-            {
-              return n
             }
             """);
 
@@ -160,11 +161,12 @@ public class EngineModulesTests
             module Test.A
 
             pure Exceeds(cc: Integer, maximum: Integer): Boolean
+            {
+              return cc > maximum
+
               verify "named out of order" {
                 (maximum: 6, cc: 7) == true
               }
-            {
-              return cc > maximum
             }
             """);
 
@@ -223,20 +225,22 @@ public class EngineModulesTests
             pure Gap(n: Integer): Integer
               rejects G
               check n >= 0 rejects G.Negative
+            {
+              return n
+
               verify "g" {
                 (1) == 1
                 (-1) rejects Negative
               }
-            {
-              return n
             }
 
             pure Twice(n: Integer): Integer
+            {
+              return n * 2
+
               verify "t" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
 
             union St {

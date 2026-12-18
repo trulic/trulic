@@ -33,89 +33,97 @@ public sealed class SourceOrderTests
         pure First(n: Integer): Integer
           rejects Fault.Halt
           check n < 5 && n != 3 rejects Fault.Halt
+        {
+          return n
+
           verify "below five" {
             (1) == 1
             (5) rejects Fault.Halt
           }
-        {
-          return n
         }
 
         pure Second(n: Integer): Integer
           rejects Fault.Stop
           check n < 5 && n != 2 rejects Fault.Stop
+        {
+          return n
+
           verify "below five" {
             (1) == 1
             (5) rejects Fault.Stop
           }
-        {
-          return n
         }
 
         pure Wrap(a: Small, b: Integer): Integer
+        {
+          return a.Value + b
+
           verify "adds" {
             (1, 2) == 3
           }
-        {
-          return a.Value + b
         }
 
         pure LandingFirst(n: Integer): Integer
           rejects Small.SmallTooBig | Fault.Halt
+        {
+          return Wrap(n, First(n))
+
           verify "the landing on the left rejects first" {
             (1) == 2
             (4) rejects Small.SmallTooBig
             (6) rejects Small.SmallTooBig
           }
-        {
-          return Wrap(n, First(n))
         }
 
         pure OverflowFirst(n: Integer): Integer
           rejects Fault.Halt
+        {
+          return n + 9223372036854775800 - First(n)
+
           verify "the overflow on the left fails first" {
             (1) == 9223372036854775800
             (6) rejects Fault.Halt
             (8) rejects Fault.Halt
           }
-        {
-          return n + 9223372036854775800 - First(n)
         }
 
         pure HaltFirst(n: Integer): Integer
           rejects Fault
+        {
+          return First(n) + Second(n)
+
           verify "the left call rejects first" {
             (1) == 2
             (2) rejects Fault.Stop
             (3) rejects Fault.Halt
             (6) rejects Fault.Halt
           }
-        {
-          return First(n) + Second(n)
         }
 
         pure StopFirst(n: Integer): Integer
           rejects Fault
+        {
+          return Second(n) + First(n)
+
           verify "the left call rejects first" {
             (1) == 2
             (2) rejects Fault.Stop
             (3) rejects Fault.Halt
             (6) rejects Fault.Stop
           }
-        {
-          return Second(n) + First(n)
         }
 
         pure HighFirst(n: Integer): Integer
           rejects Small.SmallTooBig | Medium.MediumTooBig
+        {
+          let _pair = Pair.Both { High: n, Low: n }
+          return n
+
           verify "the payload runs in written order" {
             (1) == 1
             (4) rejects Small.SmallTooBig
             (6) rejects Medium.MediumTooBig
           }
-        {
-          let _pair = Pair.Both { High: n, Low: n }
-          return n
         }
         """;
 
@@ -185,81 +193,87 @@ public sealed class SourceOrderTests
         pure G(n: Integer): Integer
           rejects Fault.Middle
           check n < 5 rejects Fault.Middle
+        {
+          return n
+
           verify "below five" {
             (1) == 1
             (5) rejects Fault.Middle
           }
-        {
-          return n
         }
 
         pure H(n: Integer): Integer
           rejects Fault.Later
           check n < 5 rejects Fault.Later
+        {
+          return n
+
           verify "below five" {
             (1) == 1
             (5) rejects Fault.Later
           }
-        {
-          return n
         }
         """;
 
     private const string NestedCalls = """
         pure Calls(n: Integer): Integer
           rejects Fault
-          verify "the call written first rejects first" {
-            (1) == 1
-            (9) rejects Fault.Middle
-          }
         {
           let start = Outer { A: Inner { X: 0, Y: 0 }, B: 0 }
           let o = start with { A.X: n, B: G(n), A.Y: H(n) }
           return o.B
+
+          verify "the call written first rejects first" {
+            (1) == 1
+            (9) rejects Fault.Middle
+          }
         }
         """;
 
     private const string NestedLandings = """
         pure Landings(n: Integer): Integer
           rejects Small.SmallTooBig | Medium.MediumTooBig
+        {
+          let start = Guarded { A: Limits { X: 0, Y: 0 }, S: 0 }
+          let g = start with { A.X: n, S: n, A.Y: n + 3 }
+          return g.A.X
+
           verify "the landing written first rejects first" {
             (1) == 1
             (2) rejects Medium.MediumTooBig
             (4) rejects Small.SmallTooBig
           }
-        {
-          let start = Guarded { A: Limits { X: 0, Y: 0 }, S: 0 }
-          let g = start with { A.X: n, S: n, A.Y: n + 3 }
-          return g.A.X
         }
         """;
 
     private const string NestedBranch = """
         pure Branch(n: Integer): Integer
           rejects Small.SmallTooBig | Medium.MediumTooBig
+        {
+          let start = Guarded { A: Limits { X: 0, Y: 0 }, S: 0 }
+          return n > 100 ? 0 : (start with { A.X: n, S: n, A.Y: n + 3 }).A.X
+
           verify "the landing written first rejects first" {
             (1) == 1
             (2) rejects Medium.MediumTooBig
             (4) rejects Small.SmallTooBig
             (200) == 0
           }
-        {
-          let start = Guarded { A: Limits { X: 0, Y: 0 }, S: 0 }
-          return n > 100 ? 0 : (start with { A.X: n, S: n, A.Y: n + 3 }).A.X
         }
         """;
 
     private const string NestedIndexed = """
         pure Indexed(n: Integer): Integer
           rejects Fault
-          verify "the call written first rejects first" {
-            (1) == 1
-            (9) rejects Fault.Middle
-          }
         {
           let start = Rows { L: [Inner { X: 0, Y: 0 }, Inner { X: 0, Y: 0 }] }
           let _rows = start with { L[0].X: G(n), L[1].X: H(n), L[0].Y: 0 }
           return n
+
+          verify "the call written first rejects first" {
+            (1) == 1
+            (9) rejects Fault.Middle
+          }
         }
         """;
 
@@ -347,15 +361,19 @@ public sealed class SourceOrderTests
             pure First(n: Integer): Integer
               rejects Fault.Halt
               check n < 5 rejects Fault.Halt
+            {
+              return n
+
               verify "below five" {
                 (1) == 1
                 (5) rejects Fault.Halt
               }
-            {
-              return n
             }
             pure Left(n: Integer): Integer
               rejects Fault.Halt
+            {
+              return {{body}}
+
               verify "rows" {
                 (1) == 9223372036854775800
                 (6) rejects Fault.Halt
@@ -363,8 +381,6 @@ public sealed class SourceOrderTests
               verify "claim" forall (n) where n >= 0 && n <= 10 {
                 (n) >= 0
               }
-            {
-              return {{body}}
             }
             """);
 
@@ -389,15 +405,21 @@ public sealed class SourceOrderTests
             pure First(n: Integer): Integer
               rejects Fault.Halt
               check n < 5 rejects Fault.Halt
+            {
+              return n
+
               verify "below five" {
                 (1) == 1
                 (5) rejects Fault.Halt
               }
-            {
-              return n
             }
             pure Update(n: Integer): Integer
               rejects Fault.Halt
+            {
+              let start = Box { B: 0, A: 0 }
+              let box = start with { {{updates}} }
+              return box.B
+
               verify "rows" {
                 (1) == 1
                 (6) rejects Fault.Halt
@@ -405,10 +427,6 @@ public sealed class SourceOrderTests
               verify "claim" forall (n) where n >= 0 && n <= 10 {
                 (n) >= 0
               }
-            {
-              let start = Box { B: 0, A: 0 }
-              let box = start with { {{updates}} }
-              return box.B
             }
             """);
 
@@ -429,23 +447,28 @@ public sealed class SourceOrderTests
             pure Quiet(n: Integer): Integer
               rejects Fault.Halt
               check n != 7 rejects Fault.Halt(0)
+            {
+              return 0
+
               verify "quiet" {
                 (6) == 0
                 (7) rejects Fault.Halt
               }
-            {
-              return 0
             }
             pure Loud(n: Integer): Integer
+            {
+              return n + 9223372036854775801
+
               verify "loud" {
                 (6) == 9223372036854775807
               }
-            {
-              return n + 9223372036854775801
             }
             pure Pick(n: Integer): Integer
               rejects Fault
               check n < 2 rejects Fault.Halt({{payload}})
+            {
+              return n
+
               verify "pick" {
                 (1) == 1
                 (2) rejects Fault.Halt
@@ -453,8 +476,6 @@ public sealed class SourceOrderTests
               verify "claim" forall (n) where n >= 0 && n <= 7 {
                 (n) == n
               }
-            {
-              return n
             }
             """);
 

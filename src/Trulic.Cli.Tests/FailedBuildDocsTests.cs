@@ -133,6 +133,9 @@ public sealed class FailedBuildDocsTests : IDisposable
             import Audit.Lib as L
             private pure Copy(n: Integer): Integer { return n }
             pure Read(n: Integer): Integer
+            {
+                return Copy(n)
+
                 verify "read" {
                     (Item.One.Part.V) == {{(passes ? 93847162 : 93847165)}}
                     (L.Item.One.Hidden.Open) == {{(passes ? 93847164 : 93847166)}}
@@ -141,10 +144,13 @@ public sealed class FailedBuildDocsTests : IDisposable
                     (Item.One.Part.Open) == 24
                     (24) == Item.One.Part.{{(passes ? "Open" : "V")}}
                 }
-            { return Copy(n) }
+            }
             pure Fixed(n: Integer): Integer
+            {
+                return 42
+
                 verify "fixed" { (L.Item.One.Part.V) == 42 }
-            { return 42 }
+            }
             """);
         var functions = CompileExamples(root, passes)["functions"]!.AsArray();
         var rows = functions.SelectMany(f => f!["verifications"]?.AsArray() ?? [])
@@ -377,14 +383,16 @@ public sealed class FailedBuildDocsTests : IDisposable
             tag Secret propagates
             tag Level { N: String }
             pure Show(x: String): String
-              verify "show" { ("visible") == "visible" }
             {
               return x
+
+              verify "show" { ("visible") == "visible" }
             }
             pure Label(_x: @Secret String): String
-              verify "label" { ("HIDDEN_INPUT_51") == "public" }
             {
               return "public"
+
+              verify "label" { ("HIDDEN_INPUT_51") == "public" }
             }
             """);
         File.WriteAllText(Path.Combine(root, "Use.trulic"), """
@@ -394,9 +402,10 @@ public sealed class FailedBuildDocsTests : IDisposable
               Found(@Level(N: Policy.Show("PUBLIC_TAG_53")) X: Integer)
             }
             pure Mid(n: Integer): @Level(N: Policy.Label("HIDDEN_TAG_52")) Integer
-              verify "one" { (1) == 1 }
             {
               return n
+
+              verify "one" { (1) == 1 }
             }
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
@@ -430,9 +439,10 @@ public sealed class FailedBuildDocsTests : IDisposable
             module Shop.Use
             import Shop.Tags
             pure Echo(x: @Vault String): String
-              verify "copy" { ("LEGACY_INPUT_42") == "LEGACY_INPUT_42" }
             {
               return x
+
+              verify "copy" { ("LEGACY_INPUT_42") == "LEGACY_INPUT_42" }
             }
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
@@ -453,12 +463,13 @@ public sealed class FailedBuildDocsTests : IDisposable
         const string source = """
             module Shop.East
             pure Fee(weight: Integer): Integer
+            {
+              return weight >= 20 ? 9 : 5
+
               verify "rates" {
                 (10) == 5
                 (20) == 9
               }
-            {
-              return weight >= 20 ? 9 : 5
             }
             """;
         var west = source.Replace("Shop.East", "Shop.West", StringComparison.Ordinal);
@@ -632,11 +643,12 @@ public sealed class FailedBuildDocsTests : IDisposable
             module Demo.Core
 
             pure BaseValue(n: Integer): Integer
+            {
+              return n + 1
+
               verify "base" {
                 (1) == 2
               }
-            {
-              return n + 1
             }
             """;
         const string middle = """
@@ -645,11 +657,12 @@ public sealed class FailedBuildDocsTests : IDisposable
             import Demo.Core
 
             pure Step(n: Integer): Integer
+            {
+              return BaseValue(n) + 1
+
               verify "step" {
                 (1) == 3
               }
-            {
-              return BaseValue(n) + 1
             }
             """;
         const string leaf = """
@@ -658,11 +671,12 @@ public sealed class FailedBuildDocsTests : IDisposable
             import Demo.Middle
 
             pure Final(n: Integer): Integer
+            {
+              return Step(n) + 1
+
               verify "final" {
                 (1) == 4
               }
-            {
-              return Step(n) + 1
             }
             """;
         const string neighbor = """
@@ -671,11 +685,12 @@ public sealed class FailedBuildDocsTests : IDisposable
             tag Secret propagates redacts
 
             pure Mask(pin: @Secret Integer): Integer
+            {
+              return 1
+
               verify "mask" {
                 (998877) == 1
               }
-            {
-              return 1
             }
             """;
 
@@ -756,11 +771,14 @@ public sealed class FailedBuildDocsTests : IDisposable
             tag Secret propagates
             tag Vault propagates redacts
             pure Gate(pin: {{tag}}Integer): Boolean
+            {
+              return pin > 0
+
               verify "one" { (1) == true }
               verify "allowed" forall (pin) where pin + 1 > 0 {
                 (pin) == true
               }
-            { return pin > 0 }
+            }
             """);
 
         var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
@@ -768,7 +786,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         using var docs = JsonDocument.Parse(ReadGenerated(root, "docs.json"));
         var defect = Assert.Single(docs.RootElement.GetProperty("build").GetProperty("diagnostics").EnumerateArray(),
             d => d.GetProperty("code").GetString() == "TRULIC3026");
-        Assert.Equal(("Gate.trulic", 6, 39), (defect.GetProperty("file").GetString(),
+        Assert.Equal(("Gate.trulic", 9, 39), (defect.GetProperty("file").GetString(),
             defect.GetProperty("line").GetInt32(), defect.GetProperty("column").GetInt32()));
         Assert.Equal(redact ? "[redacted]" : "Forall claim 'allowed' on `Demo.SecretFilter.Gate`: arithmetic overflow is reachable "
             + "in the `where` clause — counter-example: pin = 9223372036854775807", defect.GetProperty("message").GetString());
@@ -779,7 +797,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         {
             var text = ReadGenerated(root, file);
             Assert.Contains("TRULIC3026", text, StringComparison.Ordinal);
-            Assert.Contains("Gate.trulic(6,39)", text, StringComparison.Ordinal);
+            Assert.Contains("Gate.trulic(9,39)", text, StringComparison.Ordinal);
             if (!redact) Assert.Contains("pin = 9223372036854775807", text, StringComparison.Ordinal);
         }
     }
@@ -796,20 +814,21 @@ public sealed class FailedBuildDocsTests : IDisposable
             tag Secret propagates
             tag Vault propagates redacts
             pure Gate(pin: {{tag}}Integer): Boolean
+            {
+              return match pin { <= 8765431 => true, >= 8765433 => false }
+
               verify "both" {
                 (1) == true
                 (9000000) == false
               }
-            {
-              return match pin { <= 8765431 => true, >= 8765433 => false }
             }
             """);
         var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile",
             ["--report", "junit=cases.xml", "--report", "trx=cases.trx"]);
         Assert.Equal(1, exit);
         BuildReportTests.Check(root, ("Gate_both_Case1", "Passed"), ("Gate_both_Case2", "Passed"),
-            ("vc.table.reach.Gate.10_22", "Passed"), ("vc.table.reach.Gate.10_42", "Passed"),
-            ("TRULIC3027 Demo.SecretDecision.Gate (10,10)", "Failed"));
+            ("vc.table.reach.Gate.6_22", "Passed"), ("vc.table.reach.Gate.6_42", "Passed"),
+            ("TRULIC3027 Demo.SecretDecision.Gate (6,10)", "Failed"));
         foreach (var file in new[] { "cases.xml", "cases.trx" })
         {
             var xml = File.ReadAllText(Path.Combine(root, file));
@@ -819,7 +838,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         using var docs = JsonDocument.Parse(ReadGenerated(root, "docs.json"));
         var gap = Assert.Single(docs.RootElement.GetProperty("build").GetProperty("diagnostics").EnumerateArray(),
             d => d.GetProperty("code").GetString() == "TRULIC3027");
-        Assert.Equal(("Gate.trulic", 10, 10), (gap.GetProperty("file").GetString(),
+        Assert.Equal(("Gate.trulic", 6, 10), (gap.GetProperty("file").GetString(),
             gap.GetProperty("line").GetInt32(), gap.GetProperty("column").GetInt32()));
         Assert.Equal(redact ? "[redacted]" : "match in `Gate` is not exhaustive: no arm matches pin = 8765432",
             gap.GetProperty("message").GetString());
@@ -841,24 +860,26 @@ public sealed class FailedBuildDocsTests : IDisposable
             tag Secret propagates redacts
 
             pure Gate(pin: @Secret Integer): Boolean
-              verify "partial" {
-                (555999) == false
-              }
             {
               if (pin > 8765432) {
                 return true
               }
               return false
+
+              verify "partial" {
+                (555999) == false
+              }
             }
 
             pure Pending(n: Integer): Integer
+            {
+              return n
+
               verify "pending" {
               }
               verify "ok" {
                 (1) == 1
               }
-            {
-              return n
             }
             """;
         File.WriteAllText(Path.Combine(root, "Redacted.trulic"), source);
@@ -919,11 +940,12 @@ public sealed class FailedBuildDocsTests : IDisposable
             module Demo.Stale
 
             pure Ok(n: Integer): Integer
+            {
+              return n
+
               verify "ok" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
 
@@ -969,14 +991,15 @@ public sealed class FailedBuildDocsTests : IDisposable
             import Demo.Ext
 
             pure IsFast(kind: ExtKind): Boolean
-              verify "fast" {
-                (ExtKind.Fast) == true
-                (ExtKind.Slow) == false
-              }
             {
               return match kind {
                 Fast => true
                 Slow => false
+              }
+
+              verify "fast" {
+                (ExtKind.Fast) == true
+                (ExtKind.Slow) == false
               }
             }
             """);
@@ -984,11 +1007,12 @@ public sealed class FailedBuildDocsTests : IDisposable
             module Demo.App
 
             pure Double(x: Integer): Integer
+            {
+              return x * 2
+
               verify "doubles" {
                 (2) == 4
               }
-            {
-              return x * 2
             }
             """);
 
@@ -1045,42 +1069,66 @@ public sealed class FailedBuildDocsTests : IDisposable
               return x
             }
             pure Echo(x: @Secret String): String
+            {
+              return x.Copy()
+
               verify "copy" { ("CANARY47") == "CANARY47" }
-            { return x.Copy() }
+            }
             pure Read(card: Card): String
+            {
+              return card.Pin
+
               verify "field" { (Card { Pin: "CANARY48", Label: "open" }) == "CANARY48" }
-            { return card.Pin }
+            }
             pure Display(card: Card): String
+            {
+              return card.Label
+
               verify "label" { (Card { Pin: "CANARY48", Label: "open" }) == "open" }
-            { return card.Label }
+            }
             pure Replace(x: @Secret String): @Public String
+            {
+              return "public"
+
               verify "replacement" { ("CANARY49") == "public" }
-            { return "public" }
+            }
             pure Forward(x: String): String
+            {
+              return Echo("CANARY51")
+
               verify "call" { ("open") == "{{(fail ? "CANARY50" : "CANARY51")}}" }
-            { return Echo("CANARY51") }
+            }
             pure Guard(x: @Secret String): String
               rejects E
               check x != "CANARY60" rejects E.Invalid("CANARY61")
+            {
+              return x
+
               verify "gate" {
                 ("other") == "other"
                 ("CANARY60") rejects E.Invalid("CANARY61")
               }
-            { return x }
+            }
             pure Pass(x: String): String
+            {
+              return Copy(x)
+
               verify "via" {
                 (Echo("CANARY54")) == "CANARY54"
                 (Replace("CANARY55")) == "public"
               }
-            { return Copy(x) }
+            }
             pure Check(x: String): String
               rejects E
               check x != Replace("CANARY52") rejects E.Invalid("CANARY53")
+            {
+              return x
+
               verify "gate" {
                 ("open") == "open"
                 ("public") rejects E.Invalid("CANARY53")
               }
-            { return x }
+            }
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
         Assert.True(exit == (fail ? 1 : 0), output);
@@ -1228,11 +1276,14 @@ public sealed class FailedBuildDocsTests : IDisposable
             pure Reject(n: @Secret Integer): Integer
               rejects E
               check n != 918276 rejects E.Wrong(n)
+            {
+              return n
+
               verify "checked" {
                 (2) == 2
                 (918276) rejects E.Wrong(918276)
               }
-            { return n }
+            }
             union Store {
               Empty
               Full(Count: Integer)

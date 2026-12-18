@@ -48,11 +48,12 @@ public class TimeTypeSetTests
             module Test.RoundTrip
 
             pure Rendered(): String
+            {
+              return {{type}}("{{text}}").Text
+
               verify "the literal renders the value it names" {
                 () == "{{rendered}}"
               }
-            {
-              return {{type}}("{{text}}").Text
             }
             """));
 
@@ -80,11 +81,12 @@ public class TimeTypeSetTests
             module Test.RoundTrip
 
             pure Same(): Boolean
+            {
+              return {{type}}("{{rendered}}").Text == "{{rendered}}"
+
               verify "the rendered text spells the same value" {
                 () == true
               }
-            {
-              return {{type}}("{{rendered}}").Text == "{{rendered}}"
             }
             """));
 
@@ -355,11 +357,12 @@ public class TimeTypeSetTests
             module Test.Operand
 
             pure Compare(v: {{type}}): Boolean
+            {
+              return v {{op}} {{literal}};
+
               verify "a value compared with its own spelling" {
                 ({{literal}}) == {{(expected ? "true" : "false")}}
               }
-            {
-              return v {{op}} {{literal}};
             }
             """));
 
@@ -634,10 +637,13 @@ public class TimeTypeSetTests
                 pure {T}(t: String): String
                   rejects TextError
                   check t.Length > 0 rejects TextError.Bad(t)
+                {
+                  return t;
+
                   verify "an empty text is refused" {
                     ("") rejects TextError.Bad
                   }
-                { return t; }
+                }
                 pure F(): String
                   rejects TextError
                 { return {T}("nope"); }
@@ -821,20 +827,26 @@ public class TimeTypeSetTests
             pure {{type}}(t: String): String
               rejects TextError
               check t.Length > 0 rejects TextError.Bad(t)
+            {
+              return t
+
               verify "the declaration answers for its own name" {
                 ("{{text}}") == "{{text}}"
               }
               verify "the rejection" {
                 ("") rejects TextError.Bad
               }
-            { return t }
+            }
 
             pure Use(): String
               rejects TextError
+            {
+              return {{type}}("{{text}}")
+
               verify "the call reaches the declaration" {
                 () == "{{text}}"
               }
-            { return {{type}}("{{text}}") }
+            }
             """;
 
         CodeGenCompilationTests.AssertEmittedCodeCompiles(source);

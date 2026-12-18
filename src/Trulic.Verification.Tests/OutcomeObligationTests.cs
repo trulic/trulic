@@ -43,9 +43,9 @@ public sealed class OutcomeObligationTests : IDisposable
         var source = role == "Check"
             ? "private type Gate: Boolean\n check " + condition + " rejects Fault.Bad\n verify \"one side\" { (" + value + ") " + (taken ? "== true" : "rejects Fault.Bad") + " }\n"
             : "private pure Gate(value: Boolean" + (role == "Condition" ? ", other: Boolean" : "") + "): Integer\n"
-                + " verify \"one side\" { (" + value + (role == "Condition" ? ", true" : "") + ") == " + (taken ? "1" : "0") + " }\n"
-                + (role == "Guard" ? "{ return match value { _ when " + condition + " => 1\n _ => 0 }; }\n"
-                    : "{ if ((" + condition + ") && other) { return 1; } return 0; }\n");
+                + (role == "Guard" ? "{ return match value { _ when " + condition + " => 1\n _ => 0 };\n"
+                    : "{ if ((" + condition + ") && other) { return 1; } return 0;\n")
+                + " verify \"one side\" { (" + value + (role == "Condition" ? ", true" : "") + ") == " + (taken ? "1" : "0") + " }\n}\n";
         var run = Run("module Test.CheckDescription\nerror Fault { Bad }\n" + source);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC3005");
         var kind = Enum.Parse<Compiler.Lowering.BranchSiteKind>(role);
@@ -97,11 +97,14 @@ public sealed class OutcomeObligationTests : IDisposable
             { return n }
             pure Caller(n: Integer): Integer
               rejects Fault
+            {
+              return Helper(n)
+
               verify "caller evidence" {
                 (1) == 1
                 (0) rejects Fault.Bad
               }
-            { return Helper(n) }
+            }
             """);
         Assert.Empty(Errors(run));
         Assert.Equal(2, run.Results.Count(r => r.Subject is not null && r.State == VerificationState.Verified));
@@ -169,8 +172,11 @@ public sealed class OutcomeObligationTests : IDisposable
               check n > 0 rejects Fault.Bad
             { return n }
             pure Caller(n: Integer): Integer rejects Fault
+            {
+              return Helper(n)
+
               verify "success only" { (1) == 1 }
-            { return Helper(n) }
+            }
             """);
         Assert.Equal(new[] { "TRULIC3002", "TRULIC3005" }, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
         Assert.Equal(new[] {
@@ -194,12 +200,15 @@ public sealed class OutcomeObligationTests : IDisposable
               check n >= 0 rejects Second.Bad
             { return n }
             pure Caller(n: Integer): Integer rejects First | Second
+            {
+              return Helper(n)
+
               verify "all channels" {
                 (1) == 1
                 (0) rejects First.Bad
                 (-1) rejects Second.Bad
               }
-            { return Helper(n) }
+            }
             """, config);
         Assert.Empty(Errors(run));
         var calls = run.Results.Where(r => r.Subject is not null).SelectMany(r => r.Calls ?? [])
@@ -224,11 +233,14 @@ public sealed class OutcomeObligationTests : IDisposable
             { return n }
             private pure Helper(n: Integer): Integer rejects Fault { return Leaf(n) }
             pure Caller(n: Integer): Integer rejects Fault
+            {
+              return Helper(n)
+
               verify "caller" {
                 (1) == 1
                 {{extra}}
               }
-            { return Helper(n) }
+            }
             """);
         Assert.Equal(rejectionRow ? [] : new[] {
             "TRULIC3002 3:1 Rejection 'Fault.Bad' is used in function 'Leaf' but has no verification",
@@ -259,11 +271,14 @@ public sealed class OutcomeObligationTests : IDisposable
             {{declaration}}
             private pure Build(n: Integer): {{type}} rejects Item.Bad { return {{construction}} }
             pure Caller(n: Integer): {{type}} rejects Item.Bad
+            {
+              return Build(n)
+
               verify "landings" {
                 (1) == {{expected}}
                 (0) rejects Item.Bad
               }
-            { return Build(n) }
+            }
             """);
         Assert.Empty(Errors(run));
         var calls = run.Results.Where(r => r.Subject is not null).SelectMany(r => r.Calls ?? [])
@@ -285,15 +300,19 @@ public sealed class OutcomeObligationTests : IDisposable
             {{modifier}}pure Helper(n: Integer): Integer
               rejects Fault
               check n > 0 rejects Fault.Bad
+            { return n
               {{ownRows}}
-            { return n }
+            }
             pure Caller(n: Integer): Integer
               rejects Fault
+            {
+              return Helper(n)
+
               verify "caller" {
                 (1) == 1
                 (0) rejects Fault.Bad
               }
-            { return Helper(n) }
+            }
             """);
         Assert.Empty(Errors(run));
         Assert.Equal(rows, run.Results.Count(r => r.Subject is not null));
@@ -304,9 +323,6 @@ public sealed class OutcomeObligationTests : IDisposable
         module Test.Twelve
 
         pure Classify(n: Integer): String
-          verify "one row" {
-            (-5) == "negative"
-          }
         {
           return match n {
             < 0 => "negative"
@@ -322,6 +338,10 @@ public sealed class OutcomeObligationTests : IDisposable
             9 => "nine"
             _ => "many"
           }
+
+          verify "one row" {
+            (-5) == "negative"
+          }
         }
         """;
 
@@ -335,17 +355,17 @@ public sealed class OutcomeObligationTests : IDisposable
     {
         Assert.Equal(
             [
-                "TRULIC3005 10:5 Classify: arm `0 => \"zero\"` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 11:5 Classify: arm `1 => \"one\"` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 12:5 Classify: arm `2 => \"two\"` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 13:5 Classify: arm `3 => \"three\"` (line 13) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 14:5 Classify: arm `4 => \"four\"` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 15:5 Classify: arm `5 => \"five\"` (line 15) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 16:5 Classify: arm `6 => \"six\"` (line 16) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 17:5 Classify: arm `7 => \"seven\"` (line 17) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 18:5 Classify: arm `8 => \"eight\"` (line 18) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 19:5 Classify: arm `9 => \"nine\"` (line 19) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 20:5 Classify: arm `_ => \"many\"` (line 20) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 7:5 Classify: arm `0 => \"zero\"` (line 7) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 8:5 Classify: arm `1 => \"one\"` (line 8) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 9:5 Classify: arm `2 => \"two\"` (line 9) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 10:5 Classify: arm `3 => \"three\"` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 11:5 Classify: arm `4 => \"four\"` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 12:5 Classify: arm `5 => \"five\"` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 13:5 Classify: arm `6 => \"six\"` (line 13) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 14:5 Classify: arm `7 => \"seven\"` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 15:5 Classify: arm `8 => \"eight\"` (line 15) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 16:5 Classify: arm `9 => \"nine\"` (line 16) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 17:5 Classify: arm `_ => \"many\"` (line 17) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
             ],
             Errors(Run(TwelveArms)));
     }
@@ -376,10 +396,6 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.Eight
 
             pure Score(a: Boolean): Integer
-              verify "both ways" {
-                (true) == 8
-                (false) == 0
-              }
             {
               let s1 = a ? 1 : 0
               let s2 = a ? 1 : 0
@@ -390,6 +406,11 @@ public sealed class OutcomeObligationTests : IDisposable
               let s7 = a ? 1 : 0
               let s8 = a ? 1 : 0
               return s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8
+
+              verify "both ways" {
+                (true) == 8
+                (false) == 0
+              }
             }
             """);
 
@@ -401,15 +422,16 @@ public sealed class OutcomeObligationTests : IDisposable
         module Test.Failed
 
         pure Sign(n: Integer): Integer
-          verify "rows" {
-            (-3) == -1
-            (4) == 2
-          }
         {
           if (n < 0) {
             return -1
           }
           return 1
+
+          verify "rows" {
+            (-3) == -1
+            (4) == 2
+          }
         }
         """;
 
@@ -424,11 +446,11 @@ public sealed class OutcomeObligationTests : IDisposable
         var run = Run(FailedRowSource);
 
         var error = Assert.Single(Errors(run));
-        Assert.Equal("TRULIC3005 9:3 Sign: the false side of `if (n < 0)` (line 9) needs passing evidence. Sign \"rows\" row 2 at 6:5 reached it and failed.", error);
+        Assert.Equal("TRULIC3005 5:3 Sign: the false side of `if (n < 0)` (line 5) needs passing evidence. Sign \"rows\" row 2 at 12:5 reached it and failed.", error);
         Assert.Empty(run.SuggestedRows);
         var sign = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Failed.Sign");
         Assert.Equal(
-            ["9:If#0 ByExample meets=False", "9:If#1 ByExample meets=True"],
+            ["5:If#0 ByExample meets=False", "5:If#1 ByExample meets=True"],
             sign.Outcomes
                 .OrderBy(o => o.Key.OutcomeId)
                 .Select(o => $"{o.Key.Line}:{o.Key.Kind}#{o.Key.OutcomeId} {o.Evidence} meets={o.MeetsObligation}"));
@@ -440,26 +462,27 @@ public sealed class OutcomeObligationTests : IDisposable
         var run = Run("""
             module Test.Bands
             pure Band(n: Integer): Integer
-              verify "boundary" {
-                (-1) == 0
-                (0) == 0
-                (1) == 1
-              }
             {
               return match n {
                 < 0 => -1
                 < 2 => 1
                 _ => 2
               }
+
+              verify "boundary" {
+                (-1) == 0
+                (0) == 0
+                (1) == 1
+              }
             }
             """);
         Assert.Equal([
-            "TRULIC3005 10:5 Band: arm `< 0 => -1` (line 10) needs passing evidence. Band \"boundary\" row 1 at 4:5 reached it and failed.",
-            "TRULIC3005 12:5 Band: arm `_ => 2` (line 12) is reached by no verify row",
+            "TRULIC3005 5:5 Band: arm `< 0 => -1` (line 5) needs passing evidence. Band \"boundary\" row 1 at 11:5 reached it and failed.",
+            "TRULIC3005 7:5 Band: arm `_ => 2` (line 7) is reached by no verify row",
         ], Errors(run));
         Assert.Empty(run.SuggestedRows);
         var coverage = Assert.Single(TrulicCoverage.Compute(run));
-        Assert.Equal(["0 ByExample False 4", "1 ByExample True 5", "2 None False "],
+        Assert.Equal(["0 ByExample False 11", "1 ByExample True 12", "2 None False "],
             coverage.Outcomes.Select(o => $"{o.Key.OutcomeId} {o.Evidence} {o.MeetsObligation} {string.Join(",", o.FailedRows.Select(r => r.Line))}"));
     }
 
@@ -471,7 +494,7 @@ public sealed class OutcomeObligationTests : IDisposable
     public void ADeadOutcome_OwesNoRow()
     {
         Assert.Equal(
-            ["TRULIC3022 14:12 Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it."],
+            ["TRULIC3022 10:12 Sign: else branch (line 10) is unreachable: the conditions on lines 5 and 8 leave no input for it. Remove it."],
             Errors(Run(DeadOutcomeRuleTests.DeadElseSource)));
     }
 
@@ -494,24 +517,27 @@ public sealed class OutcomeObligationTests : IDisposable
             pure Score(s: Status): Integer
               rejects E
               check s != L.Variants.Closed rejects E.Invalid
+            {
+              return {{decision}}
+
               verify "scores" {
                 (Status.Open) == 1
                 (Status.Closed) rejects E.Invalid
               }
-            { return {{decision}} }
+            }
             """);
 
         var run = VerifyRunner.RunFiles([lib, app]);
         Assert.Empty(Errors(run));
         var owner = Assert.Single(TrulicCoverage.Compute(run), o => o.Target == "Hf.App.Score");
         Assert.Equal([CoverageEvidence.ByExample, CoverageEvidence.Dead],
-            owner.Outcomes.Where(o => o.Key.Line == 11).OrderBy(o => o.Key.OutcomeId).Select(o => o.Evidence));
+            owner.Outcomes.Where(o => o.Key.Line == 8).OrderBy(o => o.Key.OutcomeId).Select(o => o.Evidence));
     }
 
     private static void FallbackEvidence(VerifyRun run, string target, CoverageEvidence last)
     {
         var owner = Assert.Single(TrulicCoverage.Compute(run), o => o.Target == target);
-        var outcomes = owner.Outcomes.Where(o => o.Key.Line == 11).OrderBy(o => o.Key.OutcomeId);
+        var outcomes = owner.Outcomes.Where(o => o.Key.Line == 7).OrderBy(o => o.Key.OutcomeId);
         Assert.Equal([(CoverageEvidence.ByExample, true), (CoverageEvidence.ByExample, true),
             (last, last == CoverageEvidence.ByExample)], outcomes.Select(o => (o.Evidence, o.CountsInReport)));
     }
@@ -541,12 +567,15 @@ public sealed class OutcomeObligationTests : IDisposable
                 error E { Invalid }
                 pure Score(s: Stat): Integer
                   {{contract}}
+                {
+                  return {{decision}}
+
                   verify "scores" {
                     (Stat.Open) == 1
                     (Stat.Closed) == 3
                     {{lastRow}}
                   }
-                { return {{decision}} }
+                }
                 """);
             return VerifyRunner.RunFiles([lib, app]);
         }
@@ -559,8 +588,8 @@ public sealed class OutcomeObligationTests : IDisposable
         var reach = excluded.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability)
             .OrderBy(r => r.Line).ThenBy(r => r.Column);
         var column = table ? 60 : 54;
-        Assert.Equal([(5, 29, true), (5, 52, true), (11, table ? 22 : 20, true),
-            (11, table ? 40 : 36, true), (11, column, false)], reach.Select(r => (r.Line, r.Column, r.Witness is not null)));
+        Assert.Equal([(5, 29, true), (5, 52, true), (7, table ? 22 : 20, true),
+            (7, table ? 40 : 36, true), (7, column, false)], reach.Select(r => (r.Line, r.Column, r.Witness is not null)));
         FallbackEvidence(excluded, "Hf.App.Score", CoverageEvidence.Dead);
         var evaluator = CoreEvaluator.Build(excluded.Modules, excluded.ModulePaths, config: null);
         var rows = excluded.Results.Where(r => r.Subject is not null).ToArray();
@@ -571,7 +600,7 @@ public sealed class OutcomeObligationTests : IDisposable
         var missing = Score("", "");
         var fallback = table ? "table row `(_) => 4`" : "arm `_ => 4`";
         var member = imports == "Stat" ? "Stat.Pending" : "Status.Pending";
-        Assert.Equal([$"TRULIC3005 11:{column} Score: {fallback} (line 11) is reached by no verify row. "
+        Assert.Equal([$"TRULIC3005 7:{column} Score: {fallback} (line 7) is reached by no verify row. "
             + $"The inputs (s = {member}) reach it: `trulic compile fix` adds the row "
             + $"`({member}) == ___`, and the expected value is yours to state"], Errors(missing));
         FallbackEvidence(missing, "Hf.App.Score", CoverageEvidence.None);
@@ -592,19 +621,22 @@ public sealed class OutcomeObligationTests : IDisposable
             error E { Invalid }
             pure Score(s: Status): Integer
               {{contract}}
+            {
+              return {{decision}}
+
               verify "scores" {
                 (Status.Open) == 1
                 (Status.Pending) == 2
                 {{lastRow}}
               }
-            { return {{decision}} }
+            }
             """);
 
         var excluded = Score("rejects E check s != Status.Closed rejects E.Invalid", "(Status.Closed) rejects E.Invalid");
         Assert.Empty(Errors(excluded));
         FallbackEvidence(excluded, "Audit.Score.Score", CoverageEvidence.Dead);
 
-        var message = $"TRULIC3005 11:{column} Score: {fallback} (line 11) is reached by no verify row. ";
+        var message = $"TRULIC3005 7:{column} Score: {fallback} (line 7) is reached by no verify row. ";
         var unknown = Score("rejects E check !s.Text.startsWith(\"C\") rejects E.Invalid", "(Status.Closed) rejects E.Invalid");
         Assert.Equal([message + "The verifier could not name inputs a row can write that reach it, so no row is suggested"], Errors(unknown));
         FallbackEvidence(unknown, "Audit.Score.Score", CoverageEvidence.None);
@@ -634,34 +666,35 @@ public sealed class OutcomeObligationTests : IDisposable
             pure Pick(n: Integer): Integer
               rejects E
               check n > 10 rejects E.Small
-              verify "rows" {
-                (11) == 1
-                (5) rejects E.Small
-              }
             {
               return {{(form == "table"
                   ? "table (n) {\n    (> 5) => 1\n    (> 3) => (n > 100 ? 2 : 3)\n    (_) => 4\n  }"
                   : "match n {\n    > 5 => 1\n    > 3 => (n > 100 ? 2 : 3)\n    _ => 4\n  }")}}
+
+              verify "rows" {
+                (11) == 1
+                (5) rejects E.Small
+              }
             }
             """;
 
         string[] expected =
         [
-            $"TRULIC3022 17:5 Pick: {what} 2 (line 17) is unreachable: the conditions on lines 16 and 17 and the check on line 9 leave no input for it. Remove it.",
+            $"TRULIC3022 13:5 Pick: {what} 2 (line 13) is unreachable: the conditions on lines 12 and 13 and the check on line 9 leave no input for it. Remove it.",
         ];
         var run = Run(source);
         Assert.Equal(expected, Errors(run));
         var reach = run.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability).OrderBy(r => r.Line);
         Assert.Equal(new[]
         {
-            (16, VerificationState.Verified, true),
-            (17, VerificationState.Failed, false),
-            (18, VerificationState.Verified, false),
+            (12, VerificationState.Verified, true),
+            (13, VerificationState.Failed, false),
+            (14, VerificationState.Verified, false),
         }, reach.Select(r => (r.Line, r.State, r.Witness is not null)));
         Assert.Equal("No admitted input selects this arm. The decision needs it to cover the full input domain.",
             reach.Last().Message);
         var owner = Assert.Single(TrulicCoverage.Compute(run), o => o.Target == "Audit.Dead.Pick");
-        var decision = owner.Outcomes.Where(o => o.Key.Line == 15).OrderBy(o => o.Key.OutcomeId);
+        var decision = owner.Outcomes.Where(o => o.Key.Line == 11).OrderBy(o => o.Key.OutcomeId);
         Assert.Equal(new[] { CoverageEvidence.ByExample, CoverageEvidence.Dead, CoverageEvidence.Dead },
             decision.Select(o => o.Evidence));
     }
@@ -677,24 +710,25 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.Proof
 
             pure Clamp(n: Integer): Integer
+            {
+              if (n < 0) {
+                return 0
+              }
+              return n
+
               verify "inside" {
                 (5) == 5
               }
               verify "never negative" forall (n) {
                 (n) >= 0
               }
-            {
-              if (n < 0) {
-                return 0
-              }
-              return n
             }
             """);
 
         Assert.Empty(Errors(run));
         var clamp = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Proof.Clamp");
         Assert.Equal(
-            ["11:If#0 ByExample", "11:If#1 ByProofOnly"],
+            ["5:If#0 ByExample", "5:If#1 ByProofOnly"],
             clamp.Outcomes
                 .OrderBy(o => o.Key.OutcomeId)
                 .Select(o => $"{o.Key.Line}:{o.Key.Kind}#{o.Key.OutcomeId} {o.Evidence}"));
@@ -711,9 +745,6 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.Kinds
 
             pure Fee(zone: Integer, rush: Boolean, vip: Boolean): Integer
-              verify "one row" {
-                (1, true, false) == 13
-              }
             {
               let base = table (zone) {
                 (1) => 10
@@ -724,16 +755,20 @@ public sealed class OutcomeObligationTests : IDisposable
                 _ when rush && vip => 0
                 _ => base + extra
               }
+
+              verify "one row" {
+                (1, true, false) == 13
+              }
             }
             """);
 
         Assert.Equal(
             [
-                "TRULIC3005 10:5 Fee: table row `(_) => 20` (line 10) is reached by no verify row. The inputs (zone = 2, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(2, false, false) == ___`, and the expected value is yours to state",
-                "TRULIC3005 12:26 Fee: else branch of `rush ? …` (line 12) is reached by no verify row. The inputs (zone = 0, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(0, false, false) == ___`, and the expected value is yours to state",
-                "TRULIC3005 14:5 Fee: arm `_ when rush && vip => 0` (line 14) is reached by no verify row. The inputs (zone = 0, rush = true, vip = true) reach it: `trulic compile fix` adds the row `(0, true, true) == ___`, and the expected value is yours to state",
-                "TRULIC3005 14:12 Fee: the false side of guard `rush` (line 14) is reached by no verify row. The inputs (zone = 0, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(0, false, false) == ___`, and the expected value is yours to state",
-                "TRULIC3005 14:20 Fee: the true side of guard `vip` (line 14) is reached by no verify row. The inputs (zone = 0, rush = true, vip = true) reach it: `trulic compile fix` adds the row `(0, true, true) == ___`, and the expected value is yours to state",
+                "TRULIC3005 7:5 Fee: table row `(_) => 20` (line 7) is reached by no verify row. The inputs (zone = 2, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(2, false, false) == ___`, and the expected value is yours to state",
+                "TRULIC3005 9:26 Fee: else branch of `rush ? …` (line 9) is reached by no verify row. The inputs (zone = 0, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(0, false, false) == ___`, and the expected value is yours to state",
+                "TRULIC3005 11:5 Fee: arm `_ when rush && vip => 0` (line 11) is reached by no verify row. The inputs (zone = 0, rush = true, vip = true) reach it: `trulic compile fix` adds the row `(0, true, true) == ___`, and the expected value is yours to state",
+                "TRULIC3005 11:12 Fee: the false side of guard `rush` (line 11) is reached by no verify row. The inputs (zone = 0, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(0, false, false) == ___`, and the expected value is yours to state",
+                "TRULIC3005 11:20 Fee: the true side of guard `vip` (line 11) is reached by no verify row. The inputs (zone = 0, rush = true, vip = true) reach it: `trulic compile fix` adds the row `(0, true, true) == ___`, and the expected value is yours to state",
             ],
             Errors(run));
     }
@@ -758,14 +793,15 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.FallOff
 
             pure Keep(n: Integer): Boolean
-              verify "rows" {
-                (3) == true
-                (-1) == false
-              }
             {
               return match n {
                 _ when n >= 0 => true
                 _ when n < 0 => false
+              }
+
+              verify "rows" {
+                (3) == true
+                (-1) == false
               }
             }
             """);
@@ -773,12 +809,12 @@ public sealed class OutcomeObligationTests : IDisposable
         Assert.Empty(Errors(run));
         Assert.Equal(
             [
-                "9:10:Match#0 ByExample",
-                "9:10:Match#1 ByExample",
-                "10:12:Guard#0 ByExample",
-                "10:12:Guard#1 ByExample",
-                "11:12:Guard#0 Dead",
-                "11:12:Guard#1 ByExample",
+                "5:10:Match#0 ByExample",
+                "5:10:Match#1 ByExample",
+                "6:12:Guard#0 ByExample",
+                "6:12:Guard#1 ByExample",
+                "7:12:Guard#0 Dead",
+                "7:12:Guard#1 ByExample",
             ],
             Outcomes(run, "Test.FallOff.Keep"));
     }
@@ -796,15 +832,16 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.Unknown
 
             pure Sign(n: Integer): Integer
-              verify "rows" {
-                (3) == 1
-                (-3) == -1
-              }
             {
               if (n < 0) {
                 return -1
               }
               return 1
+
+              verify "rows" {
+                (3) == 1
+                (-3) == -1
+              }
             }
             """);
         var sign = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Unknown.Sign");
@@ -831,35 +868,37 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.Entangled
 
             pure Clamp(n: Integer): Integer
-              verify "clamp" {
-                (5) == 5
-              }
             {
               if (n < 0) {
                 return 0
               }
               return n
+
+              verify "clamp" {
+                (5) == 5
+              }
             }
 
             pure Price(n: Integer): Integer
+            {
+              return Clamp(n) + 40
+
               verify "price" {
                 (2) == Clamp(-1) + 42
               }
-            {
-              return Clamp(n) + 40
             }
             """);
 
         var error = Assert.Single(Errors(run));
         AssertIntWitnessOutcome(
             error,
-            "TRULIC3005 8:14 Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row. ",
+            "TRULIC3005 5:14 Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. ",
             "n",
             v => v < 0);
         Assert.Equal(
             [
-                "8:3:If#0 ByExample",
-                "8:3:If#1 None",
+                "5:3:If#0 ByExample",
+                "5:3:If#1 None",
             ],
             Outcomes(run, "Test.Entangled.Clamp"));
     }
@@ -877,30 +916,32 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.Spans
 
             pure Clamp(n: Integer): Integer
-              verify "clamp" {
-                (5) == 5
-              }
             {
               if (n < 0) {
                 return 0
               }
               return n
+
+              verify "clamp" {
+                (5) == 5
+              }
             }
 
             pure Price(n: Integer): Integer
+            {
+              return Clamp(n)
+
               verify "price" {
                 (-3) == Clamp(7) * 0
               }
-            {
-              return Clamp(n)
             }
             """);
 
         Assert.Empty(Errors(run));
         Assert.Equal(
             [
-                "8:3:If#0 ByExample",
-                "8:3:If#1 ByExample",
+                "5:3:If#0 ByExample",
+                "5:3:If#1 ByExample",
             ],
             Outcomes(run, "Test.Spans.Clamp"));
     }
@@ -921,30 +962,32 @@ public sealed class OutcomeObligationTests : IDisposable
             }
 
             pure Fee(n: Integer): Integer
-              verify "fee" {
-                (5) == 5
-              }
             {
               if (n < 0) {
                 return 0
               }
               return n
+
+              verify "fee" {
+                (5) == 5
+              }
             }
 
             pure Price(i: Item): Integer
+            {
+              return Fee(i.Fee) * 10
+
               verify "price" {
                 (Item { Fee: -3 }) == 0
               }
-            {
-              return Fee(i.Fee) * 10
             }
             """);
 
         Assert.Empty(Errors(run));
         Assert.Equal(
             [
-                "12:3:If#0 ByExample",
-                "12:3:If#1 ByExample",
+                "9:3:If#0 ByExample",
+                "9:3:If#1 ByExample",
             ],
             Outcomes(run, "Test.Labels.Fee"));
     }
@@ -963,14 +1006,15 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.Guarded
 
             pure Ok(n: Integer): Boolean
-              verify "ok" {
-                (0) == false
-              }
             {
               if (n > 1) {
                 return true
               }
               return false
+
+              verify "ok" {
+                (0) == false
+              }
             }
 
             union Door {
@@ -994,8 +1038,8 @@ public sealed class OutcomeObligationTests : IDisposable
         Assert.Empty(Errors(run));
         Assert.Equal(
             [
-                "8:3:If#0 ByExample",
-                "8:3:If#1 ByExample",
+                "5:3:If#0 ByExample",
+                "5:3:If#1 ByExample",
             ],
             Outcomes(run, "Test.Guarded.Ok"));
     }
@@ -1017,18 +1061,20 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.NestedInput
 
             pure Clamp(n: Integer): Integer
-              verify "clamp" { (5) == 5 }
             {
               if (n < 0) {
                 return 0
               }
               return n
+
+              verify "clamp" { (5) == 5 }
             }
 
             pure F(n: Integer): Integer
-              verify "f" { (F(-1)) == 0 }
             {
               return Clamp(n)
+
+              verify "f" { (F(-1)) == 0 }
             }
             """.ReplaceLineEndings("\n");
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
@@ -1039,17 +1085,17 @@ public sealed class OutcomeObligationTests : IDisposable
         Assert.Equal([new CallSpan(0, 1), new CallSpan(2, 4)], run.Results.Select(r => r.Subject!).ToArray());
         Assert.Equal(
             [
-                "Test.NestedInput.Clamp(5) caps=[] checks=0 body=True line=9 exit=Returned result=5 path=0:1 parent=-1",
+                "Test.NestedInput.Clamp(5) caps=[] checks=0 body=True line=8 exit=Returned result=5 path=0:1 parent=-1",
                 "Test.NestedInput.F(-1) caps=[] checks=0 body=True line=15 exit=Returned result=0 path=0:1 parent=-1",
-                "Test.NestedInput.Clamp(-1) caps=[] checks=0 body=True line=7 exit=Returned result=0 path=0:1 parent=0",
+                "Test.NestedInput.Clamp(-1) caps=[] checks=0 body=True line=6 exit=Returned result=0 path=0:1 parent=0",
                 "Test.NestedInput.F(0) caps=[] checks=0 body=True line=15 exit=Returned result=0 path=1:2 parent=-1",
-                "Test.NestedInput.Clamp(0) caps=[] checks=0 body=True line=9 exit=Returned result=0 path=1:2 parent=2",
+                "Test.NestedInput.Clamp(0) caps=[] checks=0 body=True line=8 exit=Returned result=0 path=1:2 parent=2",
             ],
             run.Results.SelectMany(r => r.Calls!).Select(c => $"{c.Function}({string.Join(",", c.Arguments)}) caps=[{string.Join(",", c.Capabilities)}] checks={c.ChecksReached} body={c.BodyEntered} line={c.LastLine} exit={c.Exit} result={c.Result} path={c.PathFrom}:{c.PathTo} parent={c.Parent}").ToArray());
         var error = Assert.Single(Errors(run));
         AssertIntWitnessOutcome(
             error,
-            "TRULIC3005 6:14 Clamp: then branch of `if (n < 0)` (line 6) is reached by no verify row. ",
+            "TRULIC3005 5:14 Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. ",
             "n",
             v => v < 0);
     }
@@ -1079,44 +1125,48 @@ public sealed class OutcomeObligationTests : IDisposable
             }
 
             pure Pick(n: Integer): Door
-              verify "pick" {
-                (5) == Door.Closed
-              }
             {
               if (n < 0) {
                 return Door.Closed
               }
               return Door.Closed
+
+              verify "pick" {
+                (5) == Door.Closed
+              }
             }
 
             pure Count(n: Integer): Integer
+            {
+              if (n < 0) {
+                return 0
+              }
+              return n
+
               verify "count" {
                 (5) == 5
               }
-            {
-              if (n < 0) {
-                return 0
-              }
-              return n
             }
 
             pure Clamp(n: Integer): Integer
-              verify "clamp" {
-                (5) == 5
-              }
             {
               if (n < 0) {
                 return 0
               }
               return n
+
+              verify "clamp" {
+                (5) == 5
+              }
             }
 
             pure F(n: Integer): Integer
+            {
+              return Clamp(n)
+
               verify "f" {
                 (5) == F(-1) + 5
               }
-            {
-              return Clamp(n)
             }
             """);
 
@@ -1124,17 +1174,17 @@ public sealed class OutcomeObligationTests : IDisposable
         Assert.Equal(3, errors.Length);
         AssertIntWitnessOutcome(
             errors[0],
-            "TRULIC3005 26:14 Pick: then branch of `if (n < 0)` (line 26) is reached by no verify row. ",
+            "TRULIC3005 23:14 Pick: then branch of `if (n < 0)` (line 23) is reached by no verify row. ",
             "n",
             v => v < 0);
         AssertIntWitnessOutcome(
             errors[1],
-            "TRULIC3005 37:14 Count: then branch of `if (n < 0)` (line 37) is reached by no verify row. ",
+            "TRULIC3005 35:14 Count: then branch of `if (n < 0)` (line 35) is reached by no verify row. ",
             "n",
             v => v < 0);
         AssertIntWitnessOutcome(
             errors[2],
-            "TRULIC3005 48:14 Clamp: then branch of `if (n < 0)` (line 48) is reached by no verify row. ",
+            "TRULIC3005 47:14 Clamp: then branch of `if (n < 0)` (line 47) is reached by no verify row. ",
             "n",
             v => v < 0);
     }
@@ -1154,30 +1204,33 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.Named
 
             pure Ok(n: Integer): Boolean
-              verify "ok" {
-                (0) == false
-              }
             {
               if (n > 1) {
                 return true
               }
               return false
+
+              verify "ok" {
+                (0) == false
+              }
             }
 
             pure Deep(n: Integer): Boolean
+            {
+              return Ok(n)
+
               verify "deep" {
                 (0) == false
               }
-            {
-              return Ok(n)
             }
 
             pure Door(n: Integer): Boolean
+            {
+              return n > 0
+
               verify "door" {
                 (1) == true
               }
-            {
-              return n > 0
             }
 
             union Door {
@@ -1201,8 +1254,8 @@ public sealed class OutcomeObligationTests : IDisposable
         Assert.Empty(Errors(run));
         Assert.Equal(
             [
-                "8:3:If#0 ByExample",
-                "8:3:If#1 ByExample",
+                "5:3:If#0 ByExample",
+                "5:3:If#1 ByExample",
             ],
             Outcomes(run, "Test.Named.Ok"));
     }
@@ -1220,28 +1273,30 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.Stepless
 
             pure Twice(n: Integer): Integer
+            {
+              return n * 2
+
               verify "twice" {
                 (1) == 2
               }
-            {
-              return n * 2
             }
 
             pure Inc(n: Integer): Integer
-              verify "inc" {
-                (1) == Twice(1)
-                (-1) == -1
-              }
             {
               if (n > 0) {
                 return n + 1
               }
               return n
+
+              verify "inc" {
+                (1) == Twice(1)
+                (-1) == -1
+              }
             }
             """);
 
         var twice = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Stepless.Twice");
-        Assert.Equal([(8, 1)], twice.Lines.Select(l => (l.Line, l.Hits)));
+        Assert.Equal([(5, 1)], twice.Lines.Select(l => (l.Line, l.Hits)));
         Assert.Equal(1, twice.RowsThatRanBody);
     }
 
@@ -1259,14 +1314,15 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.Wide
 
             pure Sign(n: Integer): Integer
-              verify "rows" {
-                (-1) == 0
-                (5) == 1
-              }
             {
               return match n {
                 _ when n < 0 => 0
                 _ when n >= 0 && n >= -1 && n >= -2 && n >= -3 && n >= -4 && n >= -5 && n >= -6 && n >= -7 && n >= -8 && n >= -9 && n >= -10 && n >= -11 && n >= -12 => 1
+              }
+
+              verify "rows" {
+                (-1) == 0
+                (5) == 1
               }
             }
             """);
@@ -1274,11 +1330,11 @@ public sealed class OutcomeObligationTests : IDisposable
         Assert.Empty(Errors(run));
         Assert.Equal(
             [
-                "9:10:Match#0 ByExample",
-                "9:10:Match#1 ByExample",
-                "10:12:Guard#0 ByExample",
-                "10:12:Guard#1 ByExample",
-                .. Enumerable.Range(0, 26).Select(k => $"11:12:Guard#{k} {(k % 2 == 0 ? "Dead" : "ByExample")}"),
+                "5:10:Match#0 ByExample",
+                "5:10:Match#1 ByExample",
+                "6:12:Guard#0 ByExample",
+                "6:12:Guard#1 ByExample",
+                .. Enumerable.Range(0, 26).Select(k => $"7:12:Guard#{k} {(k % 2 == 0 ? "Dead" : "ByExample")}"),
             ],
             Outcomes(run, "Test.Wide.Sign"));
     }
@@ -1295,37 +1351,38 @@ public sealed class OutcomeObligationTests : IDisposable
             module Test.StillOwed
 
             pure Pick(n: Integer, a: Boolean, b: Boolean): Integer
-              verify "rows" {
-                (1, true, true) == 1
-                (-1, true, true) == 2
-              }
             {
               return match n {
                 _ when n > 0 => 1
                 _ when a || b => 2
+              }
+
+              verify "rows" {
+                (1, true, true) == 1
+                (-1, true, true) == 2
               }
             }
             """);
 
         Assert.Equal(
             [
-                "TRULIC3005 11:12 Pick: the false side of guard `a` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 11:17 Pick: the true side of guard `b` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3027 9:10 match in `Pick` has uncovered input under guards (subject: Integer)",
+                "TRULIC3005 7:12 Pick: the false side of guard `a` (line 7) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 7:17 Pick: the true side of guard `b` (line 7) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3027 5:10 match in `Pick` has uncovered input under guards (subject: Integer)",
             ],
             Errors(run));
         // The compound guard is one site: `a` false and true, then `b` false
         // (which leaves the match, so dead) and true.
         Assert.Equal(
             [
-                "9:10:Match#0 ByExample",
-                "9:10:Match#1 ByExample",
-                "10:12:Guard#0 ByExample",
-                "10:12:Guard#1 ByExample",
-                "11:12:Guard#0 None",
-                "11:12:Guard#1 ByExample",
-                "11:12:Guard#2 Dead",
-                "11:12:Guard#3 None",
+                "5:10:Match#0 ByExample",
+                "5:10:Match#1 ByExample",
+                "6:12:Guard#0 ByExample",
+                "6:12:Guard#1 ByExample",
+                "7:12:Guard#0 None",
+                "7:12:Guard#1 ByExample",
+                "7:12:Guard#2 Dead",
+                "7:12:Guard#3 None",
             ],
             Outcomes(run, "Test.StillOwed.Pick"));
     }
@@ -1346,16 +1403,17 @@ public sealed class OutcomeObligationTests : IDisposable
             }
 
             pure Score(r: Reading): Integer
-              verify "rows" {
-                (Reading.Sensor { Value: 1 }) == 1
-                (Reading.Sensor { Value: 0 }) == 0
-                (Reading.Missing) == -1
-              }
             {
               return match r {
                 Sensor(v) when v > 0 => 1
                 Sensor(v) when v <= 0 => 0
                 Missing => -1
+              }
+
+              verify "rows" {
+                (Reading.Sensor { Value: 1 }) == 1
+                (Reading.Sensor { Value: 0 }) == 0
+                (Reading.Missing) == -1
               }
             }
             """);
@@ -1363,13 +1421,13 @@ public sealed class OutcomeObligationTests : IDisposable
         Assert.Empty(Errors(run));
         Assert.Equal(
             [
-                "15:10:Match#0 ByExample",
-                "15:10:Match#1 ByExample",
-                "15:10:Match#2 ByExample",
-                "16:20:Guard#0 ByExample",
-                "16:20:Guard#1 ByExample",
-                "17:20:Guard#0 Dead",
-                "17:20:Guard#1 ByExample",
+                "10:10:Match#0 ByExample",
+                "10:10:Match#1 ByExample",
+                "10:10:Match#2 ByExample",
+                "11:20:Guard#0 ByExample",
+                "11:20:Guard#1 ByExample",
+                "12:20:Guard#0 Dead",
+                "12:20:Guard#1 ByExample",
             ],
             Outcomes(run, "Test.Variants.Score"));
     }

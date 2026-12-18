@@ -55,36 +55,40 @@ public class DocConstantDisclosureTests
         const Band: Bands = Bands { Low: 1, High: Limit }
 
         pure NeedsApproval(total: Integer): Boolean
+        {
+          return total > Limit + Margin - Margin
+
           verify "above the limit" {
             (21) == true
             (20) == false
           }
-        {
-          return total > Limit + Margin - Margin
         }
 
         pure Signs(n: Integer): Boolean
+        {
+          return n == DerivedKey || n == DerivedPin
+
           verify "signs" {
             (1) == false
           }
-        {
-          return n == DerivedKey || n == DerivedPin
         }
 
         pure KeyOf(): Integer
+        {
+          return SigningKey + 4
+
           verify "key" {
             () == 9141
           }
-        {
-          return SigningKey + 4
         }
 
         pure Reaches(n: Integer): Boolean
+        {
+          return n == Contact
+
           verify "reaches" {
             (1) == false
           }
-        {
-          return n == Contact
         }
         """;
 
@@ -163,12 +167,13 @@ public class DocConstantDisclosureTests
             const Limit: Integer = 20
 
             pure NeedsReview(total: Integer): Boolean
+            {
+              return total > Limit
+
               verify "review" {
                 (21) == true
                 (20) == false
               }
-            {
-              return total > Limit
             }
             """);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([parsed]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);

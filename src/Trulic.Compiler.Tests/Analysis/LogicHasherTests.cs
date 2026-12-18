@@ -170,19 +170,21 @@ public class LogicHasherTests
         var oneRow = BoundFunction(Parse("""
             module Test.H
             pure Double(x: Integer): Integer
-            verify "doubles" { (2) == 4 }
             {
               return x + x
+
+              verify "doubles" { (2) == 4 }
             }
             """)[0], "Double");
 
         var twoRows = BoundFunction(Parse("""
             module Test.H
             pure Double(x: Integer): Integer
-            verify "doubles" { (2) == 4 }
-            verify "more" { (3) == 6 }
             {
               return x + x
+
+              verify "doubles" { (2) == 4 }
+              verify "more" { (3) == 6 }
             }
             """)[0], "Double");
 
@@ -655,15 +657,16 @@ public class LogicHasherTests
         }
 
         pure Grade(n: Integer): Integer
-          verify "graded" {
-            (5) == 0
-            (20) == 1
-          }
         {
           if (n < 10) {
             return 0
           }
           return 1
+
+          verify "graded" {
+            (5) == 0
+            (20) == 1
+          }
         }
         """;
 
@@ -724,11 +727,12 @@ public class LogicHasherTests
         }
 
         pure Grade(n: Integer): Integer
+        {
+          return n * n
+
           verify "graded" {
             (Sample.One.N) == 1
           }
-        {
-          return n * n
         }
         """;
 
@@ -753,11 +757,12 @@ public class LogicHasherTests
             type Grade: Integer
 
             pure Grade(n: Integer): Integer
+            {
+              return n + n
+
               verify "graded" {
                 (0) == 0
               }
-            {
-              return n + n
             }
             """;
         var before = GradeHashes(source);
@@ -828,11 +833,6 @@ public class LogicHasherTests
 
         /// The size band of a quantity.
         pure Band(qty: Integer): Integer
-          verify "bands" {
-            (1) == 0
-            (5) == 1
-            (50) == 2
-          }
         {
           if (qty < 5) {
             return 0
@@ -840,6 +840,12 @@ public class LogicHasherTests
             return 1
           }
           return 2
+
+          verify "bands" {
+            (1) == 0
+            (5) == 1
+            (50) == 2
+          }
         }
 
         pure Total(line: Line): Integer {
@@ -890,12 +896,13 @@ public class LogicHasherTests
           }
         }
         pure Band(qty: Integer): Integer
-          verify "bands" { (1) == 0
-            (5) == 1
-            (50) == 2 }
         {
           if (qty < 5) { return 0 } else if (qty < 10) { return 1 }
           return 2
+
+          verify "bands" { (1) == 0
+            (5) == 1
+            (50) == 2 }
         }
         /// The band of a line.
         pure Total(line: Line): Integer {

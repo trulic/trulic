@@ -68,8 +68,8 @@ public sealed class ReferenceBuildTests
         var importer = Path.Combine(Fixture, "Orders", "UsesSentinel.trulic");
         try
         {
-            File.WriteAllText(sentinel, "module Billing.Sentinel\n\npure Seven(): Integer\n  verify \"seven\" {\n    () == 7\n  }\n{\n  return 7\n}\n");
-            File.WriteAllText(importer, "module Orders.UsesSentinel\n\nimport Billing.Sentinel\n\npure AlsoSeven(): Integer\n  verify \"seven\" {\n    () == 7\n  }\n{\n  return Seven()\n}\n");
+            File.WriteAllText(sentinel, "module Billing.Sentinel\n\npure Seven(): Integer\n{\n  return 7\n\n  verify \"seven\" {\n    () == 7\n  }\n}\n");
+            File.WriteAllText(importer, "module Orders.UsesSentinel\n\nimport Billing.Sentinel\n\npure AlsoSeven(): Integer\n{\n  return Seven()\n\n  verify \"seven\" {\n    () == 7\n  }\n}\n");
             var first = BuildOrders();
             Assert.True(first.ExitCode == 0, first.Output);
 

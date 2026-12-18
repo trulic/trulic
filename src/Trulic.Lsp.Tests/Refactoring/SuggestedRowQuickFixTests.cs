@@ -35,7 +35,7 @@ public class SuggestedRowQuickFixTests
     {
         var aliasSource = "module M\ntype Item: Integer\n    check value > 0 rejects Bad(\"positive\")"
             + (form == "block" ? "\n    verify \"positive\" {\n        (1) == 1\n    }" : form == "inline" ? " verify \"positive\" { (1) == 1 }" : "") + "\n";
-        var suffix = collision ? "\npure Item(flag: Boolean): Integer\n    verify \"function\" {\n        (false) == 0\n    }\n{\n    return 0\n}\n" : "";
+        var suffix = collision ? "\npure Item(flag: Boolean): Integer\n{\n    return 0\n\n    verify \"function\" {\n        (false) == 0\n    }\n}\n" : "";
         var source = (aliasSource + suffix).ReplaceLineEndings(newline);
         aliasSource = aliasSource.ReplaceLineEndings(newline);
         suffix = suffix.ReplaceLineEndings(newline);
@@ -80,14 +80,15 @@ public class SuggestedRowQuickFixTests
         module M
 
         pure Sign(n: Integer): Integer
-            verify "sign" {
-                (3) == 1
-            }
         {
             if (n < 0) {
                 return -1
             }
             return 1
+
+            verify "sign" {
+                (3) == 1
+            }
         }
 
         """.ReplaceLineEndings("\n");
@@ -166,23 +167,25 @@ public class SuggestedRowQuickFixTests
             tag Credential
 
             pure Pin(): @Credential Integer
+            {
+                return 917333
+
                 verify "pin" {
                     () == 917333
                 }
-            {
-                return 917333
             }
 
             pure Gate(n: Integer): Integer
+            {
+                return n == Pin() + 5 ? n + 1 : 0
+
                 verify "g" {
                     (1) == 0
                 }
-            {
-                return n == Pin() + 5 ? n + 1 : 0
             }
 
             """.ReplaceLineEndings("\n");
-        const string Missing = "Gate: then branch of `n == Pin() + 5 ? …` (line 18) is reached by no verify row. ";
+        const string Missing = "Gate: then branch of `n == Pin() + 5 ? …` (line 16) is reached by no verify row. ";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         using var coordinator = new LiveVerificationCoordinator(new NullPublisher(), configuredSeverities: null);
@@ -193,7 +196,7 @@ public class SuggestedRowQuickFixTests
             await coordinator.WorkIdle.WaitAsync(Trulic.Testing.HangGuard.Bound);
             var missing = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
                 d => d.Code?.String == DiagnosticCodes.UntakenOutcome);
-            Assert.Equal((17, 28, Missing + (redacts
+            Assert.Equal((15, 28, Missing + (redacts
                     ? "An input reaches it, but the hint leaves it out, because a protected value decides it"
                     : "The inputs (n = 917338) reach it: `trulic compile fix` adds the row `(917338) == ___`, and the expected value is yours to state")),
                 (missing.Range.Start.Line, missing.Range.Start.Character, missing.Message));
@@ -215,21 +218,22 @@ public class SuggestedRowQuickFixTests
 
         Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
         var edit = EditOf(action, workspace);
-        Assert.Equal((5, 0, 5, 0, $"        (-1000) == ___{newline}"),
+        Assert.Equal((11, 0, 11, 0, $"        (-1000) == ___{newline}"),
             (edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character, edit.NewText));
         Assert.Equal("""
             module M
 
             pure Sign(n: Integer): Integer
-                verify "sign" {
-                    (3) == 1
-                    (-1000) == ___
-                }
             {
                 if (n < 0) {
                     return -1
                 }
                 return 1
+
+                verify "sign" {
+                    (3) == 1
+                    (-1000) == ___
+                }
             }
 
             """.ReplaceLineEndings(newline), Apply(source, edit));
@@ -316,14 +320,15 @@ public class SuggestedRowQuickFixTests
             module M
 
             pure Sign(n: Integer): Integer
-              verify "Sign" {
-                (-1000) == ___
-              }
             {
               if (n < 0) {
                 return -1
               }
               return 1
+
+              verify "Sign" {
+                (-1000) == ___
+              }
             }
 
             """.ReplaceLineEndings("\n"), Apply(twoSpace, edit));
@@ -344,12 +349,13 @@ public class SuggestedRowQuickFixTests
             module M
 
             pure Sign(n: Integer): Integer
-                verify "s" { (3) == 1 }
             {
                 if (n < 0) {
                     return -1
                 }
                 return 1
+
+                verify "s" { (3) == 1 }
             }
 
             """.ReplaceLineEndings(newline);
@@ -364,15 +370,16 @@ public class SuggestedRowQuickFixTests
             module M
 
             pure Sign(n: Integer): Integer
-                verify "s" {
-                    (3) == 1
-                    (-1000) == ___
-                }
             {
                 if (n < 0) {
                     return -1
                 }
                 return 1
+
+                verify "s" {
+                    (3) == 1
+                    (-1000) == ___
+                }
             }
 
             """.ReplaceLineEndings(newline), Apply(oneLine, edit));
@@ -384,9 +391,9 @@ public class SuggestedRowQuickFixTests
     [InlineData("s } {", " /* outside } { */ ")]
     public async Task InlineFunctionFix_PreservesAllSyntaxOutsideTheVerifySpan(string title, string trivia)
     {
-        var header = "pure Sign(n: Integer): Integer ";
+        var header = "pure Sign(n: Integer): Integer { if (n < 0) { return -1; } return 1; ";
         var block = "verify \"" + title + "\" { (3) == 1 }";
-        var body = "{ if (n < 0) { return -1; } return 1; }";
+        var body = "}";
         var source = "module M\n" + header + block + trivia + body + "\n";
         Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(source).Diagnostics);
         var compileFix = Assert.Single(Trulic.Verification.RowSuggestion.Rewrite([source]));
@@ -401,7 +408,7 @@ public class SuggestedRowQuickFixTests
         var action = Assert.Single(await ActionsAsync(workspace, Suggesting, RowData("Sign", suggestedRow, source)));
         var edit = EditOf(action, workspace);
         var actual = Apply(source, edit);
-        var expected = "module M\n" + header + "verify \"" + title + "\" {\n        (3) == 1\n        " + suggestedRow + "\n    }" + trivia + body + "\n";
+        var expected = "module M\n" + header + "verify \"" + title + "\" {\n    (3) == 1\n    " + suggestedRow + "\n}" + trivia + body + "\n";
         Assert.Equal(expected, actual);
         Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(actual).Diagnostics);
         // Without its comments, each text formats to the same module.
@@ -430,7 +437,7 @@ public class SuggestedRowQuickFixTests
         workspace.OpenDocument(Uri, source, version: 3);
         var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
         var actual = Apply(source, EditOf(action, workspace));
-        Assert.Equal("module M\npure Sign(n: Integer): Integer verify \"Sign\" {\n        (-1000) == ___\n    }\n{ if (n < 0) { return -1 } return 1 }\n", actual);
+        Assert.Equal("module M\npure Sign(n: Integer): Integer {\n    if (n < 0) { return -1 } return 1\n\n    verify \"Sign\" {\n        (-1000) == ___\n    }\n}\n", actual);
         Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(actual).Diagnostics);
     }
 
@@ -438,21 +445,23 @@ public class SuggestedRowQuickFixTests
         module M
 
         pure Sign(n: Integer): Integer
-            verify "s" { (3) == 1 }
         {
             if (n < 0) {
                 return -1
             }
             return 1
+
+            verify "s" { (3) == 1 }
         }
 
         pure Neg(n: Integer): Integer
-            verify "n" { (3) == 3 }
         {
             if (n > 10) {
                 return 10
             }
             return n
+
+            verify "n" { (3) == 3 }
         }
 
         """.ReplaceLineEndings("\n");
@@ -485,7 +494,7 @@ public class SuggestedRowQuickFixTests
         var first = Assert.Single(await ActionsAsync(workspace, TwoDiagnostics(workspace, signRow)));
         Assert.Equal($"Add verify row `{signRow}` to Sign", first.Title);
         var firstEdit = EditOf(first, workspace);
-        Assert.Equal((3, 4, 3, 27), (firstEdit.Range.Start.Line, firstEdit.Range.Start.Character, firstEdit.Range.End.Line, firstEdit.Range.End.Character));
+        Assert.Equal((9, 16, 9, 26), (firstEdit.Range.Start.Line, firstEdit.Range.Start.Character, firstEdit.Range.End.Line, firstEdit.Range.End.Character));
         workspace.UpdateDocument(Uri, Apply(TwoOneLineBlocks, firstEdit), version: 2);
 
         var second = Assert.Single(await ActionsAsync(workspace, [TwoDiagnostics(workspace, signRow)[1]]));
@@ -592,7 +601,7 @@ public class SuggestedRowQuickFixTests
     [Fact]
     public void ExpandingAnInlineBlock_KeepsTheLineBreaksInItsComment()
     {
-        const string source = "module M\r\npure F(n: Integer): Integer\r\n    verify \"f\" { (1) == 1 /* C\r\nD */ }\r\n{ return n }\r\n";
+        const string source = "module M\r\npure F(n: Integer): Integer\r\n{\r\n    return n\r\n\r\n    verify \"f\" { (1) == 1 /* C\r\nD */ }\r\n}\r\n";
         var module = Trulic.Compiler.Syntax.TrulicParser.TryParse(source).Module!;
 
         var edit = TrulicCodeActionHandler.PlanSuggestedRowEdit(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), module, "F", "(2) == ___", null);
@@ -601,7 +610,7 @@ public class SuggestedRowQuickFixTests
         var updated = Apply(source, edit);
         Assert.Contains("/* C\r\nD */", updated, StringComparison.Ordinal);
         Assert.DoesNotContain("\r\r", updated, StringComparison.Ordinal);
-        Assert.DoesNotContain("\n\r\n", updated, StringComparison.Ordinal);
+        Assert.DoesNotMatch("(?<!\r)\n", updated);
         Assert.Contains("(2) == ___", updated, StringComparison.Ordinal);
     }
 

@@ -48,12 +48,13 @@ public sealed class MutationRunnerLifecycleTests : IDisposable
             module Probe.MutationLifecycle
 
             pure Grade(n: Integer): Integer
+            {
+              return n < 10 ? 0 : 1
+
               verify "graded" {
                 (5) == 0
                 (20) == 1
               }
-            {
-              return n < 10 ? 0 : 1
             }
             """);
         var result = MutationBaseline.Run(new[] { path });

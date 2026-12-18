@@ -238,11 +238,12 @@ public sealed class SyntaxHelpersTests
             module M
 
             pure F(a: Integer, secret: Integer): Integer
+            {
+              return (a + secret) * 2
+
               verify "ok" {
                 (1, 2) == 3
               }
-            {
-              return (a + secret) * 2
             }
             """;
 

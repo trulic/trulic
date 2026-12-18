@@ -6,13 +6,9 @@ rationale {
 }
 
 /// The fee an order pays. Orders of a hundred or more pay none.
-pure Fee(total: Integer): Integer
-  verify "Large orders pay no fee" {
-    (100) == 0
-  }
-  verify "Small orders pay five" {
-    (99) == 5
-  }
-{
+pure Fee(total: Integer): Integer {
   return total >= 100 ? 0 : 5
+
+  verify "Large orders pay no fee" { (100) == 0 }
+  verify "Small orders pay five" { (99) == 5 }
 }

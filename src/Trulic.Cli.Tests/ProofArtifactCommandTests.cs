@@ -21,31 +21,34 @@ public sealed class ProofArtifactCommandTests : IDisposable
         module Test.ProofArtifacts
 
         pure IntegerIdentity(n: Integer): Integer
+        {
+          return n
+
           verify "integer" { (3) == 3 }
           verify "integer identity" forall (n) where n >= -1000 && n <= 1000 {
             (n) == n
           }
-        {
-          return n
         }
 
         pure DecimalIdentity(n: Decimal): Decimal
+        {
+          return n
+
           verify "decimal" { (3.25) == 3.25 }
           verify "decimal identity" forall (n) {
             (n) == n
           }
-        {
-          return n
         }
 
         pure MultirowIdentity(n: Integer): Integer
+        {
+          return n
+
           verify "multirow" { (4) == 4 }
           verify "two goals" forall (n) where n >= -1000 && n <= 1000 {
             (n) == n
             (n + 1) == n + 1
           }
-        {
-          return n
         }
         """;
 
@@ -118,12 +121,13 @@ public sealed class ProofArtifactCommandTests : IDisposable
             module Test.Quarter
 
             pure Quarter(n: Decimal): Rational
+            {
+              return n * 0.25
+
               verify "concrete case" { (2.0) == 0.5 }
               verify "a quarter is a division by four" forall (n) where n >= -0.75 && n <= 0.75 {
                 (n) == n / 4.0
               }
-            {
-              return n * 0.25
             }
             """);
         var outputDirectory = Path.Combine(_workspace, "artifacts");
@@ -145,8 +149,11 @@ public sealed class ProofArtifactCommandTests : IDisposable
         WriteSource("""
             module Test.NoProof
             pure Identity(n: Integer): Integer
+            {
+              return n
+
               verify "identity" { (1) == 1 }
-            { return n }
+            }
             """);
         var outputDirectory = Path.Combine(_workspace, "artifacts");
 
@@ -219,6 +226,9 @@ public sealed class ProofArtifactCommandTests : IDisposable
         module Shipping.Rates
 
         pure Fee(kg: Integer): Integer
+        {
+            return kg > 20 ? 12 : 5
+
             verify "rates" {
                 (10) == 5
                 (20) == 5
@@ -227,19 +237,18 @@ public sealed class ProofArtifactCommandTests : IDisposable
             verify "price" forall (kg) {
                 (kg) == (kg <= 20 ? 5 : 12)
             }
-        {
-            return kg > 20 ? 12 : 5
         }
 
         pure Net(n: Integer): Integer
+        {
+            return n
+
             verify "one" {
                 (1) == 1
             }
             verify "same" forall (n) {
                 (n) == n
             }
-        {
-            return n
         }
         """;
 
@@ -282,9 +291,10 @@ public sealed class ProofArtifactCommandTests : IDisposable
             module Shipping.Limits
 
             pure Limit(): Integer
-                verify "shipping limit" { () == 20 }
             {
                 return 20
+
+                verify "shipping limit" { () == 20 }
             }
             """);
         var refactor = Rates.Replace("module Shipping.Rates", "module Shipping.Rates\nimport Shipping.Limits", StringComparison.Ordinal)
@@ -295,7 +305,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
         Compare(refactor.Replace("kg >", "kg >=", StringComparison.Ordinal), 1, "price:skipped", "same:proven");
         Compare(refactor[..refactor.IndexOf("pure Net", StringComparison.Ordinal)], 1, "price:sampled");
         Assert.All(ArtifactDirectories(reused, first), path => Assert.True(Directory.Exists(path)));
-        Compare(Rates[..Rates.IndexOf("    verify \"price", StringComparison.Ordinal)] + "{ return kg > 20 ? 12 : 5 }", 1);
+        Compare(Rates[..Rates.IndexOf("    verify \"price", StringComparison.Ordinal)] + "}", 1);
     }
 
     internal static string[] ArtifactDirectories(string directory, JsonObject manifest) =>
@@ -371,6 +381,9 @@ public sealed class ProofArtifactCommandTests : IDisposable
             pure Net(n: Integer): Integer
               rejects Bad
               check n > 0 rejects Bad.NonPositive
+            {
+              return n
+
               verify "works" {
                 (0) rejects Bad.NonPositive
                 (1) == 1
@@ -379,14 +392,17 @@ public sealed class ProofArtifactCommandTests : IDisposable
                 (n) == n
                 (-n) == -n
               }
-            { return n }
+            }
             """;
         const string irrational = """
             module Test.Domains
             pure Net(n: Rational): Rational
+            {
+              return n
+
               verify "works" { (1.0) == 1.0 }
               verify "same" forall (n) where n * n == 2.0 { (n) == n }
-            { return n }
+            }
             """;
         var directory = Path.Combine(_workspace, "proofs");
         foreach (var (source, outcome) in new[]
@@ -414,7 +430,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
             if (outcome == "proven")
             {
                 var rows = current["artifact"]!["assumptions"]!["rows"]!.AsArray();
-                Assert.Equal(new[] { 11, 12 }, rows.Select(row => row!["line"]!.GetValue<int>()));
+                Assert.Equal(new[] { 14, 15 }, rows.Select(row => row!["line"]!.GetValue<int>()));
                 Assert.Equal(2, rows.Select(row => Assert.Single(row!["digests"]!.AsArray())!.ToString()).Distinct().Count());
             }
             else Assert.Null(current["artifact"]);
@@ -432,6 +448,9 @@ public sealed class ProofArtifactCommandTests : IDisposable
             pure Net(n: Integer): Integer
                 rejects Bad
                 check n >= 0 rejects Bad.Negative
+            {
+                return n
+
                 verify "rates" {
                     (0) == 0
                     (1) == 1
@@ -440,8 +459,6 @@ public sealed class ProofArtifactCommandTests : IDisposable
                 verify "same" forall (n) where n < 99 {
                     (n) == n
                 }
-            {
-                return n
             }
             """;
         var directory = Path.Combine(_workspace, "proofs");
@@ -458,12 +475,12 @@ public sealed class ProofArtifactCommandTests : IDisposable
             Assert.True(exported.ExitCode == 0, exported.Output);
             var manifest = ReadCurrent(directory, "passed");
             var claim = Assert.Single(manifest["claims"]!.AsArray())!;
-            Assert.Equal(("Test.Conditions", "Net", "same", 13, 5), (claim["module"]!.ToString(), claim["function"]!.ToString(),
+            Assert.Equal(("Test.Conditions", "Net", "same", 16, 5), (claim["module"]!.ToString(), claim["function"]!.ToString(),
                 claim["proof"]!.ToString(), claim["line"]!.GetValue<int>(), claim["column"]!.GetValue<int>()));
             var assumptions = claim["artifact"]!["assumptions"]!;
             Assert.Equal(Hash($"(< n {limit})"), Assert.Single(assumptions["global"]!.AsArray())!.ToString());
             var row = Assert.Single(assumptions["rows"]!.AsArray())!;
-            Assert.Equal((14, 9), (row["line"]!.GetValue<int>(), row["column"]!.GetValue<int>()));
+            Assert.Equal((17, 9), (row["line"]!.GetValue<int>(), row["column"]!.GetValue<int>()));
             Assert.Equal(Hash("(>= n 0)"), Assert.Single(row["digests"]!.AsArray())!.ToString());
         }
     }
@@ -481,19 +498,21 @@ public sealed class ProofArtifactCommandTests : IDisposable
             module Test.Other
 
             pure Wrap(n: Integer): List<Integer>
-              verify "wraps" { (5) == [5] }
-              verify "a list" forall (n) { (n) == [n] }
             {
               return [n]
+
+              verify "wraps" { (5) == [5] }
+              verify "a list" forall (n) { (n) == [n] }
             }
 
             pure Half(n: Decimal, note: String): Rational
+            {
+              return n / 2.0 rounded HalfUp to 2
+
               verify "concrete case" { (11.23, "a") == 5.62 }
               verify "no draw" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
                 (n, note) == n / 2.0 rounded HalfUp to 2
               }
-            {
-              return n / 2.0 rounded HalfUp to 2
             }
             shape SampleScope { Values: List<Integer> }
             """);

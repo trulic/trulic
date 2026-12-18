@@ -98,16 +98,17 @@ public class RejectingCallHandlingFormE2ETests
         pure Risky(n: Integer): Integer
           rejects MathError
           check n != 0 rejects MathError.DivideByZero
-          verify "doubles a positive number" {
-            (2) == 4
-            (0) rejects MathError.DivideByZero
-            (-3) rejects MathError.Bad
-          }
         {
           if (n < 0) {
             reject MathError.Bad("negative")
           }
           return n * 2
+
+          verify "doubles a positive number" {
+            (2) == 4
+            (0) rejects MathError.DivideByZero
+            (-3) rejects MathError.Bad
+          }
         }
         """;
 
@@ -210,11 +211,11 @@ public class RejectingCallHandlingFormE2ETests
             case "expression":
                 return $$"""
                     /// The host.
-                    pure Host({{subject.Parameters}}, fallback: {{subject.Value}}): {{subject.Value}}{{verify}}
+                    pure Host({{subject.Parameters}}, fallback: {{subject.Value}}): {{subject.Value}}
                     {
                       return match {{subject.Call}} {
                         {{Indent(arms, "    ")}}
-                      };
+                      };{{verify}}
                     }
                     """;
             case "statement":
@@ -226,11 +227,11 @@ public class RejectingCallHandlingFormE2ETests
                 }));
                 return $$"""
                     /// The host.
-                    pure Host({{subject.Parameters}}, fallback: {{subject.Value}}): {{subject.Value}}{{verify}}
+                    pure Host({{subject.Parameters}}, fallback: {{subject.Value}}): {{subject.Value}}
                     {
                       match {{subject.Call}} {
                         {{Indent(blockArms, "    ")}}
-                      };
+                      };{{verify}}
                     }
                     """;
             }
@@ -314,7 +315,7 @@ public class RejectingCallHandlingFormE2ETests
             return "";
         var zone = subject.Value == "Integer" ? "" : ", Zone.Of(\"Europe/Stockholm\")";
         var fallback = AnswersFor(subject).FallbackText;
-        return "\n  verify \"answers for each input\" {\n"
+        return "\n\n  verify \"answers for each input\" {\n"
             + string.Concat(Pairs(rows).Select(p => $"    ({p.Input}{zone}, {fallback}) == {p.Answer}\n"))
             + "  }";
     }
@@ -481,12 +482,13 @@ public class RejectingCallHandlingFormE2ETests
                 body = $$"""
                     /// The host.
                     pure Host(n: {{alias.Base}}): {{alias.Base}}
-                      verify "answers for each input" {
-                    {{string.Concat(rows.Select(r => $"    ({r.First}) == {r.Second}\n"))}}  }
                     {
                       return match Risky(n) {
                         {{string.Join("\n    ", arms)}}
                       };
+
+                      verify "answers for each input" {
+                    {{string.Concat(rows.Select(r => $"    ({r.First}) == {r.Second}\n"))}}  }
                     }
                     """;
                 break;
@@ -494,8 +496,6 @@ public class RejectingCallHandlingFormE2ETests
                 body = $$"""
                     /// The host.
                     pure Host(n: {{alias.Base}}): {{alias.Base}}
-                      verify "answers for each input" {
-                    {{string.Concat(rows.Select(r => $"    ({r.First}) == {r.Second}\n"))}}  }
                     {
                       match Risky(n) {
                         {{string.Join("\n    ", arms.Select(arm =>
@@ -504,6 +504,9 @@ public class RejectingCallHandlingFormE2ETests
                             return $"{arm[..split]} => {{\n      return {arm[(split + 4)..]};\n    }}";
                         }))}}
                       };
+
+                      verify "answers for each input" {
+                    {{string.Concat(rows.Select(r => $"    ({r.First}) == {r.Second}\n"))}}  }
                     }
                     """;
                 break;
@@ -530,12 +533,13 @@ public class RejectingCallHandlingFormE2ETests
             pure Risky(n: {{alias.Base}}): {{alias.Alias}}
               rejects MathError
               check n != {{zero}} rejects MathError.DivideByZero
+            {
+              return {{alias.Alias}}({{(alias.Base == "Decimal" ? $"(n * {two}).toDecimalExact()" : $"n * {two}")}})
+
               verify "doubles a nonzero number" {
                 ({{two}}) == {{alias.Alias}}({{(alias.Base == "Decimal" ? $"({two} * {two}).toDecimalExact()" : $"{two} * {two}")}})
                 ({{zero}}) rejects MathError.DivideByZero
               }
-            {
-              return {{alias.Alias}}({{(alias.Base == "Decimal" ? $"(n * {two}).toDecimalExact()" : $"n * {two}")}})
             }
 
             {{body}}
@@ -599,25 +603,27 @@ public class RejectingCallHandlingFormE2ETests
         pure Positive(n: Integer): Boolean
           rejects MathError
           check n != 0 rejects MathError.Bad
+        {
+          return n > 0
+
           verify "tells the sign" {
             (2) == true
             (-2) == false
             (0) rejects MathError.Bad
           }
-        {
-          return n > 0
         }
 
         /// The host.
         pure Host(n: Integer): Integer
+        {
+          return match Positive(n) {
+            {{arms}}
+          }
+
           verify "answers" {
             (2) == 1
             (-2) == 0
             (0) == 2
-          }
-        {
-          return match Positive(n) {
-            {{arms}}
           }
         }
         """;
@@ -700,12 +706,13 @@ public class RejectingCallHandlingFormE2ETests
             pure Less(n: Integer): Integer
               rejects MathError
               check n > 3 rejects MathError.Bad
+            {
+              return n - 2
+
               verify "takes two" {
                 (4) == 2
                 (3) rejects MathError.Bad
               }
-            {
-              return n - 2
             }
 
             /// A job.
@@ -825,7 +832,7 @@ public class RejectingCallHandlingFormE2ETests
         var rows = answers is null ? [] : ExternInputs.Zip(answers).ToList();
         var verify = rows.Count == 0
             ? ""
-            : "\n  verify \"answers for each input\" {\n"
+            : "\n\n  verify \"answers for each input\" {\n"
               + string.Concat(rows.Select(r => $"    ({r.First}) == {r.Second}\n")) + "  }";
         string Blocks(string text, string indent) => string.Join("\n" + indent, text.Split('\n').Select(arm =>
         {
@@ -836,20 +843,20 @@ public class RejectingCallHandlingFormE2ETests
         {
             "expression" => $$"""
                 /// The host.
-                pure Host(n: Integer): Integer{{verify}}
+                pure Host(n: Integer): Integer
                 {
                   return match {{call}}(n) {
                     {{Indent(arms, "    ")}}
-                  };
+                  };{{verify}}
                 }
                 """,
             "statement" => $$"""
                 /// The host.
-                pure Host(n: Integer): Integer{{verify}}
+                pure Host(n: Integer): Integer
                 {
                   match {{call}}(n) {
                     {{Blocks(arms, "    ")}}
-                  };
+                  };{{verify}}
                 }
                 """,
             "fact" => FactHost("Integer", "G: Integer", "0", $"{call}(evt.G)", arms,
@@ -1079,30 +1086,32 @@ public class RejectingCallHandlingFormE2ETests
             pure RiskyOpt(n: Integer): Option<Integer>
               rejects MathError
               check n != 0 rejects MathError.DivideByZero
-              verify "wraps a small nonzero number" {
-                (4) == Some(4)
-                (9) == None
-                (0) rejects MathError.DivideByZero
-              }
             {
               if (n > 5) {
                 return None
               }
               return Some(n)
+
+              verify "wraps a small nonzero number" {
+                (4) == Some(4)
+                (9) == None
+                (0) rejects MathError.DivideByZero
+              }
             }
 
             /// The host.
             pure Host(n: Integer): Integer
-              verify "answers" {
-                (4) == 4
-                (9) == 0
-                (0) == -1
-              }
             {
               return match RiskyOpt(n) {
                 DivideByZero => -1
                 Some(x) => x
                 None => 0
+              }
+
+              verify "answers" {
+                (4) == 4
+                (9) == 0
+                (0) == -1
               }
             }
             """;
@@ -1145,16 +1154,17 @@ public class RejectingCallHandlingFormE2ETests
 
             /// The host.
             pure Host(n: Integer): Integer
-              verify "answers" {
-                (2) == 4
-                (0) == 0
-                (-3) == 8
-              }
             {
               return match L.Risky(n) {
                 DivideByZero => 0
                 Bad(why) => why.Length
                 v => v
+              }
+
+              verify "answers" {
+                (2) == 4
+                (0) == 0
+                (-3) == 8
               }
             }
             """;
@@ -1190,16 +1200,17 @@ public class RejectingCallHandlingFormE2ETests
 
             /// The host.
             pure Host(n: Integer): Integer
-              verify "answers" {
-                (2) == 4
-                (0) == 0
-                (-3) == 8
-              }
             {
               return match L.Risky(n) {
                 L.MathError.DivideByZero => 0
                 L.MathError.Bad(why) => why.Length
                 v => v
+              }
+
+              verify "answers" {
+                (2) == 4
+                (0) == 0
+                (-3) == 8
               }
             }
             """;
@@ -1231,16 +1242,17 @@ public class RejectingCallHandlingFormE2ETests
 
             /// The host.
             pure Host(n: Integer): Integer
-              verify "answers" {
-                (2) == 4
-                (0) == 0
-                (-3) == 8
-              }
             {
               return match L.Risky(n) {
                 L.MathError.DivideByZero => 0
                 {{arm}}
                 v => v
+              }
+
+              verify "answers" {
+                (2) == 4
+                (0) == 0
+                (-3) == 8
               }
             }
             """;
@@ -1294,21 +1306,23 @@ public class RejectingCallHandlingFormE2ETests
             pure Find(n: Integer): Pick
               rejects MathError
               check n != 0 rejects MathError.DivideByZero
+            {
+              return Pick.Wide
+
               verify "finds" {
                 (2) == Pick.Wide
                 (0) rejects MathError.DivideByZero
               }
-            {
-              return Pick.Wide
             }
 
             /// The host.
             pure Host(n: Integer): Pick
+            {
+              {{body}}
+
               verify "answers" {
                 (2) == Pick.Wide
               }
-            {
-              {{body}}
             }
             """;
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
@@ -1349,23 +1363,25 @@ public class RejectingCallHandlingFormE2ETests
             pure Half(n: Integer): Integer
               rejects MathError
               check n != 0 rejects MathError.DivideByZero
+            {
+              return n * 2
+
               verify "doubles" {
                 (2) == 4
                 (0) rejects MathError.DivideByZero
               }
-            {
-              return n * 2
             }
 
             /// The host.
             pure Host(n: Integer): Integer
-              verify "answers" {
-                (2) == 2
-              }
             {
               return match Half(n) {
                 DivideByZero => 0
                 Integer => Integer + 1
+              }
+
+              verify "answers" {
+                (2) == 2
               }
             }
             """;
@@ -1375,11 +1391,11 @@ public class RejectingCallHandlingFormE2ETests
         var error = Assert.Single(errors, d => d.Code == "TRULIC2100");
         Assert.StartsWith(
             "Pattern 'Integer' names the type of the match subject, not a case", error.Message, StringComparison.Ordinal);
-        Assert.Equal((28, 5), (error.Location.Line, error.Location.Column));
+        Assert.Equal((26, 5), (error.Location.Line, error.Location.Column));
         Assert.Single(errors, d => d.Code == "TRULIC2077");
         Assert.Equal(3, errors.Count);
         var read = Assert.Single(errors, d => d.Code == "TRULIC2157");
-        Assert.Equal(("TRULIC2157", 28, 16), (read.Code, read.Location.Line, read.Location.Column));
+        Assert.Equal(("TRULIC2157", 26, 16), (read.Code, read.Location.Line, read.Location.Column));
     }
 
     /// <summary>
@@ -1411,6 +1427,9 @@ public class RejectingCallHandlingFormE2ETests
             pure Flip(b: Boolean): Boolean
               rejects Err
               check !b rejects Err.Bad
+            {
+              return !b
+
               verify "flips false" {
                 (false) == true
               }
@@ -1418,19 +1437,18 @@ public class RejectingCallHandlingFormE2ETests
                 (true) rejects Err.Bad
               }
             {{(host == "Flip" ? "  verify \"applies it\" {\n    " + row + "\n  }" : "")}}
-            {
-              return !b
             }
 
             /// Picks one.
             contextual Pick(): Integer
               rejects Err
+            {
+              reject Err.Bad
+
               verify "refuses" {
                 () rejects Err.Bad
               }
             {{(host == "Pick" ? "  verify \"applies it\" {\n    " + row + "\n  }" : "")}}
-            {
-              reject Err.Bad
             }
             """;
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics;

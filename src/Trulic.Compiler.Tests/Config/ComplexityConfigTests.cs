@@ -64,7 +64,7 @@ public class ComplexityConfigTests
     {
         var (config, diagnostics) = TrulicProjectConfigLoader.Parse(json, "trulic.json");
         Assert.Empty(diagnostics);
-        var module = TrulicParser.Parse("module Test.Metrics\npure Choose(x: Integer): Integer verify \"all\" { (0) == 0 } { return match x { 0 => 0\n1 => 1\n2 => 2\n3 => 3\n4 => 4\n_ => 5 } }");
+        var module = TrulicParser.Parse("module Test.Metrics\npure Choose(x: Integer): Integer { return match x { 0 => 0\n1 => 1\n2 => 2\n3 => 3\n4 => 4\n_ => 5 }\n\n  verify \"all\" { (0) == 0 }\n}");
         Assert.Equal(count, SemanticAnalyzer.Analyze([module], config).Diagnostics.Count(d => d.Code == "TRULIC3023"));
     }
 
@@ -112,7 +112,7 @@ public class ComplexityConfigTests
         var json = "{\"complexity\":{\"max\":6}" + (severity is null ? "" : ",\"diagnostics\":{\"TRULIC3023\":\"" + severity + "\"}") + "}";
         var (config, errors) = TrulicProjectConfigLoader.Parse(json, "trulic.json");
         Assert.Empty(errors);
-        var source = "module Test.Metrics\npure Choose(x: Integer): Integer verify \"all\" { (0) == 0 } { return match x { 0 => 0\n1 => 1\n2 => 2\n3 => 3\n4 => 4\n5 => 5\n_ => 6 } }";
+        var source = "module Test.Metrics\npure Choose(x: Integer): Integer { return match x { 0 => 0\n1 => 1\n2 => 2\n3 => 3\n4 => 4\n5 => 5\n_ => 6 }\n\n  verify \"all\" { (0) == 0 }\n}";
         var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)], config);
         var findings = TrulicProjectConfigLoader.ApplyOverrides(result.Diagnostics, config).Where(d => d.Code == "TRULIC3023").ToArray();
         Assert.Equal(count, findings.Length);

@@ -56,12 +56,13 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
         module {{name}}
 
         pure Passes(n: Integer): Boolean
+        {
+          return n > {{threshold}}
+
           verify "basic" {
             (5) == false
             (20) == true
           }
-        {
-          return n > {{threshold}}
         }
         """;
 
@@ -121,11 +122,12 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
             module Lib.Money
 
             pure Add(a: Integer, b: Integer): Integer
+            {
+              return a + b
+
               verify "adds" {
                 ({{one}}, 2) == {{one + 2}}
               }
-            {
-              return a + b
             }
             """;
         Write("trulic.json", """{ "projects": ["Lib", "App"] }""");
@@ -138,11 +140,12 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
             import Lib.Money
 
             pure Total(a: Integer, b: Integer): Integer
+            {
+              return Add(a, b)
+
               verify "adds" {
                 (1, 2) == 3
               }
-            {
-              return Add(a, b)
             }
             """);
         var workspace = new TrulicWorkspace();
@@ -350,21 +353,23 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
             module Editor.Pair
 
             pure First(n: Integer): Boolean
+            {
+              return n > {{a}}
+
               verify "a" {
                 (5) == false
                 (20) == true
               }
-            {
-              return n > {{a}}
             }
 
             pure Second(n: Integer): Boolean
+            {
+              return n > {{b}}
+
               verify "b" {
                 (5) == false
                 (20) == true
               }
-            {
-              return n > {{b}}
             }
             """;
 
@@ -420,11 +425,12 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
             import Editor.Active
 
             pure Calls(n: Integer): Boolean
+            {
+              return Passes(n)
+
               verify "calls" {
                 (20) == true
               }
-            {
-              return Passes(n)
             }
             """;
         var hostImpl = Path.Combine(_root, "Host.impl.cs");

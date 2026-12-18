@@ -103,8 +103,11 @@ public class DocumentationMarkdownEmitterTests
         var src = """
             module Test.Doc
             pure Id(n: Integer): Integer
+            {
+              return n
+
               verify "identity" forall (n) { (n) == n }
-            { return n }
+            }
             """;
         var module = TrulicParser.Parse(src);
         var proof = module.Declarations.OfType<FunctionDeclarationSyntax>().Single().ForallBlocks.Single();
@@ -288,9 +291,10 @@ public class DocumentationMarkdownEmitterTests
 
             /// Doubles the value.
             pure Double(n: Integer): Integer
-              verify "positive path" { (2) == 4 }
             {
               return n + n
+
+              verify "positive path" { (2) == 4 }
             }
             """);
         Assert.Contains("### `pure Double`(n: `Integer`): `Integer`", md);
@@ -485,9 +489,10 @@ public class DocumentationMarkdownEmitterTests
             }
 
             pure FindOne(id: Integer): Option<String>
-              verify "miss" { (0) == None }
             {
               return None
+
+              verify "miss" { (0) == None }
             }
             """);
         Assert.Contains("| `UpdatedAt` | `Option<Instant>` |", md);
@@ -591,9 +596,12 @@ public class DocumentationMarkdownEmitterTests
               }
             }
             pure Identity(n: Integer): Integer
+            {
+              return n
+
               /// Checks the function.
               verify "identity" { (1) == 1 }
-            { return n }
+            }
             """);
 
         Assert.Contains("**Example `Standard`** — The standard fixture.", md);
@@ -617,9 +625,10 @@ public class DocumentationMarkdownEmitterTests
             contextual SubmitOrder(order: Order): Order
               rejects OrderError
               using [Moment]
-              verify "stub" { (Order.Sample) == Order.Sample }
             {
               return order
+
+              verify "stub" { (Order.Sample) == Order.Sample }
             }
 
             shape OrderSample {
@@ -649,17 +658,18 @@ public class DocumentationMarkdownEmitterTests
 
             pure Both(i: Integer, d: Integer): WireId
               rejects MathError.DivideByZero | WireId.OutOfRange
-              verify "both" {
-                (4, 2) == 2
-                (4, 0) rejects MathError.DivideByZero
-                (-4, 2) rejects WireId.OutOfRange
-              }
             {
               if (d == 0) {
                 reject MathError.DivideByZero
               }
               let w: WireId = i - d
               return w
+
+              verify "both" {
+                (4, 2) == 2
+                (4, 0) rejects MathError.DivideByZero
+                (-4, 2) rejects WireId.OutOfRange
+              }
             }
             """);
         // The whole section, not a line of it: a channel list that drops or
@@ -849,14 +859,15 @@ public class DocumentationMarkdownEmitterTests
             module Test.PropertyBlocks
 
             pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
+            {
+              return item * (1.0 - rate)
+
               verify "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
                 (item, rate) <= item
               }
               verify "non-negative when bounded" forall (item, rate) where rate >= 0.0 {
                 (item, rate) >= 0.0
               }
-            {
-              return item * (1.0 - rate)
             }
             """);
 
@@ -880,11 +891,12 @@ public class DocumentationMarkdownEmitterTests
             module Test.TypedBinding
 
             pure Identity(): Integer
+            {
+              return 0
+
               verify "round-trip" forall (x: Integer) {
                 () == 0
               }
-            {
-              return 0
             }
             """);
         Assert.Contains("forall (x: Integer)", md);
@@ -964,11 +976,12 @@ public class DocumentationMarkdownEmitterTests
 
             pure Double(n: Integer): Integer
               fulfills("PRIV-12", "REQ-7")
+            {
+              return n + n
+
               verify "doubles" {
                 (2) == 4
               }
-            {
-              return n + n
             }
             """);
 
@@ -1004,11 +1017,12 @@ public class DocumentationMarkdownEmitterTests
             }
 
             pure Double(n: Integer): Integer
+            {
+              return n + n
+
               verify "Basic" fulfills("REQ-7") {
                 (2) == 4
               }
-            {
-              return n + n
             }
 
             union OrderEvent {
@@ -1072,14 +1086,15 @@ public class DocumentationMarkdownEmitterTests
 
             pure Double(n: Integer): Integer
               fulfills("REQ-7")
+            {
+              return n + n
+
               verify "Basic" fulfills("REQ-7") {
                 (2) == 4
               }
               verify "adds" fulfills("REQ-7") forall (n) {
                 (n) == n + n
               }
-            {
-              return n + n
             }
 
             error PositiveError { NotPositive }
@@ -1166,11 +1181,12 @@ public class DocumentationMarkdownEmitterTests
             }
 
             pure Double(n: Integer): Integer
+            {
+              return n + n
+
               verify "Basic" fulfills("SPEC-104-B", "GH-123") {
                 (2) == 4
               }
-            {
-              return n + n
             }
 
             union OrderEvent {
@@ -1222,11 +1238,12 @@ public class DocumentationMarkdownEmitterTests
         }
 
         pure Double(n: Integer): Integer
+        {
+          return n + n
+
           verify "Basic" fulfills("REQ-2") {
             (2) == 4
           }
-        {
-          return n + n
         }
 
         union OrderEvent {
@@ -2152,11 +2169,12 @@ public class DocumentationMarkdownEmitterTests
               check p != "\\"
                 rejects PathError.Empty
                 because "a bare \\ is not a path, nor is \\*literal\\*"
+            {
+              return p
+
               verify "windows path" {
                 ("C:\\dir") == "C:\\dir"
               }
-            {
-              return p
             }
             """)[0]);
 

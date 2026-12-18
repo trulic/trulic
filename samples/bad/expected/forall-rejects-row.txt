@@ -1,7 +1,7 @@
 error[TRULIC1001]: a `rejects` row cannot sit inside a `forall` block, because a universal claim states a value, not a rejection
-  --> forall-rejects-row.trulic:10:9
+  --> forall-rejects-row.trulic:13:9
    |
-10 |     (n) rejects Fault.Negative
+13 |     (n) rejects Fault.Negative
    |         ^^^^^^^
    |
 help: move the row to a `verify` block without `forall`: `verify "..." { (input) rejects Error.Kind }`

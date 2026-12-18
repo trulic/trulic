@@ -56,147 +56,7 @@ union SignatureLookup {
   Unknown
 }
 
-pure Lookup(name: String): SignatureLookup
-  verify "all intrinsic contracts" {
-    ("toIntegerExact") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.NumericReceiver
-      Arguments: []
-      Returns: ResultContract.Exact("Integer")
-      AllowsProperty: false
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceWithReceiver
-    })
-    ("toDecimalExact") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.NumericReceiver
-      Arguments: []
-      Returns: ResultContract.Exact("Decimal")
-      AllowsProperty: false
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceWithReceiver
-    })
-    ("mod") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.Exact("Integer")
-      Arguments: [ArgumentContract.Exact("Integer")]
-      Returns: ResultContract.Exact("Integer")
-      AllowsProperty: false
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceMember("rem")
-    })
-    ("rem") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.Exact("Integer")
-      Arguments: [ArgumentContract.Exact("Integer")]
-      Returns: ResultContract.Exact("Integer")
-      AllowsProperty: false
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceMember("mod")
-    })
-    ("startsWith") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.Exact("String")
-      Arguments: [ArgumentContract.Exact("String")]
-      Returns: ResultContract.Exact("Boolean")
-      AllowsProperty: false
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceMember("endsWith")
-    })
-    ("endsWith") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.Exact("String")
-      Arguments: [ArgumentContract.Exact("String")]
-      Returns: ResultContract.Exact("Boolean")
-      AllowsProperty: false
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceMember("startsWith")
-    })
-    ("equalsIgnoringCase") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.Exact("String")
-      Arguments: [ArgumentContract.Exact("String")]
-      Returns: ResultContract.Exact("Boolean")
-      AllowsProperty: false
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceWithEquality
-    })
-    ("slice") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.Exact("String")
-      Arguments: [ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")]
-      Returns: ResultContract.Exact("String")
-      AllowsProperty: false
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceWithReceiver
-    })
-    ("Trim") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.Exact("String")
-      Arguments: []
-      Returns: ResultContract.Exact("String")
-      AllowsProperty: true
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceWithReceiver
-    })
-    ("replace") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.Exact("String")
-      Arguments: [ArgumentContract.Exact("String"), ArgumentContract.Exact("String")]
-      Returns: ResultContract.Exact("String")
-      AllowsProperty: false
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceWithReceiver
-    })
-    ("join") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.StringListReceiver
-      Arguments: [ArgumentContract.Exact("String")]
-      Returns: ResultContract.Exact("String")
-      AllowsProperty: false
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReverseReceiver
-    })
-    ("Last") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.ListReceiver
-      Arguments: []
-      Returns: ResultContract.OptionOfElement
-      AllowsProperty: true
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceWithHead
-    })
-    ("Head") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.ListReceiver
-      Arguments: []
-      Returns: ResultContract.OptionOfElement
-      AllowsProperty: true
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceMember("Last")
-    })
-    ("FirstOrNone") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.ListReceiver
-      Arguments: []
-      Returns: ResultContract.OptionOfElement
-      AllowsProperty: true
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceMember("Last")
-    })
-    ("Distinct") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.ListReceiver
-      Arguments: []
-      Returns: ResultContract.ReceiverResult
-      AllowsProperty: true
-      RequiresDeclaredEquality: true
-      Mutation: MutationContract.ReplaceWithReceiver
-    })
-    ("Flatten") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.NestedListReceiver
-      Arguments: []
-      Returns: ResultContract.ListOfNestedElement
-      AllowsProperty: true
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReverseResult
-    })
-    ("remove") == SignatureLookup.Found(IntrinsicSignature {
-      Receiver: ReceiverContract.MapReceiver
-      Arguments: [ArgumentContract.MapKey]
-      Returns: ResultContract.ReceiverResult
-      AllowsProperty: false
-      RequiresDeclaredEquality: false
-      Mutation: MutationContract.ReplaceWithReceiver
-    })
-    ("sort") == SignatureLookup.Unknown
-  }
-{
+pure Lookup(name: String): SignatureLookup {
   return match name {
     "startsWith" => SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.Exact("String")
@@ -336,6 +196,146 @@ pure Lookup(name: String): SignatureLookup
     })
     _ => SignatureLookup.Unknown
   }
+
+  verify "all intrinsic contracts" {
+    ("toIntegerExact") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.NumericReceiver
+      Arguments: []
+      Returns: ResultContract.Exact("Integer")
+      AllowsProperty: false
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceWithReceiver
+    })
+    ("toDecimalExact") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.NumericReceiver
+      Arguments: []
+      Returns: ResultContract.Exact("Decimal")
+      AllowsProperty: false
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceWithReceiver
+    })
+    ("mod") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("Integer")
+      Arguments: [ArgumentContract.Exact("Integer")]
+      Returns: ResultContract.Exact("Integer")
+      AllowsProperty: false
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("rem")
+    })
+    ("rem") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("Integer")
+      Arguments: [ArgumentContract.Exact("Integer")]
+      Returns: ResultContract.Exact("Integer")
+      AllowsProperty: false
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("mod")
+    })
+    ("startsWith") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: [ArgumentContract.Exact("String")]
+      Returns: ResultContract.Exact("Boolean")
+      AllowsProperty: false
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("endsWith")
+    })
+    ("endsWith") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: [ArgumentContract.Exact("String")]
+      Returns: ResultContract.Exact("Boolean")
+      AllowsProperty: false
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("startsWith")
+    })
+    ("equalsIgnoringCase") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: [ArgumentContract.Exact("String")]
+      Returns: ResultContract.Exact("Boolean")
+      AllowsProperty: false
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceWithEquality
+    })
+    ("slice") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: [ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")]
+      Returns: ResultContract.Exact("String")
+      AllowsProperty: false
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceWithReceiver
+    })
+    ("Trim") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: []
+      Returns: ResultContract.Exact("String")
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceWithReceiver
+    })
+    ("replace") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String")
+      Arguments: [ArgumentContract.Exact("String"), ArgumentContract.Exact("String")]
+      Returns: ResultContract.Exact("String")
+      AllowsProperty: false
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceWithReceiver
+    })
+    ("join") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.StringListReceiver
+      Arguments: [ArgumentContract.Exact("String")]
+      Returns: ResultContract.Exact("String")
+      AllowsProperty: false
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReverseReceiver
+    })
+    ("Last") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.ListReceiver
+      Arguments: []
+      Returns: ResultContract.OptionOfElement
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceWithHead
+    })
+    ("Head") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.ListReceiver
+      Arguments: []
+      Returns: ResultContract.OptionOfElement
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("Last")
+    })
+    ("FirstOrNone") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.ListReceiver
+      Arguments: []
+      Returns: ResultContract.OptionOfElement
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceMember("Last")
+    })
+    ("Distinct") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.ListReceiver
+      Arguments: []
+      Returns: ResultContract.ReceiverResult
+      AllowsProperty: true
+      RequiresDeclaredEquality: true
+      Mutation: MutationContract.ReplaceWithReceiver
+    })
+    ("Flatten") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.NestedListReceiver
+      Arguments: []
+      Returns: ResultContract.ListOfNestedElement
+      AllowsProperty: true
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReverseResult
+    })
+    ("remove") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.MapReceiver
+      Arguments: [ArgumentContract.MapKey]
+      Returns: ResultContract.ReceiverResult
+      AllowsProperty: false
+      RequiresDeclaredEquality: false
+      Mutation: MutationContract.ReplaceWithReceiver
+    })
+    ("sort") == SignatureLookup.Unknown
+  }
 }
 
 /// A receiver contract of a collection operation. `SequenceReceiver` is a
@@ -388,179 +388,7 @@ union CollectionOperationLookup {
   Unknown
 }
 
-pure CollectionOperationOf(name: String): CollectionOperationLookup
-  verify "all emitted collection contracts" {
-    ("add") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver
-      Arity: 1
-      Callback: CallbackContract.NoCallback
-      Returns: CollectionResultContract.ReceiverResult
-      AllowsProperty: false
-    })
-    ("set") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListOrMapReceiver
-      Arity: 2
-      Callback: CallbackContract.NoCallback
-      Returns: CollectionResultContract.ReceiverResult
-      AllowsProperty: false
-    })
-    ("filter") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListOrMapReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.WalkResult
-      AllowsProperty: false
-    })
-    ("sort") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListOrMapReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.WalkResult
-      AllowsProperty: false
-    })
-    ("take") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.SequenceReceiver
-      Arity: 1
-      Callback: CallbackContract.NoCallback
-      Returns: CollectionResultContract.WalkResult
-      AllowsProperty: false
-    })
-    ("drop") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.SequenceReceiver
-      Arity: 1
-      Callback: CallbackContract.NoCallback
-      Returns: CollectionResultContract.WalkResult
-      AllowsProperty: false
-    })
-    ("Reverse") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListOrStringReceiver
-      Arity: 0
-      Callback: CallbackContract.NoCallback
-      Returns: CollectionResultContract.ReceiverResult
-      AllowsProperty: true
-    })
-    ("Distinct") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver
-      Arity: 0
-      Callback: CallbackContract.NoCallback
-      Returns: CollectionResultContract.ReceiverResult
-      AllowsProperty: true
-    })
-    ("map") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListOrMapReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.LambdaList(0)
-      AllowsProperty: false
-    })
-    ("split") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.StringReceiver
-      Arity: 1
-      Callback: CallbackContract.NoCallback
-      Returns: CollectionResultContract.StringList
-      AllowsProperty: false
-    })
-    ("Keys") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.MapReceiver
-      Arity: 0
-      Callback: CallbackContract.NoCallback
-      Returns: CollectionResultContract.MapKeys
-      AllowsProperty: true
-    })
-    ("Values") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.MapReceiver
-      Arity: 0
-      Callback: CallbackContract.NoCallback
-      Returns: CollectionResultContract.MapValues
-      AllowsProperty: true
-    })
-    ("fold") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.SequenceReceiver
-      Arity: 2
-      Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }
-      Returns: CollectionResultContract.FoldSeed(0)
-      AllowsProperty: false
-    })
-    ("reduce") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.SequenceReceiver
-      Arity: 1
-      Callback: CallbackContract.Reduce(0)
-      Returns: CollectionResultContract.ReduceElement
-      AllowsProperty: false
-    })
-    ("any") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.SequenceReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.BooleanResult
-      AllowsProperty: false
-    })
-    ("exists") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.SequenceReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.BooleanResult
-      AllowsProperty: false
-    })
-    ("some") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.SequenceReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.BooleanResult
-      AllowsProperty: false
-    })
-    ("all") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.SequenceReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.BooleanResult
-      AllowsProperty: false
-    })
-    ("forall") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.SequenceReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.BooleanResult
-      AllowsProperty: false
-    })
-    ("every") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.SequenceReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.BooleanResult
-      AllowsProperty: false
-    })
-    ("sum") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.SequenceReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.NumericSelector(0)
-      AllowsProperty: false
-    })
-    ("count") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.SequenceReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.IntegerResult
-      AllowsProperty: false
-    })
-    ("min") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListOrMapReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.ElementOption
-      AllowsProperty: false
-    })
-    ("max") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListOrMapReceiver
-      Arity: 1
-      Callback: CallbackContract.Element(0)
-      Returns: CollectionResultContract.ElementOption
-      AllowsProperty: false
-    })
-    ("Last") == CollectionOperationLookup.Unknown
-  }
-{
+pure CollectionOperationOf(name: String): CollectionOperationLookup {
   return match name {
     "add" => CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.ListReceiver
@@ -732,17 +560,189 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
     })
     _ => CollectionOperationLookup.Unknown
   }
+
+  verify "all emitted collection contracts" {
+    ("add") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver
+      Arity: 1
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.ReceiverResult
+      AllowsProperty: false
+    })
+    ("set") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListOrMapReceiver
+      Arity: 2
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.ReceiverResult
+      AllowsProperty: false
+    })
+    ("filter") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListOrMapReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.WalkResult
+      AllowsProperty: false
+    })
+    ("sort") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListOrMapReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.WalkResult
+      AllowsProperty: false
+    })
+    ("take") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.SequenceReceiver
+      Arity: 1
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.WalkResult
+      AllowsProperty: false
+    })
+    ("drop") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.SequenceReceiver
+      Arity: 1
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.WalkResult
+      AllowsProperty: false
+    })
+    ("Reverse") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListOrStringReceiver
+      Arity: 0
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.ReceiverResult
+      AllowsProperty: true
+    })
+    ("Distinct") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver
+      Arity: 0
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.ReceiverResult
+      AllowsProperty: true
+    })
+    ("map") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListOrMapReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.LambdaList(0)
+      AllowsProperty: false
+    })
+    ("split") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.StringReceiver
+      Arity: 1
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.StringList
+      AllowsProperty: false
+    })
+    ("Keys") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.MapReceiver
+      Arity: 0
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.MapKeys
+      AllowsProperty: true
+    })
+    ("Values") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.MapReceiver
+      Arity: 0
+      Callback: CallbackContract.NoCallback
+      Returns: CollectionResultContract.MapValues
+      AllowsProperty: true
+    })
+    ("fold") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.SequenceReceiver
+      Arity: 2
+      Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }
+      Returns: CollectionResultContract.FoldSeed(0)
+      AllowsProperty: false
+    })
+    ("reduce") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.SequenceReceiver
+      Arity: 1
+      Callback: CallbackContract.Reduce(0)
+      Returns: CollectionResultContract.ReduceElement
+      AllowsProperty: false
+    })
+    ("any") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.SequenceReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.BooleanResult
+      AllowsProperty: false
+    })
+    ("exists") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.SequenceReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.BooleanResult
+      AllowsProperty: false
+    })
+    ("some") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.SequenceReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.BooleanResult
+      AllowsProperty: false
+    })
+    ("all") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.SequenceReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.BooleanResult
+      AllowsProperty: false
+    })
+    ("forall") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.SequenceReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.BooleanResult
+      AllowsProperty: false
+    })
+    ("every") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.SequenceReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.BooleanResult
+      AllowsProperty: false
+    })
+    ("sum") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.SequenceReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.NumericSelector(0)
+      AllowsProperty: false
+    })
+    ("count") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.SequenceReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.IntegerResult
+      AllowsProperty: false
+    })
+    ("min") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListOrMapReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.ElementOption
+      AllowsProperty: false
+    })
+    ("max") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListOrMapReceiver
+      Arity: 1
+      Callback: CallbackContract.Element(0)
+      Returns: CollectionResultContract.ElementOption
+      AllowsProperty: false
+    })
+    ("Last") == CollectionOperationLookup.Unknown
+  }
 }
 
 /// Whether this call shape is the contextual linguistic sort overload.
-pure IsCollatedSort(name: String, arity: Integer): Boolean
+pure IsCollatedSort(name: String, arity: Integer): Boolean {
+  return name == "sort" && arity == 2
+
   verify "only the collated sort form" {
     ("sort", 2) == true
     ("sort", 1) == false
     ("map", 2) == false
   }
-{
-  return name == "sort" && arity == 2
 }
 
 union ArgumentLookup {
@@ -753,7 +753,47 @@ union ArgumentLookup {
 /// The argument types an intrinsic takes, keyed by the receiver kind and the
 /// member: every member that takes an argument and no callback. A member a
 /// kind does not carry, or one whose argument is a callback, is Unknown.
-pure ArgumentsOf(kind: String, member: String): ArgumentLookup
+pure ArgumentsOf(kind: String, member: String): ArgumentLookup {
+  return table (kind, member) {
+    ("Integer", "toDecimalExact") => ArgumentLookup.Found([])
+    ("Decimal", "toDecimalExact") => ArgumentLookup.Found([])
+    ("Rational", "toDecimalExact") => ArgumentLookup.Found([])
+    ("Integer", "toIntegerExact") => ArgumentLookup.Found([])
+    ("Decimal", "toIntegerExact") => ArgumentLookup.Found([])
+    ("Rational", "toIntegerExact") => ArgumentLookup.Found([])
+    ("Integer", "mod") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("Integer", "rem") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("String", "contains") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "startsWith") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "endsWith") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "slice") => ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])
+    ("String", "replace") => ArgumentLookup.Found([ArgumentContract.Exact("String"), ArgumentContract.Exact("String")])
+    ("String", "equalsIgnoringCase") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "split") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "take") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("String", "drop") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("String", "toLower") => ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
+    ("String", "toUpper") => ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
+    ("List", "add") => ArgumentLookup.Found([ArgumentContract.Element])
+    ("List", "contains") => ArgumentLookup.Found([ArgumentContract.Element])
+    ("List", "get") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("List", "set") => ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Element])
+    ("List", "take") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("List", "drop") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("List", "join") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("Map", "containsKey") => ArgumentLookup.Found([ArgumentContract.MapKey])
+    ("Map", "get") => ArgumentLookup.Found([ArgumentContract.MapKey])
+    ("Map", "set") => ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])
+    ("Map", "remove") => ArgumentLookup.Found([ArgumentContract.MapKey])
+    ("Map", "take") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("Map", "drop") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("Instant", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    ("LocalDateTime", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    ("Time", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    ("Duration", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    (_, _) => ArgumentLookup.Unknown
+  }
+
   verify "every argument-taking member of every kind" {
     (kind: "Integer", member: "toIntegerExact") == ArgumentLookup.Found([])
     (kind: "Decimal", member: "toIntegerExact") == ArgumentLookup.Found([])
@@ -795,46 +835,6 @@ pure ArgumentsOf(kind: String, member: String): ArgumentLookup
     (kind: "List", member: "map") == ArgumentLookup.Unknown
     (kind: "Bytes", member: "take") == ArgumentLookup.Unknown
   }
-{
-  return table (kind, member) {
-    ("Integer", "toDecimalExact") => ArgumentLookup.Found([])
-    ("Decimal", "toDecimalExact") => ArgumentLookup.Found([])
-    ("Rational", "toDecimalExact") => ArgumentLookup.Found([])
-    ("Integer", "toIntegerExact") => ArgumentLookup.Found([])
-    ("Decimal", "toIntegerExact") => ArgumentLookup.Found([])
-    ("Rational", "toIntegerExact") => ArgumentLookup.Found([])
-    ("Integer", "mod") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("Integer", "rem") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("String", "contains") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
-    ("String", "startsWith") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
-    ("String", "endsWith") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
-    ("String", "slice") => ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])
-    ("String", "replace") => ArgumentLookup.Found([ArgumentContract.Exact("String"), ArgumentContract.Exact("String")])
-    ("String", "equalsIgnoringCase") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
-    ("String", "split") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
-    ("String", "take") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("String", "drop") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("String", "toLower") => ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
-    ("String", "toUpper") => ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
-    ("List", "add") => ArgumentLookup.Found([ArgumentContract.Element])
-    ("List", "contains") => ArgumentLookup.Found([ArgumentContract.Element])
-    ("List", "get") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("List", "set") => ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Element])
-    ("List", "take") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("List", "drop") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("List", "join") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
-    ("Map", "containsKey") => ArgumentLookup.Found([ArgumentContract.MapKey])
-    ("Map", "get") => ArgumentLookup.Found([ArgumentContract.MapKey])
-    ("Map", "set") => ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])
-    ("Map", "remove") => ArgumentLookup.Found([ArgumentContract.MapKey])
-    ("Map", "take") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("Map", "drop") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("Instant", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-    ("LocalDateTime", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-    ("Time", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-    ("Duration", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-    (_, _) => ArgumentLookup.Unknown
-  }
 }
 
 union ResultLookup {
@@ -845,7 +845,30 @@ union ResultLookup {
 /// The result of an intrinsic that takes an argument and no callback, keyed
 /// by the receiver kind and the member, where no named signature and no
 /// collection operation states one. A member a kind does not carry is Unknown.
-pure ResultOf(kind: String, member: String): ResultLookup
+pure ResultOf(kind: String, member: String): ResultLookup {
+  return table (kind, member) {
+    ("Integer", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
+    ("Decimal", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
+    ("Rational", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
+    ("Integer", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
+    ("Decimal", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
+    ("Rational", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
+    ("Integer", "mod") => ResultLookup.Found(ResultContract.Exact("Integer"))
+    ("Integer", "rem") => ResultLookup.Found(ResultContract.Exact("Integer"))
+    ("String", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
+    ("String", "toLower") => ResultLookup.Found(ResultContract.Exact("String"))
+    ("String", "toUpper") => ResultLookup.Found(ResultContract.Exact("String"))
+    ("List", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
+    ("List", "get") => ResultLookup.Found(ResultContract.OptionOfElement)
+    ("Map", "containsKey") => ResultLookup.Found(ResultContract.Exact("Boolean"))
+    ("Map", "get") => ResultLookup.Found(ResultContract.OptionOfMapValue)
+    ("Instant", "add") => ResultLookup.Found(ResultContract.Exact("Instant"))
+    ("LocalDateTime", "add") => ResultLookup.Found(ResultContract.Exact("LocalDateTime"))
+    ("Time", "add") => ResultLookup.Found(ResultContract.Exact("Time"))
+    ("Duration", "add") => ResultLookup.Found(ResultContract.Exact("Duration"))
+    (_, _) => ResultLookup.Unknown
+  }
+
   verify "every result the keyed rows state" {
     (kind: "Integer", member: "toIntegerExact") == ResultLookup.Found(ResultContract.Exact("Integer"))
     (kind: "Decimal", member: "toIntegerExact") == ResultLookup.Found(ResultContract.Exact("Integer"))
@@ -868,29 +891,6 @@ pure ResultOf(kind: String, member: String): ResultLookup
     (kind: "Duration", member: "add") == ResultLookup.Found(ResultContract.Exact("Duration"))
     (kind: "Map", member: "contains") == ResultLookup.Unknown
     (kind: "String", member: "get") == ResultLookup.Unknown
-  }
-{
-  return table (kind, member) {
-    ("Integer", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
-    ("Decimal", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
-    ("Rational", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
-    ("Integer", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
-    ("Decimal", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
-    ("Rational", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
-    ("Integer", "mod") => ResultLookup.Found(ResultContract.Exact("Integer"))
-    ("Integer", "rem") => ResultLookup.Found(ResultContract.Exact("Integer"))
-    ("String", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
-    ("String", "toLower") => ResultLookup.Found(ResultContract.Exact("String"))
-    ("String", "toUpper") => ResultLookup.Found(ResultContract.Exact("String"))
-    ("List", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
-    ("List", "get") => ResultLookup.Found(ResultContract.OptionOfElement)
-    ("Map", "containsKey") => ResultLookup.Found(ResultContract.Exact("Boolean"))
-    ("Map", "get") => ResultLookup.Found(ResultContract.OptionOfMapValue)
-    ("Instant", "add") => ResultLookup.Found(ResultContract.Exact("Instant"))
-    ("LocalDateTime", "add") => ResultLookup.Found(ResultContract.Exact("LocalDateTime"))
-    ("Time", "add") => ResultLookup.Found(ResultContract.Exact("Time"))
-    ("Duration", "add") => ResultLookup.Found(ResultContract.Exact("Duration"))
-    (_, _) => ResultLookup.Unknown
   }
 }
 
@@ -915,7 +915,32 @@ pure HostSpelling(
   comparison: String,
   arguments: Integer,
   onString: Boolean
-): HostSpellingLookup
+): HostSpellingLookup {
+  return table (name, comparison, arguments, onString) {
+    ("Select", _, _, _) => HostSpellingLookup.Found("map")
+    ("Where", _, _, _) => HostSpellingLookup.Found("filter")
+    ("Aggregate", _, _, _) => HostSpellingLookup.Found("fold")
+    ("First", _, _, _) => HostSpellingLookup.Found("Head")
+    ("FirstOrDefault", _, _, _) => HostSpellingLookup.Found("FirstOrNone")
+    ("OrderBy", _, _, _) => HostSpellingLookup.Found("sort")
+    ("Count", _, _, _) => HostSpellingLookup.Found("Length")
+    ("Append", _, _, _) => HostSpellingLookup.Found("add")
+    ("Sum", _, _, _) => HostSpellingLookup.Found("sum")
+    ("Min", _, _, _) => HostSpellingLookup.Found("min")
+    ("MinBy", _, _, _) => HostSpellingLookup.Found("min")
+    ("Max", _, _, _) => HostSpellingLookup.Found("max")
+    ("MaxBy", _, _, _) => HostSpellingLookup.Found("max")
+    ("Replace", "", 2, _) => HostSpellingLookup.Found("replace")
+    ("Replace", "Ordinal", 3, _) => HostSpellingLookup.Found("replace")
+    ("Replace", _, _, _) => HostSpellingLookup.NoTrulicMember
+    ("Join", _, _, true) => HostSpellingLookup.Found("join")
+    ("Join", _, 1, false) => HostSpellingLookup.Found("join")
+    ("Join", _, _, _) => HostSpellingLookup.NoTrulicMember
+    ("EqualsIgnoreCase", _, _, _) => HostSpellingLookup.Found("equalsIgnoringCase")
+    ("Equals", "OrdinalIgnoreCase", _, _) => HostSpellingLookup.Found("equalsIgnoringCase")
+    (_, _, _, _) => HostSpellingLookup.Unknown
+  }
+
   verify "every host spelling" {
     (name: "Select", comparison: "", arguments: 1, onString: false) == HostSpellingLookup.Found("map")
     (name: "Where", comparison: "", arguments: 1, onString: false) == HostSpellingLookup.Found("filter")
@@ -943,30 +968,5 @@ pure HostSpelling(
     (name: "Equals", comparison: "Ordinal", arguments: 2, onString: false) == HostSpellingLookup.Unknown
     (name: "Equals", comparison: "", arguments: 1, onString: false) == HostSpellingLookup.Unknown
     (name: "Distinct", comparison: "", arguments: 0, onString: false) == HostSpellingLookup.Unknown
-  }
-{
-  return table (name, comparison, arguments, onString) {
-    ("Select", _, _, _) => HostSpellingLookup.Found("map")
-    ("Where", _, _, _) => HostSpellingLookup.Found("filter")
-    ("Aggregate", _, _, _) => HostSpellingLookup.Found("fold")
-    ("First", _, _, _) => HostSpellingLookup.Found("Head")
-    ("FirstOrDefault", _, _, _) => HostSpellingLookup.Found("FirstOrNone")
-    ("OrderBy", _, _, _) => HostSpellingLookup.Found("sort")
-    ("Count", _, _, _) => HostSpellingLookup.Found("Length")
-    ("Append", _, _, _) => HostSpellingLookup.Found("add")
-    ("Sum", _, _, _) => HostSpellingLookup.Found("sum")
-    ("Min", _, _, _) => HostSpellingLookup.Found("min")
-    ("MinBy", _, _, _) => HostSpellingLookup.Found("min")
-    ("Max", _, _, _) => HostSpellingLookup.Found("max")
-    ("MaxBy", _, _, _) => HostSpellingLookup.Found("max")
-    ("Replace", "", 2, _) => HostSpellingLookup.Found("replace")
-    ("Replace", "Ordinal", 3, _) => HostSpellingLookup.Found("replace")
-    ("Replace", _, _, _) => HostSpellingLookup.NoTrulicMember
-    ("Join", _, _, true) => HostSpellingLookup.Found("join")
-    ("Join", _, 1, false) => HostSpellingLookup.Found("join")
-    ("Join", _, _, _) => HostSpellingLookup.NoTrulicMember
-    ("EqualsIgnoreCase", _, _, _) => HostSpellingLookup.Found("equalsIgnoringCase")
-    ("Equals", "OrdinalIgnoreCase", _, _) => HostSpellingLookup.Found("equalsIgnoringCase")
-    (_, _, _, _) => HostSpellingLookup.Unknown
   }
 }

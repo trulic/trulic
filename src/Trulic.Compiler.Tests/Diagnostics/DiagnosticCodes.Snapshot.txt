@@ -16,6 +16,7 @@ TRULIC1011	EnumMemberPayload
 TRULIC1012	AmbiguousRoundedOperand
 TRULIC1013	RoundedDivisionByOne
 TRULIC1014	ReservedTransitionForm
+TRULIC1015	VerificationOutOfPlace
 TRULIC2001	UndefinedType
 TRULIC2002	UndefinedSymbol
 TRULIC2003	DuplicateDeclaration
@@ -214,6 +215,7 @@ TRULIC2208	ChosenConstructionRejection
 TRULIC2209	VariantsHolderSpelling
 TRULIC2210	ConstantCycle
 TRULIC2211	ConstantWithoutValue
+TRULIC2212	VerificationBeforeBody
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

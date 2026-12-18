@@ -310,9 +310,9 @@ public static class EventsFunctions
             global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
             string __Inner()
             {
-                __line = 18;
+                __line = 13;
                 __intents.Add(OrderEvent.ItemAdded(sku, quantity));
-                __line = 19;
+                __line = 14;
                 return sku;
             }
 

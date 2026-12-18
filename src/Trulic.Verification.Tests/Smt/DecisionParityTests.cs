@@ -16,11 +16,12 @@ public class DecisionParityTests
         return SourceModule.Parse($$"""
             module Audit.Bands
             pure Fee(kg: Integer): Integer
-              verify "rates" { (19) == 5
-                (21) == 12 }
             {
               {{guard}}
               return {{decision}}
+
+              verify "rates" { (19) == 5
+                (21) == 12 }
             }
             """);
     }
@@ -40,7 +41,7 @@ public class DecisionParityTests
         var gap = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
         Assert.Equal("20", Assert.Single(gap.Witness!.Fields!).Value.PrimitiveValue);
         var error = Assert.Single(run.Diagnostics);
-        Assert.Equal(("TRULIC3027", DiagnosticSeverity.Error, 7, 10),
+        Assert.Equal(("TRULIC3027", DiagnosticSeverity.Error, 5, 10),
             (error.Code, error.Severity, error.Location.Line, error.Location.Column));
         Assert.Contains("kg = 20", error.Message);
     }
@@ -91,10 +92,11 @@ public class DecisionParityTests
         var source = SourceModule.Parse($$"""
             module Audit.Text
             pure Fee(s: String): Integer
-              verify "rates" { ("a") == 5
-                ("ab") == 12 }
             {
               return {{decision}}
+
+              verify "rates" { ("a") == 5
+                ("ab") == 12 }
             }
             """);
         Check(source);
@@ -114,13 +116,14 @@ public class DecisionParityTests
         var run = Check(SourceModule.Parse($$"""
             module Audit.Bands
             pure Ok(kg: Integer): Boolean
+            {
+              return {{guard}} {{decision}}
+
               verify "rates" {
                 (19) == true
                 (20) == {{atBoundary}}
                 (21) == false
               }
-            {
-              return {{guard}} {{decision}}
             }
             """));
         Assert.Empty(run.Diagnostics);
@@ -136,9 +139,10 @@ public class DecisionParityTests
         var run = Check(SourceModule.Parse($$"""
             module Audit.Bands
             pure Fees(ks: List<Integer>): List<Integer>
-              verify "rates" { ([19, 21, 20]) == [5, 12] }
             {
               return ks.filter(k => k != 20).map(k => {{decision}})
+
+              verify "rates" { ([19, 21, 20]) == [5, 12] }
             }
             """));
         Assert.Equal(3, run.Results.Count);
@@ -158,13 +162,14 @@ public class DecisionParityTests
         var run = Check(SourceModule.Parse("""
             module Audit.Text
             pure Fee(s: String): Integer
-              verify "rates" { ("a") == 5
-                ("ab") == 12 }
             {
               return table (s, s) {
                 (String { Length: < 2 }, _) => 5
                 (_, String { Length: >= 2 }) => 12
               }
+
+              verify "rates" { ("a") == 5
+                ("ab") == 12 }
             }
             """));
         Assert.Empty(run.Diagnostics);
@@ -191,12 +196,13 @@ public class DecisionParityTests
             module Audit.Pay
             union Status { Draft, Paid(Amount: Integer) }
             pure Ready(s: Status): Boolean
+            {
+              return table (s) { (Draft) => false, ({{paid}}) => true }
+
               verify "two" {
                 (Status.Draft) == false
                 (Status.Paid(2)) == true
               }
-            {
-              return table (s) { (Draft) => false, ({{paid}}) => true }
             }
             """));
         var result = Assert.Single(run.Results);
@@ -223,10 +229,11 @@ public class DecisionParityTests
             module Audit.Pay
             {{kind}} Status { Draft, Paid, Sent }
             pure Ready(s: Status, rush: Boolean): Boolean
-              verify "two" { (Status.Draft, true) == false
-                (Status.Paid, false) == true }
             {
               return table (s, rush) { (Draft, _) => false, (Paid, _) => true }
+
+              verify "two" { (Status.Draft, true) == false
+                (Status.Paid, false) == true }
             }
             """));
         var gap = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
@@ -254,9 +261,10 @@ public class DecisionParityTests
                     ("z") rejects Bad
                   }
                 pure Fee(s: Code): Integer
-                  verify "example" { ("abc") == 1 }
                 {
                   return {{decision}}
+
+                  verify "example" { ("abc") == 1 }
                 }
                 """));
         }
@@ -267,7 +275,7 @@ public class DecisionParityTests
         Assert.Equal(VerificationFailureReason.RefusedOperator, unknown.Reason);
         Assert.Null(unknown.Witness);
         var error = Assert.Single(open.Diagnostics);
-        Assert.Equal(("TRULIC3027", DiagnosticSeverity.Error, 11, 10),
+        Assert.Equal(("TRULIC3027", DiagnosticSeverity.Error, 10, 10),
             (error.Code, error.Severity, error.Location.Line, error.Location.Column));
         Assert.Contains("Cannot establish decision coverage", error.Message);
         Assert.Contains("wildcard", error.Help);
@@ -295,12 +303,15 @@ public class DecisionParityTests
             import Hf.Orders { Stat }
             import Hf.Jobs { Phase }
             pure Score(s: Stat, p: Phase): Integer
+            {
+              return table (s, p) { (Stat.Open, _) => 1, (Stat.Closed, _) => 3, (_, Phase.Active) => 4 }
+
               verify "scores" {
                 (Stat.Open, Phase.Idle) == 1
                 (Stat.Closed, Phase.Idle) == 3
                 (Stat.Pending, Phase.Active) == 4
               }
-            { return table (s, p) { (Stat.Open, _) => 1, (Stat.Closed, _) => 3, (_, Phase.Active) => 4 } }
+            }
             """);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([orders, jobs, app]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var run = ModuleVcGenerator.Run([orders, jobs, app], ["orders.trulic", "jobs.trulic", "app.trulic"]);
@@ -309,7 +320,7 @@ public class DecisionParityTests
         Assert.Equal("Stat.Pending", gap.Witness!.Fields!["s"].PrimitiveValue);
         Assert.Equal("Phase.Idle", gap.Witness.Fields["p"].PrimitiveValue);
         var diagnostic = Assert.Single(run.Diagnostics);
-        Assert.Equal(("TRULIC3027", 10, 10), (diagnostic.Code, diagnostic.Location.Line, diagnostic.Location.Column));
+        Assert.Equal(("TRULIC3027", 6, 10), (diagnostic.Code, diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
     [Theory]
@@ -331,12 +342,15 @@ public class DecisionParityTests
             import Hf.Lib as L { Stat }
             enum Status { Open, Closed }
             pure Score(s: Stat): Integer
+            {
+              return {{decision}}
+
               verify "scores" {
                 (L.Stat.Open) == 1
                 (L.Stat.Closed) == 3
                 {{(complete ? "(L.Stat.Pending) == 4" : "")}}
               }
-            { return {{decision}} }
+            }
             """);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([lib, app]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var run = ModuleVcGenerator.Run([lib, app], ["lib.trulic", "app.trulic"]);
@@ -357,7 +371,7 @@ public class DecisionParityTests
         else
         {
             var gap = Assert.Single(run.Diagnostics);
-            Assert.Equal(("TRULIC3027", 10, 10), (gap.Code, gap.Location.Line, gap.Location.Column));
+            Assert.Equal(("TRULIC3027", 6, 10), (gap.Code, gap.Location.Line, gap.Location.Column));
             var coverage = Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.DecisionTableCoverage);
             Assert.Equal(VerificationState.Refused, coverage.State);
             Assert.Null(coverage.Witness);
@@ -372,8 +386,6 @@ public class DecisionParityTests
         var run = Check(SourceModule.Parse($$"""
             module Audit.Bands
             pure Fee(kg: Integer): Integer
-              verify "rates" { (19) == 5
-                (21) == 12 }
             {
               if (kg < 0) { return 0 }
               let weight = kg
@@ -382,6 +394,9 @@ public class DecisionParityTests
                 (_, >= 20) => 12
                 (_, _) => 0
               }
+
+              verify "rates" { (19) == 5
+                (21) == 12 }
             }
             """));
         AssertShadowedFallback(run);
@@ -404,10 +419,6 @@ public class DecisionParityTests
               Nothing
             }
             pure Fee(h: Holder): Integer
-              verify "rates" {
-                (Holder.Holds(0)) == 1
-                (Nothing) == 0
-              }
             {
               return match h {
                 Holds(w) => table (w) {
@@ -415,6 +426,11 @@ public class DecisionParityTests
                   (_) => 0
                 }
                 _ => 0
+              }
+
+              verify "rates" {
+                (Holder.Holds(0)) == 1
+                (Nothing) == 0
               }
             }
             """));
@@ -433,12 +449,6 @@ public class DecisionParityTests
               Nothing
             }
             pure Fee(h: Holder): Integer
-              verify "rates" {
-                (Holder.Holds(19)) == 5
-                (Holder.Holds(21)) == 12
-                (Holder.Holds(20)) == 12
-                (Nothing) == 0
-              }
             {
               let v = match h {
                 Holds(x) => x
@@ -451,6 +461,13 @@ public class DecisionParityTests
                   (_, _) => 0
                 }
                 _ => 0
+              }
+
+              verify "rates" {
+                (Holder.Holds(19)) == 5
+                (Holder.Holds(21)) == 12
+                (Holder.Holds(20)) == 12
+                (Nothing) == 0
               }
             }
             """));
@@ -486,9 +503,10 @@ public class DecisionParityTests
         var run = Check(SourceModule.Parse($$"""
             module Audit.Flags
             pure Fee(b: Boolean): Integer
-              verify "true" { (true) == 1 }
             {
               return {{decision}}
+
+              verify "true" { (true) == 1 }
             }
             """));
         var gap = Assert.Single(run.Results, r => r.State == VerificationState.Failed);

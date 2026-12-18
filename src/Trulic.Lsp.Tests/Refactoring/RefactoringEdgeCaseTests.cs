@@ -328,6 +328,9 @@ public class RefactoringEdgeCaseTests
               Ready
             }
             pure Rate(s: Signal, n: Integer): Integer
+            {
+              return 0
+
               verify "idle" {
                 (Signal.Idle, 1) == 0
               }
@@ -337,13 +340,11 @@ public class RefactoringEdgeCaseTests
                   _ => 0
                 }
               }
-            {
-              return 0
             }
             """));
         var graph = workspace.GetSymbolGraph();
 
-        Assert.Equal(["file:///a.trulic:15:7"], PatternRefs(graph, Variant("Edge.Claim", "Signal", "Ready")));
+        Assert.Equal(["file:///a.trulic:18:7"], PatternRefs(graph, Variant("Edge.Claim", "Signal", "Ready")));
         Assert.Empty(PatternRefs(graph, Variant("Edge.Claim", "Mine", "Ready")));
     }
 
@@ -572,11 +573,12 @@ public class RefactoringEdgeCaseTests
             }
 
             pure Total(o: Order): Integer
+            {
+              return 0
+
               verify "amount" forall (o) {
                 (o) == o.Amount
               }
-            {
-              return 0
             }
             """));
 
@@ -586,7 +588,7 @@ public class RefactoringEdgeCaseTests
         Assert.NotNull(outcome.Edits);
         Assert.Equal(2, outcome.Edits.Count);
         Assert.Contains(outcome.Edits, edit => edit.Line == 4);
-        Assert.Contains(outcome.Edits, edit => edit.Line == 9);
+        Assert.Contains(outcome.Edits, edit => edit.Line == 12);
     }
 
     [Fact]
@@ -1407,11 +1409,12 @@ public class RefactoringEdgeCaseTests
             module Edge.It
 
             pure Sum(a: Integer, b: Integer): Integer
+            {
+              return a + b
+
               verify "addition commutes" forall (a, b) {
                 it(a, b) == it(b, a)
               }
-            {
-              return a + b
             }
             """;
         var workspace = Workspace(("file:///it.trulic", source));
@@ -1432,11 +1435,12 @@ public class RefactoringEdgeCaseTests
             module Edge.ItRename
 
             pure Sum(a: Integer, b: Integer): Integer
+            {
+              return a + b
+
               verify "addition commutes" forall (a, b) {
                 it(a, b) == it(b, a)
               }
-            {
-              return a + b
             }
             pure Caller(): Integer {
               return Sum(1, 2)

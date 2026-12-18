@@ -87,7 +87,15 @@ union RowSignal {
 /// where the original did not; an Unverified row lost to the harness — and
 /// a Refused row, which declined rather than judged — is evidence of
 /// nothing.
-pure SignalOf(state: RowState, reason: RowReason): RowSignal
+pure SignalOf(state: RowState, reason: RowReason): RowSignal {
+  return table (state, reason) {
+    (Failed, _) => RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+    (Unverified, Defect) => RowSignal.Distinguishes(DistinguishedBy.ByDefect)
+    (Unverified, _) => RowSignal.NoEvidence
+    (Refused, _) => RowSignal.NoEvidence
+    (_, _) => RowSignal.Agrees
+  }
+
   verify "Row signal per state and reason" {
     (RowState.Verified, RowReason.NotApplicable) == RowSignal.Agrees
     (RowState.Verified, RowReason.Defect) == RowSignal.Agrees
@@ -102,21 +110,22 @@ pure SignalOf(state: RowState, reason: RowReason): RowSignal
     (RowState.Refused, RowReason.Defect) == RowSignal.NoEvidence
     (RowState.Refused, RowReason.Infrastructure) == RowSignal.NoEvidence
   }
-{
-  return table (state, reason) {
-    (Failed, _) => RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-    (Unverified, Defect) => RowSignal.Distinguishes(DistinguishedBy.ByDefect)
-    (Unverified, _) => RowSignal.NoEvidence
-    (Refused, _) => RowSignal.NoEvidence
-    (_, _) => RowSignal.Agrees
-  }
 }
 
 /// Fold two row signals. Distinguishing evidence dominates — one failing
 /// row separates the variant no matter what the others did — and an
 /// evidence loss dominates agreement, because the lost row might have
 /// distinguished. The fold's identity is Agrees.
-pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal
+pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal {
+  return match acc {
+    Distinguishes(_) => acc
+    NoEvidence => match next {
+      Distinguishes(_) => next
+      _ => RowSignal.NoEvidence
+    }
+    Agrees => next
+  }
+
   verify "Signal fold precedence" {
     (acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.Agrees) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
     (acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.NoEvidence) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
@@ -128,15 +137,6 @@ pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal
     (acc: RowSignal.Agrees, next: RowSignal.NoEvidence) == RowSignal.NoEvidence
     (acc: RowSignal.Agrees, next: RowSignal.Agrees) == RowSignal.Agrees
   }
-{
-  return match acc {
-    Distinguishes(_) => acc
-    NoEvidence => match next {
-      Distinguishes(_) => next
-      _ => RowSignal.NoEvidence
-    }
-    Agrees => next
-  }
 }
 
 /// Classify a variant run. Analysis rejection is decided before any
@@ -145,17 +145,7 @@ pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal
 /// the folded row evidence decides. A variant whose site no oracle row
 /// reaches executes nothing, folds the identity (Agrees), and is honestly
 /// Indistinguishable.
-pure Classify(analysisRejected: Boolean, oracleEmpty: Boolean, folded: RowSignal): MutationOutcome
-  verify "Variant classification" {
-    (analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees) == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
-    (analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees) == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
-    (analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees) == MutationOutcome.NoIndependentOracle
-    (analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)) == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
-    (analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect)) == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)
-    (analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence) == MutationOutcome.Unassessed
-    (analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees) == MutationOutcome.Indistinguishable
-  }
-{
+pure Classify(analysisRejected: Boolean, oracleEmpty: Boolean, folded: RowSignal): MutationOutcome {
   if (analysisRejected) {
     return MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
   } else if (oracleEmpty) {
@@ -166,21 +156,31 @@ pure Classify(analysisRejected: Boolean, oracleEmpty: Boolean, folded: RowSignal
     NoEvidence => MutationOutcome.Unassessed
     Agrees => MutationOutcome.Indistinguishable
   }
+
+  verify "Variant classification" {
+    (analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees) == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+    (analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees) == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+    (analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees) == MutationOutcome.NoIndependentOracle
+    (analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)) == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
+    (analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect)) == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)
+    (analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence) == MutationOutcome.Unassessed
+    (analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees) == MutationOutcome.Indistinguishable
+  }
 }
 
 /// Only a counterexample can distinguish a variant by a landing or a claim.
 /// A refusal or a timeout leaves the other oracles to judge the variant.
-pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean
+pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean {
+  return match variantOutcome {
+    Failed => true
+    _ => false
+  }
+
   verify "Proof flip per variant outcome" {
     (RowState.Verified) == false
     (RowState.Failed) == true
     (RowState.Refused) == false
     (RowState.Unverified) == false
-  }
-{
-  return match variantOutcome {
-    Failed => true
-    _ => false
   }
 }
 
@@ -188,18 +188,18 @@ pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean
 /// can only upgrade an Indistinguishable variant — every other outcome is
 /// already decided by a stronger channel, or by the absence of any
 /// entitled channel.
-pure ApplyProofTier(rowOutcome: MutationOutcome, proofDistinguishes: Boolean): MutationOutcome
+pure ApplyProofTier(rowOutcome: MutationOutcome, proofDistinguishes: Boolean): MutationOutcome {
+  return match rowOutcome {
+    Indistinguishable => proofDistinguishes ? MutationOutcome.Distinguished(DistinguishedBy.ByProof) : MutationOutcome.Indistinguishable
+    _ => rowOutcome
+  }
+
   verify "Proof tier application" {
     (MutationOutcome.Indistinguishable, true) == MutationOutcome.Distinguished(DistinguishedBy.ByProof)
     (MutationOutcome.Indistinguishable, false) == MutationOutcome.Indistinguishable
     (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true) == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
     (MutationOutcome.NoIndependentOracle, true) == MutationOutcome.NoIndependentOracle
     (MutationOutcome.Unassessed, true) == MutationOutcome.Unassessed
-  }
-{
-  return match rowOutcome {
-    Indistinguishable => proofDistinguishes ? MutationOutcome.Distinguished(DistinguishedBy.ByProof) : MutationOutcome.Indistinguishable
-    _ => rowOutcome
   }
 }
 
@@ -251,17 +251,7 @@ pure GuidanceForComparison(
   evidence: ComparisonEvidence,
   variant: ObservedOutcome,
   rowPresent: Boolean
-): SurvivorGuidance
-  verify "Comparison guidance" {
-    (evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Returned, rowPresent: true) == SurvivorGuidance.OfferRowWithDirection
-    (evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Rejected, rowPresent: true) == SurvivorGuidance.OfferRowWithDirection
-    (evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Faulted, rowPresent: true) == SurvivorGuidance.OfferRowNeutral
-    (evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Unknown, rowPresent: false) == SurvivorGuidance.OfferRowNeutral
-    (evidence: ComparisonEvidence.NoDifferenceFound, variant: ObservedOutcome.Rejected, rowPresent: true) == SurvivorGuidance.AdviseDeletion
-    (evidence: ComparisonEvidence.Inconclusive, variant: ObservedOutcome.Returned, rowPresent: false) == SurvivorGuidance.ExplainInconclusive
-    (evidence: ComparisonEvidence.OperationalLoss, variant: ObservedOutcome.Unknown, rowPresent: false) == SurvivorGuidance.ExplainOperationalLoss
-  }
-{
+): SurvivorGuidance {
   return match evidence {
     DistinguishedAtInput => !rowPresent ? SurvivorGuidance.OfferRowNeutral : match variant {
       Returned => SurvivorGuidance.OfferRowWithDirection
@@ -272,20 +262,21 @@ pure GuidanceForComparison(
     Inconclusive => SurvivorGuidance.ExplainInconclusive
     OperationalLoss => SurvivorGuidance.ExplainOperationalLoss
   }
+
+  verify "Comparison guidance" {
+    (evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Returned, rowPresent: true) == SurvivorGuidance.OfferRowWithDirection
+    (evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Rejected, rowPresent: true) == SurvivorGuidance.OfferRowWithDirection
+    (evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Faulted, rowPresent: true) == SurvivorGuidance.OfferRowNeutral
+    (evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Unknown, rowPresent: false) == SurvivorGuidance.OfferRowNeutral
+    (evidence: ComparisonEvidence.NoDifferenceFound, variant: ObservedOutcome.Rejected, rowPresent: true) == SurvivorGuidance.AdviseDeletion
+    (evidence: ComparisonEvidence.Inconclusive, variant: ObservedOutcome.Returned, rowPresent: false) == SurvivorGuidance.ExplainInconclusive
+    (evidence: ComparisonEvidence.OperationalLoss, variant: ObservedOutcome.Unknown, rowPresent: false) == SurvivorGuidance.ExplainOperationalLoss
+  }
 }
 
 /// Fold proof or exhaustive evidence into an outcome. Only an
 /// Indistinguishable candidate is submitted; disproof and refusal leave it.
-pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome
-  verify "Equivalence application" {
-    (MutationOutcome.Indistinguishable, EquivalenceVerdict.Proved) == MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
-    (MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentByExhaustion) == MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive)
-    (MutationOutcome.Indistinguishable, EquivalenceVerdict.Disproved) == MutationOutcome.Indistinguishable
-    (MutationOutcome.Indistinguishable, EquivalenceVerdict.RefusedCheck) == MutationOutcome.Indistinguishable
-    (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), EquivalenceVerdict.Proved) == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
-    (MutationOutcome.NoIndependentOracle, EquivalenceVerdict.Proved) == MutationOutcome.NoIndependentOracle
-  }
-{
+pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome {
   return match rowOutcome {
     Indistinguishable => match verdict {
       Proved => MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
@@ -294,22 +285,31 @@ pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict):
     }
     _ => rowOutcome
   }
+
+  verify "Equivalence application" {
+    (MutationOutcome.Indistinguishable, EquivalenceVerdict.Proved) == MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
+    (MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentByExhaustion) == MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive)
+    (MutationOutcome.Indistinguishable, EquivalenceVerdict.Disproved) == MutationOutcome.Indistinguishable
+    (MutationOutcome.Indistinguishable, EquivalenceVerdict.RefusedCheck) == MutationOutcome.Indistinguishable
+    (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), EquivalenceVerdict.Proved) == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
+    (MutationOutcome.NoIndependentOracle, EquivalenceVerdict.Proved) == MutationOutcome.NoIndependentOracle
+  }
 }
 
 /// Whether a distinguishing channel enters the distinguishing-power
 /// denominator: analysis rejection is evidence about the type system, not
 /// the rows, so it is reported separately and excluded (ADR-0019).
-pure ChannelCountsInDenominator(channel: DistinguishedBy): Boolean
+pure ChannelCountsInDenominator(channel: DistinguishedBy): Boolean {
+  return match channel {
+    ByAnalysis => false
+    _ => true
+  }
+
   verify "Channel denominator membership" {
     (DistinguishedBy.ByRowFailure) == true
     (DistinguishedBy.ByDefect) == true
     (DistinguishedBy.ByProof) == true
     (DistinguishedBy.ByAnalysis) == false
-  }
-{
-  return match channel {
-    ByAnalysis => false
-    _ => true
   }
 }
 
@@ -349,7 +349,16 @@ pure MutateMeasurementLoss(
   noIndependentOracle: Integer,
   denominator: Integer,
   derived: Integer
-): MutationLoss
+): MutationLoss {
+  if (derived == 0) {
+    return MutationLoss.NothingDerived
+  } else if (unassessed > 0) {
+    return MutationLoss.VariantsLost
+  } else if (noIndependentOracle > 0 && denominator == 0) {
+    return MutationLoss.NothingAssessed
+  }
+  return MutationLoss.NoLoss
+
   verify "Measurement loss" {
     (unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0) == MutationLoss.NothingDerived
     (unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1) == MutationLoss.NoLoss
@@ -359,15 +368,6 @@ pure MutateMeasurementLoss(
     (unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2) == MutationLoss.VariantsLost
     (unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1) == MutationLoss.NoLoss
   }
-{
-  if (derived == 0) {
-    return MutationLoss.NothingDerived
-  } else if (unassessed > 0) {
-    return MutationLoss.VariantsLost
-  } else if (noIndependentOracle > 0 && denominator == 0) {
-    return MutationLoss.NothingAssessed
-  }
-  return MutationLoss.NoLoss
 }
 
 /// Whether an assessed variant surfaces the per-declaration contract
@@ -377,7 +377,15 @@ pure MutateMeasurementLoss(
 /// function's survivors surface: its callers' rows are its oracle (#1278).
 /// Distinguished variants are the oracle working; no-oracle, unassessed,
 /// and proved-equivalent variants carry no under-constraint claim.
-pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExtern: Boolean): Boolean
+pure SurfacesContractDiagnostic(
+  outcome: MutationOutcome,
+  isLibraryInternalExtern: Boolean
+): Boolean {
+  return match outcome {
+    Indistinguishable => !isLibraryInternalExtern
+    _ => false
+  }
+
   verify "Contract diagnostic surface" {
     (MutationOutcome.Indistinguishable, false) == true
     (MutationOutcome.Indistinguishable, true) == false
@@ -387,11 +395,6 @@ pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExter
     (MutationOutcome.Unassessed, false) == false
     (MutationOutcome.Equivalent(EquivalenceEvidence.Proved), false) == false
   }
-{
-  return match outcome {
-    Indistinguishable => !isLibraryInternalExtern
-    _ => false
-  }
 }
 
 /// Whether an outcome enters the distinguishing-power denominator.
@@ -399,7 +402,13 @@ pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExter
 /// rows; equivalent variants carry proof or exhaustive evidence; a variant
 /// with no independent oracle, or one lost to infrastructure, asserts
 /// nothing either way.
-pure CountsInDenominator(outcome: MutationOutcome): Boolean
+pure CountsInDenominator(outcome: MutationOutcome): Boolean {
+  return match outcome {
+    Distinguished(channel) => ChannelCountsInDenominator(channel)
+    Indistinguishable => true
+    _ => false
+  }
+
   verify "Denominator membership" {
     (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)) == true
     (MutationOutcome.Distinguished(DistinguishedBy.ByDefect)) == true
@@ -410,24 +419,18 @@ pure CountsInDenominator(outcome: MutationOutcome): Boolean
     (MutationOutcome.Unassessed) == false
     (MutationOutcome.Equivalent(EquivalenceEvidence.Proved)) == false
   }
-{
-  return match outcome {
-    Distinguished(channel) => ChannelCountsInDenominator(channel)
-    Indistinguishable => true
-    _ => false
-  }
 }
 
 /// Operational failure and missing outcomes carry no mutation evidence.
-pure ExecutedRowReason(noOutcome: Boolean, operationalFailure: Boolean): RowReason
+pure ExecutedRowReason(noOutcome: Boolean, operationalFailure: Boolean): RowReason {
+  return noOutcome || operationalFailure ? RowReason.Infrastructure : RowReason.Defect
+
   verify "all executed row loss states" {
     (noOutcome: false, operationalFailure: false) == RowReason.Defect
     (noOutcome: true, operationalFailure: false) == RowReason.Infrastructure
     (noOutcome: false, operationalFailure: true) == RowReason.Infrastructure
     (noOutcome: true, operationalFailure: true) == RowReason.Infrastructure
   }
-{
-  return noOutcome || operationalFailure ? RowReason.Infrastructure : RowReason.Defect
 }
 
 /// Reuse requires current producer evidence, matching source and a complete assessment.
@@ -436,7 +439,9 @@ pure ReuseEvidence(
   sourceMatches: Boolean,
   currentMeasurement: Boolean,
   complete: Boolean
-): Boolean
+): Boolean {
+  return catalogMatches && sourceMatches && currentMeasurement && complete
+
   verify "all reuse states" {
     (catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: false) == false
     (catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: true) == false
@@ -455,8 +460,6 @@ pure ReuseEvidence(
     (catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: false) == false
     (catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: true) == true
   }
-{
-  return catalogMatches && sourceMatches && currentMeasurement && complete
 }
 
 /// The column of a running mutation tally a variant's result counts in.
@@ -473,7 +476,17 @@ union ProgressTally {
 }
 
 /// The tally column of a variant's result, for the progress a build shows.
-pure ProgressTallyOf(outcome: MutationOutcome): ProgressTally
+pure ProgressTallyOf(outcome: MutationOutcome): ProgressTally {
+  return match outcome {
+    Distinguished(channel) => match channel {
+      ByAnalysis => ProgressTally.Other
+      _ => ProgressTally.Killed
+    }
+    Indistinguishable => ProgressTally.Survived
+    Equivalent(_) => ProgressTally.Equivalent
+    _ => ProgressTally.Other
+  }
+
   verify "every outcome's column" {
     (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)) == ProgressTally.Killed
     (MutationOutcome.Distinguished(DistinguishedBy.ByDefect)) == ProgressTally.Killed
@@ -484,15 +497,5 @@ pure ProgressTallyOf(outcome: MutationOutcome): ProgressTally
     (MutationOutcome.Unassessed) == ProgressTally.Other
     (MutationOutcome.Equivalent(EquivalenceEvidence.Proved)) == ProgressTally.Equivalent
     (MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive)) == ProgressTally.Equivalent
-  }
-{
-  return match outcome {
-    Distinguished(channel) => match channel {
-      ByAnalysis => ProgressTally.Other
-      _ => ProgressTally.Killed
-    }
-    Indistinguishable => ProgressTally.Survived
-    Equivalent(_) => ProgressTally.Equivalent
-    _ => ProgressTally.Other
   }
 }

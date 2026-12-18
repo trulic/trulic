@@ -29,11 +29,12 @@ public class ConjectureSamplerTests
 
             contextual Rank(n: Integer): List<String>
               using [Collation]
+            {
+              return ["𐀀", "\uE000"].sort(value => value, Collation)
+
               verify "ordinal capability" forall (n) {
                 (n) == ["\uE000", "𐀀"]
               }
-            {
-              return ["𐀀", "\uE000"].sort(value => value, Collation)
             }
             """);
 
@@ -51,11 +52,12 @@ public class ConjectureSamplerTests
 
             contextual Rank(n: Integer): List<String>
               using [Collation]
+            {
+              return ["Zed", "Åke"].sort(value => value, Collation)
+
               verify "supplied capability" forall (n) {
                 ({{inputs}}) == ["Åke", "Zed"]
               }
-            {
-              return ["Zed", "Åke"].sort(value => value, Collation)
             }
             """);
 
@@ -71,11 +73,12 @@ public class ConjectureSamplerTests
 module Test.Conj
 
 pure Double(n: Integer): Integer
+{
+  return n * 2
+
   verify ""double is plus self"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
-{
-  return n * 2
 }
 ");
         // ADR-0009: the sampler now draws long.MaxValue as a boundary, so an
@@ -93,6 +96,9 @@ pure Double(n: Integer): Integer
 module Test.Conj
 
 pure Id(n: Integer): Integer
+{
+  return n
+
   verify ""ordering laws"" forall (n) where n >= -1000 && n <= 1000 {
     (n) < n + 1
     (n) <= n
@@ -100,8 +106,6 @@ pure Id(n: Integer): Integer
     (n) >= n
     (n) != n + 1
   }
-{
-  return n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -115,11 +119,12 @@ pure Id(n: Integer): Integer
 module Test.Conj
 
 pure Demorgan(a: Boolean, b: Boolean): Boolean
+{
+  return a && b
+
   verify ""de morgan"" forall (a, b) {
     (a, b) == (!(!a || !b))
   }
-{
-  return a && b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -132,11 +137,12 @@ pure Demorgan(a: Boolean, b: Boolean): Boolean
 module Test.Conj
 
 pure OrEqAnd(a: Boolean, b: Boolean): Boolean
+{
+  return a || b
+
   verify ""or equals and"" forall (a, b) {
     (a, b) == (a && b)
   }
-{
-  return a || b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -152,11 +158,12 @@ pure OrEqAnd(a: Boolean, b: Boolean): Boolean
 module Test.Conj
 
 pure NegateTwice(x: Decimal): Rational
+{
+  return x
+
   verify ""double negation is identity"" forall (x) {
     (x) == -(-x)
   }
-{
-  return x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -174,11 +181,12 @@ pure NegateTwice(x: Decimal): Rational
 module Test.Conj
 
 pure Triple(n: Integer): Integer
+{
+  return n * 3
+
   verify ""a positive input triples to a positive result"" forall (n) where n > 0 {
     (n) > 0
   }
-{
-  return n * 3
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -198,11 +206,12 @@ pure Triple(n: Integer): Integer
 module Test.Conj
 
 pure Square(n: Integer): Integer
+{
+  return n * n
+
   verify ""a square is never negative"" forall (n) {
     (n) >= 0
   }
-{
-  return n * n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -216,11 +225,12 @@ pure Square(n: Integer): Integer
 module Test.Conj
 
 pure Square(n: Integer): Integer
+{
+  return n * n
+
   verify ""square equals double"" forall (n) {
     (n) == n + n
   }
-{
-  return n * n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -236,11 +246,12 @@ pure Square(n: Integer): Integer
 module Test.Conj
 
 pure Abs(n: Integer): Integer
+{
+  if (n < 0) { return 0 - n } else { return n }
+
   verify ""non-negative input passes through"" forall (n) where n >= 0 {
     (n) == n
   }
-{
-  if (n < 0) { return 0 - n } else { return n }
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -261,11 +272,12 @@ module Test.Conj
 pure G(y: Integer): Integer { return y + n }
 
 pure F(n: Integer): Integer
+{
+  return G(n)
+
   verify ""scope leak"" forall (n) {
     (n) == G(n)
   }
-{
-  return G(n)
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
@@ -284,11 +296,12 @@ pure F(n: Integer): Integer
 module Test.Conj
 
 pure DoubleHalf(n: Integer): Rational
+{
+  return (n + n) / 2
+
   verify ""double-then-halve is identity"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n
   }
-{
-  return (n + n) / 2
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -313,11 +326,12 @@ pure DoubleHalf(n: Integer): Rational
             type Basis: String
 
             pure Check(flag: Boolean): Boolean
+            {
+              return flag
+
               verify "flag" { (true) == true }
               verify "constructor domain" forall (other)
                 where Amount(other) == Amount(other) { (true) == true }
-            {
-              return flag
             }
             """);
         var hir = EngineModules.Bind(app, [app, library]);
@@ -336,11 +350,12 @@ pure DoubleHalf(n: Integer): Rational
 module Test.Conj
 
 pure Echo(s: String): String
+{
+  return s
+
   verify ""identity"" forall (s) {
     (s) == s
   }
-{
-  return s
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
@@ -378,11 +393,12 @@ public extern Twice(n: Integer): Integer
 module Test.Conj
 
 pure Square(n: Integer): Integer
+{
+  return n * n
+
   verify ""square equals double"" forall (n) {
     (n) == n + n
   }
-{
-  return n * n
 }
 ";
         var a = Sample(src, seed: 0xABCD);
@@ -408,11 +424,12 @@ pure Square(n: Integer): Integer
 module T
 
 pure Double(x: Decimal): Rational
+{
+  return x * 2.0
+
   verify ""decimal double"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x + x
   }
-{
-  return x * 2.0
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -426,11 +443,12 @@ pure Double(x: Decimal): Rational
 module T
 
 pure Idem(b: Boolean): Boolean
+{
+  return b
+
   verify ""boolean identity"" forall (b) {
     (b) == b
   }
-{
-  return b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -447,11 +465,12 @@ pure Idem(b: Boolean): Boolean
 module T
 
 pure Echo(n: Integer): Integer
+{
+  return n
+
   verify ""bogus"" forall (mystery) {
     (n) == n
   }
-{
-  return n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
@@ -472,11 +491,12 @@ module T
 union Color { Red, Green, Blue }
 
 pure F(c: Color): Color
+{
+  return c
+
   verify ""color identity"" forall (c) {
     (c) == c
   }
-{
-  return c
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
@@ -496,11 +516,12 @@ module T
 type Rate: Decimal
 
 pure Apply(r: Rate): Rate
+{
+  return r
+
   verify ""alias identity"" forall (r) {
     (r) == r
   }
-{
-  return r
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -518,11 +539,12 @@ pure Apply(r: Rate): Rate
 module T
 
 pure Echo(n: Integer): Integer
+{
+  return n
+
   verify ""vacuous"" forall (n) where n > 0 && n < 0 {
     (n) == n + 1
   }
-{
-  return n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
@@ -542,11 +564,12 @@ pure Echo(n: Integer): Integer
 module T
 
 pure Echo(n: Integer): Integer
+{
+  return n
+
   verify ""no where"" forall (n) {
     (n) == n
   }
-{
-  return n
 }
 ");
         var hir = EngineModules.Bind(module);
@@ -571,11 +594,12 @@ pure Echo(n: Integer): Integer
 module T
 
 pure Inc(n: Integer): Integer
+{
+  return n + 1
+
   verify ""successor differs from self"" forall (n) where n >= -1000 && n <= 1000 {
     (n) != n
   }
-{
-  return n + 1
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -588,11 +612,12 @@ pure Inc(n: Integer): Integer
 module T
 
 pure Inc(n: Integer): Integer
+{
+  return n + 1
+
   verify ""successor greater"" forall (n) where n >= -1000 && n <= 1000 {
     (n) > n
   }
-{
-  return n + 1
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -605,11 +630,12 @@ pure Inc(n: Integer): Integer
 module T
 
 pure Id(x: Decimal): Rational
+{
+  return x
+
   verify ""identity is le itself"" forall (x) {
     (x) <= x
   }
-{
-  return x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -622,11 +648,12 @@ pure Id(x: Decimal): Rational
 module T
 
 pure Neg(n: Integer): Integer
+{
+  return -n
+
   verify ""minus negates"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == 0 - n
   }
-{
-  return -n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -639,11 +666,12 @@ pure Neg(n: Integer): Integer
 module T
 
 pure Flip(b: Boolean): Boolean
+{
+  return !(!b)
+
   verify ""double-flip is identity"" forall (b) {
     (b) == b
   }
-{
-  return !(!b)
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -661,11 +689,12 @@ pure Flip(b: Boolean): Boolean
 module T
 
 pure F(b: Boolean): Boolean
+{
+  return false
+
   verify ""false-left short-circuits"" forall (b) {
     (b) == (false && b)
   }
-{
-  return false
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -678,11 +707,12 @@ pure F(b: Boolean): Boolean
 module T
 
 pure T(b: Boolean): Boolean
+{
+  return true
+
   verify ""true-left short-circuits"" forall (b) {
     (b) == (true || b)
   }
-{
-  return true
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -700,11 +730,12 @@ pure T(b: Boolean): Boolean
 module T
 
 pure Abs(n: Integer): Integer
+{
+  if (n < 0) { return 0 - n } else { return n }
+
   verify ""abs is non-negative"" forall (n) where n >= -1000 && n <= 1000 {
     (n) >= 0
   }
-{
-  if (n < 0) { return 0 - n } else { return n }
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -721,12 +752,13 @@ pure Abs(n: Integer): Integer
 module T
 
 pure Sum(n: Integer): Integer
-  verify ""let binding flows through"" forall (n) where n >= -1000 && n <= 1000 {
-    (n) == n + n
-  }
 {
   let twice = n + n
   return twice
+
+  verify ""let binding flows through"" forall (n) where n >= -1000 && n <= 1000 {
+    (n) == n + n
+  }
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -745,11 +777,12 @@ module T
 pure Helper(n: Integer): Integer { return n + n }
 
 pure Outer(n: Integer): Integer
+{
+  return Helper(n)
+
   verify ""outer routes through helper"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
-{
-  return Helper(n)
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -767,11 +800,12 @@ pure Outer(n: Integer): Integer
 module T
 
 pure Zero(n: Integer): Integer
+{
+  return n - n
+
   verify ""zero matches conditional"" forall (n) {
     (n) == 0
   }
-{
-  return n - n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -792,20 +826,22 @@ pure Zero(n: Integer): Integer
             pure Inner(x: Integer): Integer
               rejects Fault
               check x > 0 rejects Fault.Low
+            {
+              return x
+
               verify "inner" {
                 (1) == 1
                 (0) rejects Fault.Low
               }
-            {
-              return x
             }
             pure Outer(x: Integer): Integer
-              verify "non-negative" forall (x) { (x) >= 0 }
             {
               return match Inner(x) {
                 Low => -1
                 v => v
               }
+
+              verify "non-negative" forall (x) { (x) >= 0 }
             }
             """);
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -819,9 +855,10 @@ pure Zero(n: Integer): Integer
         var r = Sample("""
             module T
             pure Whole(d: Decimal): Integer
-              verify "whole" forall (d) { (d) == (d) }
             {
               return (d rounded Floor to 0).toIntegerExact()
+
+              verify "whole" forall (d) { (d) == (d) }
             }
             """);
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -839,11 +876,12 @@ module T
 extern Hash(n: Integer): Integer
 
 pure Bad(n: Integer): Integer
+{
+  return Hash(n)
+
   verify ""routes through extern"" forall (n) {
     (n) == n
   }
-{
-  return Hash(n)
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
@@ -861,6 +899,9 @@ pure Bad(n: Integer): Integer
 module T
 
 pure Sum(a: Integer, b: Integer): Integer
+{
+  return a + b
+
   verify ""sum properties"" forall (a, b) where a >= -1000 && a <= 1000 && b >= -1000 && b <= 1000 {
     // The bound keeps the subject the multi-binding row set: two bindings now
     // reach their type's extreme in the same case, so an unbounded `a + b` is
@@ -869,8 +910,6 @@ pure Sum(a: Integer, b: Integer): Integer
     (a, b) >= a + b
     (a, b) <= a + b
   }
-{
-  return a + b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -893,11 +932,12 @@ pure Sum(a: Integer, b: Integer): Integer
 module T
 
 pure PickThird(a: Integer, b: Integer, c: Integer): Integer
+{
+  return c
+
   verify ""third binding is never one"" forall (a, b, c) {
     (a, b, c) != 1
   }
-{
-  return c
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -916,11 +956,12 @@ pure PickThird(a: Integer, b: Integer, c: Integer): Integer
 module T
 
 pure SubOne(x: Decimal): Rational
+{
+  return x - 1.0
+
   verify ""sub one"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x - 1.0
   }
-{
-  return x - 1.0
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -933,11 +974,12 @@ pure SubOne(x: Decimal): Rational
 module T
 
 pure MulTwo(x: Decimal): Rational
+{
+  return x * 2.0
+
   verify ""mul two"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x + x
   }
-{
-  return x * 2.0
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -952,11 +994,12 @@ pure MulTwo(x: Decimal): Rational
 module T
 
 pure Half(x: Decimal): Rational
+{
+  return x / 2.0
+
   verify ""halve is x/2"" forall (x) {
     (x) == x / 2.0
   }
-{
-  return x / 2.0
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -969,11 +1012,12 @@ pure Half(x: Decimal): Rational
 module T
 
 pure HalfI(n: Integer): Integer
+{
+  return n / 2
+
   verify ""integer half"" forall (n) {
     (n) == n / 2
   }
-{
-  return n / 2
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -993,11 +1037,12 @@ pure HalfI(n: Integer): Integer
 module T
 
 pure DivIt(a: Integer, b: Integer): Integer
+{
+  return a / b
+
   verify ""div"" forall (a, b) {
     (a, b) == a + b
   }
-{
-  return a / b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -1011,11 +1056,12 @@ pure DivIt(a: Integer, b: Integer): Integer
 module T
 
 pure DivIt(a: Decimal, b: Decimal): Rational
+{
+  return a / b
+
   verify ""div"" forall (a, b) {
     (a, b) == a + b
   }
-{
-  return a / b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -1034,11 +1080,12 @@ pure DivIt(a: Decimal, b: Decimal): Rational
 module T
 
 pure Idem(b: Boolean): Boolean
+{
+  return b
+
   verify ""bool eq self"" forall (b) {
     (b) == b
   }
-{
-  return b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1051,11 +1098,12 @@ pure Idem(b: Boolean): Boolean
 module T
 
 pure Flip(b: Boolean): Boolean
+{
+  return !b
+
   verify ""flip differs"" forall (b) {
     (b) != b
   }
-{
-  return !b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1072,11 +1120,12 @@ pure Flip(b: Boolean): Boolean
 module T
 
 pure F(b: Boolean): Boolean
+{
+  return b
+
   verify ""and"" forall (b) {
     (b) == (true && b)
   }
-{
-  return b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1089,11 +1138,12 @@ pure F(b: Boolean): Boolean
 module T
 
 pure F(b: Boolean): Boolean
+{
+  return b
+
   verify ""or"" forall (b) {
     (b) == (false || b)
   }
-{
-  return b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1113,11 +1163,12 @@ pure F(b: Boolean): Boolean
 module T
 
 pure Triangle(n: Integer): Integer
+{
+  if (n > 0) { return n } else { return n }
+
   verify ""sign"" forall (n) {
     (n) >= n
   }
-{
-  if (n > 0) { return n } else { return n }
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1137,11 +1188,12 @@ module T
 type Name: String
 
 pure Echo(s: Name): Name
+{
+  return s
+
   verify ""string identity"" forall (s) {
     (s) == s
   }
-{
-  return s
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
@@ -1160,11 +1212,12 @@ pure Echo(s: Name): Name
 module T
 
 pure One(n: Integer): Integer
+{
+  return n
+
   verify ""always one"" forall (n) {
     (n) == 1
   }
-{
-  return n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -1186,11 +1239,12 @@ pure One(n: Integer): Integer
 module T
 
 pure Double(n: Integer): Integer
+{
+  return n * 2
+
   verify ""double"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
-{
-  return n * 2
 }
 ");
         var hir = EngineModules.Bind(module);
@@ -1221,11 +1275,12 @@ pure Double(n: Integer): Integer
 module T
 
 pure Sum(n: Integer, x: Decimal): Rational
+{
+  return n + x
+
   verify ""mixed sum is commutative"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == x + n
   }
-{
-  return n + x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1239,11 +1294,12 @@ pure Sum(n: Integer, x: Decimal): Rational
 module T
 
 pure Sub(n: Integer, x: Decimal): Rational
+{
+  return n - x
+
   verify ""mixed sub then add"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == n - x
   }
-{
-  return n - x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1256,11 +1312,12 @@ pure Sub(n: Integer, x: Decimal): Rational
 module T
 
 pure Mul(n: Integer, x: Decimal): Rational
+{
+  return n * x
+
   verify ""mixed mul commutes"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == x * n
   }
-{
-  return n * x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1275,11 +1332,12 @@ pure Mul(n: Integer, x: Decimal): Rational
 module T
 
 pure Div(n: Integer, x: Decimal): Rational
+{
+  return n / x
+
   verify ""mixed div by self"" forall (n, x) where x == 1.0 {
     (n, x) == n
   }
-{
-  return n / x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1299,11 +1357,12 @@ pure Div(n: Integer, x: Decimal): Rational
 module T
 
 pure IsTrue(n: Integer): Boolean
+{
+  return n > 0
+
   verify ""bool is at least false"" forall (n) {
     (n) >= false
   }
-{
-  return n > 0
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1320,11 +1379,12 @@ pure IsTrue(n: Integer): Boolean
 module T
 
 pure NegD(x: Decimal): Rational
+{
+  return -x
+
   verify ""minus is sub-from-zero"" forall (x) {
     (x) == 0.0 - x
   }
-{
-  return -x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1347,11 +1407,12 @@ union F_Error {
 
 pure F(n: Integer): Integer
   rejects F_Error
+{
+  reject F_Error.Bad
+
   verify ""rejecting body"" forall (n) {
     (n) == n
   }
-{
-  reject F_Error.Bad
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
@@ -1370,11 +1431,12 @@ pure F(n: Integer): Integer
 module T
 
 pure F(n: Integer): List<Integer>
+{
+  return [n]
+
   verify ""list"" forall (n) {
     (n) == [n]
   }
-{
-  return [n]
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1428,11 +1490,12 @@ pure F(n: Integer): List<Integer>
 module T
 
 pure Abs(n: Integer): Integer
+{
+  return n < 0 ? 0 - n : n
+
   verify ""abs is non-negative"" forall (n) where n >= -1000 && n <= 1000 {
     (n) >= 0
   }
-{
-  return n < 0 ? 0 - n : n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1452,11 +1515,12 @@ pure Abs(n: Integer): Integer
 module T
 
 pure Sign(n: Integer): Integer
+{
+  if (n > 0) { return 1 } else { return 0 - 1 }
+
   verify ""sign output is small"" forall (n) where n != 0 {
     (n) != 0
   }
-{
-  if (n > 0) { return 1 } else { return 0 - 1 }
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1475,11 +1539,12 @@ pure Sign(n: Integer): Integer
 module T
 
 pure And(a: Boolean, b: Boolean): Boolean
+{
+  return a && b
+
   verify ""and commutes via short-circuit"" forall (a, b) where a == true {
     (a, b) == b
   }
-{
-  return a && b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1493,11 +1558,12 @@ pure And(a: Boolean, b: Boolean): Boolean
 module T
 
 pure Or(a: Boolean, b: Boolean): Boolean
+{
+  return a || b
+
   verify ""or returns right when left is false"" forall (a, b) where a == false {
     (a, b) == b
   }
-{
-  return a || b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1529,11 +1595,12 @@ pure Or(a: Boolean, b: Boolean): Boolean
 module T
 
 pure Compute(a: {typeName}): {typeName}
+{{
+  return {body}
+
   verify ""bounded"" forall (a) where {filter} {{
     (a) >= {zero}
   }}
-{{
-  return {body}
 }}
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -1550,11 +1617,12 @@ pure Compute(a: {typeName}): {typeName}
 module T
 
 pure Ratio(a: Decimal, b: Decimal): Rational
+{
+  return a / b
+
   verify ""ratio is defined"" forall (a, b) where a >= 0.0 {
     (a, b) >= 0.0
   }
-{
-  return a / b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -1574,11 +1642,14 @@ pure Ratio(a: Decimal, b: Decimal): Rational
         var source = $$"""
             module T
             pure Id(n: {{typeName}}): {{typeName}}
+            {
+              return n
+
               verify "concrete" { (0) == 0 }
               verify "filtered" forall (n) where {{filter}} {
                 (n) < {{bound}}
               }
-            { return n }
+            }
             """;
         var sampled = Sample(source);
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
@@ -1597,11 +1668,12 @@ pure Ratio(a: Decimal, b: Decimal): Rational
 module T
 
 pure Id(n: Integer): Integer
+{
+  return n
+
   verify ""narrow"" forall (n) where n >= 0 && n <= 1 {
     (n) >= 0
   }
-{
-  return n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);

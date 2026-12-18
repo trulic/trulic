@@ -13,8 +13,11 @@ public class ForallBindingQuickFixTests
     private const string Source = """
         module Test.Claim
         pure Same(z: Integer, b: Integer, a: Integer): Integer
+        {
+          return b
+
           verify "scope" forall (b) where a >= 0 { (z, b, a) == b }
-        { return b }
+        }
         """;
 
     [Fact]
@@ -86,10 +89,13 @@ public class ForallBindingQuickFixTests
             module App
             import Lib { Holder }
             pure Keep(V: Integer, omitted: Integer, h: Holder): Holder
+            {
+              return h
+
               verify "scope" forall (h) {
                 (V: 0, omitted: 0, h: h) is { V >= omitted }
               }
-            { return h }
+            }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(libUri, "module Lib\nshape Holder { V: Integer }");
@@ -124,10 +130,13 @@ public class ForallBindingQuickFixTests
         const string source = """
             module Test.MapKey
             pure Use(omitted: Integer, listed: Integer): Boolean
+            {
+              return true
+
               verify "scope" forall (listed) {
                 (omitted: 0, listed: listed) == Map<Integer, Integer> { omitted: listed }
               }
-            { return true }
+            }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);

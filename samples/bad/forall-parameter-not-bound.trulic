@@ -1,10 +1,13 @@
 module Test.ForallScope
 
 pure Same(omitted: Integer, listed: Integer): Integer
+{
+  return listed
+
   verify "base" {
     (omitted: 0, listed: 0) == 0
   }
   verify "scope" forall (listed) {
     (omitted: 0, listed: listed) == omitted
   }
-{ return listed }
+}

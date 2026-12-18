@@ -68,9 +68,12 @@ public class DocClaimStatusMapTests
         var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "happy" { (1) == 1 }
               verify "identity" forall (n) { (n) == n }
-            { return n }
+            }
             """);
         var proof = Fn(module).ForallBlocks.Single();
         var row = new VerificationResult(
@@ -102,9 +105,12 @@ public class DocClaimStatusMapTests
         var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "happy" { (1) == 1 }
               verify "identity" forall (n) { (n) == n }
-            { return n }
+            }
             """);
         var claim = Fn(module).ForallBlocks.Single();
         var row = new VerificationResult(
@@ -137,9 +143,12 @@ public class DocClaimStatusMapTests
         var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "happy" { (1) == 1 }
               verify "identity" forall (n) { (n) == n }
-            { return n }
+            }
             """);
         var claim = Fn(module).ForallBlocks.Single();
         var skipped = new SkippedClaim(
@@ -160,9 +169,12 @@ public class DocClaimStatusMapTests
         var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "happy" { (1) == 1 }
               verify "identity" forall (n) { (n) == n }
-            { return n }
+            }
             """);
         var proof = Fn(module).ForallBlocks.Single();
         // A module-VC row sits at the same coordinates but is not a claim row.
@@ -183,11 +195,14 @@ public class DocClaimStatusMapTests
         var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "cases" {
                 (1) == 1
                 (2) == 2
               }
-            { return n }
+            }
             """);
         var block = Fn(module).VerifyBlocks.Single();
         var a0 = block.Assertions[0].Location;
@@ -258,10 +273,13 @@ public class DocClaimStatusMapTests
         var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "happy" { (1) == 1 }
               verify "one" forall (n) { (n) == n }
               verify "two" forall (n) { (n) == n }
-            { return n }
+            }
             """);
         var blocks = Fn(module).ForallBlocks.ToList();
         var rows = new[]
@@ -292,13 +310,19 @@ public class DocClaimStatusMapTests
         var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "happy f" { (1) == 1 }
               verify "f" forall (n) { (n) == n }
-            { return n }
+            }
             pure G(n: Integer): Integer
+            {
+              return n
+
               verify "happy g" { (1) == 1 }
               verify "g" forall (n) { (n) == n }
-            { return n }
+            }
             """);
         var fns = module.Declarations.OfType<FunctionDeclarationSyntax>().ToList();
         var f = fns.Single(x => x.Name == "F").ForallBlocks.Single();
@@ -357,9 +381,12 @@ public class DocClaimStatusMapTests
             }
 
             pure Id(n: Integer): Integer
+            {
+              return n;
+
               verify "happy" { (1) == 1 }
               verify "identity" forall (n) { (n) == n }
-            { return n; }
+            }
             """);
         var transition = TransitionVerify(module);
         var proof = module.Declarations.OfType<FunctionDeclarationSyntax>().Single().ForallBlocks.Single();
@@ -433,8 +460,11 @@ public class DocClaimStatusMapTests
         Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "identity" forall (n) { (n) == n }
-            { return n }
+            }
             """));
     }
 
@@ -458,9 +488,12 @@ public class DocClaimStatusMapTests
         var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "answered" { (1) == 1 }
               verify "never answered" forall (n) { (n) == n }
-            { return n }
+            }
             """);
         var assertion = Fn(module).VerifyBlocks.Single().Assertions[0];
         var row = new VerificationResult("F_answered", "T.trulic",
@@ -483,8 +516,11 @@ public class DocClaimStatusMapTests
         var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "happy" { (1) == 1 }
-            { return n }
+            }
             """);
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, []);
@@ -549,7 +585,7 @@ public class DocClaimStatusMapTests
     }
 
     [Theory]
-    [InlineData("pure forall_check(n: Integer): Integer\n  verify \"c\" { (1) == 1 }\n{ return n; }")]
+    [InlineData("pure forall_check(n: Integer): Integer {\n  return n;\n\n  verify \"c\" { (1) == 1 }\n}")]
     [InlineData("shape forall_doc {\n  Value: Integer\n}")]
     [InlineData("entity forall_thing {\n  Id: Uuid\n}")]
     [InlineData("projection forall_counter handles Ev {\n  init {\n    Total: 0,\n  }\n}")]
@@ -609,9 +645,12 @@ public class DocClaimStatusMapTests
         var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "happy" { (1) == 1 }
               verify "identity" forall (n) { (n) == n }
-            { return n }
+            }
             """);
         var proof = Fn(module).ForallBlocks.Single();
         var rows = new[]

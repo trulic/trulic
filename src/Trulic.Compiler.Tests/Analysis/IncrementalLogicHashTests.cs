@@ -21,11 +21,6 @@ public class IncrementalLogicHashTests
           }
 
         pure Clamp(x: Integer, lo: Integer, hi: Integer): Integer
-          verify "clamps" {
-            (5, 0, 10) == 5
-            (-1, 0, 10) == 0
-            (20, 0, 10) == 10
-          }
         {
           if (x < lo) {
             return lo
@@ -34,6 +29,12 @@ public class IncrementalLogicHashTests
             return hi
           }
           return x
+
+          verify "clamps" {
+            (5, 0, 10) == 5
+            (-1, 0, 10) == 0
+            (20, 0, 10) == 10
+          }
         }
         """;
 
@@ -53,25 +54,21 @@ public class IncrementalLogicHashTests
         }
 
         pure TierBonus(tier: Tier, qty: Integer): Integer
-          verify "bonuses" {
-            (Tier.Bronze, 1) == 0
-            (Tier.Silver, 2) == 10
-            (Tier.Gold, 3) == 30
-          }
         {
           return match tier {
             Bronze => 0
             Silver => Clamp(qty, 0, 10) * 5
             Gold => Clamp(qty, 0, 10) * 10
           }
+
+          verify "bonuses" {
+            (Tier.Bronze, 1) == 0
+            (Tier.Silver, 2) == 10
+            (Tier.Gold, 3) == 30
+          }
         }
 
         pure ShippingTier(tier: Tier, amount: Integer): Integer
-          verify "table" {
-            (Tier.Bronze, 50) == 15
-            (Tier.Silver, 100) == 5
-            (Tier.Gold, 10) == 0
-          }
         {
           return table (tier, amount) {
             (Gold, _) => 0
@@ -80,17 +77,24 @@ public class IncrementalLogicHashTests
             (Bronze, >= 100) => 8
             (_, _) => 15
           }
+
+          verify "table" {
+            (Tier.Bronze, 50) == 15
+            (Tier.Silver, 100) == 5
+            (Tier.Gold, 10) == 0
+          }
         }
 
         pure QuotedBonus(tier: Tier, qty: Integer): Integer
           rejects QuoteError
           check qty >= 0 rejects QuoteError.NegativeAmount
+        {
+          return TierBonus(tier, qty)
+
           verify "quoted" {
             (Tier.Silver, 2) == 10
             (Tier.Silver, -1) rejects QuoteError.NegativeAmount
           }
-        {
-          return TierBonus(tier, qty)
         }
         """;
 
@@ -153,13 +157,14 @@ public class IncrementalLogicHashTests
 
             pure Make(a: Integer, b: Integer): Box
               rejects Box.BadA | Box.BadB
+            {
+              return Box { A: a, B: b }
+
               verify "make" {
                 (1, 1) == Box { A: 1, B: 1 }
                 (0, 1) rejects Box.BadA
                 (1, 0) rejects Box.BadB
               }
-            {
-              return Box { A: a, B: b }
             }
             """);
         var module = source.Module;
@@ -183,11 +188,12 @@ public class IncrementalLogicHashTests
               check value > 0 rejects BadPos
 
             pure Wrap(n: Integer): Pos
+            {
+              return n
+
               verify "ok" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
         Assert.Empty(ErrorSignature(SemanticAnalyzer.Analyze([module]).Diagnostics));
@@ -198,11 +204,12 @@ public class IncrementalLogicHashTests
             type Pos: Integer
 
             pure Wrap(n: Integer): Pos
+            {
+              return n
+
               verify "ok" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
         AssertIncrementalHashes(module, withoutChecks, "FastParity.Pos.Pos", ["FastParity.Pos.Wrap"]);

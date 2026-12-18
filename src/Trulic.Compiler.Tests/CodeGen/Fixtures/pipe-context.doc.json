@@ -87,7 +87,7 @@
                       "entry": "type_Gate_gate_Case1",
                       "kind": "row"
                     },
-                    "line": 18,
+                    "line": 26,
                     "column": 5,
                     "result": {
                       "kind": "notRun"
@@ -123,7 +123,7 @@
                       "entry": "type_Gate_gate_Case2",
                       "kind": "row"
                     },
-                    "line": 19,
+                    "line": 27,
                     "column": 5,
                     "result": {
                       "kind": "notRun"
@@ -217,7 +217,7 @@
                       "entry": "Formula_values_Case1",
                       "kind": "row"
                     },
-                    "line": 3,
+                    "line": 6,
                     "column": 21,
                     "result": {
                       "kind": "notRun"
@@ -263,7 +263,7 @@
                       "entry": "Formula_values_Case2",
                       "kind": "row"
                     },
-                    "line": 4,
+                    "line": 7,
                     "column": 5,
                     "result": {
                       "kind": "notRun"
@@ -315,7 +315,7 @@
                 },
                 "outcome": {
                   "owner": "Probe.Pipes.Cases",
-                  "line": 9,
+                  "line": 10,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -332,7 +332,7 @@
                 },
                 "outcome": {
                   "owner": "Probe.Pipes.Cases",
-                  "line": 9,
+                  "line": 10,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -385,7 +385,7 @@
                       "entry": "Cases_arms_Case1",
                       "kind": "row"
                     },
-                    "line": 7,
+                    "line": 13,
                     "column": 19,
                     "result": {
                       "kind": "notRun"
@@ -431,7 +431,7 @@
                       "entry": "Cases_arms_Case2",
                       "kind": "row"
                     },
-                    "line": 8,
+                    "line": 14,
                     "column": 5,
                     "result": {
                       "kind": "notRun"
@@ -488,7 +488,7 @@
                       "entry": "Literal_literal",
                       "kind": "row"
                     },
-                    "line": 12,
+                    "line": 20,
                     "column": 22,
                     "result": {
                       "kind": "notRun"
@@ -601,7 +601,7 @@
   "tagGovernance": [],
   "trackers": {},
   "revision": {
-    "sourceDigest": "1802e6e38252ebe20e9c80ce68ed65e40218c365a91d4d25366d4f1b660f04b9",
+    "sourceDigest": "2a2f824d51bb8842d6f8a01a6b5d69d840629bf57bcca08abccb8bcd999cff47",
     "logicDigest": "e5b5cac74d8dcae01a8be480178656916625f25b96d346fe2f9fc54f96d5b595",
     "toolchain": "1.0.0.0"
   }

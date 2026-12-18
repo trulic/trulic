@@ -28,42 +28,46 @@ type Fahrenheit: Decimal
 
 /// pure over a PRIMITIVE receiver: no `this`.
 pure IsWarm(celsius: Decimal): Boolean
+{
+    return celsius > 20.00
+
     verify "Warm above twenty" {
         (25.00) == true
         (5.00) == false
     }
-{
-    return celsius > 20.00
 }
 
 /// pure over a SHAPE receiver: `this`.
 pure IsFreezing(reading: Reading): Boolean
+{
+    return reading.Celsius <= 0.00
+
     verify "Freezing at zero" {
         (Reading.Freezing) == true
     }
-{
-    return reading.Celsius <= 0.00
 }
 
 /// pure over an ALIASED-PRIMITIVE receiver: `this`, because the alias emits
 /// as a struct.
 pure IsBoiling(temp: Fahrenheit): Boolean
+{
+    return temp >= 212.00
+
     verify "Boiling at 212F" {
         (212.00) == true
         (100.00) == false
     }
-{
-    return temp >= 212.00
 }
 
 /// No receiver at all: the zero-parameter branch, which the predicate refuses
 /// before it ever resolves a type.
 pure NoReceiver(): Decimal
+{
+    return -273.15
+
     verify "Absolute zero in Celsius" {
         () == -273.15
     }
-{
-    return -273.15
 }
 
 /// contextual over a PRIMITIVE receiver. This is the #658 cell: the callee is
@@ -71,20 +75,22 @@ pure NoReceiver(): Decimal
 /// emitted signature has no `this` for it to bind to.
 contextual StampCelsius(celsius: Decimal): Decimal
     using [Moment]
+{
+    return celsius
+
     verify "Stamped value is unchanged" {
         (12.00, Moment: "2026-02-01T10:00:00Z") == 12.00
     }
-{
-    return celsius
 }
 
 /// contextual over a SHAPE receiver: `this`, so the member-access spelling
 /// stays valid and needs no lowering.
 contextual StampReading(reading: Reading): Decimal
     using [Moment]
+{
+    return reading.Celsius
+
     verify "Stamped reading returns its value" {
         (Reading.Freezing, Moment: "2026-02-01T10:00:00Z") == 0.00
     }
-{
-    return reading.Celsius
 }

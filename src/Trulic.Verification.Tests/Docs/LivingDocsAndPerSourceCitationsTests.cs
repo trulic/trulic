@@ -22,13 +22,14 @@ public sealed class LivingDocsAndPerSourceCitationsTests
     private const string Fees = """
         module Shop.Fees
         pure Fee(weight: Integer): Integer
+        {
+          return weight >= 20 ? 9 : 5
+
           verify "rates" {
             (10) == 5
             (20) == 5
             (30) == 9
           }
-        {
-          return weight >= 20 ? 9 : 5
         }
         """;
 
@@ -72,6 +73,9 @@ public sealed class LivingDocsAndPerSourceCitationsTests
         var run = RunSingleModule("""
             module Shop.Fees
             pure Fee(weight: Integer): Integer
+            {
+              return weight + 1 > 20 ? 9 : 5
+
               verify "rates" {
                 (10) == 5
                 (20) == 9
@@ -79,8 +83,6 @@ public sealed class LivingDocsAndPerSourceCitationsTests
                 (9223372036854775807) == 9
                 (10) == Fee(20) + 9223372036854775807
               }
-            {
-              return weight + 1 > 20 ? 9 : 5
             }
             """);
         Assert.Empty(run.Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
@@ -481,9 +483,10 @@ public sealed class LivingDocsAndPerSourceCitationsTests
             module Probe.Other
 
             pure Pay(id: String): String
-              verify "other pay" { ("p-1") == "p-1" }
             {
               return id
+
+              verify "other pay" { ("p-1") == "p-1" }
             }
             """;
 

@@ -740,12 +740,13 @@ public class TransitionHostApiExecutionTests
             }
 
             pure Big(n: Integer): Boolean
+            {
+              return n > 9
+
               verify "big" {
                 (10) == true
                 (9) == false
               }
-            {
-              return n > 9
             }
 
             union OrderStatus {

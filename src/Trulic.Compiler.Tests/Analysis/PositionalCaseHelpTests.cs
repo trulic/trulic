@@ -158,11 +158,14 @@ public class PositionalCaseHelpTests
                   Dot
                 }
                 pure F(n: Integer): Fig
+                {
+                  return Fig.Rect { W: n, H: n }
+
                   verify "f" { (1) == Fig.Rect { W: 1, H: 1 } }
                   verify "all" forall (k: Integer) where Rect(k, k) != Fig.Dot {
                     (k) == Fig.Rect { W: k, H: k }
                   }
-                { return Fig.Rect { W: n, H: n } }
+                }
                 """,
             "rejects head" => """
                 module Test
@@ -172,12 +175,13 @@ public class PositionalCaseHelpTests
                 pure F(n: Integer): Integer
                   rejects RequestError
                   check n > 0 rejects RequestError.Bad { W: 1, H: 2 }
+                {
+                  return n
+
                   verify "f" {
                     (0) rejects Bad(1, 2)
                     (1) == 1
                   }
-                {
-                  return n
                 }
                 """,
             "decorating clause" => """
@@ -228,11 +232,12 @@ public class PositionalCaseHelpTests
                 }
 
                 pure F(n: Integer): Integer
+                {
+                  return n
+
                   verify "tagged" {
                     (1) is 1 tagged [@Marked(Ok: Rect(1, 2) == Fig.Dot)]
                   }
-                {
-                  return n
                 }
                 """,
             "type arguments" => """
@@ -246,9 +251,10 @@ public class PositionalCaseHelpTests
                   Dot
                 }
                 pure F(n: Integer): Fig
-                  verify "f" { (2) == Fig.Rect { W: Pair<Integer, String> { A: 2, B: "x" }, H: 2 } }
                 {
                   return Rect(Pair<Integer, String> { A: n, B: "x" }, n)
+
+                  verify "f" { (2) == Fig.Rect { W: Pair<Integer, String> { A: 2, B: "x" }, H: 2 } }
                 }
                 """,
             _ => """
@@ -261,14 +267,15 @@ public class PositionalCaseHelpTests
                   Wrap(F: Fig)
                 }
                 pure F(n: Integer): Integer rejects Bad
-                  verify "r" {
-                    (0) rejects Wrap(Rect(1, 2))
-                  }
                 {
                   if (n == 0) {
                     reject Wrap(Fig.Rect { W: 1, H: 2 })
                   }
                   return n
+
+                  verify "r" {
+                    (0) rejects Wrap(Rect(1, 2))
+                  }
                 }
                 """,
         };
@@ -324,10 +331,11 @@ public class PositionalCaseHelpTests
           }
         }
         pure F(n: Integer): Fig
-          verify "f" { (2) == Fig.Rect { W: 4, H: 2 } }
         {
           let w = Box(n, n)
           return Rect(Take(w), n)
+
+          verify "f" { (2) == Fig.Rect { W: 4, H: 2 } }
         }
         """, "Rect { W: Take(w), H: n }")]
     [InlineData("""
@@ -341,9 +349,10 @@ public class PositionalCaseHelpTests
           Dot
         }
         pure F(n: Integer): Fig
-          verify "f" { (1) == Fig.Outer { A: Fig.Inner { W: 1, H: 2 }, B: 3 } }
         {
           return Outer(Inner(n, 2), 3)
+
+          verify "f" { (1) == Fig.Outer { A: Fig.Inner { W: 1, H: 2 }, B: 3 } }
         }
         """, "Outer { A: Inner(n, 2), B: 3 }")]
     [InlineData("""
@@ -365,9 +374,10 @@ public class PositionalCaseHelpTests
           Empty
         }
         pure F(n: Integer): Wrap
-          verify "f" { (2) == Wrap.Box { A: Fig1.Rect { W: 2, H: 2 }, B: 2 } }
         {
           return Box(Rect(n, n), n)
+
+          verify "f" { (2) == Wrap.Box { A: Fig1.Rect { W: 2, H: 2 }, B: 2 } }
         }
         """, "Rect { W: n, H: n }")]
     public void ALiteralBesideANeighboursNamesake_KeepsItsOwnSpelling(string source, string record)
@@ -472,13 +482,14 @@ public class PositionalCaseHelpTests
               }
             }
             pure F(s: Status): M
+            {
+              return M { St: s }
+
               verify "f" {
                 ({{At("input", "Status.Done")}}) == M { St: Status.Done }
                 (Status.Pair { X: 1, Y: 2 }) == M { St: {{At("expected", "Status.Pair { X: 1, Y: 2 }")}} }
                 (Status.Pair { X: 1, Y: 2 }) is { St: {{At("is", "Status.Pair { X: 1, Y: 2 }")}} }
               }
-            {
-              return M { St: s }
             }
             """;
         const string record = "Pair { X: 1, Y: 2 }";

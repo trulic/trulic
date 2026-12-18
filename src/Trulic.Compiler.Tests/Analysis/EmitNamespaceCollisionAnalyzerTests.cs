@@ -99,11 +99,12 @@ public class EmitNamespaceCollisionAnalyzerTests
             module Refunds
 
             pure B(x: Integer): Integer
+            {
+              return x
+
               verify "identity" {
                 (1) == 1
               }
-            {
-              return x
             }
             """);
 
@@ -272,11 +273,12 @@ public class EmitNamespaceCollisionAnalyzerTests
             }
 
             pure Fee(amount: Money): Decimal
+            {
+              return amount.Value
+
               verify "nonneg" {
                 (1) == 1
               }
-            {
-              return amount.Value
             }
             """);
 
@@ -365,11 +367,12 @@ public class EmitNamespaceCollisionAnalyzerTests
             module Refunds
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "doubles" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
         var externMod = Parse("""
@@ -393,22 +396,24 @@ public class EmitNamespaceCollisionAnalyzerTests
             module Gate.Row
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "doubles" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """),
         ("function claim", """
             module Gate.FunctionClaim
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "even" forall (n: Integer) {
                 (n) == n * 2
               }
-            {
-              return n * 2
             }
             """),
         ("transitions claim", """
@@ -530,11 +535,12 @@ public class EmitNamespaceCollisionAnalyzerTests
             module Refunds
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "even" forall (n: Integer) {
                 (n) == n * 2
               }
-            {
-              return n * 2
             }
             """);
 

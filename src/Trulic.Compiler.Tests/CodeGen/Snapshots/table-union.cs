@@ -301,7 +301,7 @@ public static class TableUnionFunctions
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Signal>(0, "signal", signal);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<bool>(1, "urgent", urgent);
-            __line = 23;
+            __line = 17;
             global::Snapshot.TableUnion.Signal @__trulic_match_column0 = signal;
             bool @__trulic_match_column1 = urgent;
             {

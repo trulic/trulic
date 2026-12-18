@@ -169,11 +169,12 @@ public partial class VerificationRuntimeBenchmarks
         module Bench.Single
 
         pure Double(n: Integer): Integer
+        {
+          return n * 2
+
           verify "doubles" {
             (2) == 4
           }
-        {
-          return n * 2
         }
         """;
 

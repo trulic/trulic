@@ -620,20 +620,32 @@ public class CollectionMapIntrinsicsE2ETests
             type Index: Map<String, Integer>
 
             pure Final(values: Numbers): Option<Integer>
+            {
+              return values.Last
+
               verify "final" { ([1]) == Some(1) }
-            { return values.Last }
+            }
 
             pure Unique(values: Numbers): List<Integer>
+            {
+              return values.Distinct
+
               verify "unique" { ([1, 1]) == [1] }
-            { return values.Distinct }
+            }
 
             pure Flat(values: Batches): List<Integer>
+            {
+              return values.Flatten
+
               verify "flat" { ([]) == [] }
-            { return values.Flatten }
+            }
 
             pure Without(values: Index): Map<String, Integer>
+            {
+              return values.remove("x")
+
               verify "without" { (Map<String, Integer> { }) == Map<String, Integer> { } }
-            { return values.remove("x") }
+            }
             """;
         var module = TrulicParser.Parse(source);
         var errors = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -669,28 +681,46 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.IntrinsicComposition
 
             pure Items(): List<Integer>
+            {
+              return [3, 1, 3]
+
               verify "items" { () == [3, 1, 3] }
-            { return [3, 1, 3] }
+            }
 
             pure Index(): Map<String, Integer>
+            {
+              return Map<String, Integer> { "x": 1 }
+
               verify "index" { () == Map<String, Integer> { "x": 1 } }
-            { return Map<String, Integer> { "x": 1 } }
+            }
 
             pure Final(): Option<Integer>
+            {
+              return Items().Last
+
               verify "final" { () == Some(3) }
-            { return Items().Last }
+            }
 
             pure Unique(): List<Integer>
+            {
+              return Items().Distinct
+
               verify "unique" { () == [3, 1] }
-            { return Items().Distinct }
+            }
 
             pure Without(): Map<String, Integer>
+            {
+              return Index().remove("x")
+
               verify "without" { () == Map<String, Integer> { } }
-            { return Index().remove("x") }
+            }
 
             pure WideRemove(values: Map<Integer, String>, key: Integer): Map<Integer, String>
+            {
+              return values.remove(key)
+
               verify "wide key" { (Map<Integer, String> { 1: "x" }, 1) == Map<Integer, String> { } }
-            { return values.remove(key) }
+            }
             """);
 
         Assert.Equal(Option.Some(3L), GetFunction(asm, "Test.IntrinsicComposition", "Final")
@@ -1280,8 +1310,12 @@ public class CollectionMapIntrinsicsE2ETests
             module Probe
             shape Pair<T> { A: T, B: T }
             private pure Expected(): List<Pair<Integer>> { return [Pair { A: 2, B: 2 }] }
-            pure F(): List<Pair<Integer>> verify "selects last list" { () == Expected() }
-            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].reduce((a, b) => a.Length == b.Length ? b : a) }
+            pure F(): List<Pair<Integer>>
+            {
+              return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].reduce((a, b) => a.Length == b.Length ? b : a)
+
+              verify "selects last list" { () == Expected() }
+            }
             """);
         var reduceResult = GetFunction(reduceAsm, "Probe", "F").Invoke(null, null)!;
         var expectedList = (System.Collections.IEnumerable)reduceResult;
@@ -1293,8 +1327,11 @@ public class CollectionMapIntrinsicsE2ETests
             module ReviewFoldResidual
             shape Pair<T> { A: T, B: T }
             pure NestedGenericFold(): Integer
+            {
+              return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].fold(0, (a, b) => a + b.Length)
+
               verify "lengths" { () == 2 }
-            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].fold(0, (a, b) => a + b.Length) }
+            }
             """);
         var foldResult = (long)GetFunction(foldAsm, "ReviewFoldResidual", "NestedGenericFold").Invoke(null, null)!;
         Assert.Equal(2L, foldResult);

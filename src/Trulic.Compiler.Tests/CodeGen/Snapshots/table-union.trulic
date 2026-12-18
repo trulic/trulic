@@ -13,16 +13,17 @@ union Signal {
 }
 
 pure Advice(signal: Signal, urgent: Boolean): String
-  verify "Advice grid" {
-    (Signal.Green, false) == "go"
-    (Signal.Amber, true) == "go"
-    (Signal.Amber, false) == "stop"
-    (Signal.Red, false) == "stop"
-  }
 {
   return table (signal, urgent) {
     (Green, _) => "go"
     (Amber, true) => "go"
     (_, _) => "stop"
+  }
+
+  verify "Advice grid" {
+    (Signal.Green, false) == "go"
+    (Signal.Amber, true) == "go"
+    (Signal.Amber, false) == "stop"
+    (Signal.Red, false) == "stop"
   }
 }

@@ -81,7 +81,11 @@ public class FormatterCommentTests
                 B: Integer
             }
 
-            pure F(s: S): S
+            pure F(s: S): S {
+                return s with {  // update
+                    A: 1  // one
+                }
+
                 verify "f" {
                     (S {
                         // first
@@ -94,10 +98,6 @@ public class FormatterCommentTests
                         A: 1
                     }
                 }
-            {
-                return s with {  // update
-                    A: 1  // one
-                }
             }
 
             """;
@@ -108,6 +108,11 @@ public class FormatterCommentTests
               B: Integer
             }
             pure F(s: S): S
+            {
+              return s with { // update
+                A: 1 // one
+              }
+
               verify "f" {
                 (S {
                   // first
@@ -119,10 +124,6 @@ public class FormatterCommentTests
                 (S { A: 1, B: 2 }) is { // head
                   A: 1
                 }
-              }
-            {
-              return s with { // update
-                A: 1 // one
               }
             }
             """;
@@ -142,7 +143,7 @@ public class FormatterCommentTests
     public void ACommentStaysOnItsLine_InOrder(string written, string formatted)
     {
         var source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(n: Integer): S\n{\n  " + written + "\n  }\n}\n";
-        var expected = "module M\n\nshape S {\n    A: Integer\n    B: Integer\n}\n\npure F(n: Integer): S\n{\n    " + formatted + "\n    }\n}\n";
+        var expected = "module M\n\nshape S {\n    A: Integer\n    B: Integer\n}\n\npure F(n: Integer): S {\n    " + formatted + "\n    }\n}\n";
 
         Assert.Equal(expected, Formatter.Format(source).Output);
         Assert.Equal(expected, Formatter.Format(expected).Output);
@@ -153,11 +154,10 @@ public class FormatterCommentTests
     /// <c>return</c>, a comment of a match arm below a comment that waits for the end of the statement, and a
     /// comment after a line comment before the body, and a comment of a clause that the formatter moves.</summary>
     [Theory]
-    [InlineData("pure F(k: Integer): Integer\n  verify \"f\" {\n    (1, // a\n      S { // b\n        A: 1\n        B: 2\n      }) == 1\n  }\n{\n  return k\n}\n", "9:11 drop b")]
+    [InlineData("pure F(k: Integer): Integer\n{\n  return k\n\n  verify \"f\" {\n    (1, // a\n      S { // b\n        A: 1\n        B: 2\n      }) == 1\n  }\n}\n", "12:11 drop b")]
     [InlineData("pure F(n: Integer): S\n{\n  return\n    /* a */ S { // b\n      A: n\n      B: 2\n    }\n}\n", "9:17 drop b")]
     [InlineData("pure F(n: Integer): S\n{\n  return // a\n    match n {\n      0 => S {\n        A: 1 // b\n        B: 2\n      }\n      _ => S { A: n, B: 2 }\n    }\n}\n", "8:10 order a")]
     [InlineData("pure F(n: Integer): S\n  check n > 0 // a\n    rejects Fault.Bad /* b */\n{\n  return S { A: n, B: 2 }\n}\n", "8:23 again b")]
-    [InlineData("pure F(n: Integer): Integer\n  verify \"g\" forall (k: Integer) // c1\n    where k > 0 {\n    (k) == k\n  } // c0\n  verify \"f\" {\n    (1) == 1 // v1\n  } // v2\n{\n  return n\n}\n", "10:5 again c0")]
     [InlineData("pure F(n: Integer): Integer\n  check n >= 0 // guard\n    rejects Fault.Bad /* cause */\n  rejects Fault // channel\n{\n  return n\n}\n", "8:23 again cause")]
     public void ACommentThatWouldMove_StopsTheFormat(string function, string named)
     {
@@ -192,23 +192,6 @@ public class FormatterCommentTests
         Assert.Equal(expected, Formatter.Format(source).Output);
     }
 
-    /// <summary>The formatter writes each <c>check</c> before each <c>verify</c> block, and each comment moves with
-    /// its clause.</summary>
-    [Fact]
-    public void AClauseTheFormatterMovesUp_TakesItsComments()
-    {
-        const string source = "module M\nerror Fault { Neg }\npure F(n: Integer): Integer\n  rejects Fault\n"
-            + "  // before verify\n  verify \"f\" {\n    (1) == 1\n    (-1) rejects Fault.Neg\n  } // after verify\n"
-            + "  // before check\n  check n >= 0 rejects Fault.Neg  // after check\n{\n  return n\n}\n";
-        const string expected = "module M\n\nerror Fault {\n    Neg\n}\n\npure F(n: Integer): Integer\n    rejects Fault\n"
-            + "    // before check\n    check n >= 0 rejects Fault.Neg  // after check\n    // before verify\n"
-            + "    verify \"f\" {\n        (1) == 1\n        (-1) rejects Fault.Neg\n    }  // after verify\n"
-            + "{\n    return n\n}\n";
-
-        Assert.Equal(expected, Formatter.Format(source).Output);
-        Assert.Equal(expected, Formatter.Format(expected).Output);
-    }
-
     /// <summary>A comment that waits for the end of its statement keeps its order with the comments of a list in the
     /// statement, a comment brought after a line comment starts a new line, one line for each, and a second format
     /// keeps the text.</summary>
@@ -225,7 +208,7 @@ public class FormatterCommentTests
     public void ACommentThatWaitsForTheEnd_KeepsItsOrder(string written, string formatted)
     {
         var source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(n: Integer): S\n{\n  " + written + "\n}\n";
-        var expected = "module M\n\nshape S {\n    A: Integer\n    B: Integer\n}\n\npure F(n: Integer): S\n{\n    " + formatted + "\n}\n";
+        var expected = "module M\n\nshape S {\n    A: Integer\n    B: Integer\n}\n\npure F(n: Integer): S {\n    " + formatted + "\n}\n";
 
         Assert.Equal(expected, Formatter.Format(source).Output);
         Assert.Equal(expected, Formatter.Format(expected).Output);
@@ -266,7 +249,7 @@ public class FormatterCommentTests
     public void ACommentBeforeAMultilineMatch_TrailsTheMatchHeader()
     {
         const string source = "module M\npure F(n: Integer): Integer {\n    return /* C */ match n {\n        1 => 2\n        _ => 3\n    }\n}\n";
-        const string expected = "module M\n\npure F(n: Integer): Integer\n{\n    return match n {  /* C */\n        1 => 2\n        _ => 3\n    }\n}\n";
+        const string expected = "module M\n\npure F(n: Integer): Integer {\n    return match n {  /* C */\n        1 => 2\n        _ => 3\n    }\n}\n";
 
         Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
         Assert.Equal(expected, Formatter.FormatOrThrow(expected), StringComparer.Ordinal);
@@ -287,7 +270,7 @@ public class FormatterCommentTests
     [Fact]
     public void AMultilineCommentInAVerifyBlock_KeepsItsOwnLineBreaks()
     {
-        const string source = "module M\npure F(n: Integer): Integer\n    verify \"f\" { (1) == 1 /* C\r\nD */\n    }\n{ return n }\n";
+        const string source = "module M\npure F(n: Integer): Integer\n{\n    return n\n\n    verify \"f\" { (1) == 1 /* C\r\nD */\n    }\n}\n";
         var tree = SyntaxTree.Parse(source);
         var block = tree.Root.DescendantNodes().Single(n => n.Kind == SyntaxKind.VerifyBlock);
 
@@ -308,7 +291,7 @@ public class FormatterCommentTests
 
     [Theory]
     [InlineData("module M\ncontextual F(): Integer using [] { return 1 }\n",
-        "module M\n\ncontextual F(): Integer\n{\n    return 1\n}\n")]
+        "module M\n\ncontextual F(): Integer {\n    return 1\n}\n")]
     [InlineData("module M\nentity E {\n  A: Integer\n  transitions { using [] }\n}\n",
         "module M\n\nentity E {\n    A: Integer\n    transitions { }\n}\n")]
     public void AnEmptyUsingList_IsLeftOut(string source, string expected)
@@ -332,7 +315,7 @@ public class FormatterCommentTests
     public void AStringLiteral_KeepsItsText_NextToAMultilineComment()
     {
         var literal = "\"\uE000\uE100" + new string('\uE001', 7) + "\"";
-        var source = "module M\n\nshape S {\n    A: Integer  /* C\nD */\n}\n\npure F(): String\n{\n    return " + literal + "\n}\n";
+        var source = "module M\n\nshape S {\n    A: Integer  /* C\nD */\n}\n\npure F(): String {\n    return " + literal + "\n}\n";
 
         var output = Formatter.FormatOrThrow(source);
 

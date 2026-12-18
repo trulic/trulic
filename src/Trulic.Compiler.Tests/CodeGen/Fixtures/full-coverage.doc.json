@@ -573,7 +573,7 @@
                         "entry": "OrderCount_counts_placements",
                         "kind": "row"
                       },
-                      "line": 209,
+                      "line": 211,
                       "column": 7,
                       "result": {
                         "kind": "notRun"
@@ -968,7 +968,7 @@
                 },
                 "outcome": {
                   "owner": "Test.FullCoverage.CanCancel",
-                  "line": 147,
+                  "line": 143,
                   "column": 3,
                   "kind": "Match",
                   "ordinal": 0
@@ -985,7 +985,7 @@
                 },
                 "outcome": {
                   "owner": "Test.FullCoverage.CanCancel",
-                  "line": 147,
+                  "line": 143,
                   "column": 3,
                   "kind": "Match",
                   "ordinal": 1
@@ -1002,7 +1002,7 @@
                 },
                 "outcome": {
                   "owner": "Test.FullCoverage.CanCancel",
-                  "line": 147,
+                  "line": 143,
                   "column": 3,
                   "kind": "Match",
                   "ordinal": 2
@@ -1045,7 +1045,7 @@
                       "entry": "CanCancel_Draft_and_Confirmed_are_cancellable_Case1",
                       "kind": "row"
                     },
-                    "line": 143,
+                    "line": 150,
                     "column": 5,
                     "result": {
                       "kind": "notRun"
@@ -1081,7 +1081,7 @@
                       "entry": "CanCancel_Draft_and_Confirmed_are_cancellable_Case2",
                       "kind": "row"
                     },
-                    "line": 144,
+                    "line": 151,
                     "column": 5,
                     "result": {
                       "kind": "notRun"
@@ -1144,7 +1144,7 @@
                 },
                 "outcome": {
                   "owner": "Test.FullCoverage.SubmitOrder",
-                  "line": 166,
+                  "line": 167,
                   "column": 3,
                   "kind": "Match",
                   "ordinal": 0
@@ -1161,7 +1161,7 @@
                 },
                 "outcome": {
                   "owner": "Test.FullCoverage.SubmitOrder",
-                  "line": 166,
+                  "line": 167,
                   "column": 3,
                   "kind": "Match",
                   "ordinal": 1
@@ -1249,7 +1249,7 @@
                       "entry": "AnonymizeEmail_declassified_output",
                       "kind": "row"
                     },
-                    "line": 188,
+                    "line": 192,
                     "column": 5,
                     "result": {
                       "kind": "notRun"
@@ -1899,7 +1899,7 @@
   ],
   "trackers": {},
   "revision": {
-    "sourceDigest": "e6e61629a2a21b6ba3827829eb3872cd3b27f6e6471de52c818014d13c21e8ae",
+    "sourceDigest": "2ddfe4bf14d6c4564e4ff764fae2c7d18952252db2639291578ae5faf144ea52",
     "logicDigest": "351adce1ba15e29ea287abeb81fca3ffc1d4983be199819097c498df10aed176",
     "toolchain": "1.0.0.0"
   }

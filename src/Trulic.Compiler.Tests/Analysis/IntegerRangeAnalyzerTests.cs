@@ -493,6 +493,9 @@ type Price: Decimal
             }
 
             pure F(v: Integer): Boolean
+            {
+              return v < 9223372036854775808
+
               verify "row" { (1) == S.Start.N < 9223372036854775808 }
               verify "claim" forall (v: Integer) where v < 9223372036854775808 {
                 (v) == v < 9223372036854775808
@@ -500,8 +503,6 @@ type Price: Decimal
               verify "second claim" forall (v: Integer) where v < 9223372036854775808 {
                 (v) == v < 9223372036854775808
               }
-            {
-              return v < 9223372036854775808
             }
             """;
 
@@ -512,7 +513,7 @@ type Price: Decimal
             Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
             Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         });
-        Assert.Equal([9, 14, 19, 20, 21, 23, 24, 27], diagnostics.Select(d => d.Location.Line).OrderBy(x => x));
+        Assert.Equal([9, 14, 20, 22, 23, 24, 26, 27], diagnostics.Select(d => d.Location.Line).OrderBy(x => x));
     }
 
     [Fact]

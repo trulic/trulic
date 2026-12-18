@@ -157,11 +157,12 @@ public class CompileVerifyDischargeBenchmarks
         {
             sb.AppendLine($$"""
                 pure F{{i}}(n: Integer): Integer
+                {
+                  return n
+
                   verify "id{{i}}" forall (n) where n >= -1000000000 && n <= 1000000000 {
                     (n) == n
                   }
-                {
-                  return n
                 }
                 """);
             sb.AppendLine();

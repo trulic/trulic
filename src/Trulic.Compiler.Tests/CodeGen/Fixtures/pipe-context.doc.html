@@ -316,7 +316,7 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <body>
 <nav id="sidebar">
 <div class="brand"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path class="lintel" d="M4 15h92L85 29H15zM19 41h62v10H19z"/><path class="pillar" d="M33 29h13v56H33zM54 29h13v56H54z"/></svg><span>Documentation</span></div>
-<div class="revision-meta" data-source-digest="1802e6e38252ebe20e9c80ce68ed65e40218c365a91d4d25366d4f1b660f04b9" data-logic-digest="e5b5cac74d8dcae01a8be480178656916625f25b96d346fe2f9fc54f96d5b595">Revision <code>1802e6e38252</code></div>
+<div class="revision-meta" data-source-digest="2a2f824d51bb8842d6f8a01a6b5d69d840629bf57bcca08abccb8bcd999cff47" data-logic-digest="e5b5cac74d8dcae01a8be480178656916625f25b96d346fe2f9fc54f96d5b595">Revision <code>2a2f824d51bb</code></div>
 <div class="filter">
 <input id="filter" type="search" placeholder="Find a rule or example" aria-label="Filter declarations" autocomplete="off">
 <span class="help" tabindex="0" title="Search by module, declaration, command, example input, result or requirement id, or by the words of a description, rationale, reason, rule, check, arrow or verification title. @Tag matches declarations that carry the tag. trust: matches declarations with trust entries; trust:sampled names one kind. cap: matches declarations that require host inputs; cap:Moment names one. missing: matches functions with an unmet obligation; missing:Variant names one. Several terms must all match.">?</span>
@@ -372,10 +372,13 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Formula</em>(a: <em>Boolean</em>, b: <em>Boolean</em>): <em>Boolean</em><span class="verify-block">
+<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Formula</em>(a: <em>Boolean</em>, b: <em>Boolean</em>): <em>Boolean</em>
+{
+  <b>return</b> a || b<span class="verify-block">
+
   <b>verify</b> <i>"values"</i> { (a: <b>false</b>, b: <b>false</b>) == <b>false</b>
     (a: <b>true</b>, b: <b>false</b>) == <b>true</b> }</span>
-{ <b>return</b> a || b }</code></pre></details>
+}</code></pre></details>
 </div>
 <div class="decl" id="d-Probe.Pipes.Cases" data-name="cases">
 <p><a id="m-Probe.Pipes/declarations/function/4361736573"></a></p>
@@ -414,11 +417,13 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Cases</em>(a: <em>Boolean</em>, b: <em>Boolean</em>): <em>Boolean</em><span class="verify-block">
+<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Cases</em>(a: <em>Boolean</em>, b: <em>Boolean</em>): <em>Boolean</em>
+{ <b>return</b> <b>match</b> a || b { <b>true</b> =&gt; <b>true</b>
+    <b>false</b> =&gt; <b>false</b> }<span class="verify-block">
+
   <b>verify</b> <i>"arms"</i> { (a: <b>false</b>, b: <b>false</b>) == <b>false</b>
     (a: <b>true</b>, b: <b>false</b>) == <b>true</b> }</span>
-{ <b>return</b> <b>match</b> a || b { <b>true</b> =&gt; <b>true</b>
-    <b>false</b> =&gt; <b>false</b> } }</code></pre></details>
+}</code></pre></details>
 </div>
 <div class="decl" id="d-Probe.Pipes.Literal" data-name="literal">
 <p><a id="m-Probe.Pipes/declarations/function/4c69746572616c"></a></p>
@@ -446,9 +451,12 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Literal</em>(): <em>String</em><span class="verify-block">
+<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Literal</em>(): <em>String</em>
+{
+  <b>return</b> <i>"a\\|b"</i><span class="verify-block">
+
   <b>verify</b> <i>"literal"</i> { () == <i>"a\\|b"</i> }</span>
-{ <b>return</b> <i>"a\\|b"</i> }</code></pre></details>
+}</code></pre></details>
 </div>
 <h2>Types</h2>
 <div class="decl" id="d-Probe.Pipes.Gate" data-name="gate">

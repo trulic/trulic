@@ -530,10 +530,13 @@ public class NumericNarrowingAnalyzerTests
         var diags = Analyze("""
             module Test.Narrow
             pure Twice(n: Integer): Integer
+            {
+              return n + n
+
               verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 (n / 1) >= n
               }
-            { return n + n }
+            }
             """);
 
         var d = Assert.Single(diags);
@@ -545,7 +548,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Contains("parameter 'n' of function 'Twice'", d.Message);
         // The exact division, not merely a populated location: line 4 is the
         // row, column 6 is the `n` of `(n / 1)`.
-        Assert.Equal(4, d.Location.Line);
+        Assert.Equal(7, d.Location.Line);
         Assert.Equal(6, d.Location.Column);
     }
 
@@ -828,13 +831,16 @@ public class NumericNarrowingAnalyzerTests
               Ready(Amount: Decimal)
             }
             pure Rate(s: Signal, n: Integer): Integer
+            {
+              return n
+
               verify "row" forall (s: {{quantifiedAs}}, n) {
                 (Signal.Idle, n) >= (match s {
                   Ready(4 / 2) => n
                   _ => 0
                 })
               }
-            { return n }
+            }
             """);
 
         Assert.Equal(expected, diagnostics.Count);
@@ -1072,16 +1078,22 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             {{SinkDecl}}
             pure Twice(n: Integer): Integer
+            {
+              return n + n
+
               verify "row" { (4) == Sink(6 / 2) }
-            { return n + n }
+            }
             """,
 
         WalkedPosition.ProofRowExpectation => $$"""
             module Test.Narrow
             {{SinkDecl}}
             pure Twice(n: Integer): Integer
+            {
+              return n + n
+
               verify "row" forall (n: Integer) { (n) == Sink(n / 1) }
-            { return n + n }
+            }
             """,
 
         WalkedPosition.FactRow => $$"""
@@ -1242,23 +1254,29 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             {{PatternPreamble}}
             pure Classify(s: Signal): Integer
+            {
+              return 0
+
               verify "classify is non-negative" forall (s: Signal) {
                 (s) >= match s { Ready(4 / 2) => 0
                   _ => 0 }
               }
-            { return 0 }
+            }
             """,
 
         PatternPosition.MatchArmInAWhereClause => $$"""
             module Test.Narrow
             {{PatternPreamble}}
             pure Classify(s: Signal): Integer
+            {
+              return 0
+
               verify "classify is non-negative" forall (s: Signal)
                 where (match s { Ready(4 / 2) => 0
                   _ => 0 }) == 0 {
                 (s) >= 0
               }
-            { return 0 }
+            }
             """,
 
         _ => throw new ArgumentOutOfRangeException(nameof(position)),
@@ -2282,10 +2300,13 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             type Quantity: Integer
             pure Twice(q: Quantity): Quantity
+            {
+              return q + q
+
               verify "twice is at or above q" forall (q: Quantity) where q >= 0 {
                 (q / 2 rounded Floor to 0) <= q
               }
-            { return q + q }
+            }
             """));
     }
 
@@ -2298,10 +2319,13 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             type Quantity: Integer
             pure Twice(q: Quantity): Quantity
+            {
+              return q + q
+
               verify "twice is at or above q" forall (q: Quantity) where q >= 0 {
                 (q / 1) >= q
               }
-            { return q + q }
+            }
             """));
 
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
@@ -2314,10 +2338,13 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Half(x: Rational): Rational
+            {
+              return x / 2
+
               verify "half is at or below x" forall (x: Decimal) where x >= 0.0 {
                 (x / 2) <= x
               }
-            { return x / 2 }
+            }
             """));
     }
 
@@ -2329,10 +2356,13 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Twice(n: Integer): Integer
+            {
+              return n + n
+
               verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 ((n / 2 rounded Floor to 0).toIntegerExact()) <= n
               }
-            { return n + n }
+            }
             """));
     }
 
@@ -2342,10 +2372,13 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Twice(n: Integer): Integer
+            {
+              return n + n
+
               verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 (n + 1 - 1) >= n
               }
-            { return n + n }
+            }
             """));
     }
 
@@ -2355,10 +2388,13 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Scale(x: Decimal): Rational
+            {
+              return x * 2
+
               verify "scaling keeps the sign" forall (x: Decimal) where x / 2 >= 0.0 {
                 (x) >= 0.0
               }
-            { return x * 2 }
+            }
             """));
     }
 
@@ -2368,13 +2404,16 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Twice(n: Integer): Integer
+            {
+              return n + n
+
               verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 (n) >= n
               }
               verify "twice is monotone" forall (n: Integer) where n >= 0 {
                 (n) >= 0
               }
-            { return n + n }
+            }
             """));
     }
 
@@ -2387,10 +2426,13 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             pure Wrap(x: Rational): Rational { return x }
             pure Twice(n: Integer): Integer
+            {
+              return n + n
+
               verify "twice is at or above n" forall (n: Integer) where Wrap(n / 1) >= 0.0 {
                 (n) >= n
               }
-            { return n + n }
+            }
             """));
     }
 
@@ -2468,10 +2510,14 @@ public class NumericNarrowingAnalyzerTests
             type UserId: Integer
             type OrderId: String
             private pure Other(): Option<OrderId> { return Some("one") }
-            pure Same(): Option<UserId> verify "cell" { () == Some(1) } { return Other() }
+            pure Same(): Option<UserId> {
+              return Other()
+
+              verify "cell" { () == Some(1) }
+            }
             """)]);
         var error = Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
-        Assert.Equal(5, error.Location.Line);
+        Assert.Equal(6, error.Location.Line);
     }
 }

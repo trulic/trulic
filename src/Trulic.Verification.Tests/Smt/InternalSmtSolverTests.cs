@@ -480,22 +480,27 @@ public sealed class InternalSmtSolverTests
             }
 
             pure SafeAdjust(score: BoundedScore): BoundedScore
+            {
+              return score >= 10 ? score - 10 : 0
+
               verify "concrete" {
                 (20) == 10
               }
-            {
-              return score >= 10 ? score - 10 : 0
             }
 
             pure UnsafeAdjust(score: BoundedScore): BoundedScore
+            {
+              return score >= 5 ? score - 10 : 0
+
               verify "concrete" {
                 (20) == 10
               }
-            {
-              return score >= 5 ? score - 10 : 0
             }
 
             pure TierRate(o: Order): Integer
+            {
+              return o.Score >= 80 && o.Quantity >= 10 ? 3 : (o.Score >= 50 && o.Quantity >= 5 ? 2 : (o.Score >= 20 ? 1 : 0))
+
               verify "concrete" {
                 (Order { Quantity: 10, Score: 90, Price: 12.50 }) == 3
               }
@@ -505,19 +510,18 @@ public sealed class InternalSmtSolverTests
               verify "tier rate upper bound" forall (o) {
                 (o) <= 3
               }
-            {
-              return o.Score >= 80 && o.Quantity >= 10 ? 3 : (o.Score >= 50 && o.Quantity >= 5 ? 2 : (o.Score >= 20 ? 1 : 0))
             }
 
             pure NonNegativeDiff(a: BoundedScore, b: BoundedScore): BoundedScore
+            {
+              return a >= b ? a - b : b - a
+
               verify "concrete" {
                 (10, 3) == 7
               }
               verify "difference is non-negative" forall (a, b) {
                 (a, b) >= 0
               }
-            {
-              return a >= b ? a - b : b - a
             }
             """;
 

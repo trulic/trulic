@@ -67,7 +67,25 @@ union LiteralRemedy {
 /// Duration left this block when it gained its row. It emits TimeSpan,
 /// which has no constant-pattern spelling, so it is Opaque with Date and
 /// Time, and CalendarDuration and Zone join them for the same reason.
-pure ClassOfType(name: String): ScalarClass
+pure ClassOfType(name: String): ScalarClass {
+  return match name {
+    "Boolean" => ScalarClass.Bool
+    "Integer" => ScalarClass.Integral
+    "Decimal" => ScalarClass.Fractional
+    "Rational" => ScalarClass.Fractional
+    "String" => ScalarClass.Text
+    "Date" => ScalarClass.Opaque
+    "Time" => ScalarClass.Opaque
+    "Instant" => ScalarClass.Opaque
+    "LocalDateTime" => ScalarClass.Opaque
+    "Uuid" => ScalarClass.Opaque
+    "Bytes" => ScalarClass.Opaque
+    "Duration" => ScalarClass.Opaque
+    "CalendarDuration" => ScalarClass.Opaque
+    "Zone" => ScalarClass.Opaque
+    _ => ScalarClass.Unclassified
+  }
+
   verify "Scalar classes of type names" {
     ("Boolean") == ScalarClass.Bool
     ("Integer") == ScalarClass.Integral
@@ -94,40 +112,13 @@ pure ClassOfType(name: String): ScalarClass
     ("CalendarShiftFault") == ScalarClass.Unclassified
     ("Collation") == ScalarClass.Unclassified
   }
-{
-  return match name {
-    "Boolean" => ScalarClass.Bool
-    "Integer" => ScalarClass.Integral
-    "Decimal" => ScalarClass.Fractional
-    "Rational" => ScalarClass.Fractional
-    "String" => ScalarClass.Text
-    "Date" => ScalarClass.Opaque
-    "Time" => ScalarClass.Opaque
-    "Instant" => ScalarClass.Opaque
-    "LocalDateTime" => ScalarClass.Opaque
-    "Uuid" => ScalarClass.Opaque
-    "Bytes" => ScalarClass.Opaque
-    "Duration" => ScalarClass.Opaque
-    "CalendarDuration" => ScalarClass.Opaque
-    "Zone" => ScalarClass.Opaque
-    _ => ScalarClass.Unclassified
-  }
 }
 
 /// The scalar class a lexed literal kind denotes. HexByte is Integral:
 /// `0xFF` lowers to the C# literal `0xFF`, so it fits exactly where an
 /// Integer literal does. None declines because the parser never builds one:
 /// `none` parses to NoneExpr, so LiteralKind.None reaches no arm.
-pure ClassOfLiteral(kind: String): ScalarClass
-  verify "Scalar classes of literal kinds" {
-    ("Boolean") == ScalarClass.Bool
-    ("Integer") == ScalarClass.Integral
-    ("HexByte") == ScalarClass.Integral
-    ("Decimal") == ScalarClass.Fractional
-    ("String") == ScalarClass.Text
-    ("None") == ScalarClass.Unclassified
-  }
-{
+pure ClassOfLiteral(kind: String): ScalarClass {
   return match kind {
     "Boolean" => ScalarClass.Bool
     "Integer" => ScalarClass.Integral
@@ -135,6 +126,15 @@ pure ClassOfLiteral(kind: String): ScalarClass
     "Decimal" => ScalarClass.Fractional
     "String" => ScalarClass.Text
     _ => ScalarClass.Unclassified
+  }
+
+  verify "Scalar classes of literal kinds" {
+    ("Boolean") == ScalarClass.Bool
+    ("Integer") == ScalarClass.Integral
+    ("HexByte") == ScalarClass.Integral
+    ("Decimal") == ScalarClass.Fractional
+    ("String") == ScalarClass.Text
+    ("None") == ScalarClass.Unclassified
   }
 }
 
@@ -154,7 +154,18 @@ pure ClassOfLiteral(kind: String): ScalarClass
 /// Compatible means the CLASSES agree, not that the arm will match. A
 /// literal outside the subject's host range is a second question with a
 /// second answer, rather than per-width classes squaring this table.
-pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): LiteralPatternFit
+pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): LiteralPatternFit {
+  return table (literal, subject) {
+    (Unclassified, _) => LiteralPatternFit.Undetermined
+    (_, Unclassified) => LiteralPatternFit.Undetermined
+    (Bool, Bool) => LiteralPatternFit.Compatible
+    (Integral, Integral) => LiteralPatternFit.Compatible
+    (Integral, Fractional) => LiteralPatternFit.Compatible
+    (Fractional, Fractional) => LiteralPatternFit.Compatible
+    (Text, Text) => LiteralPatternFit.Compatible
+    (_, _) => LiteralPatternFit.Incompatible
+  }
+
   verify "Literal pattern fit, all 36 pairs" {
     (literal: ScalarClass.Bool, subject: ScalarClass.Bool) == LiteralPatternFit.Compatible
     (literal: ScalarClass.Bool, subject: ScalarClass.Integral) == LiteralPatternFit.Incompatible
@@ -193,17 +204,6 @@ pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): Literal
     (literal: ScalarClass.Unclassified, subject: ScalarClass.Opaque) == LiteralPatternFit.Undetermined
     (literal: ScalarClass.Unclassified, subject: ScalarClass.Unclassified) == LiteralPatternFit.Undetermined
   }
-{
-  return table (literal, subject) {
-    (Unclassified, _) => LiteralPatternFit.Undetermined
-    (_, Unclassified) => LiteralPatternFit.Undetermined
-    (Bool, Bool) => LiteralPatternFit.Compatible
-    (Integral, Integral) => LiteralPatternFit.Compatible
-    (Integral, Fractional) => LiteralPatternFit.Compatible
-    (Fractional, Fractional) => LiteralPatternFit.Compatible
-    (Text, Text) => LiteralPatternFit.Compatible
-    (_, _) => LiteralPatternFit.Incompatible
-  }
 }
 
 /// Whether a subject of this class has a domain the value-match
@@ -218,16 +218,7 @@ pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): Literal
 /// The Opaque row is true and REACHED by a program that COMPILES, which is
 /// the only kind that can support a claim about a run-time throw: a
 /// destructuring arm over the subject's own members, for every Opaque name.
-pure ClosableByWildcard(subject: ScalarClass): Boolean
-  verify "Which domains the value-match rule owns" {
-    (ScalarClass.Bool) == true
-    (ScalarClass.Integral) == true
-    (ScalarClass.Fractional) == true
-    (ScalarClass.Text) == true
-    (ScalarClass.Opaque) == true
-    (ScalarClass.Unclassified) == false
-  }
-{
+pure ClosableByWildcard(subject: ScalarClass): Boolean {
   return match subject {
     Bool => true
     Integral => true
@@ -236,22 +227,22 @@ pure ClosableByWildcard(subject: ScalarClass): Boolean
     Opaque => true
     Unclassified => false
   }
+
+  verify "Which domains the value-match rule owns" {
+    (ScalarClass.Bool) == true
+    (ScalarClass.Integral) == true
+    (ScalarClass.Fractional) == true
+    (ScalarClass.Text) == true
+    (ScalarClass.Opaque) == true
+    (ScalarClass.Unclassified) == false
+  }
 }
 
 /// The remedies a TRULIC2101 message may name, beyond the guard and the
 /// wildcard that compile for every class. An advised form passes analysis and
 /// Roslyn, while an unadvised form stops at TRULIC2101, for every built-in
 /// subject in each covered class.
-pure RemediesFor(subject: ScalarClass): LiteralRemedy
-  verify "Which remedies compile, per subject class" {
-    (ScalarClass.Bool) == LiteralRemedy.LiteralOnly
-    (ScalarClass.Text) == LiteralRemedy.LiteralOnly
-    (ScalarClass.Integral) == LiteralRemedy.LiteralOrComparison
-    (ScalarClass.Fractional) == LiteralRemedy.LiteralOrComparison
-    (ScalarClass.Opaque) == LiteralRemedy.NoLiteral
-    (ScalarClass.Unclassified) == LiteralRemedy.NoLiteral
-  }
-{
+pure RemediesFor(subject: ScalarClass): LiteralRemedy {
   return match subject {
     Integral => LiteralRemedy.LiteralOrComparison
     Fractional => LiteralRemedy.LiteralOrComparison
@@ -259,6 +250,15 @@ pure RemediesFor(subject: ScalarClass): LiteralRemedy
     Text => LiteralRemedy.LiteralOnly
     Opaque => LiteralRemedy.NoLiteral
     Unclassified => LiteralRemedy.NoLiteral
+  }
+
+  verify "Which remedies compile, per subject class" {
+    (ScalarClass.Bool) == LiteralRemedy.LiteralOnly
+    (ScalarClass.Text) == LiteralRemedy.LiteralOnly
+    (ScalarClass.Integral) == LiteralRemedy.LiteralOrComparison
+    (ScalarClass.Fractional) == LiteralRemedy.LiteralOrComparison
+    (ScalarClass.Opaque) == LiteralRemedy.NoLiteral
+    (ScalarClass.Unclassified) == LiteralRemedy.NoLiteral
   }
 }
 
@@ -276,7 +276,9 @@ union CaseOwner {
 /// (#1364). A pattern is read by the case of its first letter (ADR-0040),
 /// so `draft` binds every value where `Draft` would match one case. The
 /// two spellings differ only in case.
-pure SpellsCase(binder: String, caseName: String): Boolean
+pure SpellsCase(binder: String, caseName: String): Boolean {
+  return binder.equalsIgnoringCase(caseName)
+
   verify "A binder spells a case when only the case of a letter differs" {
     (binder: "draft", caseName: "Draft") == true
     (binder: "inReview", caseName: "InReview") == true
@@ -284,15 +286,15 @@ pure SpellsCase(binder: String, caseName: String): Boolean
     (binder: "drafts", caseName: "Draft") == false
     (binder: "in_review", caseName: "InReview") == false
   }
-{
-  return binder.equalsIgnoringCase(caseName)
 }
 
 /// Whether a binder that nothing reads, `distance` edits from a case name of
 /// `length` letters, reads as a misspelling of that case (#1668). One edit is
 /// always near; more edits are near when each covers three letters of the
 /// name. Zero edits is SpellsCase, which has its own diagnostic.
-pure IsNearCase(distance: Integer, length: Integer): Boolean
+pure IsNearCase(distance: Integer, length: Integer): Boolean {
+  return distance > 0 && (distance == 1 || distance * 3 <= length)
+
   verify "A near case is one edit away, or one edit for each three letters" {
     (distance: 0, length: 5) == false
     (distance: 1, length: 2) == true
@@ -301,23 +303,21 @@ pure IsNearCase(distance: Integer, length: Integer): Boolean
     (distance: 3, length: 9) == true
     (distance: 3, length: 8) == false
   }
-{
-  return distance > 0 && (distance == 1 || distance * 3 <= length)
 }
 
 /// The word a message uses for a case of each owner.
-pure CaseNoun(owner: CaseOwner): String
-  verify "One noun for each owner" {
-    (CaseOwner.Variant) == "variant"
-    (CaseOwner.Member) == "member"
-    (CaseOwner.TypeCase) == "case"
-    (CaseOwner.Kind) == "kind"
-  }
-{
+pure CaseNoun(owner: CaseOwner): String {
   return match owner {
     Variant => "variant"
     Member => "member"
     TypeCase => "case"
     Kind => "kind"
+  }
+
+  verify "One noun for each owner" {
+    (CaseOwner.Variant) == "variant"
+    (CaseOwner.Member) == "member"
+    (CaseOwner.TypeCase) == "case"
+    (CaseOwner.Kind) == "kind"
   }
 }

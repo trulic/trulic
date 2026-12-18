@@ -193,7 +193,11 @@ public class TrulicCoverageTests : IDisposable
                 Put(c: Card): Empty => c
               }
             }
-            pure Seed(): Integer verify "row" { () == 0 } { return 0 }
+            pure Seed(): Integer {
+              return 0
+
+              verify "row" { () == 0 }
+            }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
         var owner = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == "Test.PayloadOwner.State.Put");
@@ -346,9 +350,12 @@ public class TrulicCoverageTests : IDisposable
               }
             }
             pure Pick(b: Boolean): Integer
+            {
+              return b ? 1 : 0
+
               verify "both" { (true) == 1
                 (false) == 0 }
-            { return b ? 1 : 0 }
+            }
             type Positive: Integer
               check value > 0 rejects Fault.Bad
               verify "alias" { (1) == 1
@@ -413,7 +420,11 @@ public class TrulicCoverageTests : IDisposable
                     module Test.Use
                     import Lib.Names { Name }
 
-                    pure F(s: Name): Integer verify "length" { ("abc") == 3 } { return {{value}} }
+                    pure F(s: Name): Integer {
+                      return {{value}}
+
+                      verify "length" { ("abc") == 3 }
+                    }
                     """);
                 target = "Test.Use.F";
             }
@@ -485,14 +496,15 @@ public class TrulicCoverageTests : IDisposable
             module Test.DeadRow
 
             pure Pick(b: Boolean): Integer
-              verify "both" {
-                (true) == 7
-                (false) == 8
-              }
             {
               return table (b) {
                 (true) => 7
                 (false) => 8{{deadRow}}
+              }
+
+              verify "both" {
+                (true) == 7
+                (false) == 8
               }
             }
             """.ReplaceLineEndings("\n"));
@@ -533,13 +545,14 @@ public class TrulicCoverageTests : IDisposable
             module Test.DeadArm
 
             pure Pick(b: {{subject}}): Integer
-              verify "both" {
-                {{rows}}
-              }
             {
               return match b {
                 {{arms}}{{deadArm}}
               };
+
+              verify "both" {
+                {{rows}}
+              }
             }
             """.ReplaceLineEndings("\n"));
         var config = Compiler.Config.TrulicProjectConfig.Empty with { Complexity = new Compiler.Config.ComplexityConfig(2) };
@@ -574,15 +587,16 @@ public class TrulicCoverageTests : IDisposable
             module Test.FallOff
 
             pure Pick(b: Boolean, n: Integer): Integer
-              verify "rows" {
-                (true, 0) == 1
-                (false, 0) == 2
-              }
             {
               return match b {
                 true => 1
                 false => 2
                 _ when n > 0 => 99
+              }
+
+              verify "rows" {
+                (true, 0) == 1
+                (false, 0) == 2
               }
             }
             """.ReplaceLineEndings("\n");
@@ -615,7 +629,6 @@ public class TrulicCoverageTests : IDisposable
             module Test.ExitArm
 
             pure Pick(n: Integer, b: Boolean): Integer
-              verify "row" { (1, true) == 1 }
             {
               if (n > 0) {
                 match b {
@@ -624,6 +637,8 @@ public class TrulicCoverageTests : IDisposable
                 }
               }
               return 0
+
+              verify "row" { (1, true) == 1 }
             }
             """.ReplaceLineEndings("\n");
         var run = RunSource("ExitArm.trulic", source);
@@ -663,10 +678,11 @@ public class TrulicCoverageTests : IDisposable
             }
 
             pure Set(h: Holder, flag: Boolean): Holder
-              verify "one" { (Holder { {{field}}: {{Holding(0)}} }, true) == Holder { {{field}}: {{Holding(1)}} } }
-              verify "two" { (Holder { {{field}}: {{Holding(0)}} }, false) == Holder { {{field}}: {{Holding(2)}} } }
             {
               return h with { {{target}}: flag ? 1 : 2 }
+
+              verify "one" { (Holder { {{field}}: {{Holding(0)}} }, true) == Holder { {{field}}: {{Holding(1)}} } }
+              verify "two" { (Holder { {{field}}: {{Holding(0)}} }, false) == Holder { {{field}}: {{Holding(2)}} } }
             }
             """;
         var run = RunSource("UpdateBranch.trulic", source);
@@ -693,11 +709,6 @@ public class TrulicCoverageTests : IDisposable
             module Test.ChainArm
 
             pure Pick(n: Integer, b: Boolean): Integer
-              verify "rows" {
-                (-1, true) == 1
-                (1, true) == 2
-                (1, false) == 3
-              }
             {
               if (n < 0) { return 1 } else {
                 if (n >= 0) {
@@ -708,6 +719,12 @@ public class TrulicCoverageTests : IDisposable
                 }
               }
               return 99
+
+              verify "rows" {
+                (-1, true) == 1
+                (1, true) == 2
+                (1, false) == 3
+              }
             }
             """.ReplaceLineEndings("\n");
         var run = RunSource("ChainArm.trulic", source);
@@ -735,10 +752,6 @@ public class TrulicCoverageTests : IDisposable
             module Test.MatchExit
 
             pure Pick(n: Integer, b: Boolean): Integer
-              verify "rows" {
-                (1, true) == 2
-                (1, false) == 3
-              }
             {
               if (n >= 0) {
                 match b {
@@ -747,6 +760,11 @@ public class TrulicCoverageTests : IDisposable
                 }
               }
               return 99
+
+              verify "rows" {
+                (1, true) == 2
+                (1, false) == 3
+              }
             }
             """.ReplaceLineEndings("\n");
         var run = RunSource("MatchExit.trulic", source);
@@ -814,11 +832,11 @@ public class TrulicCoverageTests : IDisposable
         };
         var function = "pure " + (collision ? "Item" : "Choose") + "(flag: Boolean" + (functionCheck ? ", gate: Integer" : "") + "): Integer\n"
             + (functionCheck ? " rejects Fault\n check gate > 0 rejects Fault.Bad\n" : "")
-            + " verify \"function rows\" { (false" + (functionCheck ? ", 1" : "") + ") == 0\n"
+            + "{ if (flag) { return 1; } return 0;\n verify \"function rows\" { (false" + (functionCheck ? ", 1" : "") + ") == 0\n"
             + (full ? "(true" + (functionCheck ? ", 1" : "") + ") == 1\n" : "")
-            + (functionCheck ? "(false, 0) rejects Fault.Bad\n" : "") + "}\n{ if (flag) { return 1; } return 0; }\n";
-        var caller = kind == "alias" ? "" : "pure Build(n: Integer): Integer rejects Fault\n verify \"type rows\" { (1) == 1\n(0) rejects Fault.Bad\n"
-            + (full ? "(10) rejects Fault.Bad\n" : "") + "}\n{ let item = Item { " + (kind == "shape" ? "N" : "Id") + ": n }; return n; }\n";
+            + (functionCheck ? "(false, 0) rejects Fault.Bad\n" : "") + "}\n}\n";
+        var caller = kind == "alias" ? "" : "pure Build(n: Integer): Integer rejects Fault\n{ let item = Item { " + (kind == "shape" ? "N" : "Id") + ": n }; return n;\n verify \"type rows\" { (1) == 1\n(0) rejects Fault.Bad\n"
+            + (full ? "(10) rejects Fault.Bad\n" : "") + "}\n}\n";
         if (op == "||")
         {
             type = type.Replace(" > 0 && ", " == 1 || ", StringComparison.Ordinal).Replace(" < 10", " == 10", StringComparison.Ordinal)
@@ -886,13 +904,16 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("Leaves.trulic", $$"""
             module Test.Leaves
             pure Pick(a: Boolean, b: Boolean): Integer
+            {
+              {{body}}
+
               verify "truth table" {
                 (false, false) == 0
                 (false, true) == {{(op == "||" ? 1 : 0)}}
                 (true, false) == {{(op == "||" ? 1 : 0)}}
                 (true, true) == 1
               }
-            { {{body}} }
+            }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
         Assert.Equal(4, run.Results.Count(r => r.State == VerificationState.Verified));
@@ -917,9 +938,12 @@ public class TrulicCoverageTests : IDisposable
         File.WriteAllText(path, $$"""
             module Test.ProofLeaves
             pure Pick(n: Integer): Integer
+            {
+              {{body}}
+
               verify "inside" { (5) == 1 }
               verify "never negative" forall (n) { (n) >= 0 }
-            { {{body}} }
+            }
             """);
         var cache = Path.Combine(_dir, "cache");
         for (var pass = 0; pass < 2; pass++)
@@ -984,12 +1008,15 @@ public class TrulicCoverageTests : IDisposable
             pure Caller(n: Integer): Integer
               rejects Fault
               {{check}}
+            {
+              {{body}}
+
               verify "all leaves" {
                 (1) == 1
                 (0) rejects Fault.Bad
                 {{last}}
               }
-            { {{body}} }
+            }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
         Assert.Equal(full ? 3 : 2, run.Results.Count(r => r.State == VerificationState.Verified && RowOutcomes.Ran(r)));
@@ -1029,15 +1056,16 @@ public class TrulicCoverageTests : IDisposable
             }
             pure Pick(n: Integer): Integer rejects Fault
               check n > 0 rejects Fault.Bad
-              verify "boundaries" {
-                (0) rejects Fault.Bad
-                (1) == 1
-              }
             {
               let alias = Alias(n)
               let shapeValue = Shape { N: n }
               let entityValue = Entity { Id: n }
               return n > 1 && n < 3 ? 2 : 1
+
+              verify "boundaries" {
+                (0) rejects Fault.Bad
+                (1) == 1
+              }
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
@@ -1067,13 +1095,14 @@ public class TrulicCoverageTests : IDisposable
               check {{field}} >= 0 rejects Fault.Bad
             }
             pure Caller(n: Integer): Integer rejects Fault
+            {
+              let item = Item { {{field}}: n };
+              return n;
+
               verify "construction" {
                 (0) rejects Fault.Bad
                 (1) == 1
               }
-            {
-              let item = Item { {{field}}: n };
-              return n;
             }
             """);
         Assert.Equal(new[] { "TRULIC3005" }, run.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error).Select(d => d.Code));
@@ -1100,11 +1129,14 @@ public class TrulicCoverageTests : IDisposable
             error Fault { Bad }
             private pure Item(value: Integer): Integer rejects Fault
               check value > 0 && value < 0 rejects Fault.Bad
+            {
+              return value
+
               verify "rejections" {
                 (0) rejects Fault.Bad
                 (1) rejects Fault.Bad
               }
-            { return value }
+            }
             """;
         var run = RunSource("ImpossibleCheck.trulic", source);
         Assert.Equal(new[] { "TRULIC3022" }, run.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error).Select(d => d.Code));
@@ -1148,12 +1180,12 @@ public class TrulicCoverageTests : IDisposable
         const string rows = "verify \"boundaries\" { (0) rejects Fault.Bad\n (1) == 1 }\n";
         var declaration = kind switch {
             "alias" => "type Item: Integer\n" + check + rows,
-            "function" => "pure Item(value: Integer): Integer rejects Fault\n" + check + rows + "{ return value; }\n",
+            "function" => "pure Item(value: Integer): Integer rejects Fault\n" + check + "{ return value;\n" + rows + "}\n",
             _ => kind + " Item { Id: Integer\n" + check + "}\n"
-                + "pure Caller(n: Integer): Integer rejects Fault\n" + rows + "{ let item = Item { Id: n }; return n; }\n",
+                + "pure Caller(n: Integer): Integer rejects Fault\n" + "{ let item = Item { Id: n }; return n;\n" + rows + "}\n",
         };
         var source = "module Test.DeadCheckLeaf\nerror Fault { Bad }\n" + declaration
-            + (collision ? "pure Item(flag: Boolean): Integer verify \"function\" { (false) == 0\n (true) == 1 } { if (flag) { return 1 } return 0 }\n" : "");
+            + (collision ? "pure Item(flag: Boolean): Integer {\n  if (flag) { return 1 } return 0\n\n  verify \"function\" { (false) == 0\n   (true) == 1 }\n}\n" : "");
         var run = RunSource("DeadCheck.trulic", source);
         Assert.Equal(new[] { "TRULIC3022" }, run.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error).Select(d => d.Code));
         var target = (kind == "function" ? "" : "check:") + "Test.DeadCheckLeaf.Item";
@@ -1190,14 +1222,15 @@ public class TrulicCoverageTests : IDisposable
         module Test.CoveragePartial
 
         pure Classify(n: Integer): String
-          verify "one arm" {
-            (10) == "big"
-          }
         {
           return match n {
             >= 10 => "big"
             >= 0 => "small"
             _ => "negative"
+          }
+
+          verify "one arm" {
+            (10) == "big"
           }
         }
         """;
@@ -1242,28 +1275,28 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("Partial.trulic", PartialSource);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (10,5): Classify: arm `>= 0 => \"small\"` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-            "TRULIC3005 (11,5): Classify: arm `_ => \"negative\"` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
+            "TRULIC3005 (7,5): Classify: arm `>= 0 => \"small\"` (line 7) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            "TRULIC3005 (8,5): Classify: arm `_ => \"negative\"` (line 8) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
         Assert.Equal("Test.CoveragePartial.Classify", fn.Target);
 
-        // Full line map — every executable line, not a sample. Line 8 is the
-        // match decision (1 of 3 outcomes taken), line 9 the taken arm,
-        // lines 10-11 the untaken arms.
+        // Full line map — every executable line, not a sample. Line 5 is the
+        // match decision (1 of 3 outcomes taken), line 6 the taken arm,
+        // lines 7 and 8 the untaken arms.
         var byLine = fn.Lines.ToDictionary(l => l.Line);
-        Assert.Equal(new[] { 8, 9, 10, 11 }, fn.Lines.Select(l => l.Line));
+        Assert.Equal(new[] { 5, 6, 7, 8 }, fn.Lines.Select(l => l.Line));
 
-        Assert.True(byLine[8].IsBranchLine);
-        Assert.Equal(1, byLine[8].Hits);
-        Assert.Equal(1, byLine[8].ExampleOutcomes);
-        Assert.Equal(3, byLine[8].TotalOutcomes);
+        Assert.True(byLine[5].IsBranchLine);
+        Assert.Equal(1, byLine[5].Hits);
+        Assert.Equal(1, byLine[5].ExampleOutcomes);
+        Assert.Equal(3, byLine[5].TotalOutcomes);
 
-        Assert.Equal(1, byLine[9].Hits);
-        Assert.Equal(0, byLine[10].Hits);
-        Assert.Equal(0, byLine[11].Hits);
-        Assert.All(new[] { 9, 10, 11 }, l => Assert.False(byLine[l].IsBranchLine));
+        Assert.Equal(1, byLine[6].Hits);
+        Assert.Equal(0, byLine[7].Hits);
+        Assert.Equal(0, byLine[8].Hits);
+        Assert.All(new[] { 6, 7, 8 }, l => Assert.False(byLine[l].IsBranchLine));
     }
 
     // Line numbers are load-bearing: assertions below reference them.
@@ -1271,11 +1304,12 @@ public class TrulicCoverageTests : IDisposable
         module Test.CoverageIfExpr
 
         pure Pick(c: Boolean): Integer
+        {
+          return c ? 1 : 2
+
           verify "only true" {
             (true) == 1
           }
-        {
-          return c ? 1 : 2
         }
         """;
 
@@ -1287,13 +1321,13 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("IfExpr.trulic", ConditionalSource);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (8,18): Pick: else branch of `c ? …` (line 8) is reached by no verify row. The inputs (c = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state");
+            "TRULIC3005 (5,18): Pick: else branch of `c ? …` (line 5) is reached by no verify row. The inputs (c = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
 
         var line = Assert.Single(fn.Lines);
-        Assert.Equal(8, line.Line);
+        Assert.Equal(5, line.Line);
         Assert.True(line.IsBranchLine);
         Assert.Equal(1, line.Hits);
         Assert.Equal(1, line.ExampleOutcomes);
@@ -1328,19 +1362,20 @@ public class TrulicCoverageTests : IDisposable
             module Test.CoverageIfExprMulti
 
             pure Pick(c: Boolean): Integer
-              verify "only true" {
-                (true) == 10
-              }
             {
               return c ?
                 10 :
                 20
+
+              verify "only true" {
+                (true) == 10
+              }
             }
             """;
         var run = RunSource("IfExprMulti.trulic", source);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (10,5): Pick: else branch of `c ? …` (line 10) is reached by no verify row. The inputs (c = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state");
+            "TRULIC3005 (7,5): Pick: else branch of `c ? …` (line 7) is reached by no verify row. The inputs (c = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -1348,11 +1383,11 @@ public class TrulicCoverageTests : IDisposable
 
         // Line 8 is the decision (1 of 2 outcomes), line 9 the taken then
         // value, line 10 the untaken else value.
-        Assert.True(byLine[8].IsBranchLine);
-        Assert.Equal(1, byLine[8].ExampleOutcomes);
-        Assert.Equal(2, byLine[8].TotalOutcomes);
-        Assert.Equal(1, byLine[9].Hits);
-        Assert.Equal(0, byLine[10].Hits);
+        Assert.True(byLine[5].IsBranchLine);
+        Assert.Equal(1, byLine[5].ExampleOutcomes);
+        Assert.Equal(2, byLine[5].TotalOutcomes);
+        Assert.Equal(1, byLine[6].Hits);
+        Assert.Equal(0, byLine[7].Hits);
     }
 
     // Line numbers are load-bearing: assertions below reference them.
@@ -1360,14 +1395,15 @@ public class TrulicCoverageTests : IDisposable
         module Test.CoverageNoneArm
 
         pure MaybeDouble(n: Integer): Option<Integer>
-          verify "both arms" {
-            (0) == None
-            (2) == Some(4)
-          }
         {
           return match n {
             0 => None
             _ => Some(n * 2)
+          }
+
+          verify "both arms" {
+            (0) == None
+            (2) == Some(4)
           }
         }
         """;
@@ -1382,12 +1418,13 @@ public class TrulicCoverageTests : IDisposable
             module Test.CoverageIfExprNone
 
             pure MaybeKeep(c: Boolean, n: Integer): Option<Integer>
+            {
+              return c ? Some(n) : None
+
               verify "both sides" {
                 (true, 5) == Some(5)
                 (false, 5) == None
               }
-            {
-              return c ? Some(n) : None
             }
             """;
         var run = RunSource("IfExprNone.trulic", source);
@@ -1418,12 +1455,13 @@ public class TrulicCoverageTests : IDisposable
 
             pure Scale(n: Integer): Integer rejects GateError
               check (n > 0 ? true : false) rejects GateError.TooSmall
+            {
+              return n * 2
+
               verify "happy and rejected" {
                 (5) == 10
                 (-1) rejects GateError.TooSmall
               }
-            {
-              return n * 2
             }
             """;
         var run = RunSource("CheckDecision.trulic", source);
@@ -1463,12 +1501,12 @@ public class TrulicCoverageTests : IDisposable
         var fn = Assert.Single(coverage);
         var byLine = fn.Lines.ToDictionary(l => l.Line);
 
-        // Line 9 is the match decision (both arms taken), lines 10-11 the
+        // Line 9 is the match decision (both arms taken), lines 6-11 the
         // arms — one row each.
-        Assert.Equal(2, byLine[9].ExampleOutcomes);
-        Assert.Equal(2, byLine[9].TotalOutcomes);
-        Assert.Equal(1, byLine[10].Hits);
-        Assert.Equal(1, byLine[11].Hits);
+        Assert.Equal(2, byLine[5].ExampleOutcomes);
+        Assert.Equal(2, byLine[5].TotalOutcomes);
+        Assert.Equal(1, byLine[6].Hits);
+        Assert.Equal(1, byLine[7].Hits);
     }
 
     [Fact]
@@ -1499,7 +1537,7 @@ public class TrulicCoverageTests : IDisposable
         var fn = Assert.Single(coverage);
 
         Assert.Equal(
-            new[] { (9, 2, 2, 2) },
+            new[] { (5, 2, 2, 2) },
             fn.Lines.Select(l => (l.Line, l.Hits, l.ExampleOutcomes, l.TotalOutcomes)));
     }
 
@@ -1526,10 +1564,10 @@ public class TrulicCoverageTests : IDisposable
                     <class name="Test.CoveragePartial.Classify" filename="Partial.trulic" line-rate="0.5" branch-rate="0.3333" complexity="3">
                       <methods />
                       <lines>
-                        <line number="8" hits="1" branch="true" condition-coverage="33% (1/3)" />
-                        <line number="9" hits="1" branch="false" />
-                        <line number="10" hits="0" branch="false" />
-                        <line number="11" hits="0" branch="false" />
+                        <line number="5" hits="1" branch="true" condition-coverage="33% (1/3)" />
+                        <line number="6" hits="1" branch="false" />
+                        <line number="7" hits="0" branch="false" />
+                        <line number="8" hits="0" branch="false" />
                       </lines>
                     </class>
                   </classes>
@@ -1547,17 +1585,18 @@ public class TrulicCoverageTests : IDisposable
         module Test.CoverageForall
 
         pure Abs(n: Integer): Integer
-          verify "negative input flips sign" {
-            (-5) == 5
-          }
-          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
-            (n) == n
-          }
         {
           if (n < 0) {
             return 0 - n
           } else {
             return n
+          }
+
+          verify "negative input flips sign" {
+            (-5) == 5
+          }
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
           }
         }
         """;
@@ -1584,9 +1623,9 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (11, 1, 1, 0, 1, 2, CoverageEvidence.ByExample, "11:3:If:1=ByExample 11:3:If:0=ByProofOnly"),
-                (12, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (14, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
+                (5, 1, 1, 0, 1, 2, CoverageEvidence.ByExample, "5:3:If:1=ByExample 5:3:If:0=ByProofOnly"),
+                (6, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (8, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
             },
             Pin(fn));
         Assert.Equal(new EvidenceMix(ByExample: 1, ByProofOnly: 1, SampledOnly: 0, UnverifiedOnly: 0, Dead: 0, None: 0), fn.Mix);
@@ -1601,14 +1640,15 @@ public class TrulicCoverageTests : IDisposable
         module Test.CoverageClaimOnly
 
         private pure Abs(n: Integer): Integer
-          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
-            (n) == n
-          }
         {
           if (n < 0) {
             return 0 - n
           } else {
             return n
+          }
+
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
           }
         }
 
@@ -1650,9 +1690,9 @@ public class TrulicCoverageTests : IDisposable
             {
                 // ExampleOutcomes counts the outcomes rows took, so 0 of 2:
                 // the else side reads ByProofOnly in the outcome list.
-                (8, 0, 1, 0, 0, 2, CoverageEvidence.ByProofOnly, "8:3:If:1=None 8:3:If:0=ByProofOnly"),
-                (9, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
-                (11, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
+                (5, 0, 1, 0, 0, 2, CoverageEvidence.ByProofOnly, "5:3:If:1=None 5:3:If:0=ByProofOnly"),
+                (6, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (8, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
             },
             Pin(abs));
         Assert.Equal(new EvidenceMix(ByExample: 0, ByProofOnly: 1, SampledOnly: 0, UnverifiedOnly: 0, Dead: 0, None: 1), abs.Mix);
@@ -1664,9 +1704,9 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (16, 0, 0, 0, 0, 2, CoverageEvidence.None, "16:3:If:1=None 16:3:If:0=None"),
-                (17, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
-                (19, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (17, 0, 0, 0, 0, 2, CoverageEvidence.None, "17:3:If:1=None 17:3:If:0=None"),
+                (18, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (20, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
             },
             Pin(sign));
         Assert.Equal(new EvidenceMix(ByExample: 0, ByProofOnly: 0, SampledOnly: 0, UnverifiedOnly: 0, Dead: 0, None: 2), sign.Mix);
@@ -1685,9 +1725,9 @@ public class TrulicCoverageTests : IDisposable
                     <class name="Test.CoverageClaimOnly.Abs" filename="ClaimOnly.trulic" line-rate="0.6667" branch-rate="0.5" complexity="2">
                       <methods />
                       <lines>
-                        <line number="8" hits="1" branch="true" condition-coverage="50% (1/2)" proven="true" />
-                        <line number="9" hits="0" branch="false" />
-                        <line number="11" hits="1" branch="false" proven="true" />
+                        <line number="5" hits="1" branch="true" condition-coverage="50% (1/2)" proven="true" />
+                        <line number="6" hits="0" branch="false" />
+                        <line number="8" hits="1" branch="false" proven="true" />
                       </lines>
                     </class>
                   </classes>
@@ -1713,9 +1753,9 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (8, 0, 0, 0, 0, 2, CoverageEvidence.None, "8:3:If:1=None 8:3:If:0=None"),
-                (9, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
-                (11, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (5, 0, 0, 0, 0, 2, CoverageEvidence.None, "5:3:If:1=None 5:3:If:0=None"),
+                (6, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (8, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
             },
             Pin(abs));
         Assert.Equal(new EvidenceMix(ByExample: 0, ByProofOnly: 0, SampledOnly: 0, UnverifiedOnly: 0, Dead: 0, None: 2), abs.Mix);
@@ -1735,9 +1775,9 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (82, 1, 1, 0, 1, 2, CoverageEvidence.ByExample, "82:3:If:1=ByExample 82:3:If:0=ByProofOnly"),
-                (83, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (85, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
+                (71, 1, 1, 0, 1, 2, CoverageEvidence.ByExample, "71:3:If:1=ByExample 71:3:If:0=ByProofOnly"),
+                (72, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (74, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
             },
             Pin(abs));
     }
@@ -1767,7 +1807,7 @@ public class TrulicCoverageTests : IDisposable
                 {
                   "EntryName": "forall_Abs_non_negative_input_passes_through",
                   "SourceFile": "SOURCE_FILE",
-                  "Line": 7,
+                  "Line": 14,
                   "Column": 3,
                   "State": "Verified",
                   "Message": null,
@@ -1800,10 +1840,10 @@ public class TrulicCoverageTests : IDisposable
         var warm = VerifyRunner.RunFiles([path], cacheRoot: cache);
 
         Assert.Equal(
-            "Test.CoverageForall.Abs::forall_Abs_non_negative_input_passes_through=11:3:If:0",
+            "Test.CoverageForall.Abs::forall_Abs_non_negative_input_passes_through=5:3:If:0",
             Credits(cold));
         Assert.Equal(
-            "Test.CoverageForall.Abs::forall_Abs_non_negative_input_passes_through=13:3:If:0",
+            "Test.CoverageForall.Abs::forall_Abs_non_negative_input_passes_through=7:3:If:0",
             Credits(warm));
         Assert.Equal(fn(cold).Mix, fn(warm).Mix);
 
@@ -1818,17 +1858,18 @@ public class TrulicCoverageTests : IDisposable
         module Test.CoverageSampled
 
         pure Halve(x: Decimal): Rational
-          verify "a small amount is scaled" {
-            (1.0) == 0.5
-          }
-          verify "a large amount never grows" forall (x: Decimal, scope: SampleScope) where x > 100.0 && scope.Values == scope.Values {
-            (x) <= x
-          }
         {
           if (x > 100.0) {
             return x / 2.0
           } else {
             return x * 0.5
+          }
+
+          verify "a small amount is scaled" {
+            (1.0) == 0.5
+          }
+          verify "a large amount never grows" forall (x: Decimal, scope: SampleScope) where x > 100.0 && scope.Values == scope.Values {
+            (x) <= x
           }
         }
         shape SampleScope { Values: List<Integer> }
@@ -1854,9 +1895,9 @@ public class TrulicCoverageTests : IDisposable
 
         object[] expected =
         [
-            (11, 1, 0, 1, 1, 2, CoverageEvidence.ByExample, "11:3:If:1=SampledOnly 11:3:If:0=ByExample"),
-            (12, 0, 0, 1, 0, 0, CoverageEvidence.SampledOnly, ""),
-            (14, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
+            (5, 1, 0, 1, 1, 2, CoverageEvidence.ByExample, "5:3:If:1=SampledOnly 5:3:If:0=ByExample"),
+            (6, 0, 0, 1, 0, 0, CoverageEvidence.SampledOnly, ""),
+            (8, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
         ];
         foreach (var run in new[] { cold, warm })
         {
@@ -1875,19 +1916,12 @@ public class TrulicCoverageTests : IDisposable
         // table lists, at the same site. Only what ran is credited, and the
         // `where` leaves one side of each two-way decision untaken, so a
         // swapped number names the other: x > 50 never takes the last arm
-        // (12:11:Match:2) or the conditional's else (14:33:If:0).
+        // (5:11:Match:2) or the conditional's else (7:33:If:0).
         // The seeded sample axis crosses the reachable guard sides.
         var run = RunSource("Grade.trulic", """
             module Test.CoverageSampledSites
 
             pure Grade(x: Decimal): Rational
-              verify "a small amount is halved" {
-                (1.0) == 0.5
-                (20.0) == 10.0
-              }
-              verify "a positive amount at most doubles" forall (x: Decimal, scope: SampleScope) where (x > 50.0) && scope.Values == scope.Values {
-                (x) <= x * 2.0
-              }
             {
               let y = match x {
                 _ when x > 100.0 && x < 1000.0 => 2.0
@@ -1895,6 +1929,14 @@ public class TrulicCoverageTests : IDisposable
                 _ => 1.0
               }
               return x / 2.0 * y
+
+              verify "a small amount is halved" {
+                (1.0) == 0.5
+                (20.0) == 10.0
+              }
+              verify "a positive amount at most doubles" forall (x: Decimal, scope: SampleScope) where (x > 50.0) && scope.Values == scope.Values {
+                (x) <= x * 2.0
+              }
             }
             shape SampleScope { Values: List<Integer> }
             """);
@@ -1921,8 +1963,8 @@ public class TrulicCoverageTests : IDisposable
             site.Location.Line == key.Line && site.Location.Column == key.Column && site.Kind == key.Kind
             && site.Outcomes.Any(o => o.OutcomeId == key.OutcomeId)));
         Assert.Equal(
-            "12:11:Match:0 12:11:Match:1 13:12:Guard:0 13:12:Guard:1 13:12:Guard:2 13:12:Guard:3"
-            + " 14:12:Guard:1 14:33:If:1",
+            "5:11:Match:0 5:11:Match:1 6:12:Guard:0 6:12:Guard:1 6:12:Guard:2 6:12:Guard:3"
+            + " 7:12:Guard:1 7:33:If:1",
             string.Join(" ", taken.OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId)
                 .Select(k => $"{k.Line}:{k.Column}:{k.Kind}:{k.OutcomeId}")));
     }
@@ -1935,14 +1977,15 @@ public class TrulicCoverageTests : IDisposable
 
         contextual Names(x: Decimal): List<String>
           using [Collation]
+        {
+          return ["b", "a"].sort(s => x / 2.0 > 50.0 ? s : "z", Collation)
+
           verify "a small amount" {
             (1.0, "en") == ["b", "a"]
           }
           verify "a large amount sorts the names" forall (x: Decimal, scope: SampleScope) where (x > 100.0) && scope.Values == scope.Values {
             (x) == ["a", "b"]
           }
-        {
-          return ["b", "a"].sort(s => x / 2.0 > 50.0 ? s : "z", Collation)
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -1959,11 +2002,11 @@ public class TrulicCoverageTests : IDisposable
             && r.State == VerificationState.Verified && r.SampledCases is > 0);
 
         Assert.Equal(
-            "Test.CoverageSampledLambda.Names::forall_Names_a_large_amount_sorts_the_names=12:46:If:1",
+            "Test.CoverageSampledLambda.Names::forall_Names_a_large_amount_sorts_the_names=6:46:If:1",
             ClaimCredits(run));
         var fn = Assert.Single(TrulicCoverage.Compute(run));
         Assert.Equal(
-            new object[] { (12, 1, 0, 1, 1, 2, CoverageEvidence.ByExample, "12:46:If:1=SampledOnly 12:46:If:0=ByExample") },
+            new object[] { (6, 1, 0, 1, 1, 2, CoverageEvidence.ByExample, "6:46:If:1=SampledOnly 6:46:If:0=ByExample") },
             Pin(fn));
     }
 
@@ -1972,13 +2015,15 @@ public class TrulicCoverageTests : IDisposable
     {
         // The callee's lambda is the callee's code: its conditional is no
         // outcome of `Names`, whose own body has no decision.
-        var source = SampledLambdaSource.Replace(
-            "  return [\"b\", \"a\"].sort(", "  return Sorted(x)\n}\n\ncontextual Sorted(x: Decimal): List<String>\n  using [Collation]\n  verify \"sorted\" {\n    (1.0, \"en\") == [\"b\", \"a\"]\n  }\n{\n  return [\"b\", \"a\"].sort(",
-            StringComparison.Ordinal);
+        const string sort = "  return [\"b\", \"a\"].sort(s => x / 2.0 > 50.0 ? s : \"z\", Collation)\n";
+        var source = SampledLambdaSource
+            .Replace(sort, "  return Sorted(x)\n", StringComparison.Ordinal)
+            .Replace("}\nshape SampleScope", "}\n\ncontextual Sorted(x: Decimal): List<String>\n  using [Collation]\n{\n" + sort
+                + "\n  verify \"sorted\" {\n    (1.0, \"en\") == [\"b\", \"a\"]\n  }\n}\nshape SampleScope", StringComparison.Ordinal);
         var run = RunSource("CalleeLambda.trulic", source);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (21,48): Sorted: then branch of `x / 2.0 > 50.0 ? …` (line 21) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
+            "TRULIC3005 (19,48): Sorted: then branch of `x / 2.0 > 50.0 ? …` (line 19) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
         Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r)
             && r.State == VerificationState.Verified && r.SampledCases is > 0);
 
@@ -1995,17 +2040,18 @@ public class TrulicCoverageTests : IDisposable
             module Test.CoverageSampledWhere
 
             pure Halve(x: Decimal): Rational
-              verify "a small amount is scaled" {
-                (1.0) == 0.5
-              }
-              verify "an amount halving keeps small stays small" forall (x: Decimal, scope: SampleScope) where (Halve(x) < 50.0) && scope.Values == scope.Values {
-                (x) < 50.0
-              }
             {
               if (x > 100.0) {
                 return x / 2.0
               } else {
                 return x * 0.5
+              }
+
+              verify "a small amount is scaled" {
+                (1.0) == 0.5
+              }
+              verify "an amount halving keeps small stays small" forall (x: Decimal, scope: SampleScope) where (Halve(x) < 50.0) && scope.Values == scope.Values {
+                (x) < 50.0
               }
             }
             shape SampleScope { Values: List<Integer> }
@@ -2014,7 +2060,7 @@ public class TrulicCoverageTests : IDisposable
             && r.State == VerificationState.Verified && r.SampledCases is > 0);
 
         Assert.Equal(
-            "Test.CoverageSampledWhere.Halve::forall_Halve_an_amount_halving_keeps_small_stays_small=11:3:If:0",
+            "Test.CoverageSampledWhere.Halve::forall_Halve_an_amount_halving_keeps_small_stays_small=5:3:If:0",
             ClaimCredits(run));
     }
 
@@ -2030,6 +2076,12 @@ public class TrulicCoverageTests : IDisposable
 
             pure Scale(x: Decimal): Rational
               rejects E
+            {
+              if (x < 0.0) {
+                return Root(x)
+              }
+              return x / 2.0
+
               verify "a small amount is halved" {
                 (1.0) == 0.5
                 (-1.0) rejects E.Negative
@@ -2037,22 +2089,18 @@ public class TrulicCoverageTests : IDisposable
               verify "a sample stays within its bounds" forall (x: Decimal, scope: SampleScope) where (x > -1000.0 && x < 1000.0) && scope.Values == scope.Values {
                 (x) < 1000.0
               }
-            {
-              if (x < 0.0) {
-                return Root(x)
-              }
-              return x / 2.0
             }
 
             pure Root(x: Decimal): Rational
               rejects E
               check x >= 0.0 rejects E.Negative
+            {
+              return x / 2.0
+
               verify "root" {
                 (4.0) == 2.0
                 (-1.0) rejects E.Negative
               }
-            {
-              return x / 2.0
             }
             shape SampleScope { Values: List<Integer> }
             """);
@@ -2060,7 +2108,7 @@ public class TrulicCoverageTests : IDisposable
             && r.State == VerificationState.Verified && r.SampledCases is > 0);
 
         Assert.Equal(
-            "Test.CoverageSampledRejected.Scale::forall_Scale_a_sample_stays_within_its_bounds=15:3:If:0",
+            "Test.CoverageSampledRejected.Scale::forall_Scale_a_sample_stays_within_its_bounds=8:3:If:0",
             ClaimCredits(run));
     }
 
@@ -2083,9 +2131,9 @@ public class TrulicCoverageTests : IDisposable
                     <class name="Test.CoverageSampled.Halve" filename="Halve.trulic" line-rate="1" branch-rate="1" complexity="2">
                       <methods />
                       <lines>
-                        <line number="11" hits="2" branch="true" condition-coverage="100% (2/2)" />
-                        <line number="12" hits="1" branch="false" sampled="true" />
-                        <line number="14" hits="1" branch="false" />
+                        <line number="5" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                        <line number="6" hits="1" branch="false" sampled="true" />
+                        <line number="8" hits="1" branch="false" />
                       </lines>
                     </class>
                   </classes>
@@ -2104,6 +2152,13 @@ public class TrulicCoverageTests : IDisposable
         module Test.CoverageProofAndSample
 
         pure Shrink(x: Decimal): Rational
+        {
+          if (x > 0.0) {
+            return x * 0.5
+          } else {
+            return x
+          }
+
           verify "a negative amount is kept" {
             (-1.0) == -1.0
           }
@@ -2112,12 +2167,6 @@ public class TrulicCoverageTests : IDisposable
           }
           verify "a large amount shrinks by a third at least" forall (x: Decimal, scope: SampleScope) where (x > 100.0) && scope.Values == scope.Values {
             (x) <= x / 1.5
-          }
-        {
-          if (x > 0.0) {
-            return x * 0.5
-          } else {
-            return x
           }
         }
         shape SampleScope { Values: List<Integer> }
@@ -2140,9 +2189,9 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (14, 1, 1, 1, 1, 2, CoverageEvidence.ByExample, "14:3:If:1=ByProofOnly 14:3:If:0=ByExample"),
-                (15, 0, 1, 1, 0, 0, CoverageEvidence.ByProofOnly, ""),
-                (17, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (5, 1, 1, 1, 1, 2, CoverageEvidence.ByExample, "5:3:If:1=ByProofOnly 5:3:If:0=ByExample"),
+                (6, 0, 1, 1, 0, 0, CoverageEvidence.ByProofOnly, ""),
+                (8, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             Pin(fn));
         Assert.Equal(new EvidenceMix(ByExample: 1, ByProofOnly: 1, SampledOnly: 0, UnverifiedOnly: 0, Dead: 0, None: 0), fn.Mix);
@@ -2159,9 +2208,9 @@ public class TrulicCoverageTests : IDisposable
                     <class name="Test.CoverageProofAndSample.Shrink" filename="ProofAndSample.trulic" line-rate="1" branch-rate="1" complexity="2">
                       <methods />
                       <lines>
-                        <line number="14" hits="3" branch="true" condition-coverage="100% (2/2)" />
-                        <line number="15" hits="2" branch="false" proven="true" />
-                        <line number="17" hits="1" branch="false" />
+                        <line number="5" hits="3" branch="true" condition-coverage="100% (2/2)" />
+                        <line number="6" hits="2" branch="false" proven="true" />
+                        <line number="8" hits="1" branch="false" />
                       </lines>
                     </class>
                   </classes>
@@ -2185,9 +2234,9 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (11, 1, 0, 0, 1, 2, CoverageEvidence.ByExample, "11:3:If:1=ByExample 11:3:If:0=None"),
-                (12, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (14, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (5, 1, 0, 0, 1, 2, CoverageEvidence.ByExample, "5:3:If:1=ByExample 5:3:If:0=None"),
+                (6, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (8, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
             },
             Pin(fn));
         Assert.Equal(new EvidenceMix(ByExample: 1, ByProofOnly: 0, SampledOnly: 0, UnverifiedOnly: 0, Dead: 0, None: 1), fn.Mix);
@@ -2201,7 +2250,7 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("Abs.trulic", AbsSource);
         var fn = Assert.Single(TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables));
 
-        Assert.Equal(CoverageEvidence.None, fn.Lines.Single(l => l.Line == 14).Evidence);
+        Assert.Equal(CoverageEvidence.None, fn.Lines.Single(l => l.Line == 8).Evidence);
         Assert.Equal(new EvidenceMix(ByExample: 1, ByProofOnly: 0, SampledOnly: 0, UnverifiedOnly: 0, Dead: 0, None: 1), fn.Mix);
     }
 
@@ -2224,9 +2273,9 @@ public class TrulicCoverageTests : IDisposable
                     <class name="Test.CoverageForall.Abs" filename="Abs.trulic" line-rate="1" branch-rate="1" complexity="2">
                       <methods />
                       <lines>
-                        <line number="11" hits="2" branch="true" condition-coverage="100% (2/2)" />
-                        <line number="12" hits="1" branch="false" />
-                        <line number="14" hits="1" branch="false" proven="true" />
+                        <line number="5" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                        <line number="6" hits="1" branch="false" />
+                        <line number="8" hits="1" branch="false" proven="true" />
                       </lines>
                     </class>
                   </classes>
@@ -2244,10 +2293,6 @@ public class TrulicCoverageTests : IDisposable
         module Test.CoverageDead
 
         pure Sign(n: Integer): Integer
-          verify "signs" {
-            (-3) == -1
-            (4) == 1
-          }
         {
           if (n < 0) {
             return -1
@@ -2257,6 +2302,11 @@ public class TrulicCoverageTests : IDisposable
             } else {
               return 0
             }
+          }
+
+          verify "signs" {
+            (-3) == -1
+            (4) == 1
           }
         }
         """;
@@ -2269,9 +2319,10 @@ public class TrulicCoverageTests : IDisposable
     public void CodeAfterChain_HasTheSameDeadEvidenceAsTheDiagnostic(bool shortForm, bool reachable)
     {
         var source = "module Test.ChainCoverage\npure Pick(n: Integer): Integer\n"
-            + "verify \"rows\" { (-1) == 1\n(1) == 2" + (reachable ? "\n(0) == 99" : "") + " }\n{\n"
+            + "{\n"
             + "if (n < 0) { return 1; } else " + (shortForm ? "" : "{ ")
-            + "if (n " + (reachable ? ">" : ">=") + " 0) { return 2; }" + (shortForm ? "" : " }") + "\nreturn 99;\n}";
+            + "if (n " + (reachable ? ">" : ">=") + " 0) { return 2; }" + (shortForm ? "" : " }") + "\nreturn 99;\n"
+            + "verify \"rows\" { (-1) == 1\n(1) == 2" + (reachable ? "\n(0) == 99" : "") + " }\n}";
         var run = RunSource("Chain.trulic", source);
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
         Assert.Equal(reachable ? 0 : 1, run.Diagnostics.Count(d => d.Code == "TRULIC3022"));
@@ -2300,7 +2351,7 @@ public class TrulicCoverageTests : IDisposable
             rows += "\n(n: 0, " + string.Join(", ", flags.Select(i => $"flag{i}: " + (i == off ? "false" : "true"))) + ") == 0";
         var source = "module Test.Outer\npure Pick(n: Integer, "
             + string.Join(", ", flags.Select(i => $"flag{i}: Boolean")) + "): Integer\n"
-            + "verify \"rows\" { " + rows + " }\n{\n" + body + "\nreturn 99;\n}";
+            + "{\n" + body + "\nreturn 99;\nverify \"rows\" { " + rows + " }\n}";
         var run = RunSource("Outer.trulic", source);
         Assert.Equal(depth + 2, run.Results.Count);
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
@@ -2327,11 +2378,11 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (9, 2, 0, 0, 2, 2, CoverageEvidence.ByExample, "9:3:If:1=ByExample 9:3:If:0=ByExample"),
-                (10, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (12, 1, 0, 0, 1, 1, CoverageEvidence.ByExample, "12:5:If:1=ByExample 12:5:If:0=Dead"),
-                (13, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (15, 0, 0, 0, 0, 0, CoverageEvidence.Dead, ""),
+                (5, 2, 0, 0, 2, 2, CoverageEvidence.ByExample, "5:3:If:1=ByExample 5:3:If:0=ByExample"),
+                (6, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (8, 1, 0, 0, 1, 1, CoverageEvidence.ByExample, "8:5:If:1=ByExample 8:5:If:0=Dead"),
+                (9, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (11, 0, 0, 0, 0, 0, CoverageEvidence.Dead, ""),
             },
             Pin(fn));
         Assert.Equal(new EvidenceMix(ByExample: 3, ByProofOnly: 0, SampledOnly: 0, UnverifiedOnly: 0, Dead: 1, None: 0), fn.Mix);
@@ -2356,10 +2407,10 @@ public class TrulicCoverageTests : IDisposable
                     <class name="Test.CoverageDead.Sign" filename="Dead.trulic" line-rate="1" branch-rate="1" complexity="3">
                       <methods />
                       <lines>
-                        <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
-                        <line number="10" hits="1" branch="false" />
-                        <line number="12" hits="1" branch="true" condition-coverage="100% (1/1)" />
-                        <line number="13" hits="1" branch="false" />
+                        <line number="5" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                        <line number="6" hits="1" branch="false" />
+                        <line number="8" hits="1" branch="true" condition-coverage="100% (1/1)" />
+                        <line number="9" hits="1" branch="false" />
                       </lines>
                     </class>
                   </classes>
@@ -2375,7 +2426,7 @@ public class TrulicCoverageTests : IDisposable
     /// The false side of the last arm's guard leaves the match with no arm,
     /// and the match's exhaustiveness proof says no input does (#302,
     /// FallOffOutcomes). It is a dead outcome like one Z3 proves dead: out of
-    /// the branch totals, so line 11 counts the one side a row can take, and
+    /// the branch totals, so line 7 counts the one side a row can take, and
     /// the document reads fully covered with two rows. No TRULIC3022 names it,
     /// since there is no written code to remove.
     /// </summary>
@@ -2386,20 +2437,21 @@ public class TrulicCoverageTests : IDisposable
             module Test.FallOff
 
             pure Keep(n: Integer): Boolean
-              verify "rows" {
-                (3) == true
-                (-1) == false
-              }
             {
               return match n {
                 _ when n >= 0 => true
                 _ when n < 0 => false
               }
+
+              verify "rows" {
+                (3) == true
+                (-1) == false
+              }
             }
             """);
         Assert.Empty(run.Diagnostics);
         // The (3) row returns from the first arm, so it never reaches the
-        // second arm's guard: line 11 is hit by the (-1) row only.
+        // second arm's guard: line 7 is hit by the (-1) row only.
 
         var xml = CoberturaExporter.ToCoberturaXml(TrulicCoverage.Compute(run), _dir);
 
@@ -2415,9 +2467,9 @@ public class TrulicCoverageTests : IDisposable
                     <class name="Test.FallOff.Keep" filename="FallOff.trulic" line-rate="1" branch-rate="1" complexity="4">
                       <methods />
                       <lines>
-                        <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
-                        <line number="10" hits="2" branch="true" condition-coverage="100% (2/2)" />
-                        <line number="11" hits="1" branch="true" condition-coverage="100% (1/1)" />
+                        <line number="5" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                        <line number="6" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                        <line number="7" hits="1" branch="true" condition-coverage="100% (1/1)" />
                       </lines>
                     </class>
                   </classes>
@@ -2446,14 +2498,15 @@ public class TrulicCoverageTests : IDisposable
             pure Guarded(n: Integer): Integer
               rejects GuardError
               check n >= 0 rejects GuardError.Negative
+            {
+              return n + 1
+
               verify "happy" {
                 (5) == 6
               }
               verify "rejects negative" {
                 (-1) rejects GuardError.Negative
               }
-            {
-              return n + 1
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -2465,7 +2518,7 @@ public class TrulicCoverageTests : IDisposable
             new object[]
             {
                 (9, 2, 0, 2, 2, CoverageEvidence.ByExample, "9:9:Check:0=ByExample 9:9:Check:1=ByExample"),
-                (17, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (11, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(fn));
     }
@@ -2485,12 +2538,6 @@ public class TrulicCoverageTests : IDisposable
 
             pure Clamp(n: Integer): Integer
               rejects SizeError
-              verify "happy" {
-                (5) == 5
-              }
-              verify "rejects big" {
-                (1000) rejects SizeError.TooBig
-              }
             {
               match n {
                 >= 100 => {
@@ -2499,6 +2546,13 @@ public class TrulicCoverageTests : IDisposable
                 _ => {
                   return n
                 }
+              }
+
+              verify "happy" {
+                (5) == 5
+              }
+              verify "rejects big" {
+                (1000) rejects SizeError.TooBig
               }
             }
             """);
@@ -2511,11 +2565,11 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (16, 2, 0, 2, 2, CoverageEvidence.ByExample, "16:3:Match:0=ByExample 16:3:Match:1=ByExample"),
-                (17, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (18, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (20, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (21, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (10, 2, 0, 2, 2, CoverageEvidence.ByExample, "10:3:Match:0=ByExample 10:3:Match:1=ByExample"),
+                (11, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (12, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (14, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (15, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(fn));
     }
@@ -2532,9 +2586,6 @@ public class TrulicCoverageTests : IDisposable
             module Test.CoverageFallThrough
 
             pure Route(n: Integer): Integer
-              verify "guard falls through" {
-                (500) == 42
-              }
             {
               if (n > 100) {
                 match n {
@@ -2547,21 +2598,25 @@ public class TrulicCoverageTests : IDisposable
                 }
               }
               return 42
+
+              verify "guard falls through" {
+                (500) == 42
+              }
             }
             """);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (8,3): Route: the false side of `if (n > 100)` (line 8) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-            "TRULIC3005 (10,7): Route: arm `>= 1000 => { \u2026 }` (line 10) is reached by no verify row. The inputs (n = 1000) reach it: `trulic compile fix` adds the row `(1000) == ___`, and the expected value is yours to state");
+            "TRULIC3005 (5,3): Route: the false side of `if (n > 100)` (line 5) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            "TRULIC3005 (7,7): Route: arm `>= 1000 => { \u2026 }` (line 7) is reached by no verify row. The inputs (n = 1000) reach it: `trulic compile fix` adds the row `(1000) == ___`, and the expected value is yours to state");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
         var byLine = fn.Lines.ToDictionary(l => l.Line);
 
-        Assert.Equal(1, byLine[8].ExampleOutcomes);  // if: then taken only
-        Assert.Equal(2, byLine[8].TotalOutcomes);
-        Assert.Equal(1, byLine[14].Hits);            // fall-through arm body
-        Assert.Equal(1, byLine[18].Hits);            // return 42 after the guard
+        Assert.Equal(1, byLine[5].ExampleOutcomes);  // if: then taken only
+        Assert.Equal(2, byLine[5].TotalOutcomes);
+        Assert.Equal(1, byLine[11].Hits);            // fall-through arm body
+        Assert.Equal(1, byLine[15].Hits);            // return 42 after the guard
     }
 
     [Fact]
@@ -2577,22 +2632,20 @@ public class TrulicCoverageTests : IDisposable
             module Test.CoverageNested
 
             pure Inner(n: Integer): Integer
-              verify "inner arms" {
-                (2) == 20
-                (1) == 10
-              }
             {
               return match n {
                 2 => 20
                 1 => 10
                 _ => 0
               }
+
+              verify "inner arms" {
+                (2) == 20
+                (1) == 10
+              }
             }
 
             pure Outer(n: Integer): Integer
-              verify "outer one arm" {
-                (2) == 120
-              }
             {
               let doubled = Inner(n)
               return match doubled {
@@ -2600,33 +2653,37 @@ public class TrulicCoverageTests : IDisposable
                 20 => 120
                 _ => 100
               }
+
+              verify "outer one arm" {
+                (2) == 120
+              }
             }
             """);
         AssertErrorsMatchUntakenOutcomes(
             run,
-            IntWitnessOutcome("TRULIC3005 (12,5): Inner: arm `_ => 0` (line 12) is reached by no verify row. ", "n", v => v != 1 && v != 2),
-            actual => Assert.Equal("TRULIC3005 (23,5): Outer: arm `10 => 110` (line 23) is reached by no verify row. The inputs (n = 1) reach it: `trulic compile fix` adds the row `(1) == ___`, and the expected value is yours to state", actual),
-            IntWitnessOutcome("TRULIC3005 (25,5): Outer: arm `_ => 100` (line 25) is reached by no verify row. ", "n", v => v != 1 && v != 2));
+            IntWitnessOutcome("TRULIC3005 (8,5): Inner: arm `_ => 0` (line 8) is reached by no verify row. ", "n", v => v != 1 && v != 2),
+            actual => Assert.Equal("TRULIC3005 (21,5): Outer: arm `10 => 110` (line 21) is reached by no verify row. The inputs (n = 1) reach it: `trulic compile fix` adds the row `(1) == ___`, and the expected value is yours to state", actual),
+            IntWitnessOutcome("TRULIC3005 (23,5): Outer: arm `_ => 100` (line 23) is reached by no verify row. ", "n", v => v != 1 && v != 2));
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
 
         var outer = coverage.Single(f => f.Target == "Test.CoverageNested.Outer");
         var outerByLine = outer.Lines.ToDictionary(l => l.Line);
         // Exactly one of Outer's three outcomes is covered — arm `20 => 120`.
-        Assert.Equal(1, outerByLine[22].ExampleOutcomes);
-        Assert.Equal(3, outerByLine[22].TotalOutcomes);
-        Assert.Equal(0, outerByLine[23].Hits); // 10 => 110: never taken by Outer's row
-        Assert.Equal(1, outerByLine[24].Hits);
-        Assert.Equal(0, outerByLine[25].Hits);
+        Assert.Equal(1, outerByLine[20].ExampleOutcomes);
+        Assert.Equal(3, outerByLine[20].TotalOutcomes);
+        Assert.Equal(0, outerByLine[21].Hits); // 10 => 110: never taken by Outer's row
+        Assert.Equal(1, outerByLine[22].Hits);
+        Assert.Equal(0, outerByLine[23].Hits);
 
         var inner = coverage.Single(f => f.Target == "Test.CoverageNested.Inner");
         var innerByLine = inner.Lines.ToDictionary(l => l.Line);
         // Inner's own two rows cover its first two arms; the wildcard stays
         // untaken. (Outer's transitive execution of Inner is deliberately not
         // credited — coverage counts a function's own verify rows.)
-        Assert.Equal(2, innerByLine[9].ExampleOutcomes);
-        Assert.Equal(3, innerByLine[9].TotalOutcomes);
-        Assert.Equal(0, innerByLine[12].Hits);
+        Assert.Equal(2, innerByLine[5].ExampleOutcomes);
+        Assert.Equal(3, innerByLine[5].TotalOutcomes);
+        Assert.Equal(0, innerByLine[8].Hits);
     }
 
     [Fact]
@@ -2639,54 +2696,56 @@ public class TrulicCoverageTests : IDisposable
             module Test.CoverageMixed
 
             pure Cap(n: Integer): Integer
-              verify "then only" {
-                (15) == 10
-              }
             {
               if (n > 10) {
                 return 10
               }
               return n
+
+              verify "then only" {
+                (15) == 10
+              }
             }
 
             pure Fee(zone: Integer): Integer
-              verify "two rows" {
-                (1) == 5
-                (2) == 5
-              }
             {
               return table (zone) {
                 (1) => 5
                 (2) => 5
                 (_) => 12
               }
+
+              verify "two rows" {
+                (1) == 5
+                (2) == 5
+              }
             }
             """);
         AssertErrorsMatchUntakenOutcomes(
             run,
-            IntWitnessOutcome("TRULIC3005 (8,3): Cap: the false side of `if (n > 10)` (line 8) is reached by no verify row. ", "n", v => v <= 10),
-            IntWitnessOutcome("TRULIC3005 (23,5): Fee: table row `(_) => 12` (line 23) is reached by no verify row. ", "zone", v => v is not (1 or 2)));
+            IntWitnessOutcome("TRULIC3005 (5,3): Cap: the false side of `if (n > 10)` (line 5) is reached by no verify row. ", "n", v => v <= 10),
+            IntWitnessOutcome("TRULIC3005 (20,5): Fee: table row `(_) => 12` (line 20) is reached by no verify row. ", "zone", v => v is not (1 or 2)));
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
 
         var cap = coverage.Single(f => f.Target == "Test.CoverageMixed.Cap");
         var capByLine = cap.Lines.ToDictionary(l => l.Line);
-        // Line 8: if decision — then taken, implicit else never taken (the
+        // Line 5: if decision — then taken, implicit else never taken (the
         // lone verify input 15 satisfies n > 10), so 1 of 2 outcomes.
-        Assert.Equal(1, capByLine[8].ExampleOutcomes);
-        Assert.Equal(2, capByLine[8].TotalOutcomes);
-        Assert.Equal(1, capByLine[9].Hits);   // return 10; inside then
-        Assert.Equal(0, capByLine[11].Hits);  // return n; only reachable via else
+        Assert.Equal(1, capByLine[5].ExampleOutcomes);
+        Assert.Equal(2, capByLine[5].TotalOutcomes);
+        Assert.Equal(1, capByLine[6].Hits);   // return 10; inside then
+        Assert.Equal(0, capByLine[8].Hits);  // return n; only reachable via else
 
         var fee = coverage.Single(f => f.Target == "Test.CoverageMixed.Fee");
         var feeByLine = fee.Lines.ToDictionary(l => l.Line);
-        // Line 20: table decision — rows 1 and 2 taken, wildcard row not.
-        Assert.Equal(2, feeByLine[20].ExampleOutcomes);
-        Assert.Equal(3, feeByLine[20].TotalOutcomes);
-        Assert.Equal(1, feeByLine[21].Hits);
-        Assert.Equal(1, feeByLine[22].Hits);
+        // Line 17: table decision — rows 1 and 2 taken, wildcard row not.
+        Assert.Equal(2, feeByLine[17].ExampleOutcomes);
+        Assert.Equal(3, feeByLine[17].TotalOutcomes);
+        Assert.Equal(1, feeByLine[18].Hits);
+        Assert.Equal(1, feeByLine[19].Hits);
 
-        Assert.Equal(0, feeByLine[23].Hits);
+        Assert.Equal(0, feeByLine[20].Hits);
     }
 
     // Line numbers are load-bearing: assertions below reference them.
@@ -2694,13 +2753,14 @@ public class TrulicCoverageTests : IDisposable
         module Test.CoverageGuard
 
         pure Pick(a: Boolean, b: Boolean): Integer
-          verify "guard vetoed at the first conjunct" {
-            (false, true) == 0
-          }
         {
           return match a {
             _ when a && b => 1
             _ => 0
+          }
+
+          verify "guard vetoed at the first conjunct" {
+            (false, true) == 0
           }
         }
         """;
@@ -2716,27 +2776,27 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("Guarded.trulic", GuardedSource);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (9,5): Pick: arm `_ when a && b => 1` (line 9) is reached by no verify row. The inputs (a = true, b = true) reach it: `trulic compile fix` adds the row `(true, true) == ___`, and the expected value is yours to state",
-            "TRULIC3005 (9,12): Pick: the true side of guard `a` (line 9) is reached by no verify row. The inputs (a = true, b = false) reach it: `trulic compile fix` adds the row `(true, false) == ___`, and the expected value is yours to state",
-            "TRULIC3005 (9,17): Pick: the false side of guard `b` (line 9) is reached by no verify row. The inputs (a = true, b = false) reach it: `trulic compile fix` adds the row `(true, false) == ___`, and the expected value is yours to state",
-            "TRULIC3005 (9,17): Pick: the true side of guard `b` (line 9) is reached by no verify row. The inputs (a = true, b = true) reach it: `trulic compile fix` adds the row `(true, true) == ___`, and the expected value is yours to state");
+            "TRULIC3005 (6,5): Pick: arm `_ when a && b => 1` (line 6) is reached by no verify row. The inputs (a = true, b = true) reach it: `trulic compile fix` adds the row `(true, true) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (6,12): Pick: the true side of guard `a` (line 6) is reached by no verify row. The inputs (a = true, b = false) reach it: `trulic compile fix` adds the row `(true, false) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (6,17): Pick: the false side of guard `b` (line 6) is reached by no verify row. The inputs (a = true, b = false) reach it: `trulic compile fix` adds the row `(true, false) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (6,17): Pick: the true side of guard `b` (line 6) is reached by no verify row. The inputs (a = true, b = true) reach it: `trulic compile fix` adds the row `(true, true) == ___`, and the expected value is yours to state");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
         var byLine = fn.Lines.ToDictionary(l => l.Line);
 
-        // Line 9 carries both the guarded arm and its guard: the match's arm-0
+        // Line 6 carries both the guarded arm and its guard: the match's arm-0
         // outcome (untaken) plus the guard's 4 leaf outcomes, of which only
         // "leaf `a` was false" was recorded.
-        Assert.True(byLine[9].IsBranchLine);
-        Assert.Equal(1, byLine[9].ExampleOutcomes);
-        Assert.Equal(4, byLine[9].TotalOutcomes);
+        Assert.True(byLine[6].IsBranchLine);
+        Assert.Equal(1, byLine[6].ExampleOutcomes);
+        Assert.Equal(4, byLine[6].TotalOutcomes);
 
-        // Line 8 is the match decision: 1 of 2 arms taken.
-        Assert.True(byLine[8].IsBranchLine);
-        Assert.Equal(1, byLine[8].ExampleOutcomes);
-        Assert.Equal(2, byLine[8].TotalOutcomes);
-        Assert.Equal(1, byLine[10].Hits);
+        // Line 5 is the match decision: 1 of 2 arms taken.
+        Assert.True(byLine[5].IsBranchLine);
+        Assert.Equal(1, byLine[5].ExampleOutcomes);
+        Assert.Equal(2, byLine[5].TotalOutcomes);
+        Assert.Equal(1, byLine[7].Hits);
     }
 
     // Line numbers are load-bearing: assertions below reference them.
@@ -2744,14 +2804,15 @@ public class TrulicCoverageTests : IDisposable
         module Test.CoverageGuardNested
 
         pure Pick(n: Integer, m: Integer): Integer
-          verify "both guard polarities" {
-            (1, 0) == 1
-            (1, 5) == 0
-          }
         {
           return match n {
             _ when (match m { 0 => true, 1 => true, _ => false }) => 1
             _ => 0
+          }
+
+          verify "both guard polarities" {
+            (1, 0) == 1
+            (1, 5) == 0
           }
         }
         """;
@@ -2770,7 +2831,7 @@ public class TrulicCoverageTests : IDisposable
             {
                 var match = System.Text.RegularExpressions.Regex.Match(
                     actual,
-                    @"^TRULIC3005 \(10,34\): Pick: arm `1 => true` \(line 10\) is reached by no verify row\. The inputs \(n = (-?\d+), m = 1\) reach it: `trulic compile fix` adds the row `\(\1, 1\) == ___`, and the expected value is yours to state$");
+                    @"^TRULIC3005 \(6,34\): Pick: arm `1 => true` \(line 6\) is reached by no verify row\. The inputs \(n = (-?\d+), m = 1\) reach it: `trulic compile fix` adds the row `\(\1, 1\) == ___`, and the expected value is yours to state$");
                 Assert.True(match.Success, $"Unexpected diagnostic:\n{actual}");
             });
 
@@ -2778,19 +2839,19 @@ public class TrulicCoverageTests : IDisposable
         var fn = Assert.Single(coverage);
         var byLine = fn.Lines.ToDictionary(l => l.Line);
 
-        // Line 9 is the outer match: 2 arms, both taken.
-        Assert.True(byLine[9].IsBranchLine);
-        Assert.Equal(2, byLine[9].TotalOutcomes);
-        Assert.Equal(2, byLine[9].ExampleOutcomes);
+        // Line 5 is the outer match: 2 arms, both taken.
+        Assert.True(byLine[5].IsBranchLine);
+        Assert.Equal(2, byLine[5].TotalOutcomes);
+        Assert.Equal(2, byLine[5].ExampleOutcomes);
 
-        // Line 10 hosts two sites at the same column: the guard (a true/false
+        // Line 6 hosts two sites at the same column: the guard (a true/false
         // pair for its single leaf, both taken) and the nested 3-arm match it
         // evaluates (arms 0 and 2 taken). 2 + 3 outcomes, 2 + 2 covered.
         // Keyed by position alone the match shadowed the guard and was then
         // counted twice — 6 outcomes, with the guard's pair invisible.
-        Assert.True(byLine[10].IsBranchLine);
-        Assert.Equal(5, byLine[10].TotalOutcomes);
-        Assert.Equal(4, byLine[10].ExampleOutcomes);
+        Assert.True(byLine[6].IsBranchLine);
+        Assert.Equal(5, byLine[6].TotalOutcomes);
+        Assert.Equal(4, byLine[6].ExampleOutcomes);
     }
 
     // ---- #1281: the body-entry record and the three edge rules ----------
@@ -2831,13 +2892,14 @@ public class TrulicCoverageTests : IDisposable
               rejects GateError
               check n >= 0 rejects GateError.Negative
               check n <= 100 rejects GateError.TooBig
+            {
+              return n
+
               verify "each clause stops the rows it rejects" {
                 (5) == 5
                 (-1) rejects GateError.Negative
                 (500) rejects GateError.TooBig
               }
-            {
-              return n
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -2849,14 +2911,14 @@ public class TrulicCoverageTests : IDisposable
             {
                 (10, 3, 0, 2, 2, CoverageEvidence.ByExample, "10:9:Check:0=ByExample 10:9:Check:1=ByExample"),
                 (11, 2, 0, 2, 2, CoverageEvidence.ByExample, "11:9:Check:0=ByExample 11:9:Check:1=ByExample"),
-                (18, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (13, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(fn));
         // The clause that fired is the record's: the last clause reached by
         // a call whose body did not begin.
-        Assert.Equal(["Test.CoverageCheckCut.Gate(5) checks=2 body=True line=18 Returned 5"], Calls(Row(run, fn.Target, 13)));
-        Assert.Equal(["Test.CoverageCheckCut.Gate(-1) checks=1 body=False line=0 Rejected Negative"], Calls(Row(run, fn.Target, 14)));
-        Assert.Equal(["Test.CoverageCheckCut.Gate(500) checks=2 body=False line=0 Rejected TooBig"], Calls(Row(run, fn.Target, 15)));
+        Assert.Equal(["Test.CoverageCheckCut.Gate(5) checks=2 body=True line=13 Returned 5"], Calls(Row(run, fn.Target, 16)));
+        Assert.Equal(["Test.CoverageCheckCut.Gate(-1) checks=1 body=False line=0 Rejected Negative"], Calls(Row(run, fn.Target, 17)));
+        Assert.Equal(["Test.CoverageCheckCut.Gate(500) checks=2 body=False line=0 Rejected TooBig"], Calls(Row(run, fn.Target, 18)));
     }
 
     [Fact]
@@ -2889,40 +2951,45 @@ public class TrulicCoverageTests : IDisposable
               }
 
             pure Plus(n: Integer): Integer
+            {
+              return n + 1
+
               verify "plus" {
                 (100) == 101
               }
-            {
-              return n + 1
             }
 
             pure Share(rate: Rate): Integer
               rejects RateError
               check rate.Value > 0 rejects RateError.Zero
+            {
+              return rate.Value
+
               verify "share" {
                 (50) == 50
                 (0) rejects RateError.Zero
                 (Plus(100)) rejects RateError.OutOfRange
               }
-            {
-              return rate.Value
             }
 
             pure RateBoundary(n: Integer): Integer rejects RateError.OutOfRange
+            {
+              let rate: Rate = n; return n
+
               verify "lower bound" {
                 (-1) rejects RateError.OutOfRange
                 (0) == 0
               }
-            { let rate: Rate = n; return n }
+            }
             """, config);
         Assert.Equal(
-            ["TRULIC2173 29"],
+            ["TRULIC2173 33"],
             TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config)
                 .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
                 .Select(d => $"{d.Code} {d.Location.Line}"));
-        var boundary = Row(run, "Test.CoverageAliasBoundary.Share", 29);
+        var boundary = Row(run, "Test.CoverageAliasBoundary.Share", 33);
         Assert.Equal(VerificationState.Unverified, boundary.State);
-        Assert.Equal(["Test.CoverageAliasBoundary.Plus(100) checks=0 body=True line=20 Returned 101",
+        Assert.Equal(["Test.CoverageAliasBoundary.Plus(100) checks=0 body=True line=17 Returned 101",
             "check:Test.CoverageAliasBoundary.Rate() checks=1 body=False line=0 Returned False"], Calls(boundary));
 
         var share = Assert.Single(TrulicCoverage.Compute(run), f => f.Target == "Test.CoverageAliasBoundary.Share");
@@ -2930,8 +2997,8 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (25, 2, 0, 2, 2, CoverageEvidence.ByExample, "25:9:Check:0=ByExample 25:9:Check:1=ByExample"),
-                (32, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (26, 2, 0, 2, 2, CoverageEvidence.ByExample, "26:9:Check:0=ByExample 26:9:Check:1=ByExample"),
+                (28, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(share));
     }
@@ -2951,38 +3018,40 @@ public class TrulicCoverageTests : IDisposable
             }
 
             pure Sign(n: Integer): Integer
-              verify "sign" {
-                (5) == 1
-                (-5) == -1
-              }
             {
               if (n < 0) {
                 return -1
               }
               return 1
+
+              verify "sign" {
+                (5) == 1
+                (-5) == -1
+              }
             }
 
             pure Guarded(n: Integer): Integer
               rejects GateError
               check Sign(n) > 0 rejects GateError.Negative
+            {
+              return n + 1
+
               verify "guarded" {
                 (5) == 6
                 (-1) rejects GateError.Negative
               }
-            {
-              return n + 1
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
-        Assert.NotNull(Row(run, "Test.CoverageCheckCallee.Guarded", 24).BranchPath);
+        Assert.NotNull(Row(run, "Test.CoverageCheckCallee.Guarded", 28).BranchPath);
 
         var guarded = Assert.Single(TrulicCoverage.Compute(run), f => f.Target == "Test.CoverageCheckCallee.Guarded");
 
         Assert.Equal(
             new object[]
             {
-                (21, 2, 0, 2, 2, CoverageEvidence.ByExample, "21:9:Check:0=ByExample 21:9:Check:1=ByExample"),
-                (27, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (22, 2, 0, 2, 2, CoverageEvidence.ByExample, "22:9:Check:0=ByExample 22:9:Check:1=ByExample"),
+                (24, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(guarded));
     }
@@ -2990,8 +3059,8 @@ public class TrulicCoverageTests : IDisposable
     [Fact]
     public void RejectsRowThatLandsWithoutADecision_CreditsTheBodyLinesItRan()
     {
-        // Rule 2: the 101 row passes no decision; its landing at line 22
-        // rejects it. It ran lines 21 and 22, and not the return after them.
+        // Rule 2: the 101 row passes no decision; its landing at line 18
+        // rejects it. It ran lines 17 and 18, and not the return after them.
         var run = RunSource("Landing.trulic", """
             module Test.CoverageLanding
 
@@ -3008,22 +3077,26 @@ public class TrulicCoverageTests : IDisposable
 
             pure Percent(n: Integer): Integer
               rejects RateError
-              verify "lands or rejects" {
-                (50) == 50
-                (101) rejects RateError.OutOfRange
-              }
             {
               let percent = n
               let rate: Rate = percent
               return rate.Value
+
+              verify "lands or rejects" {
+                (50) == 50
+                (101) rejects RateError.OutOfRange
+              }
             }
 
             pure RateBoundary(n: Integer): Integer rejects RateError.OutOfRange
+            {
+              let rate: Rate = n; return n
+
               verify "lower bound" {
                 (-1) rejects RateError.OutOfRange
                 (0) == 0
               }
-            { let rate: Rate = n; return n }
+            }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
 
@@ -3032,13 +3105,13 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (21, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (22, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (23, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (17, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (18, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (19, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(percent));
-        Assert.Equal(["Test.CoverageLanding.Percent(101) checks=0 body=True line=22 Rejected OutOfRange",
-            "check:Test.CoverageLanding.Rate() checks=1 body=False line=0 Returned False"], Calls(Row(run, percent.Target, 18)));
+        Assert.Equal(["Test.CoverageLanding.Percent(101) checks=0 body=True line=18 Rejected OutOfRange",
+            "check:Test.CoverageLanding.Rate() checks=1 body=False line=0 Returned False"], Calls(Row(run, percent.Target, 23)));
     }
 
     // Line numbers are load-bearing. `Cap` rejects through its check, which
@@ -3053,42 +3126,44 @@ public class TrulicCoverageTests : IDisposable
         pure Cap(n: Integer): Integer
           rejects LimitError
           check n <= 100 rejects LimitError.TooBig
+        {
+          return n
+
           verify "cap" {
             (5) == 5
             (500) rejects LimitError.TooBig
           }
-        {
-          return n
         }
 
         pure Twice(n: Integer): Integer
           rejects LimitError
+        {
+          let capped = Cap(n)
+          return capped * 2
+
           verify "twice" {
             (2) == 4
             (300) rejects LimitError.TooBig
           }
-        {
-          let capped = Cap(n)
-          return capped * 2
         }
         """;
 
     [Fact]
     public void RejectsRowThatRejectsThroughACallee_CreditsTheBodyLinesItRan()
     {
-        // Rule 2: the 300 row rejects at line 25, where `Cap` rejects and the
-        // `let` hands the rejection on; it never reaches line 26.
+        // Rule 2: the 300 row rejects at line 22, where `Cap` rejects and the
+        // `let` hands the rejection on; it never reaches line 23.
         var run = RunSource("ThroughCallee.trulic", ThroughCalleeSource);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
-        Assert.Equal(new[] { new BranchStep(0, 0) }, Row(run, "Test.CoverageThroughCallee.Twice", 22).BranchPath);
+        Assert.Equal(new[] { new BranchStep(0, 0) }, Row(run, "Test.CoverageThroughCallee.Twice", 27).BranchPath);
 
         var twice = Assert.Single(TrulicCoverage.Compute(run), f => f.Target == "Test.CoverageThroughCallee.Twice");
 
         Assert.Equal(
             new object[]
             {
-                (25, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (26, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (22, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (23, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(twice));
     }
@@ -3102,20 +3177,20 @@ public class TrulicCoverageTests : IDisposable
 
         Assert.Equal(
             [
-                "Test.CoverageThroughCallee.Twice(2) checks=0 body=True line=26 Returned 4",
-                "Test.CoverageThroughCallee.Cap(2) checks=1 body=True line=15 Returned 2",
+                "Test.CoverageThroughCallee.Twice(2) checks=0 body=True line=23 Returned 4",
+                "Test.CoverageThroughCallee.Cap(2) checks=1 body=True line=11 Returned 2",
             ],
-            Calls(Row(run, "Test.CoverageThroughCallee.Twice", 21)));
+            Calls(Row(run, "Test.CoverageThroughCallee.Twice", 26)));
         Assert.Equal(
             [
-                "Test.CoverageThroughCallee.Twice(300) checks=0 body=True line=25 Rejected TooBig",
+                "Test.CoverageThroughCallee.Twice(300) checks=0 body=True line=22 Rejected TooBig",
                 "Test.CoverageThroughCallee.Cap(300) checks=1 body=False line=0 Rejected TooBig",
             ],
-            Calls(Row(run, "Test.CoverageThroughCallee.Twice", 22)));
+            Calls(Row(run, "Test.CoverageThroughCallee.Twice", 27)));
         // A row of the callee itself records the callee alone.
         Assert.Equal(
             ["Test.CoverageThroughCallee.Cap(500) checks=1 body=False line=0 Rejected TooBig"],
-            Calls(Row(run, "Test.CoverageThroughCallee.Cap", 12)));
+            Calls(Row(run, "Test.CoverageThroughCallee.Cap", 15)));
     }
 
     [Fact]
@@ -3130,13 +3205,14 @@ public class TrulicCoverageTests : IDisposable
 
             contextual IsLate(deadline: Instant): Boolean
               using [Moment, CauseId]
+            {
+              let cause = CauseId
+              return Moment > deadline
+
               verify "late" {
                 ("2026-03-01T00:00:00Z", Moment: "2026-03-02T00:00:00Z") == true
                 ("2026-03-01T00:00:00Z") == false
               }
-            {
-              let cause = CauseId
-              return Moment > deadline
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -3149,28 +3225,29 @@ public class TrulicCoverageTests : IDisposable
 
         Assert.Equal(
             "03/01/2026 00:00:00 +00:00 | Moment=03/02/2026 00:00:00 +00:00, CauseId=00000000-0000-0000-0000-000000000001",
-            Record(6));
+            Record(10));
         Assert.Equal(
             "03/01/2026 00:00:00 +00:00 | Moment=01/01/2026 00:00:00 +00:00, CauseId=00000000-0000-0000-0000-000000000001",
-            Record(7));
+            Record(11));
     }
 
     // Line numbers are load-bearing. The -5000000000 row takes the then side
-    // and overflows at line 10.
+    // and overflows at line 6.
     private const string UnverifiedSource = """
         module Test.CoverageUnverified
 
         pure Square(n: Integer): Integer
-          verify "square" {
-            (3) == 9
-            (-5000000000) == 0
-          }
         {
           if (n < 0) {
             let square = n * n
             return square
           }
           return n * n
+
+          verify "square" {
+            (3) == 9
+            (-5000000000) == 0
+          }
         }
         """;
 
@@ -3178,16 +3255,16 @@ public class TrulicCoverageTests : IDisposable
     public void UnverifiedRow_CreditsTheLinesAndOutcomesItRan_AndMeetsNoObligation()
     {
         // Rule 3: the crashed row keeps its path. It credits the then outcome
-        // and line 10, where it threw, in the report, and not line 11, which
+        // and line 6, where it threw, in the report, and not line 7, which
         // it never reached. Its outcome meets no obligation.
         var run = RunSource("Unverified.trulic", UnverifiedSource);
         AssertErrorsMatchUntakenOutcomes(
             run,
-            IntWitnessOutcome("TRULIC3005 (9,14): Square: then branch of `if (n < 0)` (line 9) is reached by no verify row. ", "n", v => v < 0));
-        var crashed = Row(run, "Test.CoverageUnverified.Square", 6);
+            IntWitnessOutcome("TRULIC3005 (5,14): Square: then branch of `if (n < 0)` (line 5) is reached by no verify row. ", "n", v => v < 0));
+        var crashed = Row(run, "Test.CoverageUnverified.Square", 13);
         Assert.Equal(VerificationState.Unverified, crashed.State);
         Assert.Equal(
-            ["Test.CoverageUnverified.Square(-5000000000) checks=0 body=True line=10 Threw Arithmetic operation resulted in an overflow."],
+            ["Test.CoverageUnverified.Square(-5000000000) checks=0 body=True line=6 Threw Arithmetic operation resulted in an overflow."],
             Calls(crashed));
 
         var fn = Assert.Single(TrulicCoverage.Compute(run));
@@ -3195,14 +3272,14 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (9, 1, 1, 1, 2, CoverageEvidence.ByExample, "9:3:If:1=UnverifiedOnly 9:3:If:0=ByExample"),
-                (10, 0, 1, 0, 0, CoverageEvidence.UnverifiedOnly, ""),
-                (11, 0, 0, 0, 0, CoverageEvidence.None, ""),
-                (13, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (5, 1, 1, 1, 2, CoverageEvidence.ByExample, "5:3:If:1=UnverifiedOnly 5:3:If:0=ByExample"),
+                (6, 0, 1, 0, 0, CoverageEvidence.UnverifiedOnly, ""),
+                (7, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (9, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(fn));
         Assert.Equal(
-            ["9:If:1 report=True obligation=False", "9:If:0 report=True obligation=True"],
+            ["5:If:1 report=True obligation=False", "5:If:0 report=True obligation=True"],
             fn.Outcomes.Select(o => $"{o.Key.Line}:{o.Key.Kind}:{o.Key.OutcomeId} report={o.CountsInReport} obligation={o.MeetsObligation}"));
         Assert.Equal(new EvidenceMix(ByExample: 1, ByProofOnly: 0, SampledOnly: 0, UnverifiedOnly: 1, Dead: 0, None: 0), fn.Mix);
     }
@@ -3211,20 +3288,20 @@ public class TrulicCoverageTests : IDisposable
     public void ReportAndObligationCounts_AreSeparateMembers_ACrashCountsInTheReportOnly()
     {
         // Review N1: each count names its side. The crashed row's outcome
-        // (9:If:1) and its line 10 count in the report and meet no
+        // (9:If:1) and its line 6 count in the report and meet no
         // obligation; the obligation side lists the outcome as unmet.
         var run = RunSource("Unverified.trulic", UnverifiedSource);
 
         var fn = Assert.Single(TrulicCoverage.Compute(run));
 
         Assert.Equal(
-            ["9 reported=2 obliged=1 report=True obligation=True",
-             "10 reported=0 obliged=0 report=True obligation=False",
-             "11 reported=0 obliged=0 report=False obligation=False",
-             "13 reported=0 obliged=0 report=True obligation=True"],
+            ["5 reported=2 obliged=1 report=True obligation=True",
+             "6 reported=0 obliged=0 report=True obligation=False",
+             "7 reported=0 obliged=0 report=False obligation=False",
+             "9 reported=0 obliged=0 report=True obligation=True"],
             fn.Lines.Select(l => $"{l.Line} reported={l.ReportedOutcomes} obliged={l.ObligedOutcomes} report={l.CountsInReport} obligation={l.MeetsObligation}"));
         Assert.Equal(
-            ["9:If:1 UnverifiedOnly"],
+            ["5:If:1 UnverifiedOnly"],
             fn.UnmetObligations().Select(o => $"{o.Key.Line}:{o.Key.Kind}:{o.Key.OutcomeId} {o.Evidence}"));
     }
 
@@ -3232,15 +3309,15 @@ public class TrulicCoverageTests : IDisposable
     public void ExampleOutcomes_CountsTheRowsOnly_NotTheReportNorTheObligation()
     {
         // Review N9: the third outcome count is the examples' alone. A proof
-        // meets the obligation without being an example (Abs line 11), and a
+        // meets the obligation without being an example (Abs line 7), and a
         // crash counts in the report without being either (Square line 9).
         var proven = Assert.Single(TrulicCoverage.Compute(RunSource("Abs.trulic", AbsSource)));
         var crashed = Assert.Single(TrulicCoverage.Compute(RunSource("Unverified.trulic", UnverifiedSource)));
 
         Assert.Equal(
-            ["Abs 11 example=1 obliged=2 reported=2 total=2",
-             "Square 9 example=1 obliged=1 reported=2 total=2"],
-            new[] { ("Abs", proven, 11), ("Square", crashed, 9) }.Select(c =>
+            ["Abs 5 example=1 obliged=2 reported=2 total=2",
+             "Square 5 example=1 obliged=1 reported=2 total=2"],
+            new[] { ("Abs", proven, 5), ("Square", crashed, 5) }.Select(c =>
             {
                 var line = Assert.Single(c.Item2.Lines, l => l.Line == c.Item3);
                 return $"{c.Item1} {line.Line} example={line.ExampleOutcomes} obliged={line.ObligedOutcomes} reported={line.ReportedOutcomes} total={line.TotalOutcomes}";
@@ -3266,10 +3343,10 @@ public class TrulicCoverageTests : IDisposable
                     <class name="Test.CoverageUnverified.Square" filename="Unverified.trulic" line-rate="0.75" branch-rate="1" complexity="2">
                       <methods />
                       <lines>
-                        <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
-                        <line number="10" hits="1" branch="false" unverified="true" />
-                        <line number="11" hits="0" branch="false" />
-                        <line number="13" hits="1" branch="false" />
+                        <line number="5" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                        <line number="6" hits="1" branch="false" unverified="true" />
+                        <line number="7" hits="0" branch="false" />
+                        <line number="9" hits="1" branch="false" />
                       </lines>
                     </class>
                   </classes>
@@ -3284,16 +3361,12 @@ public class TrulicCoverageTests : IDisposable
     [Fact]
     public void RowThatReturnsFromAnArm_DoesNotCreditTheLinesAfterTheMatch()
     {
-        // The 0 row returns at line 10, inside the first arm; `return 2` is on
+        // The 0 row returns at line 6, inside the first arm; `return 2` is on
         // its decision path but after the statement it left from.
         var run = RunSource("EarlyReturn.trulic", """
             module Test.CoverageEarlyReturn
 
             pure Route(n: Integer): Integer
-              verify "route" {
-                (0) == 1
-                (7) == 2
-              }
             {
               match n {
                 0 => {
@@ -3304,6 +3377,11 @@ public class TrulicCoverageTests : IDisposable
                 }
               }
               return 2
+
+              verify "route" {
+                (0) == 1
+                (7) == 2
+              }
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -3313,12 +3391,12 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (9, 2, 0, 2, 2, CoverageEvidence.ByExample, "9:3:Match:0=ByExample 9:3:Match:1=ByExample"),
+                (5, 2, 0, 2, 2, CoverageEvidence.ByExample, "5:3:Match:0=ByExample 5:3:Match:1=ByExample"),
+                (6, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (7, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (9, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
                 (10, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (11, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
                 (13, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (14, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (17, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(fn));
     }
@@ -3327,21 +3405,16 @@ public class TrulicCoverageTests : IDisposable
     public void RowThatCallsItsTargetTwice_CreditsOnlyTheLinesOneCallRan()
     {
         // Review B1: the third row runs Route(1), which returns from the arm
-        // on line 14, and Route(7), which takes the else side and returns on
-        // line 22. Line 20 (`return 2`) is on Route(1)'s side of the `if`,
+        // on line 9, and Route(7), which takes the else side and returns on
+        // line 17. Line 20 (`return 2`) is on Route(1)'s side of the `if`,
         // after the statement it returned from, and Route(7) never took
         // that side, so no call ran it. Route(7) is the row's expected side,
-        // which credits nothing (review B6): line 22 counts the second row
+        // which credits nothing (review B6): line 17 counts the second row
         // only.
         var run = RunSource("TwoCalls.trulic", """
             module Test.CoverageTwoCalls
 
             pure Route(n: Integer): Integer
-              verify "route" {
-                (1) == 1
-                (7) == 3
-                (1) == it(7) - 2
-              }
             {
               if (n < 5) {
                 match n {
@@ -3356,12 +3429,18 @@ public class TrulicCoverageTests : IDisposable
                 return 2
               }
               return 3
+
+              verify "route" {
+                (1) == 1
+                (7) == 3
+                (1) == it(7) - 2
+              }
             }
             """);
         // The `_` arm is left untaken on purpose.
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (16,7): Route: arm `_ => { \u2026 }` (line 16) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
+            "TRULIC3005 (11,7): Route: arm `_ => { \u2026 }` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
         Assert.All(run.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
 
         var fn = Assert.Single(TrulicCoverage.Compute(run));
@@ -3369,15 +3448,15 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (10, 3, 0, 2, 2, CoverageEvidence.ByExample, "10:3:If:1=ByExample 10:3:If:0=ByExample"),
-                (11, 2, 0, 1, 2, CoverageEvidence.ByExample, "11:5:Match:0=ByExample 11:5:Match:1=None"),
-                (12, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (13, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (14, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (16, 0, 0, 0, 0, CoverageEvidence.None, ""),
-                (17, 0, 0, 0, 0, CoverageEvidence.None, ""),
-                (20, 0, 0, 0, 0, CoverageEvidence.None, ""),
-                (22, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (5, 3, 0, 2, 2, CoverageEvidence.ByExample, "5:3:If:1=ByExample 5:3:If:0=ByExample"),
+                (6, 2, 0, 1, 2, CoverageEvidence.ByExample, "6:5:Match:0=ByExample 6:5:Match:1=None"),
+                (7, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (8, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (9, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (11, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (12, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (15, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (17, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(fn));
     }
@@ -3386,10 +3465,10 @@ public class TrulicCoverageTests : IDisposable
     public void RowThatThrowsBeforeADecisionLaterInItsStatement_CreditsNeitherTheDecisionNorItsOutcomes()
     {
         // Review thread 4429899697: the -5000000000 row overflows in `n * n`
-        // on line 15, inside the `let` that begins on line 14, before the
-        // `match` on line 16 of the same statement runs. The row began the
-        // statement, so line 14 counts it; it never reached the match, so
-        // neither line 16 nor an arm does.
+        // on line 11, inside the `let` that begins on line 10, before the
+        // `match` on line 12 of the same statement runs. The row began the
+        // statement, so line 10 counts it; it never reached the match, so
+        // neither line 12 nor an arm does.
         var run = RunSource("ThrowMidStatement.trulic", """
             module Test.CoverageThrowMidStatement
 
@@ -3399,10 +3478,6 @@ public class TrulicCoverageTests : IDisposable
             }
 
             pure Measure(n: Integer): Integer
-              verify "measure" {
-                (3) == 10
-                (-5000000000) == 0
-              }
             {
               let pair = Pair {
                 Square: n * n,
@@ -3412,25 +3487,30 @@ public class TrulicCoverageTests : IDisposable
                 }
               }
               return pair.Square + pair.Sign
+
+              verify "measure" {
+                (3) == 10
+                (-5000000000) == 0
+              }
             }
             """);
         // The `< 0` arm is left untaken on purpose: the row that would take it
         // overflows first.
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (17,7): Measure: arm `< 0 => 0 - 1` (line 17) is reached by no verify row. The inputs (n = -1) reach it: `trulic compile fix` adds the row `(-1) == ___`, and the expected value is yours to state");
-        Assert.Equal(VerificationState.Unverified, Row(run, "Test.CoverageThrowMidStatement.Measure", 11).State);
+            "TRULIC3005 (13,7): Measure: arm `< 0 => 0 - 1` (line 13) is reached by no verify row. The inputs (n = -1) reach it: `trulic compile fix` adds the row `(-1) == ___`, and the expected value is yours to state");
+        Assert.Equal(VerificationState.Unverified, Row(run, "Test.CoverageThrowMidStatement.Measure", 21).State);
 
         var fn = Assert.Single(TrulicCoverage.Compute(run));
 
         Assert.Equal(
             new object[]
             {
-                (14, 1, 1, 0, 0, CoverageEvidence.ByExample, ""),
-                (16, 1, 0, 1, 2, CoverageEvidence.ByExample, "16:11:Match:0=None 16:11:Match:1=ByExample"),
-                (17, 0, 0, 0, 0, CoverageEvidence.None, ""),
-                (18, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (21, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (10, 1, 1, 0, 0, CoverageEvidence.ByExample, ""),
+                (12, 1, 0, 1, 2, CoverageEvidence.ByExample, "12:11:Match:0=None 12:11:Match:1=ByExample"),
+                (13, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (14, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (17, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(fn));
     }
@@ -3438,20 +3518,15 @@ public class TrulicCoverageTests : IDisposable
     [Fact]
     public void RowThatReturnsFromAStatementArm_CreditsTheWholeArmStatement()
     {
-        // Review B2: the arm on line 11 is a `return` statement, not a block.
-        // The (1, 1) and (1, 2) rows run it through line 16, both outcomes of
-        // the inner `match m` on line 12 among it. The arm body is the
+        // Review B2: the arm on line 6 is a `return` statement, not a block.
+        // The (1, 1) and (1, 2) rows run it through line 11, both outcomes of
+        // the inner `match m` on line 7 among it. The arm body is the
         // statement the call left from, so its end is the statement's last
         // line, not its first.
         var run = RunSource("ArmStatement.trulic", """
             module Test.CoverageArmStatement
 
             pure Pick(n: Integer, m: Integer): Integer
-              verify "pick" {
-                (1, 1) == 10
-                (1, 2) == 20
-                (2, 1) == 0
-              }
             {
               match n {
                 1 => return 0 + match n {
@@ -3462,6 +3537,12 @@ public class TrulicCoverageTests : IDisposable
                 }
                 _ => return 0
               }
+
+              verify "pick" {
+                (1, 1) == 10
+                (1, 2) == 20
+                (2, 1) == 0
+              }
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -3472,12 +3553,12 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (10, 3, 0, 2, 2, CoverageEvidence.ByExample, "10:3:Match:0=ByExample 10:3:Match:1=ByExample"),
-                (11, 2, 0, 1, 1, CoverageEvidence.ByExample, "11:21:Match:0=ByExample"),
-                (12, 2, 0, 2, 2, CoverageEvidence.ByExample, "12:12:Match:0=ByExample 12:12:Match:1=ByExample"),
-                (13, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (14, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (17, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (5, 3, 0, 2, 2, CoverageEvidence.ByExample, "5:3:Match:0=ByExample 5:3:Match:1=ByExample"),
+                (6, 2, 0, 1, 1, CoverageEvidence.ByExample, "6:21:Match:0=ByExample"),
+                (7, 2, 0, 2, 2, CoverageEvidence.ByExample, "7:12:Match:0=ByExample 7:12:Match:1=ByExample"),
+                (8, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (9, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (12, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(fn));
     }
@@ -3485,11 +3566,11 @@ public class TrulicCoverageTests : IDisposable
     [Fact]
     public void RowThatLeavesFromAMultiLineExpressionArm_CreditsTheWholeArmStatement()
     {
-        // Review B2: the `_` arm of the statement match on line 24 is an
-        // expression statement over lines 26 to 29, a rejecting call the
+        // Review B2: the `_` arm of the statement match on line 20 is an
+        // expression statement over lines 22 to 29, a rejecting call the
         // statement rule propagates. Only the (2, -5) row takes the `_` arm
-        // of the `match m` on line 26, on line 28; it then rejects in the
-        // call, so the call leaves from the statement that begins on line 26
+        // of the `match m` on line 22, on line 24; it then rejects in the
+        // call, so the call leaves from the statement that begins on line 22
         // and runs it through line 29.
         var run = RunSource("ArmExpression.trulic", """
             module Test.CoverageArmExpression
@@ -3499,21 +3580,17 @@ public class TrulicCoverageTests : IDisposable
             pure Check(n: Integer): Integer
               rejects E
               check n >= 0 rejects E.Negative
+            {
+              return n
+
               verify "check" {
                 (1) == 1
                 (-1) rejects E.Negative
               }
-            {
-              return n
             }
 
             pure Route(n: Integer, m: Integer): Integer
               rejects E
-              verify "route" {
-                (1, 1) == 1
-                (2, 1) == 2
-                (2, -5) rejects E.Negative
-              }
             {
               match n {
                 1 => return 1
@@ -3523,6 +3600,12 @@ public class TrulicCoverageTests : IDisposable
                 }) }
               }
               return n
+
+              verify "route" {
+                (1, 1) == 1
+                (2, 1) == 2
+                (2, -5) rejects E.Negative
+              }
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -3533,12 +3616,12 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (24, 3, 0, 2, 2, CoverageEvidence.ByExample, "24:3:Match:0=ByExample 24:3:Match:1=ByExample"),
-                (25, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (26, 2, 0, 2, 2, CoverageEvidence.ByExample, "26:36:Match:0=ByExample 26:36:Match:1=ByExample"),
+                (20, 3, 0, 2, 2, CoverageEvidence.ByExample, "20:3:Match:0=ByExample 20:3:Match:1=ByExample"),
+                (21, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (22, 2, 0, 2, 2, CoverageEvidence.ByExample, "22:36:Match:0=ByExample 22:36:Match:1=ByExample"),
+                (23, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (24, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
                 (27, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (28, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (31, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(fn));
     }
@@ -3559,9 +3642,6 @@ public class TrulicCoverageTests : IDisposable
 
             pure Walk(n: Integer, m: Integer): Integer
               rejects E
-              verify "walk" {
-                (1, 1) == 1
-              }
             {
               let a = n + match m {
                 _ => 1
@@ -3602,15 +3682,19 @@ public class TrulicCoverageTests : IDisposable
                   _ => 1
                 }
               }
+
+              verify "walk" {
+                (1, 1) == 1
+              }
             }
             """);
         var emitted = string.Join("\n", Compiler.CodeGen.CSharpEmitter.Emit(module, sourceFile: "Sweep.trulic").Select(e => e.SourceText));
         var stored = System.Text.RegularExpressions.Regex.Matches(emitted, @"^\s*__line = (\d+);", System.Text.RegularExpressions.RegexOptions.Multiline)
             .Select(m => int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
             .ToHashSet();
-        // The arm bodies that are not blocks, on lines 18, 21, 22, 25, 26,
-        // 29, 39 and 45, are statements the emitter stores.
-        Assert.Superset(new HashSet<int> { 18, 21, 22, 25, 26, 29, 39, 45 }, stored);
+        // The arm bodies that are not blocks, on lines 15, 18, 19, 22, 23,
+        // 26, 36 and 42, are statements the emitter stores.
+        Assert.Superset(new HashSet<int> { 15, 18, 19, 22, 23, 26, 36, 42 }, stored);
 
         var hir = Trulic.Compiler.Hir.HirBinder.Bind([module])[0];
         var body = hir.DeclarationsOf<Trulic.Compiler.Hir.BoundFunctionDecl>().Single().Body!;
@@ -3618,7 +3702,7 @@ public class TrulicCoverageTests : IDisposable
 
         Assert.Empty(stored.Where(line => !ends.ContainsKey(line)).Order());
         Assert.Equal(
-            new[] { (11, 12), (17, 35), (18, 19), (25, 31), (26, 27), (29, 31), (38, 47), (39, 40), (45, 47) },
-            new[] { 11, 17, 18, 25, 26, 29, 38, 39, 45 }.Select(line => (line, ends[line])));
+            new[] { (8, 9), (14, 32), (15, 16), (22, 28), (23, 24), (26, 28), (35, 44), (36, 37), (42, 44) },
+            new[] { 8, 14, 15, 22, 23, 26, 35, 36, 42 }.Select(line => (line, ends[line])));
     }
 }

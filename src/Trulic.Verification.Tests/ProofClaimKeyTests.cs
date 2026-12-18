@@ -21,18 +21,23 @@ public sealed class ProofClaimKeyTests : IDisposable
         shape Box { Size: Integer }
 
         pure Grow(b: Box): Integer
-          verify "grows" { (Box { Size: 1 }) == 2 }
         {
           return b.Size + 1
+
+          verify "grows" { (Box { Size: 1 }) == 2 }
         }
 
         pure Twice(n: Integer): Integer
-          verify "doubles" { (2) == 4 }
         {
           return n * 2
+
+          verify "doubles" { (2) == 4 }
         }
 
         pure Measure(b: Box): Integer
+        {
+          return b.Size
+
           verify "measures" { (Box { Size: 3 }) == 3 }
           verify "a receiver call" forall (b) {
             (b) == b.Grow() - 1
@@ -46,28 +51,28 @@ public sealed class ProofClaimKeyTests : IDisposable
           verify "applications under a branch" forall (b) where b.Size >= 0 {
             (b) == (b.Size > 0 ? it(b) : it(Box { Size: 0 }) + b.Size)
           }
-        {
-          return b.Size
         }
 
         pure Sum(a: Integer, b: Integer): Integer
+        {
+          return a + b
+
           verify "adds" { (1, 2) == 3 }
           verify "addition commutes" forall (a, b) {
             (a, b) == it(b, a)
             (a, 0) == match a { 0 => it(0, 0), _ => it(0, a) }
           }
-        {
-          return a + b
         }
 
         pure Zero(): Integer
+        {
+          return 0
+
           verify "zero" { () == 0 }
           verify "a bare subject" forall (n: Integer) {
             () == it - 0
             () == match it { 0 => it, _ => n }
           }
-        {
-          return 0
         }
         """;
 
@@ -86,16 +91,18 @@ public sealed class ProofClaimKeyTests : IDisposable
             shape Box { Size: Integer }
 
             pure Grow(box: Box): Integer
-              verify "zero" { (Box { Size: 0 }) == 0 }
             {
               return box.Size
+
+              verify "zero" { (Box { Size: 0 }) == 0 }
             }
 
             pure Measure(b: Box): Integer
-              verify "zero" { (Box { Size: 0 }) == 0 }
-              verify "same size" forall (b) { (b) == b.Grow() }
             {
               return b.Size
+
+              verify "zero" { (Box { Size: 0 }) == 0 }
+              verify "same size" forall (b) { (b) == b.Grow() }
             }
             """;
 

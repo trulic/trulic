@@ -352,9 +352,10 @@ public class SemanticTokensHandlerTests
             }
 
             pure Transfer(to: Decimal, by: Decimal): Decimal
-              verify "p" forall (a, b) where a > 0 { (a, b) == ((a + b) / 2 rounded Floor to 2) }
             {
               return (to + by) / 2 rounded Floor to 2
+
+              verify "p" forall (a, b) where a > 0 { (a, b) == ((a + b) / 2 rounded Floor to 2) }
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -382,16 +383,16 @@ public class SemanticTokensHandlerTests
         Assert.Equal(TrulicSemanticTokenTypes.EnumMember, TypeAt(9, "Away"));
         Assert.NotEqual(TrulicSemanticTokenTypes.Keyword, TypeAt(12, "to"));
         Assert.NotEqual(TrulicSemanticTokenTypes.Keyword, TypeAt(12, "by"));
-        Assert.Equal(TrulicSemanticTokenTypes.Parameter, TypeAt(15, "to", occurrence: 0));
-        Assert.Equal(TrulicSemanticTokenTypes.Parameter, TypeAt(15, "by"));
+        Assert.Equal(TrulicSemanticTokenTypes.Parameter, TypeAt(14, "to", occurrence: 0));
+        Assert.Equal(TrulicSemanticTokenTypes.Parameter, TypeAt(14, "by"));
 
         // Keyword positions: verify, forall, where, rounded, Floor, to.
-        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(13, "verify"));
-        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(13, "forall"));
-        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(13, "where"));
-        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(15, "rounded"));
-        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(15, "Floor"));
-        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(15, "to", occurrence: 1));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(16, "verify"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(16, "forall"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(16, "where"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(14, "rounded"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(14, "Floor"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(14, "to", occurrence: 1));
     }
 
     [Fact]
@@ -405,23 +406,24 @@ public class SemanticTokensHandlerTests
             }
 
             pure Calc(flag: Boolean, a: Rational): Rational
+            {
+              return flag ? (a / 2 rounded Floor to 2) : 0.00
+
               verify "calc" {
                 (true, 5.00) == 2.50
                 (false, 5.00) == 0.00
               }
-            {
-              return flag ? (a / 2 rounded Floor to 2) : 0.00
             }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///ctx-lsp.trulic", source);
 
-        // `Floor` on line 3 is the `shape Floor` declaration; `Floor` on line 13 after `rounded` is a keyword.
+        // `Floor` on line 3 is the `shape Floor` declaration; `Floor` on line 10 after `rounded` is a keyword.
         var shapeLine = source.Replace("\r\n", "\n").Split('\n');
         var declCol = shapeLine[2].IndexOf("Floor", StringComparison.Ordinal) + 1;
-        var kwCol = shapeLine[12].IndexOf("Floor", StringComparison.Ordinal) + 1;
+        var kwCol = shapeLine[9].IndexOf("Floor", StringComparison.Ordinal) + 1;
         Assert.NotNull(SymbolFinder.FindSymbolAtPosition(workspace, "file:///ctx-lsp.trulic", 3, declCol));
-        Assert.Null(SymbolFinder.FindSymbolAtPosition(workspace, "file:///ctx-lsp.trulic", 13, kwCol));
+        Assert.Null(SymbolFinder.FindSymbolAtPosition(workspace, "file:///ctx-lsp.trulic", 10, kwCol));
 
         // Hover on `impl` in an extern module header must not report module hover.
         const string externMod = "extern module T.Host impl \"Host.impl.cs\"\npublic extern Ping(): Integer";

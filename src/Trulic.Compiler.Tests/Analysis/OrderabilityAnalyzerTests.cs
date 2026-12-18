@@ -164,11 +164,12 @@ public sealed class OrderabilityAnalyzerTests
             module Test.Claims
 
             pure Count(xs: List<List<Integer>>): Integer
+            {
+              return xs.Length
+
               verify "sort is outside emitted code" forall (xs: List<List<Integer>>) {
                 (Count(xs.sort(x => x))) == xs.Length
               }
-            {
-              return xs.Length
             }
             """);
 
@@ -183,10 +184,13 @@ public sealed class OrderabilityAnalyzerTests
             shape Key { Value: Integer }
 
             pure Echo(value: Key): Key
+            {
+              return value
+
               verify "aggregate ordering" forall (value: Key) {
                 (Echo(value)) < value
               }
-            { return value }
+            }
             """;
         var module = TrulicParser.Parse(source);
         var diagnostics = OperatorAnalyzer.Analyze(module, null, ModuleAnalysis.Build(module, [module]));

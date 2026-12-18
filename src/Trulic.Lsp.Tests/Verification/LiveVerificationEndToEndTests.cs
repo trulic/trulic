@@ -38,8 +38,11 @@ public class LiveVerificationEndToEndTests
         var rates = Parse("""
             module Dx.Fee
             pure Fee(rush: Boolean): Integer
+            {
+              return rush ? 12 : 5
+
               verify "standard" { (false) == 5 }
-            { return rush ? 12 : 5 }
+            }
             """);
         var changed = new ConcurrentQueue<string>();
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null,
@@ -72,11 +75,14 @@ public class LiveVerificationEndToEndTests
         var source = $$"""
             module Dx.Rates
             pure Band(n: Integer): Boolean
+            {
+              return Below(n)
+
               verify "boundary" {
                 (-1) == false
                 (0) == false
               }
-            { return Below(n) }
+            }
             private pure Below(n: Integer): Boolean
             { return {{decision}} }
             """;
@@ -92,13 +98,13 @@ public class LiveVerificationEndToEndTests
                 .Where(d => d.Code?.String is "TRULIC3010" or "TRULIC3005")
                 .Select(d => $"{d.Code?.String} {d.Range.Start.Line + 1}:{d.Range.Start.Character + 1} {d.Message}")];
         }
-        string Failure(int line) => $"TRULIC3010 4:5 Band \"boundary\" row 1 (n = -1). Below selected {arm} at {line}:{column}: expected: false — actual:   true";
-        string Missing(int line) => $"TRULIC3005 {line}:{column} Below: {arm} (line {line}) needs passing evidence. Band \"boundary\" row 1 at 4:5 reached it and failed.";
-        Assert.Equal([Failure(9), Missing(9)], await Errors(source));
+        string Failure(int line) => $"TRULIC3010 7:5 Band \"boundary\" row 1 (n = -1). Below selected {arm} at {line}:{column}: expected: false — actual:   true";
+        string Missing(int line) => $"TRULIC3005 {line}:{column} Below: {arm} (line {line}) needs passing evidence. Band \"boundary\" row 1 at 7:5 reached it and failed.";
+        Assert.Equal([Failure(12), Missing(12)], await Errors(source));
         var moved = source.Replace("{ return " + decision, "\n{ return " + decision, StringComparison.Ordinal);
-        Assert.Equal([Failure(10), Missing(10)], await Errors(moved));
+        Assert.Equal([Failure(13), Missing(13)], await Errors(moved));
         var mixed = moved.Replace("(0) == false", "(-2) == true\n    (0) == false", StringComparison.Ordinal);
-        Assert.Equal([Failure(11)], await Errors(mixed));
+        Assert.Equal([Failure(14)], await Errors(mixed));
         Assert.Empty(await Errors(mixed.Replace("(-1) == false", "(-1) == true", StringComparison.Ordinal)));
     }
 
@@ -116,11 +122,14 @@ public class LiveVerificationEndToEndTests
             error E { Invalid }
             pure Score(s: Status): Integer
               rejects E check s != Status.Closed rejects E.Invalid
+            {
+              return {{decision}}
+
               verify "scores" {
                 (Status.Open) == 1
                 (Status.Closed) rejects E.Invalid
               }
-            { return {{decision}} }
+            }
             """;
         workspace.OpenDocument(uri, source);
         async Task<(string?, int, int)[]> Errors(string text)
@@ -136,7 +145,7 @@ public class LiveVerificationEndToEndTests
         Assert.Empty(await Errors(source));
         var open = source.Replace("rejects E check s != Status.Closed rejects E.Invalid", "", StringComparison.Ordinal)
             .Replace("(Status.Closed) rejects E.Invalid", "", StringComparison.Ordinal);
-        Assert.Equal([("TRULIC3005", 10, column)], await Errors(open));
+        Assert.Equal([("TRULIC3005", 7, column)], await Errors(open));
         Assert.Empty(await Errors(source));
     }
 
@@ -161,12 +170,15 @@ public class LiveVerificationEndToEndTests
                 error E { Invalid }
                 pure Score(s: Stat): Integer
                   {{contract}}
+                {
+                  return {{decision}}
+
                   verify "scores" {
                     (Stat.Open) == 1
                     (Stat.Closed) == 3
                     {{row}}
                   }
-                { return {{decision}} }
+                }
                 """));
             await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
             return [.. coordinator.ExtraDiagnosticsForFile("app.trulic")
@@ -178,7 +190,7 @@ public class LiveVerificationEndToEndTests
         const string rejection = "(Stat.Pending) rejects E.Invalid";
         Assert.Empty(await Errors("Stat, Status", check, rejection));
         Assert.Empty(await Errors("Stat", check, rejection));
-        Assert.Equal([("TRULIC3005", 11, column)], await Errors("Stat", "", ""));
+        Assert.Equal([("TRULIC3005", 7, column)], await Errors("Stat", "", ""));
         Assert.Empty(await Errors("Stat", "", "(Stat.Pending) == 4"));
         Assert.Empty(await Errors("Stat", check, rejection));
     }
@@ -194,11 +206,12 @@ public class LiveVerificationEndToEndTests
             module E2E.Verify
 
             pure F(n: Integer): Integer
+            {
+              return n + 100
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n + 100
             }
             """);
 
@@ -240,11 +253,12 @@ public class LiveVerificationEndToEndTests
             module E2E.Pass
 
             pure G(n: Integer): Integer
+            {
+              return n * 2
+
               verify "G basic" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -277,17 +291,19 @@ public class LiveVerificationEndToEndTests
         var source = gap is null ? $$"""
             module Audit.Bands
             pure Fees(ks: List<Integer>): List<Integer>
-              verify "rates" { ([19, 21, 20]) == [5, 12] }
             {
               return ks.filter(k => k != 20).map(k => {{decision}})
+
+              verify "rates" { ([19, 21, 20]) == [5, 12] }
             }
             """ : $$"""
             module Audit.Bands
             pure Fee(k: Integer): Integer
-              verify "rates" { (19) == 5
-                (21) == 12 }
             {
               return {{decision}}
+
+              verify "rates" { (19) == 5
+                (21) == 12 }
             }
             """;
         var configPath = Path.GetTempFileName();
@@ -308,7 +324,7 @@ public class LiveVerificationEndToEndTests
             var diagnostic = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri),
                 d => d.Code?.String == "TRULIC3027");
             Assert.Equal("Error", diagnostic.Severity.ToString());
-            Assert.Equal(gap is null ? (4, 42) : (5, 9), (diagnostic.Range.Start.Line, diagnostic.Range.Start.Character));
+            Assert.Equal(gap is null ? (3, 42) : (3, 9), (diagnostic.Range.Start.Line, diagnostic.Range.Start.Character));
             Assert.Equal(gap is null
                 ? "Cannot establish decision coverage. The verifier cannot determine which inputs reach this decision."
                     + "\nAdd an unguarded wildcard (_) fallback for all inputs."
@@ -338,9 +354,12 @@ public class LiveVerificationEndToEndTests
         const string source = """
             module E2E.Filter
             pure Id(n: Integer): Integer
+            {
+              return n
+
               verify "one" { (1) == 1 }
               verify "all" forall (n) where n * n >= 0 { (n) == n }
-            { return n }
+            }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);
@@ -356,7 +375,7 @@ public class LiveVerificationEndToEndTests
         var diagnostic = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri));
         Assert.Equal("TRULIC3026", diagnostic.Code?.String);
         Assert.Equal(OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.Equal((3, 32), (diagnostic.Range.Start.Line, diagnostic.Range.Start.Character));
+        Assert.Equal((6, 32), (diagnostic.Range.Start.Line, diagnostic.Range.Start.Character));
         Assert.Equal(claim.Message, diagnostic.Message);
     }
 
@@ -368,12 +387,13 @@ public class LiveVerificationEndToEndTests
             module E2E.Vacuous
 
             pure Identity(n: Integer): Integer
+            {
+              return n
+
               verify "identity" { (1) == 1 }
               verify "contradictory domain" forall (n) where n > 0 && n < 0 {
                 (n) == n
               }
-            {
-              return n
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -412,12 +432,13 @@ public class LiveVerificationEndToEndTests
             module E2E.VacuousShift
 
             pure Identity(n: Integer): Integer
+            {
+              return n
+
               verify "identity" { (1) == 1 }
               verify "positive" forall (n) where n > 0 {
                 (n) > 0
               }
-            {
-              return n
             }
             """;
         var cacheRoot = Path.Combine(Path.GetTempPath(), "trulic-lsp-evidence-" + Guid.NewGuid().ToString("N"));
@@ -466,12 +487,13 @@ public class LiveVerificationEndToEndTests
             module E2E.CacheProjection
 
             pure Identity(n: Integer): Integer
+            {
+              return n
+
               verify "identity" { (1) == 1 }
               verify "positive" forall (n) where n > 0 {
                 (n) > 0
               }
-            {
-              return n
             }
             """;
         var cacheRoot = Path.Combine(Path.GetTempPath(), "trulic-lsp-cache-projection-" + Guid.NewGuid().ToString("N"));
@@ -525,11 +547,12 @@ public class LiveVerificationEndToEndTests
             module E2E.Wire
 
             pure F(n: Integer): Integer
+            {
+              return n + 100
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n + 100
             }
             """;
 
@@ -559,11 +582,12 @@ public class LiveVerificationEndToEndTests
             module E2E.WirePass
 
             pure G(n: Integer): Integer
+            {
+              return n * 2
+
               verify "G basic" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """;
 
@@ -599,8 +623,6 @@ public class LiveVerificationEndToEndTests
         const string appSource =
             "module Wire.CloseApp\n\nimport Wire.CloseLib { Flag }\n\n"
             + "pure Classify(n: Flag, k: Integer): Integer\n"
-            + "  verify \"row 1\" {\n    (true, 10) == 1\n  }\n"
-            + "  verify \"row 2\" {\n    (true, 10) == 1\n  }\n"
             + "{\n"
             + "  if (k > 100) { return 4; }\n"
             + "  if (k > 50)  { return 3; }\n"
@@ -609,6 +631,10 @@ public class LiveVerificationEndToEndTests
             + "    true => 1\n"
             + "    false => 0\n"
             + "  };\n"
+            + "\n"
+            + "  verify \"row 1\" {\n    (true, 10) == 1\n  }\n"
+            + "\n"
+            + "  verify \"row 2\" {\n    (true, 10) == 1\n  }\n"
             + "}\n";
 
         var workspace = new TrulicWorkspace();
@@ -650,8 +676,6 @@ public class LiveVerificationEndToEndTests
         const string appSource =
             "module Wire.AbsentApp\n\nimport Wire.AbsentLib { Flag }\n\n"
             + "pure Classify(n: Flag, k: Integer): Integer\n"
-            + "  verify \"row 1\" {\n    (true, 10) == 1\n  }\n"
-            + "  verify \"row 2\" {\n    (true, 10) == 1\n  }\n"
             + "{\n"
             + "  if (k > 100) { return 4; }\n"
             + "  if (k > 50)  { return 3; }\n"
@@ -660,6 +684,10 @@ public class LiveVerificationEndToEndTests
             + "    true => 1\n"
             + "    false => 0\n"
             + "  };\n"
+            + "\n"
+            + "  verify \"row 1\" {\n    (true, 10) == 1\n  }\n"
+            + "\n"
+            + "  verify \"row 2\" {\n    (true, 10) == 1\n  }\n"
             + "}\n";
 
         var workspace = new TrulicWorkspace();
@@ -675,7 +703,7 @@ public class LiveVerificationEndToEndTests
         var appDiagnostics = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, appUri);
 
         // The two verify rows run immediately. The two match arms have background reach checks.
-        var locations = new[] { (7, 5), (10, 5), (17, 5), (18, 5) };
+        var locations = new[] { (11, 5), (12, 5), (16, 5), (20, 5) };
         Assert.Equal(locations, appDiagnostics.Select(d => (d.Range.Start.Line + 1, d.Range.Start.Character + 1)).Order());
         Assert.All(appDiagnostics, d =>
         {
@@ -705,12 +733,15 @@ public class LiveVerificationEndToEndTests
             module Audit.Use
             import Audit.Lib as L
             pure Read(n: Integer): Integer
+            {
+                return n
+
                 verify "read" {
                     (L.Item.One.V) == 93847165
                     (24) == 25
                     (24) == Item.One.V
                 }
-            { return n }
+            }
             """));
         await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
         var failures = VerifyDiagnosticsConverter.Convert(coordinator.States.SnapshotForFile("use.trulic"));

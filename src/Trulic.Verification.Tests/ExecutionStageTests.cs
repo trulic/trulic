@@ -48,23 +48,25 @@ public sealed class ExecutionStageTests : IDisposable
         module Test.Stage
 
         pure Classify(n: Integer): Integer
-          verify "classify" {
-            (5) == 1
-            (0) == 0
-          }
         {
           if (n > 0) {
             return 1
           }
           return 0
+
+          verify "classify" {
+            (5) == 1
+            (0) == 0
+          }
         }
 
         pure Double(n: Integer): Integer
+        {
+          return n * 2
+
           verify "double" {
             (2) == 4
           }
-        {
-          return n * 2
         }
         """;
 
@@ -75,6 +77,9 @@ public sealed class ExecutionStageTests : IDisposable
         module Test.StageCache
 
         pure Double(n: Integer): Integer
+        {
+          return n * 2
+
           verify "concrete" { (3) == 6 }
           verify "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
@@ -82,8 +87,6 @@ public sealed class ExecutionStageTests : IDisposable
           verify "double sampled" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
-        {
-          return n * 2
         }
         """;
 
@@ -306,38 +309,42 @@ public sealed class ExecutionStageTests : IDisposable
         error E { Negative }
 
         pure Wrap(n: Integer): Box
+        {
+          return Box { Value: n }
+
           verify "wrap" {
             (1) is { Value: 1 }
           }
-        {
-          return Box { Value: n }
         }
 
         pure Unwrap(b: Box): Integer
+        {
+          return b.Value
+
           verify "unwrap" {
             (Box { Value: 2 }) == 2
           }
-        {
-          return b.Value
         }
 
         pure Check(n: Integer): Integer
           rejects E
           check n >= 0 rejects E.Negative
+        {
+          return n
+
           verify "check" {
             (1) == 1
             (-1) rejects E.Negative
           }
-        {
-          return n
         }
 
         pure Square(n: Integer): Integer
+        {
+          return n * n
+
           verify "square" {
             (5000000000) == 0
           }
-        {
-          return n * n
         }
         """;
 

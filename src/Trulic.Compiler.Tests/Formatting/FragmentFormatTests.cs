@@ -168,7 +168,7 @@ public class FragmentFormatTests
                 };
                 if (!compared)
                     continue;
-                var written = fragment.Node.ToString();
+                var written = fragment.What == "block" ? Statements(fragment.Node) : fragment.Node.ToString();
                 var multiline = written.Contains('\n', StringComparison.Ordinal);
                 if (multiline && (fragment.What != "block" || written.Contains("\n\n", StringComparison.Ordinal)
                     || HasComments(fragment.Node)))
@@ -184,6 +184,16 @@ public class FragmentFormatTests
         Assert.True(failures.Count == 0, string.Join("\n", failures.Take(40)));
         Assert.All(new[] { "verify row", "arm", "pattern", "table row", "expression", "function body" },
             what => Assert.True(counts.GetValueOrDefault(what) >= 100, $"only {counts.GetValueOrDefault(what)} {what} fragments"));
+    }
+
+    /// <summary>A function body as written up to its verification, which a body fragment leaves out.</summary>
+    private static string Statements(SyntaxNode block)
+    {
+        var children = block.ChildNodes().ToList();
+        var first = children.FindIndex(n => n.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock);
+        if (first < 1)
+            return block.ToString();
+        return block.ToString()[..(children[first - 1].Span.End - block.Span.Start)] + "\n}";
     }
 
     /// <summary>The layouts that span lines, for the entries that a caller formats from a syntax node and the

@@ -29,11 +29,12 @@ public class VerificationSchedulerTests
             module Sched.Basic
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
         var decorations = new ConcurrentQueue<LiveDecoration>();
@@ -64,11 +65,12 @@ public class VerificationSchedulerTests
             module Sched.Unchanged
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -87,11 +89,12 @@ public class VerificationSchedulerTests
 
             // a new comment
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
         await scheduler.ApplyEditAsync("u.trulic", sameSemantics);
@@ -106,11 +109,12 @@ public class VerificationSchedulerTests
             module Sched.Body
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -130,11 +134,12 @@ public class VerificationSchedulerTests
             module Sched.Body
 
             pure F(n: Integer): Integer
+            {
+              return n + 100
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n + 100
             }
             """);
         await scheduler.ApplyEditAsync("b.trulic", failing);
@@ -161,28 +166,30 @@ public class VerificationSchedulerTests
             module Sched.ClaimEdit
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "basic" {
                 (2) == 4
               }
               verify "doubles" forall (n) {
                 (n) == n + n
               }
-            {
-              return n * 2
             }
             """);
         var v2 = Parse("""
             module Sched.ClaimEdit
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "basic" {
                 (2) == 4
               }
               verify "doubles" forall (n) where n >= 0 {
                 (n) >= n
               }
-            {
-              return n * 2
             }
             """);
 
@@ -225,14 +232,15 @@ public class VerificationSchedulerTests
             module Sched.Dup
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "basic" {
                 (2) == 4
               }
               verify "basic" {
                 (3) == 6
               }
-            {
-              return n * 2
             }
             """);
 
@@ -261,22 +269,24 @@ public class VerificationSchedulerTests
             module Sched.RowEdit
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "basic" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
         var failingExpectation = Parse("""
             module Sched.RowEdit
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "basic" {
                 (2) == 5
               }
-            {
-              return n * 2
             }
             """);
 
@@ -310,14 +320,15 @@ public class VerificationSchedulerTests
             module Sched.Tiers
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "F basic" {
                 (2) == 4
               }
               verify "F doubles" forall (n) where n >= 0 {
                 (n) == n * 2
               }
-            {
-              return n * 2
             }
             """);
 
@@ -352,19 +363,21 @@ public class VerificationSchedulerTests
             module Sched.Salvage
 
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "F id" forall (n) where n >= 0 {
                 (n) == n
               }
-            {
-              return n
             }
 
             pure G(n: Integer): Integer
+            {
+              return n
+
               verify "G id" forall (n) where n >= 0 {
                 (n) == n
               }
-            {
-              return n
             }
             """);
 
@@ -388,19 +401,21 @@ public class VerificationSchedulerTests
             module Sched.Salvage
 
             pure F(n: Integer): Integer
+            {
+              return n + 0
+
               verify "F id" forall (n) where n >= 0 {
                 (n) == n
               }
-            {
-              return n + 0
             }
 
             pure G(n: Integer): Integer
+            {
+              return n
+
               verify "G id" forall (n) where n >= 0 {
                 (n) == n
               }
-            {
-              return n
             }
             """);
         await scheduler.ApplyEditAsync("salv.trulic", v2);
@@ -422,11 +437,12 @@ public class VerificationSchedulerTests
             module Sched.Dispose
 
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "F id" forall (n) where n >= 0 {
                 (n) == n
               }
-            {
-              return n
             }
             """);
         var driver = IncrementalDriver.Create(new[] { ("disp.trulic", module) }, configuredSeverities: null);
@@ -449,11 +465,12 @@ public class VerificationSchedulerTests
             module Sched.Remove
 
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "F id" forall (n) where n >= 0 {
                 (n) == n
               }
-            {
-              return n
             }
             """);
         var driver = IncrementalDriver.Create(new[] { ("rem.trulic", module) }, configuredSeverities: null);
@@ -492,11 +509,12 @@ public class VerificationSchedulerTests
             module Sched.New
 
             pure G(n: Integer): Integer
+            {
+              return n
+
               verify "G basic" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
         await scheduler.ApplyEditAsync("new.trulic", module);
@@ -523,10 +541,11 @@ public class VerificationSchedulerTests
             import Sched.Lib
 
             pure Run(n: Integer): Integer
-              verify "row" { (1) == 2 }
-              verify "proof" forall (n) where n >= 0 && n <= 10 { (n) == n + 1 }
             {
               return Helper(n)
+
+              verify "row" { (1) == 2 }
+              verify "proof" forall (n) where n >= 0 && n <= 10 { (n) == n + 1 }
             }
             """);
         var published = new ConcurrentQueue<IReadOnlyList<string>>();

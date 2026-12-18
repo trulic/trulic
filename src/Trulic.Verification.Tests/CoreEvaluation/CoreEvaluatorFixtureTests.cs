@@ -28,9 +28,12 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
               implement Ranked { Rating = Rank }
             }
             pure Read(p: Product): Integer
+            {
+              let score: Rated = p; let rank: Ranked = p; return p.Rating * 100 + score.Rating * 10 + rank.Rating
+
               verify "mapped" { (Product { Rating: 1, Data: Detail { Score: 2 }, Rank: 3 }) == 123 }
               verify "wrong" { (Product { Rating: 1, Data: Detail { Score: 2 }, Rank: 3 }) == 111 }
-            { let score: Rated = p; let rank: Ranked = p; return p.Rating * 100 + score.Rating * 10 + rank.Rating }
+            }
             """;
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("mapped.trulic", source)]);
         var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
@@ -65,124 +68,136 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         }
 
         pure Banker(value: Rational): Rational
+        {
+          return value rounded HalfEven to 0
+
           verify "rounding" {
             (2.5) == 2
             (3.5) == 4
             (2.5) == 3
           }
-        {
-          return value rounded HalfEven to 0
         }
 
         pure Floors(value: Rational): Rational
+        {
+          return value rounded Floor to 0
+
           verify "floor and down" {
             (-2.5) == -3
           }
-        {
-          return value rounded Floor to 0
         }
 
         pure Truncates(value: Rational): Rational
+        {
+          return value rounded Truncate to 0
+
           verify "truncate and half down" {
             (-2.5) == -2
           }
-        {
-          return value rounded Truncate to 0
         }
 
         pure HalfDowns(value: Rational): Rational
+        {
+          return (value rounded HalfDown to 0) + (value rounded Away to 1) - (value rounded Away to 1)
+
           verify "half down and away" {
             (2.5) == 2
             (-2.25) == -2.3
           }
-        {
-          return (value rounded HalfDown to 0) + (value rounded Away to 1) - (value rounded Away to 1)
         }
 
         pure Mod(value: Integer, divisor: Integer): Integer
           rejects MathError
           check divisor != 0 rejects MathError.Zero
+        {
+          return value.mod(divisor)
+
           verify "mod" {
             (7, 0) rejects MathError.Zero
             (-7, 3) == 2
             (7, -3) == -2
           }
-        {
-          return value.mod(divisor)
         }
 
         pure Rem(value: Integer, divisor: Integer): Integer
           rejects MathError
           check divisor != 0 rejects MathError.Zero
+        {
+          return value.rem(divisor)
+
           verify "rem" {
             (7, 0) rejects MathError.Zero
             (-7, 3) == -1
             (-7, 3) == 1
           }
-        {
-          return value.rem(divisor)
         }
 
         pure Grow(value: Integer): Integer
+        {
+          return value + 1
+
           verify "overflow" {
             (1) == 2
             (9223372036854775807) == 0
           }
-        {
-          return value + 1
         }
 
         pure Share(part: Integer, whole: Integer): Rational
           rejects MathError
           check whole != 0 rejects MathError.Zero
+        {
+          return part / whole
+
           verify "rational" {
             (1, 0) rejects MathError.Zero
             (1, 3) == 1 / 3
             (1, 4) == 0.25
           }
-        {
-          return part / whole
         }
 
         pure Scale(value: Decimal, factor: Decimal): Rational
+        {
+          return value * factor
+
           verify "decimal" {
             (1.25, 2.0) == 2.50
             (0.1, 0.2) == 0.03
           }
-        {
-          return value * factor
         }
 
         pure Area(figure: Shape): Rational
-          verify "unions" {
-            (Shape.Square(3)) == 9
-            (Shape.Dot) == 0
-            (Shape.Circle(1)) == 4
-          }
         {
           return match figure {
             Circle(r) => 3 * r * r
             Square(s) => s * s
             Dot => 0
           }
+
+          verify "unions" {
+            (Shape.Square(3)) == 9
+            (Shape.Dot) == 0
+            (Shape.Circle(1)) == 4
+          }
         }
 
         pure Surface(box: Box): Integer
+        {
+          return box.Width * box.Height
+
           verify "records" {
             ({ Width: 2, Height: 3 }) == 6
             ({ Width: 2, Height: 3 }) == 5
           }
-        {
-          return box.Width * box.Height
         }
 
         pure Shrink(value: Integer): Size
+        {
+          return value - 1
+
           verify "landings" {
             (5) == 4
             (1) == 1
           }
-        {
-          return value - 1
         }
         """;
 
@@ -221,14 +236,15 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
           rejects E1 | E2
           check x >= 0 rejects E1.A
           check x != 0 rejects E2.B
+        {
+          return x
+
           verify "both owners" {
             (1) == 1
             (-1) rejects E1.A
             (0) rejects E2.B
             (0) == 0
           }
-        {
-          return x
         }
         """;
 
@@ -258,36 +274,39 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
 
         pure Through(x: Integer): SmallPos
           rejects NumErr
+        {
+          let p: Pos = x
+          let s: SmallPos = p
+          return s
+
           verify "through the inner alias" {
             (5) == 5
             (0) rejects NumErr.NotPos
             (20) rejects NumErr.TooBig
           }
-        {
-          let p: Pos = x
-          let s: SmallPos = p
-          return s
         }
 
         pure Direct(x: Integer): SmallPos
           rejects NumErr
+        {
+          return x
+
           verify "from the base" {
             (5) == 5
             (0) rejects NumErr.NotPos
             (20) rejects NumErr.TooBig
           }
-        {
-          return x
         }
 
         pure Handle(x: Integer): Integer
+        {
+          return match SmallPos(x) { NumErr.TooBig => 0, s => 1 }
+
           verify "handled from the base" {
             (5) == 1
             (20) == 0
             (0) == 0
           }
-        {
-          return match SmallPos(x) { NumErr.TooBig => 0, s => 1 }
         }
         """;
 
@@ -303,13 +322,14 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         pure G(a: Boolean, n: Integer): Integer
           rejects E
           check (a ? n > 0 : n > 1) rejects E.Bad
+        {
+          return 1
+
           verify "rows" {
             (true, 1) == 1
             (false, 5) == 1
             (true, 0) rejects E.Bad
           }
-        {
-          return 1
         }
 
         pure M(n: Integer): Integer
@@ -318,12 +338,13 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             0 => false
             _ => true
           } rejects E.Bad
+        {
+          return 1
+
           verify "rows" {
             (1) == 1
             (0) rejects E.Bad
           }
-        {
-          return 1
         }
         """;
 
@@ -377,19 +398,21 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         }
 
         pure Hold(mark: Status, delta: Integer): Holder
+        {
+          return { Mark: mark, Text: "a", Amount: 1.5, Delta: delta, Flag: true, Nested: { Count: 2 }, Remark: Note.Marked { Mark: mark, Text: "y" } }
+
           verify "holds" {
             (Status.Closed, -3) == { Mark: Status.Open, Text: "a", Amount: 1.5, Delta: -3, Flag: true, Nested: { Count: 1 }, Remark: Note.Plain("x") }
           }
-        {
-          return { Mark: mark, Text: "a", Amount: 1.5, Delta: delta, Flag: true, Nested: { Count: 2 }, Remark: Note.Marked { Mark: mark, Text: "y" } }
         }
 
         pure Remark(mark: Status): Note
+        {
+          return Note.Marked { Mark: mark, Text: "y" }
+
           verify "remarks" {
             (Status.Closed) == Note.Plain("z")
           }
-        {
-          return Note.Marked { Mark: mark, Text: "y" }
         }
         """;
 
@@ -405,91 +428,100 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         }
 
         pure ChannelText(channel: Channel): String
+        {
+          return channel.Text
+
           verify "each member" {
             (Channel.Web) == "Web"
             (Channel.Store) == "Store"
             (Channel.Phone) == "call_center"
           }
-        {
-          return channel.Text
         }
 
         pure ArmText(channel: Channel): String
-          verify "the arm" {
-            (Channel.Web) == "online"
-            (Channel.Phone) == "call_center"
-          }
         {
           return match channel {
             Web => "online"
             Store => "in store"
             Phone => channel.Text
           }
+
+          verify "the arm" {
+            (Channel.Web) == "online"
+            (Channel.Phone) == "call_center"
+          }
         }
 
         pure IntegerText(n: Integer): String
+        {
+          return n.Text
+
           verify "integers" {
             (0) == "0"
             (-42) == "-42"
             (9223372036854775807) == "9223372036854775807"
           }
-        {
-          return n.Text
         }
 
         pure DecimalText(amount: Decimal): String
+        {
+          return amount.Text
+
           verify "decimals" {
             (1.50) == "1.5"
             (-2.5) == "-2.5"
             (0) == "0"
           }
-        {
-          return amount.Text
         }
 
         pure LiteralText(flag: Boolean): String
+        {
+          let amount: Decimal = flag ? 1.50 : -0.0
+          return amount.Text
+
           verify "a written decimal is normalized" {
             (true) == "1.5"
             (false) == "0"
           }
-        {
-          let amount: Decimal = flag ? 1.50 : -0.0
-          return amount.Text
         }
 
         pure ProductText(a: Decimal, b: Decimal): String
+        {
+          return (a * b).Text
+
           verify "a product of decimals is a rational" {
             (1.5, 1.0) == "3/2"
             (0.1, 3) == "3/10"
           }
-        {
-          return (a * b).Text
         }
 
         pure FlagText(flag: Boolean): String
+        {
+          return flag.Text
+
           verify "booleans" {
             (true) == "true"
             (false) == "false"
           }
-        {
-          return flag.Text
         }
 
         pure BytesText(bytes: Bytes): String
+        {
+          return bytes.Text
+
           verify "bytes" {
             (Bytes.FromString("ab")) == "6162"
             (Bytes.Empty) == ""
           }
-        {
-          return bytes.Text
         }
 
         pure UuidText(flag: Boolean): String
+        {
+          return Uuid.Empty.Text
+
           verify "a uuid" {
             (true) == "00000000-0000-0000-0000-000000000000"
           }
-        {
-          return Uuid.Empty.Text
         }
 
         type Name: String
@@ -498,28 +530,31 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         type Amount: Decimal
 
         pure NameText(name: Name): String
+        {
+          return name.Text
+
           verify "an alias over text" {
             ("ab") == "ab"
           }
-        {
-          return name.Text
         }
 
         pure AmountText(amount: Amount): String
+        {
+          return amount.Text
+
           verify "an alias over a number" {
             (-2.5) == "-2.5"
           }
-        {
-          return amount.Text
         }
 
         pure StringText(text: String): String
+        {
+          return text.Text + "!"
+
           verify "strings" {
             ("a \"b\"") == "a \"b\"!"
             ("") == "!"
           }
-        {
-          return text.Text + "!"
         }
         """;
 
@@ -546,12 +581,13 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
 
         pure ListIntoAlias(holder: Holder): Decimals
           rejects Decimals.MissingOne
+        {
+          return holder.Items
+
           verify "lands" {
             (Holder.One) == [1.0]
             (Holder.Two) rejects Decimals.MissingOne
           }
-        {
-          return holder.Items
         }
 
         type Integers: List<Integer>
@@ -559,58 +595,64 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
 
         pure SameIntoAlias(holder: Holder): Integers
           rejects Integers.NoOne
+        {
+          return holder.Items
+
           verify "lands" {
             (Holder.One) == [1]
             (Holder.Two) rejects Integers.NoOne
           }
-        {
-          return holder.Items
         }
 
         pure Count(items: Decimals): Integer
-          verify "counts" { ([1.0]) == 1 }
         {
           return items.Length
+
+          verify "counts" { ([1.0]) == 1 }
         }
 
         pure ArgumentIntoAlias(holder: Holder): Integer
           rejects Decimals.MissingOne
+        {
+          return Count(holder.Items)
+
           verify "counts" {
             (Holder.One) == 1
             (Holder.Two) rejects Decimals.MissingOne
           }
-        {
-          return Count(holder.Items)
         }
 
         pure FromList(n: Integer): Decimals
           rejects Decimals.MissingOne
+        {
+          return [n]
+
           verify "a written list" {
             (1) == [1.0]
             (2) rejects Decimals.MissingOne
           }
-        {
-          return [n]
         }
 
         pure FromRepeat(n: Integer): Decimals
           rejects Decimals.MissingOne
+        {
+          return List.Repeat(n, 2)
+
           verify "a repeated list" {
             (1) == [1.0, 1.0]
             (2) rejects Decimals.MissingOne
           }
-        {
-          return List.Repeat(n, 2)
         }
 
         pure FromSome(n: Integer): MaybeDecimals
           rejects MaybeDecimals.Missing
+        {
+          return Some(n)
+
           verify "a written option" {
             (1) == Some(1.0)
             (2) rejects MaybeDecimals.Missing
           }
-        {
-          return Some(n)
         }
 
         type Ints: List<Integer>
@@ -623,12 +665,13 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
 
         pure FromAlias(aliased: Aliased): Decimals
           rejects Decimals.MissingOne
+        {
+          return aliased.Items
+
           verify "an aliased list" {
             (Aliased.One) == [1.0]
             (Aliased.Two) rejects Decimals.MissingOne
           }
-        {
-          return aliased.Items
         }
 
         type ShortDecimals: Decimals
@@ -636,43 +679,47 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
 
         pure IntoTwoLayers(holder: Holder): ShortDecimals
           rejects Decimals.MissingOne
+        {
+          return holder.Items
+
           verify "two layers" {
             (Holder.One) == [1.0]
             (Holder.Two) rejects Decimals.MissingOne
           }
-        {
-          return holder.Items
         }
 
         pure IntoTheOuterLayer(holder: Holder): ShortDecimals
           rejects ShortDecimals.TooLong
+        {
+          return holder.Items
+
           verify "the outer layer checks" {
             (Holder.One) == [1.0]
             (Holder.Long) rejects ShortDecimals.TooLong
           }
-        {
-          return holder.Items
         }
 
         pure ExpectedWidened(holder: Holder): Decimals
           rejects Decimals.MissingOne
+        {
+          return holder.Items
+
           verify "a widened expectation" {
             (Holder.One) == Holder.One.Items
             (Holder.Two) rejects Decimals.MissingOne
           }
-        {
-          return holder.Items
         }
 
         pure OptionIntoAlias(holder: Holder): MaybeDecimals
           rejects MaybeDecimals.Missing
+        {
+          return holder.Maybe
+
           verify "lands" {
             (Holder.One) == Some(1.0)
             (Holder.Two) rejects MaybeDecimals.Missing
             (Holder.Empty) rejects MaybeDecimals.Missing
           }
-        {
-          return holder.Maybe
         }
         """;
 
@@ -731,12 +778,13 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         }
 
         pure Shown(x: Integer): String
-          verify "a point" {
-            (1) == "Point { X = 1 }"
-          }
         {
           let point: Point = { X: x }
           return point.Text
+
+          verify "a point" {
+            (1) == "Point { X = 1 }"
+          }
         }
         """, "EvaluatedRecord")]
     [InlineData("""
@@ -748,20 +796,22 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         type Preferred: Channel
 
         pure Shown(channel: Preferred): String
+        {
+          return channel.Text
+
           verify "an alias over an enum" {
             (Channel.Phone) == "call_center"
           }
-        {
-          return channel.Text
         }
         """, "EvaluatedAlias")]
     [InlineData("""
         pure Shown(x: Integer): String
+        {
+          return Some(x).Text
+
           verify "an option" {
             (1) == "Some(1)"
           }
-        {
-          return Some(x).Text
         }
         """, "Option`1")]
     public void TheTextProjectionOfAValueInTheEvaluatorsOwnForm_IsRefused_NotJudged(string declarations, string kind)
@@ -822,19 +872,21 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             module Probe.Depth
 
             pure Inner(value: Integer): Integer
+            {
+              return value + 1
+
               verify "inner" {
                 (2) == 3
               }
-            {
-              return value + 1
             }
 
             pure Outer(value: Integer): Integer
+            {
+              return Inner(value)
+
               verify "depth" {
                 (1) == 2
               }
-            {
-              return Inner(value)
             }
             """;
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-depth.trulic", calls)]);
@@ -870,11 +922,12 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             module Probe.Unresolved
 
             pure Broken(value: Integer): Integer
+            {
+              return missing + value
+
               verify "broken" {
                 (1) == 2
               }
-            {
-              return missing + value
             }
             """;
         var (module, _) = Trulic.Compiler.Syntax.TrulicParser.TryParse(unresolved);

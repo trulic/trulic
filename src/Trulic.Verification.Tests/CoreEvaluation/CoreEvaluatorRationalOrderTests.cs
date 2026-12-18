@@ -14,12 +14,13 @@ public sealed class CoreEvaluatorRationalOrderTests
         module Probe.RationalOrder
 
         pure Quarter(a: Integer): Rational
+        {
+          return a / 4
+
           verify "order" {
             (1) < 0.5
             (3) >= 0.5
           }
-        {
-          return a / 4
         }
         """);
 
@@ -28,11 +29,12 @@ public sealed class CoreEvaluatorRationalOrderTests
         module Probe.RationalSort
 
         pure ByThird(xs: List<Integer>): List<Integer>
+        {
+          return xs.sort(x => x / 3)
+
           verify "order" {
             ([5, 1, 3]) == [1, 3, 5]
           }
-        {
-          return xs.sort(x => x / 3)
         }
         """);
 
@@ -44,11 +46,12 @@ public sealed class CoreEvaluatorRationalOrderTests
           check value >= 0 rejects NegativeShare
 
         pure ByShare(xs: List<Integer>): List<Integer>
+        {
+          return xs.sort(x => Share(x / 3))
+
           verify "order" {
             ([5, 1, 3]) == [1, 3, 5]
           }
-        {
-          return xs.sort(x => Share(x / 3))
         }
         """);
 

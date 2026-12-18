@@ -80,125 +80,139 @@ public class LandingGateTests
         }
 
         pure Bare(i: Integer): Integer
-          verify "rows" { (1) == 1 }
         {
           let w: WireId = i
           return w.Value
+
+          verify "rows" { (1) == 1 }
         }
 
         pure Guarded(i: Integer): Integer
-          verify "rows" { (1) == 1 }
         {
           if (i >= 0) {
             let w: WireId = i
             return w.Value
           }
           return 0
+
+          verify "rows" { (1) == 1 }
         }
 
         pure Earlier(i: Integer): Integer
-          verify "rows" { (1) == 1 }
         {
           if (i < 0) {
             return 0
           }
           let w: WireId = i
           return w.Value
+
+          verify "rows" { (1) == 1 }
         }
 
         pure FromParam(w: SmallWireId): Integer
-          verify "rows" { (1) == 2 }
         {
           let next: WireId = w.Value + 1
           return next.Value
+
+          verify "rows" { (1) == 2 }
         }
 
         pure Carried(i: Integer): Integer
           rejects WireId.OutOfRange
+        {
+          let w: WireId = i
+          return w.Value
+
           verify "rows" {
             (1) == 1
             (-1) rejects WireId.OutOfRange
           }
-        {
-          let w: WireId = i
-          return w.Value
         }
 
         pure Lam(xs: List<Integer>): List<WireId>
-          verify "rows" { ([1]) == [1] }
         {
           return xs.map(x => WireId(x))
+
+          verify "rows" { ([1]) == [1] }
         }
 
         pure Filtered(xs: List<Integer>): List<WireId>
-          verify "rows" { ([1, -1]) == [1] }
         {
           return xs.filter(x => x >= 0).map(x => WireId(x))
+
+          verify "rows" { ([1, -1]) == [1] }
         }
 
         pure Doubled(item: Billable): Money
-          verify "rows" { (Line { Total: 1.00 }) == 2.00 }
         {
           return item.Total.Value * 2.0
+
+          verify "rows" { (Line { Total: 1.00 }) == 2.00 }
         }
 
         pure Nested(o: Outer, i: Integer): Outer
-          verify "rows" { (Outer { In: Inner { Id: 1 } }, 2) == Outer { In: Inner { Id: 2 } } }
         {
           return o with { In: o.In with { Id: i } }
+
+          verify "rows" { (Outer { In: Inner { Id: 1 } }, 2) == Outer { In: Inner { Id: 2 } } }
         }
 
         pure Fee(zip: String, base: Money): Money
-          verify "rows" {
-            ("1", 2.00) == 2.00
-            ("2", 2.00) == 1.00
-          }
         {
           return table (zip) {
             ("1") => base
             (_) => base.Value - 1.00
           }
+
+          verify "rows" {
+            ("1", 2.00) == 2.00
+            ("2", 2.00) == 1.00
+          }
         }
 
         pure Split(total: Money, parts: Quantity): Money
-          verify "rows" { (4.00, 2) == 2.00 }
         {
           return total / parts
+
+          verify "rows" { (4.00, 2) == 2.00 }
         }
 
         pure Tiered(n: Integer): WireId
-          verify "rows" {
-            (5) == 5
-            (-3) == 0
-          }
         {
           return table (n) {
             (< 0) => 0
             (_) => n
           }
+
+          verify "rows" {
+            (5) == 5
+            (-3) == 0
+          }
         }
 
         pure Magnitude(n: Integer): Integer
-          verify "rows" { (-2) == 2 }
         {
           if (n < 0) {
             return 0 - n
           }
           return n
+
+          verify "rows" { (-2) == 2 }
         }
 
         pure AlwaysOut(i: Integer, strict: Boolean): Integer
           rejects WireId.OutOfRange
-          verify "rows" {
-            (1, false) == 1
-            (1, true) rejects WireId.OutOfRange
-          }
         {
           if (strict) {
             let w: WireId = -Magnitude(i) - 1
             return w.Value
           }
           return i
+
+          verify "rows" {
+            (1, false) == 1
+            (1, true) rejects WireId.OutOfRange
+          }
         }
 
         type A: Integer
@@ -216,11 +230,6 @@ public class LandingGateTests
 
         pure ArmGuard(i: Integer, k: Integer): Integer
           rejects A.ANeg
-          verify "rows" {
-            (1, 0) == 1
-            (5, 7) == 10
-            (-1, 7) rejects A.ANeg
-          }
         {
           let x = match k {
             _ when k == 7 => A(i).Value
@@ -228,71 +237,77 @@ public class LandingGateTests
           }
           let b: B = i
           return b.Value + x
+
+          verify "rows" {
+            (1, 0) == 1
+            (5, 7) == 10
+            (-1, 7) rejects A.ANeg
+          }
         }
 
         pure EarlierLanding(i: Integer): Integer
           rejects A.ANeg
-          verify "rows" {
-            (1) == 2
-            (-1) rejects A.ANeg
-          }
         {
           let a: A = i
           let b: B = i
           return a.Value + b.Value
+
+          verify "rows" {
+            (1) == 2
+            (-1) rejects A.ANeg
+          }
         }
 
         pure UseWire(w: WireId): Integer
-          verify "rows" { (1) == 1 }
         {
           return w.Value
+
+          verify "rows" { (1) == 1 }
         }
 
         pure Shadowed(n: WireId, o: Option<Integer>): Integer
-          verify "rows" {
-            (1, Some(2)) == 2
-            (1, None) == 0
-          }
         {
           return match o {
             Some(n) => UseWire(n)
             None => 0
+          }
+
+          verify "rows" {
+            (1, Some(2)) == 2
+            (1, None) == 0
           }
         }
 
         pure Twice(i: Integer): Integer
           rejects E
           check i != 0 rejects E.Zero
+        {
+          return i * 2
+
           verify "rows" {
             (2) == 4
             (0) rejects E.Zero
           }
-        {
-          return i * 2
         }
 
         pure UnreadCallee(s: String, i: Integer): Integer
           rejects E
-          verify "rows" {
-            ("xa", 2) == 4
-            ("xa", 0) rejects E.Zero
-            ("b", 3) == 3
-          }
         {
           if (s.startsWith("x")) {
             return Twice(i)
           }
           let n: NonZero = i
           return n.Value
+
+          verify "rows" {
+            ("xa", 2) == 4
+            ("xa", 0) rejects E.Zero
+            ("b", 3) == 3
+          }
         }
 
         pure UnreadLanding(s: String, i: Integer): Integer
           rejects A.ANeg
-          verify "rows" {
-            ("xa", 1) == 2
-            ("xa", -1) rejects A.ANeg
-            ("b", 3) == 3
-          }
         {
           if (s.startsWith("x")) {
             let a: A = i
@@ -300,14 +315,15 @@ public class LandingGateTests
           }
           let b: B = i
           return b.Value
+
+          verify "rows" {
+            ("xa", 1) == 2
+            ("xa", -1) rejects A.ANeg
+            ("b", 3) == 3
+          }
         }
 
         pure ElseExit(i: Integer): Integer
-          verify "rows" {
-            (1) == 1
-            (-1) == 0
-            (200) == 100
-          }
         {
           if (i < 0) {
             return 0
@@ -318,14 +334,16 @@ public class LandingGateTests
           }
           let w: WireId = i
           return w.Value
+
+          verify "rows" {
+            (1) == 1
+            (-1) == 0
+            (200) == 100
+          }
         }
 
         pure DeadNested(i: Integer): Integer
           rejects WireId.OutOfRange
-          verify "rows" {
-            (1) == 1
-            (-1) rejects WireId.OutOfRange
-          }
         {
           let w: WireId = i
           if (i > 5) {
@@ -335,14 +353,15 @@ public class LandingGateTests
             }
           }
           return w.Value
-        }
 
-        pure DeadAfterLanding(i: Integer): Integer
-          rejects WireId.OutOfRange
           verify "rows" {
             (1) == 1
             (-1) rejects WireId.OutOfRange
           }
+        }
+
+        pure DeadAfterLanding(i: Integer): Integer
+          rejects WireId.OutOfRange
         {
           let w: WireId = i
           if (i < 0) {
@@ -350,62 +369,84 @@ public class LandingGateTests
             return v.Value
           }
           return w.Value
+
+          verify "rows" {
+            (1) == 1
+            (-1) rejects WireId.OutOfRange
+          }
         }
 
         pure Minus(x: Integer): Integer
-          verify "rows" { (5) == -5 }
         {
           return x - 10
+
+          verify "rows" { (5) == -5 }
         }
 
         pure CallConstant(b: Boolean): Integer
-          verify "rows" { (false) == 0 }
         {
           if (b) {
             let w: WireId = Minus(5)
             return w.Value
           }
           return 0
+
+          verify "rows" { (false) == 0 }
         }
 
         pure ArmWrapper(i: Integer): Integer
-          verify "rows" { (1) == 0 }
         {
           let w = WireId(match i { _ => 0 })
           return w.Value
+
+          verify "rows" { (1) == 0 }
         }
 
         pure GuardedArmLeaf(i: Integer): Integer
-          verify "rows" { (1) == 1 }
         {
           let w = WireId(match i { _ when i >= 0 => i, _ => 0 })
           return w.Value
+
+          verify "rows" { (1) == 1 }
         }
 
         pure ArmLeafOwed(i: Integer): Integer
-          verify "rows" { (1) == 1 }
         {
           let w = WireId(match i { 1 => 1, _ => i })
           return w.Value
+
+          verify "rows" { (1) == 1 }
         }
         type SmallWireId: Integer
           check value >= 0 && value <= 1000000 rejects OutOfRange("outside increment range")
 
         pure Big(p: Quantity): Boolean
+        {
+          return p.Value > 5
+
           verify "large" { (6) == true }
-        { return p.Value > 5 }
+        }
 
         pure SafeAnd(n: Integer): Boolean
+        {
+          return n > 5 && Big(n)
+
           verify "large" { (6) == true }
-        { return n > 5 && Big(n) }
+        }
 
         pure UnsafeAnd(n: Integer): Boolean
+        {
+          return n > -5 && Big(n)
+
           verify "large" { (6) == true }
-        { return n > -5 && Big(n) }
+        }
 
         pure UnsafeOr(n: Integer): Boolean
+        {
+          return n < -5 || Big(n)
+
           verify "large" { (6) == true }
-        { return n < -5 || Big(n) }
+        }
         """;
 
     private Diagnostic UnprovenAt(int line, int column) =>
@@ -438,7 +479,7 @@ public class LandingGateTests
     [Fact]
     public void AnUnguardedLanding_FailsWithACounterexample_AndTheRemediesInOrder()
     {
-        var error = UnprovenAt(35, 19);
+        var error = UnprovenAt(34, 19);
 
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Matches(
@@ -450,17 +491,17 @@ public class LandingGateTests
             + "3) handle it with `match WireId(i) { WireId.OutOfRange => …  w => … }`; "
             + "4) declare the rejection: `rejects WireId.OutOfRange`.",
             error.Help);
-        Assert.Equal(VerificationState.Failed, LandingAt("Bare", 35, 19).State);
-        Assert.Equal(error.Message, LandingAt("Bare", 35, 19).Message);
-        Assert.Equal(error.Help, LandingAt("Bare", 35, 19).Help);
+        Assert.Equal(VerificationState.Failed, LandingAt("Bare", 34, 19).State);
+        Assert.Equal(error.Message, LandingAt("Bare", 34, 19).Message);
+        Assert.Equal(error.Help, LandingAt("Bare", 34, 19).Help);
     }
 
     [Theory]
     [InlineData("Guarded", 43, 21)]
-    [InlineData("Earlier", 55, 19)]
-    [InlineData("FromParam", 62, 22)]
-    [InlineData("Doubled", 92, 10)]
-    [InlineData("Split", 116, 10)]
+    [InlineData("Earlier", 56, 19)]
+    [InlineData("FromParam", 64, 22)]
+    [InlineData("Doubled", 98, 10)]
+    [InlineData("Split", 125, 10)]
     public void ALandingTheFactsInScopeDecide_Proves(string function, int line, int column)
     {
         // A guard, an earlier return, an alias-typed parameter, a trait's
@@ -481,7 +522,7 @@ public class LandingGateTests
     [Fact]
     public void ALandingInALambda_IsJudgedPerElement()
     {
-        var error = UnprovenAt(80, 29);
+        var error = UnprovenAt(84, 29);
 
         // Each input is shrunk toward zero, so the value is the nearest failing one.
         Assert.StartsWith("`x` may not be a valid WireId: Z3 found it can be -1,", error.Message, StringComparison.Ordinal);
@@ -492,8 +533,8 @@ public class LandingGateTests
     [Fact]
     public void WhatAFilterKeeps_IsNotRead_SoTheLandingIsRefusedWithoutASample()
     {
-        var error = UnprovenAt(86, 49);
-        var landing = LandingAt("Filtered", 86, 49);
+        var error = UnprovenAt(91, 49);
+        var landing = LandingAt("Filtered", 91, 49);
 
         Assert.Equal(
             "cannot prove that `x` is a valid WireId: Z3 does not read what `xs.filter(x => x >= 0)` holds beyond its element type.",
@@ -505,7 +546,7 @@ public class LandingGateTests
     [Fact]
     public void ALandingInANestedWith_IsOwed()
     {
-        Assert.StartsWith("`i` may not be a valid WireId", UnprovenAt(98, 39).Message, StringComparison.Ordinal);
+        Assert.StartsWith("`i` may not be a valid WireId", UnprovenAt(105, 39).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -517,7 +558,7 @@ public class LandingGateTests
         Assert.Equal(
             "`base.Value - 1.00` may not be a valid Money: Z3 found that for base = 0 it is -1, "
             + "which fails `value >= 0.0` (MoneyError.Negative).",
-            UnprovenAt(109, 12).Message);
+            UnprovenAt(114, 12).Message);
         Assert.DoesNotContain(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == 108);
     }
 
@@ -526,7 +567,7 @@ public class LandingGateTests
     {
         // `-Magnitude(i) - 1` is below zero for every `i`, so the clause's
         // rejection always fires: the landing is a defect, not a rejection.
-        var error = Assert.Single(_run.Diagnostics, d => d.Code == "TRULIC2173" && d.Location.Line == 148);
+        var error = Assert.Single(_run.Diagnostics, d => d.Code == "TRULIC2173" && d.Location.Line == 157);
         Assert.Equal(21, error.Location.Column);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Equal(
@@ -536,7 +577,7 @@ public class LandingGateTests
         Assert.Equal(
             "write `reject WireId.OutOfRange` where the code means to reject, or land a value the checks accept.",
             error.Help);
-        Assert.Equal(VerificationState.Failed, LandingAt("AlwaysOut", 148, 21).State);
+        Assert.Equal(VerificationState.Failed, LandingAt("AlwaysOut", 157, 21).State);
         Assert.DoesNotContain(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == 148);
     }
 
@@ -557,26 +598,28 @@ public class LandingGateTests
                   check value >= 0 rejects OutOfRange("a wire id is not negative")
 
                 pure Magnitude(n: Integer): Integer
-                  verify "rows" { (-2) == 2 }
                 {
                   if (n < 0) {
                     return 0 - n
                   }
                   return n
+
+                  verify "rows" { (-2) == 2 }
                 }
 
                 pure AlwaysOut(i: Integer, strict: Boolean): Integer
                   rejects WireId.OutOfRange
-                  verify "rows" {
-                    (1, false) == 1
-                    (1, true) rejects WireId.OutOfRange
-                  }
                 {
                   if (strict) {
                     let w: WireId = -Magnitude(i) - 1
                     return w.Value
                   }
                   return i
+
+                  verify "rows" {
+                    (1, false) == 1
+                    (1, true) rejects WireId.OutOfRange
+                  }
                 }
                 """);
             var cache = Path.Combine(root, "cache");
@@ -612,21 +655,22 @@ public class LandingGateTests
                   check value > 0 rejects Bad("must be positive")
 
                 pure F(xs: List<Integer>): Positive
-                  verify "v" {
-                    ([0]) == 3
-                    ([1]) == 1
-                  }
                 {
                   if (xs.sum(x => { return x }) > 0) {
                     return Positive(xs.sum(x => { return 2 - x }))
                   }
                   return Positive(3)
+
+                  verify "v" {
+                    ([0]) == 3
+                    ([1]) == 1
+                  }
                 }
                 """);
 
             var error = Assert.Single(VerifyRunner.Run(root).Diagnostics, d => d.Code is Unproven or "TRULIC3021");
             Assert.Equal(
-                (Unproven, 13, 21,
+                (Unproven, 9, 21,
                     "cannot prove that `xs.sum(x => { … })` is a valid Positive: Z3 does not read `xs.sum(x => { … })` "
                     + "(member call `sum` is not encoded)."),
                 (error.Code, error.Location.Line, error.Location.Column, error.Message));
@@ -643,7 +687,7 @@ public class LandingGateTests
     public void ATableLeafTheRowsAboveItGuard_Proves()
     {
         // `n` is reached only where `n < 0` fails, so it is a valid WireId.
-        Assert.Equal(VerificationState.Verified, LandingAt("Tiered", 127, 12).State);
+        Assert.Equal(VerificationState.Verified, LandingAt("Tiered", 134, 12).State);
         Assert.DoesNotContain(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == 127);
     }
 
@@ -652,8 +696,8 @@ public class LandingGateTests
     {
         // `A(i)` lands only where `k == 7`. Elsewhere `i` may be negative, so
         // the later `B` landing is owed and Z3 finds the counterexample.
-        Assert.Equal(VerificationState.Failed, LandingAt("ArmGuard", 179, 14).State);
-        Assert.StartsWith("`i` may not be a valid B: Z3 found", UnprovenAt(179, 14).Message, StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Failed, LandingAt("ArmGuard", 188, 14).State);
+        Assert.StartsWith("`i` may not be a valid B: Z3 found", UnprovenAt(188, 14).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -661,8 +705,8 @@ public class LandingGateTests
     {
         // The control for the arm: `a: A = i` lands first, on every path, so
         // `i >= 0` holds where `b: B = i` lands.
-        Assert.Equal(VerificationState.Verified, LandingAt("EarlierLanding", 191, 14).State);
-        Assert.DoesNotContain(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == 191);
+        Assert.Equal(VerificationState.Verified, LandingAt("EarlierLanding", 202, 14).State);
+        Assert.DoesNotContain(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == 202);
     }
 
     [Fact]
@@ -672,8 +716,8 @@ public class LandingGateTests
         // Read as the parameter, the landing proved. It is the arm's own
         // value, and the arm's pattern is spelled as written, never as a
         // placeholder for the node (N-6).
-        Assert.Equal(VerificationState.Refused, LandingAt("Shadowed", 208, 24).State);
-        var message = UnprovenAt(208, 24).Message;
+        Assert.Equal(VerificationState.Refused, LandingAt("Shadowed", 221, 24).State);
+        var message = UnprovenAt(221, 24).Message;
         Assert.StartsWith(
             "cannot prove that `n` is a valid WireId: Z3 does not read whether `o` matches `Some(n)` (",
             message, StringComparison.Ordinal);
@@ -685,8 +729,8 @@ public class LandingGateTests
     {
         // `Twice` checks `i != 0` only inside the `if`. After it, nothing says
         // `i != 0`, so the NonZero landing is owed.
-        Assert.NotEqual(VerificationState.Verified, LandingAt("UnreadCallee", 235, 20).State);
-        UnprovenAt(235, 20);
+        Assert.NotEqual(VerificationState.Verified, LandingAt("UnreadCallee", 249, 20).State);
+        UnprovenAt(249, 20);
     }
 
     [Fact]
@@ -694,8 +738,8 @@ public class LandingGateTests
     {
         // `a: A = i` lands only where `s.startsWith("x")`, and that branch
         // returns, so the later `b: B = i` does not have `i >= 0`.
-        Assert.NotEqual(VerificationState.Verified, LandingAt("UnreadLanding", 251, 14).State);
-        UnprovenAt(251, 14);
+        Assert.NotEqual(VerificationState.Verified, LandingAt("UnreadLanding", 266, 14).State);
+        UnprovenAt(266, 14);
     }
 
     [Fact]
@@ -703,15 +747,15 @@ public class LandingGateTests
     {
         // The `then` returns and the `else` does not, so the code after the
         // `if` runs only where `i < 0` is false.
-        Assert.Equal(VerificationState.Verified, LandingAt("ElseExit", 269, 19).State);
+        Assert.Equal(VerificationState.Verified, LandingAt("ElseExit", 285, 19).State);
         Assert.DoesNotContain(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == 269);
     }
 
     [Theory]
     // `i > 5` and `i < 3` cannot both hold.
-    [InlineData("DeadNested", 283, 23)]
+    [InlineData("DeadNested", 301, 23)]
     // After `w: WireId = i` lands, `i < 0` cannot hold.
-    [InlineData("DeadAfterLanding", 299, 21)]
+    [InlineData("DeadAfterLanding", 318, 21)]
     public void ALandingNoPathReaches_IsNoSureFailure(string function, int line, int column)
     {
         Assert.DoesNotContain(_run.Diagnostics, d => d.Code == "TRULIC2173" && d.Location.Line == line);
@@ -724,8 +768,8 @@ public class LandingGateTests
     {
         // `Minus(5)` is not a literal: the build cannot judge it, no row
         // reaches it, so the gate owes it and Z3 reads the callee.
-        Assert.Equal(VerificationState.Failed, LandingAt("CallConstant", 315, 21).State);
-        Assert.StartsWith("`Minus(5)` may not be a valid WireId", UnprovenAt(315, 21).Message, StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Failed, LandingAt("CallConstant", 339, 21).State);
+        Assert.StartsWith("`Minus(5)` may not be a valid WireId", UnprovenAt(339, 21).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -737,12 +781,12 @@ public class LandingGateTests
         Assert.DoesNotContain(_run.Diagnostics, d => (d.Code == Unproven || d.Code == "TRULIC2173")
             && d.Location.Line == 324);
         // A guarded arm's leaf is read under its guard.
-        Assert.Equal(VerificationState.Verified, LandingAt("GuardedArmLeaf", 331, 18).State);
+        Assert.Equal(VerificationState.Verified, LandingAt("GuardedArmLeaf", 357, 18).State);
         // A leaf no fact decides is owed at the landing, and the message
         // names the leaf as written.
         Assert.StartsWith(
             "`i` may not be a valid WireId: Z3 found it can be -1,",
-            UnprovenAt(338, 18).Message, StringComparison.Ordinal);
+            UnprovenAt(365, 18).Message, StringComparison.Ordinal);
     }
 
     [Fact]

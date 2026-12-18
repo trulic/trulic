@@ -46,8 +46,9 @@ internal static class NativePolicyMutationCatalog
         var line = source.AsSpan(0, start).Count('\n') + 1;
         var previousLine = source.LastIndexOf('\n', Math.Max(0, start - 1));
         var column = start - previousLine;
-        if (site.Fragment.Contains('\n'))
-            throw new InvalidOperationException("Native catalog spans must occupy one source line.");
+        var end = start + site.Fragment.Length;
+        var endLine = line + site.Fragment.Count(c => c == '\n');
+        var endColumn = end - source.LastIndexOf('\n', end - 1);
         var changedSource = site.Body is { } body
             ? Edit(source, body.Anchor, body.Fragment, body.EditedFragment)
             : source[..start] + site.EditedFragment + source[(start + site.Fragment.Length)..];
@@ -56,7 +57,7 @@ internal static class NativePolicyMutationCatalog
             throw new InvalidOperationException("The independently edited native variant does not parse cleanly.");
         var target = module + "." + site.Function;
         return new NativeMutationIdentity(target, "Function", site.Operator, line, column,
-            line, column + site.Fragment.Length, site.Original ?? site.Fragment,
+            endLine, endColumn, site.Original ?? site.Fragment,
             site.Replacement ?? site.EditedFragment, LogicHasher.HirModuleHash(HirBinder.Bind([changedModule])[0]),
             LogicHasher.ComputeTargetHashes([changedModule])[target]);
     }
@@ -76,8 +77,8 @@ internal static class NativePolicyMutationCatalog
     private static readonly NativeMutationSite[] CliSites =
     [
         new("NeedsCompileDefault", "ParameterTransposition",
-            "pure NeedsCompileDefault(command: String, buildInvocation: Boolean, requestsHelp: Boolean)",
-            "buildInvocation: Boolean, requestsHelp: Boolean", "requestsHelp: Boolean, buildInvocation: Boolean",
+            "pure NeedsCompileDefault(\n  command: String,\n  buildInvocation: Boolean,\n  requestsHelp: Boolean\n)",
+            "buildInvocation: Boolean,\n  requestsHelp: Boolean", "requestsHelp: Boolean,\n  buildInvocation: Boolean",
             "(buildInvocation: Boolean, requestsHelp: Boolean)", "(requestsHelp: Boolean, buildInvocation: Boolean)",
             Body: new("return command == \"compile\" && buildInvocation && !requestsHelp",
                 "buildInvocation && !requestsHelp", "requestsHelp && !buildInvocation")),

@@ -109,11 +109,12 @@ public class TyperTests
             }
 
             pure LibTotal(i: Item): Integer
+            {
+              return i.Total
+
               verify "lib" {
                 (Item.Ex) == 4
               }
-            {
-              return i.Total
             }
             """,
             """
@@ -122,11 +123,12 @@ public class TyperTests
             import Lib.Items as L { LibTotal, Item }
 
             pure T(i: Item): Integer
+            {
+              return L.LibTotal(i)
+
               verify "a" {
                 (L.Item.Ex) == 4
               }
-            {
-              return L.LibTotal(i)
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -170,18 +172,20 @@ public class TyperTests
             module Test.Library
 
             pure Twice(n: Integer): Integer
-              verify "two" { (1) == 2 }
             {
               return n * 2
+
+              verify "two" { (1) == 2 }
             }
             """;
         const string Consumer = """
             module Test.Consumer@IMPORT@
 
             pure F(n: Integer): Integer
-              verify "two" { (1) == 2 }
             {
               return Twice(n);
+
+              verify "two" { (1) == 2 }
             }
             """;
         var unimported = Analyze(Library, Consumer.Replace("@IMPORT@", "", StringComparison.Ordinal));
@@ -189,7 +193,7 @@ public class TyperTests
         var call = Nodes(module).OfType<CallExpressionSyntax>().Single();
         Assert.Null(typed.SymbolOf(call.Target!));
         Assert.Null(typed.TypeOf(call));
-        Assert.Contains(unimported.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Location.Line == 6);
+        Assert.Contains(unimported.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Location.Line == 5);
 
         var imported = Analyze(Library, Consumer.Replace("@IMPORT@", "\nimport Test.Library", StringComparison.Ordinal));
         (typed, module) = Table(imported, "Test.Consumer");
@@ -216,11 +220,12 @@ public class TyperTests
             module Test.Subject
 
             {{header}}
+            {
+              return 1;
+
               verify "rows" {
                 {{row}}
               }
-            {
-              return 1;
             }
             """);
         var (typed, module) = Table(result, "Test.Subject");
@@ -240,17 +245,18 @@ public class TyperTests
             module Test.Hole
 
             pure F(n: Integer): Integer
-              verify "one" { (1) == 1 }
             {
               let bad = nowhere
               let o = None
               let c = "ABC"[0]
               return n
+
+              verify "one" { (1) == 1 }
             }
             """);
+        Assert.Contains(errors, error => error.Location.Line == 5);
         Assert.Contains(errors, error => error.Location.Line == 6);
-        Assert.Contains(errors, error => error.Location.Line == 7);
-        Assert.Contains(errors, error => error.Location.Line == 8 && error.Code == DiagnosticCodes.TypeNotInferred);
+        Assert.Contains(errors, error => error.Location.Line == 7 && error.Code == DiagnosticCodes.TypeNotInferred);
     }
 
     [Fact]
@@ -260,13 +266,14 @@ public class TyperTests
             module Test.Hole
 
             pure F(n: Integer): Integer
-              verify "one" { (1) == 1 }
             {
               let c = nowhere[0]
               return n
+
+              verify "one" { (1) == 1 }
             }
             """));
-        Assert.Equal(new SourceLocation(6, 11), error.Location);
+        Assert.Equal(new SourceLocation(5, 11), error.Location);
         Assert.NotEqual(DiagnosticCodes.TypeNotInferred, error.Code);
     }
 
@@ -279,10 +286,11 @@ public class TyperTests
             module Test.Threads
 
             pure F(n: Integer): Integer
-              verify "one" { (1) == 1 }
             {
               let tags = []
               return tags.add(n).Length
+
+              verify "one" { (1) == 1 }
             }
             """);
         for (var attempt = 0; attempt < 8; attempt++)
@@ -301,17 +309,18 @@ public class TyperTests
             module Test.Hole
 
             pure F(n: Integer): Integer
-              verify "one" { (1) == 1 }
             {
               let c = "ABC"[0]
               let d = c
               return n
+
+              verify "one" { (1) == 1 }
             }
             """);
         var error = Assert.Single(errors);
         Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
         Assert.Equal("the type of `\"ABC\"[0]` cannot be inferred here", error.Message);
-        Assert.Equal(new SourceLocation(6, 11), error.Location);
+        Assert.Equal(new SourceLocation(5, 11), error.Location);
     }
 
     [Fact]
@@ -326,13 +335,14 @@ public class TyperTests
 
             pure F(n: Integer): Integer
               rejects E
+            {
+              if (n == 1) { reject E.Bad { X: 2 } }
+              return n
+
               verify "rows" {
                 (0) == 0
                 (1) rejects Bad { X: Whatever }
               }
-            {
-              if (n == 1) { reject E.Bad { X: 2 } }
-              return n
             }
             """);
         var error = Assert.Single(errors);
@@ -347,9 +357,10 @@ public class TyperTests
             module Test.Fold
 
             pure F(xs: List<Integer>): List<Integer>
-              verify "one" { ([1]) == [1] }
             {
               return xs.fold([], (acc, x) => acc.add(x))
+
+              verify "one" { ([1]) == [1] }
             }
             """);
         var (typed, module) = Table(result, "Test.Fold");
@@ -399,7 +410,7 @@ public class TyperTests
     }
 
     [Theory]
-    [InlineData("return Status.Ready;", 12, 10)]
+    [InlineData("return Status.Ready;", 11, 10)]
     [InlineData("return Status.Idle;", 0, 0)]
     [InlineData("return Status.Ready(n);", 0, 0)]
     public void AVariantWithAPayload_IsNoValueUncalled(string body, int line, int column)
@@ -413,10 +424,11 @@ public class TyperTests
             }
 
             pure Make(n: Integer): Status
-              verify "v" { (1) == Status.Ready(1) }
             {
               let unused = n
               {{body}}
+
+              verify "v" { (1) == Status.Ready(1) }
             }
             """);
         if (line == 0)
@@ -537,6 +549,9 @@ public class TyperTests
         pure F(a: Integer): Integer
           rejects E
           check a >= 0 rejects E.Range { Lo: a, Hi: 0 }
+        {
+          return a
+
           verify "f" {
             (1) == 1
             (2) == 2
@@ -544,7 +559,7 @@ public class TyperTests
             (-2) rejects Range
             (-3) rejects E.Range { Lo: -3 }
           }
-        { return a }
+        }
         """)]
     [InlineData("""
         type Count: Integer
@@ -633,9 +648,10 @@ public class TyperTests
             module Test.Join
             type Count: Integer
             pure F(c: Count, n: Integer, p: Boolean): Boolean
-              verify "v" { (Count(3), 3, true) == true }
             {
               return {{comparison}}
+
+              verify "v" { (Count(3), 3, true) == true }
             }
             """);
         var typed = ModuleAnalysis.Build(module, [module]).Facts;
@@ -785,16 +801,17 @@ public class TyperTests
             module Test.Hole
 
             pure F(xs: List<Integer>): Integer
-              verify "one" { ([1]) == 1 }
             {
               let seed = []
               let c = "ABC"[0]
               return 1
+
+              verify "one" { ([1]) == 1 }
             }
             """);
         Assert.Contains(errors, d => d.Code == DiagnosticCodes.ListLiteralNeedsElementType);
         var hole = Assert.Single(errors, d => d.Code == DiagnosticCodes.TypeNotInferred);
-        Assert.Equal(new SourceLocation(7, 11), hole.Location);
+        Assert.Equal(new SourceLocation(6, 11), hole.Location);
     }
 
     [Theory]
@@ -807,12 +824,13 @@ public class TyperTests
             module Test.Pattern
 
             pure F(w: Integer): Integer
-              verify "one" { (11) == 1 }
             {
               return match w {
                 {{arm}}
                 _ => 0
               }
+
+              verify "one" { (11) == 1 }
             }
             """));
     }
@@ -830,12 +848,13 @@ public class TyperTests
             }
 
             pure F(w: Integer, cap: Integer, limits: Limits): Integer
-              verify "one" { (11, 10, Limits { Heavy: 10 }) == 1 }
             {
               return match w {
                 {{arm}}
                 _ => 0
               }
+
+              verify "one" { (11, 10, Limits { Heavy: 10 }) == 1 }
             }
             """);
         var error = Assert.Single(errors);
@@ -852,9 +871,10 @@ public class TyperTests
             module Test.Lists
 
             pure F(n: Integer): Boolean
-              verify "one" { (0) == true }
             {
               {{body}}
+
+              verify "one" { (0) == true }
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
@@ -908,9 +928,10 @@ public class TyperTests
             }
 
             pure F(xs: List<Integer>): {{returns}}
-              verify "one" { ([1]) == [None] }
             {
               {{body}}
+
+              verify "one" { ([1]) == [None] }
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
@@ -926,9 +947,10 @@ public class TyperTests
             type Small: Quantity
 
             pure F(q: Small): Boolean
-              verify "one" { (5) == true }
             {
               return q.Value.Value != 0
+
+              verify "one" { (5) == true }
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
@@ -1024,12 +1046,13 @@ public class TyperTests
             module Test.Member
 
             pure F(s: String): Integer
-              verify "long" { ("abcd") == 1 }
             {
               return match s {
                 _ when s.Length > 3 => 1
                 _ => 0
               }
+
+              verify "long" { ("abcd") == 1 }
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -1049,11 +1072,12 @@ public class TyperTests
             }
 
             pure F(b: Box): Integer
-              verify "x" { (Box { X: 2 }) == 2 }
             {
               return match b {
                 Box { X: x } => x
               }
+
+              verify "x" { (Box { X: 2 }) == 2 }
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -1071,12 +1095,13 @@ public class TyperTests
             module Test.Member
 
             pure F(d: Date): Integer
-              verify "this year" { (Date("2026-01-01")) == 1 }
             {
               return match d {
                 Date { Year: 2026 } => 1
                 _ => 0
               }
+
+              verify "this year" { (Date("2026-01-01")) == 1 }
             }
             """));
     }
@@ -1472,11 +1497,12 @@ public class TyperTests
             import Probe.GenLib { Mid }
 
             pure First(m: Mid): Integer
+            {
+              return Foo.Low.N
+
               verify "reads the element type's example" {
                 ([Foo.Low]) == 1
               }
-            {
-              return Foo.Low.N
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
@@ -1494,7 +1520,6 @@ public class TyperTests
             union Tri { A, B }
 
             pure F(t: Tri): Integer
-              verify "a" { (Tri.A) == 1 }
             {
               match t {
                 A => {
@@ -1505,6 +1530,8 @@ public class TyperTests
                 }
                 B => { return 3 }
               }
+
+              verify "a" { (Tri.A) == 1 }
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
@@ -1532,10 +1559,11 @@ public class TyperTests
             }
 
             pure F(n: Integer): Integer
-              verify "one" { (1) == 1 }
             {
               let a = {{name}}
               return n
+
+              verify "one" { (1) == 1 }
             }
             """));
         Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
@@ -1551,14 +1579,15 @@ public class TyperTests
             module Test.Branches
 
             pure F(c: Boolean, at: Instant, w: Duration, n: Integer): Instant
-              verify "one" { (true, "2026-01-01T00:00:00Z", "PT1S", 1) == "2026-01-01T00:00:01Z" }
             {
               return at + ({{branch}})
+
+              verify "one" { (true, "2026-01-01T00:00:00Z", "PT1S", 1) == "2026-01-01T00:00:01Z" }
             }
             """));
         Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
         Assert.Equal(message, error.Message);
-        Assert.Equal(new SourceLocation(6, 16), error.Location);
+        Assert.Equal(new SourceLocation(5, 16), error.Location);
     }
 
     /// <summary>A branch no slot types joins at the least upper bound over
@@ -1572,10 +1601,11 @@ public class TyperTests
             module Test.Zone
 
             pure F(p: Boolean, local: LocalDateTime, at: Instant): Boolean
-              verify "one" { (true, LocalDateTime("2026-01-20T12:00:00"), Instant("2026-01-20T12:00:00Z")) == true }
             {
               let picked = p ? local : at
               return picked == picked
+
+              verify "one" { (true, LocalDateTime("2026-01-20T12:00:00"), Instant("2026-01-20T12:00:00Z")) == true }
             }
             """));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
@@ -1590,10 +1620,11 @@ public class TyperTests
             module Test.Zone
 
             pure F(p: Boolean, a: Instant, b: Instant): Instant
-              verify "one" { (true, Instant("2026-01-20T12:00:00Z"), Instant("2026-01-21T12:00:00Z")) == Instant("2026-01-20T12:00:00Z") }
             {
               let picked = p ? a : b
               return picked
+
+              verify "one" { (true, Instant("2026-01-20T12:00:00Z"), Instant("2026-01-21T12:00:00Z")) == Instant("2026-01-20T12:00:00Z") }
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -1618,9 +1649,10 @@ public class TyperTests
             module Test.Shift
 
             pure Shift(a: Instant, b: Instant): Instant
-              verify "one" { (Instant("2026-01-20T12:00:00Z"), Instant("2026-01-21T12:00:00Z")) == Instant("2026-01-22T12:00:00Z") }
             {
               return {{sum}}
+
+              verify "one" { (Instant("2026-01-20T12:00:00Z"), Instant("2026-01-21T12:00:00Z")) == Instant("2026-01-22T12:00:00Z") }
             }
             """);
         var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
@@ -1648,11 +1680,12 @@ public class TyperTests
 
             contextual Stamp(n: Integer): Integer
               using [Moment, CauseId]
+            {
+              return n
+
               verify "rows" {
                 (1) == it(1, "2026-03-01T00:00:00Z", "00000000-0000-0000-0000-000000000002")
               }
-            {
-              return n
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -1693,8 +1726,12 @@ public class TyperTests
             module Probe
             shape Pair<T> { A: T, B: T }
             private pure Expected(): List<Pair<Integer>> { return [Pair { A: 2, B: 2 }] }
-            pure F(): List<Pair<Integer>> verify "selects last list" { () == Expected() }
-            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].reduce((a, b) => a.Length == b.Length ? b : a) }
+            pure F(): List<Pair<Integer>>
+            {
+              return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].reduce((a, b) => a.Length == b.Length ? b : a)
+
+              verify "selects last list" { () == Expected() }
+            }
             """);
         Assert.DoesNotContain(ok.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(ok, "Probe");
@@ -1708,10 +1745,14 @@ public class TyperTests
         var bad = Errors("""
             module Probe
             shape Pair<T> { A: T, B: T }
-            pure Broken(): List<Pair<Integer>> verify "row" { () == [Pair { A: 1, B: 1 }] }
-            { return [[Pair { A: 1, B: 1 }]].reduce((a, b) => true) }
+            pure Broken(): List<Pair<Integer>>
+            {
+              return [[Pair { A: 1, B: 1 }]].reduce((a, b) => true)
+
+              verify "row" { () == [Pair { A: 1, B: 1 }] }
+            }
             """);
-        Assert.Contains(bad, d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch && d.Location.Line == 4);
+        Assert.Contains(bad, d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch && d.Location.Line == 5);
     }
 
     [Fact]
@@ -1721,8 +1762,11 @@ public class TyperTests
             module ReviewFoldResidual
             shape Pair<T> { A: T, B: T }
             pure NestedGenericFold(): Integer
+            {
+              return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].fold(0, (a, b) => a + b.Length)
+
               verify "lengths" { () == 2 }
-            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].fold(0, (a, b) => a + b.Length) }
+            }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(result, "ReviewFoldResidual");

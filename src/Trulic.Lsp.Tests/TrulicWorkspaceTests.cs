@@ -137,9 +137,10 @@ public class TrulicWorkspaceTests
             module Test.Intrinsic
 
             pure Window(value: String): String
-              verify "window" { ("abc") == "abc" }
             {
               return value.slice("one", 1)
+
+              verify "window" { ("abc") == "abc" }
             }
             """);
 
@@ -148,7 +149,7 @@ public class TrulicWorkspaceTests
         Assert.Equal(
             "`slice` on a `String` takes an `Integer` argument at position 1, and `\"one\"` has type `String`.",
             diagnostic.Message);
-        Assert.Equal(6, diagnostic.Location.Line);
+        Assert.Equal(5, diagnostic.Location.Line);
         Assert.Equal(22, diagnostic.Location.Column);
         Assert.Equal(5, diagnostic.Length);
     }

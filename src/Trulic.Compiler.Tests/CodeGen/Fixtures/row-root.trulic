@@ -2,8 +2,11 @@ module Probe.Entry
 
 tag Secret propagates redacts
 pure Take(_a: Integer, _n: @Secret Integer): Integer
+{
+  return 1
+
   verify "own" { (_a: 0, _n: 1) == 1 }
-{ return 1 }
+}
 union Seat {
   Open
   Shut(N: Integer)

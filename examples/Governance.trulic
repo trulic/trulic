@@ -65,12 +65,10 @@ error SecurityError {
 // Pure Functions
 // -----------------------------------------------------------------------------
 
-pure ExtractEmailDomain(email: @PII Email): String
-  verify "Extract domain keeps PII tag" {
-    ("alice@example.com") is "example.com" tagged [@PII]
-  }
-{
+pure ExtractEmailDomain(email: @PII Email): String {
   return email.split("@")[1]
+
+  verify "Extract domain keeps PII tag" { ("alice@example.com") is "example.com" tagged [@PII] }
 }
 
 // -----------------------------------------------------------------------------
@@ -83,34 +81,33 @@ pure ExtractEmailDomain(email: @PII Email): String
 // link in the generated docs and their REQUIREMENTS.md page.
 // -----------------------------------------------------------------------------
 
-pure RedactEmail(_email: @PII Email): @Public String
+pure RedactEmail(_email: @PII Email): @Public String {
+  return "***"
+
   verify "Redaction declassifies" fulfills("PRIV-14") {
     ("alice@example.com") is "***" not tagged [@PII]
   }
-{
-  return "***"
 }
 
-pure RedactName(_name: @PII String): @Public String
-  verify "Name redaction declassifies" {
-    ("Alice Smith") is "Member" not tagged [@PII]
-  }
-{
+pure RedactName(_name: @PII String): @Public String {
   return "Member"
+
+  verify "Name redaction declassifies" { ("Alice Smith") is "Member" not tagged [@PII] }
 }
 
 pure SanitizeForPublic(user: User): PublicProfile
   fulfills("PRIV-12")
-  verify "Sanitize profile" {
-    (User.Standard) is {
-      DisplayName: "Member"
-      EmailDomain: "***"
-    }
-  }
 {
   return PublicProfile {
     Id: user.Id
     DisplayName: RedactName(user.FullName)
     EmailDomain: RedactEmail(user.Email)
+  }
+
+  verify "Sanitize profile" {
+    (User.Standard) is {
+      DisplayName: "Member"
+      EmailDomain: "***"
+    }
   }
 }

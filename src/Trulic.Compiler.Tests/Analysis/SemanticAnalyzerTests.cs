@@ -52,11 +52,12 @@ public class SemanticAnalyzerTests
         var module = ParseModule("""
             module Test.SharedAnalysis
             pure Clean(at: Instant, zone: Zone, value: Integer): Integer
-              verify "clean" { (Instant("2026-01-01T00:00:00Z"), Zone.Utc, 2) == 3 }
             {
               let _projected = at.in(zone)
               let quotient = (value / 2 rounded Floor to 0).toIntegerExact()
               return value + quotient
+
+              verify "clean" { (Instant("2026-01-01T00:00:00Z"), Zone.Utc, 2) == 3 }
             }
             """);
 
@@ -134,11 +135,12 @@ public class SemanticAnalyzerTests
             }
 
             pure GetTotal(order: Order): Decimal
+            {
+              return order.Total
+
               verify "returns the order total" {
                 (Order.Sample) == 100.00
               }
-            {
-              return order.Total
             }
             """);
 
@@ -262,11 +264,12 @@ public class SemanticAnalyzerTests
 
             pure Process(n: Integer): Integer
               rejects ProcessError
+            {
+              return n
+
               verify "Only rejects" {
                 (0) rejects ProcessError.Invalid
               }
-            {
-              return n
             }
             """);
 
@@ -644,11 +647,12 @@ public class SemanticAnalyzerTests
             module Helpers.Math
 
             pure Double(x: Integer): Integer
+            {
+              return x + x
+
               verify "doubles its input" {
                 (2) == 4
               }
-            {
-              return x + x
             }
             """);
 
@@ -658,11 +662,12 @@ public class SemanticAnalyzerTests
             import Helpers.Math as Math { Double }
 
             pure Quadruple(x: Integer): Integer
+            {
+              return Double(x) + Double(x)
+
               verify "quadruples its input" {
                 (2) == 8
               }
-            {
-              return Double(x) + Double(x)
             }
             """);
 
@@ -681,11 +686,12 @@ public class SemanticAnalyzerTests
             }
 
             pure Format(x: Integer): String
+            {
+              return "value"
+
               verify "formats a value" {
                 (1) == "value"
               }
-            {
-              return "value"
             }
             """);
 
@@ -699,11 +705,12 @@ public class SemanticAnalyzerTests
             }
 
             pure Describe(x: Integer): String
+            {
+              return Format(x)
+
               verify "describes a value" {
                 (1) == "value"
               }
-            {
-              return Format(x)
             }
             """);
 
@@ -1032,11 +1039,12 @@ public class SemanticAnalyzerTests
 
         pure Risky(x: Integer): Integer
           rejects EErr
+        {
+          reject EErr.Bad
+
           verify "rejects" {
             (0) rejects EErr.Bad
           }
-        {
-          reject EErr.Bad
         }
         """);
 
@@ -1077,12 +1085,13 @@ public class SemanticAnalyzerTests
 
             pure Caller(x: Integer): Integer
               rejects AppErr
-              verify "rejects" {
-                (0) rejects AppErr.Nope
-              }
             {
               let r = E1.Risky(x)
               return r
+
+              verify "rejects" {
+                (0) rejects AppErr.Nope
+              }
             }
             """);
 
@@ -1105,12 +1114,13 @@ public class SemanticAnalyzerTests
 
             pure Caller(x: Integer): Integer
               rejects EErr
-              verify "rejects" {
-                (0) rejects EErr.Bad
-              }
             {
               let r = E1.Risky(x)
               return r
+
+              verify "rejects" {
+                (0) rejects EErr.Bad
+              }
             }
             """);
 

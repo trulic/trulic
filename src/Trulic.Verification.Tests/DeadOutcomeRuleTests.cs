@@ -47,8 +47,9 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         var body = Chain(0, indent) + "\n" + indent + "let x = 99;\n" + indent + "return x;";
         var rows = string.Join("\n", Enumerable.Range(0, links).Select(i => $"    ({i - 1}, true) == {i}"));
         var source = "module Test.Location\npure Pick(n: Integer, flag: Boolean): Integer\n"
-            + "  verify \"branches\" {\n" + rows + (nested ? "\n    (0, false) == 0" : "") + "\n  }\n{\n"
-            + (nested ? "  if (flag) {\n" + body + "\n  } else {\n    return 0;\n  }" : body) + "\n}";
+            + "{\n"
+            + (nested ? "  if (flag) {\n" + body + "\n  } else {\n    return 0;\n  }" : body)
+            + "\n\n  verify \"branches\" {\n" + rows + (nested ? "\n    (0, false) == 0" : "") + "\n  }\n}";
         var module = Compiler.Syntax.TrulicParser.Parse(source);
         Assert.DoesNotContain(Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
@@ -82,11 +83,12 @@ public sealed class DeadOutcomeRuleTests : IDisposable
     public void CodeAfterIf_PreservesLocalFollowingAndLiveOuterFallThrough(bool liveOuterThen)
     {
         var source = "module Test.Dead\npure Pick(n: Integer): Integer\n"
-            + "verify \"rows\" { (-1) == " + (liveOuterThen ? "2" : "0") + "\n (1) == 1 }\n{\n"
+            + "{\n"
             + "  if (n < 0) {\n" + (liveOuterThen ? "" : "    return 0;\n") + "  } else {\n"
             + "    if (n >= 0) {\n      return 1;\n    }\n"
             + (liveOuterThen ? "" : "    return 99;\n") + "  }\n"
-            + (liveOuterThen ? "  return 2;\n" : "") + "}";
+            + (liveOuterThen ? "  return 2;\n" : "")
+            + "\n  verify \"rows\" { (-1) == " + (liveOuterThen ? "2" : "0") + "\n (1) == 1 }\n}";
         var run = Run(source);
         var lines = source.Split('\n');
         var outer = Array.FindIndex(lines, l => l.Contains("if (n < 0)", StringComparison.Ordinal)) + 1;
@@ -135,7 +137,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             _ => "if (n < 0) { return 1; }\nif (n >= 0) { return 2; }\nreturn 99;",
         };
         var source = "module Test.Probe\npure Pick(n: Integer" + (flag ? ", flag: Boolean" : "")
-            + "): Integer\nverify \"rows\" { " + rows + " }\n{\n" + body + "\n}";
+            + "): Integer\n{\n" + body + "\nverify \"rows\" { " + rows + " }\n}";
         var run = Run(source);
         Assert.Equal(flag ? 4 : 2, run.Results.Count);
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
@@ -148,9 +150,10 @@ public sealed class DeadOutcomeRuleTests : IDisposable
     public void CodeAfterChain_AtTheEndOfAThenBlockNamesTheRedundantCondition(bool shortForm)
     {
         var source = "module Test.Terminal\npure Pick(n: Integer, flag: Boolean): Integer\n"
-            + "verify \"rows\" { (-1, true) == 1\n(1, true) == 2\n(-1, false) == 0\n(1, false) == 0 }\n{\n"
+            + "{\n"
             + "if (flag) { if (n < 0) { return 1; } else " + (shortForm ? "" : "{ ")
-            + "if (n >= 0) { return 2; }" + (shortForm ? "" : " }") + " }\nreturn 0;\n}";
+            + "if (n >= 0) { return 2; }" + (shortForm ? "" : " }") + " }\nreturn 0;\n"
+            + "verify \"rows\" { (-1, true) == 1\n(1, true) == 2\n(-1, false) == 0\n(1, false) == 0 }\n}";
         var run = Run(source);
         Assert.Equal(4, run.Results.Count);
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
@@ -168,13 +171,14 @@ public sealed class DeadOutcomeRuleTests : IDisposable
     public void TerminalFallibleCondition_HasNoDeadSpan()
     {
         var source = "module Test.Fallible\npure Pick(n: Integer, flag: Boolean): Integer\n"
-            + "verify \"rows\" { (-1, true) == 1\n(1, true) == 2\n(0, false) == 0 }\n{\n"
-            + "if (flag) { if (n < 0) { return 1; } else if (n + 1 > 0) { return 2; } }\nreturn 0;\n}";
+            + "{\n"
+            + "if (flag) { if (n < 0) { return 1; } else if (n + 1 > 0) { return 2; } }\nreturn 0;\n"
+            + "verify \"rows\" { (-1, true) == 1\n(1, true) == 2\n(0, false) == 0 }\n}";
         var run = Run(source);
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
         var finding = Assert.Single(DeadOutcomeRule.Run(run.Modules).Findings);
         Assert.Null(finding.End);
-        Assert.Equal("Pick: false outcome of the `if` on line 7 is unreachable: the condition on line 7 leaves no input that makes it false. Preserve evaluation of the condition when making this branch unconditional.", finding.Diagnostic.Message);
+        Assert.Equal("Pick: false outcome of the `if` on line 4 is unreachable: the condition on line 4 leaves no input that makes it false. Preserve evaluation of the condition when making this branch unconditional.", finding.Diagnostic.Message);
     }
 
     [Theory]
@@ -183,9 +187,10 @@ public sealed class DeadOutcomeRuleTests : IDisposable
     public void CodeAfterChain_GuidanceMakesTheRemainingFunctionTotal(bool shortForm)
     {
         var source = "module Test.Guidance\npure Pick(n: Integer): Integer\n"
-            + "verify \"rows\" { (-1) == 1\n(1) == 2 }\n{\n"
+            + "{\n"
             + "if (n < 0) { return 1; } else " + (shortForm ? "" : "{ ")
-            + "if (n >= 0) { return 2; }" + (shortForm ? "" : " }") + "\nreturn 99;\n}";
+            + "if (n >= 0) { return 2; }" + (shortForm ? "" : " }") + "\nreturn 99;\n"
+            + "verify \"rows\" { (-1) == 1\n(1) == 2 }\n}";
         var run = Run(source);
         var diagnostic = Assert.Single(run.Diagnostics);
         Assert.Equal("TRULIC3022", diagnostic.Code);
@@ -268,10 +273,6 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         module Test.Dead
 
         pure Sign(n: Integer): Integer
-          verify "signs" {
-            (-3) == -1
-            (4) == 1
-          }
         {
           if (n < 0) {
             return -1
@@ -282,6 +283,11 @@ public sealed class DeadOutcomeRuleTests : IDisposable
               return 0
             }
           }
+
+          verify "signs" {
+            (-3) == -1
+            (4) == 1
+          }
         }
         """;
 
@@ -290,7 +296,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
     {
         Assert.Equal(
             Lines(
-                "Error 14:12 Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it."
+                "Error 10:12 Sign: else branch (line 10) is unreachable: the conditions on lines 5 and 8 leave no input for it. Remove it."
                 + " | Z3 proves that no input of `Sign` reaches this code; a verify row cannot take it."
             ),
             Dead(Run(DeadElseSource)));
@@ -309,7 +315,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         var output = DeadOutcomeRule.Run([module]);
 
         Assert.Equal(
-            ["Other: else branch (line 48) is unreachable: the conditions on lines 43 and 46 leave no input for it. Remove it."],
+            ["Other: else branch (line 46) is unreachable: the conditions on lines 41 and 44 leave no input for it. Remove it."],
             output.Findings.Select(f => f.Diagnostic.Message));
         Assert.Equal(["Test.Dead.Other"], output.Dead.Keys);
     }
@@ -330,31 +336,33 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             pure Id(n: Integer): Integer
               rejects E
               check n >= 0 rejects E.Negative
+            {
+              return n
+
               verify "id" {
                 (1) == 1
                 (-1) rejects E.Negative
               }
-            {
-              return n
             }
 
             pure F(n: Integer): Integer
               rejects E
-              verify "f" {
-                (1) == 2
-                (-1) rejects E.Negative
-              }
             {
               if (Id(n) < 0) {
                 return 1
               }
               return 2
+
+              verify "f" {
+                (1) == 2
+                (-1) rejects E.Negative
+              }
             }
             """);
 
         Assert.Equal(
             Lines(
-                "Error 25:18 F: then branch (line 25) is unreachable: the condition on line 25 and the check of `Id` on line 9 leave no input for it. Remove it."
+                "Error 22:18 F: then branch (line 22) is unreachable: the condition on line 22 and the check of `Id` on line 9 leave no input for it. Remove it."
                 + " | Z3 proves that no input of `F` reaches this code; a verify row cannot take it."
             ),
             Dead(run));
@@ -375,34 +383,36 @@ public sealed class DeadOutcomeRuleTests : IDisposable
 
             pure G(n: Integer): Integer
               rejects E
-              verify "g" {
-                (1) == 1
-                (-1) rejects E.Negative
-              }
             {
               if (n < 0) {
                 reject E.Negative
               }
               return n
+
+              verify "g" {
+                (1) == 1
+                (-1) rejects E.Negative
+              }
             }
 
             pure H(n: Integer): Integer
               rejects E
-              verify "h" {
-                (1) == 2
-                (-1) rejects E.Negative
-              }
             {
               if (G(n) < 0) {
                 return 1
               }
               return 2
+
+              verify "h" {
+                (1) == 2
+                (-1) rejects E.Negative
+              }
             }
             """);
 
         Assert.Equal(
             Lines(
-                "Error 27:17 H: then branch (line 27) is unreachable: the condition on line 27 and the rejection in `G` on line 15 leave no input for it. Remove it."
+                "Error 24:17 H: then branch (line 24) is unreachable: the condition on line 24 and the rejection in `G` on line 11 leave no input for it. Remove it."
                 + " | Z3 proves that no input of `H` reaches this code; a verify row cannot take it."
             ),
             Dead(run));
@@ -423,10 +433,6 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             module Test.Dead
 
             pure Sign(n: Integer): Integer
-              verify "signs" {
-                (-3) == -1
-                (4) == 1
-              }
             {
               if (n < 0) {
                 return -1
@@ -439,12 +445,17 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                 }
                 return 1
               }
+
+              verify "signs" {
+                (-3) == -1
+                (4) == 1
+              }
             }
             """);
 
         Assert.Equal(
             Lines(
-                "Error 12:16 Sign: then branch (line 12) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it."
+                "Error 8:16 Sign: then branch (line 8) is unreachable: the conditions on lines 5 and 8 leave no input for it. Remove it."
                 + " | Z3 proves that no input of `Sign` reaches this code; a verify row cannot take it."
             ),
             Dead(run));
@@ -457,15 +468,16 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             module Test.Dead
 
             pure Size(n: Integer): Integer
-              verify "sizes" {
-                (12) == 2
-                (3) == 1
-              }
             {
               return match n {
                 _ when n >= 10 => 2
                 _ when n < 10 => 1
                 _ => 0
+              }
+
+              verify "sizes" {
+                (12) == 2
+                (3) == 1
               }
             }
             """);
@@ -474,9 +486,9 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         // reaches it fails the first guard, so it is below 10.
         Assert.Equal(
             Lines(
-                "Error 11:12 Size: guard condition (line 11) is always true: the conditions on lines 10 and 11 leave no input that makes it false. Remove it."
+                "Error 7:12 Size: guard condition (line 7) is always true: the conditions on lines 6 and 7 leave no input that makes it false. Remove it."
                 + " | Z3 proves that no input of `Size` reaches this code; a verify row cannot take it.",
-                "Error 12:5 Size: match arm 3 (line 12) is unreachable: the conditions on lines 10 and 11 leave no input for it. Remove it."
+                "Error 8:5 Size: match arm 3 (line 8) is unreachable: the conditions on lines 6 and 7 leave no input for it. Remove it."
                 + " | Z3 proves that no input of `Size` reaches this code; a verify row cannot take it."
             ),
             Dead(run));
@@ -494,13 +506,14 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             module Test.Dead
 
             pure Pick({{parameter}}): Integer
-              verify "rows" {
-                {{lines(rows)}}
-              }
             {
               return match {{parameter.Split(':')[0]}} {
                 {{lines(arms)}}
               };
+
+              verify "rows" {
+                {{lines(rows)}}
+              }
             }
             """);
 
@@ -525,6 +538,11 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             module Test.Dead
 
             pure Pick(n: Integer): Integer
+            {
+              return match n {
+                {{("0 => 1|1 when n > 1 => 7|_ => 2" + dropped).Replace("|", Environment.NewLine + "    ", StringComparison.Ordinal)}}
+              };
+
               verify "rows" {
                 (0) == 1
                 (3) == 2
@@ -532,15 +550,11 @@ public sealed class DeadOutcomeRuleTests : IDisposable
               verify "small" forall (n: Integer) where n < 0 {
                 (n) == 2
               }
-            {
-              return match n {
-                {{("0 => 1|1 when n > 1 => 7|_ => 2" + dropped).Replace("|", Environment.NewLine + "    ", StringComparison.Ordinal)}}
-              };
             }
             """);
 
         Assert.Equal(
-            "Error 14:5 Pick: match arm 2 (line 14) is unreachable: the conditions on lines 13 and 14 leave no input for it. Remove it."
+            "Error 7:5 Pick: match arm 2 (line 7) is unreachable: the conditions on lines 6 and 7 leave no input for it. Remove it."
             + " | Z3 proves that no input of `Pick` reaches this code; a verify row cannot take it.",
             Dead(run));
         Assert.True(VerificationStatePolicy.IsProven(Assert.Single(run.Results, r => VerificationStatePolicy.IsForall(r))));
@@ -559,6 +573,11 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             module Test.Dead
 
             pure Pick(b: Boolean, n: Integer): Integer
+            {
+              return match b {
+                {{("true => 1|false => 2" + dropped).Replace("|", Environment.NewLine + "    ", StringComparison.Ordinal)}}
+              };
+
               verify "rows" {
                 (true, 0) == 1
                 (false, 0) == 2
@@ -566,10 +585,6 @@ public sealed class DeadOutcomeRuleTests : IDisposable
               verify "all" forall (b: Boolean, n: Integer) where b {
                 (b, n) == 1
               }
-            {
-              return match b {
-                {{("true => 1|false => 2" + dropped).Replace("|", Environment.NewLine + "    ", StringComparison.Ordinal)}}
-              };
             }
             """);
 
@@ -594,11 +609,6 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             module Test.Dead
 
             pure Pick(n: Integer, b: Boolean): Integer
-              verify "rows" {
-                (-1, true) == 1
-                (1, true) == 2
-                (1, false) == 3
-              }
             {
               if (n < 0) { return 1; } else {
                 if (n >= 0) {
@@ -608,14 +618,20 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                 }
               }
               return 99;
+
+              verify "rows" {
+                (-1, true) == 1
+                (1, true) == 2
+                (1, false) == 3
+              }
             }
             """;
         var run = Run(source);
 
         var at = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 99;") + 1;
         Assert.Equal(
-            $"Error {at}:3 Pick: code after the `if` on line 10 (line {at}) is unreachable: "
-            + "the conditions on lines 10 and 11 leave no input for it. Make the last `if` unconditional, then remove the dead code."
+            $"Error {at}:3 Pick: code after the `if` on line 5 (line {at}) is unreachable: "
+            + "the conditions on lines 5 and 6 leave no input for it. Make the last `if` unconditional, then remove the dead code."
             + " | Z3 proves that no input of `Pick` reaches this code; a verify row cannot take it. Make the last `if` unconditional, then remove the dead code.",
             Dead(run));
         Assert.Equal(dropped.Length == 0 ? 0 : 1, run.Diagnostics.Count(d => d.Code == DiagnosticCodes.UnreachableMatchArm));
@@ -630,15 +646,16 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             module Test.Dead
 
             pure Size(n: Integer): String
-              verify "sizes" {
-                (12) == "big"
-                (3) == "small"
-              }
             {
               return match n {
                 >= 10 => "big"
                 < 10 => "small"
                 _ => "never"
+              }
+
+              verify "sizes" {
+                (12) == "big"
+                (3) == "small"
               }
             }
             """);
@@ -656,10 +673,10 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         var rendered = DiagnosticRenderer.RenderAll(diagnostics, DeadElseSource, "verification-unreachable-outcome.trulic");
 
         const string expected = """
-            error[TRULIC3022]: Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it.
-              --> verification-unreachable-outcome.trulic:14:12
+            error[TRULIC3022]: Sign: else branch (line 10) is unreachable: the conditions on lines 5 and 8 leave no input for it. Remove it.
+              --> verification-unreachable-outcome.trulic:10:12
                |
-            14 |     } else {
+            10 |     } else {
                |            ^
                |
             help: Z3 proves that no input of `Sign` reaches this code; a verify row cannot take it.
@@ -699,21 +716,17 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         // the guard condition.
         Assert.Equal(
             Lines(
-                "14:12-16:6 { return 0 }",
-                "12:16-17:6 { if (n > 5) { return 7 } return 0 }",
-                "15:3-16:1 return 0",
-                "11:12-11:18 n < 10",
-                "12:5-12:11 _ => 0"),
+                "10:12-12:6 { return 0 }",
+                "8:16-13:6 { if (n > 5) { return 7 } return 0 }",
+                "11:3-12:1 return 0",
+                "7:12-7:18 n < 10",
+                "8:5-8:11 _ => 0"),
             string.Join("\n",
                 Spans(DeadElseSource),
                 Spans("""
                     module Test.Dead
 
                     pure Sign(n: Integer): Integer
-                      verify "signs" {
-                        (-3) == -1
-                        (4) == 1
-                      }
                     {
                       if (n < 0) {
                         return -1
@@ -726,16 +739,17 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                         }
                         return 1
                       }
+
+                      verify "signs" {
+                        (-3) == -1
+                        (4) == 1
+                      }
                     }
                     """),
                 Spans("""
                     module Test.Dead
 
                     pure Sign(n: Integer): Integer
-                      verify "signs" {
-                        (-3) == -1
-                        (4) == 1
-                      }
                     {
                       if (n < 0) {
                         return -1
@@ -744,21 +758,27 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                         return 1
                       }
                       return 0
+
+                      verify "signs" {
+                        (-3) == -1
+                        (4) == 1
+                      }
                     }
                     """),
                 Spans("""
                     module Test.Dead
 
                     pure Size(n: Integer): Integer
-                      verify "sizes" {
-                        (12) == 2
-                        (3) == 1
-                      }
                     {
                       return match n {
                         _ when n >= 10 => 2
                         _ when n < 10 => 1
                         _ => 0
+                      }
+
+                      verify "sizes" {
+                        (12) == 2
+                        (3) == 1
                       }
                     }
                     """)));
@@ -803,9 +823,9 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         // a module-level error's do.
         Assert.Equal(
             Lines(
-                "Error 19:21 Open: then branch (line 19) is unreachable: the conditions on lines 16 and 19 leave no input for it. Remove it."
+                "Error 15:21 Open: then branch (line 15) is unreachable: the conditions on lines 12 and 15 leave no input for it. Remove it."
                 + " | Z3 proves that no input of `Open` reaches this code; a verify row cannot take it.",
-                "Error 30:22 Held: then branch (line 30) is unreachable: the condition on line 30 and the checks of `Account` leave no input for it. Remove it."
+                "Error 28:22 Held: then branch (line 28) is unreachable: the condition on line 28 and the checks of `Account` leave no input for it. Remove it."
                 + " | Z3 proves that no input of `Held` reaches this code; a verify row cannot take it."),
             Dead(Run("""
                 module Test.Dead
@@ -818,10 +838,6 @@ public sealed class DeadOutcomeRuleTests : IDisposable
 
                 pure Open(balance: Integer): Integer
                   rejects Account.Negative
-                  verify "opens or rejects" {
-                    (5) == 5
-                    (-1) rejects Account.Negative
-                  }
                 {
                   if (balance < 0) {
                     reject Account.Negative
@@ -830,17 +846,23 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                     return 0
                   }
                   return balance
+
+                  verify "opens or rejects" {
+                    (5) == 5
+                    (-1) rejects Account.Negative
+                  }
                 }
 
                 pure Held(a: Account): Integer
-                  verify "holds" {
-                    (Account { Balance: 3 }) == 3
-                  }
                 {
                   if (a.Balance < 0) {
                     return 0
                   }
                   return a.Balance
+
+                  verify "holds" {
+                    (Account { Balance: 3 }) == 3
+                  }
                 }
                 """)));
     }

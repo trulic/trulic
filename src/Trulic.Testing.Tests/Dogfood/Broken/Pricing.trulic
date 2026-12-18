@@ -7,13 +7,9 @@ rationale {
 }
 
 /// The fee an order pays. The second block states the wrong fee on purpose.
-pure Fee(total: Integer): Integer
-  verify "A small order pays nothing" {
-    (10) == 0
-  }
-  verify "A large order pays five" {
-    (100) == 4
-  }
-{
+pure Fee(total: Integer): Integer {
   return total >= 100 ? 5 : 0
+
+  verify "A small order pays nothing" { (10) == 0 }
+  verify "A large order pays five" { (100) == 4 }
 }

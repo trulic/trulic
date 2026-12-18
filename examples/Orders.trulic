@@ -69,7 +69,9 @@ entity Order {
   }
 }
 
-pure AmountDue(order: Order, discount: Rate): Money
+pure AmountDue(order: Order, discount: Rate): Money {
+  return order.Total * (1.0 - discount)
+
   verify "discount applies to the total" {
     (Order.Draft, 0.10) == 18.00
     (Order.Draft, 0.00) == 20.00
@@ -77,18 +79,17 @@ pure AmountDue(order: Order, discount: Rate): Money
   verify "no discount leaves the total unchanged" forall (order) {
     (order, 0.0) == order.Total
   }
-{
-  return order.Total * (1.0 - discount)
 }
 
 contextual IsOverdue(order: Order): Boolean
   using [Moment]
+{
+  return order.Status == OrderStatus.Draft && Moment > order.DueAt
+
   verify "overdue is judged against the supplied clock" {
     (Order.Draft, Moment: "2026-03-02T00:00:00Z") == true
     (Order.Draft, Moment: "2026-03-01T00:00:00Z") == false
     (Order.Draft, Moment: "2026-02-01T00:00:00Z") == false
     (Order.Draft with { Status: OrderStatus.Paid }, Moment: "2026-03-02T00:00:00Z") == false
   }
-{
-  return order.Status == OrderStatus.Draft && Moment > order.DueAt
 }

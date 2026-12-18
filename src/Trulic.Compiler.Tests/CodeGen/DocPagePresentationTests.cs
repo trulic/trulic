@@ -81,11 +81,12 @@ public class DocPagePresentationTests
         }
 
         pure Double(n: Integer): Integer
+        {
+          return n + n
+
           verify "doubles" {
             (2) == 4
           }
-        {
-          return n + n
         }
         """;
 
@@ -614,14 +615,15 @@ public class DocPagePresentationTests
         }
 
         pure Rate(n: Decimal): Decimal
+        {
+          return n
+
           verify "a share" {
             (0.5) == 0.5
           }
           verify "doubling is even" forall (n) {
             (n) == n
           }
-        {
-          return n
         }
         """;
 
@@ -629,6 +631,9 @@ public class DocPagePresentationTests
         module Probe.Other
 
         pure Use(n: Integer): Integer
+        {
+          return n
+
           verify "paying" {
             (1) == 1
           }
@@ -636,8 +641,6 @@ public class DocPagePresentationTests
             (2) == 2
             (3) == 3
           }
-        {
-          return n
         }
         """;
 

@@ -15,16 +15,21 @@ rationale {
 
 /// Every capability a `using [...]` clause may declare, in declaration order —
 /// which is the order a row's positional capability inputs pair against.
-pure DeclaredCapabilities(): List<String>
-  verify "the closed set" {
-    () == ["Moment", "CauseId", "Collation"]
-  }
-{
+pure DeclaredCapabilities(): List<String> {
   return ["Moment", "CauseId", "Collation"]
+
+  verify "the closed set" { () == ["Moment", "CauseId", "Collation"] }
 }
 
 /// The declared capability a written spelling names, or "" when it names none.
-pure DeclaredCapability(spelling: String): String
+pure DeclaredCapability(spelling: String): String {
+  return match spelling {
+    "Moment" => "Moment"
+    "CauseId" => "CauseId"
+    "Collation" => "Collation"
+    _ => ""
+  }
+
   verify "a spelling resolves to the declared name" {
     ("Moment") == "Moment"
     ("moment") == ""
@@ -36,19 +41,19 @@ pure DeclaredCapability(spelling: String): String
     ("Seed") == ""
     ("NotACapability") == ""
   }
-{
-  return match spelling {
-    "Moment" => "Moment"
-    "CauseId" => "CauseId"
-    "Collation" => "Collation"
-    _ => ""
-  }
 }
 
 /// The Trulic type a capability's slot holds, or "" when the spelling names no
 /// capability. `Instant` is a zoned point in time, which is what the emitted
 /// parameter's host type is the mapping of.
-pure SlotType(spelling: String): String
+pure SlotType(spelling: String): String {
+  return match DeclaredCapability(spelling) {
+    "Moment" => "Instant"
+    "CauseId" => "Uuid"
+    "Collation" => "Collation"
+    _ => ""
+  }
+
   verify "a capability's slot type" {
     ("Moment") == "Instant"
     ("moment") == ""
@@ -56,23 +61,16 @@ pure SlotType(spelling: String): String
     ("Collation") == "Collation"
     ("NotACapability") == ""
   }
-{
-  return match DeclaredCapability(spelling) {
-    "Moment" => "Instant"
-    "CauseId" => "Uuid"
-    "Collation" => "Collation"
-    _ => ""
-  }
 }
 
 /// Whether a built-in type exists only as a synthesized capability slot.
-pure IsCapabilityOnlyType(typeName: String): Boolean
+pure IsCapabilityOnlyType(typeName: String): Boolean {
+  return typeName == "Collation"
+
   verify "only Collation is capability-only" {
     ("Collation") == true
     ("Instant") == false
     ("Uuid") == false
     ("String") == false
   }
-{
-  return typeName == "Collation"
 }

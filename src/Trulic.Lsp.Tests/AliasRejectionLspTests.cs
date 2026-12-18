@@ -24,37 +24,40 @@ public class AliasRejectionLspTests
 
         pure Make(i: Integer): WireId
           rejects WireId.OutOfRange
+        {
+          let wire: WireId = i
+          return wire
+
           verify "lands or rejects" {
             (1) == 1
             (-1) rejects WireId.OutOfRange
           }
-        {
-          let wire: WireId = i
-          return wire
         }
 
         pure Bare(i: Integer): Integer
           rejects OutOfRange
-          verify "bare" {
-            (1) == 1
-            (-1) rejects OutOfRange
-          }
         {
           if (i < 0) {
             reject OutOfRange
           }
           return i
+
+          verify "bare" {
+            (1) == 1
+            (-1) rejects OutOfRange
+          }
         }
 
         pure Direct(i: Integer): Integer
-          verify "direct" {
-            (5) == 5
-            (-1) == -100
-          }
         {
           return match WireId(i) {
             WireId.OutOfRange => -100
             w => w.Value
+          }
+
+          verify "direct" {
+            (5) == 5
+            (-1) == -100
           }
         }
         """;
@@ -79,10 +82,10 @@ public class AliasRejectionLspTests
 
     [Theory]
     [InlineData(7, 18)]   // rejects WireId.OutOfRange
-    [InlineData(10, 25)]  // (-1) rejects WireId.OutOfRange
-    [InlineData(18, 11)]  // rejects OutOfRange
-    [InlineData(25, 12)]  // reject OutOfRange;
-    [InlineData(37, 12)]  // WireId.OutOfRange => -100
+    [InlineData(14, 25)]  // (-1) rejects WireId.OutOfRange
+    [InlineData(19, 11)]  // rejects OutOfRange
+    [InlineData(22, 12)]  // reject OutOfRange;
+    [InlineData(35, 12)]  // WireId.OutOfRange => -100
     public void Definition_OfEverySpelling_IsTheChecksName(int line, int column)
     {
         var definition = DefinitionResolver.Resolve(Open(), Uri, line, column);
@@ -95,8 +98,8 @@ public class AliasRejectionLspTests
     public void Definition_OfANameNoAliasDeclares_IsNone()
     {
         // `wire` in `return wire;` is a local, and `i` a parameter: neither is
-        // a rejection. Line 14 column 10 is `wire`.
-        var definition = DefinitionResolver.Resolve(Open(), Uri, 14, 10);
+        // a rejection. Line 10 column 10 is `wire`.
+        var definition = DefinitionResolver.Resolve(Open(), Uri, 10, 10);
 
         Assert.True(definition is null || definition.Line != 4);
     }
@@ -104,7 +107,7 @@ public class AliasRejectionLspTests
     [Fact]
     public void Hover_PrintsTheScopedNameTheConditionAndTheMessage()
     {
-        var hover = HoverProvider.GetHover(Open(), Uri, 10, 25);
+        var hover = HoverProvider.GetHover(Open(), Uri, 14, 25);
 
         Assert.NotNull(hover);
         Assert.Equal(
@@ -119,7 +122,7 @@ public class AliasRejectionLspTests
         var references = ReferencesResolver.Resolve(Open(), Uri, 4, 28, includeDeclaration: true);
 
         Assert.Equal(
-            new[] { (4, 28), (7, 18), (10, 25), (18, 11), (21, 18), (25, 12), (37, 12) },
+            new[] { (4, 28), (7, 18), (14, 25), (19, 11), (22, 12), (28, 18), (35, 12) },
             references.Select(r => (r.Line, r.Column)).OrderBy(p => p.Item1).ThenBy(p => p.Item2).ToArray());
     }
 
@@ -138,8 +141,8 @@ public class AliasRejectionLspTests
     [Fact]
     public void Completion_AfterTheAliasName_OffersItsRejections()
     {
-        // After `WireId.` on line 37: `    WireId.` ends at column 11.
-        var completions = CompletionProvider.GetCompletions(Open(), Uri, 37, 12);
+        // After `WireId.` on line 35: `    WireId.` ends at column 11.
+        var completions = CompletionProvider.GetCompletions(Open(), Uri, 35, 12);
 
         var rejection = Assert.Single(completions, c => c.Label == "OutOfRange");
         Assert.Equal(CompKind.EnumMember, rejection.Kind);

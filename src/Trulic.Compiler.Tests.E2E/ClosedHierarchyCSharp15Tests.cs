@@ -54,14 +54,15 @@ public sealed class ClosedHierarchyCSharp15Tests
         }
 
         pure DescribeShipment(status: ShipmentStatus): String
-          verify "describes both cases" {
-            (ShipmentStatus.Pending) == "pending"
-            (ShipmentStatus.Dispatched("UPS")) == "dispatched:UPS"
-          }
         {
           return match status {
             Pending => "pending"
             Dispatched(carrier) => "dispatched:" + carrier
+          }
+
+          verify "describes both cases" {
+            (ShipmentStatus.Pending) == "pending"
+            (ShipmentStatus.Dispatched("UPS")) == "dispatched:UPS"
           }
         }
         """;
@@ -97,16 +98,17 @@ public sealed class ClosedHierarchyCSharp15Tests
         }
 
         pure DescribeShipment(status: ShipmentStatus): String
-          verify "describes all three cases" {
-            (ShipmentStatus.Pending) == "pending"
-            (ShipmentStatus.Dispatched("UPS")) == "dispatched:UPS"
-            (ShipmentStatus.Delivered("sig-1")) == "delivered:sig-1"
-          }
         {
           return match status {
             Pending => "pending"
             Dispatched(carrier) => "dispatched:" + carrier
             Delivered(proof) => "delivered:" + proof
+          }
+
+          verify "describes all three cases" {
+            (ShipmentStatus.Pending) == "pending"
+            (ShipmentStatus.Dispatched("UPS")) == "dispatched:UPS"
+            (ShipmentStatus.Delivered("sig-1")) == "delivered:sig-1"
           }
         }
         """;

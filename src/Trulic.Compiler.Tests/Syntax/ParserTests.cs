@@ -1396,9 +1396,12 @@ pure Second(n: Integer): Integer {
             }
 
             pure Identity(n: Integer): Integer
+            {
+              return n
+
               /// The function examples.
               verify "identity" { (1) == 1 }
-            { return n }
+            }
             """);
 
         var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
@@ -1411,7 +1414,7 @@ pure Second(n: Integer): Integer {
     }
 
     [Theory]
-    [InlineData("shape S { /// orphan\n transitions on Status { } }")]
+    [InlineData("shape S { /// orphan\n check 1 > 0 rejects E.Bad }")]
     [InlineData("pure F(): Integer\n /// orphan\n { return 1; }")]
     public void DocComments_OnUnnamedNestedSyntax_ReportOneLocalDiagnostic(string declaration)
     {
@@ -1437,11 +1440,12 @@ error DivError {
 
 pure SafeDiv(a: Integer, b: Integer): Integer
   rejects DivError
+{
+  return a / b
+
   verify ""Rejects on zero"" {
     (10, 0) rejects DivError.DivByZero
   }
-{
-  return a / b
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1459,11 +1463,12 @@ module Test.Verify
 tag PII propagates
 
 pure ExtractDomain(email: @PII String): String
+{
+  return email
+
   verify ""PII propagates"" {
     (""alice@example.com"") is ""example.com"" tagged [@PII]
   }
-{
-  return email
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1483,11 +1488,12 @@ tag PII propagates
 tag Public
 
 pure Anonymize(input: @PII String): @Public String
+{
+  return ""REDACTED""
+
   verify ""Declassification"" {
     (""sensitive"") is ""REDACTED"" not tagged [@PII]
   }
-{
-  return ""REDACTED""
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1508,11 +1514,12 @@ tag PII propagates
 tag Secret propagates
 
 pure Scrub(input: @PII String): String
+{
+  return ""clean""
+
   verify ""Scrubbed"" {
     (""x"") is ""clean"" not tagged [@PII, @Secret]
   }
-{
-  return ""clean""
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1530,11 +1537,12 @@ module Test.Verify
 union Status { Draft, Active }
 
 pure Activate(s: Status): Status
+{
+  return Status.Active
+
   verify ""bare is"" {
     (Status.Draft) is Active
   }
-{
-  return Status.Active
 }
 ");
         var expected = module.Declarations.OfType<FunctionDeclarationSyntax>().Single()
@@ -1553,11 +1561,12 @@ module Test.Verify
 union Status { Draft, Active }
 
 pure Activate(s: Status): Status
+{
+  return Status.Active
+
   verify ""is not"" {
     (Status.Draft) is not Draft
   }
-{
-  return Status.Active
 }
 ");
         var expected = module.Declarations.OfType<FunctionDeclarationSyntax>().Single()
@@ -1573,11 +1582,12 @@ pure Activate(s: Status): Status
 module Test.Verify
 
 pure Age(years: Integer): Integer
+{
+  return years
+
   verify ""old enough"" {
     (20) > 18
   }
-{
-  return years
 }
 ");
         var expected = module.Declarations.OfType<FunctionDeclarationSyntax>().Single()
@@ -1599,6 +1609,9 @@ shape Order {
 }
 
 pure Build(): Order
+{
+  return Order { Total: 60.00, Status: ""Submitted"", Items: [""widget""] }
+
   verify ""order constraints"" {
     () is {
       Total > 50.00,
@@ -1606,8 +1619,6 @@ pure Build(): Order
       Items.contains(""widget""),
     }
   }
-{
-  return Order { Total: 60.00, Status: ""Submitted"", Items: [""widget""] }
 }
 ");
         var expected = module.Declarations.OfType<FunctionDeclarationSyntax>().Single()
@@ -1638,11 +1649,12 @@ error OrderError {
 
 pure Pay(amount: Decimal, total: Decimal): String
   rejects OrderError
+{
+  return ""ok""
+
   verify ""Payment mismatch"" {
     (50.00, 100.00) rejects OrderError.InvalidPayment(100.00, 50.00)
   }
-{
-  return ""ok""
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1663,14 +1675,15 @@ error DivError {
 
 pure SafeDiv(a: Integer, b: Integer): Integer
   rejects DivError
+{
+  return a / b
+
   verify ""Divides"" {
     (10, 2) == 5
   }
   verify ""Rejects zero"" {
     (10, 0) rejects DivError.DivByZero
   }
-{
-  return a / b
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2154,12 +2167,13 @@ pure Greet(user: User): String
             union OrderEvent { ItemAdded(Sku: String) }
 
             pure AddItem(sku: String): String
-              verify "adds item" {
-                ("ABC") == "ABC" emits [OrderEvent.ItemAdded]
-              }
             {
               emit OrderEvent.ItemAdded(sku)
               return sku
+
+              verify "adds item" {
+                ("ABC") == "ABC" emits [OrderEvent.ItemAdded]
+              }
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2175,12 +2189,13 @@ pure Greet(user: User): String
             union OrderEvent { ItemAdded(Sku: String) }
 
             pure AddItem(sku: String): String
-              verify "adds item with fields" {
-                ("ABC") == "ABC" emits [OrderEvent.ItemAdded { Sku: "ABC" }]
-              }
             {
               emit OrderEvent.ItemAdded(sku)
               return sku
+
+              verify "adds item with fields" {
+                ("ABC") == "ABC" emits [OrderEvent.ItemAdded { Sku: "ABC" }]
+              }
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2194,11 +2209,12 @@ pure Greet(user: User): String
             module Test.Events
 
             pure NoEvents(x: Integer): Integer
+            {
+              return x
+
               verify "no events" {
                 (1) == 1 emits []
               }
-            {
-              return x
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2635,11 +2651,12 @@ pure Greet(user: User): String
 
             pure Double(n: Integer): Integer
               fulfills("SPEC-101")
+            {
+              return n + n
+
               verify "Basic" {
                 (2) == 4
               }
-            {
-              return n + n
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2655,11 +2672,12 @@ pure Greet(user: User): String
 
             pure Double(n: Integer): Integer
               fulfills("SPEC-101", "GH-42")
+            {
+              return n + n
+
               verify "Basic" {
                 (2) == 4
               }
-            {
-              return n + n
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2675,11 +2693,12 @@ pure Greet(user: User): String
             module Test.Fulfills
 
             pure Double(n: Integer): Integer
+            {
+              return n + n
+
               verify "Basic" fulfills("SPEC-104-B", "GH-123") {
                 (2) == 4
               }
-            {
-              return n + n
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2754,11 +2773,12 @@ pure Greet(user: User): String
             module Test.Fulfills
 
             pure Double(n: Integer): Integer
+            {
+              return n + n
+
               verify "Basic" {
                 (2) == 4
               }
-            {
-              return n + n
             }
             """);
         var verify = Assert.Single(module.Declarations.OfType<FunctionDeclarationSyntax>().Single().VerifyBlocks);
@@ -2910,11 +2930,12 @@ pure Greet(user: User): String
               rejects OrderError
               check order.Length < 10
                 rejects OrderError.TooManyItems(order.Length + 1, 10)
+            {
+              return order
+
               verify "Happy path" {
                 ("x", "y") == "x"
               }
-            {
-              return order
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();

@@ -206,11 +206,12 @@ public class CSharpEmitterTests
 
             /// Compares a password.
             pure Matches(password: @Secret String): Boolean
+            {
+              return true
+
               verify "known password" {
                 ("hunter2") == true
               }
-            {
-              return true
             }
             """).Single(r => r.HintName == "CheckFunctions.g.cs").SourceText.ReplaceLineEndings("\n");
 

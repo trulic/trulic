@@ -184,10 +184,11 @@ public class SureLandingJudgeTests
               check value >= 0.0 rejects MoneyError.Negative
 
             pure Refund(): Decimal
-              verify "rows" { () rejects MoneyError.Negative }
             {
               let m: Money = -2.50
               return m.Value
+
+              verify "rows" { () rejects MoneyError.Negative }
             }
             """)]).Diagnostics;
 
@@ -211,10 +212,11 @@ public class SureLandingJudgeTests
               check value <= 1.0 rejects OutOfRange("a rate is a share")
 
             pure Whole(): Decimal
-              verify "rows" { () rejects Rate.OutOfRange }
             {
               let r: Rate = 2
               return r.Value
+
+              verify "rows" { () rejects Rate.OutOfRange }
             }
             """)]).Diagnostics;
 
@@ -236,9 +238,10 @@ public class SureLandingJudgeTests
               check value <= 10 rejects TooBig("small")
 
             pure Same(n: List<Small>): Boolean
-              verify "rows" { ([]) == false }
             {
               return n == {{list}}
+
+              verify "rows" { ([]) == false }
             }
             """)]).Diagnostics;
 
@@ -257,9 +260,10 @@ public class SureLandingJudgeTests
               check value >= 0 rejects OutOfRange("a wire id is not negative")
 
             pure Wires(xs: List<Integer>): List<WireId>
-              verify "rows" { ([]) == [] }
             {
               return xs.map(x => WireId(-3))
+
+              verify "rows" { ([]) == [] }
             }
             """)]).Diagnostics;
 
@@ -280,10 +284,11 @@ public class SureLandingJudgeTests
               check value / 2 >= 1 rejects TooSmall("a pair holds two")
 
             pure One(): Integer
-              verify "rows" { () rejects Pair.TooSmall }
             {
               let p: Pair = 1
               return p.Value
+
+              verify "rows" { () rejects Pair.TooSmall }
             }
             """));
         Assert.StartsWith("1 is not a valid Pair: it fails `value / 2 >= 1` (Pair.TooSmall).", error.Message, System.StringComparison.Ordinal);
@@ -303,10 +308,11 @@ public class SureLandingJudgeTests
               check value < 10 rejects TooBig("small")
 
             pure Low(): Integer
-              verify "rows" { () rejects Positive.NotPositive }
             {
               let s: Small = -1
               return s.Value.Value
+
+              verify "rows" { () rejects Positive.NotPositive }
             }
             """));
         Assert.StartsWith("-1 is not a valid Positive: it fails `value > 0` (Positive.NotPositive).", error.Message, System.StringComparison.Ordinal);
@@ -350,9 +356,10 @@ public class SureLandingJudgeTests
 
             pure Wrap(n: Integer): Two
               rejects Two.Short
-              verify "rows" { (1) rejects Two.Short }
             {
               return [n]
+
+              verify "rows" { (1) rejects Two.Short }
             }
             """));
     }

@@ -22,7 +22,7 @@ public static class FunctionsFunctions
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
-            __line = 11;
+            __line = 8;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, global::Trulic.Runtime.Internal.TrulicMath.AddInteger(a, b));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

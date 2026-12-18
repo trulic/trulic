@@ -16,16 +16,17 @@ union Shape {
 /// Unguarded positional destructuring in a match EXPRESSION arm, alongside the
 /// named-record form for the two-field variant and a bare unit variant.
 pure Area(s: Shape): Integer
-    verify "area per variant" {
-        (Shape.Circle(2)) == 12
-        (Shape.Rect { Width: 3, Height: 4 }) == 12
-        (Shape.Point) == 0
-    }
 {
     return match s {
         Circle(r) => r * r * 3
         Rect { Width: w, Height: h } => w * h
         Point => 0
+    }
+
+    verify "area per variant" {
+        (Shape.Circle(2)) == 12
+        (Shape.Rect { Width: 3, Height: 4 }) == 12
+        (Shape.Point) == 0
     }
 }
 
@@ -35,13 +36,6 @@ pure Area(s: Shape): Integer
 /// variant, named record for the two-field one (positional is refused there
 /// by TRULIC2067).
 pure Label(s: Shape): String
-    verify "guard reads the bound payload" {
-        (Shape.Circle(20)) == "big circle"
-        (Shape.Circle(2)) == "circle"
-        (Shape.Rect { Width: 3, Height: 3 }) == "square"
-        (Shape.Rect { Width: 3, Height: 4 }) == "rect"
-        (Shape.Point) == "point"
-    }
 {
     return match s {
         Circle(r) when r > 10 => "big circle"
@@ -50,19 +44,19 @@ pure Label(s: Shape): String
         Rect { Width: _, Height: _ } => "rect"
         Point() => "point"
     }
+
+    verify "guard reads the bound payload" {
+        (Shape.Circle(20)) == "big circle"
+        (Shape.Circle(2)) == "circle"
+        (Shape.Rect { Width: 3, Height: 3 }) == "square"
+        (Shape.Rect { Width: 3, Height: 4 }) == "rect"
+        (Shape.Point) == "point"
+    }
 }
 
 /// Positional destructuring in a match STATEMENT arm (block bodies), guarded
 /// and unguarded, with a literal sub-pattern in payload position.
 pure Describe(s: Shape): String
-    verify "statement-shaped destructuring" {
-        (Shape.Circle(0)) == "flat"
-        (Shape.Circle(9)) == "big"
-        (Shape.Circle(1)) == "small"
-        (Shape.Rect { Width: 2, Height: 7 }) == "tall"
-        (Shape.Rect { Width: 7, Height: 2 }) == "wide"
-        (Shape.Point) == "dot"
-    }
 {
     match s {
         Circle(0) => {
@@ -84,6 +78,15 @@ pure Describe(s: Shape): String
             return "dot"
         }
     }
+
+    verify "statement-shaped destructuring" {
+        (Shape.Circle(0)) == "flat"
+        (Shape.Circle(9)) == "big"
+        (Shape.Circle(1)) == "small"
+        (Shape.Rect { Width: 2, Height: 7 }) == "tall"
+        (Shape.Rect { Width: 7, Height: 2 }) == "wide"
+        (Shape.Point) == "dot"
+    }
 }
 
 /// A SECOND union declaring a variant with the same name and payload shape as
@@ -101,16 +104,17 @@ union Blob {
 /// Destructuring over the SECOND union — every spelling, so none of them can
 /// silently bind against the first union's variant.
 pure BlobKind(b: Blob): String
-    verify "the subject's union wins over a same-named variant" {
-        (Blob.Circle(9)) == "wide blob"
-        (Blob.Circle(1)) == "blob"
-        (Blob.Blank) == "blank"
-    }
 {
     return match b {
         Circle(r) when r > 3 => "wide blob"
         Circle(_) => "blob"
         Blank() => "blank"
+    }
+
+    verify "the subject's union wins over a same-named variant" {
+        (Blob.Circle(9)) == "wide blob"
+        (Blob.Circle(1)) == "blob"
+        (Blob.Blank) == "blank"
     }
 }
 
@@ -123,6 +127,9 @@ shape Box {
 /// generated verification MANIFEST, a second emission site for the same
 /// pattern grammar.
 pure Wrap(s: Shape): Box
+{
+    return Box { Content: s }
+
     verify "pattern predicate destructures the payload" {
         (Shape.Circle(4)) is {
             match Content {
@@ -131,8 +138,6 @@ pure Wrap(s: Shape): Box
             },
         }
     }
-{
-    return Box { Content: s }
 }
 
 /// A `table` row dispatches on a variant with the same pattern grammar a match
@@ -141,17 +146,18 @@ pure Wrap(s: Shape): Box
 /// discard on purpose: a discarding row (`Circle(_)`) exercises the emitted
 /// pattern but not the binding, which is what let the row-scope defect hide.
 pure Score(s: Shape, urgent: Boolean): Integer
-    verify "table rows bind the payload they destructure" {
-        (Shape.Circle(9), true) == 18
-        (Shape.Circle(9), false) == 9
-        (Shape.Rect { Width: 3, Height: 4 }, true) == 12
-        (Shape.Point, true) == 0
-    }
 {
     return table (s, urgent) {
         (Circle(r), true) => r * 2
         (Circle(r), false) => r
         (Rect { Width: w, Height: h }, _) => w * h
         (_, _) => 0
+    }
+
+    verify "table rows bind the payload they destructure" {
+        (Shape.Circle(9), true) == 18
+        (Shape.Circle(9), false) == 9
+        (Shape.Rect { Width: 3, Height: 4 }, true) == 12
+        (Shape.Point, true) == 0
     }
 }

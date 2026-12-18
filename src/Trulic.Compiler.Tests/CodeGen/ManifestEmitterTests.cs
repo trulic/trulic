@@ -25,19 +25,21 @@ public class ManifestEmitterTests
             module Test.V
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "Double value" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
 
             pure Triple(n: Integer): Integer
+            {
+              return n * 3
+
               verify "Triple value" {
                 (3) == 9
               }
-            {
-              return n * 3
             }
             """);
 
@@ -54,11 +56,12 @@ public class ManifestEmitterTests
             module Test.V
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "Double value" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -78,11 +81,12 @@ public class ManifestEmitterTests
             module Test.V
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "Double value" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -98,11 +102,12 @@ public class ManifestEmitterTests
             module Test.V
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "Double value" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
         var config = new Trulic.Compiler.Config.TrulicProjectConfig(
@@ -131,11 +136,12 @@ public class ManifestEmitterTests
             module Test.V
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "Double value" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -162,11 +168,12 @@ public class ManifestEmitterTests
             module Test.V
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "less or equal" {
                 (2) <= 5
               }
-            {
-              return n * 2
             }
             """);
 
@@ -186,11 +193,12 @@ public class ManifestEmitterTests
             module Test.V
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "Double value" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -209,11 +217,12 @@ public class ManifestEmitterTests
             module Test.V
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "Double value" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -242,11 +251,12 @@ public class ManifestEmitterTests
 
             pure SafeDiv(a: Integer, b: Integer): Integer
               rejects DivError
+            {
+              return a / b
+
               verify "Rejects on zero" {
                 (10, 0) rejects DivError.DivByZero
               }
-            {
-              return a / b
             }
             """);
 
@@ -282,11 +292,12 @@ public class ManifestEmitterTests
             module Test.Lib
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "doubles" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
         var module = TrulicParser.Parse("""
@@ -310,13 +321,14 @@ public class ManifestEmitterTests
             module Test.V
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "Double value" {
                 (2) == 4
                 (5) == 10
                 (0) == 0
               }
-            {
-              return n * 2
             }
             """);
 
@@ -348,11 +360,12 @@ public class ManifestEmitterTests
             }
 
             pure Origin(): Point
+            {
+              return Point { X: 0, Y: 0 }
+
               verify "origin" {
                 () is { X: 0, Y: 0 }
               }
-            {
-              return Point { X: 0, Y: 0 }
             }
             """);
 
@@ -378,14 +391,15 @@ public class ManifestEmitterTests
             }
 
             pure Build(): Order
+            {
+              return Order { Total: 60.00, Items: ["widget"] }
+
               verify "constraints" {
                 () is {
                   Total > 50.00,
                   Items.contains("widget"),
                 }
               }
-            {
-              return Order { Total: 60.00, Items: ["widget"] }
             }
             """);
 
@@ -415,13 +429,14 @@ public class ManifestEmitterTests
             }
 
             pure Build(): Bill
+            {
+              return Bill { Total: 100.00, Guests: 4 }
+
               verify "constraints" {
                 () is {
                   Total / Guests rounded HalfUp to 2 > 1.00,
                 }
               }
-            {
-              return Bill { Total: 100.00, Guests: 4 }
             }
             """);
 
@@ -449,13 +464,14 @@ public class ManifestEmitterTests
             }
 
             pure Build(): Order
+            {
+              return Order { Current: State.Active, Flag: true }
+
               verify "constraints" {
                 () is {
                   match Current { Active => Flag, Closed => false },
                 }
               }
-            {
-              return Order { Current: State.Active, Flag: true }
             }
             """);
 
@@ -488,13 +504,14 @@ public class ManifestEmitterTests
             }
 
             pure Build(): Order
+            {
+              return Order { Current: Status.Active, Reason: "n" }
+
               verify "constraints" {
                 () is {
                   match Current { Cancelled(reason) => reason == "x", _ => false },
                 }
               }
-            {
-              return Order { Current: Status.Active, Reason: "n" }
             }
             """);
 
@@ -565,13 +582,14 @@ public class ManifestEmitterTests
             }
 
             pure GetBill(): Billable
+            {
+              return Invoice { Total: 10.00 }
+
               verify "positive total" {
                 () is {
                   Total > 0.00,
                 }
               }
-            {
-              return Invoice { Total: 10.00 }
             }
             """);
 
@@ -615,13 +633,14 @@ public class ManifestEmitterTests
             {{extraDecls}}
 
             pure Build(): Subject
+            {
+              return Subject { Amount: 10.00, Count: 2, Flag: true, Tags: [1.00] }
+
               verify "sweep {{label}}" {
                 () is {
                   {{predicate}},
                 }
               }
-            {
-              return Subject { Amount: 10.00, Count: 2, Flag: true, Tags: [1.00] }
             }
             """);
 
@@ -646,6 +665,10 @@ public class ManifestEmitterTests
             }
 
             contextual Reserve(item: Item): Item
+            {
+              emit ItemEvent.Reserved(item.Sku, item.Qty)
+              return item
+
               verify "emits Reserved" {
                 (Item { Sku: "A", Qty: 1 })
                   == Item { Sku: "A", Qty: 1 }
@@ -656,9 +679,6 @@ public class ManifestEmitterTests
                     }
                   ]
               }
-            {
-              emit ItemEvent.Reserved(item.Sku, item.Qty)
-              return item
             }
             """);
 
@@ -756,11 +776,12 @@ public class ManifestEmitterTests
             module Test.V
 
             pure Pick(x: String): String
+            {
+              return x
+
               verify "a is above AB" {
                 ("a") > "A" + "B"
               }
-            {
-              return x
             }
             """);
 
@@ -788,11 +809,12 @@ public class ManifestEmitterTests
 
             contextual Process(box: Box): Integer
               using [Moment, CauseId]
+            {
+              return box.Id
+
               verify "no capabilities supplied" {
                 (Box { Id: 1 }) == 1
               }
-            {
-              return box.Id
             }
             """);
 
@@ -817,11 +839,12 @@ public class ManifestEmitterTests
 
             contextual Process(box: Box): Integer
               using [Moment, CauseId]
+            {
+              return box.Id
+
               verify "moment supplied, causeId omitted" {
                 (Box { Id: 1 }, Moment: "2026-01-20T12:00:00Z") == 1
               }
-            {
-              return box.Id
             }
             """);
 
@@ -841,9 +864,12 @@ public class ManifestEmitterTests
 
             contextual Rank(value: String): String
               using [Collation]
+            {
+              return value
+
               verify "named" { ("a", Collation: "en") == "a" }
               verify "positional" { ("a", "sv-SE") == "a" }
-            { return value }
+            }
             """);
         var transitionCode = EmitManifest("""
             module Test.TransitionCollation
@@ -888,11 +914,14 @@ public class ManifestEmitterTests
 
             contextual Rank(value: String): String
               using [Collation]
+            {
+              return value
+
               verify "expected" { ("a", "en") == it("a", "sv-SE") }
               verify "lambda" { ("a", "en") == ["a"].map(x => it(x, "de")).join("") }
               verify "predicate" { ("a", "en") is { it("a", "da") == "a" } }
               verify "left out" { ("a", "en") == it("a") }
-            { return value }
+            }
             """);
 
         foreach (var locale in new[] { "sv-SE", "de", "da" })
@@ -908,8 +937,11 @@ public class ManifestEmitterTests
 
             contextual Rank(value: String): String
               using [Collation]
+            {
+              return value
+
               verify "inside" { ("a", "en") == it(it("a", "en"), "de") }
-            { return value }
+            }
             """);
 
         Assert.Equal(2, Count(nested, "global::Trulic.Runtime.Internal.Verification.VerificationContext.Disposing("));
@@ -935,13 +967,14 @@ public class ManifestEmitterTests
             }
 
             pure Describe(s: Status): Integer
-              verify "draft" {
-                (Status.Draft) == 0
-              }
             {
               return match s {
                 Draft => 0
                 _ => -1
+              }
+
+              verify "draft" {
+                (Status.Draft) == 0
               }
             }
             """);
@@ -1050,11 +1083,12 @@ public class ManifestEmitterTests
             module Test.Lib
 
             pure Base(n: Integer): Integer
+            {
+              return n * 2
+
               verify "base" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
         var app = TrulicParser.Parse("""
@@ -1063,11 +1097,12 @@ public class ManifestEmitterTests
             import Test.Lib { Base }
 
             pure Derived(n: Integer): Integer
+            {
+              return Base(n) * 2
+
               verify "derived" {
                 (3) == 12
               }
-            {
-              return Base(n) * 2
             }
             """);
         return (lib, app, [lib, app]);

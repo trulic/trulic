@@ -58,7 +58,19 @@ union EditPosition {
 
 /// What an edit of `op` prints. A rounding step prints its precision, or the
 /// increment literal of a rounding `by` one.
-pure TextOf(op: EditOperator, byIncrement: Boolean): EditText
+pure TextOf(op: EditOperator, byIncrement: Boolean): EditText {
+  return table (op, byIncrement) {
+    (RelationalSwap, _) => EditText.Operator
+    (ArithmeticSwap, _) => EditText.Operator
+    (BooleanConnectiveSwap, _) => EditText.Operator
+    (RoundingModeFlip, _) => EditText.Operator
+    (ParameterTransposition, _) => EditText.Operator
+    (RoundingDigitStep, false) => EditText.Operator
+    (GuardDeletion, _) => EditText.Guard
+    (ConditionNegation, _) => EditText.Guard
+    (_, _) => EditText.Expression
+  }
+
   verify "Text per operator" {
     (EditOperator.RelationalSwap, false) == EditText.Operator
     (EditOperator.ArithmeticSwap, false) == EditText.Operator
@@ -82,24 +94,17 @@ pure TextOf(op: EditOperator, byIncrement: Boolean): EditText
     (EditOperator.CheckOperandDrop, false) == EditText.Expression
     (EditOperator.ConditionNegation, false) == EditText.Guard
   }
-{
-  return table (op, byIncrement) {
-    (RelationalSwap, _) => EditText.Operator
-    (ArithmeticSwap, _) => EditText.Operator
-    (BooleanConnectiveSwap, _) => EditText.Operator
-    (RoundingModeFlip, _) => EditText.Operator
-    (ParameterTransposition, _) => EditText.Operator
-    (RoundingDigitStep, false) => EditText.Operator
-    (GuardDeletion, _) => EditText.Guard
-    (ConditionNegation, _) => EditText.Guard
-    (_, _) => EditText.Expression
-  }
 }
 
 /// Whether a page shows an edit's text: an expression in a value position
 /// of a function whose return carries a redacting tag reads as the
 /// placeholder; a value at a tagged field is masked apart from this.
-pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): Boolean
+pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): Boolean {
+  return table (text, position, returnRedacts) {
+    (Expression, Value, true) => false
+    (_, _, _) => true
+  }
+
   verify "Shown unless it can state a protected result" {
     (EditText.Expression, EditPosition.Value, true) == false
     (EditText.Expression, EditPosition.Value, false) == true
@@ -107,10 +112,5 @@ pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): 
     (EditText.Expression, EditPosition.Rejection, true) == true
     (EditText.Operator, EditPosition.Value, true) == true
     (EditText.Guard, EditPosition.Value, true) == true
-  }
-{
-  return table (text, position, returnRedacts) {
-    (Expression, Value, true) => false
-    (_, _, _) => true
   }
 }

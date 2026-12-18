@@ -36,19 +36,21 @@ public class SiblingCallManifestE2ETests
             module Probe.SiblingExpected
 
             pure Bump(n: Integer): Integer
+            {
+              return n + 1
+
               verify "bumped" {
                 (3) == 4
               }
-            {
-              return n + 1
             }
 
             pure Twice(n: Integer): Integer
+            {
+              return Bump(Bump(n))
+
               verify "twice" {
                 (3) == Bump(4)
               }
-            {
-              return Bump(Bump(n))
             }
             """);
 
@@ -64,19 +66,21 @@ public class SiblingCallManifestE2ETests
             module Probe.SiblingInput
 
             pure Bump(n: Integer): Integer
+            {
+              return n + 1
+
               verify "bumped" {
                 (3) == 4
               }
-            {
-              return n + 1
             }
 
             pure Twice(n: Integer): Integer
+            {
+              return Bump(Bump(n))
+
               verify "twice" {
                 (Bump(2)) == 5
               }
-            {
-              return Bump(Bump(n))
             }
             """);
 
@@ -98,19 +102,21 @@ public class SiblingCallManifestE2ETests
             }
 
             pure Bump(n: Integer): Integer
+            {
+              return n + 1
+
               verify "bumped" {
                 (3) == 4
               }
-            {
-              return n + 1
             }
 
             pure Level(b: Box): Integer
+            {
+              return b.Level
+
               verify "levels" {
                 (Box { Level: Bump(1) }) == Bump(0) + 1
               }
-            {
-              return b.Level
             }
             """);
 
@@ -132,11 +138,12 @@ public class SiblingCallManifestE2ETests
             }
 
             pure Wide(n: Integer): Integer
+            {
+              return n + 1
+
               verify "widens" {
                 (1) == 2
               }
-            {
-              return n + 1
             }
 
             shape Door {
@@ -179,19 +186,21 @@ public class SiblingCallManifestE2ETests
             }
 
             pure Bump(n: Integer): Integer
+            {
+              return n + 1
+
               verify "bumped" {
                 (3) == 4
               }
-            {
-              return n + 1
             }
 
             pure Wrap(n: Integer): Box
+            {
+              return Box { Level: n }
+
               verify "wraps" {
                 (4) is { Level: Bump(3) }
               }
-            {
-              return Box { Level: n }
             }
             """);
 
@@ -213,22 +222,24 @@ public class SiblingCallManifestE2ETests
             }
 
             pure Bump(n: Integer): Integer
+            {
+              return n + 1
+
               verify "bumped" {
                 (3) == 4
               }
-            {
-              return n + 1
             }
 
             pure Route(n: Integer): Integer
               rejects RouteError
               check n >= 0 rejects RouteError.Bad(n)
+            {
+              return Bump(n) - 1
+
               verify "route" {
                 (0) == 0
                 (-1) rejects RouteError.Bad(Bump(-2))
               }
-            {
-              return Bump(n) - 1
             }
             """);
 
@@ -251,24 +262,26 @@ public class SiblingCallManifestE2ETests
             }
 
             pure Bump(n: Integer): Integer
+            {
+              return n + 1
+
               verify "bump" {
                 (1) == 2
               }
-            {
-              return n + 1
             }
 
             pure F(n: Integer): Integer
               rejects Err
-              verify "rows" {
-                (1) == 1
-                (11) rejects Bump(Bump(7))
-              }
             {
               if (n > 10) {
                 reject Err.Bump { X: 8 }
               }
               return n
+
+              verify "rows" {
+                (1) == 1
+                (11) rejects Bump(Bump(7))
+              }
             }
             """);
 
@@ -300,22 +313,24 @@ public class SiblingCallManifestE2ETests
             }
 
             pure Bump(n: Integer): Integer
+            {
+              return n + 1
+
               verify "bumped" {
                 (3) == 4
               }
-            {
-              return n + 1
             }
 
             pure Same(n: Integer): Integer
+            {
+              return n
+
               verify "same" {
                 (match Cell.Holds(7) {
                   Holds(bump) => Bump(bump)
                   _ => 0
                 }) == 8
               }
-            {
-              return n
             }
             """);
 

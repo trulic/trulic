@@ -9,13 +9,9 @@ rationale {
 }
 
 /// What a customer owes for an order.
-pure Due(total: Integer): Integer
-  verify "A small order owes the fee" {
-    (99) == 104
-  }
-  verify "A large order owes the tax" {
-    (100) == 110
-  }
-{
+pure Due(total: Integer): Integer {
   return Charge(total) + Levy(total)
+
+  verify "A small order owes the fee" { (99) == 104 }
+  verify "A large order owes the tax" { (100) == 110 }
 }

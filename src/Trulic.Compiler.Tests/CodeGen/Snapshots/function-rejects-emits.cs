@@ -375,9 +375,9 @@ public static class EventsFunctions
             __stage = 1;
             global::Trulic.Runtime.Result<string, OrderError> __Inner()
             {
-                __line = 26;
+                __line = 18;
                 __intents.Add(OrderEvent.OrderConfirmed(orderId));
-                __line = 27;
+                __line = 19;
                 return global::Trulic.Runtime.Result.Ok<string, OrderError>(orderId);
             }
 

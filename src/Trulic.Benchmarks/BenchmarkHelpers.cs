@@ -109,12 +109,7 @@ internal static class BenchmarkHelpers
                 // then branch and the innermost else, so the outcome
                 // obligation names the three then branches between them
                 // (TRULIC3005) and has real work to do.
-                sb.AppendLine($"pure Compute{i}(a: Integer, b: Integer): Integer");
-                sb.AppendLine($"  verify \"two paths\" {{");
-                sb.AppendLine($"    (a: 50, b: 1) == 51");
-                sb.AppendLine($"    (a: 1, b: 2) == 2");
-                sb.AppendLine("  }");
-                sb.AppendLine("{");
+                sb.AppendLine($"pure Compute{i}(a: Integer, b: Integer): Integer {{");
                 sb.AppendLine("  if (a > 40) {");
                 sb.AppendLine("    return a + b;");
                 sb.AppendLine("  } else {");
@@ -132,11 +127,22 @@ internal static class BenchmarkHelpers
                 sb.AppendLine("      }");
                 sb.AppendLine("    }");
                 sb.AppendLine("  }");
+                sb.AppendLine();
+                sb.AppendLine("  verify \"two paths\" {");
+                sb.AppendLine("    (a: 50, b: 1) == 51");
+                sb.AppendLine("    (a: 1, b: 2) == 2");
+                sb.AppendLine("  }");
                 sb.AppendLine("}");
                 sb.AppendLine();
                 continue;
             }
 
+            sb.AppendLine($"pure Compute{i}(a: Integer, b: Integer): Integer {{");
+            sb.AppendLine("  if (a > b) {");
+            sb.AppendLine("    return a + b;");
+            sb.AppendLine("  } else {");
+            sb.AppendLine("    return a * b;");
+            sb.AppendLine("  }");
             if (withVerify)
             {
                 // The rows pass when actually executed ((3,1) hits the a>b
@@ -146,22 +152,12 @@ internal static class BenchmarkHelpers
                 // can reuse this corpus, not just parse/emit benchmarks.
                 // No `rejects` clause: a declared-but-never-produced variant
                 // fails the rejection-completeness module VC.
-                sb.AppendLine($"pure Compute{i}(a: Integer, b: Integer): Integer");
-                sb.AppendLine($"  verify \"both branches\" {{");
-                sb.AppendLine($"    (a: 3, b: 1) == 4");
-                sb.AppendLine($"    (a: 1, b: 2) == 2");
+                sb.AppendLine();
+                sb.AppendLine("  verify \"both branches\" {");
+                sb.AppendLine("    (a: 3, b: 1) == 4");
+                sb.AppendLine("    (a: 1, b: 2) == 2");
                 sb.AppendLine("  }");
-                sb.AppendLine("{");
             }
-            else
-            {
-                sb.AppendLine($"pure Compute{i}(a: Integer, b: Integer): Integer {{");
-            }
-            sb.AppendLine("  if (a > b) {");
-            sb.AppendLine("    return a + b;");
-            sb.AppendLine("  } else {");
-            sb.AppendLine("    return a * b;");
-            sb.AppendLine("  }");
             sb.AppendLine("}");
             sb.AppendLine();
         }

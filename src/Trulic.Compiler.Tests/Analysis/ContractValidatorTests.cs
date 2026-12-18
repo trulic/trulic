@@ -31,13 +31,14 @@ public class ContractValidatorTests
 
             pure Process(input: String): String
               rejects ProcessError
+            {
+              reject ProcessError.Invalid
+              return "ok"
+
               verify "happy" {
                 ("input") == "output"
                 ("bad") rejects ProcessError.Invalid
               }
-            {
-              reject ProcessError.Invalid
-              return "ok"
             }
             """);
 
@@ -57,12 +58,13 @@ public class ContractValidatorTests
 
             pure Process(input: String): String
               rejects ProcessError
-              verify "rejects-only" {
-                ("bad") rejects ProcessError.Invalid
-              }
             {
               reject ProcessError.Invalid
               return "ok"
+
+              verify "rejects-only" {
+                ("bad") rejects ProcessError.Invalid
+              }
             }
             """);
 
@@ -81,12 +83,13 @@ public class ContractValidatorTests
 
             pure Process(input: String): String
               rejects ProcessError
-              verify "happy-only" {
-                ("input") == "output"
-              }
             {
               reject ProcessError.Invalid
               return "ok"
+
+              verify "happy-only" {
+                ("input") == "output"
+              }
             }
             """);
 
@@ -109,13 +112,14 @@ public class ContractValidatorTests
 
             pure Process(input: String): String
               rejects ProcessError
+            {
+              reject ProcessError.NotAVariant
+              return "ok"
+
               verify "tests" {
                 ("input") == "output"
                 ("bad") rejects ProcessError.NotAVariant
               }
-            {
-              reject ProcessError.NotAVariant
-              return "ok"
             }
             """);
 
@@ -139,12 +143,13 @@ public class ContractValidatorTests
 
             pure Process(n: Integer): Integer
               rejects E1
+            {
+              reject E2.Boom
+
               verify "rows" {
                 (1) is 1
                 (0) rejects E2.Boom
               }
-            {
-              reject E2.Boom
             }
             """);
 
@@ -155,7 +160,7 @@ public class ContractValidatorTests
             "Rejection 'Boom' is a variant of 'E2', not of 'E1', in function 'Process'",
             d.Message);
         // Points at the offending `reject`, not the function header.
-        Assert.Equal(14, d.Location.Line);
+        Assert.Equal(10, d.Location.Line);
         Assert.Equal(3, d.Location.Column);
     }
 
@@ -172,11 +177,14 @@ public class ContractValidatorTests
             pure Process(n: Integer): Integer
               rejects E1
               check n > 0 rejects E2.Boom
+            {
+              return n
+
               verify "rows" {
                 (1) is 1
                 (0) rejects E2.Boom
               }
-            { return n }
+            }
             """);
 
         var d = Assert.Single(diagnostics, x => x.Code == DiagnosticCodes.ClosedRejectionSetViolation);
@@ -199,12 +207,13 @@ public class ContractValidatorTests
 
             pure Process(n: Integer): Integer
               rejects E1
+            {
+              reject E1.Boom
+
               verify "rows" {
                 (1) is 1
                 (0) rejects E1.Boom
               }
-            {
-              reject E1.Boom
             }
             """);
 
@@ -228,13 +237,14 @@ public class ContractValidatorTests
 
             pure Process(input: String): String
               rejects ProcessError
+            {
+              reject ProcessError.Invalid
+              return "ok"
+
               verify "tests" {
                 ("input") == "output"
                 ("bad") rejects ProcessError.Invalid
               }
-            {
-              reject ProcessError.Invalid
-              return "ok"
             }
             """);
 
@@ -263,9 +273,6 @@ public class ContractValidatorTests
 
             pure Process(subject: String): String
               rejects ProcessError
-              verify "happy-only" {
-                ("input") == "output"
-              }
             {
               match subject {
                 _ => {
@@ -273,6 +280,10 @@ public class ContractValidatorTests
                 }
               }
               return "ok"
+
+              verify "happy-only" {
+                ("input") == "output"
+              }
             }
             """);
 
@@ -294,12 +305,13 @@ public class ContractValidatorTests
 
             pure Process(subject: String): String
               rejects ProcessError
-              verify "happy-only" {
-                ("input") == "output"
-              }
             {
               return match subject {
                 _ => reject ProcessError.Invalid
+              }
+
+              verify "happy-only" {
+                ("input") == "output"
               }
             }
             """);
@@ -320,14 +332,15 @@ public class ContractValidatorTests
 
             pure Process(subject: String): String
               rejects ProcessError
-              verify "happy-only" {
-                ("input") == "output"
-              }
             {
               let r = match subject {
                 _ => reject ProcessError.Invalid
               }
               return r
+
+              verify "happy-only" {
+                ("input") == "output"
+              }
             }
             """);
 
@@ -364,10 +377,10 @@ public class ContractValidatorTests
             module Test.Module
 
             pure Simple(input: String): String
+            {
               verify "happy" {
                 ("input") == "output"
               }
-            {
             }
             """);
 
@@ -409,9 +422,6 @@ public class ContractValidatorTests
             module Test.Module
 
             pure Branchy(a: Integer, b: Integer, c: Integer, d: Integer): String
-              verify "happy" {
-                (1, 1, 1, 1) == "c"
-              }
             {
               if (a > 0) {
                 if (b > 0) {
@@ -429,6 +439,10 @@ public class ContractValidatorTests
                 } else {
                   return "g"
                 }
+              }
+
+              verify "happy" {
+                (1, 1, 1, 1) == "c"
               }
             }
             """);
@@ -481,11 +495,12 @@ public class ContractValidatorTests
 
             pure Process(): String
               fulfills("SPEC-101")
+            {
+              return "ok"
+
               verify "happy" {
                 () == "ok"
               }
-            {
-              return "ok"
             }
             """);
 
@@ -511,11 +526,12 @@ public class ContractValidatorTests
 
                 pure Double(n: Integer): Integer
                   fulfills("SPEC-101")
+                {
+                  return n * 2
+
                   verify "even" forall (n: Integer) {
                     (n) == n * 2
                   }
-                {
-                  return n * 2
                 }
                 """));
     }
@@ -543,11 +559,12 @@ public class ContractValidatorTests
             module Test.Module
 
             pure Process(): String
+            {
+              return "ok"
+
               verify "happy" fulfills("SPEC-101", "GH-42") {
                 () == "ok"
               }
-            {
-              return "ok"
             }
             """);
 
@@ -573,11 +590,12 @@ public class ContractValidatorTests
             pure Guarded(n: Integer): Integer
               rejects GuardError
               check n >= 10 rejects GuardError.TooSmall(n)
+            {
+              return n
+
               verify "happy only" {
                 (10) == 10
               }
-            {
-              return n
             }
             """);
 
@@ -601,12 +619,13 @@ public class ContractValidatorTests
             pure Guarded(n: Integer): Integer
               rejects GuardError
               check n >= 10 rejects GuardError.TooSmall(n)
+            {
+              return n
+
               verify "both paths" {
                 (10) == 10
                 (3) rejects GuardError.TooSmall(3)
               }
-            {
-              return n
             }
             """);
 
@@ -628,12 +647,13 @@ public class ContractValidatorTests
             pure Guarded(n: Integer): Integer
               rejects GuardError
               check n >= 10 rejects GuardError.TooSmall(n)
+            {
+              return n
+
               verify "both paths" {
                 (10) == 10
                 (3) rejects GuardError.TooSmall(3)
               }
-            {
-              return n
             }
             """);
 
@@ -665,13 +685,14 @@ public class ContractValidatorTests
 
             pure Guarded(input: String): String
               rejects GuardError
+            {
+              reject GuardError.TooSmall { Reason: "too small" }
+              return "ok"
+
               verify "both" {
                 ("input") == "output"
                 ("bad") rejects GuardError.TooSmall
               }
-            {
-              reject GuardError.TooSmall { Reason: "too small" }
-              return "ok"
             }
             """);
 
@@ -694,13 +715,14 @@ public class ContractValidatorTests
 
             pure Guarded(input: String): String
               rejects GuardError
+            {
+              reject GuardError.Nonexistent { Reason: "missing" }
+              return "ok"
+
               verify "both" {
                 ("input") == "output"
                 ("bad") rejects GuardError.Nonexistent
               }
-            {
-              reject GuardError.Nonexistent { Reason: "missing" }
-              return "ok"
             }
             """);
 
@@ -723,12 +745,13 @@ public class ContractValidatorTests
 
             pure Guarded(input: String): String
               rejects GuardError
-              verify "happy-only" {
-                ("input") == "output"
-              }
             {
               reject GuardError.TooSmall { Reason: "too small" }
               return "ok"
+
+              verify "happy-only" {
+                ("input") == "output"
+              }
             }
             """);
 
@@ -753,11 +776,12 @@ public class ContractValidatorTests
             pure Guarded(n: Integer): String
               rejects GuardError
               check n >= 10 rejects GuardError.TooSmall { Reason: "too small" }
+            {
+              return "ok"
+
               verify "happy-only" {
                 (10) == "ok"
               }
-            {
-              return "ok"
             }
             """);
 

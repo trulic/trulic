@@ -29,19 +29,20 @@ public class OutcomeReachabilityTests
               check value > 0 rejects E.NotPositive
 
             pure Pick(q: Positive, x: Integer): Integer
+            {
+              if (x > 0) { return 1 }
+              return 0
+
               verify "concrete" { (q: 1, x: 1) == 1 }
               verify "named reordered" forall (q: Integer) {
                 (x: q, q: 1) >= 0
               }
-            {
-              if (x > 0) { return 1 }
-              return 0
             }
             """);
 
         Assert.Equal(
-            [new OutcomeKey(14, 3, BranchSiteKind.If, 0),
-             new OutcomeKey(14, 3, BranchSiteKind.If, 1)],
+            [new OutcomeKey(10, 3, BranchSiteKind.If, 0),
+             new OutcomeKey(10, 3, BranchSiteKind.If, 1)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
     }
 
@@ -57,13 +58,16 @@ public class OutcomeReachabilityTests
               rejects E
               check q < Positive(100) rejects E.Bad
               check q != Positive(50) rejects E.Bad
+            {
+              return 1
+
               verify "concrete" {
                 (SmallPositive(1)) == 1
                 (SmallPositive(100)) rejects E.Bad
                 (SmallPositive(50)) rejects E.Bad
               }
               verify "claim" forall (q: Integer) { (q) == 1 }
-            { return 1 }
+            }
             """);
 
         Assert.Equal(
@@ -84,15 +88,16 @@ public class OutcomeReachabilityTests
             }
             shape Box { Inner: Bag }
             pure Size(q: Box): Integer
-              verify "claim" forall (n: Integer) { (Box { Inner: Bag { Count: n } }) == 1 }
             {
               if (q.Inner.Count < 0) { return 0 }
               return 1
+
+              verify "claim" forall (n: Integer) { (Box { Inner: Bag { Count: n } }) == 1 }
             }
             """);
 
         Assert.Equal(
-            [new OutcomeKey(11, 3, BranchSiteKind.If, 0)],
+            [new OutcomeKey(10, 3, BranchSiteKind.If, 0)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
     }
 
@@ -122,14 +127,15 @@ public class OutcomeReachabilityTests
         module Test.Reach
 
         pure Abs(n: Integer): Integer
-          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
-            (n) == n
-          }
         {
           if (n < 0) {
             return 0 - n
           } else {
             return n
+          }
+
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
           }
         }
         """;
@@ -140,7 +146,7 @@ public class OutcomeReachabilityTests
         var (module, fn, hir) = Parse(AbsSource);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
-        Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 0)], reached);
+        Assert.Equal([new OutcomeKey(5, 3, BranchSiteKind.If, 0)], reached);
     }
 
     [Fact]
@@ -159,22 +165,23 @@ public class OutcomeReachabilityTests
               }
 
             pure Inv(q: Positive): Integer
+            {
+              if (q > 0) {
+                return 1
+              }
+              return 0
+
               verify "concrete" {
                 (1) == 1
               }
               verify "positive branch" forall (q: Integer) {
                 (q) == 1
               }
-            {
-              if (q > 0) {
-                return 1
-              }
-              return 0
             }
             """);
 
         Assert.Equal(
-            [new OutcomeKey(20, 3, BranchSiteKind.If, 1)],
+            [new OutcomeKey(14, 3, BranchSiteKind.If, 1)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
     }
 
@@ -193,14 +200,15 @@ public class OutcomeReachabilityTests
             }
 
             pure Size(q: Bag): Integer
-              verify "non-negative" forall (q: Bag) {
-                (q) >= 0
-              }
             {
               if (q.Count < 0) {
                 return 0
               }
               return 1
+
+              verify "non-negative" forall (q: Bag) {
+                (q) >= 0
+              }
             }
             """);
 
@@ -222,17 +230,18 @@ public class OutcomeReachabilityTests
             }
 
             pure Size(q: Bag): Integer
+            {
+              if (q.Count < 0) {
+                return 0
+              }
+              return 1
+
               verify "concrete" {
                 (Bag { Count: 1 }) == 1
               }
               verify "non-negative" forall (q: Integer) {
                 (Bag { Count: q }) >= 0
               }
-            {
-              if (q.Count < 0) {
-                return 0
-              }
-              return 1
             }
             """);
 
@@ -316,21 +325,22 @@ public class OutcomeReachabilityTests
             pure Clamp(n: Integer): Integer
               rejects E
               check n >= 0 rejects E.Negative
-              verify "clamps" {
-                (1) == 1
-                (-1) rejects E.Negative
-              }
             {
               if (n < 0) {
                 return 0
               }
               return n
+
+              verify "clamps" {
+                (1) == 1
+                (-1) rejects E.Negative
+              }
             }
             """);
 
         var outcome = Assert.Single(dead);
-        Assert.Equal(new OutcomeKey(13, 3, BranchSiteKind.If, 1), outcome.Key);
-        Assert.Equal([13], outcome.ConditionLines);
+        Assert.Equal(new OutcomeKey(9, 3, BranchSiteKind.If, 1), outcome.Key);
+        Assert.Equal([9], outcome.ConditionLines);
         Assert.Equal([7], outcome.CheckLines);
         Assert.Empty(outcome.AliasTypes);
     }
@@ -384,14 +394,15 @@ public class OutcomeReachabilityTests
         module Test.Reach
 
         pure Cap(n: Integer): Integer
-          verify "a non-negative input passes through" forall (n: Integer) where n >= 0 {
-            (n) == n
-          }
         {
           if (n > 9223372036854775807) {
             return 0
           }
           return n
+
+          verify "a non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
+          }
         }
         """;
 
@@ -400,7 +411,7 @@ public class OutcomeReachabilityTests
     {
         var outcome = Assert.Single(Dead(AboveTheMaximumSource));
         Assert.Equal(
-            (new OutcomeKey(8, 3, BranchSiteKind.If, 1), (OutcomeKey?)null, "8", "", ""),
+            (new OutcomeKey(5, 3, BranchSiteKind.If, 1), (OutcomeKey?)null, "5", "", ""),
             (outcome.Key, outcome.Parent, string.Join(",", outcome.ConditionLines), string.Join(",", outcome.CheckLines), string.Join(",", outcome.AliasTypes)));
     }
 
@@ -410,7 +421,7 @@ public class OutcomeReachabilityTests
         var (module, fn, hir) = Parse(AboveTheMaximumSource);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
-        Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 0)], reached);
+        Assert.Equal([new OutcomeKey(5, 3, BranchSiteKind.If, 0)], reached);
     }
 
     [Fact]
@@ -422,7 +433,7 @@ public class OutcomeReachabilityTests
         var (module, fn, hir) = Parse(source);
 
         Assert.Equal(
-            [new OutcomeKey(8, 3, BranchSiteKind.If, 0), new OutcomeKey(8, 3, BranchSiteKind.If, 1)],
+            [new OutcomeKey(5, 3, BranchSiteKind.If, 0), new OutcomeKey(5, 3, BranchSiteKind.If, 1)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
     }
 
@@ -435,25 +446,27 @@ public class OutcomeReachabilityTests
 
         pure Keep(n: Integer): Integer
           rejects E
-          verify "an input Id passes is kept" forall (n: Integer) where Id(n) == n {
-            (n) == n
-          }
         {
           if (n < 0) {
             return 0
           }
           return n
+
+          verify "an input Id passes is kept" forall (n: Integer) where Id(n) == n {
+            (n) == n
+          }
         }
 
         pure Id(n: Integer): Integer
           rejects E
           check n >= 0 rejects E.Negative
+        {
+          return n
+
           verify "id" {
             (1) == 1
             (-1) rejects E.Negative
           }
-        {
-          return n
         }
         """;
 
@@ -463,7 +476,7 @@ public class OutcomeReachabilityTests
         var (module, fn, hir) = Parse(WhereThroughACheckedCallSource, deadMembers: 1);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
-        Assert.Equal([new OutcomeKey(11, 3, BranchSiteKind.If, 0)], reached);
+        Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 0)], reached);
     }
 
     [Fact]
@@ -476,7 +489,7 @@ public class OutcomeReachabilityTests
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
         Assert.Equal(
-            [new OutcomeKey(11, 3, BranchSiteKind.If, 0), new OutcomeKey(11, 3, BranchSiteKind.If, 1)],
+            [new OutcomeKey(8, 3, BranchSiteKind.If, 0), new OutcomeKey(8, 3, BranchSiteKind.If, 1)],
             reached);
     }
 
@@ -486,14 +499,15 @@ public class OutcomeReachabilityTests
         module Test.Reach
 
         pure Cap(n: Integer): Integer
-          verify "a positive input passes through" forall (n: Integer) where n * 2 > 0 {
-            (n) == n
-          }
         {
           if (n > 4611686018427387903) {
             return 0
           }
           return n
+
+          verify "a positive input passes through" forall (n: Integer) where n * 2 > 0 {
+            (n) == n
+          }
         }
         """;
 
@@ -503,7 +517,7 @@ public class OutcomeReachabilityTests
         var (module, fn, hir) = Parse(WhereThatOverflowsSource);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
-        Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 0)], reached);
+        Assert.Equal([new OutcomeKey(5, 3, BranchSiteKind.If, 0)], reached);
     }
 
     [Fact]
@@ -513,7 +527,7 @@ public class OutcomeReachabilityTests
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
         Assert.Equal(
-            [new OutcomeKey(8, 3, BranchSiteKind.If, 0), new OutcomeKey(8, 3, BranchSiteKind.If, 1)],
+            [new OutcomeKey(5, 3, BranchSiteKind.If, 0), new OutcomeKey(5, 3, BranchSiteKind.If, 1)],
             reached);
     }
 
@@ -551,30 +565,32 @@ public class OutcomeReachabilityTests
             module Test.Reach
 
             pure Abs(n: Integer): Integer
+            {
+              return n < 0 ? 0 - n : n
+
               verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
                 (n) == n
               }
-            {
-              return n < 0 ? 0 - n : n
             }
             """);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
-        Assert.Equal([new OutcomeKey(8, 16, BranchSiteKind.If, 0)], reached);
+        Assert.Equal([new OutcomeKey(5, 16, BranchSiteKind.If, 0)], reached);
     }
 
     private const string RoundedSumSource = """
         module Test.Reach
 
         pure Pick(a: Decimal, b: Decimal): Rational
-          verify "a positive a takes the sum" forall (a: Decimal, b: Decimal) where a > 0.0 {
-            (a, b) == it(a, b)
-          }
         {
           if (a > 0.0) {
             return a + b
           } else {
             return b
+          }
+
+          verify "a positive a takes the sum" forall (a: Decimal, b: Decimal) where a > 0.0 {
+            (a, b) == it(a, b)
           }
         }
         """;
@@ -587,7 +603,7 @@ public class OutcomeReachabilityTests
         var (module, fn, hir) = Parse(RoundedSumSource);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
-        Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 1)], reached);
+        Assert.Equal([new OutcomeKey(5, 3, BranchSiteKind.If, 1)], reached);
     }
 
     // No `Decimal` lies strictly between 0 and 1e-28, the smallest step one
@@ -596,14 +612,15 @@ public class OutcomeReachabilityTests
         module Test.Reach
 
         pure Tiny(d: Decimal): Integer
-          verify "a positive value under the smallest step" forall (d: Decimal) where d > 0.0 && d < 0.0000000000000000000000000001 {
-            (d) == 1
-          }
         {
           if (d > 0.0) {
             return 1
           }
           return 0
+
+          verify "a positive value under the smallest step" forall (d: Decimal) where d > 0.0 && d < 0.0000000000000000000000000001 {
+            (d) == 1
+          }
         }
         """;
 
@@ -625,7 +642,7 @@ public class OutcomeReachabilityTests
             .Replace(" && d < 0.0000000000000000000000000001", "", System.StringComparison.Ordinal));
 
         Assert.Equal(
-            [new OutcomeKey(8, 3, BranchSiteKind.If, 1)],
+            [new OutcomeKey(5, 3, BranchSiteKind.If, 1)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
     }
 
@@ -641,19 +658,20 @@ public class OutcomeReachabilityTests
             module Test.Reach
 
             pure Tiny(d: Decimal): Integer
-              verify "a positive value" forall (d: Decimal) where d > 0.0 {
-                (d) >= 1
-              }
             {
               if (d < 0.0000000000000000000000000001) {
                 return 1
               }
               return 2
+
+              verify "a positive value" forall (d: Decimal) where d > 0.0 {
+                (d) >= 1
+              }
             }
             """);
 
         Assert.Equal(
-            [new OutcomeKey(8, 3, BranchSiteKind.If, 0)],
+            [new OutcomeKey(5, 3, BranchSiteKind.If, 0)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
     }
 
@@ -668,9 +686,6 @@ public class OutcomeReachabilityTests
             module Test.Reach
 
             pure Tiny(d: Decimal): Integer
-              verify "zero" {
-                (0.0) == 0
-              }
             {
               if (d > 0.0 && d < 0.0000000000000000000000000001) {
                 return 1
@@ -679,11 +694,15 @@ public class OutcomeReachabilityTests
                 return 2
               }
               return 0
+
+              verify "zero" {
+                (0.0) == 0
+              }
             }
             """);
         Assert.Equal(3, outcomes.Count);
-        Assert.Equal(new[] { new OutcomeKey(8, 3, BranchSiteKind.If, 1),
-            new OutcomeKey(8, 7, BranchSiteKind.Condition, 3), new OutcomeKey(11, 3, BranchSiteKind.If, 1) },
+        Assert.Equal(new[] { new OutcomeKey(5, 3, BranchSiteKind.If, 1),
+            new OutcomeKey(5, 7, BranchSiteKind.Condition, 3), new OutcomeKey(8, 3, BranchSiteKind.If, 1) },
             outcomes.Select(outcome => outcome.Key).OrderBy(key => key.Line).ThenBy(key => key.Column).ToArray());
     }
 
@@ -694,11 +713,12 @@ public class OutcomeReachabilityTests
             module Test.Reach
 
             pure Sum(a: Decimal, b: Decimal): Rational
+            {
+              return a + b
+
               verify "addition commutes" forall (a: Decimal, b: Decimal) {
                 (a, b) == it(b, a)
               }
-            {
-              return a + b
             }
             """);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
@@ -716,15 +736,16 @@ public class OutcomeReachabilityTests
             module Test.Reach
 
             pure Pick(n: Integer): Integer
-              verify "non-negative" forall (n: Integer) where n >= 0 {
-                (n) >= 0
-              }
             {
               let k = [n].count(x => x >= 0)
               if (n >= 0) {
                 return k
               }
               return 0
+
+              verify "non-negative" forall (n: Integer) where n >= 0 {
+                (n) >= 0
+              }
             }
             """);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
@@ -749,14 +770,15 @@ public class OutcomeReachabilityTests
         }
 
         pure Size(b: Bag): Integer
-          verify "at least minus one" forall (b: Bag) {
-            (b) >= -1
-          }
         {
           if (b.Quantity < 0) {
             return -1
           }
           return b.Quantity
+
+          verify "at least minus one" forall (b: Bag) {
+            (b) >= -1
+          }
         }
         """;
 
@@ -766,14 +788,14 @@ public class OutcomeReachabilityTests
         var (module, fn, hir) = Parse(ShapeCheckSource);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
-        Assert.Equal([new OutcomeKey(18, 3, BranchSiteKind.If, 0)], reached);
+        Assert.Equal([new OutcomeKey(15, 3, BranchSiteKind.If, 0)], reached);
     }
 
     [Fact]
     public void BranchNoValueOfTheShapeTakes_IsDead_NamingTheShapesChecks()
     {
         Assert.Equal(
-            [(new OutcomeKey(18, 3, BranchSiteKind.If, 1), (OutcomeKey?)null, "18", "", "Bag")],
+            [(new OutcomeKey(15, 3, BranchSiteKind.If, 1), (OutcomeKey?)null, "15", "", "Bag")],
             Dead(ShapeCheckSource).Select(d => (d.Key, d.Parent,
                 string.Join(" ", d.ConditionLines), string.Join(" ", d.CheckLines), string.Join(" ", d.AliasTypes))));
     }
@@ -785,7 +807,7 @@ public class OutcomeReachabilityTests
         var (module, fn, hir) = Parse(source);
 
         Assert.Equal(
-            [new OutcomeKey(18, 3, BranchSiteKind.If, 0), new OutcomeKey(18, 3, BranchSiteKind.If, 1)],
+            [new OutcomeKey(15, 3, BranchSiteKind.If, 0), new OutcomeKey(15, 3, BranchSiteKind.If, 1)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
         Assert.Empty(Dead(source));
     }
@@ -803,14 +825,14 @@ public class OutcomeReachabilityTests
         var (module, fn, hir) = Parse(AliasOverAShapeSource);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
-        Assert.Equal([new OutcomeKey(20, 3, BranchSiteKind.If, 0)], reached);
+        Assert.Equal([new OutcomeKey(17, 3, BranchSiteKind.If, 0)], reached);
     }
 
     [Fact]
     public void BranchNoValueOfAnAliasOverTheShapeTakes_IsDead_NamingTheShapesChecks()
     {
         Assert.Equal(
-            [(new OutcomeKey(20, 3, BranchSiteKind.If, 1), (OutcomeKey?)null, "20", "", "Bag")],
+            [(new OutcomeKey(17, 3, BranchSiteKind.If, 1), (OutcomeKey?)null, "17", "", "Bag")],
             Dead(AliasOverAShapeSource).Select(d => (d.Key, d.Parent,
                 string.Join(" ", d.ConditionLines), string.Join(" ", d.CheckLines), string.Join(" ", d.AliasTypes))));
     }
@@ -822,7 +844,7 @@ public class OutcomeReachabilityTests
         var (module, fn, hir) = Parse(source);
 
         Assert.Equal(
-            [new OutcomeKey(20, 3, BranchSiteKind.If, 0), new OutcomeKey(20, 3, BranchSiteKind.If, 1)],
+            [new OutcomeKey(17, 3, BranchSiteKind.If, 0), new OutcomeKey(17, 3, BranchSiteKind.If, 1)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
         Assert.Empty(Dead(source));
     }
@@ -848,14 +870,15 @@ public class OutcomeReachabilityTests
         }
 
         pure Size(x: Box): Integer
-          verify "at least minus one" forall (x: Box) {
-            (x) >= -1
-          }
         {
           if (x.Inner.Quantity < 0) {
             return -1
           }
           return x.Inner.Quantity
+
+          verify "at least minus one" forall (x: Box) {
+            (x) >= -1
+          }
         }
         """;
 
@@ -865,14 +888,14 @@ public class OutcomeReachabilityTests
         var (module, fn, hir) = Parse(FieldOfAnAliasOverAShapeSource);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
-        Assert.Equal([new OutcomeKey(24, 3, BranchSiteKind.If, 0)], reached);
+        Assert.Equal([new OutcomeKey(21, 3, BranchSiteKind.If, 0)], reached);
     }
 
     [Fact]
     public void BranchNoValueOfAFieldsAliasOverAShapeTakes_IsDead_NamingTheShapesChecks()
     {
         Assert.Equal(
-            [(new OutcomeKey(24, 3, BranchSiteKind.If, 1), "24", "Bag")],
+            [(new OutcomeKey(21, 3, BranchSiteKind.If, 1), "21", "Bag")],
             Dead(FieldOfAnAliasOverAShapeSource)
                 .Select(d => (d.Key, string.Join(" ", d.ConditionLines), string.Join(" ", d.AliasTypes))));
     }
@@ -932,21 +955,22 @@ public class OutcomeReachabilityTests
             import Test.Lib { Box }
 
             pure Size(x: Box): Integer
-              verify "at least minus one" forall (x: Box) {
-                (x) >= -1
-              }
             {
               if (x.Inner.Quantity < 0) {
                 return -1
               }
               return x.Inner.Quantity
+
+              verify "at least minus one" forall (x: Box) {
+                (x) >= -1
+              }
             }
             """);
 
         Assert.Equal(
-            [new OutcomeKey(10, 3, BranchSiteKind.If, 0)],
+            [new OutcomeKey(7, 3, BranchSiteKind.If, 0)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
-        Assert.Equal([(new OutcomeKey(10, 3, BranchSiteKind.If, 1), "10", "Bag")], DeadInSystem(fn, hir));
+        Assert.Equal([(new OutcomeKey(7, 3, BranchSiteKind.If, 1), "7", "Bag")], DeadInSystem(fn, hir));
     }
 
     [Fact]
@@ -970,19 +994,20 @@ public class OutcomeReachabilityTests
             }
 
             pure Level(x: Box): Integer
-              verify "at least minus one" forall (x: Box) {
-                (x) >= -1
-              }
             {
               if (x.Inner.Quantity < 100) {
                 return -1
               }
               return 0
+
+              verify "at least minus one" forall (x: Box) {
+                (x) >= -1
+              }
             }
             """);
 
         Assert.Equal(
-            [new OutcomeKey(20, 3, BranchSiteKind.If, 0), new OutcomeKey(20, 3, BranchSiteKind.If, 1)],
+            [new OutcomeKey(17, 3, BranchSiteKind.If, 0), new OutcomeKey(17, 3, BranchSiteKind.If, 1)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
         Assert.Empty(DeadInSystem(fn, hir));
     }
@@ -1001,21 +1026,22 @@ public class OutcomeReachabilityTests
             }
 
             pure Level(x: Box): Integer
-              verify "at least minus one" forall (x: Box) {
-                (x) >= -1
-              }
             {
               if (x.Inner.Quantity < 0) {
                 return -1
               }
               return x.Inner.Quantity
+
+              verify "at least minus one" forall (x: Box) {
+                (x) >= -1
+              }
             }
             """);
 
         Assert.Equal(
-            [new OutcomeKey(14, 3, BranchSiteKind.If, 0)],
+            [new OutcomeKey(11, 3, BranchSiteKind.If, 0)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
-        Assert.Equal([(new OutcomeKey(14, 3, BranchSiteKind.If, 1), "14", "Bag")], DeadInSystem(fn, hir));
+        Assert.Equal([(new OutcomeKey(11, 3, BranchSiteKind.If, 1), "11", "Bag")], DeadInSystem(fn, hir));
     }
 
     [Fact]
@@ -1031,11 +1057,12 @@ public class OutcomeReachabilityTests
             }
 
             pure Least(n: Integer): Integer
+            {
+              return 0
+
               verify "zero" {
                 (1) == 0
               }
-            {
-              return 0
             }
 
             shape Bag {
@@ -1053,22 +1080,24 @@ public class OutcomeReachabilityTests
             import Test.Lib { Box }
 
             pure Least(n: Integer): Integer
+            {
+              return 100
+
               verify "hundred" {
                 (1) == 100
               }
-            {
-              return 100
             }
 
             pure Level(x: Box): Integer
-              verify "at least minus one" forall (x: Box) {
-                (x) >= -1
-              }
             {
               if (x.Inner.Quantity < 100) {
                 return -1
               }
               return 0
+
+              verify "at least minus one" forall (x: Box) {
+                (x) >= -1
+              }
             }
             """);
 
@@ -1087,11 +1116,12 @@ public class OutcomeReachabilityTests
         }
 
         pure Least(n: Integer): Integer
+        {
+          return n
+
           verify "l" {
             (0) == 0
           }
-        {
-          return n
         }
 
         shape Bag {
@@ -1101,11 +1131,12 @@ public class OutcomeReachabilityTests
         }
 
         pure Make(n: Integer): Bag
+        {
+          return Bag { Quantity: 1 }
+
           verify "m" {
             (1) == Bag { Quantity: 1 }
           }
-        {
-          return Bag { Quantity: 1 }
         }
         """, """
         module Test.App
@@ -1113,12 +1144,6 @@ public class OutcomeReachabilityTests
         import Test.Lib { Bag, Make }
 
         pure F(b: Bag, n: Integer): Integer
-          verify "row" {
-            (Make(1), 1) == 0
-          }
-          verify "never negative" forall (b: Bag, n: Integer) where n >= 0 {
-            (b, n) >= 0
-          }
         {
           if (n > 5) {
             if (n < 3) {
@@ -1127,6 +1152,13 @@ public class OutcomeReachabilityTests
             return 1
           }
           return 0
+
+          verify "row" {
+            (Make(1), 1) == 0
+          }
+          verify "never negative" forall (b: Bag, n: Integer) where n >= 0 {
+            (b, n) >= 0
+          }
         }
         """);
 
@@ -1149,9 +1181,9 @@ public class OutcomeReachabilityTests
         var (module, fn, hir) = BagAndCount("Quantity >= 0");
 
         Assert.Equal(
-            [new OutcomeKey(13, 3, BranchSiteKind.If, 0), new OutcomeKey(13, 3, BranchSiteKind.If, 1), new OutcomeKey(14, 5, BranchSiteKind.If, 0)],
+            [new OutcomeKey(7, 3, BranchSiteKind.If, 0), new OutcomeKey(7, 3, BranchSiteKind.If, 1), new OutcomeKey(8, 5, BranchSiteKind.If, 0)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
-        Assert.Equal([(new OutcomeKey(14, 5, BranchSiteKind.If, 1), "13 14", "")], DeadInSystem(fn, hir));
+        Assert.Equal([(new OutcomeKey(8, 5, BranchSiteKind.If, 1), "7 8", "")], DeadInSystem(fn, hir));
     }
 
     [Fact]
@@ -1192,9 +1224,6 @@ public class OutcomeReachabilityTests
               }
 
             pure Level(s: Stock): Integer
-              verify "at least minus one" forall (s: Stock) {
-                (s) >= -1
-              }
             {
               if (s < 0) {
                 return -2
@@ -1203,14 +1232,18 @@ public class OutcomeReachabilityTests
                 return -1
               }
               return 0
+
+              verify "at least minus one" forall (s: Stock) {
+                (s) >= -1
+              }
             }
             """);
 
         Assert.Equal(
-            [new OutcomeKey(21, 3, BranchSiteKind.If, 0),
-             new OutcomeKey(24, 3, BranchSiteKind.If, 0), new OutcomeKey(24, 3, BranchSiteKind.If, 1)],
+            [new OutcomeKey(18, 3, BranchSiteKind.If, 0),
+             new OutcomeKey(21, 3, BranchSiteKind.If, 0), new OutcomeKey(21, 3, BranchSiteKind.If, 1)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
-        Assert.Equal([(new OutcomeKey(21, 3, BranchSiteKind.If, 1), "21", "Stock")], DeadInSystem(fn, hir));
+        Assert.Equal([(new OutcomeKey(18, 3, BranchSiteKind.If, 1), "18", "Stock")], DeadInSystem(fn, hir));
     }
 
     private const string OtherColorSource = """
@@ -1234,19 +1267,20 @@ public class OutcomeReachabilityTests
             }
 
             pure Code(c: Color, n: Integer): Integer
-              verify "never negative" forall (c: Color, n: Integer) where n >= 0 {
-                (c, n) >= 0
-              }
             {
               if (n > 5) {
                 return 1
               }
               return n
+
+              verify "never negative" forall (c: Color, n: Integer) where n >= 0 {
+                (c, n) >= 0
+              }
             }
             """);
 
         Assert.Equal(
-            [new OutcomeKey(13, 3, BranchSiteKind.If, 0), new OutcomeKey(13, 3, BranchSiteKind.If, 1)],
+            [new OutcomeKey(10, 3, BranchSiteKind.If, 0), new OutcomeKey(10, 3, BranchSiteKind.If, 1)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
     }
 
@@ -1274,9 +1308,6 @@ public class OutcomeReachabilityTests
             }
 
             pure Width(p: Pen): Integer
-              verify "at least minus one" forall (p: Pen) {
-                (p) >= -1
-              }
             {
               if (p.Size > 5) {
                 return 5
@@ -1285,14 +1316,18 @@ public class OutcomeReachabilityTests
                 return -1
               }
               return p.Size
+
+              verify "at least minus one" forall (p: Pen) {
+                (p) >= -1
+              }
             }
             """);
 
         Assert.Equal(
-            [new OutcomeKey(24, 3, BranchSiteKind.If, 0), new OutcomeKey(24, 3, BranchSiteKind.If, 1),
-             new OutcomeKey(27, 3, BranchSiteKind.If, 0)],
+            [new OutcomeKey(21, 3, BranchSiteKind.If, 0), new OutcomeKey(21, 3, BranchSiteKind.If, 1),
+             new OutcomeKey(24, 3, BranchSiteKind.If, 0)],
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
-        Assert.Equal([(new OutcomeKey(27, 3, BranchSiteKind.If, 1), "27", "Pen")], DeadInSystem(fn, hir));
+        Assert.Equal([(new OutcomeKey(24, 3, BranchSiteKind.If, 1), "24", "Pen")], DeadInSystem(fn, hir));
     }
 
     [Fact]
@@ -1300,7 +1335,7 @@ public class OutcomeReachabilityTests
     {
         // `Box` has no check of its own; the `Bag` in it passed its check.
         Assert.Equal(
-            [(new OutcomeKey(23, 3, BranchSiteKind.If, 1), "23", "Bag")],
+            [(new OutcomeKey(20, 3, BranchSiteKind.If, 1), "20", "Bag")],
             Dead("""
                 module Test.Reach
 
@@ -1320,14 +1355,15 @@ public class OutcomeReachabilityTests
                 }
 
                 pure Size(b: Box): Integer
-                  verify "at least minus one" forall (b: Box) {
-                    (b) >= -1
-                  }
                 {
                   if (b.Inner.Quantity < 0) {
                     return -1
                   }
                   return b.Inner.Quantity
+
+                  verify "at least minus one" forall (b: Box) {
+                    (b) >= -1
+                  }
                 }
                 """).Select(d => (d.Key, string.Join(" ", d.ConditionLines), string.Join(" ", d.AliasTypes))));
     }
@@ -1336,7 +1372,7 @@ public class OutcomeReachabilityTests
     public void BranchNoValueOfTheEntityTakes_IsDead()
     {
         Assert.Equal(
-            [(new OutcomeKey(19, 3, BranchSiteKind.If, 1), "19", "Account")],
+            [(new OutcomeKey(16, 3, BranchSiteKind.If, 1), "16", "Account")],
             Dead("""
                 module Test.Reach
 
@@ -1352,14 +1388,15 @@ public class OutcomeReachabilityTests
                 }
 
                 pure Size(a: Account): Integer
-                  verify "at least minus one" forall (a: Account) {
-                    (a) >= -1
-                  }
                 {
                   if (a.Balance < 0) {
                     return -1
                   }
                   return a.Balance
+
+                  verify "at least minus one" forall (a: Account) {
+                    (a) >= -1
+                  }
                 }
                 """).Select(d => (d.Key, string.Join(" ", d.ConditionLines), string.Join(" ", d.AliasTypes))));
     }
@@ -1369,7 +1406,7 @@ public class OutcomeReachabilityTests
     {
         // A field's alias check holds where the field is read.
         Assert.Equal(
-            [(new OutcomeKey(23, 3, BranchSiteKind.If, 1), "23")],
+            [(new OutcomeKey(20, 3, BranchSiteKind.If, 1), "20")],
             Dead("""
                 module Test.Reach
 
@@ -1389,14 +1426,15 @@ public class OutcomeReachabilityTests
                 }
 
                 pure Size(b: Bag): Integer
-                  verify "at least minus one" forall (b: Bag) {
-                    (b) >= -1
-                  }
                 {
                   if (b.Quantity < 0) {
                     return -1
                   }
                   return b.Quantity
+
+                  verify "at least minus one" forall (b: Bag) {
+                    (b) >= -1
+                  }
                 }
                 """).Select(d => (d.Key, string.Join(" ", d.ConditionLines))));
     }
@@ -1440,11 +1478,12 @@ public class OutcomeReachabilityTests
             }
 
             pure Size(a: Amount): Integer
-              verify "at least minus one" forall (a: Amount) {
-                (a) >= -1
-              }
             {
             BODY
+
+            verify "at least minus one" forall (a: Amount) {
+              (a) >= -1
+            }
             }
             """.Replace("BODY", body, System.StringComparison.Ordinal);
         var (_, fn, hir) = Parse(source);
@@ -1475,14 +1514,15 @@ public class OutcomeReachabilityTests
               }
 
             pure First(xs: List<Qty>): Integer
-              verify "at least minus one" forall (xs: List<Qty>) where xs.Length > 0 {
-                (xs) >= -1
-              }
             {
               if (xs[0] < 0) {
                 return -1
               }
               return 0
+
+              verify "at least minus one" forall (xs: List<Qty>) where xs.Length > 0 {
+                (xs) >= -1
+              }
             }
             """;
         var (module, fn, hir) = Parse(source);

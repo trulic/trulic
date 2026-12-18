@@ -129,7 +129,7 @@ public class SyntaxSpellingTests
     }
 
     private static string Expectation(string item) =>
-        $"module M\n\npure Same(o: Order): Order\n  verify \"v\" {{\n    (o) is {{ {item} }}\n  }}\n{{\n  return o\n}}\n";
+        $"module M\n\npure Same(o: Order): Order\n{{\n  return o\n\n  verify \"v\" {{\n    (o) is {{ {item} }}\n  }}\n}}\n";
 
     // The first node of the kind, outermost first, found without recursion.
     private static SyntaxNode First(SyntaxNode root, SyntaxKind kind)

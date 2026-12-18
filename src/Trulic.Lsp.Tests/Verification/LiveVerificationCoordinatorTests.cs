@@ -28,8 +28,11 @@ public class LiveVerificationCoordinatorTests
         const string source = """
             module Coord.Edited
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "identity" { (2) == 2 }
-            { return n }
+            }
             """;
         var original = Parse(source);
         var otherSource = reports == "connected"
@@ -37,8 +40,11 @@ public class LiveVerificationCoordinatorTests
                 module Coord.Other
                 import Coord.Edited { F }
                 pure G(n: Integer): Integer
+                {
+                  return F(n)
+
                   verify "identity" { (2) == 2 }
-                { return F(n) }
+                }
                 """
             : source.Replace("Coord.Edited", "Coord.Other", StringComparison.Ordinal);
         var other = Parse(otherSource);
@@ -83,8 +89,11 @@ public class LiveVerificationCoordinatorTests
         const string source = """
             module Coord.Comment
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "identity" { (2) == 2 }
-            { return n }
+            }
             """;
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
@@ -110,33 +119,48 @@ public class LiveVerificationCoordinatorTests
         const string editedV1 = """
             module Coord.Edited
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "basic" { (2) == 4 }
-            { return n * 2 }
+            }
             """;
         const string editedV2 = """
             module Coord.Edited
             pure F(n: Integer): Integer
+            {
+              return n * 2 + 0
+
               verify "basic" { (2) == 4 }
-            { return n * 2 + 0 }
+            }
             """;
         const string callerSource = """
             module Coord.Caller
             import Coord.Edited { F }
             pure Use(n: Integer): Integer
+            {
+              return F(n)
+
               verify "call" { (3) == 6 }
-            { return F(n) }
+            }
             """;
         const string soloV1 = """
             module Coord.Solo
             pure S(n: Integer): Integer
+            {
+              return n * 2
+
               verify "solo" { (2) == 4 }
-            { return n * 2 }
+            }
             """;
         const string soloV2 = """
             module Coord.Solo
             pure S(n: Integer): Integer
+            {
+              return n * 2 + 0
+
               verify "solo" { (2) == 4 }
-            { return n * 2 + 0 }
+            }
             """;
 
         var edited1 = Parse(editedV1);
@@ -153,8 +177,11 @@ public class LiveVerificationCoordinatorTests
             seed.Add(($"unrelated-{i}.trulic", Parse($$"""
                 module Coord.Unrelated{{i}}
                 pure U{{i}}(n: Integer): Integer
+                {
+                  return n
+
                   verify "u" { (1) == 1 }
-                { return n }
+                }
                 """)));
         }
 
@@ -208,27 +235,39 @@ public class LiveVerificationCoordinatorTests
         const string libSource = """
             module Coord.TopoLib
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "basic" { (2) == 4 }
-            { return n * 2 }
+            }
             """;
         const string clientDisconnected = """
             module Coord.TopoClient
             pure Use(n: Integer): Integer
+            {
+              return n + n
+
               verify "basic" { (2) == 4 }
-            { return n + n }
+            }
             """;
         const string clientConnected = """
             module Coord.TopoClient
             import Coord.TopoLib { Double }
             pure Use(n: Integer): Integer
+            {
+              return Double(n)
+
               verify "basic" { (2) == 4 }
-            { return Double(n) }
+            }
             """;
         const string unrelatedSource = """
             module Coord.TopoOther
             pure Other(n: Integer): Integer
+            {
+              return n
+
               verify "basic" { (1) == 1 }
-            { return n }
+            }
             """;
 
         var lib = Parse(libSource);
@@ -277,8 +316,11 @@ public class LiveVerificationCoordinatorTests
         var client = Parse("""
             module Coord.Retry
             pure Use(n: Integer): Integer
+            {
+              return n * 2
+
               verify "basic" { (2) == 4 }
-            { return n * 2 }
+            }
             """);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         coordinator.Initialize([("client.trulic", client)]);
@@ -313,8 +355,11 @@ public class LiveVerificationCoordinatorTests
         var client = Parse("""
             module Coord.Retry
             pure Use(n: Integer): Integer
+            {
+              return n * 2
+
               verify "basic" { (2) == 4 }
-            { return n * 2 }
+            }
             """);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         coordinator.Initialize([("client.trulic", client)]);
@@ -349,14 +394,20 @@ public class LiveVerificationCoordinatorTests
         var lib = Parse("""
             module Coord.SplitLib
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "basic" { (2) == 4 }
-            { return n * 2 }
+            }
             """);
         var client = Parse("""
             module Coord.SplitClient
             pure Use(n: Integer): Integer
+            {
+              return n + n
+
               verify "basic" { (2) == 4 }
-            { return n + n }
+            }
             """);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         coordinator.Initialize([("lib.trulic", lib), ("client.trulic", client)]);
@@ -384,21 +435,30 @@ public class LiveVerificationCoordinatorTests
         var modA = Parse("""
             module Prefix
             pure Alpha(n: Integer): Integer
+            {
+              return n
+
               verify "a" { (1) == 1 }
-            { return n }
+            }
             """);
         var modAB = Parse("""
             module Prefix.Sub
             pure Beta(n: Integer): Integer
+            {
+              if (n > 0) { return 1 } return 0
+
               verify "b" { (1) == 1 }
-            { if (n > 0) { return 1 } return 0 }
+            }
             """);
         var callerAB = Parse("""
             module Prefix.SubCaller
             import Prefix.Sub { Beta }
             pure UseBeta(n: Integer): Integer
+            {
+              return Beta(n)
+
               verify "use" { (2) == 1 }
-            { return Beta(n) }
+            }
             """);
 
         var context = new CallerContext();
@@ -441,11 +501,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.Basic
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -465,11 +526,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.Store
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -509,16 +571,17 @@ public class LiveVerificationCoordinatorTests
             module Coord.Pairing
 
             pure Pick(n: Boolean): Integer
+            {
+              return match n {
+                true => 1
+                false => 2
+              }
+
               verify "true" {
                 (true) == 1
               }
               verify "false" {
                 (false) == 2
-              }
-            {
-              return match n {
-                true => 1
-                false => 2
               }
             }
             """);
@@ -531,12 +594,6 @@ public class LiveVerificationCoordinatorTests
             module Coord.Pairing
 
             pure Pick(n: Integer, p: Boolean): Integer
-              verify "true" {
-                (1, false) == 1
-              }
-              verify "false" {
-                (2, false) == 2
-              }
             {
               return match n {
                 1 => 1
@@ -548,6 +605,13 @@ public class LiveVerificationCoordinatorTests
                 _ when p => 7
                 _ when p => 8
                 _ => 9
+              }
+
+              verify "true" {
+                (1, false) == 1
+              }
+              verify "false" {
+                (2, false) == 2
               }
             }
             """);
@@ -567,11 +631,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.Fail
 
             pure F(n: Integer): Integer
+            {
+              return n + 100
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n + 100
             }
             """);
 
@@ -591,11 +656,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.Seed
 
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "F basic" {
                 (1) == 2
               }
-            {
-              return n
             }
             """);
 
@@ -621,11 +687,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.Diag
 
             pure F(n: Integer): Integer
+            {
+              return n + 100
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n + 100
             }
             """);
 
@@ -647,11 +714,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.Del
 
             pure F(n: Integer): Integer
+            {
+              return n + 100
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n + 100
             }
             """);
         await coordinator.OnDocumentChangedAsync("del.trulic", withVerify);
@@ -682,11 +750,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.Close
 
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "F basic" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
 
@@ -697,11 +766,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.Other
 
             pure G(n: Integer): Integer
+            {
+              return n
+
               verify "G basic" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
         // Editing a different file must publish only for that file; the
@@ -722,11 +792,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.Invalid
 
             pure F(n: Integer): Integer
+            {
+              return n + 100
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n + 100
             }
             """);
         await coordinator.OnDocumentChangedAsync("inv.trulic", module);
@@ -747,11 +818,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.Invalidated
 
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "F basic" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
         await coordinator.OnDocumentChangedAsync("inv.trulic", module);
@@ -768,11 +840,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.Other
 
             pure G(n: Integer): Integer
+            {
+              return n
+
               verify "G basic" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
         await coordinator.OnDocumentChangedAsync("other.trulic", other);
@@ -790,11 +863,12 @@ public class LiveVerificationCoordinatorTests
 
         const string body = """
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "F basic" {
                 (1) == 1
               }
-            {
-              return n
             }
             """;
         var v1 = Parse("module Coord.Reposition\n\n" + body);
@@ -825,11 +899,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.CloseEmpty
 
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "F basic" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
         await coordinator.OnDocumentChangedAsync("ce.trulic", module);
@@ -853,11 +928,12 @@ public class LiveVerificationCoordinatorTests
             module Coord.RunDiag
 
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "F basic" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
         await coordinator.OnDocumentChangedAsync("rd.trulic", module);
@@ -885,10 +961,6 @@ public class LiveVerificationCoordinatorTests
         await coordinator.OnDocumentChangedAsync("app.trulic", Parse(
             "module Coord.App\n\nimport Coord.Mid { Flag }\n\n"
             + "pure Pick(n: Flag, p: Boolean): Integer\n"
-            + "  verify \"rows\" {\n"
-            + "    (true, false) == 1\n"
-            + "    (false, false) == 2\n"
-            + "  }\n"
             + "{\n"
             + "  return match n {\n"
             + "    true => 1\n"
@@ -901,6 +973,11 @@ public class LiveVerificationCoordinatorTests
             + "    _ when p => 8\n"
             + "    _ when p => 9\n"
             + "  };\n"
+            + "\n"
+            + "  verify \"rows\" {\n"
+            + "    (true, false) == 1\n"
+            + "    (false, false) == 2\n"
+            + "  }\n"
             + "}\n"));
 
         // SCOPE: this asserts the coordinator's end of the contract. A closure
@@ -936,12 +1013,6 @@ public class LiveVerificationCoordinatorTests
         await coordinator.OnDocumentChangedAsync("app.trulic", Parse(
             "module Coord.App\n\nimport Coord.Lib { Flag }\n\n"
             + "pure Pick(n: Flag, p: Boolean): Integer\n"
-            + "  verify \"rows\" {\n"
-            + "    (true, false) == 1\n"
-            + "    (false, false) == 2\n"
-            + "    (true, true) == 1\n"
-            + "    (false, true) == 2\n"
-            + "  }\n"
             + "{\n"
             + "  return match n {\n"
             + "    true => 1\n"
@@ -954,6 +1025,13 @@ public class LiveVerificationCoordinatorTests
             + "    _ when p => 8\n"
             + "    _ when p => 9\n"
             + "  };\n"
+            + "\n"
+            + "  verify \"rows\" {\n"
+            + "    (true, false) == 1\n"
+            + "    (false, false) == 2\n"
+            + "    (true, true) == 1\n"
+            + "    (false, true) == 2\n"
+            + "  }\n"
             + "}\n"));
 
         Assert.DoesNotContain(
@@ -978,8 +1056,6 @@ public class LiveVerificationCoordinatorTests
         await coordinator.OnDocumentChangedAsync("app.trulic", Parse(
             "module Coord.App\n\nimport Coord.Lib { Flag }\n\n"
             + "pure Classify(n: Flag, k: Integer): Integer\n"
-            + "  verify \"row 1\" {\n    (true, 10) == 1\n  }\n"
-            + "  verify \"row 2\" {\n    (true, 10) == 1\n  }\n"
             + "{\n"
             + "  if (k > 100) { return 4; }\n"
             + "  if (k > 50)  { return 3; }\n"
@@ -988,6 +1064,9 @@ public class LiveVerificationCoordinatorTests
             + "    true => 1\n"
             + "    false => 0\n"
             + "  };\n"
+            + "\n"
+            + "  verify \"row 1\" {\n    (true, 10) == 1\n  }\n"
+            + "  verify \"row 2\" {\n    (true, 10) == 1\n  }\n"
             + "}\n"));
 
         await WaitUntilAsync(() => coordinator.ExtraDiagnosticsForFile("app.trulic").Any(d => d.Code == "TRULIC3005"));
@@ -1040,8 +1119,8 @@ public class LiveVerificationCoordinatorTests
         // Results present: built, and built exactly once.
         await coordinator.OnDocumentChangedAsync("busy.trulic", Parse(
             "module Coord.Busy\n\npure Half(n: Integer): Integer\n"
-            + "  verify \"row\" {\n    (10) == 5\n  }\n"
-            + "{\n  return n / 2;\n}\n"));
+            + "{\n  return n / 2;\n\n"
+            + "  verify \"row\" {\n    (10) == 5\n  }\n}\n"));
         coordinator.ExtraDiagnosticsForFile("busy.trulic", Closure);
         Assert.Equal(1, calls);
     }
@@ -1058,18 +1137,19 @@ public class LiveVerificationCoordinatorTests
             module Coord.Trace
 
             pure Classify(n: Integer): Integer
-              verify "row 1" {
-                (10) == 1
-              }
-              verify "row 2" {
-                (10) == 1
-              }
             {
               if (n > 100) { return 4 }
               if (n > 50)  { return 3 }
               if (n > 25)  { return 2 }
               if (n > 0)   { return 1 }
               return 0
+
+              verify "row 1" {
+                (10) == 1
+              }
+              verify "row 2" {
+                (10) == 1
+              }
             }
             """);
         await coordinator.OnDocumentChangedAsync("trace.trulic", module);
@@ -1088,10 +1168,10 @@ public class LiveVerificationCoordinatorTests
             Assert.True(match.Success, $"Unexpected diagnostic:\n{actual}");
             Assert.True(domain(long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)), $"Out-of-domain witness:\n{actual}");
         }
-        AssertClassifyOutcome(actualDiagnostics[0], "TRULIC3005 (11,16): Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row. ", n => n > 100);
-        AssertClassifyOutcome(actualDiagnostics[1], "TRULIC3005 (12,16): Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row. ", n => n > 50 && n <= 100);
-        AssertClassifyOutcome(actualDiagnostics[2], "TRULIC3005 (13,16): Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row. ", n => n > 25 && n <= 50);
-        AssertClassifyOutcome(actualDiagnostics[3], "TRULIC3005 (14,3): Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row. ", n => n <= 0);
+        AssertClassifyOutcome(actualDiagnostics[0], "TRULIC3005 (5,16): Classify: then branch of `if (n > 100)` (line 5) is reached by no verify row. ", n => n > 100);
+        AssertClassifyOutcome(actualDiagnostics[1], "TRULIC3005 (6,16): Classify: then branch of `if (n > 50)` (line 6) is reached by no verify row. ", n => n > 50 && n <= 100);
+        AssertClassifyOutcome(actualDiagnostics[2], "TRULIC3005 (7,16): Classify: then branch of `if (n > 25)` (line 7) is reached by no verify row. ", n => n > 25 && n <= 50);
+        AssertClassifyOutcome(actualDiagnostics[3], "TRULIC3005 (8,3): Classify: the false side of `if (n > 0)` (line 8) is reached by no verify row. ", n => n <= 0);
         // A file with no module mirrored returns nothing.
         Assert.Empty(coordinator.ExtraDiagnosticsForFile("unknown.trulic"));
     }
@@ -1109,18 +1189,20 @@ public class LiveVerificationCoordinatorTests
             module Multi.A
 
             pure F(n: Integer): Integer
-              verify "F basic" { (1) == 1 }
             {
               return n
+
+              verify "F basic" { (1) == 1 }
             }
             """);
         var b = Parse("""
             module Multi.B
 
             pure G(n: Integer): Integer
-              verify "G basic" { (1) == 1 }
             {
               return n
+
+              verify "G basic" { (1) == 1 }
             }
             """);
 
@@ -1146,9 +1228,10 @@ public class LiveVerificationCoordinatorTests
             module Lib
 
             pure Helper(n: Integer): Integer
-              verify "helper" { (2) == 2 }
             {
               return n
+
+              verify "helper" { (2) == 2 }
             }
             """);
         var app = Parse("""
@@ -1157,9 +1240,10 @@ public class LiveVerificationCoordinatorTests
             import Lib
 
             pure F(n: Integer): Integer
-              verify "f" { (3) == 3 }
             {
               return n
+
+              verify "f" { (3) == 3 }
             }
             """);
 
@@ -1185,18 +1269,20 @@ public class LiveVerificationCoordinatorTests
             module Lib
 
             pure Helper(n: Integer): Integer
-              verify "helper" { (2) == 2 }
             {
               return n
+
+              verify "helper" { (2) == 2 }
             }
             """);
         var appV1 = Parse("""
             module App
 
             pure F(n: Integer): Integer
-              verify "f" { (3) == 3 }
             {
               return n
+
+              verify "f" { (3) == 3 }
             }
             """);
         coordinator.Initialize(new[] { ("lib.trulic", lib), ("app.trulic", appV1) });
@@ -1209,9 +1295,10 @@ public class LiveVerificationCoordinatorTests
             import Lib
 
             pure F(n: Integer): Integer
-              verify "f" { (3) == 3 }
             {
               return n
+
+              verify "f" { (3) == 3 }
             }
             """);
         await coordinator.OnDocumentChangedAsync("app.trulic", appV2);
@@ -1236,18 +1323,20 @@ public class LiveVerificationCoordinatorTests
             module Close.A
 
             pure F(n: Integer): Integer
-              verify "f" { (1) == 1 }
             {
               return n
+
+              verify "f" { (1) == 1 }
             }
             """);
         var b = Parse("""
             module Close.B
 
             pure G(n: Integer): Integer
-              verify "g" { (1) == 1 }
             {
               return n
+
+              verify "g" { (1) == 1 }
             }
             """);
         coordinator.Initialize(new[] { ("a.trulic", a), ("b.trulic", b) });
@@ -1327,13 +1416,14 @@ public class LiveVerificationCoordinatorTests
               check value >= 0 rejects OutOfRange("a wire id is not negative")
 
             pure Make(i: Integer): Integer
-              verify "rows" { (1) == 1 }
             {
               if (i >= 0) {
                 let w: WireId = i
                 return w.Value
               }
               return 0
+
+              verify "rows" { (1) == 1 }
             }
             """);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
@@ -1363,19 +1453,21 @@ public class LiveVerificationCoordinatorTests
         error Unused { Issue }
         private pure Same(n: Integer): Integer
           rejects Unused
+        {
+          return n
+
           verify "is itself" forall (n: Integer) {
             (n) == n
           }
-        {
-          return n
         }
 
         pure Twice(n: Integer): Integer
+        {
+          return n * 2
+
           verify "doubles" {
             (2) == 5
           }
-        {
-          return n * 2
         }
         """;
 
@@ -1490,11 +1582,12 @@ public class LiveVerificationCoordinatorTests
         module Coord.Other
 
         pure Once(n: Integer): Integer
+        {
+          return n
+
           verify "is itself" {
             (3) == 3
           }
-        {
-          return n
         }
         """;
 
@@ -1601,14 +1694,15 @@ public class LiveVerificationCoordinatorTests
 
         pure Guard(n: Integer): Integer
           rejects E
-          verify "passes" {
-            (1) == 1
-          }
         {
           if (n < 0) {
             reject E.Negative
           }
           return n
+
+          verify "passes" {
+            (1) == 1
+          }
         }
         """;
 

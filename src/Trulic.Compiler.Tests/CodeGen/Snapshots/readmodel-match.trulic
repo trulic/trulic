@@ -110,28 +110,30 @@ shape Tally {
 
 /// The passing step a tabled grade takes in a phase.
 pure TablePassed(g: Grade, phase: Phase): Integer
-    verify "two in the open" {
-        (Grade.Pass, Phase.Open) == 2
-        (Grade.Fail, Phase.Open) == 0
-        (Grade.Pass, Phase.Closed) == 0
-    }
 {
     return table (g, phase) {
         (Pass, Open) => 2
         (_, _) => 0
     }
+
+    verify "two in the open" {
+        (Grade.Pass, Phase.Open) == 2
+        (Grade.Fail, Phase.Open) == 0
+        (Grade.Pass, Phase.Closed) == 0
+    }
 }
 
 /// The failing step a tabled grade takes in a phase.
 pure TableFailed(g: Grade, phase: Phase): Integer
-    verify "two in the open" {
-        (Grade.Fail, Phase.Open) == 2
-        (Grade.Pass, Phase.Open) == 0
-        (Grade.Fail, Phase.Closed) == 0
-    }
 {
     return table (g, phase) {
         (Fail, Open) => 2
         (_, _) => 0
+    }
+
+    verify "two in the open" {
+        (Grade.Fail, Phase.Open) == 2
+        (Grade.Pass, Phase.Open) == 0
+        (Grade.Fail, Phase.Closed) == 0
     }
 }

@@ -14,6 +14,10 @@ error OrderError {
 pure Confirm(orderId: String, isDraft: Boolean): String
   rejects OrderError
   check isDraft rejects OrderError.AlreadyConfirmed
+{
+  emit OrderEvent.OrderConfirmed(orderId)
+  return orderId
+
   verify "confirms a draft order" {
     ("ORD-1", true) == "ORD-1" emits [
       OrderEvent.OrderConfirmed { OrderId: "ORD-1" }
@@ -22,7 +26,4 @@ pure Confirm(orderId: String, isDraft: Boolean): String
   verify "rejects an already-confirmed order" {
     ("ORD-1", false) rejects OrderError.AlreadyConfirmed
   }
-{
-  emit OrderEvent.OrderConfirmed(orderId)
-  return orderId
 }

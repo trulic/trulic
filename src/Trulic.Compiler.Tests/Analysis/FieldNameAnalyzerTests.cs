@@ -276,10 +276,6 @@ public class FieldNameAnalyzerTests
             }
             pure G(n: Integer): Item
               rejects E
-              verify "v" {
-                (1) is { In.A: 1 }
-                (-1) rejects E.Bad { In.A: 1 }
-              }
             {
               if (n < 0) {
                 reject E.Bad { In: Inner { A: 1, B: 2 } }
@@ -287,6 +283,11 @@ public class FieldNameAnalyzerTests
               return match Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] } {
                 Item { In.A: 1 } => Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }
                 _ => Item { Qty: 0, In: Inner { A: 1, B: 2 }, Lines: [] }
+              }
+
+              verify "v" {
+                (1) is { In.A: 1 }
+                (-1) rejects E.Bad { In.A: 1 }
               }
             }
             """));
@@ -299,9 +300,10 @@ public class FieldNameAnalyzerTests
     {
         var diagnostic = Assert.Single(FieldDiagnostics("""
             pure G(n: Integer): Item
-              verify "v" { (1) is { Qty: > 0, Qty: < 5 } }
             {
               return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }
+
+              verify "v" { (1) is { Qty: > 0, Qty: < 5 } }
             }
             """));
 
@@ -318,9 +320,10 @@ public class FieldNameAnalyzerTests
     {
         Assert.Empty(FieldDiagnostics($$"""
             pure G(n: Integer): Item
-              verify "v" { (1) is { {{item}} } }
             {
               return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }
+
+              verify "v" { (1) is { {{item}} } }
             }
             """));
     }
@@ -335,9 +338,10 @@ public class FieldNameAnalyzerTests
     {
         var diagnostic = Assert.Single(FieldDiagnostics($$"""
             pure G(n: Integer): Item
-              verify "v" { (1) is { {{item}} } }
             {
               return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }
+
+              verify "v" { (1) is { {{item}} } }
             }
             """));
 
@@ -356,9 +360,10 @@ public class FieldNameAnalyzerTests
               Name: String
             }
             pure Anyone(): Named
-              verify "v" { () is { Text: "x" } }
             {
               return Person { Name: "a" }
+
+              verify "v" { () is { Text: "x" } }
             }
             """));
 
@@ -370,7 +375,7 @@ public class FieldNameAnalyzerTests
     /// reads only a member the binder types there, and a <c>with</c> sets
     /// nothing there. A list behind an alias indexes as the list does.</summary>
     [Theory]
-    [InlineData("pure G(n: Integer): Item\n  verify \"v\" { (1) is { Lines.Lenght: 0 } }\n{\n  return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }\n}",
+    [InlineData("pure G(n: Integer): Item\n{\n  return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }\n\n  verify \"v\" { (1) is { Lines.Lenght: 0 } }\n}",
         "'List<Inner>' has no member 'Lenght'.", "did you mean `Length`?")]
     [InlineData("pure G(i: Item): Item {\n  return i with { Lines.Length: 0 }\n}",
         "'List<Inner>' has no field 'Length' to set.", "a built-in value has no fields: set it whole, `Lines: …`")]
@@ -390,11 +395,11 @@ public class FieldNameAnalyzerTests
     /// that reads it off the whole value is refused before the host refuses
     /// it.</summary>
     [Theory]
-    [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\npure G(): Pick\n  verify \"v\" { () is { Who: \"ab\" } }\n{\n  return Pick.One(\"ab\")\n}",
+    [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\npure G(): Pick\n{\n  return Pick.One(\"ab\")\n\n  verify \"v\" { () is { Who: \"ab\" } }\n}",
         "'Pick' has no member 'Who'.", "`Who` belongs to the case `One`, not to every 'Pick': compare the value whole, `== Pick.One(…)`")]
-    [InlineData("type Choice: Pick\nunion Pick {\n  One(Who: String)\n  Two\n}\npure G(): Choice\n  verify \"v\" { () is { Who: \"ab\" } }\n{\n  return Pick.One(\"ab\")\n}",
+    [InlineData("type Choice: Pick\nunion Pick {\n  One(Who: String)\n  Two\n}\npure G(): Choice\n{\n  return Pick.One(\"ab\")\n\n  verify \"v\" { () is { Who: \"ab\" } }\n}",
         "'Choice' has no member 'Who'.", "`Who` belongs to the case `One`, not to every 'Choice': compare the value whole, `== Choice.One(…)`")]
-    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Light: true } }\n{\n  return Shade.Light\n}",
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n{\n  return Shade.Light\n\n  verify \"v\" { () is { Light: true } }\n}",
         "'Shade' has no member 'Light'.", "a 'Shade' value is one of its cases and has no member a path can read; compare it whole, or `match` on its cases")]
     public void APathOffAWholeUnionOrEnum_IsRefused(string declarations, string message, string help)
     {
@@ -409,9 +414,9 @@ public class FieldNameAnalyzerTests
     /// an alias over a union or an enum reads its base through <c>Value</c>
     /// (§3.3.1), whose own members are judged in turn.</summary>
     [Theory]
-    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Text: \"Light\" } }\n{\n  return Shade.Light\n}")]
-    [InlineData("enum Shade {\n  Light\n  Dark\n}\ntype Tone: Shade\npure G(): Tone\n  verify \"v\" { () is { Value.Text: \"Light\" } }\n{\n  return Shade.Light\n}")]
-    [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\ntype Choice: Pick\npure G(): Choice\n  verify \"v\" { () is { Value: Pick.One(\"ab\") } }\n{\n  return Pick.One(\"ab\")\n}")]
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n{\n  return Shade.Light\n\n  verify \"v\" { () is { Text: \"Light\" } }\n}")]
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\ntype Tone: Shade\npure G(): Tone\n{\n  return Shade.Light\n\n  verify \"v\" { () is { Value.Text: \"Light\" } }\n}")]
+    [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\ntype Choice: Pick\npure G(): Choice\n{\n  return Pick.One(\"ab\")\n\n  verify \"v\" { () is { Value: Pick.One(\"ab\") } }\n}")]
     public void TextOrValueOffAWholeValue_IsNoRefusal(string declarations) =>
         Assert.Empty(FieldDiagnostics(declarations));
 
@@ -422,7 +427,7 @@ public class FieldNameAnalyzerTests
         Assert.Equal(
             "'Pick' has no member 'Who'.",
             Assert.Single(FieldDiagnostics(
-                "union Pick {\n  One(Who: String)\n  Two\n}\ntype Choice: Pick\npure G(): Choice\n  verify \"v\" { () is { Value.Who: \"ab\" } }\n{\n  return Pick.One(\"ab\")\n}")).Message);
+                "union Pick {\n  One(Who: String)\n  Two\n}\ntype Choice: Pick\npure G(): Choice\n{\n  return Pick.One(\"ab\")\n\n  verify \"v\" { () is { Value.Who: \"ab\" } }\n}")).Message);
 
     /// <summary>A <c>with</c> over a built-in value itself is refused once,
     /// by the type checker.</summary>
@@ -442,12 +447,13 @@ public class FieldNameAnalyzerTests
 
             pure R(n: Integer): Integer
               rejects E
-              verify "v" { (-1) rejects E.Bad { Code: 1, Code: 2 } }
             {
               if (n < 0) {
                 reject E.Bad { Code: 1, Why: "neg" }
               }
               return n
+
+              verify "v" { (-1) rejects E.Bad { Code: 1, Code: 2 } }
             }
             """));
 
@@ -472,7 +478,7 @@ public class FieldNameAnalyzerTests
         ("BoundTagDecl.Fields", "tag Other {\n  @Level(N: 1, N: 2)\n  X: Integer\n}"),
         ("BoundFunctionDecl.Parameters", "pure P1(n: @Level(N: 1, N: 2) Integer): Integer {\n  return n\n}"),
         ("BoundFunctionDecl.ReturnTags", "pure P2(n: Integer): @Level(N: 1, N: 2) Integer {\n  return n\n}"),
-        ("BoundExpectation.TaggedWith", "pure P3(n: Integer): Integer\n  verify \"v\" { (1) is 1 tagged [@Level(N: 1, N: 2)] }\n{\n  return n\n}"),
+        ("BoundExpectation.TaggedWith", "pure P3(n: Integer): Integer\n{\n  return n\n\n  verify \"v\" { (1) is 1 tagged [@Level(N: 1, N: 2)] }\n}"),
         ("BoundTransitionEntry.Parameters", "union St {\n  Draft\n  Done\n}\n\nshape H1 {\n  Status: St\n\n  transitions on Status {\n    Go(a: @Level(N: 1, N: 2) Integer) { Draft => Done }\n  }\n}"),
     ];
 

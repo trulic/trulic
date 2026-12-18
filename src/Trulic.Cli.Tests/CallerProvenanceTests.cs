@@ -27,8 +27,8 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         try
         {
             File.WriteAllText(Path.Combine(root, "trulic.json"), "{}");
-            const string lib = "module Gate.Lib\npure Clamp(n: Integer): Integer\n verify \"own\" { (5) == 5 }\n{\n if (n < 0) { return 0 }\n if (n > 100) { return 100 }\n return n\n}\n";
-            const string app = "module Gate.App\nimport Gate.Lib { Clamp }\npure Price(n: Integer): Integer\n verify \"price\" { (-3) == 0 }\n{ return Clamp(n) }\n";
+            const string lib = "module Gate.Lib\npure Clamp(n: Integer): Integer\n{\n if (n < 0) { return 0 }\n if (n > 100) { return 100 }\n return n\n\n verify \"own\" { (5) == 5 }\n}\n";
+            const string app = "module Gate.App\nimport Gate.Lib { Clamp }\npure Price(n: Integer): Integer\n{\n return Clamp(n)\n\n verify \"price\" { (-3) == 0 }\n}\n";
             var libPath = Path.Combine(root, "lib.trulic");
             var appPath = Path.Combine(root, "app.trulic");
             File.WriteAllText(libPath, lib);
@@ -44,7 +44,7 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
                 var after = await RunAsync(root, "compile");
                 Assert.Equal(1, after.Exit);
                 var message = Assert.Single(Messages(after.Output));
-                var witness = AssertClampLowMessage(message, "Previously reached through Gate.App.Price: Price \"price\" row at 4:19. ");
+                var witness = AssertClampLowMessage(message, "Previously reached through Gate.App.Price: Price \"price\" row at 7:19. ");
                 if (lowWitness is { } prev) Assert.Equal(prev, witness);
                 lowWitness = witness;
                 Assert.Equal(lib, File.ReadAllText(libPath));
@@ -70,9 +70,9 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         try
         {
             File.WriteAllText(Path.Combine(root, "trulic.json"), "{}");
-            const string lib = "module Gate.Lib\npure Clamp(n: Integer): Integer\n verify \"own\" { (5) == 5 }\n{\n if (n < 0) { return 0 }\n if (n > 100) { return 100 }\n return n\n}\n";
-            const string app = "module Gate.App\nimport Gate.Lib { Clamp }\npure Price(n: Integer): Integer\n verify \"price\" { (-3) == 0 }\n{ return Clamp(n) }\n";
-            const string proof = "module Gate.Proof\npure Identity(n: Integer): Integer\n verify \"own\" { (1) == 1 }\n verify \"law\" forall (n) { (n) == n }\n{ return n }\n";
+            const string lib = "module Gate.Lib\npure Clamp(n: Integer): Integer\n{\n if (n < 0) { return 0 }\n if (n > 100) { return 100 }\n return n\n\n verify \"own\" { (5) == 5 }\n}\n";
+            const string app = "module Gate.App\nimport Gate.Lib { Clamp }\npure Price(n: Integer): Integer\n{\n return Clamp(n)\n\n verify \"price\" { (-3) == 0 }\n}\n";
+            const string proof = "module Gate.Proof\npure Identity(n: Integer): Integer\n{\n return n\n\n verify \"own\" { (1) == 1 }\n verify \"law\" forall (n) { (n) == n }\n}\n";
             var libPath = Path.Combine(root, "lib.trulic");
             var appPath = Path.Combine(root, "app.trulic");
             File.WriteAllText(libPath, lib);
@@ -126,17 +126,17 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
             {
                 await CheckAsync(m =>
                 {
-                    var witness = AssertClampLowMessage(m, "Previously reached through Gate.App.Checkout: Checkout \"checkout\" row at 4:22. ");
+                    var witness = AssertClampLowMessage(m, "Previously reached through Gate.App.Checkout: Checkout \"checkout\" row at 7:22. ");
                     if (lowWitness is { } prev) Assert.Equal(prev, witness);
                     lowWitness = witness;
                 });
                 if (hash is null)
                 {
-                    hash = AssertHistoryText(cold!, null, "Gate.App.Price: Price \"price\" row at 4:19", false);
+                    hash = AssertHistoryText(cold!, null, "Gate.App.Price: Price \"price\" row at 7:19", false);
                     Assert.Equal(cold, warm);
-                    AssertHistoryText(renamed!, hash, "Gate.App.Checkout: Checkout \"checkout\" row at 4:22", false);
+                    AssertHistoryText(renamed!, hash, "Gate.App.Checkout: Checkout \"checkout\" row at 7:22", false);
                 }
-                AssertHistory(historyPath, hash, "Gate.App.Checkout: Checkout \"checkout\" row at 4:22", true);
+                AssertHistory(historyPath, hash, "Gate.App.Checkout: Checkout \"checkout\" row at 7:22", true);
             }
             Assert.Equal(0, (await RunAsync(root, "compile", "fix")).Exit);
             Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(edited).Output, File.ReadAllText(appPath));
@@ -160,8 +160,8 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         var hash = snapshot.Entries[0].Hash;
         Assert.NotEqual(0UL, hash);
         if (previousHash is { } old) Assert.Equal(old, hash);
-        var keys = high ? new[] { new OutcomeKey(5, 2, BranchSiteKind.If, 1), new OutcomeKey(6, 2, BranchSiteKind.If, 1) }
-            : new[] { new OutcomeKey(5, 2, BranchSiteKind.If, 1) };
+        var keys = high ? new[] { new OutcomeKey(4, 2, BranchSiteKind.If, 1), new OutcomeKey(5, 2, BranchSiteKind.If, 1) }
+            : new[] { new OutcomeKey(4, 2, BranchSiteKind.If, 1) };
         Assert.Equal(JsonSerializer.Serialize(new CallerContext.Snapshot(1, TrulicVersion.ProofCacheKey,
             [.. keys.Select(k => new CallerContext.Entry("Gate.Lib.Clamp", hash, k, [caller]))])), text);
         return hash;
@@ -222,18 +222,18 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         try
         {
             File.WriteAllText(Path.Combine(root, "trulic.json"), "{}");
-            File.WriteAllText(Path.Combine(root, "lib.trulic"), "module Gate.Lib\npure Clamp(n: Integer): Integer\n verify \"own\" { (5) == 5 }\n{\n if (n < 0) { return 0 }\n return n\n}\n");
+            File.WriteAllText(Path.Combine(root, "lib.trulic"), "module Gate.Lib\npure Clamp(n: Integer): Integer\n{\n if (n < 0) { return 0 }\n return n\n\n verify \"own\" { (5) == 5 }\n}\n");
             var run = await RunWithPresentationAsync(root, color, "compile");
             Assert.Equal(1, run.Exit);
             output.WriteLine(JsonSerializer.Serialize(new { color, run.Exit, run.Output }));
             Assert.Equal(color, run.Output.Contains("\u001b[", StringComparison.Ordinal));
             var actualMessage = Assert.Single(Messages(run.Output));
             var witness = AssertClampLowMessage(actualMessage, "");
-            var message = $"Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. The inputs (n = {witness}) reach it: `trulic compile fix` adds the row `({witness}) == ___`, and the expected value is yours to state";
+            var message = $"Clamp: then branch of `if (n < 0)` (line 4) is reached by no verify row. The inputs (n = {witness}) reach it: `trulic compile fix` adds the row `({witness}) == ___`, and the expected value is yours to state";
             // The colored run sets GITHUB_ACTIONS, so it also annotates the diagnostic, on one line.
             Assert.Equal(
                 // GITHUB_WORKSPACE is the root's parent, so the file is named from there.
-                color ? [$"::error file={Path.GetFileName(root)}/lib.trulic,line=5,col=13,title=TRULIC3005::" + message] : [],
+                color ? [$"::error file={Path.GetFileName(root)}/lib.trulic,line=4,col=13,title=TRULIC3005::" + message] : [],
                 run.Output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("::", StringComparison.Ordinal) && line.Contains("title=TRULIC3005::", StringComparison.Ordinal)));
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -241,7 +241,7 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
 
     private static void AssertClampHighMessage(string actual)
     {
-        var prefix = Regex.Escape("ERR TRULIC3005 lib.trulic(6,15): Clamp: then branch of `if (n > 100)` (line 6) is reached by no verify row. ");
+        var prefix = Regex.Escape("ERR TRULIC3005 lib.trulic(5,15): Clamp: then branch of `if (n > 100)` (line 5) is reached by no verify row. ");
         var match = Regex.Match(actual, $@"^{prefix}The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
         Assert.True(match.Success, $"Unexpected diagnostic:\n{actual}");
         var value = long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
@@ -250,7 +250,7 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
 
     private static long AssertClampLowMessage(string actual, string previousClause)
     {
-        var prefix = Regex.Escape($"ERR TRULIC3005 lib.trulic(5,13): Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. {previousClause}");
+        var prefix = Regex.Escape($"ERR TRULIC3005 lib.trulic(4,13): Clamp: then branch of `if (n < 0)` (line 4) is reached by no verify row. {previousClause}");
         var match = Regex.Match(actual, $@"^{prefix}The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
         Assert.True(match.Success, $"Unexpected diagnostic:\n{actual}");
         var value = long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);

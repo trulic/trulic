@@ -33,12 +33,13 @@ public class SmtCacheAndPreFalsifyTests
               }
 
             pure Half(total: Cents): Cents
+            {
+              return (total / 2.0) rounded Floor by 0.01
+
               verify "half" {
                 (1.00) == 0.50
                 (0.01) == 0.00
               }
-            {
-              return (total / 2.0) rounded Floor by 0.01
             }
             """;
 

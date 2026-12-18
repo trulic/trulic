@@ -27,6 +27,9 @@ public class ManifestClaimDescriptorE2ETests
             module Probe.Claims
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "doubles" {
                 (2) == 4
               }
@@ -36,8 +39,6 @@ public class ManifestClaimDescriptorE2ETests
               verify "grows on positives" forall (n) where n > 0 {
                 (n) > n
               }
-            {
-              return n * 2
             }
             """);
 
@@ -48,7 +49,7 @@ public class ManifestClaimDescriptorE2ETests
                 new ClaimDescriptor(
                     Name: "forall_Double_doubling_equals_self_addition",
                     SourceFile: "Claims.trulic",
-                    Line: 7,
+                    Line: 10,
                     Column: 3,
                     Block: "doubling equals self addition",
                     Kind: ClaimKind.Forall,
@@ -56,7 +57,7 @@ public class ManifestClaimDescriptorE2ETests
                 new ClaimDescriptor(
                     Name: "forall_Double_grows_on_positives",
                     SourceFile: "Claims.trulic",
-                    Line: 10,
+                    Line: 13,
                     Column: 3,
                     Block: "grows on positives",
                     Kind: ClaimKind.Forall,
@@ -84,6 +85,9 @@ public class ManifestClaimDescriptorE2ETests
             module Probe.AbiCompat
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "doubles" {
                 (2) == 4
                 (3) == 6
@@ -91,8 +95,6 @@ public class ManifestClaimDescriptorE2ETests
               verify "doubles universally" forall (n) {
                 (n) == n + n
               }
-            {
-              return n * 2
             }
             """);
 
@@ -116,11 +118,12 @@ public class ManifestClaimDescriptorE2ETests
             module Probe.ClaimsOnly
 
             private pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "doubles" forall (n) {
                 (n) == n + n
               }
-            {
-              return n * 2
             }
             """);
 
@@ -129,7 +132,7 @@ public class ManifestClaimDescriptorE2ETests
             new ClaimDescriptor(
                 Name: "forall_Double_doubles",
                 SourceFile: "Claims.trulic",
-                Line: 4,
+                Line: 7,
                 Column: 3,
                 Block: "doubles",
                 Kind: ClaimKind.Forall,
@@ -151,6 +154,9 @@ public class ManifestClaimDescriptorE2ETests
             module Probe.NameAgreement
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "doubles" {
                 (2) == 4
               }
@@ -160,8 +166,6 @@ public class ManifestClaimDescriptorE2ETests
               verify "grows on positives" forall (n) where n > 0 {
                 (n) > n
               }
-            {
-              return n * 2
             }
             """;
 

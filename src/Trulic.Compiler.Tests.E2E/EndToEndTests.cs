@@ -36,19 +36,21 @@ public class EndToEndTests
             }
 
             pure GetTotal(order: Order): Integer
+            {
+              return order.Total
+
               verify "returns the total" {
                 (Order.Sample) == 42
               }
-            {
-              return order.Total
             }
 
             pure Process(order: Order): Integer
+            {
+              return order.GetTotal()
+
               verify "processes the order" {
                 (Order.Sample) == 42
               }
-            {
-              return order.GetTotal()
             }
             """);
 

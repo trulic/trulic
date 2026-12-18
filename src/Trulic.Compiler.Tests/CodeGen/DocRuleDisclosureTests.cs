@@ -335,39 +335,45 @@ public partial class DocRuleDisclosureTests
             }
 
             pure Token(n: Integer): @Secret Integer
-              verify "own" { (1) == 1 }
             {
               return n
+
+              verify "own" { (1) == 1 }
             }
 
             pure Check(pin: @Secret Integer): Integer
-              verify "own" { (2) == 1 }
             {
               return 1
+
+              verify "own" { (2) == 1 }
             }
 
             pure Plain(n: Integer): Integer
-              verify "own" { (1) == 1 }
             {
               return 1
+
+              verify "own" { (1) == 1 }
             }
 
             pure Seal(n: Integer, pin: @Secret Integer): Integer
-              verify "own" { (n: 1, pin: 2) == 1 }
             {
               return 1
+
+              verify "own" { (n: 1, pin: 2) == 1 }
             }
 
             pure Mail(n: Integer, address: @PII Integer): Integer
-              verify "own" { (n: 1, address: 2) == 1 }
             {
               return 1
+
+              verify "own" { (n: 1, address: 2) == 1 }
             }
 
             pure Rule({{parameters}}): {{returns}}
-              {{(Call(protection) is var (input, _) ? "verify \"call\" { (x: " + input.Replace("x.", "(1).", StringComparison.Ordinal) + ") == " + (form == Form.Formula ? "2" : "1") + " }" : "")}}
             {
               {{Case(protection, form).Body}}
+
+              {{(Call(protection) is var (input, _) ? "verify \"call\" { (x: " + input.Replace("x.", "(1).", StringComparison.Ordinal) + ") == " + (form == Form.Formula ? "2" : "1") + " }" : "")}}
             }
             """.Replace("\r\n", "\n");
     }
@@ -416,15 +422,17 @@ public partial class DocRuleDisclosureTests
             tag Secret propagates redacts
 
             pure Check(pin: @Secret Integer): Integer
-              verify "own" { (2) == 1 }
             {
               return 1
+
+              verify "own" { (2) == 1 }
             }
 
             pure Pin(n: Integer, pin: @Secret Integer): Integer
-              verify "own" { (n: 1, pin: 2) == 1 }
             {
               return 1
+
+              verify "own" { (n: 1, pin: 2) == 1 }
             }
             """);
         var qualified = TrulicParser.Parse("""
@@ -433,15 +441,17 @@ public partial class DocRuleDisclosureTests
             import Probe.Lock as Lock
 
             pure Plain(n: Integer): Integer
-              verify "own" { (1) == 1 }
             {
               return 1
+
+              verify "own" { (1) == 1 }
             }
 
             pure Both(x: Integer): Integer
-              verify "own" { (1) == 2 }
             {
               return Lock.Check(9137) + Plain(9138)
+
+              verify "own" { (1) == 2 }
             }
             """);
         var selective = TrulicParser.Parse("""
@@ -450,30 +460,38 @@ public partial class DocRuleDisclosureTests
             import Probe.Lock { Check, Pin }
 
             pure Selected(x: Integer): Integer
+            {
+              return Check(9139)
+
               verify "selected" {
                 (Check(9141)) == 1
                 ((9142).Check()) == 1
                 ((1).Pin(9143)) == 1
                 ((1).Pin(Check(9144))) == 1
               }
-            {
-              return Check(9139)
             }
 
             pure Receiver(x: Integer): Integer
-              verify "own" { (1) == 4 }
             {
               return (9140).Check() + x.Pin(9145) + x.Pin(9147 + 1) + Check(9146).Pin(x)
+
+              verify "own" { (1) == 4 }
             }
             """);
         var local = TrulicParser.Parse("""
             module Probe.Local
             pure Check(n: Integer): Integer
+            {
+              return 1
+
               verify "own" { (1) == 1 }
-            { return 1 }
+            }
             pure Local(x: Integer): Integer
+            {
+              return Check(9138)
+
               verify "own" { (1) == 1 }
-            { return Check(9138) }
+            }
             """);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([lockModule, qualified, selective, local]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var system = DocSystemBuilder.Build([lockModule, qualified, selective, local]).System;
@@ -593,14 +611,23 @@ public partial class DocRuleDisclosureTests
             tag PII propagates
             {{(local ? "" : "type Count: Integer")}}
             pure Make(n: Integer): {{type}}
+            {
+              return n
+
               verify "own" { (1) == 1 }
-            { return n }
+            }
             pure Check(pin: {{tag}}{{type}}): Integer
+            {
+              return 1
+
               verify "own" { (2) == 1 }
-            { return 1 }
+            }
             pure Later(n: Integer, pin: {{tag}}{{type}}): Integer
+            {
+              return 1
+
               verify "own" { (n: 1, pin: 2) == 1 }
-            { return 1 }
+            }
             """;
         var prefix = route switch
         {
@@ -638,11 +665,17 @@ public partial class DocRuleDisclosureTests
             {{(scope == ParameterScope.AliasShadowed ? "type Count: Decimal" : "")}}
             {{(local ? declarations : "")}}
             pure Identity(n: Integer): Integer
+            {
+              return n
+
               verify "own" { (1) == 1 }
-            { return n }
+            }
             pure Rule(x: Integer): Integer
+            {
+              {{body}}
+
               verify "row" { (x: {{Call("9139").Replace("x.Later", "(1).Later", StringComparison.Ordinal)}}) == {{Call("9140").Replace("x.Later", "(1).Later", StringComparison.Ordinal)}} }
-            { {{body}} }
+            }
             """;
         var modules = local ? new[] { TrulicParser.Parse(caller) }
             : new[] { TrulicParser.Parse("module Scope.Library\n" + declarations), TrulicParser.Parse(caller) };
@@ -707,26 +740,47 @@ public partial class DocRuleDisclosureTests
             }
             type AccountView: Account
             pure Check(pin: @Secret Integer): Integer
+            {
+              return 1
+
               verify "own" { (2) == 1 }
-            { return 1 }
+            }
             pure Trim(pin: @Secret String): String
+            {
+              return "x"
+
               verify "own" { ("x") == "x" }
-            { return "x" }
+            }
             pure Rule(x: Integer): Integer
+            {
+              return Check(9137)
+
               verify "own" { (1) == 1 }
-            { return Check(9137) }
+            }
             pure Alias(x: Integer): Count
+            {
+              return Count(9138)
+
               verify "own" { (1) == Count(9138) }
-            { return Count(9138) }
+            }
             pure Variant(x: Integer): Payload
+            {
+              return Held(9139)
+
               verify "own" { (1) == Held(9139) }
-            { return Held(9139) }
+            }
             pure Intrinsic(x: Integer): String
+            {
+              return "9140".Trim
+
               verify "own" { (1) == "9140" }
-            { return "9140".Trim }
+            }
             pure Field(a: AccountView): Integer
+            {
+              return a.N
+
               verify "own" { (Account { Pin: 9150, N: 1 }) == 1 }
-            { return a.N }
+            }
             """);
         var analysis = SemanticAnalyzer.Analyze([module]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -763,17 +817,23 @@ public partial class DocRuleDisclosureTests
             module Scope.First
             tag Secret propagates redacts
             pure Check(pin: @Secret Integer): Integer
+            {
+              return 1
+
               verify "own" { (1) == 1 }
-            { return 1 }
+            }
             """);
         var second = TrulicParser.Parse("""
             module Scope.Second
             pure Check(value: Integer): Integer
+            {
+              return 1
+
               verify "own" { (1) == 1 }
-            { return 1 }
+            }
             """);
         var imports = reverse ? "import Scope.Second\nimport Scope.First" : "import Scope.First\nimport Scope.Second";
-        var caller = TrulicParser.Parse("module Scope.Caller\n" + imports + "\npure Rule(x: Integer): Integer verify \"own\" { (1) == 1 } { return Check(9137) }");
+        var caller = TrulicParser.Parse("module Scope.Caller\n" + imports + "\npure Rule(x: Integer): Integer {\n  return Check(9137)\n\n  verify \"own\" { (1) == 1 }\n}");
         var errors = SemanticAnalyzer.Analyze([first, second, caller]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
         Assert.Equal(new[] { "TRULIC2082", "TRULIC2157" }, errors.Select(e => e.Code));
         Assert.All(errors, error =>
@@ -789,14 +849,30 @@ public partial class DocRuleDisclosureTests
         var library = TrulicParser.Parse("""
             module Scope.Library
             tag Secret propagates redacts
-            pure Check(pin: @Secret Integer): Integer verify "own" { (1) == 1 } { return 1 }
-            pure Other(n: Integer): Integer verify "own" { (1) == 1 } { return 1 }
+            pure Check(pin: @Secret Integer): Integer {
+              return 1
+
+              verify "own" { (1) == 1 }
+            }
+            pure Other(n: Integer): Integer {
+              return 1
+
+              verify "own" { (1) == 1 }
+            }
             """);
         var caller = TrulicParser.Parse("""
             module Scope.Caller
             import Scope.Library { Other }
-            pure Check(n: Integer): Integer verify "own" { (1) == 1 } { return 1 }
-            pure Rule(x: Integer): Integer verify "own" { (1) == 1 } { return Check(9137) }
+            pure Check(n: Integer): Integer {
+              return 1
+
+              verify "own" { (1) == 1 }
+            }
+            pure Rule(x: Integer): Integer {
+              return Check(9137)
+
+              verify "own" { (1) == 1 }
+            }
             """);
         var analysis = SemanticAnalyzer.Analyze([library, caller]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -813,11 +889,15 @@ public partial class DocRuleDisclosureTests
             module Scope.Library
             tag Secret propagates redacts
             type Count: Integer
-            pure Check(pin: @Secret Count): Integer verify "own" { (2) == 1 } { return 1 }
+            pure Check(pin: @Secret Count): Integer {
+              return 1
+
+              verify "own" { (2) == 1 }
+            }
             """);
         var caller = TrulicParser.Parse("module Scope.Caller\nimport Scope.Library { Check }\n"
             + (shadow ? "type Count: Decimal\n" : "")
-            + "pure Rule(x: Integer): Integer verify \"own\" { (1) == 1 } { return (9137).Check() }");
+            + "pure Rule(x: Integer): Integer {\n  return (9137).Check()\n\n  verify \"own\" { (1) == 1 }\n}");
         var error = Assert.Single(SemanticAnalyzer.Analyze([library, caller]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal("TRULIC2123", error.Code);
         Assert.Contains("Check", error.Message, StringComparison.Ordinal);

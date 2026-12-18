@@ -50,11 +50,14 @@ public class SamplerBoundaryTests
                 type Narrow: Decimal
                   check value >= 0.0 && value < 1.0 rejects RangeError.Outside
                 pure Id(n: Narrow): Rational
+                {
+                  return n
+
                   verify "inside" { (0.5) == 0.5 }
                   verify "not the edge" forall (n) {
                     (n) != 0.9999999999999999999999999999
                   }
-                { return n }
+                }
                 """);
 
             Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
@@ -114,12 +117,13 @@ public class SamplerBoundaryTests
 module T
 
 pure Id(x: Decimal): Rational
+{{
+  return x
+
   verify ""concrete"" {{ (1.0) == 1.0 }}
   verify ""identity"" forall (x) where {filter} {{
     (x) == x
   }}
-{{
-  return x
 }}
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -138,12 +142,13 @@ pure Id(x: Decimal): Rational
 module T
 
 pure Id(n: {typeName}): {typeName}
+{{
+  return n
+
   verify ""concrete"" {{ (0) == 0 }}
   verify ""identity"" forall (n) where {filter} {{
     (n) == n
   }}
-{{
-  return n
 }}
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -170,12 +175,13 @@ module T
 type Money: Decimal
 
 pure Compute(a: {typeName}): {typeName}
+{{
+  return {body};
+
   verify ""concrete"" {{ (0.0) == 0.0 }}
   verify ""bounded"" forall (a) where {filter} {{
     (a) {claim}
   }}
-{{
-  return {body};
 }}
 ";
         var sampled = Sample(source);
@@ -201,12 +207,13 @@ pure Compute(a: {typeName}): {typeName}
 module T
 
 pure Double(a: Decimal): Rational
+{
+  return a * 2
+
   verify ""concrete"" { (2.0) == 4.0 }
   verify ""non-negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
     (a) >= 0.0
   }
-{
-  return a * 2
 }
 ";
         Assert.Equal(ConjectureSampler.Outcome.Verified, Sample(source).Outcome);
@@ -227,12 +234,13 @@ pure Double(a: Decimal): Rational
 module T
 
 pure Compute(a: {typeName}, b: {typeName}): {typeName}
+{{
+  return {body};
+
   verify ""concrete"" {{ (0, 0) == 0 }}
   verify ""bounded"" forall (a, b) where {filter} {{
     {claim}
   }}
-{{
-  return {body};
 }}
 ";
         var sampled = Sample(source);
@@ -262,12 +270,13 @@ pure Compute(a: {typeName}, b: {typeName}): {typeName}
 module T
 
 pure Compute(a: {typeName}, b: {typeName}, c: {typeName}): {typeName}
+{{
+  return {body}
+
   verify ""concrete"" {{ (0, 0, 0) == 0 }}
   verify ""identity"" forall (a, b, c) {{
     (a, b, c) == {body}
   }}
-{{
-  return {body}
 }}
 ";
         var sampled = Sample(source, caseCount: ConjectureSampler.DefaultCaseCount);
@@ -299,12 +308,13 @@ type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
 pure Sum(a: Amount, b: Amount): Rational
+{
+  return a + b
+
   verify ""concrete"" { (1.0, 2.0) == 3.0 }
   verify ""the sum stays inside the alias"" forall (a, b) {
     (a, b) <= 1000000.0
   }
-{
-  return a + b
 }
 ";
         var sampled = Sample(source);
@@ -414,12 +424,13 @@ pure Sum(a: Amount, b: Amount): Rational
 module T
 
 pure Gap(p: Boolean, q: Boolean, r: Boolean, a: Integer, b: Integer): Integer
+{
+  return a - b
+
   verify ""concrete"" { (true, true, true, 1, 0) == 1 }
   verify ""the difference is the difference"" forall (p, q, r, a, b) {
     (p, q, r, a, b) == a - b
   }
-{
-  return a - b
 }
 ";
         var sampled = Sample(source, caseCount: ConjectureSampler.DefaultCaseCount);
@@ -491,12 +502,13 @@ pure Gap(p: Boolean, q: Boolean, r: Boolean, a: Integer, b: Integer): Integer
 module T
 
 pure Pick(a: {typeName}, p: Boolean): {typeName}
+{{
+  return p ? a : {zero}
+
   verify ""concrete"" {{ ({zero}, true) == {zero} }}
   verify ""below the extreme"" forall (a, p) {{
     (a, p) < {extreme}
   }}
-{{
-  return p ? a : {zero}
 }}
 ";
         for (ulong seed = 1; seed <= 12; seed++)
@@ -545,12 +557,13 @@ type Narrow: {baseType}
   check {check} rejects EdgeError.OutOfRange
 
 pure Id(n: Narrow): {baseType}
+{{
+  return n
+
   verify ""concrete"" {{ ({inside}) == {inside} }}
   verify ""never the top edge"" forall (n) {{
     (n) != {edge}
   }}
-{{
-  return n
 }}
 ";
         var sampled = Sample(source, caseCount: ConjectureSampler.DefaultCaseCount);
@@ -606,12 +619,13 @@ type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
 pure Add(a: Amount, b: Amount): Rational
+{
+  return a + b
+
   verify ""concrete"" { (1.0, 2.0) == 3.0 }
   verify ""commutes"" forall (a, b) {
     (a, b) == b + a
   }
-{
-  return a + b
 }
 ";
         var truncated = Sample(pair, caseCount: ConjectureSampler.DefaultCaseCount);
@@ -639,12 +653,13 @@ type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
 pure Id(a: Amount): Rational
+{
+  return a
+
   verify ""concrete"" { (1.0) == 1.0 }
   verify ""identity"" forall (a) {
     (a) == a + 0.0
   }
-{
-  return a
 }
 ";
         var complete = Sample(single, caseCount: ConjectureSampler.DefaultCaseCount);

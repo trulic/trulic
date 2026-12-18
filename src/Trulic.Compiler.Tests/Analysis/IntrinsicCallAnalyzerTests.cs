@@ -14,9 +14,10 @@ public sealed class IntrinsicCallAnalyzerTests
 
             contextual Sort(values: List<String>): List<String>
               using [Collation]
-              verify "Swedish" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
             {
               return values.sort(value => value, Collation)
+
+              verify "Swedish" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
             }
             """);
 
@@ -31,15 +32,16 @@ public sealed class IntrinsicCallAnalyzerTests
 
             contextual Sort(values: List<Integer>): List<Integer>
               using [Collation]
-              verify "sample" { ([2, 1], "sv-SE") == [1, 2] }
             {
               return values.sort(value => value, Collation)
+
+              verify "sample" { ([2, 1], "sv-SE") == [1, 2] }
             }
             """));
 
         Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal("`sort` with a collation requires a selector that returns `String`.", diagnostic.Message);
-        Assert.Equal(new SourceLocation(7, 10), diagnostic.Location);
+        Assert.Equal(new SourceLocation(6, 10), diagnostic.Location);
     }
 
     [Fact]
@@ -50,13 +52,14 @@ public sealed class IntrinsicCallAnalyzerTests
 
             contextual Sort(n: Integer): Integer
               using [Collation]
-              verify "sample" { (1, "sv-SE") == 1 }
             {
               return n.sort(value => value, Collation)
+
+              verify "sample" { (1, "sv-SE") == 1 }
             }
             """);
 
-        var atCall = diagnostics.Where(d => d.Location.Line == 7).ToList();
+        var atCall = diagnostics.Where(d => d.Location.Line == 6).ToList();
         var diagnostic = Assert.Single(atCall);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Contains("'sort' is not a member of 'Integer'", diagnostic.Message, StringComparison.Ordinal);
@@ -71,15 +74,16 @@ public sealed class IntrinsicCallAnalyzerTests
 
             contextual Sort(values: Map<String, String>): List<String>
               using [Collation]
-              verify "sample" { (Map<String, String> { }, "sv-SE") == [] }
             {
               return values.sort(value => value, Collation).map(value => value.Key)
+
+              verify "sample" { (Map<String, String> { }, "sv-SE") == [] }
             }
             """));
 
         Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal("`sort` with a collation requires a selector that returns `String`.", diagnostic.Message);
-        Assert.Equal(new SourceLocation(7, 10), diagnostic.Location);
+        Assert.Equal(new SourceLocation(6, 10), diagnostic.Location);
     }
 
     [Fact]
@@ -89,9 +93,10 @@ public sealed class IntrinsicCallAnalyzerTests
 
             contextual Sort(values: Map<String, String>): List<String>
               using [Collation]
-              verify "sample" { (Map<String, String> { }, "sv-SE") == [] }
             {
               return values.sort(value => value.Value, Collation).map(value => value.Key)
+
+              verify "sample" { (Map<String, String> { }, "sv-SE") == [] }
             }
             """));
 
@@ -106,10 +111,11 @@ public sealed class IntrinsicCallAnalyzerTests
             module Probe.Col
 
             pure F(xs: List<String>): Integer
-              verify "row" { (["Ab"]) == 0 }
             {
               let y = xs.map(x => x.toLower(Locale.Invariant)).Head.Value.Head
               return 0
+
+              verify "row" { (["Ab"]) == 0 }
             }
             """));
 
@@ -117,7 +123,7 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal(
             "'Head' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).",
             diagnostic.Message);
-        Assert.Equal(new SourceLocation(6, 11), diagnostic.Location);
+        Assert.Equal(new SourceLocation(5, 11), diagnostic.Location);
     }
 
     /// <summary>
@@ -153,10 +159,11 @@ public sealed class IntrinsicCallAnalyzerTests
             }
 
             pure F(xs: List<Order>, b: Boolean): Integer
-              verify "u" { ([Order.One], true) == 0 }
             {
               let y = {{expression}}
               return 0
+
+              verify "u" { ([Order.One], true) == 0 }
             }
             """));
 
@@ -182,13 +189,14 @@ public sealed class IntrinsicCallAnalyzerTests
             }
 
             pure F(xs: Box): Integer
-              verify "v" { (Box { Id: 1, Values: [1] }) == 1 }
             {
               return {{call}}
+
+              verify "v" { (Box { Id: 1, Values: [1] }) == 1 }
             }
             """));
 
-        Assert.Equal(("TRULIC2120", message, 11, 10), (diagnostic.Code, diagnostic.Message, diagnostic.Location.Line, diagnostic.Location.Column));
+        Assert.Equal(("TRULIC2120", message, 10, 10), (diagnostic.Code, diagnostic.Message, diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
     /// <summary>A built-in receiver keeps its own members: `add` on a temporal value is no collection operation.</summary>
@@ -221,23 +229,24 @@ public sealed class IntrinsicCallAnalyzerTests
             module Probe.BoundReceivers
 
             pure F(s: String, xs: List<String>, o: Option<String>): Integer
-              verify "u" { ("a", ["a"], None) == 0 }
             {
               let e = xs.map(x => x).Head.Value.Keys
               let h = xs.Head.Value.Keys
               let i = o.Value.Keys
               let g = (s == "a" ? s : s).Keys
               return 0
+
+              verify "u" { ("a", ["a"], None) == 0 }
             }
             """).Select(d => $"{d.Code}|{d.Location.Line}:{d.Location.Column}|{d.Message}");
 
         const string NotOnString = "'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).";
         Assert.Equal(
             [
+                $"TRULIC2122|5:11|{NotOnString}",
                 $"TRULIC2122|6:11|{NotOnString}",
                 $"TRULIC2122|7:11|{NotOnString}",
-                $"TRULIC2122|8:11|{NotOnString}",
-                $"TRULIC2122|9:12|{NotOnString}",
+                $"TRULIC2122|8:12|{NotOnString}",
             ],
             errors);
     }
@@ -293,9 +302,10 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.CollationParameter
 
             pure Wrong(value: Collation): String
-              verify "sample" { ("sv-SE") == "x" }
             {
               return "x"
+
+              verify "sample" { ("sv-SE") == "x" }
             }
             """));
 
@@ -312,9 +322,10 @@ public sealed class IntrinsicCallAnalyzerTests
 
             contextual Wrong(value: Collation): String
               using [Collation]
-              verify "sample" { ("sv-SE", "sv-SE") == "x" }
             {
               return "x"
+
+              verify "sample" { ("sv-SE", "sv-SE") == "x" }
             }
             """));
 
@@ -336,15 +347,16 @@ public sealed class IntrinsicCallAnalyzerTests
 
             contextual Sort(values: List<String>): List<String>
               using [Collation]
-              verify "bad" { (["a"], "{{identifier}}") == ["a"] }
             {
               return values.sort(value => value, Collation)
+
+              verify "bad" { (["a"], "{{identifier}}") == ["a"] }
             }
             """));
 
         Assert.Equal("TRULIC2114", diagnostic.Code);
         Assert.Contains(reason, diagnostic.Message, StringComparison.Ordinal);
-        Assert.Equal(new SourceLocation(5, 26), diagnostic.Location);
+        Assert.Equal(new SourceLocation(8, 26), diagnostic.Location);
     }
 
     [Fact]
@@ -363,15 +375,16 @@ public sealed class IntrinsicCallAnalyzerTests
             union Outer { Holds(Value: Inner) }
 
             pure Check(value: Outer): Boolean
-              verify "payload path" {
-                (Outer.Holds(Inner.Bagged(Bag {
-                  Sample: SampleShape { Items: Map<String, String> { "a": "x" } },
-                }))) == false
-              }
             {
               return match value {
                 Holds(Bagged(subject)) => subject.Sample.Items.remove("a").containsKey("a")
                 _ => false
+              }
+
+              verify "payload path" {
+                (Outer.Holds(Inner.Bagged(Bag {
+                  Sample: SampleShape { Items: Map<String, String> { "a": "x" } },
+                }))) == false
               }
             }
             """);
@@ -394,9 +407,10 @@ public sealed class IntrinsicCallAnalyzerTests
             }
 
             pure Wrong(): Boolean
-              verify "sample" { () == false }
             {
               return Subject.Sample.Items.startsWith("a")
+
+              verify "sample" { () == false }
             }
             """);
 
@@ -407,7 +421,7 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal(
             "'startsWith' is not a member of 'List'. 'List' carries Distinct, FirstOrNone, Flatten, Head, Last, Length and 23 more (the reference lists them).",
             diagnostic.Message);
-        Assert.Equal(new SourceLocation(14, 10), diagnostic.Location);
+        Assert.Equal(new SourceLocation(13, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
     }
 
@@ -418,23 +432,25 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.BranchArguments
 
             pure WrongMatch(flag: Boolean): Boolean
-              verify "sample" { (true) == false }
             {
               return "alpha".startsWith(match flag {
                 true => 1
                 false => 2
               })
+
+              verify "sample" { (true) == false }
             }
             pure WrongTable(flag: Boolean): Boolean
-              verify "sample" {
-                (true) == false
-                (false) == false
-              }
             {
               return "alpha".startsWith(table (flag) {
                 (true) => 1
                 (false) => 2
               })
+
+              verify "sample" {
+                (true) == false
+                (false) == false
+              }
             }
             """);
 
@@ -446,7 +462,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal(
                     "`startsWith` on a `String` takes a `String` argument, and `match …` has type `Integer`.",
                     match.Message);
-                Assert.Equal(new SourceLocation(6, 29), match.Location);
+                Assert.Equal(new SourceLocation(5, 29), match.Location);
                 Assert.Equal(1, match.Length);
             },
             table =>
@@ -455,7 +471,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal(
                     "`startsWith` on a `String` takes a `String` argument, and `table (…)` has type `Integer`.",
                     table.Message);
-                Assert.Equal(new SourceLocation(17, 29), table.Location);
+                Assert.Equal(new SourceLocation(14, 29), table.Location);
                 Assert.Equal(1, table.Length);
             });
     }
@@ -467,29 +483,33 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.ConditionalIntrinsics
 
             pure WrongReceiver(flag: Boolean): Boolean
-              verify "sample" { (true) == false }
             {
               return (flag ? 1 : 2).startsWith("1")
+
+              verify "sample" { (true) == false }
             }
 
             pure WrongArgument(flag: Boolean): Boolean
-              verify "sample" { (true) == false }
             {
               return "alpha".startsWith(flag ? 1 : 2)
+
+              verify "sample" { (true) == false }
             }
 
             pure UnknownBranch(flag: Boolean): Boolean
-              verify "sample" { (true) == false }
             {
               let ignored = (flag ? "alpha" : []).startsWith("a")
               return false
+
+              verify "sample" { (true) == false }
             }
 
             pure DifferentBranches(flag: Boolean): Boolean
-              verify "sample" { (true) == false }
             {
               let ignored = (flag ? "alpha" : 2).startsWith("a")
               return false
+
+              verify "sample" { (true) == false }
             }
             """);
 
@@ -503,7 +523,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal(
                     "'startsWith' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.",
                     receiver.Message);
-                Assert.Equal(new SourceLocation(6, 11), receiver.Location);
+                Assert.Equal(new SourceLocation(5, 11), receiver.Location);
                 Assert.Equal(1, receiver.Length);
             },
             argument =>
@@ -526,7 +546,7 @@ public sealed class IntrinsicCallAnalyzerTests
                     + "Nothing here states the type the value fills. "
                     + "Make every branch give one type, or state the type, as `let v: T = …` does.",
                     branches.Message);
-                Assert.Equal(new SourceLocation(25, 35), branches.Location);
+                Assert.Equal(new SourceLocation(27, 35), branches.Location);
             },
             hole =>
             {
@@ -534,7 +554,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 // no element type, so the typing pass refuses it (#1241).
                 Assert.Equal("TRULIC2157", hole.Code);
                 Assert.Equal("the type of `[]` cannot be inferred here", hole.Message);
-                Assert.Equal(new SourceLocation(18, 35), hole.Location);
+                Assert.Equal(new SourceLocation(19, 35), hole.Location);
             });
     }
 
@@ -545,15 +565,17 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.Intrinsics
 
             pure WrongReceiver(n: Integer): Boolean
-              verify "sample" { (1) == false }
             {
               return n.startsWith("1")
+
+              verify "sample" { (1) == false }
             }
 
             pure WrongArgument(s: String): Boolean
-              verify "sample" { ("x") == false }
             {
               return s.endsWith(1)
+
+              verify "sample" { ("x") == false }
             }
             """);
 
@@ -565,7 +587,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal(
                     "'startsWith' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.",
                     diagnostic.Message);
-                Assert.Equal(6, diagnostic.Location.Line);
+                Assert.Equal(5, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
                 Assert.Equal(1, diagnostic.Length);
             },
@@ -592,39 +614,45 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.Intrinsics
 
             pure Numbers(xs: List<Integer>): String
-              verify "sample" { ([1]) == "1" }
             {
               return xs.join(",")
+
+              verify "sample" { ([1]) == "1" }
             }
 
             pure Separator(xs: List<String>): String
-              verify "sample" { (["a"]) == "a" }
             {
               return xs.join(1)
+
+              verify "sample" { (["a"]) == "a" }
             }
 
             pure Replaced(s: String): String
-              verify "sample" { ("a") == "a" }
             {
               return s.replace("a")
+
+              verify "sample" { ("a") == "a" }
             }
 
             pure Same(s: String): Boolean
-              verify "sample" { ("a") == true }
             {
               return s.equalsIgnoringCase(1)
+
+              verify "sample" { ("a") == true }
             }
 
             pure Trimmed(s: String): String
-              verify "sample" { (" a") == "a" }
             {
               return s.Trim()
+
+              verify "sample" { (" a") == "a" }
             }
 
             pure TrimmedNumber(n: Integer): Integer
-              verify "sample" { (1) == 1 }
             {
               return n.Trim
+
+              verify "sample" { (1) == 1 }
             }
             """);
 
@@ -636,7 +664,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal(
                     "'Trim' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact. Did you mean 'rem'?",
                     diagnostic.Message);
-                Assert.Equal(36, diagnostic.Location.Line);
+                Assert.Equal(40, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
             },
             diagnostic =>
@@ -646,7 +674,7 @@ public sealed class IntrinsicCallAnalyzerTests
                     "`join` requires a `List<String>` receiver, and `xs` has type `List<Integer>`. "
                     + "Render each element as text first, such as with `map(e => e.Text)`.",
                     diagnostic.Message);
-                Assert.Equal(6, diagnostic.Location.Line);
+                Assert.Equal(5, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
             },
             diagnostic =>
@@ -660,14 +688,14 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2120", diagnostic.Code);
                 Assert.Equal("`replace` on a `String` takes 2 arguments, and this call passes 1.", diagnostic.Message);
-                Assert.Equal(18, diagnostic.Location.Line);
+                Assert.Equal(19, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
             },
             diagnostic =>
             {
                 Assert.Equal("TRULIC2132", diagnostic.Code);
                 Assert.Equal("`equalsIgnoringCase` on a `String` takes a `String` argument, and `1` has type `Integer`.", diagnostic.Message);
-                Assert.Equal(24, diagnostic.Location.Line);
+                Assert.Equal(26, diagnostic.Location.Line);
                 Assert.Equal(31, diagnostic.Location.Column);
             },
             diagnostic =>
@@ -676,7 +704,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal(
                     "`Trim` is a value, not a call: write `.Trim` without parentheses. `trulic compile fix` drops them.",
                     diagnostic.Message);
-                Assert.Equal(30, diagnostic.Location.Line);
+                Assert.Equal(33, diagnostic.Location.Line);
                 Assert.Equal(12, diagnostic.Location.Column);
             });
     }
@@ -688,16 +716,17 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.StringIdentity
 
             pure WrongFamily(): List<String>
-              verify "sample" { () == [] }
             {
               return "a".Distinct
+
+              verify "sample" { () == [] }
             }
             """);
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Contains("'Distinct' is not a member of 'String'", diagnostic.Message);
-        Assert.Equal(new SourceLocation(6, 10), diagnostic.Location);
+        Assert.Equal(new SourceLocation(5, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
     }
 
@@ -708,15 +737,17 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.Intrinsics
 
             pure WrongArity(s: String): String
-              verify "sample" { ("abc") == "abc" }
             {
               return s.slice(1)
+
+              verify "sample" { ("abc") == "abc" }
             }
 
             pure WrongTypes(s: String): String
-              verify "sample" { ("abc") == "abc" }
             {
               return s.slice("one", false)
+
+              verify "sample" { ("abc") == "abc" }
             }
             """);
 
@@ -726,7 +757,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2120", diagnostic.Code);
                 Assert.Equal("`slice` on a `String` takes 2 arguments, and this call passes 1.", diagnostic.Message);
-                Assert.Equal(new SourceLocation(6, 10), diagnostic.Location);
+                Assert.Equal(new SourceLocation(5, 10), diagnostic.Location);
                 Assert.Equal(10, diagnostic.Length);
             },
             diagnostic =>
@@ -756,33 +787,38 @@ public sealed class IntrinsicCallAnalyzerTests
             }
 
             pure LastArity(items: List<Integer>): Option<Integer>
-              verify "sample" { ([1]) == Some(1) }
             {
               return items.Last(1)
+
+              verify "sample" { ([1]) == Some(1) }
             }
 
             pure DistinctTrait(items: List<Auditable>): Integer
-              verify "sample" { ([]) == 0 }
             {
               return items.Distinct.Length
+
+              verify "sample" { ([]) == 0 }
             }
 
             pure FlatIntegers(items: List<Integer>): List<Integer>
-              verify "sample" { ([]) == [] }
             {
               return items.Flatten
+
+              verify "sample" { ([]) == [] }
             }
 
             pure RemoveFromList(items: List<Integer>): List<Integer>
-              verify "sample" { ([1]) == [1] }
             {
               return items.remove(1)
+
+              verify "sample" { ([1]) == [1] }
             }
 
             pure WrongMapKey(items: Map<String, Integer>): Map<String, Integer>
-              verify "sample" { (Map<String, Integer> { }) == Map<String, Integer> { } }
             {
               return items.remove(1)
+
+              verify "sample" { (Map<String, Integer> { }) == Map<String, Integer> { } }
             }
             """);
 
@@ -794,7 +830,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal(
                     "'remove' is not a member of 'List'. 'List' carries Distinct, FirstOrNone, Flatten, Head, Last, Length and 23 more (the reference lists them).",
                     diagnostic.Message);
-                Assert.Equal(28, diagnostic.Location.Line);
+                Assert.Equal(30, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
                 Assert.Equal(1, diagnostic.Length);
             },
@@ -804,7 +840,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal(
                     "`Last` is a value, not a call: write `.Last` without parentheses. It takes no argument.",
                     diagnostic.Message);
-                Assert.Equal(10, diagnostic.Location.Line);
+                Assert.Equal(9, diagnostic.Location.Line);
                 Assert.Equal(16, diagnostic.Location.Column);
                 Assert.Equal(4, diagnostic.Length);
             },
@@ -824,7 +860,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 Assert.Equal(
                     "`Flatten` requires a `List<List<T>>` receiver, and `items` has type `List<Integer>`.",
                     diagnostic.Message);
-                Assert.Equal(22, diagnostic.Location.Line);
+                Assert.Equal(23, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
                 Assert.Equal(13, diagnostic.Length);
             },
@@ -832,7 +868,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2132", diagnostic.Code);
                 Assert.Equal("`remove` on a value of type `Map` takes a key of type `String`, and `1` has type `Integer`.", diagnostic.Message);
-                Assert.Equal(34, diagnostic.Location.Line);
+                Assert.Equal(37, diagnostic.Location.Line);
                 Assert.Equal(23, diagnostic.Location.Column);
                 Assert.Equal(1, diagnostic.Length);
             });
@@ -850,9 +886,10 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.Intrinsics
 
             pure Unique(items: List<Integer>): List<Integer>
-              verify "sample" { ([1]) == [1] }
             {
               return items.Distinct
+
+              verify "sample" { ([1]) == [1] }
             }
             """));
 
@@ -860,16 +897,17 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.Intrinsics
 
             pure Unique(items: List<Integer>): List<Integer>
-              verify "sample" { ([1]) == [1] }
             {
               return items.Distinct()
+
+              verify "sample" { ([1]) == [1] }
             }
             """));
         Assert.Equal("TRULIC2175", diagnostic.Code);
         Assert.Equal(
             "`Distinct` is a value, not a call: write `.Distinct` without parentheses. `trulic compile fix` drops them.",
             diagnostic.Message);
-        Assert.Equal(new SourceLocation(6, 16), diagnostic.Location);
+        Assert.Equal(new SourceLocation(5, 16), diagnostic.Location);
         Assert.Equal(8, diagnostic.Length);
     }
 
@@ -885,9 +923,10 @@ public sealed class IntrinsicCallAnalyzerTests
             }
 
             pure LastLabel(): String
-              verify "sample" { () == "abc" }
             {
               return Subject.Sample.Label.Last
+
+              verify "sample" { () == "abc" }
             }
             """);
 
@@ -896,7 +935,7 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal(
             "'Last' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).",
             diagnostic.Message);
-        Assert.Equal(new SourceLocation(11, 10), diagnostic.Location);
+        Assert.Equal(new SourceLocation(10, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
     }
 
@@ -906,15 +945,33 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostics = Errors("""
             module Test.Intrinsics
 
-            pure Items(): List<Integer> verify "items" { () == [1, 2, 1] } { return [1, 2, 1] }
+            pure Items(): List<Integer> {
+              return [1, 2, 1]
+
+              verify "items" { () == [1, 2, 1] }
+            }
             pure Index(): Map<String, Integer>
+            {
+              return Map<String, Integer> { "x": 1 }
+
               verify "index" { () == Map<String, Integer> { "x": 1 } }
-            { return Map<String, Integer> { "x": 1 } }
-            pure Final(): Option<Integer> verify "final" { () == Some(1) } { return Items().Last }
-            pure Unique(): List<Integer> verify "unique" { () == [1, 2] } { return Items().Distinct }
+            }
+            pure Final(): Option<Integer> {
+              return Items().Last
+
+              verify "final" { () == Some(1) }
+            }
+            pure Unique(): List<Integer> {
+              return Items().Distinct
+
+              verify "unique" { () == [1, 2] }
+            }
             pure Without(): Map<String, Integer>
+            {
+              return Index().remove("x")
+
               verify "without" { () == Map<String, Integer> { } }
-            { return Index().remove("x") }
+            }
             """);
 
         Assert.Empty(diagnostics);
@@ -931,23 +988,28 @@ public sealed class IntrinsicCallAnalyzerTests
             type Count: Integer
 
             pure WideSlice(value: String, start: Count): String
+            {
+              return value.slice(start, 1)
+
               verify "slice" { ("abc", 1) == "b" }
-            { return value.slice(start, 1) }
+            }
             pure WideRemove(values: Map<Integer, String>, key: Count): Map<Integer, String>
-              verify "remove" { (Map<Integer, String> { 1: "x" }, 1) == Map<Integer, String> { } }
             {
               return values.remove(key)
+
+              verify "remove" { (Map<Integer, String> { 1: "x" }, 1) == Map<Integer, String> { } }
             }
             pure WrongAlias(values: Map<CustomerId, String>, key: OrderId): Map<CustomerId, String>
-              verify "sample" { (Map<CustomerId, String> { }, "x") == Map<CustomerId, String> { } }
             {
               return values.remove(key)
+
+              verify "sample" { (Map<CustomerId, String> { }, "x") == Map<CustomerId, String> { } }
             }
             """);
 
         Assert.Equal([new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
             "`key` cannot land at `CustomerId`: sibling aliases `OrderId` and `CustomerId` never coerce to each other",
-            DiagnosticSeverity.Error, new SourceLocation(18, 24))], diagnostics);
+            DiagnosticSeverity.Error, new SourceLocation(21, 24))], diagnostics);
     }
 
     [Fact]
@@ -963,23 +1025,35 @@ public sealed class IntrinsicCallAnalyzerTests
             type Index: Map<String, Integer>
 
             pure Final(values: Numbers): Option<Integer>
+            {
+              return values.Last
+
               verify "final" { ([1]) == Some(1) }
-            { return values.Last }
+            }
             pure Flat(values: Batches): List<Integer>
+            {
+              return values.Flatten
+
               verify "flat" { ([]) == [] }
-            { return values.Flatten }
+            }
             pure Without(values: Index): Map<String, Integer>
+            {
+              return values.remove("x")
+
               verify "without" { (Map<String, Integer> { }) == Map<String, Integer> { } }
-            { return values.remove("x") }
+            }
             pure Unique(values: AuditRows): List<Auditable>
+            {
+              return values.Distinct
+
               verify "unique" { ([]) == [] }
-            { return values.Distinct }
+            }
             """);
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal("`Distinct` requires an element type with declared equality, and `Auditable` has none.", diagnostic.Message);
-        Assert.Equal(new SourceLocation(20, 10), diagnostic.Location);
+        Assert.Equal(new SourceLocation(29, 10), diagnostic.Location);
         Assert.Equal(15, diagnostic.Length);
     }
 
@@ -990,15 +1064,17 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.IntrinsicElements
 
             pure Indexed(rows: List<Integer>): Option<Integer>
-              verify "sample" { ([1]) == Some(1) }
             {
               return rows[0].Last
+
+              verify "sample" { ([1]) == Some(1) }
             }
 
             pure Lambda(values: List<Bytes>): List<String>
-              verify "sample" { ([Bytes.Empty]) == [""] }
             {
               return values.map(value => value.slice(0, 1))
+
+              verify "sample" { ([Bytes.Empty]) == [""] }
             }
             """);
 
@@ -1017,7 +1093,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 // member, so the fault is TRULIC2122 alone (#1133).
                 Assert.Equal("TRULIC2122", indexed.Code);
                 Assert.Equal("'Last' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.", indexed.Message);
-                Assert.Equal(new SourceLocation(6, 10), indexed.Location);
+                Assert.Equal(new SourceLocation(5, 10), indexed.Location);
                 Assert.Equal(1, indexed.Length);
             });
     }
@@ -1040,8 +1116,11 @@ public sealed class IntrinsicCallAnalyzerTests
             type Store: Map<Key, Integer>
 
             pure Empty(): Store
+            {
+              return Map<Key, Integer> { }
+
               verify "empty" { () == Map<Key, Integer> { } }
-            { return Map<Key, Integer> { } }
+            }
             """,
             """
             module Test.Consumer
@@ -1050,22 +1129,24 @@ public sealed class IntrinsicCallAnalyzerTests
             type Key: Integer
 
             pure Unique(rows: AuditRows): AuditRows
-              verify "empty" { ([]) == [] }
             {
               return rows.Distinct
+
+              verify "empty" { ([]) == [] }
             }
 
             pure Remove(values: Store, key: Key): Store
-              verify "empty" { (Empty(), 1) == Empty() }
             {
               return values.remove(key)
+
+              verify "empty" { (Empty(), 1) == Empty() }
             }
             """);
 
         Assert.Equal([
             new Diagnostic("TRULIC2120",
                 "`Distinct` requires an element type with declared equality, and `Auditable` has none.",
-                DiagnosticSeverity.Error, new SourceLocation(9, 10)) { Length = 13 },
+                DiagnosticSeverity.Error, new SourceLocation(8, 10)) { Length = 13 },
             new Diagnostic(DiagnosticCodes.IntrinsicArgumentType,
                 "`remove` on a value of type `Map` takes a key of type `Test.Library.Key`, and `key` has type `Test.Consumer.Key`.",
                 DiagnosticSeverity.Error, new SourceLocation(15, 24)) { Length = 3 }], diagnostics);
@@ -1089,9 +1170,10 @@ public sealed class IntrinsicCallAnalyzerTests
             type ItemList: Bytes
 
             pure Count(items: Orders): Integer
-              verify "empty" { ([]) == 0 }
             {
               return items.fold(0, (count, _) => count + 1)
+
+              verify "empty" { ([]) == 0 }
             }
             """);
 
@@ -1105,21 +1187,23 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.AggregateIntrinsics
 
             pure Fold(values: List<Bytes>): Bytes
-              verify "empty" { ([]) == Bytes.Empty }
             {
               return values.fold(Bytes.Empty, (acc, item) => acc.slice(0, 1) + item.slice(0, 1))
+
+              verify "empty" { ([]) == Bytes.Empty }
             }
             pure Reduce(values: List<Bytes>): Bytes
-              verify "one" { ([Bytes.Empty]) == Bytes.Empty }
             {
               return values.reduce((left, right) => left.slice(0, 1) + right.slice(0, 1))
+
+              verify "one" { ([Bytes.Empty]) == Bytes.Empty }
             }
             """);
 
         Assert.Collection(
             diagnostics,
-            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 6, 50),
-            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 6, 68),
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 5, 50),
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 5, 68),
             diagnostic => AssertBytesSliceDiagnostic(diagnostic, 11, 41),
             diagnostic => AssertBytesSliceDiagnostic(diagnostic, 11, 60));
     }
@@ -1130,12 +1214,16 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(Errors("""
             module Probe
             shape Pair<T> { A: T, B: T }
-            pure Broken(): List<Pair<Integer>> verify "row" { () == [Pair { A: 1, B: 1 }] }
-            { return [[Pair { A: 1, B: 1 }]].reduce((a, b) => a + b) }
+            pure Broken(): List<Pair<Integer>>
+            {
+              return [[Pair { A: 1, B: 1 }]].reduce((a, b) => a + b)
+
+              verify "row" { () == [Pair { A: 1, B: 1 }] }
+            }
             """));
 
         Assert.Equal("TRULIC2117", diagnostic.Code);
-        Assert.Equal(new SourceLocation(4, 51), diagnostic.Location);
+        Assert.Equal(new SourceLocation(5, 51), diagnostic.Location);
         Assert.Equal(
             "`List<Pair<Integer>> + List<Pair<Integer>>` is not an operation this language defines. "
             + "`+` takes scalar operands, and `List<Pair<Integer>>` is not one.",
@@ -1149,20 +1237,22 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.MapValueIntrinsics
 
             pure Property(values: Map<String, Bytes>): List<String>
-              verify "empty" { (Map<String, Bytes> { }) == [] }
             {
               return values.Values.map(value => value.slice(0, 1))
+
+              verify "empty" { (Map<String, Bytes> { }) == [] }
             }
             pure Call(values: Map<String, Bytes>): List<String>
-              verify "empty" { (Map<String, Bytes> { }) == [] }
             {
               return values.Values.map(value => value.slice(0, 1))
+
+              verify "empty" { (Map<String, Bytes> { }) == [] }
             }
             """);
 
         Assert.Collection(
             diagnostics,
-            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 6, 37),
+            diagnostic => AssertBytesSliceDiagnostic(diagnostic, 5, 37),
             diagnostic => AssertBytesSliceDiagnostic(diagnostic, 11, 37));
     }
 
@@ -1192,12 +1282,13 @@ public sealed class IntrinsicCallAnalyzerTests
         }
 
         pure Use(xs: List<Integer>, a: Date, at: Instant, s: String, m: Map<String, Integer>): String
-          verify "smoke" {
-            ([1], Date("2026-01-01"), Instant("2026-01-01T00:00:00Z"), "abc", Map<String, Integer> {}) == "ok"
-          }
         {
           let x = {EXPRESSION};
           return "ok";
+
+          verify "smoke" {
+            ([1], Date("2026-01-01"), Instant("2026-01-01T00:00:00Z"), "abc", Map<String, Integer> {}) == "ok"
+          }
         }
         """;
 
@@ -1223,7 +1314,7 @@ public sealed class IntrinsicCallAnalyzerTests
 
         Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal(message, diagnostic.Message);
-        Assert.Equal(new SourceLocation(14, 11), diagnostic.Location);
+        Assert.Equal(new SourceLocation(11, 11), diagnostic.Location);
     }
 
     [Theory]
@@ -1269,7 +1360,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(errors);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(message, diagnostic.Message);
-        Assert.Equal(new SourceLocation(14, 11), diagnostic.Location);
+        Assert.Equal(new SourceLocation(11, 11), diagnostic.Location);
     }
 
     /// <summary>
@@ -1415,15 +1506,16 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.BadSum
 
             pure Total(names: List<String>): Integer
-              verify "sample" { (["a"]) == 1 }
             {
               return names.sum(name => name)
+
+              verify "sample" { (["a"]) == 1 }
             }
             """));
 
         Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal("`sum` requires a selector that returns a number, and `name => name` returns `String`.", diagnostic.Message);
-        Assert.Equal(new SourceLocation(6, 10), diagnostic.Location);
+        Assert.Equal(new SourceLocation(5, 10), diagnostic.Location);
     }
 
     [Theory]
@@ -1440,16 +1532,17 @@ public sealed class IntrinsicCallAnalyzerTests
             module Test.Arity
 
             pure F(xs: List<Integer>): Integer
-              verify "sample" { ([1]) == 1 }
             {
               return xs.{{member}}({{arguments}}).Length
+
+              verify "sample" { ([1]) == 1 }
             }
             """));
 
         var passed = arguments.Length == 0 ? 0 : 2;
         Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal($"`{member}` takes 1 argument, and this call passes {passed}.", diagnostic.Message);
-        Assert.Equal(new SourceLocation(6, 10), diagnostic.Location);
+        Assert.Equal(new SourceLocation(5, 10), diagnostic.Location);
     }
 
     [Theory]
@@ -1465,16 +1558,17 @@ public sealed class IntrinsicCallAnalyzerTests
             shape Row { Name: String }
 
             pure F(rows: List<Row>): Integer
-              verify "sample" { ([]) == 0 }
             {
               let x = rows.{{member}}(row => row.Name)
               return 0
+
+              verify "sample" { ([]) == 0 }
             }
             """));
 
         Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal($"`{member}` requires a predicate that returns `Boolean`, and `row => row.Name` returns `String`.", diagnostic.Message);
-        Assert.Equal(new SourceLocation(8, 11), diagnostic.Location);
+        Assert.Equal(new SourceLocation(7, 11), diagnostic.Location);
     }
 
     /// <summary>
@@ -1491,15 +1585,16 @@ public sealed class IntrinsicCallAnalyzerTests
             shape Row { Name: String }
 
             pure F(rows: List<Row>): Integer
-              verify "sample" { ([]) == 0 }
             {
               return rows.filter(row => row.Name).Length
+
+              verify "sample" { ([]) == 0 }
             }
             """));
 
         Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal("`filter` requires a predicate that returns `Boolean`, and `row => row.Name` returns `String`.", diagnostic.Message);
-        Assert.Equal(new SourceLocation(8, 10), diagnostic.Location);
+        Assert.Equal(new SourceLocation(7, 10), diagnostic.Location);
     }
 
     [Fact]
@@ -1513,9 +1608,10 @@ public sealed class IntrinsicCallAnalyzerTests
             shape Row { Live: Flag }
 
             pure Live(rows: List<Row>): Integer
-              verify "sample" { ([]) == 0 }
             {
               return rows.count(row => row.Live)
+
+              verify "sample" { ([]) == 0 }
             }
             """);
 
@@ -1531,15 +1627,17 @@ public sealed class IntrinsicCallAnalyzerTests
             shape Line { Qty: Integer, Amount: Decimal }
 
             pure Quantity(lines: List<Line>): Integer
-              verify "sample" { ([Line { Qty: 2, Amount: 1.5 }]) == 2 }
             {
               return lines.sum(line => line.Qty)
+
+              verify "sample" { ([Line { Qty: 2, Amount: 1.5 }]) == 2 }
             }
 
             pure Total(lines: List<Line>): Rational
-              verify "sample" { ([Line { Qty: 2, Amount: 1.5 }]) == 1.5 }
             {
               return lines.sum(line => line.Amount)
+
+              verify "sample" { ([Line { Qty: 2, Amount: 1.5 }]) == 1.5 }
             }
             """);
 

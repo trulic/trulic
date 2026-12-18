@@ -106,7 +106,7 @@ public class SyntaxEditTests
     [Fact]
     public void A_documented_declaration_is_found_from_its_keyword()
     {
-        const string source = "module M\n/// About F.\npure F(x: Integer): Integer\n  /// About the rows.\n  verify \"v\" { (1) == 1 }\n{ return x }\n";
+        const string source = "module M\n/// About F.\npure F(x: Integer): Integer\n{\n  return x\n\n  /// About the rows.\n  verify \"v\" { (1) == 1 }\n}\n";
         var (module, _, tree) = TrulicParser.TryParseWithTree(source);
         var function = (FunctionDeclarationSyntax)module!.Declarations[0];
 

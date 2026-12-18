@@ -365,7 +365,7 @@ public static class ExtensionReceiverFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<decimal>(0, "celsius", celsius);
-            __line = 36;
+            __line = 32;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (((global::Trulic.Runtime.Rational)(celsius)) > ((global::Trulic.Runtime.Rational)(global::Trulic.Runtime.Rational.ParseExact("20.00")))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -391,7 +391,7 @@ public static class ExtensionReceiverFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Reading>(0, "reading", reading);
-            __line = 45;
+            __line = 43;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (((global::Trulic.Runtime.Rational)(reading.Celsius)) <= ((global::Trulic.Runtime.Rational)(global::Trulic.Runtime.Rational.ParseExact("0.00")))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -418,7 +418,7 @@ public static class ExtensionReceiverFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Fahrenheit>(0, "temp", temp);
-            __line = 56;
+            __line = 54;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (((global::Trulic.Runtime.Rational)((temp).Value)) >= ((global::Trulic.Runtime.Rational)(global::Trulic.Runtime.Rational.ParseExact("212.00")))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -462,7 +462,7 @@ public static class ExtensionReceiverFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<decimal>(0, "celsius", celsius);
-            __line = 78;
+            __line = 79;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<decimal>(__call, __stage, __line, celsius);
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -491,7 +491,7 @@ public static class ExtensionReceiverFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Reading>(0, "reading", reading);
-            __line = 89;
+            __line = 91;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<decimal>(__call, __stage, __line, reading.Celsius);
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

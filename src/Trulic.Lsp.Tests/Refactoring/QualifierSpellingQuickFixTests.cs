@@ -20,11 +20,12 @@ public class QualifierSpellingQuickFixTests
         }
 
         pure Make(n: Integer): Fig
+        {
+          return Fig.Circle(n)
+
           verify "make" {
             (1) == Fig.Circle(1)
           }
-        {
-          return Fig.Circle(n)
         }
 
         error MathError {
@@ -43,11 +44,12 @@ public class QualifierSpellingQuickFixTests
             import Hf.Lib as L { Fig, Make }
 
             pure Same(n: Integer): Boolean
+            {
+              return {{written}} == Make(n)
+
               verify "same" {
                 (1) == true
               }
-            {
-              return {{written}} == Make(n)
             }
             """;
         await AssertFixedInPlace(source, written, code, title, fixedSpelling);
@@ -64,12 +66,13 @@ public class QualifierSpellingQuickFixTests
             pure Guard(n: Integer): Integer
               rejects Lib.MathError
               check n != 0 rejects L.MathError.Bad(n)
+            {
+              return n
+
               verify "guard" {
                 (1) == 1
                 (0) rejects L.MathError.Bad(0)
               }
-            {
-              return n
             }
             """;
         await AssertFixedInPlace(source, "rejects Lib.MathError\n", DiagnosticCodes.UndefinedType, "Write `L.MathError`", "rejects L.MathError\n");

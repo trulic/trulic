@@ -96,8 +96,8 @@ public class DocSnippetGateTests
     /// </summary>
     private static readonly Dictionary<string, string> RowSpellings = new(StringComparer.Ordinal)
     {
-        ["verify"] = "pure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true }",
-        ["forall"] = "pure F(x: Integer): Integer\n  verify \"identity\" forall (x) { (x) == x }\n{ return x }",
+        ["verify"] = "pure F(): Boolean\n{\n  return true\n\n  verify \"holds\" { () == true }\n}",
+        ["forall"] = "pure F(x: Integer): Integer\n{\n  return x\n\n  verify \"identity\" forall (x) { (x) == x }\n}",
     };
 
     /// <summary>
@@ -162,8 +162,8 @@ public class DocSnippetGateTests
     // Read off the lexer, which is why placement and spacing do not matter and
     // why the word in a comment or a string is not a row. The kind axis is the
     // census above; these rows vary the SPELLING at one kind.
-    [InlineData("pure F(): Boolean verify \"holds\" { () == true } { return true }", true)]
-    [InlineData("pure F(): Boolean\n  verify\"holds\" { () == true }\n{ return true }", true)]
+    [InlineData("pure F(): Boolean {\n  return true\n\n  verify \"holds\" { () == true }\n}", true)]
+    [InlineData("pure F(): Boolean\n{\n  return true\n\n  verify\"holds\" { () == true }\n}", true)]
     [InlineData("shape S { verifyThreshold: Integer }", false)]
     [InlineData("// verify this later\nshape S { A: Integer }", false)]
     [InlineData("shape S { Note: String = \"verify me\" }", false)]
@@ -193,8 +193,11 @@ public class DocSnippetGateTests
             pure P(n: Integer): Integer
               rejects E
               check n > 0 rejects E.Bad
+            {
+              return n
+
               verify "happy only" { (1) == 1 }
-            { return n }
+            }
             """;
 
         Assert.Contains(

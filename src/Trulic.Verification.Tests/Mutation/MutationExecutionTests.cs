@@ -43,15 +43,16 @@ public sealed class MutationExecutionTests : IDisposable
         module Probe.BatchGrade
 
         pure Grade(n: Integer): Integer
-          verify "graded" {
-            (5) == 0
-            (20) == 1
-          }
         {
           if (n < 10) {
             return 0
           }
           return 1
+
+          verify "graded" {
+            (5) == 0
+            (20) == 1
+          }
         }
         """;
 
@@ -59,15 +60,16 @@ public sealed class MutationExecutionTests : IDisposable
         module Probe.BatchShare
 
         pure Share(n: Decimal): Rational
-          verify "share" {
-            (0.0) == 0.0
-            (4.0) == 25.0
-          }
         {
           if (n > 0.0) {
             return 100.0 / n
           }
           return 0.0
+
+          verify "share" {
+            (0.0) == 0.0
+            (4.0) == 25.0
+          }
         }
         """;
 
@@ -75,15 +77,16 @@ public sealed class MutationExecutionTests : IDisposable
         module Probe.BatchStep
 
         pure Step(n: Integer): Integer
-          verify "step" {
-            (1) == 2
-            (-1) == -2
-          }
         {
           if (n > 0) {
             return n + 1
           } else {
             return n - 1
+          }
+
+          verify "step" {
+            (1) == 2
+            (-1) == -2
           }
         }
         """;
@@ -253,15 +256,16 @@ public sealed class MutationExecutionTests : IDisposable
             module Probe.EvalLower
 
             pure Size(day: Date): Integer
-              verify "size" {
-                ("2026-01-02") == 2
-                ("2026-01-03") == 3
-              }
             {
               if (day.Day == 3) {
                 return 3
               }
               return 2
+
+              verify "size" {
+                ("2026-01-02") == 2
+                ("2026-01-03") == 3
+              }
             }
             """;
         var baseline = Baseline(lower, Grade);
@@ -289,23 +293,25 @@ public sealed class MutationExecutionTests : IDisposable
             module Probe.EvalFallback
 
             pure DayOf(day: Date): Integer
+            {
+              return day.Day
+
               verify "day" {
                 ("2026-01-03") == 3
               }
-            {
-              return day.Day
             }
 
             pure Late(n: Integer): Integer
-              verify "late" {
-                (1) == 1
-                (5) == 1
-              }
             {
               if (n < 9) {
                 return 1
               }
               return DayOf("2026-01-03")
+
+              verify "late" {
+                (1) == 1
+                (5) == 1
+              }
             }
             """;
         var baseline = Baseline(late);
@@ -364,15 +370,16 @@ public sealed class MutationExecutionTests : IDisposable
         module Probe.ScopeLib
 
         pure Limit(n: Integer): Integer
-          verify "limit" {
-            (5) == 5
-            (20) == 10
-          }
         {
           if (n > 10) {
             return 10
           }
           return n
+
+          verify "limit" {
+            (5) == 5
+            (20) == 10
+          }
         }
         """;
 
@@ -382,12 +389,13 @@ public sealed class MutationExecutionTests : IDisposable
         import Probe.ScopeLib
 
         pure Fee(n: Integer): Integer
+        {
+          return Limit(n) + 1
+
           verify "fee" {
             (5) == 6
             (20) == 11
           }
-        {
-          return Limit(n) + 1
         }
         """;
 
@@ -408,11 +416,11 @@ public sealed class MutationExecutionTests : IDisposable
         // "fee" rows, since Fee calls Limit.
         Assert.Equal(
             [
-                "Probe.ScopeLib.Limit|9|3|GuardDeletion|if (n > 10) { … }|(removed)|DistinguishedByRowFailure|4|0|4|True",
-                "Probe.ScopeLib.Limit|9|7|RelationalSwap|>|>=|Indistinguishable|4|0|4|True",
-                "Probe.ScopeApp.Fee|11|10|ArithmeticSwap|+|-|DistinguishedByRowFailure|2|0|2|True",
-                "Probe.BatchGrade.Grade|9|3|GuardDeletion|if (n < 10) { … }|(removed)|DistinguishedByRowFailure|2|0|2|True",
-                "Probe.BatchGrade.Grade|9|7|RelationalSwap|<|<=|Indistinguishable|2|0|2|True",
+                "Probe.ScopeLib.Limit|5|3|GuardDeletion|if (n > 10) { … }|(removed)|DistinguishedByRowFailure|4|0|4|True",
+                "Probe.ScopeLib.Limit|5|7|RelationalSwap|>|>=|Indistinguishable|4|0|4|True",
+                "Probe.ScopeApp.Fee|7|10|ArithmeticSwap|+|-|DistinguishedByRowFailure|2|0|2|True",
+                "Probe.BatchGrade.Grade|5|3|GuardDeletion|if (n < 10) { … }|(removed)|DistinguishedByRowFailure|2|0|2|True",
+                "Probe.BatchGrade.Grade|5|7|RelationalSwap|<|<=|Indistinguishable|2|0|2|True",
             ],
             actual);
         // Lib's variants share App's scope, which holds both; Grade imports neither.
@@ -522,20 +530,22 @@ public sealed class MutationExecutionTests : IDisposable
             module Probe.ScopeTwin
 
             pure Limit(n: Integer): Integer
+            {
+              return n
+
               verify "same" {
                 (3) == 3
               }
-            {
-              return n
             }
 
             pure Cap(n: Integer): Integer
+            {
+              return Limit(n)
+
               verify "cap" {
                 (5) == 5
                 (20) == 20
               }
-            {
-              return Limit(n)
             }
             """;
         var baseline = Baseline(Lib, twin);
@@ -641,15 +651,16 @@ public sealed class MutationExecutionTests : IDisposable
 
             pure Shift(n: Integer): Integer
               rejects ExternFault
-              verify "shift" {
-                (5) == 6
-                (-5) == 0
-              }
             {
               if (n < 0) {
                 return 0
               }
               return Offset(n)
+
+              verify "shift" {
+                (5) == 6
+                (-5) == 0
+              }
             }
             """);
         var gradePath = Path.Combine(directory, "Grade.trulic");

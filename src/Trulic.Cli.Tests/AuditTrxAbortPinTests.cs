@@ -46,9 +46,10 @@ public sealed class AuditTrxAbortPinTests : IDisposable
         module Audit.TrxClean
 
         pure Double(n: Integer): Integer
-          verify "twice" { (3) == 6 }
         {
           return n * 2
+
+          verify "twice" { (3) == 6 }
         }
         """;
 
@@ -60,9 +61,10 @@ public sealed class AuditTrxAbortPinTests : IDisposable
         module Audit.TrxAbort
 
         pure Widen(n: Nonexistent): Integer
-          verify "twice" { (2) == 4 }
         {
           return 1
+
+          verify "twice" { (2) == 4 }
         }
         """;
 

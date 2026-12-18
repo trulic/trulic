@@ -1,7 +1,9 @@
 module Trulic.Verification.NumericEvidencePolicy
 
 /// Concrete Rational evidence requires a complete query and rational assignments.
-pure AdmitsModel(algebraic: Boolean, realQuantifier: Boolean, completeQuery: Boolean): Boolean
+pure AdmitsModel(algebraic: Boolean, realQuantifier: Boolean, completeQuery: Boolean): Boolean {
+  return !algebraic && !realQuantifier && completeQuery
+
   verify "all model evidence states" {
     (algebraic: false, realQuantifier: false, completeQuery: true) == true
     (algebraic: true, realQuantifier: false, completeQuery: true) == false
@@ -12,24 +14,24 @@ pure AdmitsModel(algebraic: Boolean, realQuantifier: Boolean, completeQuery: Boo
     (algebraic: false, realQuantifier: true, completeQuery: false) == false
     (algebraic: true, realQuantifier: true, completeQuery: false) == false
   }
-{
-  return !algebraic && !realQuantifier && completeQuery
 }
 
 /// An absence query must also prove that excluded operational defects cannot occur.
-pure RequiresUniversalDefinedness(unsatisfiable: Boolean, hasOperations: Boolean): Boolean
+pure RequiresUniversalDefinedness(unsatisfiable: Boolean, hasOperations: Boolean): Boolean {
+  return unsatisfiable && hasOperations
+
   verify "all absence evidence states" {
     (unsatisfiable: false, hasOperations: false) == false
     (unsatisfiable: false, hasOperations: true) == false
     (unsatisfiable: true, hasOperations: false) == false
     (unsatisfiable: true, hasOperations: true) == true
   }
-{
-  return unsatisfiable && hasOperations
 }
 
 /// Bounds backend numeral work, not the mathematical value or runtime precision.
-pure EncodesDecimalGrid(places: Integer): Boolean
+pure EncodesDecimalGrid(places: Integer): Boolean {
+  return places <= 1024
+
   verify "encoding allocation boundary" {
     (0) == true
     (28) == true
@@ -38,6 +40,4 @@ pure EncodesDecimalGrid(places: Integer): Boolean
     (10000000) == false
     (2147483647) == false
   }
-{
-  return places <= 1024
 }

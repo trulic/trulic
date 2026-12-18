@@ -120,12 +120,6 @@ public class PatternFieldRenameGridTests
 
         pure Check(b: Box): Integer
           rejects Fault
-          verify "checks" {
-            (Box { «IN»: Inner { «A»: 1, B: 1 }, A: 1 }) == 1
-            (Box { «IN»: Inner { «A»: 1, B: 1 }, A: 0 }) rejects Fault.Bad
-            (Box { «IN»: Inner { «A»: 1, B: 1 }, A: -1 }) rejects Fault.Worse
-            (Box { «IN»: Inner { «A»: 1, B: 1 }, A: 9 }) rejects Fault.Lost
-          }
         {
           if (b.A == 0) {
             reject Fault.Bad(b);
@@ -137,6 +131,13 @@ public class PatternFieldRenameGridTests
             reject Fault.Lost(Some(b));
           }
           return b.A;
+
+          verify "checks" {
+            (Box { «IN»: Inner { «A»: 1, B: 1 }, A: 1 }) == 1
+            (Box { «IN»: Inner { «A»: 1, B: 1 }, A: 0 }) rejects Fault.Bad
+            (Box { «IN»: Inner { «A»: 1, B: 1 }, A: -1 }) rejects Fault.Worse
+            (Box { «IN»: Inner { «A»: 1, B: 1 }, A: 9 }) rejects Fault.Lost
+          }
         }
         """;
 
@@ -439,11 +440,12 @@ public class PatternFieldRenameGridTests
 
 
         pure Make(n: Integer): Box
+        {
+          return Box { «IN»: Inner { «A»: n, B: 2 }, A: 3 };
+
           verify "makes" {
             (1) is { «IN».«A»: 1 }
           }
-        {
-          return Box { «IN»: Inner { «A»: n, B: 2 }, A: 3 };
         }
         """, Field.InnerA)]
     public void AnAdjacentRoute_ReadsTheSameField(string id, string ownerExtra, Field field)

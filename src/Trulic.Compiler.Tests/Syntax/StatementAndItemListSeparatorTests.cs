@@ -200,12 +200,13 @@ public sealed class StatementAndItemListSeparatorTests
             module Probe.Rows
 
             pure F(x: Integer): Boolean
+            {
+              return x > 0
+
               verify "rows" {
                 (1) == true
                 (0) == false
               }
-            {
-              return x > 0
             }
             """, "F");
 
@@ -291,8 +292,7 @@ public sealed class StatementAndItemListSeparatorTests
               Qty: Integer
             }
 
-            pure F(n: Integer): Line
-            {
+            pure F(n: Integer): Line {
               let a = Line { Sku: "a", Qty: n }
               let b = Line {
                 Sku: "b"
@@ -369,11 +369,13 @@ public sealed class StatementAndItemListSeparatorTests
             module Probe.Enum
             enum Color { Red = 1, Blue = 2 }
             shape R { Color: Color }
-            pure F(n: Integer): R
+            pure F(n: Integer): R {
+              return R { Color: Color.Blue }
+
               verify "v" {
                 (2) is { Color: { Text: == "Blue" && (Color.Text == "Blue" && Color.Red == Color.Red) } }
               }
-            { return R { Color: Color.Blue } }
+            }
             """;
 
         var formatted = Formatter.FormatOrThrow(source, new FormattingOptions(100, IndentStyle.Spaces2));
@@ -390,12 +392,12 @@ public sealed class StatementAndItemListSeparatorTests
               Color: Color
             }
 
-            pure F(n: Integer): R
+            pure F(n: Integer): R {
+              return R { Color: Color.Blue }
+
               verify "v" {
                 (2) is { Color: { Text: == "Blue" && Color.Text == "Blue" && Color.Red == Color.Red } }
               }
-            {
-              return R { Color: Color.Blue }
             }
 
             """, formatted, StringComparer.Ordinal);
@@ -410,11 +412,13 @@ public sealed class StatementAndItemListSeparatorTests
             shape C { Name: String, Age: Integer }
             shape Pair { Customer: C, Other: C }
             shape Q { P: Pair }
-            pure F(c: C): Q
+            pure F(c: C): Q {
+              return Q { P: Pair { Customer: c, Other: c } }
+
               verify "v" {
                 (C { Name: "x", Age: 3 }) is { P: { Customer: { Name: "x", Age: 3 }, Other: { Name: "x", Age: 3 } } }
               }
-            { return Q { P: Pair { Customer: c, Other: c } } }
+            }
             """;
 
         var formatted = Formatter.FormatOrThrow(source, new FormattingOptions(100, IndentStyle.Spaces2));
@@ -436,14 +440,14 @@ public sealed class StatementAndItemListSeparatorTests
               P: Pair
             }
 
-            pure F(c: C): Q
+            pure F(c: C): Q {
+              return Q { P: Pair { Customer: c, Other: c } }
+
               verify "v" {
                 (C { Name: "x", Age: 3 }) is {
                   P: { Customer.Name: "x", Customer.Age: 3, Other.Name: "x", Other.Age: 3 }
                 }
               }
-            {
-              return Q { P: Pair { Customer: c, Other: c } }
             }
 
             """, formatted, StringComparer.Ordinal);
@@ -466,7 +470,9 @@ public sealed class StatementAndItemListSeparatorTests
               Other: C
             }
 
-            pure F(c: C): P
+            pure F(c: C): P {
+              return P { Customer: c, Other: c }
+
               verify "v" {
                 (C { Name: "x", Age: 3 }) is {
                   Customer: {
@@ -476,8 +482,6 @@ public sealed class StatementAndItemListSeparatorTests
                   Other: { Name: "x", Age: 3 }
                 }
               }
-            {
-              return P { Customer: c, Other: c }
             }
 
             """;

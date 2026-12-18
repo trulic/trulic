@@ -18,20 +18,21 @@ public class RejectionQuickFixTests
         var source = $$"""
             module Test.Temporal
             pure NextDay(day: Date): Date
-              verify "crosses a month end" { (Date("2024-01-31")) == Date("2024-02-01") }
             {
               let span = CalendarDuration.Days(1)
               let shifted = day.plus(span)
               return match {{subject}} { {{pattern}} => day, value => value }
+
+              verify "crosses a month end" { (Date("2024-01-31")) == Date("2024-02-01") }
             }
             """;
         var current = new TrulicWorkspace();
         current.OpenDocument(Uri, source, version: 7);
         var finding = Assert.Single(current.GetDiagnostics(Uri), d => d.Code == DiagnosticCodes.UnknownVariantPattern);
         Assert.Equal(CompilerSeverity.Error, finding.Severity);
-        Assert.Equal(7, finding.Location.Line);
+        Assert.Equal(6, finding.Location.Line);
         Assert.Equal("This arm cannot match 'NoSuchDayInMonth'. `CalendarDuration.Days` rules out 'CalendarShiftFault' at this call.", finding.Message);
-        var statement = source.Split('\n')[6];
+        var statement = source.Split('\n')[5];
         Assert.Equal(statement.IndexOf(pattern, StringComparison.Ordinal) + 1, finding.Location.Column);
 
         var changed = ApplyFix(current, source, [finding]);
@@ -46,9 +47,10 @@ public class RejectionQuickFixTests
         var source = """
             module Test.Temporal
             pure NextDay(day: Date): Date
-              verify "crosses a month end" { (Date("2024-01-31")) == Date("2024-02-01") }
             {
               return match day.plus(CalendarDuration.Days(1)) { NoSuchDayInMonth => day, value => value }
+
+              verify "crosses a month end" { (Date("2024-01-31")) == Date("2024-02-01") }
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -98,12 +100,13 @@ public class RejectionQuickFixTests
             pure Check(n: Integer): Integer
               rejects {{clause}}
               check n != 0 rejects Fault.Live
+            {
+              return n
+
               verify "value or rejection" {
                 (1) == 1
                 (0) rejects Fault.Live
               }
-            {
-              return n
             }
             """.ReplaceLineEndings(newline);
         var current = new TrulicWorkspace();
@@ -125,10 +128,13 @@ public class RejectionQuickFixTests
             module Test.Temporal
             pure Convert(local: LocalDateTime): Instant
               rejects DaylightSavingFault
+            {
+              return local.at(Zone.Utc)
+
               verify "a unique instant" {
                 (LocalDateTime("2026-03-29T02:30:00")) == Instant("2026-03-29T02:30:00Z")
               }
-            { return local.at(Zone.Utc) }
+            }
             """;
         var current = new TrulicWorkspace();
         current.OpenDocument(Uri, source, version: 7);
@@ -155,11 +161,14 @@ public class RejectionQuickFixTests
 
             pure Check(n: Integer): Integer rejects Fault.Dead | // live kind
               Fault.Live check n != 0 rejects Fault.Live
+            {
+              return n
+
               verify "value or rejection" {
                 (1) == 1
                 (0) rejects Fault.Live
               }
-            { return n }
+            }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source, version: 7);
@@ -224,11 +233,14 @@ public class RejectionQuickFixTests
             pure Convert(local: LocalDateTime, zone: Zone, allow: Boolean): Boolean
               rejects Fault | DaylightSavingFault
               check allow rejects Fault.Bad(local.at(zone))
+            {
+              return allow
+
               verify "allow" {
                 (LocalDateTime("2026-03-29T02:30:00"), Zone.Utc, true) == true
                 (LocalDateTime("2026-03-29T02:30:00"), Zone.Utc, false) rejects Fault.Bad(Instant("2026-03-29T02:30:00Z"))
               }
-            { return allow }
+            }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source, version: 7);

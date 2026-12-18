@@ -17,15 +17,15 @@ union ProgressStyle {
 
 /// Redraw in place only on a terminal: a redirected or CI log keeps every
 /// frame a live display draws.
-pure ProgressStyleOf(outputRedirected: Boolean, consoleInteractive: Boolean): ProgressStyle
+pure ProgressStyleOf(outputRedirected: Boolean, consoleInteractive: Boolean): ProgressStyle {
+  return !outputRedirected && consoleInteractive ? ProgressStyle.Live : ProgressStyle.Lines
+
   verify "every console" {
     (outputRedirected: false, consoleInteractive: true) == ProgressStyle.Live
     (outputRedirected: false, consoleInteractive: false) == ProgressStyle.Lines
     (outputRedirected: true, consoleInteractive: true) == ProgressStyle.Lines
     (outputRedirected: true, consoleInteractive: false) == ProgressStyle.Lines
   }
-{
-  return !outputRedirected && consoleInteractive ? ProgressStyle.Live : ProgressStyle.Lines
 }
 
 /// Whether a log gets a progress line now: when the phase passes into a new tenth, and
@@ -36,7 +36,9 @@ pure HeartbeatDue(
   tenthsDone: Integer,
   tenthsAtLastLine: Integer,
   secondsSinceLastLine: Integer
-): Boolean
+): Boolean {
+  return secondsSinceStart >= 5 && (tenthsDone > tenthsAtLastLine || secondsSinceLastLine >= 30)
+
   verify "tenths, the 30-second limit and the quiet start" {
     (secondsSinceStart: 4, tenthsDone: 5, tenthsAtLastLine: 0, secondsSinceLastLine: 4) == false
     (secondsSinceStart: 4, tenthsDone: 0, tenthsAtLastLine: 0, secondsSinceLastLine: 30) == false
@@ -45,8 +47,6 @@ pure HeartbeatDue(
     (secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 30) == true
     (secondsSinceStart: 40, tenthsDone: 4, tenthsAtLastLine: 3, secondsSinceLastLine: 0) == true
   }
-{
-  return secondsSinceStart >= 5 && (tenthsDone > tenthsAtLastLine || secondsSinceLastLine >= 30)
 }
 
 /// The severity of a diagnostic the build prints.
@@ -58,16 +58,16 @@ union BuildSeverity {
 
 /// The GitHub Actions workflow command that annotates a diagnostic at its
 /// source line. GitHub has no info level, so info is a notice.
-pure AnnotationCommandOf(severity: BuildSeverity): String
-  verify "every severity" {
-    (BuildSeverity.Error) == "error"
-    (BuildSeverity.Warning) == "warning"
-    (BuildSeverity.Info) == "notice"
-  }
-{
+pure AnnotationCommandOf(severity: BuildSeverity): String {
   return match severity {
     Error => "error"
     Warning => "warning"
     Info => "notice"
+  }
+
+  verify "every severity" {
+    (BuildSeverity.Error) == "error"
+    (BuildSeverity.Warning) == "warning"
+    (BuildSeverity.Info) == "notice"
   }
 }

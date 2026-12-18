@@ -56,12 +56,13 @@ public class GenericBraceVariantFixedFieldTests
             private pure Pass(x: {{Instance}}): {{Instance}} { return x }
             private pure Expect(choice: Choice): {{Instance}} { return TW.Hold { V: [], Tag: choice } }
             pure Build(c: Boolean, u: UserId, i: {{other}}): {{returnType}}
-              verify "trueCase" { (true, 7, 7) == {{yes}} }
-              verify "falseCase" { (false, 7, 7) == {{no}} }
-              verify "swapped" { (true, 7, 7) == {{no}} }
             {
               let x = TW.Hold { V: [], Tag: {{tag}} }
               {{body}}
+
+              verify "trueCase" { (true, 7, 7) == {{yes}} }
+              verify "falseCase" { (false, 7, 7) == {{no}} }
+              verify "swapped" { (true, 7, 7) == {{no}} }
             }
             """;
 
@@ -84,11 +85,12 @@ public class GenericBraceVariantFixedFieldTests
             shape Tagged<T> { V: T, Tag: Choice }
             private pure Expect(choice: Choice): {{Instance}} { return TW.Hold { V: [1], Tag: choice } }
             pure Build(c: Boolean, u: UserId, i: Id): {{Instance}}
-              verify "trueCase" { (true, 7, 7) == Expect(Choice.UserId(7)) }
-              verify "falseCase" { (false, 7, 7) == Expect(Choice.Id(7)) }
             {
               {{construction.Replace("@tag", "c ? u : i", StringComparison.Ordinal)}}
               {{body}}
+
+              verify "trueCase" { (true, 7, 7) == Expect(Choice.UserId(7)) }
+              verify "falseCase" { (false, 7, 7) == Expect(Choice.Id(7)) }
             }
             """;
 
@@ -107,11 +109,12 @@ public class GenericBraceVariantFixedFieldTests
               Item(V: T)
             }
             pure Build(c: Boolean, u: UserId, i: Id): {{Instance}}
-              verify "trueCase" { (true, 7, 7) == TW.Hold(Choice.UserId(7)) }
-              verify "falseCase" { (false, 7, 7) == TW.Hold(Choice.Id(7)) }
             {
               let x = TW.Hold(c ? u : i)
               return x
+
+              verify "trueCase" { (true, 7, 7) == TW.Hold(Choice.UserId(7)) }
+              verify "falseCase" { (false, 7, 7) == TW.Hold(Choice.Id(7)) }
             }
             """;
 
@@ -127,11 +130,12 @@ public class GenericBraceVariantFixedFieldTests
             union Choice(UserId, Id)
             {{Union}}
             pure Build(c: Boolean, u: UserId, i: Id): Choice
-              verify "trueCase" { (true, 7, 7) == Choice.UserId(7) }
-              verify "falseCase" { (false, 7, 7) == Choice.Id(7) }
             {
               let x = TW.Hold { V: [1], Tag: c ? u : i }
               return match x { Hold { V: _, Tag: choice } => choice, Empty => Choice.Id(0) }
+
+              verify "trueCase" { (true, 7, 7) == Choice.UserId(7) }
+              verify "falseCase" { (false, 7, 7) == Choice.Id(7) }
             }
             """;
 
@@ -152,10 +156,11 @@ public class GenericBraceVariantFixedFieldTests
             union Choice(UserId, Id)
             {{Union}}
             pure Build(c: Boolean, u: UserId, i: Id): Integer
-              verify "row" { (true, 7, 7) == 1 }
             {
             {{construction}}
               return 1
+
+            verify "row" { (true, 7, 7) == 1 }
             }
             """;
 

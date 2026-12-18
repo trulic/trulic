@@ -25,11 +25,12 @@ public class ModuleConstantE2ETests
         private const Margin: Integer = 2
 
         pure Doubled(n: Integer): Integer
+        {
+          return n * 2 + Margin - Margin
+
           verify "doubles" {
             (3) == 6
           }
-        {
-          return n * 2 + Margin - Margin
         }
         """;
 
@@ -39,20 +40,22 @@ public class ModuleConstantE2ETests
         import Demo.Limits as L { ApprovalLimit, Standard, Channel }
 
         pure NeedsApproval(total: Integer): Boolean
+        {
+          return total > ApprovalLimit && total > L.ApprovalLimit
+
           verify "needs approval above the limit" {
             (20) == false
             (21) == true
           }
-        {
-          return total > ApprovalLimit && total > L.ApprovalLimit
         }
 
         pure Width(): Integer
+        {
+          return Standard.High - L.Standard.Low
+
           verify "width of the standard band" {
             () == 10
           }
-        {
-          return Standard.High - L.Standard.Low
         }
 
         error Refusal {
@@ -62,30 +65,33 @@ public class ModuleConstantE2ETests
         pure Risky(n: Integer): Integer
           rejects Refusal
           check n != 0 rejects Refusal.Zero
+        {
+          return n
+
           verify "risky" {
             (1) == 1
             (0) rejects Refusal.Zero
           }
-        {
-          return n
         }
 
         pure Offset(n: Integer): Integer
           rejects Refusal
+        {
+          return ApprovalLimit + Risky(n)
+
           verify "a constant beside a call that rejects" {
             (1) == 21
             (0) rejects Refusal.Zero
           }
-        {
-          return ApprovalLimit + Risky(n)
         }
 
         pure Labelled(): Boolean
+        {
+          return Channel.Length == 5 && Demo.Limits.Channel.startsWith("me")
+
           verify "channel label" {
             () == true
           }
-        {
-          return Channel.Length == 5 && Demo.Limits.Channel.startsWith("me")
         }
         """;
 
@@ -127,36 +133,39 @@ public class ModuleConstantE2ETests
             const Limit: Integer = Scaled(10)
 
             pure Scaled(n: Integer): Integer
-              verify "scaled" {
-                (2) == 4
-                (10) == 20
-              }
             {
               if (n > 5) {
                 return n * 2
               }
               return n + n
+
+              verify "scaled" {
+                (2) == 4
+                (10) == 20
+              }
             }
 
             pure Risky(n: Integer): Integer
               rejects Refusal
               check n != 0 rejects Refusal.Zero
+            {
+              return n
+
               verify "risky" {
                 (1) == 1
                 (0) rejects Refusal.Zero
               }
-            {
-              return n
             }
 
             pure Offset(n: Integer): Integer
               rejects Refusal
+            {
+              return Limit + Risky(n)
+
               verify "a constant beside a call that rejects" {
                 (0) rejects Refusal.Zero
                 (1) == 21
               }
-            {
-              return Limit + Risky(n)
             }
             """], fullNames: true);
 

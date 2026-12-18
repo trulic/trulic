@@ -240,12 +240,13 @@ public sealed class RequestSnapshotTests : IDisposable
           check value >= 0 rejects OutOfRange("a wire id is not negative")
 
         pure Bare(i: Integer): Integer
-          verify "rows" {
-            (1) == 1
-          }
         {
           let w: WireId = i
           return w.Value
+
+          verify "rows" {
+            (1) == 1
+          }
         }
         """;
 
@@ -276,7 +277,7 @@ public sealed class RequestSnapshotTests : IDisposable
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(LandingUri, read, Read);
         var expected = await QuickFixesAsync(workspace, LandingUri, diagnostics);
-        Assert.Equal(2, expected.Count);
+        Assert.Equal(0, expected.Count);
         ChangeAfterFirstRead(workspace, LandingUri, next);
 
         var actual = await QuickFixesAsync(workspace, LandingUri, diagnostics);

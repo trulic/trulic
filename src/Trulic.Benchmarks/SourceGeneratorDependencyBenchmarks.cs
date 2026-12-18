@@ -205,11 +205,12 @@ public class SourceGeneratorDependencyBenchmarks
             {{import}}
 
             pure {{FunctionOf(index)}}(amount: Integer): Integer
+            {
+              return {{expression}}
+
               verify "fee" {
                 (1) == {{1 + ExpectedBaseFees[index]}}
               }
-            {
-              return {{expression}}
             }
             """;
     }

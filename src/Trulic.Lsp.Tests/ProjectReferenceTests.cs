@@ -42,11 +42,12 @@ public sealed class ProjectReferenceTests : IDisposable
         type Amount: Integer
 
         pure Add(a: Amount, b: Amount): Amount
+        {
+          return Amount(a.Value + b.Value)
+
           verify "adds" {
             (Amount(1), Amount(2)) == Amount(3)
           }
-        {
-          return Amount(a.Value + b.Value)
         }
         """;
 
@@ -56,11 +57,12 @@ public sealed class ProjectReferenceTests : IDisposable
         import Lib.Money
 
         pure Total(a: Amount, b: Amount): Amount
+        {
+          return Add(a, b)
+
           verify "adds" {
             (Amount(1), Amount(2)) == Amount(3)
           }
-        {
-          return Add(a, b)
         }
         """;
 

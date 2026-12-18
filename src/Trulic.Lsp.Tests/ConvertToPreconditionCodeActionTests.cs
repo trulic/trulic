@@ -38,17 +38,18 @@ public class ConvertToPreconditionCodeActionTests
             pure F(s: String): String
               rejects E
               check s != "" rejects s.contains("a")
-              verify "f" {
-                ("b") == "b"
-              }
             {
               if (s == "x") { reject s.startsWith("x") }
               return s
+
+              verify "f" {
+                ("b") == "b"
+              }
             }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
-        Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, 9));
+        Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, 6));
     }
 
     [Theory]
@@ -61,12 +62,15 @@ public class ConvertToPreconditionCodeActionTests
             module Test.Library
             error E { Bad }
             pure Copy(e: E): E
+            {
+              return e
+
               verify "copy" { (E.Bad) == E.Bad }
-            { return e }
+            }
             """);
         var source = "module Test.Guard\nimport Test.Library as L\npure F(n: Integer): Integer\n"
             + clause
-            + "verify \"ok\" { (1) == 1 }\n{\n  if (n == 7) { reject L.Copy(L.E.Bad); }\n  return n;\n}";
+            + "{\n  if (n == 7) { reject L.Copy(L.E.Bad); }\n  return n;\n\n  verify \"ok\" { (1) == 1 }\n}";
         workspace.OpenDocument(Uri, source);
         var line = source[..source.IndexOf("if (", StringComparison.Ordinal)].Count(c => c == '\n');
 
@@ -85,11 +89,11 @@ public class ConvertToPreconditionCodeActionTests
     public async Task MemberClauseFieldActionProducesALegalCheck(string value, bool substituted)
     {
         var declarations = "module Test.Guard\nerror E { Bad }\nshape Inner { Err: E }\nshape Box { Err: E, Inner: Inner }\n"
-            + "pure GetBox(n: Integer): Box verify \"box\" { (7) == Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } } { return Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } }\n";
+            + "pure GetBox(n: Integer): Box {\n  return Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }\n\n  verify \"box\" { (7) == Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } }\n}\n";
         var signature = "pure F(n: Integer, b: Box): Integer rejects E.Bad\n";
         var rows = "verify \"f\" { (1, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) == 1\n(7, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) rejects E.Bad }\n";
-        var source = declarations + signature + rows + "{\n" + (substituted ? "let local = " + value + ";\n" : "")
-            + "if (n == 7) { reject " + (substituted ? "local" : value) + "; }\nreturn n; }";
+        var source = declarations + signature + "{\n" + (substituted ? "let local = " + value + ";\n" : "")
+            + "if (n == 7) { reject " + (substituted ? "local" : value) + "; }\nreturn n;\n" + rows + "}";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         var line = source[..source.IndexOf("if (", StringComparison.Ordinal)].Count(c => c == '\n');
@@ -104,7 +108,7 @@ public class ConvertToPreconditionCodeActionTests
         Assert.Equal(Uri, action.Command.Arguments![0]!.ToString());
         Assert.Equal(line, action.Command.Arguments![1]!.ToObject<int>());
         var rewrite = IfRejectRewriter.Rewrite(source, onlyGuardLine: line + 1);
-        var expected = Trulic.Compiler.Formatting.Formatter.Format(declarations + signature + "check n != 7 rejects " + value + "\n" + rows + "{ return n; }").Output;
+        var expected = Trulic.Compiler.Formatting.Formatter.Format(declarations + signature + "check n != 7 rejects " + value + "\n{ return n;\n" + rows + "}").Output;
         Assert.Equal(expected, Trulic.Compiler.Formatting.Formatter.Format(rewrite.Output!).Output);
         Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(rewrite.Output!)]).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
@@ -117,8 +121,8 @@ public class ConvertToPreconditionCodeActionTests
     [InlineData(true)]
     public async Task ParameterReject_OffersNoInvalidConversion(bool substituted)
     {
-        var source = "module Test.Guard\nerror E { Bad }\npure F(n: Integer, e: E): Integer rejects E\nverify \"f\" { (1, E.Bad) == 1\n(7, E.Bad) rejects E.Bad }\n{\n"
-            + (substituted ? "let local = e;\n" : "") + "if (n == 7) { reject " + (substituted ? "local" : "e") + "; }\nreturn n; }";
+        var source = "module Test.Guard\nerror E { Bad }\npure F(n: Integer, e: E): Integer rejects E\n{\n"
+            + (substituted ? "let local = e;\n" : "") + "if (n == 7) { reject " + (substituted ? "local" : "e") + "; }\nreturn n;\nverify \"f\" { (1, E.Bad) == 1\n(7, E.Bad) rejects E.Bad }\n}";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         var line = source[..source.IndexOf("if (", StringComparison.Ordinal)].Count(c => c == '\n');
@@ -200,11 +204,12 @@ public class ConvertToPreconditionCodeActionTests
             module Test.Dup
             error E { Bad }
             pure F(n: Integer): Integer rejects E
-              verify "f" { (1) == 1
-                (2) rejects E.Bad }
             {
               if (n == 2) { reject E.Bad }
               return n
+
+              verify "f" { (1) == 1
+                (2) rejects E.Bad }
             }
             error W { Worse }
             """;
@@ -214,11 +219,12 @@ public class ConvertToPreconditionCodeActionTests
             module Test.Dup
             error W { Worse }
             pure G(n: Integer, k: Integer): Integer rejects W
-              verify "g" { (1, 1) == 1
-                (1, 9) rejects W.Worse }
             {
               let m = k; if (m == 9) { reject W.Worse }
               return n
+
+              verify "g" { (1, 1) == 1
+                (1, 9) rejects W.Worse }
             }
             error E { Bad }
             """;
@@ -230,17 +236,17 @@ public class ConvertToPreconditionCodeActionTests
 
         foreach (var (uri, source) in new[] { (secondUri, second), (Uri, first) })
         {
-            Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, 6, uri));
+            Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, 4, uri));
             var state = workspace.PreconditionsOf(uri)!.Value;
             Assert.Equal(source, state.Source);
             Assert.Empty(state.Rewrites);
         }
 
-        var action = Assert.Single(await ActionsAtAsync(workspace, 6, uniqueUri),
+        var action = Assert.Single(await ActionsAtAsync(workspace, 4, uniqueUri),
             item => item.Title == "Convert to precondition check");
         Assert.Equal("trulic.convertToPrecondition", action.Command!.Name);
         Assert.Equal(uniqueUri, action.Command.Arguments![0]!.ToString());
-        Assert.Equal(6, action.Command.Arguments![1]!.ToObject<int>());
+        Assert.Equal(4, action.Command.Arguments![1]!.ToObject<int>());
         var uniqueState = workspace.PreconditionsOf(uniqueUri)!.Value;
         Assert.Equal(unique, uniqueState.Source);
         var rewrite = Assert.Single(uniqueState.Rewrites);

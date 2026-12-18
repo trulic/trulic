@@ -24,15 +24,13 @@ rationale {
 /// overflows (throws) near `Integer`'s extremes, so an unbounded claim
 /// fails: Z3 finds the overflowing input, and the run meets it (ADR-0009).
 /// Bounding the domain proves both the identity and that no defect is reachable.
-pure Double(n: Integer): Integer
-  verify "concrete case" {
-    (3) == 6
-  }
+pure Double(n: Integer): Integer {
+  return n * 2
+
+  verify "concrete case" { (3) == 6 }
   verify "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
-{
-  return n * 2
 }
 
 error AmountError {
@@ -53,36 +51,32 @@ type Amount: Decimal
 
 /// Exact addition commutes and preserves every supplied Decimal digit.
 /// The result remains Rational until an explicit representation conversion.
-pure Sum(a: Amount, b: Amount): Rational
-  verify "concrete case" {
-    (a: 1.50, b: 2.50) == 4.00
-  }
+pure Sum(a: Amount, b: Amount): Rational {
+  return a + b
+
+  verify "concrete case" { (a: 1.50, b: 2.50) == 4.00 }
   verify "addition commutes" forall (a, b) {
     (a, b) == it(b, a)
   }
   verify "adding zero reaches no defect" forall (a) {
     (a, 0.0) == a + 0.0
   }
-{
-  return a + b
 }
 
 /// `where` narrows the universe the claim quantifies over: a
 /// non-negative input must pass through `Abs` unchanged. The
 /// explicitly typed binding form (`n: Integer`) is how to
 /// quantify over a type that isn't a parameter of the function.
-pure Abs(n: Integer): Integer
-  verify "negative input flips sign" {
-    (-5) == 5
-  }
-  verify "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
-    (n) == n
-  }
-{
+pure Abs(n: Integer): Integer {
   if (n < 0) {
     return 0 - n
   } else {
     return n
+  }
+
+  verify "negative input flips sign" { (-5) == 5 }
+  verify "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
+    (n) == n
   }
 }
 
@@ -91,16 +85,14 @@ pure Abs(n: Integer): Integer
 /// the sampler would answer instead, with a seed derived from the
 /// module, function, and block name so the same counter-example
 /// surfaces on reruns.
-pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational
-  verify "10% off 100" {
-    (amount: 100.00, rate: 0.10) == 90.00
-  }
+pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational {
+  return amount * (1.0 - rate)
+
+  verify "10% off 100" { (amount: 100.00, rate: 0.10) == 90.00 }
   verify "zero rate is the identity" forall (amount) {
     (amount, 0.0) == amount
   }
   verify "non-negative rate never inflates a non-negative amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
     (amount, rate) <= amount
   }
-{
-  return amount * (1.0 - rate)
 }

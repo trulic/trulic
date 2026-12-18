@@ -78,10 +78,13 @@ internal static class ListLandingFixture
             shape Holder<T> { V: T }
             pure F({{(route == "inferred" ? "p: Prices, " : "")}}b: B, c: B, xs: List<B>, flag: Boolean): List<Integer>
               {{(state is "carried" or "missing" ? checks == "outer" ? "rejects E.Bad" : checks == "element" ? "rejects E.Element" : "rejects E" : "")}}
+            {
+              {{body}}
+
               verify "first result" { ({{Inputs(3)}}) == {{Values(form, true)}} }
               verify "second result" { ({{Inputs(3, false)}}) == {{Values(form, false)}} }
               {{rejectionRows}}
-            { {{body}} }
+            }
             """;
     }
 }
@@ -136,13 +139,19 @@ internal static class MapReceiverFixture
         type Prices: Map<String, Integer> check value.Length > 1 rejects E.Bad
           verify "short" { (Map { "a": 1 }) rejects E.Bad }
         pure Direct(o: Other): Integer rejects E.Bad
+        {
+          let p: Prices = o.set("b", 2); return p.Length
+
           verify "directOk" { (Other(Map { "a": 1 })) == 2 }
           verify "directBad" { (Other(Map { "b": 1 })) rejects E.Bad }
-        { let p: Prices = o.set("b", 2); return p.Length }
+        }
         pure Branch(o: Other, q: Other, flag: Boolean): Integer rejects E.Bad
+        {
+          let p: Prices = (flag ? o : q).set("b", 2); return p.Length
+
           verify "leftOk" { (Other(Map { "a": 1 }), Other(Map { "b": 1 }), true) == 2 }
           verify "rightBad" { (Other(Map { "a": 1 }), Other(Map { "b": 1 }), false) rejects E.Bad }
-        { let p: Prices = (flag ? o : q).set("b", 2); return p.Length }
+        }
         """;
 
     internal static readonly string[] Forms = ["direct", "if", "match", "table", "chain", "mixed"];
@@ -184,8 +193,11 @@ internal static class GenericOuterFixture
             type Outer: {{target}} check value != {{Wrap(Box("0.0", true))}} rejects E.Bad
               verify "badAlias" { ({{Wrap(Box("0.0", true))}}) rejects E.Bad }
             pure F(n: Box<Integer>): {{(carried ? "Outer rejects E.Bad" : "Integer")}}
+            {
+              {{(carried ? $"return {Wrap("n")};" : $"let result: Outer = {Wrap("n")}; return 1;")}}
+
               verify "ok" { ({{Box("3", false)}}) == {{(carried ? Wrap(Box("3.0", true)) : "1")}} } {{(carried ? $"verify \"bad\" {{ ({Box("0", false)}) rejects E.Bad }}" : "")}}
-            { {{(carried ? $"return {Wrap("n")};" : $"let result: Outer = {Wrap("n")}; return 1;")}} }
+            }
             """;
     }
 }

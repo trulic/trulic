@@ -49,23 +49,25 @@ public class ContextualCapabilityThreadingTests
 
             contextual Read(n: Integer): Boolean
               {{calleeCaps}}
+            {
+              return n > 0
+
               verify "reads" {
                 (1{{calleeMoment}}) == true
                 (0{{calleeMoment}}) == false
               }
-            {
-              return n > 0
             }
 
             contextual Pick(n: Integer): Integer
               {{callerCaps}}
-              verify "smoke" {
-            {{callerVerify}}
-              }
             {
               return match {{call}} {
                 true => 1
                 false => 2
+              }
+
+              verify "smoke" {
+            {{callerVerify}}
               }
             }
             """;
@@ -84,22 +86,24 @@ public class ContextualCapabilityThreadingTests
 
         contextual Read(s: Settings): Boolean
           using [Moment]
+        {
+          return s.N > 0
+
           verify "reads" {
             (Settings.One, Moment: "2026-01-01T00:00:00Z") == true
           }
-        {
-          return s.N > 0
         }
 
         contextual Pick(s: Settings): Integer
           using [Moment]
-          verify "smoke" {
-            (Settings.One, Moment: "2026-01-01T00:00:00Z") == 1
-          }
         {
           return match s.Read() {
             true => 1
             false => 2
+          }
+
+          verify "smoke" {
+            (Settings.One, Moment: "2026-01-01T00:00:00Z") == 1
           }
         }
         """;
@@ -243,11 +247,12 @@ public class ContextualCapabilityThreadingTests
         ["a verify row's expectation"] = new(
             OutsideAFunction("""
                 pure Id(n: Integer): Integer
+                {
+                  return n
+
                   verify "id" {
                     (1) == Bump(1)
                   }
-                {
-                  return n
                 }
                 """),
             ["TRULIC2119"], [], "probes/979-a-contextual-call-in-a-verify-row"),
@@ -318,11 +323,12 @@ public class ContextualCapabilityThreadingTests
                 }
 
                 pure Guard(n: Integer): Integer
+                {
+                  return n
+
                   verify "guard" {
                     (1) == 1
                   }
-                {
-                  return n
                 }
                 """),
             ["TRULIC2119"], [], "a name is not an identity: the check keeps its own scope"),
@@ -380,19 +386,21 @@ public class ContextualCapabilityThreadingTests
 
                 contextual Read(s: Settings): Boolean
                   using [Moment]
+                {
+                  return s.N > 0
+
                   verify "reads" {
                     (Settings.One, Moment: "{{Moment}}") == true
                   }
-                {
-                  return s.N > 0
                 }
 
                 pure Pick(other: Widget): Boolean
+                {
+                  return other.Read()
+
                   verify "picks" {
                     (Widget.One) == false
                   }
-                {
-                  return other.Read()
                 }
                 """,
             ["TRULIC2119", "TRULIC2123"], [],
@@ -416,27 +424,30 @@ public class ContextualCapabilityThreadingTests
 
         contextual Read(s: Settings): Boolean
           using [Moment]
+        {
+          return s.N > 0
+
           verify "reads" {
             (Settings.One, Moment: "{{Moment}}") == true
           }
-        {
-          return s.N > 0
         }
 
         pure Echo(s: Settings): Settings
+        {
+          return s
+
           verify "echoes" {
             (Settings.One) == Settings.One
           }
-        {
-          return s
         }
 
         pure Pick(s: Settings): Boolean
-          verify "picks" {
-            (Settings.One) == true
-          }
         {
         {{body}}
+
+        verify "picks" {
+          (Settings.One) == true
+        }
         }
         """;
 
@@ -451,11 +462,12 @@ public class ContextualCapabilityThreadingTests
 
         contextual Ready(n: Integer): Boolean
           using [Moment]
+        {
+          return n > 0
+
           verify "ready" {
             (1, Moment: "{{Moment}}") == true
           }
-        {
-          return n > 0
         }
 
         {{caller}}
@@ -477,12 +489,13 @@ public class ContextualCapabilityThreadingTests
 
         contextual Ready(n: Integer): Boolean
           using [Moment]
+        {
+          return n > 0
+
           verify "ready" {
             (1, Moment: "{{Moment}}") == true
             (0, Moment: "{{Moment}}") == false
           }
-        {
-          return n > 0
         }
 
         entity Item {
@@ -531,19 +544,21 @@ public class ContextualCapabilityThreadingTests
 
             contextual Stamp(s: String): String
               {{calleeCaps}}
+            {
+              return s
+
               verify "stamp" {
                 ("x"{{calleeMoment}}) == "x"
               }
-            {
-              return s
             }
 
             pure Caller(s: String): String
+            {
+              return {{call}}
+
               verify "caller" {
                 ("p") == "p"
               }
-            {
-              return {{call}}
             }
             """;
     }
@@ -563,20 +578,22 @@ public class ContextualCapabilityThreadingTests
 
         contextual Ready(n: Integer): Boolean
           using [Moment]
+        {
+          return n > 0
+
           verify "ready" {
             (1, Moment: "{{Moment}}") == true
           }
-        {
-          return n > 0
         }
 
         pure Fold(s: Signal, flag: Boolean): Integer
-          verify "folds" {
-            (Signal.Ready(2), true) == 2
-            (Signal.Idle, false) == 0
-          }
         {
         {{body}}
+
+        verify "folds" {
+          (Signal.Ready(2), true) == 2
+          (Signal.Idle, false) == 0
+        }
         }
         """;
 
@@ -589,11 +606,12 @@ public class ContextualCapabilityThreadingTests
 
         contextual Bump(n: Integer): Integer
           using [Moment]
+        {
+          return n + 1
+
           verify "bump" {
             (1, Moment: "{{Moment}}") == 2
           }
-        {
-          return n + 1
         }
 
         {{caller}}

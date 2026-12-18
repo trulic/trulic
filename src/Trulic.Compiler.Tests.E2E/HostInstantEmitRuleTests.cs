@@ -124,11 +124,12 @@ public class HostInstantEmitRuleTests
             }
 
             pure Fixed(): Instant
+            {
+              return "{{text}}"
+
               verify "fixed" {
                 () == "{{text}}"
               }
-            {
-              return "{{text}}"
             }
             """);
 
@@ -173,11 +174,12 @@ public class HostInstantEmitRuleTests
                 module Test.Remedy
 
                 pure Fixed(): Instant
+                {
+                  return "{{zoned}}"
+
                   verify "fixed" {
                     () == "{{zoned}}"
                   }
-                {
-                  return "{{zoned}}"
                 }
                 """).Where(d => d.Code == DiagnosticCodes.InstantLiteralWithoutOffset).ToList();
 
@@ -208,11 +210,12 @@ public class HostInstantEmitRuleTests
             module Test.Literal
 
             pure Fixed(): Instant
+            {
+              return "{{text}}"
+
               verify "fixed" {
                 () == "{{text}}"
               }
-            {
-              return "{{text}}"
             }
             """;
 
@@ -252,8 +255,11 @@ public class HostInstantEmitRuleTests
             "verify row input",
             """
             pure Echo(at: Instant): Instant
+            {
+              return at
+
               verify "echo" { ("@") == "@" }
-            { return at }
+            }
             """
         },
         {
@@ -344,9 +350,10 @@ public class HostInstantEmitRuleTests
             }
 
             pure Render(s: Stamped): String
-              verify "render" { (Stamped { Label: "x", {{field.Split(':')[0]}}: {{Sample(label)}} }) == "x" }
             {
               return s.Label + {{operand}}
+
+              verify "render" { (Stamped { Label: "x", {{field.Split(':')[0]}}: {{Sample(label)}} }) == "x" }
             }
             """);
 
@@ -373,9 +380,10 @@ public class HostInstantEmitRuleTests
             }
 
             pure Render(s: Stamped): String
-              verify "render" { (Stamped { Label: "x", At: "2026-01-01T00:00:00Z" }) == "x" }
             {
               return s.At + s.Label
+
+              verify "render" { (Stamped { Label: "x", At: "2026-01-01T00:00:00Z" }) == "x" }
             }
             """);
 
@@ -409,9 +417,10 @@ public class HostInstantEmitRuleTests
             }
 
             pure Render(s: Stamped): String
-              verify "render" { (Stamped { Label: "x", Code: "c" }) == "{{expected}}" }
             {
               return {{expression}}
+
+              verify "render" { (Stamped { Label: "x", Code: "c" }) == "{{expected}}" }
             }
             """;
 
@@ -442,9 +451,10 @@ public class HostInstantEmitRuleTests
             module Test.Arith
 
             pure Compute({{parameter}}): {{returnType}}
-              verify "arithmetic" { ({{input}}) == {{expectedLiteral}} }
             {
               return {{expression}}
+
+              verify "arithmetic" { ({{input}}) == {{expectedLiteral}} }
             }
             """;
 
@@ -477,11 +487,12 @@ public class HostInstantEmitRuleTests
             }
 
             pure IsOrdered(w: Window): Boolean
+            {
+              return w.From < w.To
+
               verify "ordered" {
                 (Window { From: "2026-01-01T00:00:00Z", To: "2026-01-02T00:00:00Z" }) == true
               }
-            {
-              return w.From < w.To
             }
             """;
 
@@ -512,9 +523,10 @@ public class HostInstantEmitRuleTests
             }
 
             pure Tag(b: Bag): List<String>
-              verify "tag" { (Bag { Items: ["a"] }) == ["a!"] }
             {
               return b.Items.map(i => i + "!")
+
+              verify "tag" { (Bag { Items: ["a"] }) == ["a!"] }
             }
             """);
     }

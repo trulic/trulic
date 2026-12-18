@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Hir;
 
@@ -738,69 +739,76 @@ public class DivisionGuardAnalyzerTests
     [Theory]
     [InlineData("lambda", "if-expression", """
         pure Ratios(a: Decimal, xs: List<Decimal>): List<Rational>
-          verify "the guarded element" { (4.0, [2.0]) == [2.0] }
         {
           return xs.map(b => b != 0.0 ? a / b : 0.0)
+
+          verify "the guarded element" { (4.0, [2.0]) == [2.0] }
         }
         """)]
     [InlineData("table-row", "if-expression", """
         pure Ratio(a: Decimal, p: P): Rational
-          verify "both rows" {
-            (4.0, P.R(2.0)) == 2.0
-            (4.0, P.M) == 0.0
-          }
         {
           return table (p) {
             (R(b)) => (b != 0.0 ? a / b : 0.0)
             (_) => 0.0
           }
+
+          verify "both rows" {
+            (4.0, P.R(2.0)) == 2.0
+            (4.0, P.M) == 0.0
+          }
         }
         """)]
     [InlineData("expression-arm", "if-expression", """
         pure Ratio(a: Decimal, p: P): Rational
-          verify "the guarded arm" { (4.0, P.R(2.0)) == 2.0 }
         {
           return match p {
             R(b) => b != 0.0 ? a / b : 0.0
             M => 0.0
           }
+
+          verify "the guarded arm" { (4.0, P.R(2.0)) == 2.0 }
         }
         """)]
     [InlineData("lambda", "short-circuit", """
         pure Ratios(a: Decimal, xs: List<Decimal>): List<Boolean>
-          verify "the guarded element" { (4.0, [2.0]) == [true] }
         {
           return xs.map(b => b != 0.0 && a / b > 1.0)
+
+          verify "the guarded element" { (4.0, [2.0]) == [true] }
         }
         """)]
     [InlineData("table-row", "short-circuit", """
         pure Ratio(a: Decimal, p: P): Boolean
-          verify "both rows" {
-            (4.0, P.R(2.0)) == true
-            (4.0, P.M) == false
-          }
         {
           return table (p) {
             (R(b)) => b != 0.0 && a / b > 1.0
             (_) => false
           }
+
+          verify "both rows" {
+            (4.0, P.R(2.0)) == true
+            (4.0, P.M) == false
+          }
         }
         """)]
     [InlineData("expression-arm", "short-circuit", """
         pure Ratio(a: Decimal, p: P): Boolean
-          verify "the guarded arm" { (4.0, P.R(2.0)) == true }
         {
           return match p {
             R(b) => b != 0.0 && a / b > 1.0
             M => false
           }
+
+          verify "the guarded arm" { (4.0, P.R(2.0)) == true }
         }
         """)]
     [InlineData("lambda", "short-circuit-disjunction", """
         pure Ratios(a: Decimal, xs: List<Decimal>): List<Boolean>
-          verify "the guarded element" { (4.0, [2.0]) == [true] }
         {
           return xs.map(b => b == 0.0 || a / b > 1.0)
+
+          verify "the guarded element" { (4.0, [2.0]) == [true] }
         }
         """)]
     public void EveryRemedyTheHelpNames_IsHonouredAtThePositionItNames(
@@ -1511,6 +1519,16 @@ public class DivisionGuardAnalyzerTests
             Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostics[0].Code);
     }
 
+    private static bool Owns(SyntaxNode root, SyntaxNode node)
+    {
+        for (var current = node; current is not null; current = current.Parent)
+        {
+            if (ReferenceEquals(current, root)) return true;
+            if (current.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock) return false;
+        }
+        return false;
+    }
+
     /// <summary>
     /// The fixture side is parsed and walked reflectively, independent of the
     /// root enumerator. Each matrix position must contain one division, and the
@@ -1526,9 +1544,8 @@ public class DivisionGuardAnalyzerTests
                 module.SyntaxTree.Root.DescendantNodes().Select(SyntaxView.Of).OfType<BinaryExpressionSyntax>(),
                 binary => binary.Operator == "/");
 
-            var owners = ExpressionRootEnumerator.Enumerate(module)
-                .Count(root => root.Node.Node.DescendantNodes().Prepend(root.Node.Node)
-                    .Any(node => ReferenceEquals(node, division.Node)));
+            // A function's verification sits inside its braces, but it is a declaration: the body does not own it.
+            var owners = ExpressionRootEnumerator.Enumerate(module).Count(root => Owns(root.Node.Node, division.Node));
 
             Assert.True(owners == 1,
                 $"{position} belongs to {owners} expression roots; expected exactly one.");
@@ -1705,8 +1722,11 @@ public class DivisionGuardAnalyzerTests
         Assert.DoesNotContain(Analyze("""
             module Test.DivisionRoots
             pure F(d: LocalDateTime): Rational
+            {
+              return 1.0
+
               verify "claim scope" forall (x: Decimal, d) { (x) == 1.0 / d }
-            { return 1.0 }
+            }
             """), diagnostic => diagnostic.Code == DiagnosticCodes.DivisionByZeroNotGuarded);
     }
 
@@ -1716,8 +1736,11 @@ public class DivisionGuardAnalyzerTests
         var diagnostic = Assert.Single(Analyze("""
             module Test.DivisionRoots
             pure F(d: LocalDateTime): Rational
+            {
+              return 1.0
+
               verify "claim scope" forall (d: Decimal) { (d) == 1.0 / d }
-            { return 1.0 }
+            }
             """));
 
         Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
@@ -1812,28 +1835,40 @@ public class DivisionGuardAnalyzerTests
         SharedRootPosition.VerifyInput => $$"""
             module Test.DivisionRoots
             pure F(a: Decimal): Rational
+            {
+              return a
+
               verify "row" { (1.0 / {{divisor}}) == 1.0 }
-            { return a }
+            }
             """,
         SharedRootPosition.VerifyEqualityExpectation => $$"""
             module Test.DivisionRoots
             pure F(a: Decimal): Rational
+            {
+              return a
+
               verify "row" { (1.0) == 1.0 / {{divisor}} }
-            { return a }
+            }
             """,
         SharedRootPosition.VerifyRejectsExpectation => $$"""
             module Test.DivisionRoots
             error E { Bad(Amount: Decimal) }
             pure F(a: Decimal): Rational rejects E
+            {
+              return a
+
               verify "row" { (a) rejects E.Bad(1.0 / {{divisor}}) }
-            { return a }
+            }
             """,
         SharedRootPosition.VerifyEmitsExpectation => $$"""
             module Test.DivisionRoots
             union Ev { Done(Amount: Decimal) }
             pure F(a: Decimal): Rational
+            {
+              return a
+
               verify "row" { (a) == a emits [Ev.Done(1.0 / {{divisor}})] }
-            { return a }
+            }
             """,
         SharedRootPosition.VerifyIsValueExpectation => $$"""
             module Test.DivisionRoots
@@ -1842,8 +1877,11 @@ public class DivisionGuardAnalyzerTests
               Empty
             }
             pure F(a: Decimal): Outcome
+            {
+              return Outcome.Value(a)
+
               verify "row" { (1.0) is Outcome.Value(1.0 / {{divisor}}) }
-            { return Outcome.Value(a) }
+            }
             """,
         SharedRootPosition.VerifyPatternField => $$"""
             module Test.DivisionRoots
@@ -1851,39 +1889,57 @@ public class DivisionGuardAnalyzerTests
               Amount: Decimal
             }
             pure F(a: Decimal): Outcome
+            {
+              return Outcome { Amount: a }
+
               verify "row" { (a) is { Amount: 1.0 / {{divisor}} } }
-            { return Outcome { Amount: a } }
+            }
             """,
         SharedRootPosition.VerifyPatternPredicate => $$"""
             module Test.DivisionRoots
             pure F(a: Decimal): Rational
+            {
+              return a
+
               verify "row" { (a) is { 1.0 / {{divisor}} > 0.0 } }
-            { return a }
+            }
             """,
         SharedRootPosition.VerifyTagArgumentExpectation => $$"""
             module Test.DivisionRoots
             tag Owner { Amount: Decimal }
             pure F(a: Decimal): Rational
+            {
+              return a
+
               verify "row" { (a) is a tagged [@Owner(Amount: 1.0 / {{divisor}})] }
-            { return a }
+            }
             """,
         SharedRootPosition.ForallInput => $$"""
             module Test.DivisionRoots
             pure F(a: Decimal): Rational
+            {
+              return a
+
               verify "row" forall (d: Decimal) { (1.0 / {{divisor}}) == d }
-            { return a }
+            }
             """,
         SharedRootPosition.ForallWhere => $$"""
             module Test.DivisionRoots
             pure F(a: Decimal): Rational
+            {
+              return a
+
               verify "row" forall (d: Decimal) where 1.0 / {{divisor}} > 0.0 { (d) == d }
-            { return a }
+            }
             """,
         SharedRootPosition.ForallExpectation => $$"""
             module Test.DivisionRoots
             pure F(a: Decimal): Rational
+            {
+              return a
+
               verify "row" forall (a: Decimal) { (a) == 1.0 / {{divisor}} }
-            { return a }
+            }
             """,
         SharedRootPosition.ShapeFieldTagArgument => TagArgumentFixture("shape-field", divisor),
         SharedRootPosition.EntityFieldTagArgument => TagArgumentFixture("entity-field", divisor),

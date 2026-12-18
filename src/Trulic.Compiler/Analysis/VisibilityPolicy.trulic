@@ -8,49 +8,49 @@ enum DeclarationVisibility {
 }
 
 /// Whether another Trulic module can import the declaration.
-pure IsImportable(value: DeclarationVisibility): Boolean
+pure IsImportable(value: DeclarationVisibility): Boolean {
+  return value != DeclarationVisibility.Private
+
   verify "import visibility" {
     (DeclarationVisibility.Public) == true
     (DeclarationVisibility.Internal) == true
     (DeclarationVisibility.Private) == false
   }
-{
-  return value != DeclarationVisibility.Private
 }
 
 /// Whether the host can name the emitted declaration.
-pure EmitsPublic(value: DeclarationVisibility): Boolean
+pure EmitsPublic(value: DeclarationVisibility): Boolean {
+  return value == DeclarationVisibility.Public
+
   verify "host visibility" {
     (DeclarationVisibility.Public) == true
     (DeclarationVisibility.Internal) == false
     (DeclarationVisibility.Private) == false
   }
-{
-  return value == DeclarationVisibility.Public
 }
 
 /// The accessibility keyword of the emitted declaration.
-pure CSharpAccessibility(value: DeclarationVisibility): String
+pure CSharpAccessibility(value: DeclarationVisibility): String {
+  return EmitsPublic(value) ? "public" : "internal"
+
   verify "emitted accessibility" {
     (DeclarationVisibility.Public) == "public"
     (DeclarationVisibility.Internal) == "internal"
     (DeclarationVisibility.Private) == "internal"
   }
-{
-  return EmitsPublic(value) ? "public" : "internal"
 }
 
 /// The visibility recorded in documentation.
-pure DocName(value: DeclarationVisibility): String
-  verify "documented visibility" {
-    (DeclarationVisibility.Public) == "public"
-    (DeclarationVisibility.Internal) == "internal"
-    (DeclarationVisibility.Private) == "private"
-  }
-{
+pure DocName(value: DeclarationVisibility): String {
   return match value {
     DeclarationVisibility.Public => "public"
     DeclarationVisibility.Internal => "internal"
     DeclarationVisibility.Private => "private"
+  }
+
+  verify "documented visibility" {
+    (DeclarationVisibility.Public) == "public"
+    (DeclarationVisibility.Internal) == "internal"
+    (DeclarationVisibility.Private) == "private"
   }
 }

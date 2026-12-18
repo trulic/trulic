@@ -27,13 +27,14 @@ public class BinderQuickFixTests
             }
 
             pure IsClosed(s: OrderStatus): Boolean
-              verify "closed" {
-                (OrderStatus.Closed("x")) == true
-                (OrderStatus.Draft) == false
-              }
             {
               return match s {
                 {{arms}}
+              }
+
+              verify "closed" {
+                (OrderStatus.Closed("x")) == true
+                (OrderStatus.Draft) == false
               }
             }
             """;

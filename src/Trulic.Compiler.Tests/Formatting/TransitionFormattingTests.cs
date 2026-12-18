@@ -35,9 +35,7 @@ public class TransitionFormattingTests
                 Knock: [Open, Shut] => unchanged
                 never ever Shut => Shut
 
-                verify "closing" {
-                  Close(Open) == Shut
-                }
+                verify "closing" { Close(Open) == Shut }
               }
             }
 

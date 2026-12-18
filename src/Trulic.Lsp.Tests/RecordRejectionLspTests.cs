@@ -34,28 +34,30 @@ public class RecordRejectionLspTests
 
         pure Open(balance: Integer): Integer
           rejects Account.Negative
-          verify "opens or rejects" {
-            (5) == 5
-            (-1) rejects Account.Negative
-          }
         {
           if (balance < 0) {
             reject Account.Negative
           }
           return balance
+
+          verify "opens or rejects" {
+            (5) == 5
+            (-1) rejects Account.Negative
+          }
         }
 
         pure Post(total: Integer): Integer
           rejects Ledger.Overdrawn
-          verify "posts or rejects" {
-            (3) == 3
-            (-3) rejects Ledger.Overdrawn
-          }
         {
           if (total < 0) {
             reject Overdrawn
           }
           return total
+
+          verify "posts or rejects" {
+            (3) == 3
+            (-3) rejects Ledger.Overdrawn
+          }
         }
         """;
 
@@ -91,10 +93,10 @@ public class RecordRejectionLspTests
 
     [Theory]
     [InlineData(17, 19, 6, 30)]   // rejects Account.Negative
-    [InlineData(20, 26, 6, 30)]   // (-1) rejects Account.Negative
-    [InlineData(24, 20, 6, 30)]   // reject Account.Negative;
-    [InlineData(30, 18, 13, 28)]  // rejects Ledger.Overdrawn
-    [InlineData(37, 12, 13, 28)]  // reject Overdrawn; (bare)
+    [InlineData(26, 26, 6, 30)]   // (-1) rejects Account.Negative
+    [InlineData(20, 20, 6, 30)]   // reject Account.Negative;
+    [InlineData(31, 18, 13, 28)]  // rejects Ledger.Overdrawn
+    [InlineData(34, 12, 13, 28)]  // reject Overdrawn; (bare)
     public void Definition_OfEverySpelling_IsTheChecksName(int line, int column, int checkLine, int checkColumn)
     {
         var definition = DefinitionResolver.Resolve(Open(), Uri, line, column);
@@ -106,7 +108,7 @@ public class RecordRejectionLspTests
     [Fact]
     public void Hover_OnAShapesRejection_PrintsTheScopedNameTheConditionAndTheMessage()
     {
-        var hover = HoverProvider.GetHover(Open(), Uri, 20, 26);
+        var hover = HoverProvider.GetHover(Open(), Uri, 26, 26);
 
         Assert.NotNull(hover);
         Assert.Equal(
@@ -118,7 +120,7 @@ public class RecordRejectionLspTests
     [Fact]
     public void Hover_OnAnEntitysBareRejection_PrintsTheScopedName()
     {
-        var hover = HoverProvider.GetHover(Open(), Uri, 37, 12);
+        var hover = HoverProvider.GetHover(Open(), Uri, 34, 12);
 
         Assert.NotNull(hover);
         Assert.Equal(
@@ -133,7 +135,7 @@ public class RecordRejectionLspTests
         var references = ReferencesResolver.Resolve(Open(), Uri, 6, 30, includeDeclaration: true);
 
         Assert.Equal(
-            new[] { (6, 30), (17, 19), (20, 26), (24, 20) },
+            new[] { (6, 30), (17, 19), (20, 20), (26, 26) },
             references.Select(r => (r.Line, r.Column)).OrderBy(p => p.Item1).ThenBy(p => p.Item2).ToArray());
     }
 
@@ -152,8 +154,8 @@ public class RecordRejectionLspTests
     [Fact]
     public void Completion_AfterTheShapeName_OffersItsRejections()
     {
-        // After `Account.` on line 24: `    reject Account.` ends at column 19.
-        var completions = CompletionProvider.GetCompletions(Open(), Uri, 24, 20);
+        // After `Account.` on line 20: `    reject Account.` ends at column 19.
+        var completions = CompletionProvider.GetCompletions(Open(), Uri, 20, 20);
 
         var rejection = Assert.Single(completions, c => c.Label == "Negative");
         Assert.Equal(CompKind.EnumMember, rejection.Kind);

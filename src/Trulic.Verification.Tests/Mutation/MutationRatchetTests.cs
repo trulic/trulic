@@ -28,8 +28,8 @@ public sealed class MutationRatchetTests
     [InlineData(true)]
     public void VisibilityToggle_InvalidatesMeasurementsWithoutChangingExecutableHash(bool baseline)
     {
-        var publicModule = TrulicParser.Parse("module Probe.Visibility pure Same(n: Integer): Integer verify \"one\" { (1) == 1 } { return n }");
-        var privateModule = TrulicParser.Parse("module Probe.Visibility private pure Same(n: Integer): Integer verify \"one\" { (1) == 1 } { return n }");
+        var publicModule = TrulicParser.Parse("module Probe.Visibility pure Same(n: Integer): Integer {\n  return n\n\n  verify \"one\" { (1) == 1 }\n}");
+        var privateModule = TrulicParser.Parse("module Probe.Visibility private pure Same(n: Integer): Integer {\n  return n\n\n  verify \"one\" { (1) == 1 }\n}");
         Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([publicModule]).Diagnostics);
         Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([privateModule]).Diagnostics);
         const string target = "Probe.Visibility.Same";
@@ -52,20 +52,22 @@ public sealed class MutationRatchetTests
 
         /// Identity.
         pure Same(n: Integer): Integer
+        {
+          return n
+
           verify "identity" {
             (1) == 1
           }
-        {
-          return n
         }
 
         /// Successor.
         pure Next(n: Integer): Integer
+        {
+          return n + 1
+
           verify "successor" {
             (1) == 2
           }
-        {
-          return n + 1
         }
         """;
 
@@ -243,27 +245,30 @@ public sealed class MutationRatchetTests
         module Probe.Judged
 
         pure Inner(n: Integer): Integer
+        {
+          return n + 1
+
           verify "inner" {
             (1) == 2
           }
-        {
-          return n + 1
         }
 
         pure Outer(n: Integer): Integer
+        {
+          return Inner(n) * 2
+
           verify "outer" {
             (1) == 4
           }
-        {
-          return Inner(n) * 2
         }
 
         pure Apart(n: Integer): Integer
+        {
+          return n
+
           verify "apart" {
             (1) == 1
           }
-        {
-          return n
         }
         """;
 

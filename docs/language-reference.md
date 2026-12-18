@@ -7211,12 +7211,13 @@ shape Receipt {
 pure Ship(qty: Quantity): Receipt
     rejects OrderError
     check qty <= 10 rejects OrderError.LimitExceeded
+{
+    return Receipt { Units: qty }
+
     verify "per order limit" {
         (11) rejects OrderError.LimitExceeded
         (10) is { Units: 10 }
     }
-{
-    return Receipt { Units: qty }
 }
 ```
 
@@ -8180,14 +8181,18 @@ const BaseLimit: Integer = 10
 const ApprovalLimit: Integer = Doubled(BaseLimit)
 
 pure Doubled(n: Integer): Integer
+{
+  return n * 2
+
   verify "doubles" {
     (3) == 6
   }
-{
-  return n * 2
 }
 
 pure NeedsApproval(total: Integer): Boolean
+{
+  return total > ApprovalLimit
+
   verify "the limit" {
     (19) == false
     (20) == false
@@ -8196,8 +8201,6 @@ pure NeedsApproval(total: Integer): Boolean
   verify "above the limit needs approval" forall (total) where total > 20 {
     (total) == true
   }
-{
-  return total > ApprovalLimit
 }
 ```
 
@@ -8219,11 +8222,12 @@ module Docs.ConstantCycle
 const Limit: Integer = Twice()
 
 pure Twice(): Integer
+{
+  return Limit * 2
+
   verify "twice" {
     () == 40
   }
-{
-  return Limit * 2
 }
 ```
 

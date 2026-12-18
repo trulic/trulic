@@ -24,10 +24,11 @@ public class FallOffAnalyzerTests
             module Test.Deep
 
             pure F(n: Integer): Integer
-              verify "v" { (0) == 0 }
             {
               {{nested}}
               return n
+
+              verify "v" { (0) == 0 }
             }
             """;
 
@@ -48,9 +49,6 @@ public class FallOffAnalyzerTests
             error Fault { Neg }
 
             pure Branches(n: Integer): Integer
-              verify "v" {
-                (1) == 1
-              }
             {
               if (n > 0) {
                 return 1
@@ -58,31 +56,37 @@ public class FallOffAnalyzerTests
                 return 2
               }
               return 3
+
+              verify "v" {
+                (1) == 1
+              }
             }
 
             pure Arms(b: Boolean): Integer rejects Fault
-              verify "v" {
-                (true) == 1
-                (false) rejects Fault.Neg
-              }
             {
               match b {
                 true => return 1
                 false => reject Fault.Neg
               }
               return 3
+
+              verify "v" {
+                (true) == 1
+                (false) rejects Fault.Neg
+              }
             }
 
             pure Nested(n: Integer): Integer
-              verify "v" {
-                (1) == 1
-              }
             {
               if (n > 0) {
                 return 1
                 let y = 2
               }
               return n
+
+              verify "v" {
+                (1) == 1
+              }
             }
             """;
 
@@ -92,9 +96,9 @@ public class FallOffAnalyzerTests
 
         Assert.Equal(
             [
-                "Error 15:3 Function 'Branches': the statement at line 15 is unreachable: both branches of the `if` at line 10 return or reject. | remove it and the statements after it",
-                "Error 28:3 Function 'Arms': the statement at line 28 is unreachable: every arm of the `match` at line 24 returns or rejects. | remove it and the statements after it",
-                "Error 38:5 Function 'Nested': the statement at line 38 is unreachable: the `return` at line 37 leaves the function. | remove it and the statements after it",
+                "Error 12:3 Function 'Branches': the statement at line 12 is unreachable: both branches of the `if` at line 7 return or reject. | remove it and the statements after it",
+                "Error 25:3 Function 'Arms': the statement at line 25 is unreachable: every arm of the `match` at line 21 returns or rejects. | remove it and the statements after it",
+                "Error 37:5 Function 'Nested': the statement at line 37 is unreachable: the `return` at line 36 leaves the function. | remove it and the statements after it",
             ],
             diagnostics);
     }
@@ -107,10 +111,6 @@ public class FallOffAnalyzerTests
             module Test.Guard
 
             pure F(n: Integer): Integer
-              verify "v" {
-                (1) == 1
-                (0) == 0
-              }
             {
               if (n > 0) {
                 return 1
@@ -122,6 +122,11 @@ public class FallOffAnalyzerTests
                 }
               }
               return n
+
+              verify "v" {
+                (1) == 1
+                (0) == 0
+              }
             }
             """;
 

@@ -23,16 +23,14 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
     private static readonly string Untaken = """
         module Test.Sign
 
-        pure Sign(n: Integer): Integer
-            verify "positive" {
-                (0) == 1
-            }
-        {
+        pure Sign(n: Integer): Integer {
             if (n < 0) {
                 return -1
             } else {
                 return 1
             }
+
+            verify "positive" { (0) == 1 }
         }
         """.ReplaceLineEndings("\n");
 
@@ -51,7 +49,7 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
         Assert.Equal(2, lines.Length);
         var match = System.Text.RegularExpressions.Regex.Match(
             lines[0],
-            $@"^  {severity} TRULIC3005 Module\.trulic\(8,16\): Sign: then branch of `if \(n < 0\)` \(line 8\) is reached by no verify row\. The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
+            $@"^  {severity} TRULIC3005 Module\.trulic\(4,16\): Sign: then branch of `if \(n < 0\)` \(line 4\) is reached by no verify row\. The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
         Assert.True(match.Success, $"Unexpected diagnostic:\n{lines[0]}");
         Assert.True(long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) < 0);
         Assert.Equal(verdict, lines[1]);
@@ -63,15 +61,15 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
         const string source = """
             module Dx.Rates
 
-            pure Band(n: Integer): Boolean
-                verify "boundary" {
-                    (-1) == false
-                    (0) == false
-                }
-            {
+            pure Band(n: Integer): Boolean {
                 return match n {
                     < 0 => true
                     _ => false
+                }
+
+                verify "boundary" {
+                    (-1) == false
+                    (0) == false
                 }
             }
             """;
@@ -82,11 +80,11 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
             Assert.Equal(1, exit);
             Assert.Equal(
                 """
-                  FAIL Module.trulic(5,9) Band "boundary" row 1 (n = -1)
+                  FAIL Module.trulic(10,9) Band "boundary" row 1 (n = -1)
                        expected false
                        actual   true
-                       Band selected arm `< 0 => true` at 10:9
-                  ERR TRULIC3005 Module.trulic(10,9): Band: arm `< 0 => true` (line 10) needs passing evidence. Band "boundary" row 1 at 5:9 reached it and failed.
+                       Band selected arm `< 0 => true` at 5:9
+                  ERR TRULIC3005 Module.trulic(5,9): Band: arm `< 0 => true` (line 5) needs passing evidence. Band "boundary" row 1 at 10:9 reached it and failed.
                 """.ReplaceLineEndings("\n"), output.ReplaceLineEndings("\n").Split("╭", StringSplitOptions.None)[0].TrimEnd());
         }
         var (fix, _) = CliCommandHarness.RunIn<CompileFixCommand>(input, "fix");
@@ -102,15 +100,15 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
 
             tag Vault propagates redacts
 
-            pure Band(n: @Vault Integer): Integer
-                verify "boundary" {
-                    (1234567) == 9876543
-                    (0) == 0
-                }
-            {
+            pure Band(n: @Vault Integer): Integer {
                 return match n {
                     > 0 => 5432167
                     _ => 0
+                }
+
+                verify "boundary" {
+                    (1234567) == 9876543
+                    (0) == 0
                 }
             }
             """;
@@ -120,15 +118,15 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             """
-              FAIL Module.trulic(7,9) Band "boundary" row 1 ([redacted])
+              FAIL Module.trulic(12,9) Band "boundary" row 1 ([redacted])
                    expected [redacted]
                    actual   [redacted]
-                   Band selected [redacted] at 12:9
-              ERR TRULIC3005 Module.trulic(12,9): Band: this outcome needs passing evidence. Band "boundary" row 1 at 7:9 reached it and failed.
+                   Band selected [redacted] at 7:9
+              ERR TRULIC3005 Module.trulic(7,9): Band: this outcome needs passing evidence. Band "boundary" row 1 at 12:9 reached it and failed.
             """.ReplaceLineEndings("\n"), output.ReplaceLineEndings("\n").Split("╭", StringSplitOptions.None)[0].TrimEnd());
         BuildReportTests.Check(input, ("Band_boundary_Case1", "Failed"), ("Band_boundary_Case2", "Passed"),
-            ("vc.table.reach.Band.12_9", "Passed"), ("vc.table.reach.Band.13_9", "Passed"),
-            ("TRULIC3005 Dx.Rates.Band (12,9)", "Failed"), ("Mutation skipped Dx.Rates.Band", "Failed"));
+            ("vc.table.reach.Band.7_9", "Passed"), ("vc.table.reach.Band.8_9", "Passed"),
+            ("TRULIC3005 Dx.Rates.Band (7,9)", "Failed"), ("Mutation skipped Dx.Rates.Band", "Failed"));
         foreach (var text in new[] { output, File.ReadAllText(Path.Combine(input, "cases.xml")), File.ReadAllText(Path.Combine(input, "cases.trx")) })
             Assert.DoesNotMatch("1234567|9876543|5432167", text);
     }
@@ -153,12 +151,10 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
         const string source = """
             module Shipping.Rates
 
-            pure Fee(rush: Boolean): Integer
-                verify "standard" {
-                    (false) == 5
-                }
-            {
+            pure Fee(rush: Boolean): Integer {
                 return rush ? 12 : 5
+
+                verify "standard" { (false) == 5 }
             }
             """;
         var input = Workspace(source, $$"""{ "diagnostics": { "TRULIC3005": "{{severity}}" } }""");
@@ -168,11 +164,11 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
             var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
             Assert.Equal(1, exit);
             Assert.Equal([ignored,
-                "  ERR TRULIC3005 Module.trulic(8,19): Fee: then branch of `rush ? …` (line 8) is reached by no verify row. The inputs (rush = true) reach it: `trulic compile fix` adds the row `(true) == ___`, and the expected value is yours to state",
+                "  ERR TRULIC3005 Module.trulic(4,19): Fee: then branch of `rush ? …` (line 4) is reached by no verify row. The inputs (rush = true) reach it: `trulic compile fix` adds the row `(true) == ___`, and the expected value is yours to state",
                 "Build failed."], CliCommandHarness.DiagnosticsAndVerdict(output.ReplaceLineEndings("\n").Replace("\nexpected value", " expected value", StringComparison.Ordinal)));
         }
         File.WriteAllText(Path.Combine(input, "Module.trulic"),
-            source.Replace("(false) == 5", "(false) == 5\n        (true) == 12", StringComparison.Ordinal) + "\n");
+            source.Replace("{ (false) == 5 }", "{\n        (false) == 5\n        (true) == 12\n    }", StringComparison.Ordinal) + "\n");
         var repaired = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
         Assert.Equal(0, repaired.ExitCode);
         Assert.Equal([ignored, "Build passed."], CliCommandHarness.DiagnosticsAndVerdict(repaired.Output));

@@ -180,11 +180,6 @@ public class MutationVariantBenchmarks
 
         pure Take(amount: Decimal): Decimal
           rejects TransferError
-          verify "take" {
-            (5.0) == 5.0
-            (0.0) rejects TransferError.Empty
-            (10.0) rejects TransferError.Late
-          }
         {
           if (amount <= 0.0) {
             reject TransferError.Empty
@@ -193,6 +188,12 @@ public class MutationVariantBenchmarks
             reject TransferError.Late
           }
           return amount
+
+          verify "take" {
+            (5.0) == 5.0
+            (0.0) rejects TransferError.Empty
+            (10.0) rejects TransferError.Late
+          }
         }
         """;
 
@@ -233,25 +234,27 @@ public class MutationVariantBenchmarks
         }
 
         pure Subtotal(a: Integer, b: Integer): Integer
+        {
+          return a + b
+
           verify "adds" {
             (2, 3) == 5
             (10, 0) == 10
           }
-        {
-          return a + b
         }
 
         pure Grade(n: Integer): Integer
-          verify "graded" {
-            (5) == 0
-            (20) == 1
-            (10) == 1
-          }
         {
           if (n < 10) {
             return 0
           }
           return 1
+
+          verify "graded" {
+            (5) == 0
+            (20) == 1
+            (10) == 1
+          }
         }
         """;
 
@@ -298,25 +301,27 @@ public class MutationVariantBenchmarks
         }
 
         pure Subtotal(a: Integer, b: Integer): Integer
+        {
+          return a + b
+
           verify "adds" {
             (2, 3) == 5
             (10, 0) == 10
           }
-        {
-          return a + b
         }
 
         pure Grade(n: Integer): Integer
-          verify "graded" {
-            (5) == 0
-            (20) == 1
-            (10) == 1
-          }
         {
           if (n <= 10) {
             return 0
           }
           return 1
+
+          verify "graded" {
+            (5) == 0
+            (20) == 1
+            (10) == 1
+          }
         }
         """;
 }

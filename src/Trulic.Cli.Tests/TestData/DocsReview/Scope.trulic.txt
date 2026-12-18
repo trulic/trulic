@@ -7,16 +7,20 @@ error Fault {
 pure Admit(n: Integer): Integer
   rejects Fault
   check n >= 0 rejects Fault.Negative
+{
+  return n;
+
   verify "admission" {
     (0) == 0
     (-1) rejects Fault.Negative
   }
-{
-  return n;
 }
 
 pure Nonnegative(n: Integer): Boolean
   rejects Fault
+{
+  return Admit(n) >= 0;
+
   verify "both paths" {
     (0) == true
     (-1) rejects Fault.Negative
@@ -24,6 +28,4 @@ pure Nonnegative(n: Integer): Boolean
   verify "result" forall (n) {
     (n) == true
   }
-{
-  return Admit(n) >= 0;
 }

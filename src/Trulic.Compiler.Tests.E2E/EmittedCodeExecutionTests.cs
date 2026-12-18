@@ -25,11 +25,12 @@ public class EmittedCodeExecutionTests
             module Test.Names
             shape Item { Count: Integer }
             pure Total(xs: List<Item>, null: Integer): Integer
-              verify "sum" { (xs: [Item { Count: 2 }], null: 3) == 6 }
             {
               let and = xs.map(x => x.Count).sum(x => x)
               let or = xs.Length
               return and + or + null
+
+              verify "sum" { (xs: [Item { Count: 2 }], null: 3) == 6 }
             }
             """;
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
@@ -42,30 +43,33 @@ public class EmittedCodeExecutionTests
         const string source = """
             module Test.Tables
             pure Zero(): Integer
-              verify "output" { () == 7 }
             {
               return table () { () => 7 }
+
+              verify "output" { () == 7 }
             }
             pure One(a: Boolean): Integer
-              verify "output" {
-                (true) == 1
-                (false) == 2
-              }
             {
               return table (a) {
                 (true) => 1
                 (false) => 2
               }
+
+              verify "output" {
+                (true) == 1
+                (false) == 2
+              }
             }
             pure Two(a: Boolean, b: Boolean): Integer
-              verify "output" {
-                (a: true, b: false) == 3
-                (a: false, b: true) == 4
-              }
             {
               return table (a, b) {
                 (true, false) => 3
                 (_, _) => 4
+              }
+
+              verify "output" {
+                (a: true, b: false) == 3
+                (a: false, b: true) == 4
               }
             }
             """;
@@ -82,17 +86,25 @@ public class EmittedCodeExecutionTests
         var source = """
             module Probe.Pipes
             pure Formula(a: Boolean, b: Boolean): Boolean
+            {
+              return a || b
+
               verify "values" { (a: false, b: false) == false
                 (a: true, b: false) == true }
-            { return a || b }
+            }
             pure Cases(a: Boolean, b: Boolean): Boolean
+            { return match a || b { true => true
+                false => false }
+
               verify "arms" { (a: false, b: false) == false
                 (a: true, b: false) == true }
-            { return match a || b { true => true
-                false => false } }
+            }
             pure Literal(): String
+            {
+              return "a\\|b"
+
               verify "literal" { () == "a\\|b" }
-            { return "a\\|b" }
+            }
 
             type Gate: Boolean
               check value || value rejects InvalidGate("a|b")
@@ -119,7 +131,7 @@ public class EmittedCodeExecutionTests
             + (hasFinalElse ? " else { return 3 }" : "")
             + (shortForm ? "" : " }") + (hasFinalElse ? "" : "\n return 3");
         var function = LoadFunction("module Test.Chain\npure Pick(n: Integer): Integer "
-            + "verify \"signs\" { (-1) == 1\n (0) == 2\n (1) == 3 } {\n " + body + "\n}",
+            + "{\n " + body + "\n verify \"signs\" { (-1) == 1\n (0) == 2\n (1) == 3 }\n}",
             "Test.Chain.ChainFunctions", "Pick");
         Assert.Equal(new object?[] { 1L, 2L, 3L }, new long[] { -1, 0, 1 }
             .Select(value => function.Invoke(null, [value])).ToArray());
@@ -625,7 +637,11 @@ public class EmittedCodeExecutionTests
         var assembly = LoadAssembly("""
             module Capture
             shape Trulic { Value: Integer }
-            pure Third(): Rational verify "third" { () == 1 / 3 } { return 1 / 3 }
+            pure Third(): Rational {
+              return 1 / 3
+
+              verify "third" { () == 1 / 3 }
+            }
             """);
         Assert.Equal(new Rational(1, 3), assembly.GetType("Capture.CaptureFunctions")!.GetMethod("Third")!.Invoke(null, null));
     }
@@ -642,8 +658,11 @@ public class EmittedCodeExecutionTests
         var assembly = LoadAssembly($$"""
             module Test.ExactComparison
             pure Equal(x: {{type}}): Boolean
+            {
+              return x == {{literal}}
+
               verify "one" { (1) == {{expected.ToString().ToLowerInvariant()}} }
-            { return x == {{literal}} }
+            }
             """);
         object input = type switch { "Integer" => (object)1L, "Decimal" => (object)1m, _ => new Rational(1) };
         Assert.Equal(expected, assembly.GetType("Test.ExactComparison.ExactComparisonFunctions")!.GetMethod("Equal")!.Invoke(null, [input]));
@@ -658,8 +677,11 @@ public class EmittedCodeExecutionTests
         var assembly = LoadAssembly($$"""
             module Test.FoldDestination
             pure Total(xs: List<Integer>): {{destination}}
+            {
+              return xs.fold(0, (acc, item) => acc + item)
+
               verify "sum" { ([1, 2]) == 3 }
-            { return xs.fold(0, (acc, item) => acc + item) }
+            }
             """);
         var total = assembly.GetType("Test.FoldDestination.FoldDestinationFunctions")!.GetMethod("Total")!;
         object expected = destination switch { "Integer" => (object)3L, "Decimal" => (object)3m, _ => new Rational(3) };
@@ -681,11 +703,14 @@ public class EmittedCodeExecutionTests
         var total = LoadFunction($$"""
             module Test.FoldWidens
             pure Total(xs: List<Integer>): Rational
+            {
+              return xs.fold(0, (acc, x) => {{step}})
+
               verify "v" {
                 ([1, 0, 0]) == 3
                 ([1]) == 0
               }
-            { return xs.fold(0, (acc, x) => {{step}}) }
+            }
             """, "Test.FoldWidens.FoldWidensFunctions", "Total");
         Assert.Equal(new Rational(3), total.Invoke(null, [TrulicList.Of(1L, 0L, 0L)]));
     }
@@ -701,14 +726,15 @@ public class EmittedCodeExecutionTests
             union Choice(Integer, Decimal)
 
             pure Pick(c: Boolean, u: Integer, d: Decimal): Choice
-              verify "v" {
-                (true, 1, 2.5) == 1
-                (false, 1, 2.5) == Choice.Decimal(2.5)
-              }
             {
               return match c {
                 true => u
                 _ => d
+              }
+
+              verify "v" {
+                (true, 1, 2.5) == 1
+                (false, 1, 2.5) == Choice.Decimal(2.5)
               }
             }
             """, "Test.UnionArms.UnionArmsFunctions", "Pick");
@@ -735,10 +761,6 @@ public class EmittedCodeExecutionTests
             pure Label(xs: List<Integer>, cut: Integer): List<String>
               rejects E
               check xs.Length > 0 rejects E.Empty
-              verify "labels" {
-                ([1, 5], 4) == ["small", "large"]
-                ([], 4) rejects E.Empty
-              }
             {
               return xs.map(x => {
                 let size = x < cut ? Size.Small : Size.Large
@@ -751,12 +773,14 @@ public class EmittedCodeExecutionTests
                   }
                 }
               })
+
+              verify "labels" {
+                ([1, 5], 4) == ["small", "large"]
+                ([], 4) rejects E.Empty
+              }
             }
 
             pure Capped(xs: List<Integer>, cap: Integer): Integer
-              verify "caps" {
-                ([1, 9, 2], 5) == 8
-              }
             {
               return xs.fold(0, (acc, x) => {
                 if (x > cap) {
@@ -764,6 +788,10 @@ public class EmittedCodeExecutionTests
                 }
                 return acc + x
               })
+
+              verify "caps" {
+                ([1, 9, 2], 5) == 8
+              }
             }
             """);
         var functions = assembly.GetType("Test.BlockLambda.BlockLambdaFunctions")!;
@@ -786,19 +814,17 @@ public class EmittedCodeExecutionTests
             module Test.BlockJoin
 
             pure Widen(xs: List<Integer>): List<Rational>
-              verify "v" {
-                ([1, 2]) == [1, 2]
-              }
             {
               return xs.map(x => {
                 return x
               })
+
+              verify "v" {
+                ([1, 2]) == [1, 2]
+              }
             }
 
             pure Mixed(xs: List<Integer>): Rational
-              verify "v" {
-                ([1, 0]) == 2.5
-              }
             {
               return xs.sum(x => {
                 if (x > 0) {
@@ -806,12 +832,13 @@ public class EmittedCodeExecutionTests
                 }
                 return 1.5
               })
+
+              verify "v" {
+                ([1, 0]) == 2.5
+              }
             }
 
             pure Lists(xs: List<Integer>): Rational
-              verify "v" {
-                ([1, 0, 2]) == 4.5
-              }
             {
               return xs.map(x => {
                 if (x == 0) {
@@ -819,16 +846,21 @@ public class EmittedCodeExecutionTests
                 }
                 return [x]
               }).sum(ys => ys.sum(y => y))
+
+              verify "v" {
+                ([1, 0, 2]) == 4.5
+              }
             }
 
             pure Nested(xs: List<Integer>): List<List<Decimal>>
-              verify "v" {
-                ([1]) == [[1]]
-              }
             {
               return xs.map(x => {
                 return [x]
               })
+
+              verify "v" {
+                ([1]) == [[1]]
+              }
             }
             """);
         var functions = assembly.GetType("Test.BlockJoin.BlockJoinFunctions")!;
@@ -847,8 +879,11 @@ public class EmittedCodeExecutionTests
         var method = LoadFunction("""
             module Test.Literal
             pure Value(): Rational
+            {
+              return 10000000000000000000000000000000000000001
+
               verify "literal" { () == 10000000000000000000000000000000000000001 }
-            { return 10000000000000000000000000000000000000001 }
+            }
             """, "Test.Literal.LiteralFunctions", "Value");
         Assert.Equal(new Rational(System.Numerics.BigInteger.Pow(10, 40) + 1), method.Invoke(null, null));
     }
@@ -932,41 +967,74 @@ public class EmittedCodeExecutionTests
             module Test.RationalPath
             type Part: Rational
             pure Alias(x: Part): Rational
+            {
+              return x * 0.5
+
               verify "alias" { (0.5) == 0.25 }
-            { return x * 0.5 }
+            }
             pure TinyGrid(): Rational
+            {
+              return 1 / 3 rounded Floor by 0.0000000000000000000000000000000000000001
+
               verify "tiny" { () == 0.3333333333333333333333333333333333333333 }
-            { return 1 / 3 rounded Floor by 0.0000000000000000000000000000000000000001 }
+            }
             pure ThroughList(): List<Rational>
+            {
+              return [1, 2].map(x => x / 3)
+
               verify "mapped" { () == [1 / 3, 2 / 3] }
-            { return [1, 2].map(x => x / 3) }
+            }
             pure Joined(flag: Boolean): Rational
+            {
+              return flag ? 1 / 3 : 1
+
               verify "branches" {
                 (true) == 1 / 3
                 (false) == 1
               }
-            { return flag ? 1 / 3 : 1 }
+            }
             pure Third(): Rational
+            {
+              let share = 1 / 3; return share
+
               verify "third" { () == 1 / 3 }
-            { let share = 1 / 3; return share }
+            }
             pure Product(a: Decimal, b: Decimal): Rational
+            {
+              return a * b
+
               verify "product" { (0.1, 0.2) == 0.02 }
-            { return a * b }
+            }
             pure Settle(): Decimal
+            {
+              let share = 1 / 3; return (share rounded HalfEven by 0.01).toDecimalExact()
+
               verify "settled" { () == 0.33 }
-            { let share = 1 / 3; return (share rounded HalfEven by 0.01).toDecimalExact() }
+            }
             pure Whole(): Integer
+            {
+              return (1 / 3 rounded Ceiling to 0).toIntegerExact()
+
               verify "whole" { () == 1 }
-            { return (1 / 3 rounded Ceiling to 0).toIntegerExact() }
+            }
             pure Fold(xs: List<Integer>): Rational
+            {
+              return xs.fold(0, (acc, x) => acc + x)
+
               verify "sum" { ([1, 2]) == 3 }
-            { return xs.fold(0, (acc, x) => acc + x) }
+            }
             pure Overflow(a: Integer): Rational
+            {
+              return a + 1
+
               verify "one" { (1) == 2 }
-            { return a + 1 }
+            }
             pure Narrow(x: Rational): Decimal
+            {
+              return x.toDecimalExact()
+
               verify "exact" { (0.25) == 0.25 }
-            { return x.toDecimalExact() }
+            }
             """);
         var type = assembly.GetType("Test.RationalPath.RationalPathFunctions")!;
         var part = Activator.CreateInstance(assembly.GetType("Test.RationalPath.Part")!, new Rational(1, 2));
@@ -999,6 +1067,9 @@ public class EmittedCodeExecutionTests
             pure ModOp(a: Integer, b: Integer): Integer
               rejects MathError
               check b != 0 rejects MathError.Zero
+            {
+              return a.mod(b)
+
               verify "quadrants" {
                 (7, 3) == 1
                 (-7, 3) == 2
@@ -1006,11 +1077,14 @@ public class EmittedCodeExecutionTests
                 (-7, -3) == 2
                 (7, 0) rejects MathError.Zero
               }
-            { return a.mod(b) }
+            }
 
             pure RemOp(a: Integer, b: Integer): Integer
               rejects MathError
               check b != 0 rejects MathError.Zero
+            {
+              return a.rem(b)
+
               verify "quadrants" {
                 (7, 3) == 1
                 (-7, 3) == -1
@@ -1018,7 +1092,7 @@ public class EmittedCodeExecutionTests
                 (-7, -3) == -1
                 (7, 0) rejects MathError.Zero
               }
-            { return a.rem(b) }
+            }
             """);
         var type = assembly.GetType("Test.IntModRem.IntModRemFunctions")!;
         var mod = type.GetMethod("ModOp")!;
@@ -1050,11 +1124,12 @@ public class EmittedCodeExecutionTests
             module Test.Exec
 
             pure Add(a: Integer, b: Integer): Integer
+            {
+              return a + b
+
               verify "Add sums its operands" {
                 (17, 25) == 42
               }
-            {
-              return a + b
             }
             """);
 
@@ -1110,9 +1185,10 @@ public class EmittedCodeExecutionTests
             module Test.Guard
 
             pure AddOne(x: Integer): Integer
-              verify "adds one" { (1) == 2 }
             {
               return x + 1
+
+              verify "adds one" { (1) == 2 }
             }
             """, "Test.Guard.GuardFunctions", "AddOne");
 
@@ -1299,8 +1375,11 @@ public class EmittedCodeExecutionTests
             type Quantity: Positive
 
             pure Make(n: Integer): Quantity
+            {
+              return Quantity(n)
+
               verify "constructs" { (4) == 4 }
-            { return Quantity(n) }
+            }
             """);
 
         var make = assembly.GetType("Test.AliasCalls.AliasCallsFunctions")!
@@ -1326,14 +1405,23 @@ public class EmittedCodeExecutionTests
             import Test.AliasLibrary as Lib
 
             pure Bare(): Marker
+            {
+              return Marker("bare")
+
               verify "bare" { () == Marker("bare") }
-            { return Marker("bare") }
+            }
             pure Short(): Marker
+            {
+              return Lib.Marker("short")
+
               verify "short" { () == Lib.Marker("short") }
-            { return Lib.Marker("short") }
+            }
             pure Full(): Marker
+            {
+              return Test.AliasLibrary.Marker("full")
+
               verify "full" { () == Test.AliasLibrary.Marker("full") }
-            { return Test.AliasLibrary.Marker("full") }
+            }
             """);
 
         var functions = assembly.GetType("Test.AliasConsumer.AliasConsumerFunctions")!;
@@ -1350,12 +1438,18 @@ public class EmittedCodeExecutionTests
             type Marker: String
 
             pure Marker(value: String): String
+            {
+              return "function:" + value
+
               verify "function" { ("x") == "function:x" }
-            { return "function:" + value }
+            }
 
             pure Use(): String
+            {
+              return Marker("x")
+
               verify "call" { () == "function:x" }
-            { return Marker("x") }
+            }
             """);
 
         var use = assembly.GetType(
@@ -1384,12 +1478,18 @@ public class EmittedCodeExecutionTests
               check value > 0 rejects QtyError.NotPositive
 
             pure IsNonZero(q: Quantity): Boolean
+            {
+              return q.Value != 0
+
               verify "a positive quantity is non-zero" { (5) == true }
-            { return q.Value != 0 }
+            }
 
             pure ExceedsZero(q: Quantity): Boolean
+            {
+              return q > 0
+
               verify "a positive quantity exceeds zero" { (5) == true }
-            { return q > 0 }
+            }
             """);
 
         var quantityType = assembly.GetType("Test.Alias.Quantity");
@@ -1427,17 +1527,18 @@ public class EmittedCodeExecutionTests
             }
 
             pure Advice(signal: Signal, urgent: Boolean): String
-              verify "Advice grid" {
-                (Signal.Green, false) == "go"
-                (Signal.Amber, true) == "go"
-                (Signal.Amber, false) == "stop"
-                (Signal.Red, true) == "stop"
-              }
             {
               return table (signal, urgent) {
                 (Green, _) => "go"
                 (Amber, true) => "go"
                 (_, _) => "stop"
+              }
+
+              verify "Advice grid" {
+                (Signal.Green, false) == "go"
+                (Signal.Amber, true) == "go"
+                (Signal.Amber, false) == "stop"
+                (Signal.Red, true) == "stop"
               }
             }
             """);
@@ -1491,11 +1592,14 @@ public class EmittedCodeExecutionTests
             pure F(x: Integer): Integer
               rejects E
               check x > 0 rejects E.Bad(Amount { Total: 1 } with { Total: x })
+            {
+              return x
+
               verify "values" {
                 (1) == 1
                 (0) rejects E.Bad
               }
-            { return x }
+            }
             """;
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
         var function = LoadFunction(source, "Test.Clause.ClauseFunctions", "F");
@@ -1562,13 +1666,14 @@ public class EmittedCodeExecutionTests
             }
 
             pure Describe(e: Rej): Integer
-              verify "a" { (Rej.Nope) is 1 }
-              verify "b" { (Rej.Late) is 2 }
-              verify "c" { (Rej.Deep(7)) is 7 }
             {
               return match e {
                 {{arms}}
               };
+
+              verify "a" { (Rej.Nope) is 1 }
+              verify "b" { (Rej.Late) is 2 }
+              verify "c" { (Rej.Deep(7)) is 7 }
             }
             """);
 
@@ -1604,134 +1709,199 @@ public class EmittedCodeExecutionTests
             module Test.Round749
             type Count: Integer
             pure Capped(d: Decimal): Rational
+            {
+              return d rounded HalfEven to 2
+
               verify "two places, ties to even" { (2.345) == 2.34 }
-            { return d rounded HalfEven to 2 }
+            }
             pure Percent(share: Decimal): Rational
+            {
+              return share * 100.0 rounded HalfEven to 1
+
               verify "rounds the product" { (0.12345) == 12.3 }
-            { return share * 100.0 rounded HalfEven to 1 }
+            }
             pure Sum(a: Decimal, b: Decimal): Rational
+            {
+              return (a + b) rounded HalfUp to 2
+
               verify "rounds the sum" { (1.004, 1.004) == 2.01 }
-            { return (a + b) rounded HalfUp to 2 }
+            }
             pure Term(a: Decimal, b: Decimal): Rational
+            {
+              return a + (b rounded HalfUp to 2)
+
               verify "rounds one term" { (1.004, 1.004) == 2.004 }
-            { return a + (b rounded HalfUp to 2) }
+            }
             pure Whole(d: Decimal): Rational
+            {
+              return d rounded HalfUp to 0
+
               verify "nearest whole" { (2.5) == 3 }
-            { return d rounded HalfUp to 0 }
+            }
             pure Band(n: Integer): Rational
+            {
+              return n rounded HalfUp by 10
+
               verify "nearest ten" { (125) == 130 }
-            { return n rounded HalfUp by 10 }
+            }
             pure BandNegative(n: Integer): Rational
+            {
+              return n rounded HalfUp by 10
+
               verify "nearest ten below zero" { (-125) == -130 }
-            { return n rounded HalfUp by 10 }
+            }
             pure Grid(n: Integer): Rational
+            {
+              return n rounded HalfUp by 0.3
+
               verify "a step that does not divide 1" { (1) == 0.9 }
-            { return n rounded HalfUp by 0.3 }
+            }
             pure Nickel(price: Decimal): Rational
+            {
+              return price rounded HalfUp by 0.05
+
               verify "nearest nickel" { (1.02) == 1.00 }
-            { return price rounded HalfUp by 0.05 }
+            }
             pure Share(done: Integer): Rational
+            {
+              return done / 3 * 100 rounded HalfUp to 1
+
               verify "a quotient in the chain is a Decimal" { (1) == 33.3 }
-            { return done / 3 * 100 rounded HalfUp to 1 }
+            }
             pure Twice(n: Integer): Rational
+            {
+              return (n rounded HalfUp by 10) rounded HalfUp by 100
+
               verify "a band of a band" { (123) == 100 }
-            { return (n rounded HalfUp by 10) rounded HalfUp by 100 }
+            }
             pure WholeBand(d: Decimal): Rational
+            {
+              return (d rounded HalfUp to 0) rounded HalfUp by 10
+
               verify "whole, then a band" { (123.4) == 120 }
-            { return (d rounded HalfUp to 0) rounded HalfUp by 10 }
+            }
             pure Mixed(n: Integer, k: Integer): Rational
+            {
+              return n * k rounded HalfUp by 10
+
               verify "a whole product" { (12, 13) == 160 }
-            { return n * k rounded HalfUp by 10 }
+            }
             pure Echo(n: Integer): Integer
+            {
+              return n
+
               verify "identity" { (5) == 5 }
-            { return n }
+            }
             pure AtArgument(n: Integer): Boolean
+            {
+              return Echo((n rounded HalfUp by 10).toIntegerExact()) == 120
+
               verify "an Integer argument takes a long" { (123) == true }
-            { return Echo((n rounded HalfUp by 10).toIntegerExact()) == 120 }
+            }
             pure InSum(d: Decimal, k: Integer): Boolean
+            {
+              return Echo((k + (d rounded HalfUp to 0)).toIntegerExact()) == 4
+
               verify "a whole term in an Integer sum" { (2.5, 1) == true }
-            { return Echo((k + (d rounded HalfUp to 0)).toIntegerExact()) == 4 }
+            }
             pure DecimalTerm(n: Integer, d: Decimal): Rational
+            {
+              return n + (d rounded HalfUp to 2)
+
               verify "a Decimal term makes a Decimal sum" { (1, 2.345) == 3.35 }
-            { return n + (d rounded HalfUp to 2) }
+            }
             pure LetBand(d: Decimal): Rational
-              verify "a band over a whole let" { (123.4) == 120 }
             {
               let m = d rounded HalfUp to 0
               return m rounded HalfUp by 10
+
+              verify "a band over a whole let" { (123.4) == 120 }
             }
             pure LetQuotient(n: Integer): Rational
-              verify "a quotient let is a Decimal" { (1) == 0.25 }
             {
               let s = n / 4
               return s
+
+              verify "a quotient let is a Decimal" { (1) == 0.25 }
             }
             pure LetSum(n: Integer, d: Decimal): Rational
-              verify "a whole term in a sum let" { (1, 2.5) == 4 }
             {
               let s = n + (d rounded HalfUp to 0)
               return s
+
+              verify "a whole term in a sum let" { (1, 2.5) == 4 }
             }
             pure LetBranch(n: Integer, d: Decimal): Rational
-              verify "branches agree on an Integer" { (0, 123.4) == 120 }
             {
               let m = n > 0 ? n : (d rounded HalfUp to 0)
               return m rounded HalfUp by 10
+
+              verify "branches agree on an Integer" { (0, 123.4) == 120 }
             }
             pure LetArm(o: Option<Integer>, d: Decimal): Rational
-              verify "an arm's binder beside a whole rounded result" { (None, 123.4) == 120 }
             {
               let m = match o { Some(j) => j, None => d rounded HalfUp to 0 }
               return m rounded HalfUp by 10
+
+              verify "an arm's binder beside a whole rounded result" { (None, 123.4) == 120 }
             }
             pure LetAnnotated(d: Decimal): Rational
-              verify "an annotated let takes the whole result" { (2.5) == 3 }
             {
               let m: Integer = (d rounded HalfUp to 0).toIntegerExact()
               return m
+
+              verify "an annotated let takes the whole result" { (2.5) == 3 }
             }
             pure LetHex(b: Integer): Rational
-              verify "a band over a hex argument" { (0x7B) == 120 }
             {
               let m = b rounded HalfUp by 10
               return m
+
+              verify "a band over a hex argument" { (0x7B) == 120 }
             }
             pure AliasBranch(c: Count, d: Decimal, p: Boolean): Rational
-              verify "an alias beside a whole rounded result" { (Count(5), 2.5, false) == 3 }
             {
               let x = p ? c : (d rounded HalfUp to 0)
               return x
+
+              verify "an alias beside a whole rounded result" { (Count(5), 2.5, false) == 3 }
             }
             pure AliasBranchEquals(c: Count, d: Decimal, p: Boolean): Boolean
-              verify "joined with no slot" { (Count(5), 2.5, false) == true }
             {
               return (p ? c : (d rounded HalfUp to 0)) == 3
+
+              verify "joined with no slot" { (Count(5), 2.5, false) == true }
             }
             pure Size(xs: List<Rational>): Integer
-              verify "v" { ([1, 2]) == 2 }
             {
               return xs.Length
+
+              verify "v" { ([1, 2]) == 2 }
             }
             pure Thin(x: Integer): Integer
-              verify "v" { (4) == 4 }
             {
               return x
+
+              verify "v" { (4) == 4 }
             }
             pure ListInInteger(d: Decimal, xs: List<Decimal>): Rational
-              verify "a list of whole results is a List<Integer>" { (2.5, [1.5]) == 2 }
             {
               let ys = [d rounded HalfUp to 0]
               return Size(ys) + Size(xs.map(x => x rounded HalfUp to 0)) > 1 ? 2 : 0
+
+              verify "a list of whole results is a List<Integer>" { (2.5, [1.5]) == 2 }
             }
             pure FoldAtArgument(xs: List<Decimal>): Rational
-              verify "the step accumulates at the argument's type" { ([2.5, 1.2]) == 6.0 }
             {
               return Thin(xs.fold(0, (acc, x) => acc + (x rounded HalfUp to 0).toIntegerExact())) * 1.5
+
+              verify "the step accumulates at the argument's type" { ([2.5, 1.2]) == 6.0 }
             }
             pure ReduceAtElement(ks: List<Integer>): Rational
-              verify "the step accumulates at the element's type" { ([12, 3]) == 18.0 }
             {
               return Thin(ks.reduce((acc, k) => acc + (k rounded HalfUp by 10).toIntegerExact())) * 1.5
+
+              verify "the step accumulates at the element's type" { ([12, 3]) == 18.0 }
             }
             """);
         var t = asm.GetType("Test.Round749.Round749Functions")!;
@@ -1793,8 +1963,11 @@ public class EmittedCodeExecutionTests
         var half = LoadFunction("""
             module Test.Div531
             pure Half(a: Integer): Integer
+            {
+              return (a / 2 rounded Floor to 0).toIntegerExact()
+
               verify "halves toward negative infinity" { (6) == 3 }
-            { return (a / 2 rounded Floor to 0).toIntegerExact() }
+            }
             """, "Test.Div531.Div531Functions", "Half");
 
         Assert.Equal(3L, (long)half.Invoke(null, new object[] { 6L })!);
@@ -1813,8 +1986,11 @@ public class EmittedCodeExecutionTests
         var module = TrulicParser.Parse("""
             module Test.Div531Bad
             pure Div(a: Integer): Integer
+            {
+              return a / 2
+
               verify "would halve" { (6) == 3 }
-            { return a / 2 }
+            }
             """);
 
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -1837,14 +2013,23 @@ public class EmittedCodeExecutionTests
         var asm = LoadAssembly("""
             module Test.DivMix
             pure IntRatio(a: Integer): Rational
+            {
+              return a / 2
+
               verify "5/2 = 2.5" { (5) == 2.5 }
-            { return a / 2 }
+            }
             pure IntByDecimal(a: Integer): Rational
+            {
+              return a / 4.0
+
               verify "1/4.0 = 0.25" { (1) == 0.25 }
-            { return a / 4.0 }
+            }
             pure DecByDecimal(a: Decimal): Rational
+            {
+              return a / 4.0
+
               verify "1.0/4.0 = 0.25" { (1.0) == 0.25 }
-            { return a / 4.0 }
+            }
             """);
         var t = asm.GetType("Test.DivMix.DivMixFunctions")!;
 
@@ -1864,11 +2049,17 @@ public class EmittedCodeExecutionTests
         var implicitErrors = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
             module Test.Arg531
             pure Sink(n: Integer): Integer
+            {
+              return n
+
               verify "identity" { (3) == 3 }
-            { return n }
+            }
             pure Caller(a: Integer): Integer
+            {
+              return Sink(a / 2)
+
               verify "halves via sink" { (6) == 3 }
-            { return Sink(a / 2) }
+            }
             """)]).Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error).ToList();
         Assert.Contains(implicitErrors, d =>
             d.Code == Diagnostics.DiagnosticCodes.DivisionResultRequiresExactConversion);
@@ -1876,11 +2067,17 @@ public class EmittedCodeExecutionTests
         var caller = LoadFunction("""
             module Test.Arg531
             pure Sink(n: Integer): Integer
+            {
+              return n
+
               verify "identity" { (3) == 3 }
-            { return n }
+            }
             pure Caller(a: Integer): Integer
+            {
+              return Sink((a / 2 rounded Floor to 0).toIntegerExact())
+
               verify "halves via sink" { (6) == 3 }
-            { return Sink((a / 2 rounded Floor to 0).toIntegerExact()) }
+            }
             """, "Test.Arg531.Arg531Functions", "Caller");
         Assert.Equal(3L, (long)caller.Invoke(null, new object[] { 6L })!);
     }
@@ -1896,11 +2093,11 @@ public class EmittedCodeExecutionTests
         var module = TrulicParser.Parse(
             "module Test.Nfc\n"
             + "pure Caf\u00e9(x: Integer): Integer\n"
-            + "  verify \"adds one\" { (1) == 2 }\n"
-            + "{ return x + 1; }\n"
+            + "{ return x + 1;\n"
+            + "  verify \"adds one\" { (1) == 2 }\n}\n"
             + "pure Use(x: Integer): Integer\n"
-            + "  verify \"delegates\" { (1) == 2 }\n"
-            + "{ return Cafe\u0301(x); }\n");
+            + "{ return Cafe\u0301(x);\n"
+            + "  verify \"delegates\" { (1) == 2 }\n}\n");
 
         var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
@@ -1938,11 +2135,11 @@ public class EmittedCodeExecutionTests
         var module = TrulicParser.Parse(
             "module Test.Nfc2\n"
             + "pure Cafe\u0301(x: Integer): Integer\n"
-            + "  verify \"adds one\" { (1) == 2 }\n"
-            + "{ return x + 1; }\n"
+            + "{ return x + 1;\n"
+            + "  verify \"adds one\" { (1) == 2 }\n}\n"
             + "pure Use(x: Integer): Integer\n"
-            + "  verify \"delegates\" { (1) == 2 }\n"
-            + "{ return Caf\u00e9(x); }\n");
+            + "{ return Caf\u00e9(x);\n"
+            + "  verify \"delegates\" { (1) == 2 }\n}\n");
 
         var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
@@ -1981,39 +2178,42 @@ public class EmittedCodeExecutionTests
             module Test.BoolExhaustive
 
             pure Pick(n: Boolean): Integer
-              verify "both literals" {
-                (true) == 1
-                (false) == 2
-              }
             {
               return match n {
                 true => 1
                 false => 2
               }
+
+              verify "both literals" {
+                (true) == 1
+                (false) == 2
+              }
             }
 
             pure PickGuardedExtra(n: Boolean, p: Boolean): Integer
-              verify "the guarded arm is dead" {
-                (true, false) == 1
-                (false, true) == 2
-              }
             {
               return match n {
                 true => 1
                 false => 2
                 _ when p => 3
               }
+
+              verify "the guarded arm is dead" {
+                (true, false) == 1
+                (false, true) == 2
+              }
             }
 
             pure Route(n: Boolean): Integer
-              verify "statement-shaped pair" {
-                (true) == 1
-                (false) == 2
-              }
             {
               match n {
                 true => { return 1 }
                 false => { return 2 }
+              }
+
+              verify "statement-shaped pair" {
+                (true) == 1
+                (false) == 2
               }
             }
             """);
@@ -2052,12 +2252,13 @@ public class EmittedCodeExecutionTests
             module Test.BoolPartial
 
             pure Pick(n: Boolean): Integer
-              verify "single literal" {
-                (true) == 1
-              }
             {
               return match n {
                 true => 1
+              }
+
+              verify "single literal" {
+                (true) == 1
               }
             }
             """);
@@ -2090,68 +2291,74 @@ public class EmittedCodeExecutionTests
             type Flag: Boolean
 
             pure Positive(n: Integer): Boolean
+            {
+              return n > 0
+
               verify "smoke" {
                 (1) == true
                 (0) == false
               }
-            {
-              return n > 0
             }
 
             pure Flagged(n: Integer): Flag
+            {
+              return n > 0
+
               verify "smoke" {
                 (1) == true
                 (0) == false
               }
-            {
-              return n > 0
             }
 
             pure Direct(n: Integer): Integer
-              verify "direct spelling" {
-                (1) == 1
-                (0) == 2
-              }
             {
               return match Positive(n) {
                 true => 1
                 false => 2
               }
-            }
 
-            pure Ufcs(n: Integer): Integer
-              verify "ufcs spelling" {
+              verify "direct spelling" {
                 (1) == 1
                 (0) == 2
               }
+            }
+
+            pure Ufcs(n: Integer): Integer
             {
               return match n.Positive() {
                 true => 1
                 false => 2
               }
-            }
 
-            pure DirectAlias(n: Integer): Integer
-              verify "direct spelling over an alias" {
+              verify "ufcs spelling" {
                 (1) == 1
                 (0) == 2
               }
+            }
+
+            pure DirectAlias(n: Integer): Integer
             {
               return match Flagged(n) {
                 true => 1
                 false => 2
               }
-            }
 
-            pure UfcsAlias(n: Integer): Integer
-              verify "ufcs spelling over an alias" {
+              verify "direct spelling over an alias" {
                 (1) == 1
                 (0) == 2
               }
+            }
+
+            pure UfcsAlias(n: Integer): Integer
             {
               return match n.Flagged() {
                 true => 1
                 false => 2
+              }
+
+              verify "ufcs spelling over an alias" {
+                (1) == 1
+                (0) == 2
               }
             }
             """);
@@ -2392,17 +2599,19 @@ public class EmittedCodeExecutionTests
             module Test.Short
 
             pure Safe(a: Decimal, d: Decimal): Boolean
-              verify "guarded" { (4.0, 2.0) == true }
-              verify "zero" { (4.0, 0.0) == false }
             {
               return d != 0.0 && a / d > 1.0
+
+              verify "guarded" { (4.0, 2.0) == true }
+              verify "zero" { (4.0, 0.0) == false }
             }
 
             pure SafeOr(a: Decimal, d: Decimal): Boolean
-              verify "guarded" { (4.0, 2.0) == true }
-              verify "zero" { (4.0, 0.0) == true }
             {
               return d == 0.0 || a / d > 1.0
+
+              verify "guarded" { (4.0, 2.0) == true }
+              verify "zero" { (4.0, 0.0) == true }
             }
             """);
 
@@ -2452,13 +2661,14 @@ public class EmittedCodeExecutionTests
 
             pure CheckSingleHop(v: Integer, a: Integer): Boolean
               rejects BoxError
+            {
+              let box = OuterSingleHop { Q: Quantity(Box { Value: v, Amount: a }) }
+              return box.Q.Value.mod(3) == 0
+
               verify "aligned passes" {
                 (6, 5) == true
                 (5, 5) rejects BoxError.Bad
               }
-            {
-              let box = OuterSingleHop { Q: Quantity(Box { Value: v, Amount: a }) }
-              return box.Q.Value.mod(3) == 0
             }
             """);
 
@@ -2508,35 +2718,38 @@ public class EmittedCodeExecutionTests
 
             pure MakeOddName(s: String): Boolean
               rejects E
+            {
+              let x = OddName { Name: s }
+              return x.Name.Length.mod(2) == 1
+
               verify "bmp and non-bmp" {
                 ("a") == true
                 ("ab") rejects E.Bad
               }
-            {
-              let x = OddName { Name: s }
-              return x.Name.Length.mod(2) == 1
             }
 
             pure MakeEvenTag(s: String): Boolean
               rejects E
+            {
+              let x = EvenTag { Name: Tag(s) }
+              return x.Name.Length.mod(2) == 0
+
               verify "even tag" {
                 ("ab") == true
                 ("a") rejects E.Bad
               }
-            {
-              let x = EvenTag { Name: Tag(s) }
-              return x.Name.Length.mod(2) == 0
             }
 
             pure MakeOuterItems(xs: List<Integer>): Boolean
               rejects E
+            {
+              let x = OuterItems { Inner: Inner { Items: Items2(Items1(xs)) } }
+              return x.Inner.Items.Length.mod(2) == 0
+
               verify "even list" {
                 ([1, 2]) == true
                 ([1]) rejects E.Bad
               }
-            {
-              let x = OuterItems { Inner: Inner { Items: Items2(Items1(xs)) } }
-              return x.Inner.Items.Length.mod(2) == 0
             }
             """);
 
@@ -2579,9 +2792,6 @@ public class EmittedCodeExecutionTests
             }
 
             pure ClassifyTable(band: Integer, code: String): Integer
-              verify "classifies bands" {
-                (1, "ANY") == 10
-              }
             {
               return table (band, code) {
                 (1, _)                     => 10
@@ -2591,12 +2801,13 @@ public class EmittedCodeExecutionTests
                 (>= 100, _)                => 50
                 (_, _)                     => 0
               }
+
+              verify "classifies bands" {
+                (1, "ANY") == 10
+              }
             }
 
             pure ClassifyOptionBand(opt: Option<Band>): Integer
-              verify "classifies option band" {
-                (None) == 0
-              }
             {
               return match opt {
                 Some(1)    => 1
@@ -2604,52 +2815,60 @@ public class EmittedCodeExecutionTests
                 Some(_)    => 3
                 None       => 0
               }
+
+              verify "classifies option band" {
+                (None) == 0
+              }
             }
 
             pure ClassifyBox(b: Box): Integer
-              verify "classifies box" {
-                (Box.Empty) == 0
-              }
             {
               return match b {
                 Wide { W: _ > 10 } => 1
                 Wide { W: -1 }     => 2
                 _                  => 0
               }
+
+              verify "classifies box" {
+                (Box.Empty) == 0
+              }
             }
 
             pure MixedTable(band: Integer, rate: Decimal): Integer
-              verify "classifies mixed table" {
-                (1, 0.5) == 1
-              }
             {
               return table (band, rate) {
                 (1, >= 0.5) => 1
                 (2, 1)      => 2
                 (_, _)      => 0
               }
+
+              verify "classifies mixed table" {
+                (1, 0.5) == 1
+              }
             }
 
             pure PreciseDecimal(d: Decimal): Integer
-              verify "classifies decimal" {
-                (0.5) == 1
-              }
             {
               return match d {
                 > 0.1234567890123456789012345678 => 1
                 _ => 0
               }
+
+              verify "classifies decimal" {
+                (0.5) == 1
+              }
             }
 
             pure ExactRational(r: Rational): Integer
-              verify "classifies rational" {
-                (0.5) == 2
-              }
             {
               return match r {
                 1 / 3 => 1
                 > 0.123456789012345678901234567891 => 2
                 _ => 0
+              }
+
+              verify "classifies rational" {
+                (0.5) == 2
               }
             }
             """);

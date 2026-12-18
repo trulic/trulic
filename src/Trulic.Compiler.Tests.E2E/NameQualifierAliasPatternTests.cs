@@ -77,9 +77,10 @@ public class NameQualifierAliasPatternTests
             }
 
             pure F(): Status
-              verify "ok" { () == L.Status.Empty }
             {
               return L.Status.Empty
+
+              verify "ok" { () == L.Status.Empty }
             }
             """);
     }
@@ -106,13 +107,14 @@ public class NameQualifierAliasPatternTests
 
             pure Risky(s: String): Status
               rejects Fault
+            {
+              if (s == "bad") { reject Fault.Empty }
+              return Status.Empty
+
               verify "r" {
                 ("ok") == Status.Empty
                 ("bad") rejects Fault.Empty
               }
-            {
-              if (s == "bad") { reject Fault.Empty }
-              return Status.Empty
             }
             """,
             """
@@ -121,15 +123,16 @@ public class NameQualifierAliasPatternTests
             import P.Lib as L { Status, Fault, Tone, Risky }
 
             pure Host(s: String): String
-              verify "h" {
-                ("ok") == "empty-ok"
-                ("bad") == "empty-err"
-              }
             {
               return match Risky(s) {
                 Status.Empty => "empty-ok"
                 L.Fault.Empty => "empty-err"
                 Status.Full(_) => "full"
+              }
+
+              verify "h" {
+                ("ok") == "empty-ok"
+                ("bad") == "empty-err"
               }
             }
             """);
@@ -150,24 +153,27 @@ public class NameQualifierAliasPatternTests
             type Hue: Color
 
             pure Describe(c: Color): String
-              verify "d" { (Color.Red) == "red" }
             {
               return match c {
                 Color.Red => "red"
                 Color.Blue => "blue"
               }
+
+              verify "d" { (Color.Red) == "red" }
             }
 
             pure Direct(): String
-              verify "direct" { () == "red" }
             {
               return Color.Red.Describe()
+
+              verify "direct" { () == "red" }
             }
 
             pure ViaAlias(): String
-              verify "alias" { () == "red" }
             {
               return Hue.Red.Describe()
+
+              verify "alias" { () == "red" }
             }
             """,
             """
@@ -176,15 +182,17 @@ public class NameQualifierAliasPatternTests
             import P.Lib as L { Color, Describe }
 
             pure ViaModuleAlias(): String
-              verify "mod" { () == "red" }
             {
               return L.Color.Red.Describe()
+
+              verify "mod" { () == "red" }
             }
 
             pure ViaSelective(): String
-              verify "sel" { () == "red" }
             {
               return Color.Red.Describe()
+
+              verify "sel" { () == "red" }
             }
             """);
     }
@@ -209,17 +217,19 @@ public class NameQualifierAliasPatternTests
             import P.Lib as L { Code, LHolder }
 
             pure LocalMsg(): String
-              verify "m" { () == "low" }
             {
               let m = Code.Low.Message
               return m
+
+              verify "m" { () == "low" }
             }
 
             pure QualifiedMsg(): String
-              verify "q" { () == "under" }
             {
               let m = L.LHolder.Under.Message
               return m
+
+              verify "q" { () == "under" }
             }
             """);
     }
@@ -239,23 +249,25 @@ public class NameQualifierAliasPatternTests
 
             pure Parse(n: Integer): Code
               rejects Code.Low
+            {
+              return Code(n)
+
               verify "p" {
                 (1) == Code(1)
                 (0) rejects Code.Low
               }
-            {
-              return Code(n)
             }
 
             pure HostDirect(n: Integer): Integer
-              verify "d" {
-                (1) == 1
-                (0) == 0
-              }
             {
               return match Parse(n) {
                 MyCode.Low => 0
                 c => c.Value
+              }
+
+              verify "d" {
+                (1) == 1
+                (0) == 0
               }
             }
             """);
@@ -277,14 +289,15 @@ public class NameQualifierAliasPatternTests
             }
 
             pure F(g: Gen<Gen<Box>>): Integer
-              verify "f" {
-                (Gen.Held(Gen.Held(Box { In: Inner { A: 1 } }))) == 1
-                (Gen.Gone) == 0
-              }
             {
               return match g {
                 Held { V: Held { V.In.A: 1 } } => 1
                 _ => 0
+              }
+
+              verify "f" {
+                (Gen.Held(Gen.Held(Box { In: Inner { A: 1 } }))) == 1
+                (Gen.Gone) == 0
               }
             }
             """);
@@ -304,14 +317,15 @@ public class NameQualifierAliasPatternTests
             union AHold(TextPair, Other)
 
             pure F(x: AHold): Integer
-              verify "f" {
-                (Pair { V: "hi" }) == 2
-                (Other { Z: 1 }) == 1
-              }
             {
               return match x {
                 TextPair { V: s } => s.Length
                 Other { Z: z } => z
+              }
+
+              verify "f" {
+                (Pair { V: "hi" }) == 2
+                (Other { Z: 1 }) == 1
               }
             }
             """);
@@ -331,15 +345,16 @@ public class NameQualifierAliasPatternTests
             type HoldAlias: Hold
 
             pure F(x: Hold): Integer
-              verify "f" {
-                (Pair { V: 4 }) == 1
-                (Other { Z: 3 }) == 2
-              }
             {
               return match x {
                 HoldAlias.Pair<Integer> { V: 4 } => 1
                 HoldAlias.Other { Z: 3 } => 2
                 _ => 0
+              }
+
+              verify "f" {
+                (Pair { V: 4 }) == 1
+                (Other { Z: 3 }) == 2
               }
             }
             """);
@@ -448,15 +463,16 @@ public class NameQualifierAliasPatternTests
             }
 
             pure Make(s: String): Box<Option<Tone>>
-              verify "makes" {
-                ("") == Box.Empty
-                ("l") == Box.Full(Some(Tone.Loud))
-              }
             {
               if (s == "") {
                 return Box.Empty
               }
               return Box.Full(Some(Tone.Loud))
+
+              verify "makes" {
+                ("") == Box.Empty
+                ("l") == Box.Full(Some(Tone.Loud))
+              }
             }
             """,
             """
@@ -465,14 +481,15 @@ public class NameQualifierAliasPatternTests
             import Gq.Lib as L { Box, Tone, Make }
 
             pure Host(s: String): String
-              verify "v" {
-                ("l") == "loud"
-                ("") == "other"
-              }
             {
               return match Make(s) {
                 Full(Some(Tone.Loud)) => "loud"
                 _ => "other"
+              }
+
+              verify "v" {
+                ("l") == "loud"
+                ("") == "other"
               }
             }
             """);
@@ -497,13 +514,14 @@ public class NameQualifierAliasPatternTests
             type Alias: Fault
 
             pure Make(s: String): Alias
+            {
+              if (s == "l") { return Alias(Fault.Full(Tone.Loud)) }
+              return Alias(Fault.Empty)
+
               verify "make" {
                 ("l") == Alias(Fault.Full(Tone.Loud))
                 ("") == Alias(Fault.Empty)
               }
-            {
-              if (s == "l") { return Alias(Fault.Full(Tone.Loud)) }
-              return Alias(Fault.Empty)
             }
             """,
             """
@@ -516,25 +534,27 @@ public class NameQualifierAliasPatternTests
             pure Risky(s: String): Alias
               rejects Fault
               check s != "x" rejects Fault.Bad
+            {
+              return Make(s)
+
               verify "risky" {
                 ("") == Make("")
                 ("x") rejects Fault.Bad
               }
-            {
-              return Make(s)
             }
 
             pure Host(s: String): String
-              verify "match" {
-                ("l") == "loud"
-                ("") == "other"
-                ("x") == "bad"
-              }
             {
               return match Risky(s) {
                 Full { T: Tone.Loud } => "loud"
                 Fault.Bad => "bad"
                 _ => "other"
+              }
+
+              verify "match" {
+                ("l") == "loud"
+                ("") == "other"
+                ("x") == "bad"
               }
             }
             """);
@@ -561,14 +581,15 @@ public class NameQualifierAliasPatternTests
             import NumericPattern.Lib as L { Pair, Copy }
 
             pure Describe(p: Copy): String
-              verify "half" {
-                (Pair { A: 2, B: "hit" }) == "hit"
-                (Pair { A: 3, B: "miss" }) == "other"
-              }
             {
               return match p {
                 L.Pair whole { A: 2, B: b } => whole.Value.B
                 _ => "other"
+              }
+
+              verify "half" {
+                (Pair { A: 2, B: "hit" }) == "hit"
+                (Pair { A: 3, B: "miss" }) == "other"
               }
             }
             """);
@@ -593,13 +614,14 @@ public class NameQualifierAliasPatternTests
             type Alias: Fault
 
             pure Make(s: String): Alias
+            {
+              if (s == "l") { return Alias(Fault.Full(Tone.Loud)) }
+              return Alias(Fault.Empty)
+
               verify "make" {
                 ("l") == Alias(Fault.Full(Tone.Loud))
                 ("") == Alias(Fault.Empty)
               }
-            {
-              if (s == "l") { return Alias(Fault.Full(Tone.Loud)) }
-              return Alias(Fault.Empty)
             }
             """,
             """
@@ -612,25 +634,27 @@ public class NameQualifierAliasPatternTests
             pure Risky(s: String): Alias
               rejects Fault
               check s != "x" rejects Fault.Bad
+            {
+              return Make(s)
+
               verify "risky" {
                 ("") == Make("")
                 ("x") rejects Fault.Bad
               }
-            {
-              return Make(s)
             }
 
             pure Host(s: String): String
-              verify "match" {
-                ("l") == "loud"
-                ("") == "other"
-                ("x") == "bad"
-              }
             {
               return match Risky(s) {
                 Full { T: Tone.Loud } => "loud"
                 Fault.Bad => "bad"
                 _ => "other"
+              }
+
+              verify "match" {
+                ("l") == "loud"
+                ("") == "other"
+                ("x") == "bad"
               }
             }
             """);
@@ -652,26 +676,28 @@ public class NameQualifierAliasPatternTests
             type StatusAlias: Status
 
             pure ReadCase(s: StatusAlias): Integer
-              verify "match" {
-                (StatusAlias(Status.Active(7))) == 7
-                (StatusAlias(Status.Idle)) == 0
-              }
             {
               return match s {
                 Active whole { Level: level } => whole.Level
                 Idle => 0
               }
+
+              verify "match" {
+                (StatusAlias(Status.Active(7))) == 7
+                (StatusAlias(Status.Idle)) == 0
+              }
             }
 
             pure ReadMixed(s: StatusAlias): Integer
-              verify "mixed" {
-                (StatusAlias(Status.Active(7))) == 7
-                (StatusAlias(Status.Idle)) == -1
-              }
             {
               return match s {
                 Active whole { Level: level } => whole.Level
                 _ => -1
+              }
+
+              verify "mixed" {
+                (StatusAlias(Status.Active(7))) == 7
+                (StatusAlias(Status.Idle)) == -1
               }
             }
             """);
@@ -693,24 +719,26 @@ public class NameQualifierAliasPatternTests
 
             pure Risky(n: Integer): Integer
               rejects Code.Low
+            {
+              if (n <= 0) { reject Code.Low }
+              return n
+
               verify "r" {
                 (1) == 1
                 (0) rejects Code.Low
               }
-            {
-              if (n <= 0) { reject Code.Low }
-              return n
             }
 
             pure Handle(n: Integer): Integer
-              verify "h" {
-                (1) == 1
-                (0) == -1
-              }
             {
               return match Risky(n) {
                 MyCode.Low => -1
                 v => v
+              }
+
+              verify "h" {
+                (1) == 1
+                (0) == -1
               }
             }
             """);
@@ -727,23 +755,25 @@ public class NameQualifierAliasPatternTests
 
             pure Risky(n: Integer): Integer
               rejects Code.Low
+            {
+              if (n <= 0) { reject Code.Low }
+              return n
+
               verify "r" {
                 (1) == 1
                 (0) rejects Code.Low
               }
-            {
-              if (n <= 0) { reject Code.Low }
-              return n
             }
 
             pure Handle(n: Integer): Integer
-              verify "h" {
-                (1) == 1
-              }
             {
               return match Risky(n) {
                 MyCode.Nope => -1
                 v => v
+              }
+
+              verify "h" {
+                (1) == 1
               }
             }
             """);
@@ -769,28 +799,30 @@ public class NameQualifierAliasPatternTests
 
             pure MakeCopy(n: Integer): Copy
               rejects Fault
+            {
+              if (n == 0) { reject Fault.Bad }
+              if (n == 2) { return Copy(Pair { A: 2, B: "hit" }) }
+              return Copy(Pair { A: 3, B: "miss" })
+
               verify "make" {
                 (2) == Copy(Pair { A: 2, B: "hit" })
                 (3) == Copy(Pair { A: 3, B: "miss" })
                 (0) rejects Fault.Bad
               }
-            {
-              if (n == 0) { reject Fault.Bad }
-              if (n == 2) { return Copy(Pair { A: 2, B: "hit" }) }
-              return Copy(Pair { A: 3, B: "miss" })
             }
 
             pure Describe(n: Integer): String
-              verify "describe" {
-                (2) == "hit"
-                (3) == "other"
-                (0) == "bad"
-              }
             {
               return match MakeCopy(n) {
                 Fault.Bad => "bad"
                 Pair whole { A: 2 } => whole.Value.B
                 _ => "other"
+              }
+
+              verify "describe" {
+                (2) == "hit"
+                (3) == "other"
+                (0) == "bad"
               }
             }
             """);

@@ -348,60 +348,66 @@ public class ProofDischargeBenchmarks : IDisposable
         error MathError { DivideByZero }
 
         pure Double(n: Integer): Integer
+        {
+          return n * 2
+
           verify "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
-        {
-          return n * 2
         }
 
         pure WrongDouble(n: Integer): Integer
+        {
+          return n * 2
+
           verify "doubling adds one" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n + 1
           }
-        {
-          return n * 2
         }
 
         pure MultirowIdentity(n: Integer): Integer
+        {
+          return n
+
           verify "two goals" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n
             (n + 1) == n + 1
           }
-        {
-          return n
         }
 
         pure Sum(a: Integer, b: Integer): Rational
+        {
+          return a * 0.25 + b * 0.25
+
           verify "addition commutes" forall (a, b) where a >= -1000000 && a <= 1000000 && b >= -1000000 && b <= 1000000 {
             (a, b) == b * 0.25 + a * 0.25
           }
           verify "zero is the additive identity" forall (a) where a >= -1000000 && a <= 1000000 {
             (a, 0) == a * 0.25
           }
-        {
-          return a * 0.25 + b * 0.25
         }
 
         pure SplitBill(total: Decimal, parts: Integer): Decimal
           rejects MathError
           check parts != 0 rejects MathError.DivideByZero
+        {
+          return (total / parts rounded HalfUp to 2).toDecimalExact()
+
           verify "splitting never increases the total" forall (total) where total >= 0.0 {
             (total, 2) <= total
           }
-        {
-          return (total / parts rounded HalfUp to 2).toDecimalExact()
         }
 
         pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational
+        {
+          return amount * (1.0 - rate)
+
           verify "zero rate is the identity" forall (amount) {
             (amount, 0.0) == amount
           }
           verify "bounded rate never inflates the amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
             (amount, rate) <= amount
           }
-        {
-          return amount * (1.0 - rate)
         }
         """;
 
@@ -409,32 +415,35 @@ public class ProofDischargeBenchmarks : IDisposable
         module Bench.ExportedProofs
 
         pure Double(n: Integer): Integer
+        {
+          return n * 2
+
           verify "integer" { (3) == 6 }
           verify "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
-        {
-          return n * 2
         }
 
         pure Max(a: Decimal, b: Decimal): Decimal
+        {
+          return a > b ? a : b
+
           verify "decimal" { (1.25, 2.50) == 2.50 }
           verify "bounds both" forall (a, b) {
             (a, b) >= a
             (a, b) >= b
           }
-        {
-          return a > b ? a : b
         }
 
         pure MultirowIdentity(n: Integer): Integer
+        {
+          return n
+
           verify "multirow" { (4) == 4 }
           verify "two goals" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n
             (n + 1) == n + 1
           }
-        {
-          return n
         }
         """;
 }
