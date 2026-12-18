@@ -152,7 +152,7 @@ public static class CallerRows
             ? semantic.Hir
             : HirBinder.Bind(modules);
 
-    private static string? RowText(IReadOnlyList<BoundModule> modules, VerificationResult row, CallSiteSecrets secrets, out BoundVerifyRow? source)
+    internal static string? RowText(IReadOnlyList<BoundModule> modules, VerificationResult row, CallSiteSecrets secrets, out BoundVerifyRow? source)
     {
         var located = Locate(modules, row);
         source = located?.Row;
@@ -307,7 +307,7 @@ public static class CallerRows
         return module?.Declaration<BoundFunctionDecl>(fqn[(dot + 1)..]);
     }
 
-    private static (BoundVerify Block, BoundVerifyRow Row, bool Function, bool TransitionRows, BoundModule Module)? Locate(
+    internal static (BoundVerify Block, BoundVerifyRow Row, bool Function, bool TransitionRows, BoundModule Module)? Locate(
         IReadOnlyList<BoundModule> modules, VerificationResult row)
     {
         var target = CheckOwners.DeclarationTarget(row.TargetFunction);

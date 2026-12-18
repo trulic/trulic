@@ -422,17 +422,43 @@ public sealed class OutcomeObligationTests : IDisposable
         var run = Run(FailedRowSource);
 
         var error = Assert.Single(Errors(run));
-        AssertIntWitnessOutcome(
-            error,
-            "TRULIC3005 9:3 Sign: the false side of `if (n < 0)` (line 9) is reached by no verify row. ",
-            "n",
-            v => v >= 0);
+        Assert.Equal("TRULIC3005 9:3 Sign: the false side of `if (n < 0)` (line 9) needs passing evidence. Sign \"rows\" row 2 at 6:5 reached it and failed.", error);
+        Assert.Empty(run.SuggestedRows);
         var sign = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Failed.Sign");
         Assert.Equal(
             ["9:If#0 ByExample meets=False", "9:If#1 ByExample meets=True"],
             sign.Outcomes
                 .OrderBy(o => o.Key.OutcomeId)
                 .Select(o => $"{o.Key.Line}:{o.Key.Kind}#{o.Key.OutcomeId} {o.Evidence} meets={o.MeetsObligation}"));
+    }
+
+    [Fact]
+    public void FailedBoundary_SeparatesFailedOnlyMixedAndUnvisitedArms()
+    {
+        var run = Run("""
+            module Test.Bands
+            pure Band(n: Integer): Integer
+              verify "boundary" {
+                (-1) == 0
+                (0) == 0
+                (1) == 1
+              }
+            {
+              return match n {
+                < 0 => -1
+                < 2 => 1
+                _ => 2
+              }
+            }
+            """);
+        Assert.Equal([
+            "TRULIC3005 10:5 Band: arm `< 0 => -1` (line 10) needs passing evidence. Band \"boundary\" row 1 at 4:5 reached it and failed.",
+            "TRULIC3005 12:5 Band: arm `_ => 2` (line 12) is reached by no verify row",
+        ], Errors(run));
+        Assert.Empty(run.SuggestedRows);
+        var coverage = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal(["0 ByExample False 4", "1 ByExample True 5", "2 None False "],
+            coverage.Outcomes.Select(o => $"{o.Key.OutcomeId} {o.Evidence} {o.MeetsObligation} {string.Join(",", o.FailedRows.Select(r => r.Line))}"));
     }
 
     /// <summary>

@@ -1440,7 +1440,7 @@ public class LiveVerificationCoordinatorTests
         config = LoweringTRULIC3003();
         await coordinator.ReverifyAllAsync();
 
-        string[] ran = ["Twice_doubles Failed ", "forall_Same_is_itself Verified ", UnusedRejection];
+        string[] ran = ["Twice_doubles Failed Twice \"doubles\" row 1 (n = 2)", "forall_Same_is_itself Verified ", UnusedRejection];
         Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered.trulic", ran));
     }
 
@@ -1585,7 +1585,7 @@ public class LiveVerificationCoordinatorTests
         config = LoweringTRULIC3003();
         await coordinator.ReverifyAllAsync();
 
-        string[] ran = ["Twice_doubles Failed ", "forall_Same_is_itself Verified ", UnusedRejection];
+        string[] ran = ["Twice_doubles Failed Twice \"doubles\" row 1 (n = 2)", "forall_Same_is_itself Verified ", UnusedRejection];
         Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered.trulic", ran));
         Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered2.trulic", ran));
     }

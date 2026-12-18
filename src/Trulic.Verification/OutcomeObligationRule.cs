@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
@@ -20,6 +21,7 @@ public static class OutcomeObligationRule
 {
     public sealed record Finding(int ModuleIndex, string Target, OutcomeKey? Key, CompilerDiagnostic Diagnostic)
     {
+        internal bool Reached { get; init; }
         public RowSuggestion.Suggested? Row { get; init; }
     }
 
@@ -39,6 +41,28 @@ public static class OutcomeObligationRule
             byTarget.TryAdd(fn.Target, fn);
 
         var boundModules = HirBinder.Bind(modules);
+        DocDiagnosticRedaction? redaction = null;
+        Finding Missing(int index, string target, OutcomeCoverage outcome, string description, SourceLocation at, string? help = null)
+        {
+            var failed = outcome.FailedRows.Count == 0 ? null : outcome.FailedRows[0];
+            string message;
+            if (failed is null)
+                message = $"{description} is reached by no verify row";
+            else
+            {
+                redaction ??= DocDiagnosticRedaction.ForBoundModules(boundModules);
+                if (redaction.ProtectsResult(modules[index].Name, at, description, null, null))
+                    description = $"{CheckOwners.LocalTarget(CheckOwners.DeclarationTarget(target))}: this outcome";
+                var example = FailedExample.Label(boundModules, failed);
+                message = $"{description} needs passing evidence. {example} at {failed.Line}:{failed.Column} reached it and failed.";
+            }
+            return new Finding(index, target, outcome.Key,
+                new CompilerDiagnostic(DiagnosticCodes.UntakenOutcome, message, DiagnosticSeverity.Error, at)
+                {
+                    Help = failed is null ? help : null,
+                }) { Reached = failed is not null };
+        }
+
         var rejections = PrivateRejectionObligations(modules, coverage, config, boundModules);
         var findings = new List<Finding>();
         for (var i = 0; i < boundModules.Count; i++)
@@ -62,22 +86,22 @@ public static class OutcomeObligationRule
                         {
                             Help = rejectionObligations.MissingHelp?.GetValueOrDefault(missing),
                         }));
-                var untaken = covered.Outcomes
-                    .Where(o => o.RequiresEvidence && o.Evidence != CoverageEvidence.Dead && !o.MeetsObligation)
-                    .Select(o => o.Key)
-                    .Distinct()
-                    .OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId)
+                var untaken = covered.UnmetObligations().DistinctBy(o => o.Key)
+                    .OrderBy(o => o.Key.Line).ThenBy(o => o.Key.Column).ThenBy(o => o.Key.Kind).ThenBy(o => o.Key.OutcomeId)
                     .ToList();
                 switch (Obligation.ObligationPolicyFunctions.JudgeRun(untaken.Count))
                 {
                     case Obligation.HappyPathObligation.Variants.UntakenOutcomes:
                         var decisions = Decisions.Of(fn, module);
-                        foreach (var key in untaken)
+                        foreach (var outcome in untaken)
                         {
+                            var key = outcome.Key;
                             var (what, at) = decisions.Describe(key) is { } described
                                 ? ($"{described.What} (line {described.At.Line})", described.At)
                                 : ($"outcome {key.OutcomeId} of the decision at {key.Line}:{key.Column}", new SourceLocation(key.Line, key.Column));
-                            findings.Add(new Finding(i, target, key, Untaken(fn, what, at)));
+                            findings.Add(Missing(i, target, outcome, $"{fn.Name}: {what}", at,
+                                "add a verify row whose path takes it, or a `verify … forall` claim that reaches it; "
+                                + $"a row of a function that calls `{fn.Name}` counts too"));
                         }
                         break;
                 }
@@ -89,27 +113,25 @@ public static class OutcomeObligationRule
                     .OrderBy(o => o.Key.Line).ThenBy(o => o.Key.Column).ThenBy(o => o.Key.Kind).ThenBy(o => o.Key.OutcomeId))
                 {
                     var key = outcome.Key;
-                    findings.Add(new Finding(i, target, key, new CompilerDiagnostic(
-                        DiagnosticCodes.UntakenOutcome,
-                        $"{target}: {key.Kind} outcome {key.OutcomeId} is reached by no verify row",
-                        DiagnosticSeverity.Error, new SourceLocation(key.Line, key.Column))));
+                    findings.Add(Missing(i, target, outcome, $"{target}: {key.Kind} outcome {key.OutcomeId}",
+                        new SourceLocation(key.Line, key.Column)));
                 }
         if (callerContext is not null)
         {
-            findings = [.. findings.Select(f => f.Key is { } key
+            findings = [.. findings.Select(f => !f.Reached && f.Key is { } key
                 ? f with { Diagnostic = f.Diagnostic with { Message = f.Diagnostic.Message + callerContext.Sentence(f.Target, key) } }
                 : f)];
         }
         if (!suggest) return findings;
 
         var asked = findings
-            .Where(f => f.Key is not null)
+            .Where(f => !f.Reached && f.Key is not null)
             .GroupBy(f => f.Target, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<OutcomeKey>)[.. g.Select(f => f.Key!.Value)], StringComparer.Ordinal);
         var suggested = rows is null ? RowSuggestion.Rows(modules, asked, cancellationToken) : rows(asked);
         return [.. findings.Select(f =>
         {
-            if (f.Key is not { } key) return f;
+            if (f.Reached || f.Key is not { } key) return f;
             var row = suggested.GetValueOrDefault((f.Target, key));
             var loss = (suggested as RowSuggestion.RowBatch)?.OperationalLosses.GetValueOrDefault(f.Target);
             return f with
@@ -193,17 +215,7 @@ public static class OutcomeObligationRule
         return false;
     }
 
-    private static CompilerDiagnostic Untaken(BoundCheckOwner fn, string what, SourceLocation at) =>
-        new(DiagnosticCodes.UntakenOutcome,
-            $"{fn.Name}: {what} is reached by no verify row",
-            DiagnosticSeverity.Error,
-            at)
-        {
-            Help = $"add a verify row whose path takes it, or a `verify … forall` claim that reaches it; "
-                + "a row of a function that calls `" + fn.Name + "` counts too",
-        };
-
-    private sealed class Decisions
+    internal sealed class Decisions
     {
         private readonly Dictionary<(SourceLocation, BranchSiteKind), BoundNode> _at = new();
 

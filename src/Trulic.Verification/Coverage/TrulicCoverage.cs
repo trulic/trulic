@@ -34,6 +34,8 @@ public sealed record OutcomeCoverage(OutcomeKey Key, CoverageEvidence Evidence)
 
     public bool MeetsObligation => CoverageEvidencePolicy.MeetsObligation(ObligationEvidence);
 
+    public IReadOnlyList<VerificationResult> FailedRows { get; init; } = [];
+
     public IReadOnlyList<VerificationResult> ThroughCallers { get; init; } = [];
 }
 
@@ -411,6 +413,7 @@ public static class TrulicCoverage
                         var covered = new OutcomeCoverage(key, reach.Evidence)
                         {
                             ObligationEvidence = reach.ObligationEvidence,
+                            FailedRows = reach.Failed == 0 ? [] : [.. taken.Where(r => r.Row.State == VerificationState.Failed).Select(r => r.Row)],
                             RequiresEvidence = site.Kind != BranchSiteKind.Arrow || !plain.Contains(site.Location),
                             ThroughCallers = reach.Evidence == CoverageEvidence.ByExample
                                 && !taken.Any(row => row.Row.TargetFunction == owner.Host && row.Row.State != VerificationState.Unverified)
@@ -876,6 +879,8 @@ public static class TrulicCoverage
                     return new OutcomeCoverage(OutcomeKey.At(site.Location, site.Kind, o.OutcomeId), taken.Evidence)
                     {
                         ObligationEvidence = taken.ObligationEvidence,
+                        FailedRows = taken.Failed == 0 ? [] :
+                            [.. Reaching(state, outcomeChain, location.Line).Where(r => r.Failed).Select(r => r.Row)],
                         ThroughCallers = ThroughCallers(state, outcomeChain, location.Line, taken.Evidence),
                     };
                 })

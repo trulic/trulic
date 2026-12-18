@@ -58,6 +58,82 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
     }
 
     [Fact]
+    public void FailedBoundary_LeadsWithTheRow_OnColdAndWarmBuilds()
+    {
+        const string source = """
+            module Dx.Rates
+
+            pure Band(n: Integer): Boolean
+                verify "boundary" {
+                    (-1) == false
+                    (0) == false
+                }
+            {
+                return match n {
+                    < 0 => true
+                    _ => false
+                }
+            }
+            """;
+        var input = Workspace(source, """{"verify":{"failOn":[]}}""");
+        for (var build = 0; build < 2; build++)
+        {
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
+            Assert.Equal(1, exit);
+            Assert.Equal(
+                """
+                  FAIL Module.trulic(5,9) Band "boundary" row 1 (n = -1)
+                       expected false
+                       actual   true
+                       Band selected arm `< 0 => true` at 10:9
+                  ERR TRULIC3005 Module.trulic(10,9): Band: arm `< 0 => true` (line 10) needs passing evidence. Band "boundary" row 1 at 5:9 reached it and failed.
+                """.ReplaceLineEndings("\n"), output.ReplaceLineEndings("\n").Split("╭", StringSplitOptions.None)[0].TrimEnd());
+        }
+        var (fix, _) = CliCommandHarness.RunIn<CompileFixCommand>(input, "fix");
+        Assert.Equal(0, fix);
+        Assert.Equal(source + "\n", File.ReadAllText(Path.Combine(input, "Module.trulic")));
+    }
+
+    [Fact]
+    public void FailedBoundary_RedactsValuesAndKeepsEachReportResult()
+    {
+        const string source = """
+            module Dx.Rates
+
+            tag Vault propagates redacts
+
+            pure Band(n: @Vault Integer): Integer
+                verify "boundary" {
+                    (1234567) == 9876543
+                    (0) == 0
+                }
+            {
+                return match n {
+                    > 0 => 5432167
+                    _ => 0
+                }
+            }
+            """;
+        var input = Workspace(source, "{}");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile",
+            "--report", "junit=cases.xml", "--report", "trx=cases.trx");
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            """
+              FAIL Module.trulic(7,9) Band "boundary" row 1 ([redacted])
+                   expected [redacted]
+                   actual   [redacted]
+                   Band selected [redacted] at 12:9
+              ERR TRULIC3005 Module.trulic(12,9): Band: this outcome needs passing evidence. Band "boundary" row 1 at 7:9 reached it and failed.
+            """.ReplaceLineEndings("\n"), output.ReplaceLineEndings("\n").Split("╭", StringSplitOptions.None)[0].TrimEnd());
+        BuildReportTests.Check(input, ("Band_boundary_Case1", "Failed"), ("Band_boundary_Case2", "Passed"),
+            ("vc.table.reach.Band.12_9", "Passed"), ("vc.table.reach.Band.13_9", "Passed"),
+            ("TRULIC3005 Dx.Rates.Band (12,9)", "Failed"), ("Mutation skipped Dx.Rates.Band", "Failed"));
+        foreach (var text in new[] { output, File.ReadAllText(Path.Combine(input, "cases.xml")), File.ReadAllText(Path.Combine(input, "cases.trx")) })
+            Assert.DoesNotMatch("1234567|9876543|5432167", text);
+    }
+
+    [Fact]
     public void Compile_ExitsNonZero_AndNamesTheOutcome()
     {
         var input = Workspace(Untaken, "{}");
