@@ -24,7 +24,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.57";
+    public const string ArtifactVersion = "0.58";
 
     [DocOptional]
     [Description("Optional wording of disclosed rules. The rules and their evidence stand on their own.")]
@@ -134,6 +134,10 @@ public sealed record DocModule(
 {
     [Description("Sorted distinct modules that import this module, including imports with no declaration reference. Empty when none import it.")]
     public IReadOnlyList<string> UsedBy { get; init; } = [];
+
+    [DocOptional]
+    [Description("Each example and `forall` claim of the module with its result. Present when the build ran its claims.")]
+    public DocModuleSummary? Summary { get; init; }
 
     [DocOptional]
     [Description("The workspace member that declares the module: its folder relative to the workspace, with `/` between segments. Present only in the docs a workspace compile writes.")]
@@ -659,7 +663,13 @@ public sealed record DocForallClaim(
     [property: Description("Assertions Z3 proves for every input in the bindings' domain, or the sampler checks for randomized samples within it when Z3 refuses. Reuses the verify-assertion shape.")]
     IReadOnlyList<DocAssertion> Assertions,
     [property: DocOptional]
-    IReadOnlyList<string> Fulfills);
+    IReadOnlyList<string> Fulfills)
+{
+    /// <summary>The scope as the page writes it, such as <c>forall (n: Integer) where n &gt; 0</c>.</summary>
+    [JsonIgnore]
+    public string Scope => "forall (" + string.Join(", ", Bindings.Select(b => b.Type is null ? b.Name : $"{b.Name}: {b.Type}")) + ")"
+        + (Where is null ? "" : " where " + Where);
+}
 
 public sealed record DocBinding(
     [property: Description("Binding name introduced by `forall (...)`.")]

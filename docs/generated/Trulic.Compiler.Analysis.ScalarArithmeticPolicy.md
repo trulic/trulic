@@ -15,7 +15,14 @@ _Project: `src/Trulic.Compiler`_
 > in C#; this module decides only which type an operator denotes. Compiled
 > into Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 96 passed ([WidthOf](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/57696474684f66) 5, [IsNumeric](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734e756d65726963) 3, [IsOrderingOperator](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734f72646572696e674f70657261746f72) 6, [NumericResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4e756d65726963526573756c74) 10, [SumResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/53756d526573756c74) 3, [OrderingResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572696e67526573756c74) 2, [TextResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54657874526573756c74) 5, [OrdersOnTimeline](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572734f6e54696d656c696e65) 7, [TemporalResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54656d706f72616c526573756c74) 19, [TimelineOrderResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74) 4, [ScaledDuration](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/5363616c65644475726174696f6e) 3, [IntegerMethod](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/496e74656765724d6574686f64) 4, [GuardExcludesZero](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/47756172644578636c756465735a65726f) 19, [MirrorComparison](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4d6972726f72436f6d70617269736f6e) 6)
+- **Forall claims:** none
+- **Outcomes:** 64 of 64 with passing evidence (64 by examples: [WidthOf](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/57696474684f66) 4, [IsNumeric](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734e756d65726963) 2, [IsOrderingOperator](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734f72646572696e674f70657261746f72) 5, [NumericResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4e756d65726963526573756c74) 5, [SumResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/53756d526573756c74) 6, [OrderingResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572696e67526573756c74) 2, [TextResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54657874526573756c74) 2, [OrdersOnTimeline](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572734f6e54696d656c696e65) 6, [TemporalResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54656d706f72616c526573756c74) 8, [TimelineOrderResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74) 6, [ScaledDuration](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/5363616c65644475726174696f6e) 2, [IntegerMethod](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/496e74656765724d6574686f64) 4, [GuardExcludesZero](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/47756172644578636c756465735a65726f) 7, [MirrorComparison](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4d6972726f72436f6d70617269736f6e) 5)
+- **Mutations:** [48 variants](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/evidence) · 41 detected · 7 equivalent
+- **Trust:** none
 
 ## Functions
 
@@ -579,6 +586,8 @@ statement that no value of any type is denoted, not "unknown".
 
 - **`Denotes`(TypeName: `String`)**
 - **`Refused`**
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

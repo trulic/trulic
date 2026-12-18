@@ -1,7 +1,5 @@
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Docs;
 using Trulic.Runtime.Internal.Verification;
-using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -19,20 +17,8 @@ internal sealed class DocEvidenceLinks
     {
         var links = new DocEvidenceLinks();
         foreach (var module in docs.Modules)
-        {
-            foreach (var alias in module.Types)
-                links.Add(module.Name, CheckOwners.CheckTarget(module.Name, alias.Name), Base("types", alias.Name), alias.Name,
-                    alias.Verifications, []);
-            foreach (var union in module.Unions)
-                links.Add(module.Name, Base("unions", union.Name), union.Name, union.TransitionGraph);
-            foreach (var shape in module.Shapes)
-                links.Add(module.Name, Base("shapes", shape.Name), shape.Name, shape.TransitionGraph);
-            foreach (var entity in module.Entities)
-                links.Add(module.Name, Base("entities", entity.Name), entity.Name, entity.TransitionGraph);
-            foreach (var function in module.Functions)
-                links.Add(module.Name, module.Name + "." + function.Name, Base("functions", function.Name), function.Name,
-                    function.Verifications, function.ForallClaims);
-        }
+            foreach (var host in DocVerifyHost.Of(module))
+                links.Add(module.Name, host);
 
         foreach (var owner in docs.Modules.SelectMany(module => module.OutcomeOwners))
         {
@@ -59,7 +45,8 @@ internal sealed class DocEvidenceLinks
             })
             .SelectMany(outcome => links.Outcome(outcome)?.References ?? []);
         var catches = docs.Modules.SelectMany(module => module.Evidence?.Variants ?? []).SelectMany(variant => variant.CaughtBy ?? []);
-        foreach (var reference in cells.SelectMany(cell => cell.Arrows).SelectMany(arrow => arrow.References).Concat(rules).Concat(catches))
+        var summaries = docs.Modules.SelectMany(DocumentationMarkdownEmitter.SummaryReferences);
+        foreach (var reference in cells.SelectMany(cell => cell.Arrows).SelectMany(arrow => arrow.References).Concat(rules).Concat(catches).Concat(summaries))
             if (links.Find(reference) is { } destination)
                 links._linked.Add((destination.Module, destination.Anchor));
         return links;
@@ -82,15 +69,11 @@ internal sealed class DocEvidenceLinks
 
     internal static string ClaimAnchor(string declaration, int claim) => $"{declaration}/forall/{claim + 1}";
 
-    private void Add(string module, string anchorBase, string host, DocTransitionGraph? graph)
+    private void Add(string module, DocVerifyHost host)
     {
-        if (graph is not null)
-            Add(module, module + "." + host, anchorBase, host, graph.Verifications, graph.ForallClaims);
-    }
-
-    private void Add(string module, string target, string anchorBase, string owner,
-        IReadOnlyList<DocVerification> verifications, IReadOnlyList<DocForallClaim> claims)
-    {
+        var anchorBase = Base(host.Section, host.Name);
+        var verifications = host.Verifications;
+        var claims = host.ForallClaims;
         for (var block = 0; block < verifications.Count; block++)
         {
             var verification = verifications[block];
@@ -101,10 +84,10 @@ internal sealed class DocEvidenceLinks
         }
         for (var claim = 0; claim < claims.Count; claim++)
         {
-            var entry = VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, owner, claims[claim].Name);
+            var entry = host.ClaimEntry(claims[claim]);
             var anchor = ClaimAnchor(anchorBase, claim);
-            Put(new(target, entry, DocEvidenceReferenceKind.Proof), new(module, anchor, $"\"{claims[claim].Name}\", proof"));
-            Put(new(target, entry, DocEvidenceReferenceKind.Sampled), new(module, anchor, $"\"{claims[claim].Name}\", sampled"));
+            Put(new(host.Target, entry, DocEvidenceReferenceKind.Proof), new(module, anchor, $"\"{claims[claim].Name}\", proof"));
+            Put(new(host.Target, entry, DocEvidenceReferenceKind.Sampled), new(module, anchor, $"\"{claims[claim].Name}\", sampled"));
         }
     }
 

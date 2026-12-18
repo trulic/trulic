@@ -13,7 +13,14 @@ _Project: `examples`_
 > Syntax), which allows calling a function as if it were a method on its
 > first argument.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 9 passed ([BoundedValue](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c7565) 5, [BoundedValueQualified](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c75655175616c6966696564) 4)
+- **Forall claims:** none
+- **Outcomes:** no decision
+- **Mutations:** [8 variants](Examples.FunctionImports.md#/evidence) · 8 detected
+- **Trust:** none
 
 ## Functions
 
@@ -80,6 +87,8 @@ Same semantics using the qualified call form (module alias prefix).
 - `(lo: Integer, hi: Integer) -> (hi: Integer, lo: Integer)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 3](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/3)
 - `Shared.Clamp(raw, lo, hi) -> Shared.Clamp(lo, raw, hi)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1)
 - `Shared.Clamp(raw, lo, hi) -> Shared.Clamp(raw, hi, lo)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 3](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/3)
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

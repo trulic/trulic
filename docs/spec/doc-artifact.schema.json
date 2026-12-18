@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.57",
+      "const": "0.58",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -2220,6 +2220,10 @@
           },
           "description": "Sorted distinct modules that import this module, including imports with no declaration reference. Empty when none import it."
         },
+        "summary": {
+          "$ref": "#/$defs/moduleSummary",
+          "description": "Each example and `forall` claim of the module with its result. Present when the build ran its claims."
+        },
         "project": {
           "type": "string",
           "description": "The workspace member that declares the module: its folder relative to the workspace, with `/` between segments. Present only in the docs a workspace compile writes."
@@ -2234,6 +2238,31 @@
             "$ref": "#/$defs/declarationLinks"
           },
           "description": "Static declaration targets, relationships and displayed type parts, sorted by kind and name. Empty for an empty module."
+        }
+      }
+    },
+    "moduleSummary": {
+      "type": "object",
+      "description": "Each example and each `forall` claim of the module with the result the build recorded for it, so a reader can count and open them from one place (ADR-0076). Outcomes, mutations and trust entries keep their own lists in `evidence` and `trust`.",
+      "required": [
+        "examples",
+        "forallClaims"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "examples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/summaryClaim"
+          },
+          "description": "Each concrete row of the module's `verify` blocks on functions, types and transitions, grouped by declaration kind."
+        },
+        "forallClaims": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/summaryClaim"
+          },
+          "description": "Each `forall` claim of the module, grouped by declaration kind."
         }
       }
     },
@@ -2630,7 +2659,8 @@
         "id",
         "evidence",
         "requiresEvidence",
-        "references"
+        "references",
+        "obligation"
       ],
       "additionalProperties": false,
       "properties": {
@@ -2645,7 +2675,8 @@
             "UnverifiedOnly",
             "Dead",
             "None"
-          ]
+          ],
+          "description": "The strongest evidence that reached the outcome. A row that ran counts, whatever its result."
         },
         "requiresEvidence": {
           "type": "boolean"
@@ -2655,6 +2686,24 @@
           "items": {
             "$ref": "#/$defs/evidenceReference"
           }
+        },
+        "obligation": {
+          "enum": [
+            "ByExample",
+            "ByProofOnly",
+            "SampledOnly",
+            "UnverifiedOnly",
+            "Dead",
+            "None"
+          ],
+          "description": "The evidence that meets the outcome obligation (`TRULIC3005`). A failed or unverified row meets none, so an outcome that only such rows reached is `UnverifiedOnly` here."
+        },
+        "failedBy": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceReference"
+          },
+          "description": "The failed rows that reached the outcome. With an `Obligation` of `None` or `UnverifiedOnly`, a reference here means an example reached the outcome and failed."
         }
       }
     },
@@ -3493,6 +3542,42 @@
           }
         }
       ]
+    },
+    "summaryClaim": {
+      "type": "object",
+      "required": [
+        "declaration",
+        "label",
+        "reference",
+        "result"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "declaration": {
+          "$ref": "#/$defs/declarationTarget",
+          "description": "The declaration whose section shows the example or claim."
+        },
+        "label": {
+          "type": "string",
+          "description": "The label of the `verify` block."
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The example's one-based position in its block. Absent for a `forall` claim."
+        },
+        "reference": {
+          "$ref": "#/$defs/evidenceReference",
+          "description": "The recorded row or claim. A claim has kind `sampled` when its result is sampled and `proof` otherwise."
+        },
+        "result": {
+          "$ref": "#/$defs/claimResult"
+        },
+        "scope": {
+          "type": "string",
+          "description": "A `forall` claim's scope as the page shows it: its bindings and any `where` restriction."
+        }
+      }
     },
     "tag": {
       "type": "object",

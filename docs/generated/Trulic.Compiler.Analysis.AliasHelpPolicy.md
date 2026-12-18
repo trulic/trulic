@@ -15,7 +15,14 @@ _Project: `src/Trulic.Compiler`_
 > advice. Compiled into Trulic.Compiler through the checked-in bootstrap
 > snapshot (ADR-0018).
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 33 passed ([SiblingAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/5369626c696e67416476696365) 6, [BaseAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/42617365416476696365) 4, [BuilderAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/4275696c646572416476696365) 4, [ArgumentAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/417267756d656e74416476696365) 4, [Text](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/54657874) 15)
+- **Forall claims:** none
+- **Outcomes:** 35 of 35 with passing evidence (35 by examples: [SiblingAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/5369626c696e67416476696365) 8, [BaseAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/42617365416476696365) 4, [BuilderAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/4275696c646572416476696365) 4, [ArgumentAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/417267756d656e74416476696365) 4, [Text](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/54657874) 15)
+- **Mutations:** [35 variants](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/evidence) · 35 detected
+- **Trust:** none
 
 ## Functions
 
@@ -255,6 +262,8 @@ The advice a refusal gives.
 | `PassOrRevalidate` | 12 | `PassOrRevalidate` |
 | `PassOrRevalidateElements` | 13 | `PassOrRevalidateElements` |
 | `PassExpected` | 14 | `PassExpected` |
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

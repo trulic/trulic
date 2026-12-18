@@ -11,7 +11,14 @@ _Project: `examples`_
 > Shared aliases used across examples to demonstrate module imports
 > and avoid repeating core primitives in every file.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 19 passed ([Clamp](Examples.Shared.md#/declarations/function/436c616d70) 5, [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) 2, [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479) 2, [Sku](Examples.Shared.md#/declarations/alias/536b75) 2, [Email](Examples.Shared.md#/declarations/alias/456d61696c) 2, [ZipCode](Examples.Shared.md#/declarations/alias/5a6970436f6465) 2, [Rate](Examples.Shared.md#/declarations/alias/52617465) 4)
+- **Forall claims:** none
+- **Outcomes:** 20 of 20 with passing evidence (20 by examples: [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) 2, [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479) 2, [Sku](Examples.Shared.md#/declarations/alias/536b75) 2, [Email](Examples.Shared.md#/declarations/alias/456d61696c) 2, [ZipCode](Examples.Shared.md#/declarations/alias/5a6970436f6465) 2, [Rate](Examples.Shared.md#/declarations/alias/52617465) 4, [Clamp](Examples.Shared.md#/declarations/function/436c616d70) 6)
+- **Mutations:** [22 variants](Examples.Shared.md#/evidence) · 20 detected · 2 equivalent
+- **Trust:** none
 
 ## Functions
 
@@ -227,6 +234,8 @@ _Project: `examples`_
 **Used by:** [Examples.FunctionImports](Examples.FunctionImports.md)
 
 - **`BoundsCrossed`**
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

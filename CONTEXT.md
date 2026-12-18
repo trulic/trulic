@@ -183,7 +183,7 @@ The badge of a forall claim Z3 discharged over the whole domain, defect-freedom 
 The badge of a forall claim Z3 refused and each assertion passed on at least N samples. A completed sample that misses an assertion leaves the claim **Unverified** unless another case fails ([ADR-0065](docs/adr/0065-evidence-for-each-sampled-assertion.md)). Evidence, never proof: its refusal still warns (`TRULIC3006`). The sampler refuses inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead), and the claim is then **Refused**.
 
 **Evidence** (of a decision outcome):
-What establishes that a decision outcome of a reported owner is exercised, strongest first (#1276): **by example** (an executed verify row took it), **by proof only** (a proven forall claim's domain reaches it), **sampled only** (a sampled claim's run took it), **unverified only** (an `Unverified` row, one whose run threw, took it: the report counts it, and it meets no obligation, #1281) and **dead** (Z3 proves no legal input reaches it). Source coverage credits each outcome with the strongest kind and reports the **mix**, the count per kind, never a bare percentage. See [docs/coverage.md](docs/coverage.md#what-a-proof-covers).
+What establishes that a decision outcome of a reported owner is exercised, strongest first (#1276): **by example** (an executed verify row took it), **by proof only** (a proven forall claim's domain reaches it), **sampled only** (a sampled claim's run took it), **unverified only** (an `Unverified` row, one whose run threw, took it: the report counts it, and it meets no obligation, #1281) and **dead** (Z3 proves no legal input reaches it). Source coverage credits each outcome with the strongest kind and reports the **mix**, the count per kind, never a bare percentage. A failed row also takes an outcome and meets no obligation; the docs keep both kinds ([ADR-0076](docs/adr/0076-lead-each-module-with-what-its-build-establishes.md)). See [docs/coverage.md](docs/coverage.md#what-a-proof-covers).
 _Avoid_: coverage percentage, proof coverage.
 
 **Dead outcome**:
@@ -349,6 +349,10 @@ _Avoid_: mutation cache (that is the variant outcome cache).
 
 **Docs render**:
 The documentation of the whole system, which every `trulic compile` writes into `docs/generated` under the root in the formats `docs.formats` names (Markdown by default; JSON and the single HTML page, `index.html`, on request). The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
+
+**Evidence summary**:
+The opening of each module page: what the current build establishes for the module. It gives the build verdict, then examples, `forall` claims, outcomes, mutations and trust entries, each by result and never combined into one score. An outcome that an example reached and failed stays apart from one that no example reached ([ADR-0076](docs/adr/0076-lead-each-module-with-what-its-build-establishes.md)).
+_Avoid_: score, health.
 
 **Trust report**:
 What a module's claims rest on, which every docs render lists per module and the HTML page lists for the whole system (#1047). Five kinds: an **extern reached** with its extern justification, a `forall` claim **refused**, a claim only **sampled**, a verify block that observes a **contextual default** capability, and an **unresolved comparison** after mutation sampling. Coverage and mutation figures are not part of it; [Rendered evidence](docs/language-reference.md#612-mutation-analysis) places them. A module with none says "No trust entries".

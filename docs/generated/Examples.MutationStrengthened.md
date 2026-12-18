@@ -13,7 +13,14 @@ _Project: `examples`_
 > variant a 20 kg parcel takes the bulk rate, so the row fails and
 > the oracle has done its job.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 3 passed ([ParcelFee](Examples.MutationStrengthened.md#/declarations/function/50617263656c466565) 3)
+- **Forall claims:** none
+- **Outcomes:** 2 of 2 with passing evidence (2 by examples: [ParcelFee](Examples.MutationStrengthened.md#/declarations/function/50617263656c466565) 2)
+- **Mutations:** [1 variant](Examples.MutationStrengthened.md#/evidence) · 1 detected
+- **Trust:** none
 
 ## Functions
 
@@ -42,6 +49,8 @@ Flat shipping fee: parcels over 20 kg pay the bulk rate.
 **Mutation:** 1 variants · 1 by rows
 
 - `> -> >=` (occurrence 1) caught by `Examples.MutationStrengthened.ParcelFee` ["Bulk and standard rates", row 2](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/2)
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

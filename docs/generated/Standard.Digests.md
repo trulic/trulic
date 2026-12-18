@@ -19,7 +19,14 @@ _Project: `stdlib`_
 > because an extern module may hold only extern declarations, error types
 > and unions (ADR-0001); Standard.Security imports these.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 12 passed ([Sha256Digest](Standard.Digests.md#/declarations/alias/536861323536446967657374) 2, [Sha512Digest](Standard.Digests.md#/declarations/alias/536861353132446967657374) 2, [HmacSha256Tag](Standard.Digests.md#/declarations/alias/486d6163536861323536546167) 2, [HmacSha512Tag](Standard.Digests.md#/declarations/alias/486d6163536861353132546167) 2, [Md5Digest](Standard.Digests.md#/declarations/alias/4d6435446967657374) 2, [Sha1Digest](Standard.Digests.md#/declarations/alias/53686131446967657374) 2)
+- **Forall claims:** none
+- **Outcomes:** 12 of 12 with passing evidence (12 by examples: [Sha256Digest](Standard.Digests.md#/declarations/alias/536861323536446967657374) 2, [Sha512Digest](Standard.Digests.md#/declarations/alias/536861353132446967657374) 2, [HmacSha256Tag](Standard.Digests.md#/declarations/alias/486d6163536861323536546167) 2, [HmacSha512Tag](Standard.Digests.md#/declarations/alias/486d6163536861353132546167) 2, [Md5Digest](Standard.Digests.md#/declarations/alias/4d6435446967657374) 2, [Sha1Digest](Standard.Digests.md#/declarations/alias/53686131446967657374) 2)
+- **Mutations:** [12 variants](Standard.Digests.md#/evidence) · 12 detected
+- **Trust:** none
 
 ## Types
 
@@ -186,6 +193,8 @@ interoperability, exactly as Standard.Security.Sha1 does.
 
 - `value.Length == 20 -> true` (occurrence 1) caught by `check:Standard.Digests.Sha1Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha1Digest/verify/1/row/1)
 - `== -> !=` (occurrence 1) caught by `Standard.Security.Sha1` ["known-answer vectors", row 1](Standard.Security.md#/functions/Sha1/verify/1/row/1), `Standard.Security.Sha1` ["known-answer vectors", row 2](Standard.Security.md#/functions/Sha1/verify/1/row/2), `check:Standard.Digests.Sha1Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha1Digest/verify/1/row/1)
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

@@ -12,7 +12,14 @@ _Project: `examples`_
 > survivors in the policy modules, and the stdlib externs in the HTML
 > page's extern justifications.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 2 passed ([IsPastDeadline](Examples.TrustEntries.md#/declarations/function/497350617374446561646c696e65) 2)
+- **Forall claims:** none
+- **Outcomes:** no decision
+- **Mutations:** [1 variant](Examples.TrustEntries.md#/evidence) · 1 detected
+- **Trust:** [1 contextual default](Examples.TrustEntries.md#/trust)
 
 ## Functions
 
@@ -41,11 +48,15 @@ Trust section names; the second states it.
 
 - `> -> >=` (occurrence 1) caught by `Examples.TrustEntries.IsPastDeadline` ["the deadline itself is not past", row 1](Examples.TrustEntries.md#/functions/IsPastDeadline/verify/2/row/1)
 
+<a id="/evidence"></a>
+
 ## Module evidence
 
 **Evidence:** no decision · CC 1
 
 **Mutation:** 1 variants · 1 by rows
+
+<a id="/trust"></a>
 
 ## Trust
 

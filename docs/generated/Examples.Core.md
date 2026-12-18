@@ -18,7 +18,14 @@ _Project: `examples`_
 > The goal is clarity over coverage: this is intentionally concise,
 > not an exhaustive catalog.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 37 passed ([ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [ApplyDiscount](Examples.Core.md#/declarations/function/4170706c79446973636f756e74) 1, [SplitEvenly](Examples.Core.md#/declarations/function/53706c69744576656e6c79) 2, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 3, [SplitBill](Examples.Core.md#/declarations/function/53706c697442696c6c) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 5, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 10, [Order](Examples.Core.md#/declarations/entity/4f72646572) 9)
+- **Forall claims:** 2 proven: [DeletionStatus “a permanent failure needs a person”](Examples.Core.md#/unions/DeletionStatus/forall/1) `forall (state, attempts)`, [DeletionStatus “a retry returns to review”](Examples.Core.md#/unions/DeletionStatus/forall/2) `forall (state, attempts)`
+- **Outcomes:** 33 of 33 with passing evidence (33 by examples: [ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 4, [Order](Examples.Core.md#/declarations/entity/4f72646572) 10, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 12)
+- **Mutations:** [38 variants](Examples.Core.md#/evidence) · 38 detected
+- **Trust:** none
 
 ## Functions
 
@@ -600,6 +607,8 @@ flowchart LR
 - `amount == Total -> true` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)
 - `== -> !=` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 5](Examples.Core.md#/entities/Order/verify/1/row/5), `Examples.Core.Order` ["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)
 - `Paid => Shipped -> Paid => Draft` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 7](Examples.Core.md#/entities/Order/verify/1/row/7)
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

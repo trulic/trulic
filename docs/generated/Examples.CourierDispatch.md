@@ -14,7 +14,14 @@ _Project: `examples`_
 > is loaded from the parcel list in order, and a parcel that does not fit in
 > the room left stays behind.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 19 passed ([Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 5, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 3, [ByDistance](Examples.CourierDispatch.md#/declarations/function/427944697374616e6365) 1, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 4, [Staffed](Examples.CourierDispatch.md#/declarations/function/53746166666564) 4, [MostlyFree](Examples.CourierDispatch.md#/declarations/function/4d6f73746c7946726565) 2)
+- **Forall claims:** none
+- **Outcomes:** 6 of 6 with passing evidence (6 by examples: [Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 2, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 2, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 2)
+- **Mutations:** [9 variants](Examples.CourierDispatch.md#/evidence) · 9 detected
+- **Trust:** none
 
 ## Functions
 
@@ -223,6 +230,8 @@ A courier at a distance from the pickup, free or busy.
 **Evidence:** no decision · CC 1
 
 **Mutation:** no variants
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

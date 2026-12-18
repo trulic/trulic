@@ -11,7 +11,14 @@ _Project: `examples`_
 > This file groups typed tags, governance metadata, and safe boundary
 > transformations. It keeps a small set of representative patterns.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 4 passed ([ExtractEmailDomain](Examples.Governance.md#/declarations/function/45787472616374456d61696c446f6d61696e) 1, [RedactEmail](Examples.Governance.md#/declarations/function/526564616374456d61696c) 1, [RedactName](Examples.Governance.md#/declarations/function/5265646163744e616d65) 1, [SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963) 1)
+- **Forall claims:** none
+- **Outcomes:** no decision
+- **Mutations:** no variants
+- **Trust:** none
 
 ## Functions
 
@@ -143,6 +150,8 @@ PasswordHash: [redacted]
 | `Id` | `Uuid` | — |
 | `DisplayName` | `String` | `@Public` |
 | `EmailDomain` | `String` | `@Public` |
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

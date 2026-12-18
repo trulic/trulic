@@ -16,7 +16,14 @@ _Project: `src/Trulic.Compiler`_
 > neither is a literal kind that has no scalar class. Compiled into
 > Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 91 passed ([ClassOfType](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173734f6654797065) 22, [ClassOfLiteral](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173734f664c69746572616c) 6, [ClassifyLiteralPattern](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173736966794c69746572616c5061747465726e) 36, [ClosableByWildcard](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6f7361626c65427957696c6463617264) 6, [RemediesFor](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/52656d6564696573466f72) 6, [SpellsCase](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/5370656c6c7343617365) 5, [IsNearCase](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/49734e65617243617365) 6, [CaseNoun](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436173654e6f756e) 4)
+- **Forall claims:** none
+- **Outcomes:** 45 of 45 with passing evidence (45 by examples: [ClassOfType](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173734f6654797065) 15, [ClassOfLiteral](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173734f664c69746572616c) 6, [ClassifyLiteralPattern](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173736966794c69746572616c5061747465726e) 8, [ClosableByWildcard](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6f7361626c65427957696c6463617264) 6, [RemediesFor](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/52656d6564696573466f72) 6, [CaseNoun](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436173654e6f756e) 4)
+- **Mutations:** [50 variants](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/evidence) · 50 detected
+- **Trust:** none
 
 ## Functions
 
@@ -475,6 +482,8 @@ error.
 - **`Member`**
 - **`TypeCase`**
 - **`Kind`**
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

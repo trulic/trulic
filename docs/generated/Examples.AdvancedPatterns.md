@@ -11,7 +11,14 @@ _Project: `examples`_
 > This file keeps common advanced patterns in one place: contextual
 > capabilities, generic envelopes, and small binary payload handling.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 8 passed ([AttachmentSize](Examples.AdvancedPatterns.md#/declarations/function/4174746163686d656e7453697a65) 1, [DiscountTier](Examples.AdvancedPatterns.md#/declarations/function/446973636f756e7454696572) 3, [CreateAuditStamp](Examples.AdvancedPatterns.md#/declarations/function/43726561746541756469745374616d70) 1, [FirstPage](Examples.AdvancedPatterns.md#/declarations/function/466972737450616765) 1, [UserId](Examples.AdvancedPatterns.md#/declarations/alias/557365724964) 2)
+- **Forall claims:** none
+- **Outcomes:** 5 of 5 with passing evidence (5 by examples: [DiscountTier](Examples.AdvancedPatterns.md#/declarations/function/446973636f756e7454696572) 3, [UserId](Examples.AdvancedPatterns.md#/declarations/alias/557365724964) 2)
+- **Mutations:** [4 variants](Examples.AdvancedPatterns.md#/evidence) · 4 detected
+- **Trust:** none
 
 ## Functions
 
@@ -202,6 +209,8 @@ Name: "Widget"
 | `StudentId` | `Uuid` |
 | `CourseId` | `Uuid` |
 | `Grade` | `Option<String>` |
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

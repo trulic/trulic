@@ -16,7 +16,14 @@ _Project: `src/Trulic.Verification`_
 > declaration; this module decides. The mutation baseline keeps every edit
 > as the run measured it.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 27 passed ([TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 21, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 6)
+- **Forall claims:** none
+- **Outcomes:** 11 of 11 with passing evidence (11 by examples: [TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 9, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 2)
+- **Mutations:** [11 variants](Trulic.Verification.MutationDisclosurePolicy.md#/evidence) · 11 detected
+- **Trust:** none
 
 ## Functions
 
@@ -160,6 +167,8 @@ Where the edited source stands in its declaration.
 - **`Value`** — A position whose value can reach the declaration's result.
 - **`Condition`** — An `if` or `check` condition, an arm's pattern or guard, a table key.
 - **`Rejection`** — A rejection and its payload: no returned value.
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

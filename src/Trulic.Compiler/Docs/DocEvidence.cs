@@ -14,7 +14,18 @@ public sealed record DocEvidenceReference(
 [JsonConverter(typeof(DocEnumConverter<DocEvidenceReferenceKind>))]
 public enum DocEvidenceReferenceKind { Proof, Row, Sampled }
 public sealed record DocOutcomeEvidence(DocOutcomeId Id,
-    DocCoverageKind Evidence, bool RequiresEvidence, IReadOnlyList<DocEvidenceReference> References);
+    [property: Description("The strongest evidence that reached the outcome. A row that ran counts, whatever its result.")]
+    DocCoverageKind Evidence, bool RequiresEvidence, IReadOnlyList<DocEvidenceReference> References)
+{
+    [Description("The evidence that meets the outcome obligation (`TRULIC3005`). A failed or unverified row meets none, so an outcome that only such rows reached is `UnverifiedOnly` here.")]
+    public DocCoverageKind Obligation { get; init; } = Evidence;
+
+    [DocOptional]
+    [Description("The failed rows that reached the outcome. With an `Obligation` of `None` or `UnverifiedOnly`, a reference here means an example reached the outcome and failed.")]
+    public IReadOnlyList<DocEvidenceReference> FailedBy { get; init; } = [];
+
+    [JsonIgnore] internal bool Owed => RequiresEvidence && Obligation is DocCoverageKind.UnverifiedOnly or DocCoverageKind.None;
+}
 public sealed record DocCoverageCounts(int ByExample, int ByProofOnly, int SampledOnly, int UnverifiedOnly, int Dead, int None)
 {
     public static DocCoverageCounts Of(IEnumerable<DocOutcomeEvidence> source)

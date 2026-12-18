@@ -13,7 +13,14 @@ _Project: `src/Trulic.Lsp`_
 > functions generated from this module instead of keeping their own
 > switch — the toolchain is its own first adopter.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 20 passed ([CompletionRendering](Trulic.Lsp.LspPolicy.md#/declarations/function/436f6d706c6574696f6e52656e646572696e67) 7, [SymbolRendering](Trulic.Lsp.LspPolicy.md#/declarations/function/53796d626f6c52656e646572696e67) 13)
+- **Forall claims:** none
+- **Outcomes:** 20 of 20 with passing evidence (20 by examples: [CompletionRendering](Trulic.Lsp.LspPolicy.md#/declarations/function/436f6d706c6574696f6e52656e646572696e67) 7, [SymbolRendering](Trulic.Lsp.LspPolicy.md#/declarations/function/53796d626f6c52656e646572696e67) 13)
+- **Mutations:** [20 variants](Trulic.Lsp.LspPolicy.md#/evidence) · 20 detected
+- **Trust:** none
 
 ## Functions
 
@@ -187,6 +194,8 @@ The LSP protocol symbol kinds the outline uses.
 - **`Key`**
 - **`Field`**
 - **`EnumMember`**
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

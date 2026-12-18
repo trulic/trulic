@@ -10,7 +10,14 @@ _Project: `src/Trulic.Lsp`_
 > snapshot. The editor's progress and the "measuring now" hover call the
 > function generated from this module.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 4 passed ([MutationProgressIsLive](Trulic.Lsp.ProgressPolicy.md#/declarations/function/4d75746174696f6e50726f677265737349734c697665) 4)
+- **Forall claims:** none
+- **Outcomes:** no decision
+- **Mutations:** [2 variants](Trulic.Lsp.ProgressPolicy.md#/evidence) · 2 detected
+- **Trust:** none
 
 ## Functions
 
@@ -39,6 +46,8 @@ that crashed or was killed.
 
 - `&& -> ||` (occurrence 1) caught by `Trulic.Lsp.ProgressPolicy.MutationProgressIsLive` ["process and age", row 3](Trulic.Lsp.ProgressPolicy.md#/functions/MutationProgressIsLive/verify/1/row/3), `Trulic.Lsp.ProgressPolicy.MutationProgressIsLive` ["process and age", row 4](Trulic.Lsp.ProgressPolicy.md#/functions/MutationProgressIsLive/verify/1/row/4)
 - `<= -> <` (occurrence 1) caught by `Trulic.Lsp.ProgressPolicy.MutationProgressIsLive` ["process and age", row 2](Trulic.Lsp.ProgressPolicy.md#/functions/MutationProgressIsLive/verify/1/row/2)
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

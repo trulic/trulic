@@ -15,7 +15,14 @@ _Project: `src/Trulic.Compiler`_
 > Trulic.Compiler itself through the checked-in bootstrap snapshot
 > (ADR-0018), the first Trulic inside the compiler.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 53 passed ([ParseSeverityToken](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/50617273655365766572697479546f6b656e) 5, [RenderSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/52656e6465725365766572697479) 4, [ApplyOverride](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/4170706c794f76657272696465) 4, [IsOverridable](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/49734f76657272696461626c65) 40)
+- **Forall claims:** none
+- **Outcomes:** 35 of 35 with passing evidence (35 by examples: [ParseSeverityToken](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/50617273655365766572697479546f6b656e) 5, [RenderSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/52656e6465725365766572697479) 3, [ApplyOverride](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/4170706c794f76657272696465) 2, [IsOverridable](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/49734f76657272696461626c65) 25)
+- **Mutations:** [32 variants](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/evidence) · 32 detected
+- **Trust:** none
 
 ## Functions
 
@@ -269,6 +276,8 @@ anything else adjusts its severity.
 
 - **`Dropped`**
 - **`Adjusted`(Severity: [RenderedSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/52656e64657265645365766572697479))**
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

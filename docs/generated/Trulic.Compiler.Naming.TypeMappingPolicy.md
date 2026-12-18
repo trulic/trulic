@@ -21,7 +21,14 @@ _Project: `src/Trulic.Compiler`_
 > Compiled into Trulic.Compiler through the checked-in bootstrap
 > snapshot (ADR-0018).
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 77 passed ([CsType](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/437354797065) 18, [IsOrderable](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/49734f7264657261626c65) 18, [NeedsFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e656564734669656c64436f6e766572746572) 17, [NeedsBoundaryFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e65656473426f756e646172794669656c64436f6e766572746572) 16, [IsTimeScalar](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/497354696d655363616c6172) 8)
+- **Forall claims:** none
+- **Outcomes:** 48 of 48 with passing evidence (48 by examples: [CsType](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/437354797065) 18, [IsOrderable](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/49734f7264657261626c65) 12, [NeedsFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e656564734669656c64436f6e766572746572) 4, [NeedsBoundaryFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e65656473426f756e646172794669656c64436f6e766572746572) 8, [IsTimeScalar](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/497354696d655363616c6172) 6)
+- **Mutations:** [29 variants](Trulic.Compiler.Naming.TypeMappingPolicy.md#/evidence) · 29 detected
+- **Trust:** none
 
 ## Functions
 
@@ -286,6 +293,8 @@ host's own JSON converter does not follow.
 - `true -> false` (occurrence 4) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` ["time scalars", row 4](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/4), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 7](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/7)
 - `true -> false` (occurrence 5) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` ["time scalars", row 5](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/5), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 8](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/8)
 - `false -> true` (occurrence 1) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` ["time scalars", row 6](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/6), `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` ["time scalars", row 7](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/7), `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` ["time scalars", row 8](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/8), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 10](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/10), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 11](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/11), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 9](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/9)
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

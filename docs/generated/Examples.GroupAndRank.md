@@ -19,7 +19,14 @@ _Project: `examples`_
 > with a culture-sensitive ToLower. Here the locale is named, so the merge
 > means the same thing on every machine.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 14 passed ([Row](Examples.GroupAndRank.md#/declarations/function/526f77) 1, [GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579) 2, [Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473) 3, [TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72) 2, [Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465) 1, [Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73) 2, [TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961) 3)
+- **Forall claims:** none
+- **Outcomes:** 2 of 2 with passing evidence (2 by examples: [TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72) 2)
+- **Mutations:** [4 variants](Examples.GroupAndRank.md#/evidence) · 4 detected
+- **Trust:** none
 
 ## Functions
 
@@ -254,6 +261,8 @@ One media channel's measured traffic.
 | `Media` | `String` |
 | `Impressions` | `Integer` |
 | `Clicks` | `Integer` |
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

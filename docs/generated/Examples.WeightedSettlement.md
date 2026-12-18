@@ -11,7 +11,14 @@ _Project: `examples`_
 > The second receives the balance and absorbs the first settlement remainder.
 > This ordered remainder policy preserves the total and the settlement grid.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 23 passed ([Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74) 5, [Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465) 8, [ToStorage](Examples.WeightedSettlement.md#/declarations/function/546f53746f72616765) 1, [AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564) 3, [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) 6)
+- **Forall claims:** 3 proven: [Entitlement “variable divisor”](Examples.WeightedSettlement.md#/functions/Entitlement/forall/1) `forall (total, weight, totalWeight)`, [Allocate “conservation”](Examples.WeightedSettlement.md#/functions/Allocate/forall/1) `forall (total, firstWeight, secondWeight)`, [ToStorage “storage preserves value”](Examples.WeightedSettlement.md#/functions/ToStorage/forall/1) `forall (amount)`
+- **Outcomes:** 14 of 14 with passing evidence (14 by examples: [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) 6, [Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74) 4, [Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465) 4)
+- **Mutations:** [30 variants](Examples.WeightedSettlement.md#/evidence) · 29 detected · 1 equivalent
+- **Trust:** none
 
 ## Functions
 
@@ -43,7 +50,7 @@ The exact entitlement remains available for accounting and audit.
 
 **Forall claims:**
 
-- **variable divisor** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, weight, totalWeight)`
+- <a id="/functions/Entitlement/forall/1"></a>**variable divisor** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, weight, totalWeight)`
   - `(total, weight, totalWeight)` is { it(total, weight, totalWeight) * totalWeight == total * weight } — inferred: `total: Money`, `weight: Rational`, `totalWeight: Rational`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
@@ -101,7 +108,7 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Forall claims:**
 
-- **conservation** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, firstWeight, secondWeight)`
+- <a id="/functions/Allocate/forall/1"></a>**conservation** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, firstWeight, secondWeight)`
   - `(total, firstWeight, secondWeight)` is { First + Second == total.Value } — inferred: `total: Money`, `firstWeight: Rational`, `secondWeight: Rational`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
@@ -132,7 +139,7 @@ Storage conversion checks the representation after the domain has settled its am
 
 **Forall claims:**
 
-- **storage preserves value** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount)`
+- <a id="/functions/ToStorage/forall/1"></a>**storage preserves value** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount)`
   - `amount` == amount.Value — inferred: `amount: Money`, `amount.Value: Rational`
 
 **Evidence:** no decision · CC 1
@@ -250,6 +257,8 @@ Storage conversion checks the representation after the domain has settled its am
 | `First` | `Decimal` |
 | `Second` | `Decimal` |
 | `ExactFirst` | `Rational` |
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

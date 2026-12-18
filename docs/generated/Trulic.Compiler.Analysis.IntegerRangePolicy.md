@@ -10,7 +10,14 @@ _Project: `src/Trulic.Compiler`_
 > literal. This policy refuses a literal the runtime cannot represent and
 > retains advisory diagnostics for representable dead constraints.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 4 passed ([Judge](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/declarations/function/4a75646765) 4)
+- **Forall claims:** none
+- **Outcomes:** 3 of 3 with passing evidence (3 by examples: [Judge](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/declarations/function/4a75646765) 3)
+- **Mutations:** [4 variants](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/evidence) · 4 detected
+- **Trust:** none
 
 ## Functions
 
@@ -56,6 +63,8 @@ representable literal can only make a boundary comparison dead.
 - **`Accepted`**
 - **`Unrepresentable`**
 - **`DeadBoundary`**
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

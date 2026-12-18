@@ -39,7 +39,14 @@ internal static class DocEvidenceEntries
                 coverage.TryGetValue(target, out var measured);
                 var outcomes = (measured?.Outcomes ?? []).Select(outcome => new DocOutcomeEvidence(
                     Id(target, outcome.Key), Kind(outcome.Evidence), outcome.RequiresEvidence,
-                    References(measured!, outcome, claims))).ToArray();
+                    References(measured!, outcome, claims))
+                {
+                    Obligation = Kind(outcome.ObligationEvidence),
+                    FailedBy = [.. outcome.FailedRows
+                        .Select(row => new DocEvidenceReference(row.TargetFunction, row.EntryName, DocEvidenceReferenceKind.Row))
+                        .Distinct().OrderBy(reference => reference.Target, StringComparer.Ordinal)
+                        .ThenBy(reference => reference.Entry, StringComparer.Ordinal)],
+                }).ToArray();
                 var owned = mutations?.ContainsKey(sourceOwner.Declaration) == true
                     ? variants!.Where(variant => variant.Owners.Contains(target, StringComparer.Ordinal)).ToArray() : null;
                 owners[target] = new DocOwnerEvidence(sourceOwner.Cc, DocCoverageCounts.Of(outcomes),

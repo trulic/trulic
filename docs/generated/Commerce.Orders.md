@@ -9,7 +9,14 @@ _Project: `examples`_
 > An order's amount due is its total less a discount, and an unpaid draft
 > is overdue once the supplied clock passes its due date.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 16 passed ([AmountDue](Commerce.Orders.md#/declarations/function/416d6f756e74447565) 2, [IsOverdue](Commerce.Orders.md#/declarations/function/49734f766572647565) 4, [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) 2, [Rate](Commerce.Orders.md#/declarations/alias/52617465) 3, [Order](Commerce.Orders.md#/declarations/entity/4f72646572) 5)
+- **Forall claims:** 1 proven: [AmountDue “no discount leaves the total unchanged”](Commerce.Orders.md#/functions/AmountDue/forall/1) `forall (order)`
+- **Outcomes:** 11 of 11 with passing evidence (11 by examples: [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) 2, [Rate](Commerce.Orders.md#/declarations/alias/52617465) 4, [Order](Commerce.Orders.md#/declarations/entity/4f72646572) 5)
+- **Mutations:** [18 variants](Commerce.Orders.md#/evidence) · 18 detected
+- **Trust:** none
 
 ## Functions
 
@@ -27,7 +34,7 @@ _Project: `examples`_
 
 **Forall claims:**
 
-- **no discount leaves the total unchanged** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (order)`
+- <a id="/functions/AmountDue/forall/1"></a>**no discount leaves the total unchanged** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (order)`
   - `(order, 0.0)` == order.Total — inferred: `order: Order`, `order.Total: Money`
 
 **Evidence:** no decision · CC 1
@@ -231,6 +238,8 @@ flowchart LR
 - `Draft => Paid -> Draft => Shipped` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1)
 - `amount == Total -> true` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)
 - `== -> !=` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), `Commerce.Orders.Order` ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

@@ -4,7 +4,14 @@
 
 _Project: `src/Trulic.Verification`_
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 18 passed ([AdmitsModel](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/41646d6974734d6f64656c) 8, [RequiresUniversalDefinedness](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/5265717569726573556e6976657273616c446566696e65646e657373) 4, [EncodesDecimalGrid](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/456e636f646573446563696d616c47726964) 6)
+- **Forall claims:** none
+- **Outcomes:** no decision
+- **Mutations:** [9 variants](Trulic.Verification.NumericEvidencePolicy.md#/evidence) · 7 detected · 2 equivalent
+- **Trust:** none
 
 ## Functions
 
@@ -83,6 +90,8 @@ Bounds backend numeral work, not the mathematical value or runtime precision.
 **Mutation:** 1 variants · 1 by rows
 
 - `<= -> <` (occurrence 1) caught by `Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid` ["encoding allocation boundary", row 3](Trulic.Verification.NumericEvidencePolicy.md#/functions/EncodesDecimalGrid/verify/1/row/3)
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

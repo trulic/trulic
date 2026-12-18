@@ -12,7 +12,14 @@ _Project: `src/Trulic.Cli`_
 > functions generated from this module instead of re-implementing the
 > rules — the toolchain is its own first adopter.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 20 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 6, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6)
+- **Forall claims:** none
+- **Outcomes:** 7 of 7 with passing evidence (7 by examples: [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 5, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 2)
+- **Mutations:** [12 variants](Trulic.Cli.CliPolicy.md#/evidence) · 12 detected
+- **Trust:** none
 
 ## Functions
 
@@ -139,6 +146,8 @@ The result of a requested proof artifact operation.
 - **`GenerationRejected`**
 - **`ProofRejected`**
 - **`TimedOut`**
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

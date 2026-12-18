@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Json.Schema;
@@ -624,7 +625,18 @@ public sealed class FailedBuildDocsTests : IDisposable
         Assert.Contains("Build failed", page, StringComparison.Ordinal);
         Assert.Contains("TRULIC3005", page, StringComparison.Ordinal);
         Assert.Contains("TRULIC3017", page, StringComparison.Ordinal);
-        Assert.Contains("**Claims:** verified", page, StringComparison.Ordinal);
+        // Every example passes, and the summary still leads with the failure and the evidence the build lacks.
+        var summary = page.Split('\n').SkipWhile(line => !line.StartsWith("**Evidence in this build**", StringComparison.Ordinal))
+            .Skip(2).TakeWhile(line => line.Length > 0).Select(line => Regex.Replace(line, @"\]\([^)]*\)", "]")).ToArray();
+        Assert.Equal(new[]
+        {
+            "- **Build:** failed in this module (`TRULIC3005`, `TRULIC3017`)",
+            "- **Examples:** 15 passed ([AmountDue] 2, [IsOverdue] 4, [Money] 2, [Rate] 3, [Order] 4)",
+            "- **Forall claims:** 1 proven: [AmountDue “no discount leaves the total unchanged”] `forall (order)`",
+            "- **Outcomes:** 10 of 11 with passing evidence (10 by examples: [Money] 2, [Rate] 4, [Order] 4) · 1 reached by no example: [Order] line 46",
+            "- **Mutations:** [18 variants] · 17 detected · 1 unresolved (1 survivor): [Order]",
+            "- **Trust:** none",
+        }, summary);
 
         var html = ReadGenerated(root, "index.html");
         Assert.Contains("class=\"build-alert\"", html, StringComparison.Ordinal);
