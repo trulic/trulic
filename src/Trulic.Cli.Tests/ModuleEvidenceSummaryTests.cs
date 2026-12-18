@@ -87,7 +87,7 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
         Assert.Equal(1, Compile());
         Assert.Equal(new[]
         {
-            "- **Build:** failed in this module (`TRULIC3005`)",
+            "- **Build:** failed in this module (`TRULIC3005`; `verify.failOn` rejects 1 failed example [Band “boundary”, row 1])",
             "- **Examples:** 1 passed ([Band] 1) · 1 failed: [Band “boundary”, row 1]",
             "- **Forall claims:** none",
             "- **Outcomes:** 1 of 2 with passing evidence (1 by examples: [Band] 1) · 1 reached only by a failed example: [Band “boundary”, row 1]",
@@ -289,6 +289,214 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
         var source = Docs()["revision"]!["sourceDigest"]!.GetValue<string>()[..12];
         Assert.All(new[] { bad, Page("Demo.Plain") },
             page => Assert.Contains($"**Evidence in this build** · source `{source}`", page, StringComparison.Ordinal));
+    }
+
+    private const string PriceLaw = """
+        module Shipping.Rates
+
+        import Shipping.Limits
+
+        pure Fee(kg: Integer): Integer {
+          return kg > Limit() ? 12 : 5
+
+          verify "rates" {
+            (10) == 5
+            (20) == 5
+            (30) == 12
+          }
+          verify "price" forall (kg) {
+            (kg) == (kg <= 20 ? 5 : 12)
+          }
+        }
+        """;
+
+    private const string Limits = """
+        module Shipping.Limits
+
+        pure Limit(): Integer {
+          return 20
+
+          verify "shipping limit" {
+            () == 20
+          }
+        }
+        """;
+
+    /// <summary>A claim that <c>verify.failOn</c> rejects fails the build in the module that holds it, and only there
+    /// (#1949). The claim keeps its own result, and a permissive set passes the build from the same cached results.</summary>
+    [Theory]
+    [InlineData("sampled")]
+    [InlineData("refused")]
+    public void AClaimThatFailOnRejects_FailsTheBuildInItsOwnModuleOnly(string state)
+    {
+        var sampled = state == "sampled";
+        var (owner, other) = sampled ? ("Shipping.Rates", "Shipping.Limits") : ("Test.Verify.Refused", "Test.Verify.Other");
+        if (sampled)
+        {
+            Write("Rates.trulic", PriceLaw);
+            Write("Limits.trulic", Limits);
+        }
+        else
+        {
+            Write("Half.trulic", CompileCommandTests.RefusedModule);
+            Write("Other.trulic", """
+                module Test.Verify.Other
+
+                pure Id(n: Integer): Integer {
+                  return n
+
+                  verify "same" {
+                    (1) == 1
+                  }
+                }
+                """);
+        }
+        var claim = sampled ? "[Fee “price”]" : "[Half “refused: neither tier answers”]";
+        var forallLine = sampled
+            ? "- **Forall claims:** 1 sampled: [Fee “price”] `forall (kg)` on 200 cases"
+            : "- **Forall claims:** 1 refused: [Half “refused: neither tier answers”] `forall (n, note, scope: SampleScope) where scope.Values == scope.Values`";
+        void Strict(string failOn) =>
+            Write("trulic.json", """{"verify":{"failOn":[""" + failOn + """]},"docs":{"formats":["markdown","json","html"]}}""");
+
+        foreach (var (failOn, exit) in new[] { ($"\"failed\",\"unverified\",\"{state}\"", 1), ("\"failed\",\"unverified\"", 0), ($"\"failed\",\"unverified\",\"{state}\"", 1) })
+        {
+            Strict(failOn);
+            Assert.Equal(exit, Compile());
+            Assert.Equal(forallLine, Summary(owner)[2]);
+            var build = Docs()["build"]!;
+            if (exit == 0)
+            {
+                Assert.Equal("passed", build["outcome"]!.GetValue<string>());
+                Assert.Null(build["rejectedClaims"]);
+                Assert.Equal("- **Build:** passed", Summary(owner)[0]);
+                Assert.Equal("- **Build:** passed", Summary(other)[0]);
+                Assert.DoesNotContain("**Build failed:**", Page(owner), StringComparison.Ordinal);
+                continue;
+            }
+
+            var rejected = Assert.Single(build["rejectedClaims"]!.AsArray())!;
+            Assert.Equal(sampled
+                    ? """{"module":"Shipping.Rates","target":"Shipping.Rates.Fee","entry":"forall_Fee_price","state":"sampled","rule":"failOn"}"""
+                    : """{"module":"Test.Verify.Refused","target":"Test.Verify.Refused.Half","entry":"forall_Half_refused__neither_tier_answers","state":"refused","rule":"failOn"}""",
+                rejected.ToJsonString());
+            Assert.Equal($"- **Build:** failed in this module (`verify.failOn` rejects 1 {state} claim {claim})", Summary(owner)[0]);
+            Assert.Equal(new[]
+            {
+                "> **Build failed:** This module fails this `trulic compile` attempt and does not authorize release.",
+                ">",
+                $"> - `verify.failOn` rejects 1 {state} claim {claim}",
+            }, Page(owner).Split('\n').Where(line => line.StartsWith('>')).Select(line => Regex.Replace(line, @"\]\([^)]*\)", "]")));
+            Assert.Equal("- **Build:** failed in another part of this build ([Modules])", Summary(other)[0]);
+            Assert.Contains("> **Build failed:** Another part of this `trulic compile` attempt failed", Page(other), StringComparison.Ordinal);
+
+            var readme = Generated("README.md").Split('\n');
+            Assert.EndsWith("(**build failed**: 1 rejected result)", Assert.Single(readme, line => line.Contains($"]({owner}.md)", StringComparison.Ordinal)), StringComparison.Ordinal);
+            Assert.DoesNotContain("build failed", Assert.Single(readme, line => line.Contains($"]({other}.md)", StringComparison.Ordinal)), StringComparison.Ordinal);
+
+            var html = Generated("index.html");
+            var section = html[html.IndexOf($"<section id=\"m-{owner}\"", StringComparison.Ordinal)..];
+            Assert.Contains($"verify.failOn</code> rejects 1 {state} claim <a href=\"#m-{owner}/functions/", section[..section.IndexOf("evidence-summary", StringComparison.Ordinal)], StringComparison.Ordinal);
+            AssertReconciles(owner, sampled ? "examples verified 3; forall sampled 1; outcomes ByExample 2" : "examples verified 1; forall refused 1");
+        }
+    }
+
+    /// <summary>A failed example fails the build even when <c>verify.failOn</c> is empty, because its declaration skips
+    /// mutation analysis. The module that holds it owns the failure.</summary>
+    [Fact]
+    public void AFailedExample_UnderAnEmptyFailOn_FailsItsOwnModule()
+    {
+        Write("trulic.json", """{"verify":{"failOn":[]},"docs":{"formats":["markdown","json","html"]}}""");
+        Write("Bad.trulic", """
+            module Test.Verify.Fail
+
+            pure Double(n: Integer): Integer {
+              return n * 2
+
+              verify "wrong expectation" {
+                (3) == 7
+              }
+            }
+            """);
+        Write("Other.trulic", """
+            module Test.Verify.Other
+
+            pure Id(n: Integer): Integer {
+              return n
+
+              verify "same" {
+                (1) == 1
+              }
+            }
+            """);
+        Assert.Equal(1, Compile());
+        Assert.Equal("- **Build:** failed in this module (1 failed example skips mutation analysis [Double “wrong expectation”, row 1])",
+            Summary("Test.Verify.Fail")[0]);
+        Assert.Equal("- **Build:** failed in another part of this build ([Modules])", Summary("Test.Verify.Other")[0]);
+        Assert.Equal("""{"module":"Test.Verify.Fail","target":"Test.Verify.Fail.Double","entry":"Double_wrong_expectation","state":"failed","rule":"greenBaseline"}""",
+            Assert.Single(Docs()["build"]!["rejectedClaims"]!.AsArray())!.ToJsonString());
+        AssertReconciles("Test.Verify.Fail", "examples failed 1");
+    }
+
+    /// <summary>A transition that breaks an invariant fails a verification condition that the summary does not list.
+    /// The page names the declaration that holds it, not the internal entry of the condition.</summary>
+    [Fact]
+    public void ARejectedVerificationCondition_NamesItsDeclaration()
+    {
+        Write("trulic.json", """{"docs":{"formats":["markdown","json"]}}""");
+        Write("Account.trulic", """
+            module Test.InvEdit
+
+            union S { Pending, Active }
+
+            shape Account {
+              Balance: Integer
+              Status: S
+
+              transitions on Status {
+                Deposit(amount: Integer) {
+                  Active => Active
+                    with { Balance: Balance - amount }
+                }
+              }
+
+              check Balance >= 0 rejects Bad("neg")
+            }
+            """);
+        Assert.Equal(1, Compile());
+        var rejected = Assert.Single(Docs()["build"]!["rejectedClaims"]!.AsArray())!;
+        Assert.Equal(("Test.InvEdit", "failed", "failOn"),
+            ((string)rejected["module"]!, (string)rejected["state"]!, (string)rejected["rule"]!));
+        Assert.Equal("- **Build:** failed in this module (`TRULIC3005`, `TRULIC3020`; `verify.failOn` rejects 1 failed verification condition of `Account.Deposit`)",
+            Summary("Test.InvEdit")[0]);
+        Assert.Contains("- [`Test.InvEdit`](Test.InvEdit.md) _[no claims]_ (**build failed**: 4 errors, 1 rejected result)", Generated("README.md").Split('\n'));
+    }
+
+    /// <summary>In a workspace, a member whose claim <c>verify.failOn</c> rejects owns the failure, and its
+    /// neighbour does not.</summary>
+    [Fact]
+    public void AWorkspaceMember_ThatFailOnRejects_OwnsTheFailure()
+    {
+        Write("trulic.json", """{"projects":["good","strict"],"docs":{"formats":["markdown","json","html"]}}""");
+        Write("good/trulic.json", "{}");
+        Write("strict/trulic.json", """{"verify":{"failOn":["failed","unverified","sampled"]}}""");
+        Write("good/Plain.trulic", """
+            module Demo.Plain
+
+            pure Id(n: Integer): Integer {
+              return n
+
+              verify "same" {
+                (1) == 1
+              }
+            }
+            """);
+        Write("strict/Limits.trulic", Limits);
+        Write("strict/Rates.trulic", PriceLaw);
+        Assert.Equal(1, Compile());
+        Assert.Equal("- **Build:** failed in this module (`verify.failOn` rejects 1 sampled claim [Fee “price”])", Summary("Shipping.Rates")[0]);
+        Assert.Equal("- **Build:** failed in another part of this build ([Modules])", Summary("Shipping.Limits")[0]);
+        Assert.Equal("- **Build:** failed in another part of this build ([Modules])", Summary("Demo.Plain")[0]);
+        Assert.Equal("Shipping.Rates", Assert.Single(Docs()["build"]!["rejectedClaims"]!.AsArray())!["module"]!.GetValue<string>());
     }
 
     private void Write(string name, string text)

@@ -151,12 +151,18 @@ public static partial class DocumentationMarkdownEmitter
         if (failed is not null)
             WriteBuildFailureSections(sb, docs, failed, badgeMark);
 
+        // What failed the build in each module: its errors, and its results in build.rejectedClaims (#1949).
         var moduleErrors = failed is null
-            ? new Dictionary<string, int>(StringComparer.Ordinal)
-            : failed.Diagnostics
-                .Where(d => d.Module is not null)
-                .GroupBy(d => d.Module!, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : failed.Diagnostics.Where(d => d.Module is not null).Select(d => (Module: d.Module!, Rejected: false))
+                .Concat(failed.RejectedClaims.Select(claim => (claim.Module, Rejected: true)))
+                .GroupBy(item => item.Module, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => string.Join(", ", new[]
+                {
+                    (Count: g.Count(item => !item.Rejected), One: "error", Many: "errors"),
+                    (Count: g.Count(item => item.Rejected), One: "rejected result", Many: "rejected results"),
+                }.Where(part => part.Count > 0).Select(part => part.Count.ToString(CultureInfo.InvariantCulture) + " " + (part.Count == 1 ? part.One : part.Many))),
+                    StringComparer.Ordinal);
 
         if (docs.Modules.Count == 0 && failed is not null)
         {
@@ -306,7 +312,7 @@ public static partial class DocumentationMarkdownEmitter
         int level,
         IReadOnlyDictionary<string, string> trackers,
         string badgeMark,
-        IReadOnlyDictionary<string, int> moduleErrors)
+        IReadOnlyDictionary<string, string> moduleErrors)
     {
         var shown = group.Children.Values.Select(IndexNode.Collapse).ToList();
         var entries = shown.Where(n => n.Children.Count == 0).ToList();
@@ -340,16 +346,13 @@ public static partial class DocumentationMarkdownEmitter
         string label,
         IReadOnlyDictionary<string, string> trackers,
         string badgeMark,
-        IReadOnlyDictionary<string, int> moduleErrors)
+        IReadOnlyDictionary<string, string> moduleErrors)
     {
         sb.Append("- [`").Append(label).Append("`](").Append(module.Name).Append(".md)");
         if (module.Badge is { } badge)
             sb.Append(" _[").Append(badgeMark).Append(BadgeText(badge)).Append("]_");
-        if (moduleErrors.TryGetValue(module.Name, out var errorCount) && errorCount > 0 && module.Badge != DocModuleBadge.Failed)
-        {
-            var noun = errorCount == 1 ? "error" : "errors";
-            sb.Append(" (**build failed**: ").Append(errorCount.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(noun).Append(')');
-        }
+        if (moduleErrors.TryGetValue(module.Name, out var errors) && module.Badge != DocModuleBadge.Failed)
+            sb.Append(" (**build failed**: ").Append(errors).Append(')');
 
         // A module without a rationale block is its link alone (#1383).
         if (module.Rationale is { } rationale)
@@ -443,16 +446,17 @@ public static partial class DocumentationMarkdownEmitter
 
         switch (BuildOf(docs, module))
         {
-            case (ModuleBuild.OwnErrors, var diagnostics):
-                sb.Append("> **Build failed:** This module has errors in this `trulic compile` attempt and does not authorize release.\n>\n");
+            case (ModuleBuild.Own, var diagnostics, var rejected):
+                sb.Append(diagnostics.Count > 0
+                    ? "> **Build failed:** This module has errors in this `trulic compile` attempt and does not authorize release.\n>\n"
+                    : "> **Build failed:** This module fails this `trulic compile` attempt and does not authorize release.\n>\n");
                 foreach (var diag in diagnostics)
                     sb.Append("> - ").Append(FormatDiagnostic(diag)).Append('\n');
+                foreach (var rejection in Rejections(page, module, rejected))
+                    sb.Append("> - ").Append(rejection).Append('\n');
                 sb.Append('\n');
                 break;
-            case (ModuleBuild.OwnClaims, _):
-                sb.Append("> **Build failed:** This module failed verification in this `trulic compile` attempt and does not authorize release.\n\n");
-                break;
-            case (ModuleBuild.Elsewhere, _):
+            case (ModuleBuild.Elsewhere, _, _):
                 sb.Append("> **Build failed:** Another part of this `trulic compile` attempt failed (see [Modules](README.md)). This build does not authorize release.\n\n");
                 break;
         }

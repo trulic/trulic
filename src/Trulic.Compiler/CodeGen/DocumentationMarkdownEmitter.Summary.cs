@@ -18,7 +18,7 @@ public static partial class DocumentationMarkdownEmitter
         if (docs.Revision is { } revision)
             sb.Append(" · source `").Append(revision.SourceDigest.Length > 12 ? revision.SourceDigest.Substring(0, 12) : revision.SourceDigest).Append('`');
         sb.Append("\n\n");
-        if (BuildLine(docs, module) is { } build)
+        if (BuildLine(page, docs, module) is { } build)
             sb.Append("- **Build:** ").Append(build).Append('\n');
         if (module.Summary is not { } summary)
         {
@@ -35,27 +35,68 @@ public static partial class DocumentationMarkdownEmitter
         page.Part(start, "evidence-summary");
     }
 
-    private enum ModuleBuild { Unknown, Passed, OwnErrors, OwnClaims, Elsewhere }
+    private enum ModuleBuild { Unknown, Passed, Own, Elsewhere }
 
-    /// <summary>Where the build failed, as this module's page tells it: the banner and the summary both read it.</summary>
-    private static (ModuleBuild Verdict, IReadOnlyList<DocBuildDiagnostic> Diagnostics) BuildOf(DocSystem docs, DocModule module)
+    /// <summary>Where the build failed, as this module's page tells it: the banner and the summary both read it. The
+    /// module failed the build when it has an error diagnostic or holds a result in <c>build.rejectedClaims</c>
+    /// (#1949); otherwise the failure is elsewhere.</summary>
+    private static (ModuleBuild Verdict, IReadOnlyList<DocBuildDiagnostic> Diagnostics, IReadOnlyList<DocRejectedClaim> Rejected)
+        BuildOf(DocSystem docs, DocModule module)
     {
-        if (docs.Build is not { } build) return (ModuleBuild.Unknown, []);
-        if (build.Outcome == DocBuildOutcome.Passed) return (ModuleBuild.Passed, []);
+        if (docs.Build is not { } build) return (ModuleBuild.Unknown, [], []);
+        if (build.Outcome == DocBuildOutcome.Passed) return (ModuleBuild.Passed, [], []);
         var diagnostics = build.Diagnostics.Where(d => string.Equals(d.Module, module.Name, StringComparison.Ordinal)).ToList();
-        if (diagnostics.Count > 0) return (ModuleBuild.OwnErrors, diagnostics);
-        return (module.Badge is DocModuleBadge.Failed or DocModuleBadge.Unverified ? ModuleBuild.OwnClaims : ModuleBuild.Elsewhere, []);
+        var rejected = build.RejectedClaims.Where(claim => string.Equals(claim.Module, module.Name, StringComparison.Ordinal)).ToList();
+        return (diagnostics.Count + rejected.Count > 0 ? ModuleBuild.Own : ModuleBuild.Elsewhere, diagnostics, rejected);
     }
 
-    private static string? BuildLine(DocSystem docs, DocModule module) => BuildOf(docs, module) switch
+    private static string? BuildLine(Page page, DocSystem docs, DocModule module) => BuildOf(docs, module) switch
     {
-        (ModuleBuild.Passed, _) => "passed",
-        (ModuleBuild.OwnErrors, var diagnostics) => "failed in this module ("
-            + string.Join(", ", diagnostics.Select(d => d.Code).Distinct(StringComparer.Ordinal).OrderBy(code => code, StringComparer.Ordinal).Select(code => $"`{code}`")) + ")",
-        (ModuleBuild.OwnClaims, _) => "failed: a claim of this module did not hold",
-        (ModuleBuild.Elsewhere, _) => "failed in another part of this build ([Modules](README.md))",
+        (ModuleBuild.Passed, _, _) => "passed",
+        (ModuleBuild.Own, var diagnostics, var rejected) => "failed in this module ("
+            + string.Join("; ", new[]
+            {
+                string.Join(", ", diagnostics.Select(d => d.Code).Distinct(StringComparer.Ordinal).OrderBy(code => code, StringComparer.Ordinal).Select(code => $"`{code}`")),
+            }.Concat(Rejections(page, module, rejected)).Where(part => part.Length > 0)) + ")",
+        (ModuleBuild.Elsewhere, _, _) => "failed in another part of this build ([Modules](README.md))",
         _ => null,
     };
+
+    /// <summary>One phrase for each rule and rejected result of the module, such as
+    /// <c>verify.failOn rejects 1 sampled claim [Fee “price”]</c> or <c>1 failed example skips mutation analysis
+    /// [Double “wrong”, row 1]</c>. A claim keeps its own result in the summary. A result that the summary does not
+    /// list, such as an invariant that a transition must preserve, is a verification condition of its declaration.</summary>
+    private static IEnumerable<string> Rejections(Page page, DocModule module, IReadOnlyList<DocRejectedClaim> rejected)
+    {
+        var claims = module.Summary is { } summary ? summary.Examples.Concat(summary.ForallClaims).ToList() : [];
+        return rejected
+            .Select(entry => (Claim: claims.FirstOrDefault(c => c.Reference.Target == entry.Target && c.Reference.Entry == entry.Entry), Entry: entry))
+            .GroupBy(item => (item.Entry.Rule, item.Entry.State, Kind: item.Claim is null ? RejectedKind.Condition
+                : item.Claim.Row is not null ? RejectedKind.Example : RejectedKind.Claim))
+            .OrderBy(group => group.Key.Rule).ThenBy(group => group.Key.State).ThenBy(group => group.Key.Kind)
+            .Select(group =>
+            {
+                var count = group.Count();
+                var noun = group.Key.Kind switch
+                {
+                    RejectedKind.Example => count == 1 ? "example" : "examples",
+                    RejectedKind.Claim => count == 1 ? "claim" : "claims",
+                    _ => count == 1 ? "verification condition" : "verification conditions",
+                };
+                var counted = count.ToString(CultureInfo.InvariantCulture) + " " + DocJson.NameOf(group.Key.State) + " " + noun;
+                var names = group.Key.Kind == RejectedKind.Condition
+                    ? "of " + string.Join(", ", group.Select(item => InlineCode(DeclarationOf(module, item.Entry.Target))).Distinct(StringComparer.Ordinal))
+                    : string.Join(", ", group.Select(item => ClaimName(page, item.Claim!)));
+                return group.Key.Rule == DocRejectingRule.FailOn
+                    ? "`verify.failOn` rejects " + counted + " " + names
+                    : counted + " " + (count == 1 ? "skips" : "skip") + " mutation analysis " + names;
+            });
+    }
+
+    private enum RejectedKind { Example, Claim, Condition }
+
+    private static string DeclarationOf(DocModule module, string target) =>
+        target.StartsWith(module.Name + ".", StringComparison.Ordinal) ? target[(module.Name.Length + 1)..] : target;
 
     private static readonly string[] ResultOrder =
         ["verified", "proven", "sampled", "failed", "unverified", "refused", "skipped", "noResult", "notRun"];
@@ -98,12 +139,16 @@ public static partial class DocumentationMarkdownEmitter
         }));
     }
 
-    private static string ClaimLink(Page page, DocModule module, DocSummaryClaim claim)
+    private static string ClaimName(Page page, DocSummaryClaim claim)
     {
         var text = EscapeInline(claim.Declaration.Name) + " “" + EscapeInline(claim.Label) + "”"
             + (claim.Row is { } row ? ", row " + row.ToString(CultureInfo.InvariantCulture) : "");
-        var link = page.Links.Find(claim.Reference) is { } destination
-            ? $"[{text}]({destination.Module}.md#{destination.Anchor})" : text;
+        return page.Links.Find(claim.Reference) is { } destination ? $"[{text}]({destination.Module}.md#{destination.Anchor})" : text;
+    }
+
+    private static string ClaimLink(Page page, DocModule module, DocSummaryClaim claim)
+    {
+        var link = ClaimName(page, claim);
         if (claim.Scope is { } scope)
             link += " " + InlineCode(scope);
         if (claim.Result is ClaimResult.Sampled sampled)
