@@ -44,16 +44,16 @@ public static partial class LogicHasher
     }
 
     /// <summary>An example edit changes which inputs run, but must not reseed the random draws.</summary>
-    internal static ulong WithExampleInputs(ulong seed, BoundFunctionDecl subject, string self,
+    internal static ulong WithExampleInputs(ulong seed, ImmutableArray<BoundVerify> verify, string self,
         IReadOnlyDictionary<string, ulong>? targetHashes)
     {
-        if (subject.Verify.Length == 0) return seed;
+        if (verify.Length == 0) return seed;
         var hashes = targetHashes as SourceHashes;
         var references = new HashSet<string>(StringComparer.Ordinal);
         var text = new StringBuilder();
         var examples = new HashSet<string>(StringComparer.Ordinal);
         var form = new HirForm(hashes is null ? null : BoundFor(self, hashes)?.Analysis, text, references) { ExampleOwners = examples };
-        foreach (var row in subject.Verify.SelectMany(verify => verify.Rows))
+        foreach (var row in verify.SelectMany(block => block.Rows))
         {
             text.Append('[');
             foreach (var input in row.Inputs) form.Node(input);

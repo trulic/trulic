@@ -328,13 +328,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
                         if (rt.Verify.Length > 0)
                             AddVerifyEntries(entries, snapshot.FilePath, module.Name, r.Name, rt.Verify, targetHashes);
                         AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, r.Name, rt.Forall,
-                            targetHashes, evidenceLocationFingerprint);
+                            targetHashes, evidenceLocationFingerprint, transitions: rt);
                         break;
                     case BoundUnionDecl u when u.Transitions is { } ut:
                         if (ut.Verify.Length > 0)
                             AddVerifyEntries(entries, snapshot.FilePath, module.Name, u.Name, ut.Verify, targetHashes);
                         AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, u.Name, ut.Forall,
-                            targetHashes, evidenceLocationFingerprint);
+                            targetHashes, evidenceLocationFingerprint, transitions: ut);
                         break;
                 }
             }
@@ -621,15 +621,15 @@ public sealed class IncrementalDriver : IIncrementalDriver
         string owner,
         ImmutableArray<BoundForall> blocks,
         IReadOnlyDictionary<string, ulong> targetHashes,
-        ulong? evidenceLocationFingerprint, BoundFunctionDecl? function = null)
+        ulong? evidenceLocationFingerprint, BoundFunctionDecl? function = null, BoundTransitions? transitions = null)
     {
         var fqn = $"{moduleName}.{owner}";
 
         foreach (var forall in blocks)
         {
-            var key = function is null
-                ? ProofClaimKeys.For(moduleName, owner, forall, targetHashes)
-                : ProofClaimKeys.For(moduleName, function, forall, targetHashes).Key;
+            var key = function is not null ? ProofClaimKeys.For(moduleName, function, forall, targetHashes).Key
+                : transitions is not null ? ProofClaimKeys.For(moduleName, owner, transitions, forall, targetHashes).Key
+                : ProofClaimKeys.For(moduleName, owner, forall, targetHashes);
             entries.Add(new EntryDescriptor(
                 Name: VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, owner, forall.Name),
                 SourceFile: file,

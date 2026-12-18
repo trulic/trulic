@@ -542,25 +542,40 @@ public class IncrementalDriverTests : IDisposable
         Assert.NotEqual(functionHash, entry.LogicHash);
     }
 
-    [Fact]
-    public void ExampleInputEditsInvalidateForallEvidenceWithoutChangingTheRule()
-    {
-        const string source = """
-            module Desk
-            pure Quote(n: Integer): Boolean
-              verify "example" { (20) == false }
-              verify "law" forall (n) { (n) == (n <= 20) }
-            {
-              return n < 20
+    [Theory]
+    [InlineData("Desk.Quote", """
+        module Desk
+        pure Quote(n: Integer): Boolean
+          verify "example" { (20) == false }
+          verify "law" forall (n) { (n) == (n <= 20) }
+        {
+          return n < 20
+        }
+        """)]
+    [InlineData("Desk.Status", """
+        module Desk
+        union Status {
+          Open
+          Closed
+          transitions {
+            init Open
+            Close(n: Integer) {
+              Open => Closed when n < 20
             }
-            """;
+            verify "example" { Close(Open, (20)) rejects NotAllowed }
+            verify "law" forall (n) { Close(Open, n) == Closed }
+          }
+        }
+        """)]
+    public void ExampleInputEditsInvalidateForallEvidenceWithoutChangingTheRule(string target, string source)
+    {
         using var driver = IncrementalDriver.Create([("desk.trulic", Parse(source))], configuredSeverities: null);
         ulong Key() => Assert.Single(driver.ListEntries(), e => e.Kind == EntryKind.Forall).LogicHash;
         var before = Key();
-        var logic = driver.CurrentTargetHashes()["Desk.Quote"];
+        var logic = driver.CurrentTargetHashes()[target];
         driver.ApplyEdit("desk.trulic", Parse(source.Replace("(20)", "(21)", StringComparison.Ordinal)));
         Assert.NotEqual(before, Key());
-        Assert.Equal(logic, driver.CurrentTargetHashes()["Desk.Quote"]);
+        Assert.Equal(logic, driver.CurrentTargetHashes()[target]);
     }
 
     [Fact]

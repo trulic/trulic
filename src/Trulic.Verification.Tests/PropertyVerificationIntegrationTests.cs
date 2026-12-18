@@ -1652,7 +1652,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               Retry(Failed, 3{arg}) rejects DeletionError.GaveUp
               Retry(DeletionCandidate, 1{arg}) rejects NotAllowed
             }
-            verify "a retry returns to review" forall (attempts) {
+            verify "a retry returns to review" forall (attempts){where} {
               Retry(Failed, attempts{arg}) == {expected}
             }
           }
@@ -1660,25 +1660,70 @@ public class PropertyVerificationIntegrationTests : IDisposable
         """;
 
     /// <summary>
+    /// A warm build reruns a transition claim when the block's rows change, so a new row at 2 exposes the claim that
+    /// contradicts it (#1933). An edit to a row leaves the random draws alone: the seed is the same for both rows that
+    /// the claim survives.
+    /// </summary>
+    [Fact]
+    public void AWarmTransitionClaimRunsTheEditedRowAndKeepsItsSeed()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var cache = ProofCache.ForRoot(root.FullName);
+            VerificationResult Claim(int attempts)
+            {
+                var module = TrulicParser.Parse(RetryModule
+                    .Replace("{note}", ", note: String", StringComparison.Ordinal)
+                    .Replace("{arg}", ", \"x\"", StringComparison.Ordinal)
+                    .Replace("{guard}", "attempts < 3", StringComparison.Ordinal)
+                    .Replace("{where}", "", StringComparison.Ordinal)
+                    .Replace("{expected}", "match attempts { 2 => Failed, _ => DeletionCandidate }", StringComparison.Ordinal)
+                    .Replace("Retry(Failed, 2, \"x\") == DeletionCandidate",
+                        $"Retry(Failed, {attempts}, \"x\") == DeletionCandidate", StringComparison.Ordinal));
+                return Assert.Single(ProofConjectureDispatcher.Run([module], ["r.trulic"], cache).Results);
+            }
+            string Seed(VerificationResult result) =>
+                System.Text.RegularExpressions.Regex.Match(result.Message ?? "", "seed 0x[0-9A-F]+").Value;
+
+            var one = Claim(1);
+            Assert.Equal(VerificationState.Verified, one.State);
+            var zero = Claim(0);
+            Assert.Equal(VerificationState.Verified, zero.State);
+            Assert.NotEmpty(Seed(one));
+            Assert.Equal(Seed(one), Seed(zero));
+            var two = Claim(2);
+            Assert.Equal(VerificationState.Failed, two.State);
+            Assert.Equal("counter-example at case 0: attempts = 2", two.Message);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    /// <summary>
     /// A claim about a transition covers only the inputs the transition accepts (§6.9.6). A `String` parameter makes
     /// Z3 refuse the claim, so the sampler answers it and must skip each input the transition rejects (#1925). The
-    /// same claim without the parameter is Z3's, the control. A guard that accepts none of the drawn inputs gives
-    /// the sampler no evidence: the claim stays unverified. A guard that overflows is a defect, not a refusal.
+    /// same claim without the parameter is Z3's, the control. The sampler tries the block's own rows first (#1933):
+    /// the row at 2 exposes a claim that contradicts it, with or without a filter, and supplies the one input a narrow
+    /// guard accepts. A filter that excludes that input leaves the sampler no evidence: the claim stays unverified. A guard that overflows is a defect, not a refusal.
     /// </summary>
     [Theory]
-    [InlineData(true, "attempts < 3", "DeletionCandidate", VerificationState.Verified, "sampled")]
-    [InlineData(true, "attempts < 3", "(attempts >= 3 ? DeletionCandidate : Failed)", VerificationState.Failed, "counter-example at case 1: attempts = 2")]
-    [InlineData(true, "attempts == 2", "DeletionCandidate", VerificationState.Unverified, "no assertions were evaluated")]
-    [InlineData(true, "attempts * 1000 < 3000", "DeletionCandidate", VerificationState.Failed, "defect (arithmetic overflow) at case 3: the result exceeds the Integer range; attempts = 9223372036854775807")]
-    [InlineData(false, "attempts < 3", "DeletionCandidate", VerificationState.Verified, "proven")]
-    [InlineData(false, "attempts < 3", "(attempts >= 3 ? DeletionCandidate : Failed)", VerificationState.Failed, "assertion row 1 (line 25) is falsifiable — counter-example: attempts = 0")]
+    [InlineData(true, "attempts < 3", "", "DeletionCandidate", VerificationState.Verified, "sampled")]
+    [InlineData(true, "attempts < 3", "", "(attempts >= 3 ? DeletionCandidate : Failed)", VerificationState.Failed, "counter-example at case 0: attempts = 2")]
+    [InlineData(true, "attempts < 3", "", "match attempts { 2 => Failed, _ => DeletionCandidate }", VerificationState.Failed, "counter-example at case 0: attempts = 2")]
+    [InlineData(true, "attempts < 3", " where attempts == 2", "match attempts { 2 => Failed, _ => DeletionCandidate }", VerificationState.Failed, "counter-example at case 0: attempts = 2")]
+    [InlineData(true, "attempts == 2", "", "DeletionCandidate", VerificationState.Verified, "sampled(1)")]
+    [InlineData(true, "attempts == 2", " where attempts > 2", "DeletionCandidate", VerificationState.Unverified, "no assertions were evaluated")]
+    [InlineData(true, "attempts * 1000 < 3000", "", "DeletionCandidate", VerificationState.Failed, "defect (arithmetic overflow) at case 6: the result exceeds the Integer range; attempts = 9223372036854775807")]
+    [InlineData(false, "attempts < 3", "", "DeletionCandidate", VerificationState.Verified, "proven")]
+    [InlineData(false, "attempts < 3", "", "(attempts >= 3 ? DeletionCandidate : Failed)", VerificationState.Failed, "assertion row 1 (line 25) is falsifiable — counter-example: attempts = 0")]
     public void ATransitionClaim_HoldsOnlyOverTheInputsTheTransitionAccepts(
-        bool withNote, string guard, string expected, VerificationState state, string evidence)
+        bool withNote, string guard, string where, string expected, VerificationState state, string evidence)
     {
         WriteSource("r.trulic", RetryModule
             .Replace("{note}", withNote ? ", note: String" : "", StringComparison.Ordinal)
             .Replace("{arg}", withNote ? ", \"x\"" : "", StringComparison.Ordinal)
             .Replace("{guard}", guard, StringComparison.Ordinal)
+            .Replace("{where}", where, StringComparison.Ordinal)
             .Replace("{expected}", expected, StringComparison.Ordinal));
 
         var run = VerifyRunner.Run(_tempDir);
@@ -1688,8 +1733,9 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Equal(state, claim.State);
         switch (evidence)
         {
-            case "sampled":
-                Assert.True(claim.SampledCases > 0);
+            case "sampled" or "sampled(1)":
+                if (evidence == "sampled(1)") Assert.Equal(1, claim.SampledCases);
+                else Assert.True(claim.SampledCases > 1);
                 Assert.Equal(
                     "Forall claim 'a retry returns to review' on `R.Del.DeletionStatus` is sampled, not proven: Z3 refused "
                     + "to prove it: the literal `\"x\"` is refused: it names no `String` this encoder can state as a whole "
@@ -1699,7 +1745,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
             case "proven":
                 Assert.Null(claim.SampledCases);
                 Assert.Equal(
-                    new CrossCheck(CrossCheckKind.Confirmed, "sampled 99 cases, seed 0x747CCC6EFF6913A5, no counter-example", 99),
+                    new CrossCheck(CrossCheckKind.Confirmed, "sampled 100 cases, seed 0x747CCC6EFF6913A5, no counter-example", 100),
                     claim.CrossCheck);
                 Assert.DoesNotContain(run.Diagnostics, d => d.Location.Line == 24);
                 break;
@@ -1708,7 +1754,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 Assert.Equal(
                     "the literal `\"x\"` is refused: it names no `String` this encoder can state as a whole number "
                     + "(ADR-0029); the sampler did not answer either: no assertions were evaluated in 200 attempted samples, "
-                    + "seed 0x6C692972E8631072; samples per assertion (1: 0)",
+                    + "seed 0xF89963AA3AC16FA4; samples per assertion (1: 0)",
                     claim.Message);
                 Assert.Equal(DiagnosticCodes.ProofUndischarged,
                     Assert.Single(run.Diagnostics, d => d.Location.Line == 24).Code);
