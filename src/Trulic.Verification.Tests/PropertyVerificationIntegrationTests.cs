@@ -92,6 +92,44 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void ForallFilter_RejectionOnOneInputCannotHideAFailureOnAnother(bool sampled, bool defect)
+    {
+        WriteSource("credit.trulic", $$"""
+            module Audit.Credit
+            error E { Invalid }
+            shape Scope { Values: List<Integer> }
+            pure Dec(n: Integer): Integer
+              rejects E
+              check n > 0 rejects E.Invalid
+              verify "works" {
+                (0) rejects E.Invalid
+                (1) == 0
+              }
+            { return n - 1 }
+            pure Credit(n: Integer): Integer
+              verify "zero" { (0) == 0 }
+              verify "all" forall (n{{(sampled ? ", scope: Scope" : "")}})
+                where n > -5 && n < 5 && Dec(n) >= 0{{(sampled ? " && scope.Values == scope.Values" : "")}} {
+                {{(defect ? "(n + 9223372036854775807) == n + 9223372036854775807" : "(n) == 0")}}
+              }
+            { return n }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.DoesNotContain(run.Analysis!.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Credit_all");
+        Assert.Equal(VerificationState.Failed, claim.State);
+        Assert.Equal(sampled, claim.SampledCases is not null);
+        Assert.Equal(defect, claim.Defect is not null);
+        Assert.Null(claim.Defect?.FilterLine);
+        if (!sampled) Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+    }
+
+    [Theory]
     [InlineData("Id(n) == n", VerificationState.Unverified)]
     [InlineData("n >= 0 && Id(n) == n", VerificationState.Verified)]
     [InlineData("n * n >= 0", VerificationState.Failed)]

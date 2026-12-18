@@ -9571,7 +9571,8 @@ That includes its alias checks, the checks of a record and those of its fields.
 The verifier checks `where` on those inputs before it uses the filter to narrow the claim.
 Only `false` excludes an input. A helper that rejects gives the filter no value.
 The verifier withholds proof if it cannot rule out that path.
-A run that encounters this rejection leaves the claim `unverified` with **TRULIC3007**.
+A counterexample or defect on another input still fails the claim.
+Otherwise a reachable rejection leaves the claim `unverified` with **TRULIC3007**.
 
 For example, the partial filter `where n * n >= 0` over `Integer` overflows at `4000000000`.
 Use a guard such as `where n >= -1000 && n <= 1000 && n * n >= 0` if that is the intended domain.

@@ -183,6 +183,7 @@ public sealed partial class ConjectureSampler
         var prefix = examples.Count + comparisonCount;
         var casesRun = 0;
         var bindingUnevaluated = 0;
+        string? rejectedFilter = null;
         var recordExhausted = 0;
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
         {
@@ -238,9 +239,8 @@ public sealed partial class ConjectureSampler
                     bindingUnevaluated++;
                     continue;
                 case CaseKind.FilterRejected:
-                    return new Result(Outcome.Unverified,
-                        $"a call in the `where` clause rejected at case {caseIdx}: {FormatAssignment(assignment)}",
-                        seed, casesRun, Reason: VerificationFailureReason.SolverIncomplete);
+                    rejectedFilter ??= $"a call in the `where` clause rejected at case {caseIdx}: {FormatAssignment(assignment)}";
+                    continue;
                 case CaseKind.FilterDefect:
                     return EscapedSample(verdict.Escape!, seed, casesRun, true,
                         $"in the `where` clause at case {caseIdx}", "; " + FormatAssignment(assignment))
@@ -276,6 +276,9 @@ public sealed partial class ConjectureSampler
 
         var minimum = judge.Accepted.Length == 0 ? 0 : judge.Accepted.Min();
         string Summary() => Counts(judge.Accepted);
+        if (rejectedFilter is not null)
+            return new Result(Outcome.Unverified, $"{rejectedFilter}; {Summary()}", seed, minimum,
+                Reason: VerificationFailureReason.SolverIncomplete) { AcceptedPerAssertion = judge.Accepted };
         if (minimum == 0)
         {
             var cause = caseCount == 0 ? "no assertions were evaluated (caseCount = 0)"

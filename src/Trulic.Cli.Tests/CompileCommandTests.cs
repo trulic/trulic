@@ -651,7 +651,7 @@ public sealed class CompileCommandTests
             Assert.Contains(
                 "  UNV  Module.trulic(5,3) forall_Identity_contradictory_domain",
                 Unwrapped(output), StringComparison.Ordinal);
-            Assert.Contains("Cross-check: the run confirmed 0 of 1 Z3 answer(s), found 1 vacuous.", Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains("Cross-check: the run confirmed 0 of 1 Z3 answer(s), found 1 claim(s) with an empty assertion domain.", Unwrapped(output), StringComparison.Ordinal);
             Assert.DoesNotContain("TRULIC3018", output, StringComparison.Ordinal);
             Assert.Contains("Build failed.", output, StringComparison.Ordinal);
         });

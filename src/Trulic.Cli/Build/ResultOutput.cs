@@ -78,7 +78,7 @@ internal static class ResultOutput
         { Detail: var detail } when string.Equals(detail, result.Message, StringComparison.Ordinal) => null,
         { Kind: CrossCheckKind.Confirmed, Detail: var detail } => $"cross-checked: {detail}",
         { Kind: CrossCheckKind.Disputed, Detail: var detail } => $"disputed by the run: {detail}",
-        { Kind: CrossCheckKind.EmptyDomain, Detail: var detail } => $"vacuous: {detail}",
+        { Kind: CrossCheckKind.EmptyDomain, Detail: var detail } => $"empty assertion domain: {detail}",
         { Detail: var detail } => $"not cross-checked: {detail}",
     };
 

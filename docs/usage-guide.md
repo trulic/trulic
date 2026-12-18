@@ -344,7 +344,7 @@ pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational
 Each assertion needs an input. After Z3 proves the goal, the verifier asks Z3 for an input to each assertion the samples missed.
 An empty assertion gives `TRULIC3025`. Check its arguments, the filter and the function's checks.
 The filter must return a Boolean on every input its binding types admit.
-Only `false` excludes an input. A helper rejection leaves the claim unverified.
+Only `false` excludes an input. A helper rejection leaves the claim unverified unless another input shows a failure.
 A confirmed defect gives `TRULIC3026`. Both errors stop the build even with a severity override.
 A contradiction between Z3 and the run gives `TRULIC3024`. Report that claim to the toolchain maintainers.
 See [§6.9.7](language-reference.md#697-the-run-checks-z3s-answer).

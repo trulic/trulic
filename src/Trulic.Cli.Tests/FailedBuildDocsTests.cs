@@ -449,6 +449,46 @@ public sealed class FailedBuildDocsTests : IDisposable
         Assert.DoesNotContain("_[verified]_", neighborPage, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("@Secret ", true)]
+    [InlineData("@Vault ", true)]
+    [InlineData("", false)]
+    public void FailedBuild_ProtectsTheWitnessOfAFilterDefect(string tag, bool redact)
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Gate.trulic"), $$"""
+            module Demo.SecretFilter
+            tag Secret propagates
+            tag Vault propagates redacts
+            pure Gate(pin: {{tag}}Integer): Boolean
+              verify "one" { (1) == true }
+              verify "allowed" forall (pin) where pin + 1 > 0 {
+                (pin) == true
+              }
+            { return pin > 0 }
+            """);
+
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        using var docs = JsonDocument.Parse(ReadGenerated(root, "docs.json"));
+        var defect = Assert.Single(docs.RootElement.GetProperty("build").GetProperty("diagnostics").EnumerateArray(),
+            d => d.GetProperty("code").GetString() == "TRULIC3026");
+        Assert.Equal(("Gate.trulic", 6, 39), (defect.GetProperty("file").GetString(),
+            defect.GetProperty("line").GetInt32(), defect.GetProperty("column").GetInt32()));
+        Assert.Equal(redact ? "[redacted]" : "Forall claim 'allowed' on `Demo.SecretFilter.Gate`: arithmetic overflow is reachable "
+            + "in the `where` clause — counter-example: pin = 9223372036854775807", defect.GetProperty("message").GetString());
+        if (redact)
+            foreach (var file in GeneratedEntries(root))
+                Assert.DoesNotContain("9223372036854775807", ReadGenerated(root, file), StringComparison.Ordinal);
+        foreach (var file in new[] { "README.md", "Demo.SecretFilter.md", "index.html" })
+        {
+            var text = ReadGenerated(root, file);
+            Assert.Contains("TRULIC3026", text, StringComparison.Ordinal);
+            Assert.Contains("Gate.trulic(6,39)", text, StringComparison.Ordinal);
+            if (!redact) Assert.Contains("pin = 9223372036854775807", text, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void FailedBuild_RedactsProtectedValuesInDiagnosticsAndPreservesNoResultVerdicts()
     {

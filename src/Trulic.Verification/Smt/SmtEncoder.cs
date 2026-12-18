@@ -350,6 +350,8 @@ internal sealed partial class SmtEncoder : IDisposable
                 AssumeAntecedentObligations(0, assumptions);
             filterObligations = _exprEncoder.OverflowObligations.Count;
             assumptions.Add(condition);
+            if (!CompareCalleeRejections && rejections is { Count: > 0 })
+                assumptions.Add(_ctx.MkNot(Disjoin(rejections.Select(r => r.When))));
             trackedAssumptions.Add(new UnsatCoreAssumption(
                 condition, new ProofAssumption("where clause", where.Location.Line, where.Location.Column)));
         }
@@ -397,6 +399,7 @@ internal sealed partial class SmtEncoder : IDisposable
         DischargeResult Counterexample(RemoteModel model, string? lead) =>
             BuildFailure(model, goals, proof, recordFields, unionInputs, recordInputs, _exprEncoder.IsMintedSymbol, lead);
 
+        BoolExpr? filterRejection = null;
         // The filter runs before its truth or any successful call in a row can be assumed.
         if (!CompareCalleeRejections && rejections is not null
             && (filterObligations > 0 || filterChecks < _calleeCheckAssumptions.Count || rejections.Count > 0))
@@ -410,14 +413,8 @@ internal sealed partial class SmtEncoder : IDisposable
 
             if (checks.Count > 0 || rejections.Count > 0)
             {
-                using var rejection = SolverBounds.NewSolver(_ctx);
-                foreach (var fact in inputs) rejection.Assert(fact);
-                rejection.Assert(_ctx.MkOr([.. checks.Select(c => _ctx.MkNot(c.Condition)),
-                    .. rejections.Select(r => r.When)]));
-                if (rejection.Check(evaluations) != Status.UNSATISFIABLE)
-                    return new(DischargeStatus.Unverified,
-                        "a call in the `where` clause may reject before the filter returns a Boolean",
-                        VerificationFailureReason.SolverIncomplete);
+                var rejected = _ctx.MkOr([.. checks.Select(c => _ctx.MkNot(c.Condition)), .. rejections.Select(r => r.When)]);
+                filterRejection = _ctx.MkAnd([.. inputs, rejected]);
             }
         }
 
@@ -432,7 +429,7 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             Status.UNSATISFIABLE => BuildVerifiedResult(
                 assumptions, trackedAssumptions, rows, collectProofEvidence,
-                primaryQuery, captureVerifiedQuery, evaluations, Counterexample),
+                primaryQuery, captureVerifiedQuery, evaluations, Counterexample, filterRejection),
             Status.SATISFIABLE => Counterexample(solver.Model, null),
             _ => new DischargeResult(
                 DischargeStatus.Unverified,
@@ -449,10 +446,26 @@ internal sealed partial class SmtEncoder : IDisposable
         string? primaryQuery,
         Action<PrimaryProofQuery>? captureVerifiedQuery,
         Expr[] evaluations,
-        Func<RemoteModel, string?, DischargeResult> counterexample)
+        Func<RemoteModel, string?, DischargeResult> counterexample,
+        BoolExpr? filterRejection)
     {
         var defect = DischargeDefectFreedom(assumptions, rows, evaluations, counterexample);
         if (defect is not null) return defect.Value;
+        // A rejection on one input cannot hide a counterexample or a defect on another.
+        if (filterRejection is not null)
+        {
+            using var rejection = SolverBounds.NewSolver(_ctx);
+            rejection.Assert(filterRejection);
+            var status = rejection.Check(evaluations);
+            if (status == Status.UNKNOWN)
+                return new(DischargeStatus.Unverified,
+                    $"solver returned unknown for a call in the `where` clause{SolverUnknown.Describe(rejection.ReasonUnknown)}",
+                    SolverUnknown.Classify(rejection.ReasonUnknown));
+            if (status == Status.SATISFIABLE)
+                return new(DischargeStatus.Unverified,
+                    "a call in the `where` clause may reject before the filter returns a Boolean",
+                    VerificationFailureReason.SolverIncomplete);
+        }
         if (ReachedUnreadPayload(assumptions, rows, evaluations) is { } unread) return unread;
 
         var result = new DischargeResult(

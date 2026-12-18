@@ -95,7 +95,8 @@ public sealed class DocDiagnosticRedaction
             or DiagnosticCodes.LandingSoundnessAlarm
             or DiagnosticCodes.ProofUndischarged
             or DiagnosticCodes.ToolchainDisagreement
-            or DiagnosticCodes.EmptyClaimDomain;
+            or DiagnosticCodes.EmptyClaimDomain
+            or DiagnosticCodes.ConfirmedDefect;
 
     private static bool Contains(SourceLocation start, SourceLocation? end, SourceLocation point)
     {
