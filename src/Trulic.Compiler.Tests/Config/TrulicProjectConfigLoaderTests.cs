@@ -51,8 +51,8 @@ public class TrulicProjectConfigLoaderTests
         using var tmp = TempJson("""
             {
               "diagnostics": {
-                "TRULIC3001": "error",
-                "TRULIC3005": "none"
+                "TRULIC6006": "error",
+                "TRULIC3023": "none"
               }
             }
             """);
@@ -60,8 +60,8 @@ public class TrulicProjectConfigLoaderTests
         var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
 
         Assert.Empty(diags);
-        Assert.Equal(ConfigSeverityOverride.Error, config.Diagnostics["TRULIC3001"]);
-        Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC3005"]);
+        Assert.Equal(ConfigSeverityOverride.Error, config.Diagnostics["TRULIC6006"]);
+        Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC3023"]);
     }
 
     [Fact]
@@ -396,56 +396,20 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Theory]
-    [InlineData("none")]
     [InlineData("warning")]
     [InlineData("info")]
-    public void Load_NonOverridableCode_TRULIC3002_RejectionObligation_EmitsWarning(string severity)
+    [InlineData("none")]
+    public void RequiredEvidence_RejectsEachDowngrade(string severity)
     {
-        // #859: Contract Rejection Obligations fail the build, and four
-        // documents say so without qualification. An obligation a project
-        // config can switch off is a report, not a gate — so the code is
-        // locked, like the ADR-0005 purity gate and unlike the rest of band 3.
-        // Every weakening token is refused, not only suppression.
-        using var tmp = TempJson($$"""
-            {
-              "diagnostics": {
-                "TRULIC3002": "{{severity}}"
-              }
-            }
-            """);
-
+        string[] codes = ["TRULIC3001", "TRULIC3002", "TRULIC3005", "TRULIC3017", "TRULIC3025", "TRULIC3026", "TRULIC3027"];
+        var overrides = codes.ToDictionary(code => code, _ => severity);
+        using var tmp = TempJson(System.Text.Json.JsonSerializer.Serialize(new { diagnostics = overrides }));
         var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
 
-        var refusal = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, refusal.Code);
-        Assert.Equal(DiagnosticSeverity.Warning, refusal.Severity);
-        // The refusal names the code it refused, so a project that wrote the
-        // override learns WHICH line was ignored rather than that something was.
-        Assert.Contains("TRULIC3002", refusal.Message, StringComparison.Ordinal);
         Assert.Empty(config.Diagnostics);
-    }
-
-    [Fact]
-    public void Load_OverridableCode_TRULIC3001_HappyPathObligation_IsAccepted()
-    {
-        // The sibling obligation is NOT locked, so #859's carve-out is one
-        // code rather than the obligation family: TRULIC3001 asks for a
-        // happy-path row of the function's own (language-reference §6.6.1),
-        // which a project may judge differently, as it may TRULIC3005's
-        // untaken outcomes. A rejection kind has no such judgement — the row
-        // exists or it does not.
-        using var tmp = TempJson("""
-            {
-              "diagnostics": {
-                "TRULIC3001": "warning"
-              }
-            }
-            """);
-
-        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
-
-        Assert.Empty(diags);
-        Assert.Equal(ConfigSeverityOverride.Warning, config.Diagnostics["TRULIC3001"]);
+        Assert.Equal(codes.Select(code => ("TRULIC4006", DiagnosticSeverity.Warning,
+            $"Diagnostic '{code}' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored.")),
+            diags.Select(d => (d.Code, d.Severity, d.Message)));
     }
 
     [Fact]
@@ -597,29 +561,6 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Fact]
-    public void Load_OverridableCode_TRULIC3017_IndistinguishableMutationVariant_IsAccepted()
-    {
-        // #82 / ADR-0019: the indistinguishable-variant contract diagnostic is
-        // a warning-band code inside the otherwise-overridable band 3 — an
-        // under-constraint finding, not a soundness floor (unlike the
-        // TRULIC3011 purity carve-out). Pinned through the dogfooded policy
-        // per the band-range rule: an allocation is exactly the edit that
-        // could land a code outside its intended band unnoticed.
-        using var tmp = TempJson("""
-            {
-              "diagnostics": {
-                "TRULIC3017": "none"
-              }
-            }
-            """);
-
-        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
-
-        Assert.Empty(diags);
-        Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC3017"]);
-    }
-
-    [Fact]
     public void Load_OverridableCode_TRULIC3018_ProofAssumptionEvidence_IsAccepted()
     {
         using var tmp = TempJson("""
@@ -767,7 +708,7 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void ApplyOverrides_EmptyConfig_ReturnsSameDiagnostics()
     {
-        var diag = new Diagnostic("TRULIC3001", "msg", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
+        var diag = new Diagnostic("TRULIC6006", "msg", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
         var result = TrulicProjectConfigLoader.ApplyOverrides([diag], TrulicProjectConfig.Empty);
         Assert.Same(diag, result[0]);
     }
@@ -775,10 +716,10 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void ApplyOverrides_OverrideToError_ChangesSeverity()
     {
-        var diag = new Diagnostic("TRULIC3001", "msg", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
+        var diag = new Diagnostic("TRULIC6006", "msg", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
         var config = new TrulicProjectConfig(
             new Dictionary<string, string>(),
-            new Dictionary<string, ConfigSeverityOverride> { ["TRULIC3001"] = ConfigSeverityOverride.Error });
+            new Dictionary<string, ConfigSeverityOverride> { ["TRULIC6006"] = ConfigSeverityOverride.Error });
 
         var result = TrulicProjectConfigLoader.ApplyOverrides([diag], config);
 
@@ -789,10 +730,10 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void ApplyOverrides_OverrideToNone_SuppressesDiagnostic()
     {
-        var diag = new Diagnostic("TRULIC3001", "msg", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
+        var diag = new Diagnostic("TRULIC6006", "msg", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
         var config = new TrulicProjectConfig(
             new Dictionary<string, string>(),
-            new Dictionary<string, ConfigSeverityOverride> { ["TRULIC3001"] = ConfigSeverityOverride.None });
+            new Dictionary<string, ConfigSeverityOverride> { ["TRULIC6006"] = ConfigSeverityOverride.None });
 
         var result = TrulicProjectConfigLoader.ApplyOverrides([diag], config);
 
@@ -802,15 +743,15 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void ApplyOverrides_UnmatchedCode_PassesThrough()
     {
-        var diag = new Diagnostic("TRULIC3005", "msg", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
+        var diag = new Diagnostic("TRULIC3023", "msg", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
         var config = new TrulicProjectConfig(
             new Dictionary<string, string>(),
-            new Dictionary<string, ConfigSeverityOverride> { ["TRULIC3001"] = ConfigSeverityOverride.None });
+            new Dictionary<string, ConfigSeverityOverride> { ["TRULIC6006"] = ConfigSeverityOverride.None });
 
         var result = TrulicProjectConfigLoader.ApplyOverrides([diag], config);
 
         Assert.Single(result);
-        Assert.Equal("TRULIC3005", result[0].Code);
+        Assert.Equal("TRULIC3023", result[0].Code);
     }
 
     // -------------------------------------------------------------------------

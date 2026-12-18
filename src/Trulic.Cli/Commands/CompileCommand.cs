@@ -11,6 +11,8 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
+using MutationBaseline = Trulic.Verification.Mutation.MutationBaseline;
+using MutationResults = Trulic.Verification.Mutation.MutationResults;
 using ReportKind = Trulic.Cli.CliPolicy.ReportKind;
 using VerificationPolicyFunctions = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
 
@@ -157,11 +159,13 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             DiagnosticOutput.WriteDiagnosticLine(finding.Diagnostic, finding.SourceFile);
         var workspaceErrors = found.Where(f => f.Diagnostic.Severity == DiagnosticSeverity.Error).ToList();
         errors += workspaceErrors.Count;
-        // The language server opened in the workspace folder reads every member's mutation results there. A
-        // workspace error, such as one module name in two members (TRULIC2060), makes a name ambiguous, so the
-        // file keeps what the last good build wrote.
-        if (!SkipClaimsOverride.Value && workspaceErrors.Count == 0)
-            Trulic.Verification.Mutation.MutationResults.Merge(workspace.Directory, members.Select(m => m.Directory));
+        if (!SkipClaimsOverride.Value)
+        {
+            if (workspaceErrors.Count == 0)
+                MutationResults.Merge(workspace.Directory, members.Select(m => m.Directory));
+            else
+                MutationResults.RecordSkipped(workspace.Directory);
+        }
 
         if (outcomes.Select(o => o.Abort).OfType<AbortReport>().FirstOrDefault() is { } abort)
         {
@@ -349,6 +353,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 configAbortStatus = new Trulic.Compiler.Docs.DocBuildStatus(
                     Trulic.Compiler.Docs.DocBuildOutcome.Failed, [cause], diags, []);
             }
+            if (!SkipClaimsOverride.Value) MutationResults.RecordSkipped(system.Directory);
             return new ProjectOutcome(system, 1, null, configAbort, ConfigAbortStatus: configAbortStatus);
         }
 
@@ -447,6 +452,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             }
 
             AnsiConsole.MarkupLine($"[red]{(member is null ? "Build" : "Member")} aborted due to compilation errors.[/]");
+            if (verifies) MutationResults.RecordSkipped(system.Directory);
             return new ProjectOutcome(system, 1, null, compileAbort, partialDocs);
         }
 
@@ -554,6 +560,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 hasFailingStates: stateExit != 0 || untaken > 0,
                 cancellationToken, settings.Verbose, member?.DisplayRoot)
             : new MutationGateResult(0, null);
+        if (verifies && mutation.Evidence is null) MutationResults.RecordSkipped(system.Directory);
         errors += mutation.Errors;
 
         var postExecErrorDiags = attributed
@@ -581,12 +588,18 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         var memberRun = new WorkspaceMemberRun(system, run, mutation.Evidence, computedCoverage, postExecStatus);
         var label = member is null ? "Build" : "Member";
 
+        var clauses = new List<string>();
+        var skipped = verifies && (failed > 0 || unverified > 0) ? MutationBaseline.SkippedRowsOf(run) : [];
+        if (skipped.Any(row => !failOn.Contains(row.State)))
+            clauses.Add("verify.failOn cannot waive skipped mutation analysis");
+
         var excluded = new List<string>();
-        if (failed > 0 && !failOn.Contains(VerificationState.Failed)) excluded.Add($"{failed} failed");
-        if (unverified > 0 && !failOn.Contains(VerificationState.Unverified)) excluded.Add($"{unverified} unverified");
+        var otherFailed = failed - skipped.Count(row => row.State == VerificationState.Failed);
+        var otherUnverified = unverified - skipped.Count(row => row.State == VerificationState.Unverified);
+        if (otherFailed > 0 && !failOn.Contains(VerificationState.Failed)) excluded.Add($"{otherFailed} failed");
+        if (otherUnverified > 0 && !failOn.Contains(VerificationState.Unverified)) excluded.Add($"{otherUnverified} unverified");
         if (refused > 0 && !failOn.Contains(VerificationState.Refused)) excluded.Add($"{refused} refused");
 
-        var clauses = new List<string>();
         if (verifies && run.Results.Count == 0)
             clauses.Add(VerificationRunNotes.NoRowsEvaluated);
         if (!verifies)

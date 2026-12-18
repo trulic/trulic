@@ -101,46 +101,14 @@ public static class ConfigSeverityPolicyFunctions
 
     /// <summary>
     /// Whether a diagnostic code accepts a trulic.json severity override.
-    /// Band 1 (syntax) and band 2 (semantic) codes are locked — a program
-    /// either parses and typechecks or it doesn&apos;t. Four band-2 codes are
-    /// deliberately overridable: TRULIC2051 (the examples-tier import
-    /// boundary, #277) is a structural boundary an adopter may downgrade,
-    /// TRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning
-    /// over an undecidable domain that strict teams may escalate to an error,
-    /// TRULIC2086 (redundant duplicate-variant match arm, #377) is a
-    /// reachability warning strict teams may escalate, and TRULIC2102
-    /// (value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030
-    /// and carries the same advisory shape: the catch-all it asks for may be
-    /// dead code under a narrowing the language cannot express. Eight band-3
-    /// codes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness
-    /// floor; TRULIC3002 (Contract Rejection Obligations, #859) is a build
-    /// gate the language reference states unconditionally — an obligation a
-    /// project config can switch off is a report, not a gate; TRULIC3020 (an
-    /// unproven alias landing, #751) is the gate that keeps a landing from
-    /// throwing at run time, so lowering it brings the throw back; and
-    /// TRULIC3021 (a proven landing that threw) and TRULIC3024 (a forall claim
-    /// whose run contradicts Z3, #1049) report a wrong proof. TRULIC3025 and TRULIC3026 stop a claim
-    /// with an empty assertion domain or a confirmed defect. TRULIC3027 requires a result
-    /// for each admitted input of a decision. Three
-    /// codes mean the program could not be built or run, so nothing is
-    /// verified once one stands, and lowering it would pass a build that ran
-    /// nothing (#1276): TRULIC0001 (the generated C# does not compile),
-    /// TRULIC3012 (an extern&apos;s implementation file is missing) and TRULIC3004
-    /// (a rejection outside the declared set, which emits C# that does not
-    /// compile). TRULIC4018 (a referenced project that does not analyze,
-    /// ADR-0050) is locked too: the reference&apos;s own errors are the project&apos;s
-    /// to lower, and a member that lowers the report builds on modules that
-    /// do not. So is TRULIC4020 (&apos;references&apos; and the .csproj&apos;s
-    /// &lt;ProjectReference&gt; items disagree): a build that lowers it compiles
-    /// another set of modules than <c>trulic compile</c>. TRULIC4024 (an undeclared
-    /// C# source in a standalone domain library) and TRULIC4025 (an unrelated
-    /// host declaration inside a declared extern implementation file) are locked
-    /// too: lowering them would reopen the standalone library boundary (ADR-0058).
+    /// Syntax and semantic errors are locked except for the four advisory
+    /// or project boundary checks below. A project cannot waive required
+    /// evidence, a failed proof gate or a failure to build the program.
     /// </summary>
     public static bool IsOverridable(long band, string code)
     {
         #line default
-        #line 174 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 143 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         long @__trulic_match_column3 = ((long)(band));
         string @__trulic_match_column4 = code;
         {
@@ -168,11 +136,23 @@ public static class ConfigSeverityPolicyFunctions
                 return false;
         }
         {
+            if (@__trulic_match_column4 is "TRULIC3001")
+                return false;
+        }
+        {
             if (@__trulic_match_column4 is "TRULIC3002")
                 return false;
         }
         {
+            if (@__trulic_match_column4 is "TRULIC3005")
+                return false;
+        }
+        {
             if (@__trulic_match_column4 is "TRULIC3011")
+                return false;
+        }
+        {
+            if (@__trulic_match_column4 is "TRULIC3017")
                 return false;
         }
         {

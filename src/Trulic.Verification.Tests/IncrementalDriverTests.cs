@@ -1718,36 +1718,14 @@ public class IncrementalDriverTests : IDisposable
             [code] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
         });
 
-    private static List<string> Rows(DriverRun run) =>
-        [.. run.Results
-            .Where(r => VerificationStatePolicy.ClaimKindOf(r) == VerificationPolicy.ClaimKind.Verify)
-            .Select(r => $"{r.EntryName} {r.State}")
-            .Order(StringComparer.Ordinal)];
-
-    [Fact]
-    public void ExecuteEntries_UnderAnErrorTheProjectLowered_RunsTheRows_AndTheWrongOneFails()
+    [Theory]
+    [InlineData("TRULIC3001")]
+    [InlineData("TRULIC9999")]
+    public void ExecuteEntries_MissingSuccessRowStopsEvaluation(string code)
     {
-        // #1276 sweep: the editor's driver gated on the raw severities, so a
-        // project that lowers TRULIC3001 ran nothing live, as the cold runner
-        // did. It reads the project's overrides, as the editor's published
-        // diagnostics do.
         using var driver = IncrementalDriver.Create(
             [("lowered.trulic", Parse(LoweredErrorSource))],
-            configuredSeverities: () => Lowering("TRULIC3001"));
-
-        var run = driver.ExecuteEntries(driver.ListEntries());
-
-        Assert.Equal(["Twice_doubles Failed"], Rows(run));
-        Assert.Contains(run.Diagnostics, d => d.Code == "TRULIC3001");
-    }
-
-    [Fact]
-    public void ExecuteEntries_UnderAnErrorNotLowered_RunsNothing()
-    {
-        // The twin: at its default severity TRULIC3001 still stops the run.
-        using var driver = IncrementalDriver.Create(
-            [("lowered.trulic", Parse(LoweredErrorSource))],
-            configuredSeverities: () => Lowering("TRULIC9999"));
+            configuredSeverities: () => Lowering(code));
 
         var run = driver.ExecuteEntries(driver.ListEntries());
 

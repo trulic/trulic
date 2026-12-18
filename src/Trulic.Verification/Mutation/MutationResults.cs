@@ -17,8 +17,16 @@ internal static class MutationResults
     internal sealed record Survivor(string Op, string Edit, int Occurrence, string Verdict,
         string? Witness, string? Row, string? Severity = null, string? Message = null);
     internal sealed record Declaration(string Logic, string Rows, int Variants, int Killed, int Equivalent,
-        IReadOnlyList<Survivor> Survivors, DocMutationCounts? Verdicts = null, IReadOnlyList<DocMutationVariant>? Details = null);
-    private sealed record ResultsFile(string SchemaVersion, string Toolchain, int Catalog, IReadOnlyDictionary<string, Declaration> Declarations);
+        IReadOnlyList<Survivor> Survivors, DocMutationCounts? Verdicts = null, IReadOnlyList<DocMutationVariant>? Details = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceRows = null)
+    {
+        public bool Matches(MutationRatchet.Entry current) =>
+            Logic == current.Logic && (SourceRows ?? Rows) == current.Rows;
+    }
+    internal sealed record ResultsFile(string SchemaVersion, string Toolchain, int Catalog,
+        IReadOnlyDictionary<string, Declaration> Declarations,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? SkippedProjects = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MutationSubject[]? SkippedTargets = null);
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true, NewLine = "\n", Converters = { new JsonStringEnumConverter() },
@@ -26,12 +34,12 @@ internal static class MutationResults
     };
 
     public static IReadOnlyDictionary<string, Declaration> Read(string root) =>
-        TryRead(root, out var results) ? results : new Dictionary<string, Declaration>();
+        TryRead(root, out var results) ? results.Declarations : new Dictionary<string, Declaration>();
 
-    public static bool TryRead(string root, out IReadOnlyDictionary<string, Declaration> results)
+    public static bool TryRead(string root, out ResultsFile results)
     {
         ArgumentNullException.ThrowIfNull(root);
-        results = new Dictionary<string, Declaration>();
+        results = new ResultsFile(SchemaVersion, TrulicVersion.ProofCacheKey, MutationRatchet.CatalogVersion, new Dictionary<string, Declaration>());
         try
         {
             var path = Path.Combine(root, RelativePath);
@@ -39,7 +47,7 @@ internal static class MutationResults
             {
                 var file = JsonSerializer.Deserialize<ResultsFile>(File.ReadAllText(path), JsonOptions);
                 if (file is { Declarations: not null } && file.SchemaVersion == SchemaVersion
-                    && file.Toolchain == TrulicVersion.ProofCacheKey && file.Catalog == MutationRatchet.CatalogVersion) results = file.Declarations;
+                    && file.Toolchain == TrulicVersion.ProofCacheKey && file.Catalog == MutationRatchet.CatalogVersion) results = file;
             }
             return true;
         }
@@ -62,17 +70,20 @@ internal static class MutationResults
             }).ToArray();
             results[target] = new Declaration(entry.Logic, entry.Rows, counts.Variants,
                 counts.ByRow + counts.ByDefect + counts.ByAnalysis + counts.ByProof, counts.EquivalentZ3 + counts.EquivalentExhaustive,
-                survivors, counts, variants);
+                survivors, counts, variants, entry.SourceRows);
         }
         return results;
     }
 
     public static void Record(string root, IReadOnlyDictionary<string, MutationRatchet.Entry> evidence,
-        IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported)
+        IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported, IReadOnlySet<MutationSubject> skipped)
     {
         ArgumentNullException.ThrowIfNull(root);
-        Write(root, Project(evidence, reported));
+        Write(root, Project(evidence, reported), skippedTargets: skipped.OrderBy(s => s.Target, StringComparer.Ordinal).ThenBy(s => s.Kind).ToArray());
     }
+
+    public static void RecordSkipped(string root) =>
+        Write(root, new SortedDictionary<string, Declaration>(StringComparer.Ordinal), ["."]);
 
     /// <summary>The results of a workspace compile (ADR-0050): every member's results in the workspace folder, for
     /// the language server opened there. Each member's folder keeps its own.</summary>
@@ -81,21 +92,31 @@ internal static class MutationResults
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(memberRoots);
         var union = new SortedDictionary<string, Declaration>(StringComparer.Ordinal);
+        var projects = new List<string>();
+        var targets = new List<MutationSubject>();
         foreach (var member in memberRoots)
-            if (TryRead(member, out var results))
-                foreach (var (target, declaration) in results)
-                    union[target] = declaration;
-        Write(root, union);
+        {
+            if (!TryRead(member, out var results)) continue;
+            if (results.SkippedProjects is { Length: > 0 })
+                projects.Add(Path.GetRelativePath(root, member));
+            if (results.SkippedTargets is { } skipped) targets.AddRange(skipped);
+            foreach (var (target, declaration) in results.Declarations)
+                union[target] = declaration;
+        }
+        Write(root, union, projects.ToArray(), targets.ToArray());
     }
 
-    private static void Write(string root, SortedDictionary<string, Declaration> results)
+    private static void Write(string root, SortedDictionary<string, Declaration> results,
+        string[]? skippedProjects = null, MutationSubject[]? skippedTargets = null)
     {
         try
         {
             var path = Path.Combine(root, RelativePath);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(new ResultsFile(SchemaVersion, TrulicVersion.ProofCacheKey, MutationRatchet.CatalogVersion, results), JsonOptions) + "\n");
+            File.WriteAllText(temp, JsonSerializer.Serialize(new ResultsFile(SchemaVersion, TrulicVersion.ProofCacheKey, MutationRatchet.CatalogVersion, results,
+                skippedProjects is { Length: > 0 } ? skippedProjects : null,
+                skippedTargets is { Length: > 0 } ? skippedTargets : null), JsonOptions) + "\n");
             File.Move(temp, path, overwrite: true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

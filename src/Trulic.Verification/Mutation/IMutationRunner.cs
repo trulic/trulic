@@ -49,11 +49,21 @@ internal sealed record MutationVariantResult(
     public IReadOnlyList<(string Target, string Entry)> FailedRows { get; init; } = [];
 }
 
+internal readonly record struct MutationSubject(string Target, MutationSubjectKind Kind);
+
 internal sealed record MutationRunReport(
     IReadOnlyList<MutationVariantResult> Variants,
     int EffectiveOracleSize,
     int RefusedVerifyRowCount)
 {
+    public IReadOnlySet<MutationSubject> SkippedSubjects { get; init; } = new HashSet<MutationSubject>();
+
+    // A skipped variant still occupies its occurrence in the editor and guide.
+    public IReadOnlyList<MutationVariant>? Catalog { get; init; }
+
+    public IReadOnlyDictionary<MutationVariant, (string Op, string Edit, int Occurrence)> Identities() =>
+        MutationRatchet.Identities(Catalog ?? Variants.Select(result => result.Variant));
+
     public IReadOnlyList<string> CompiledModules { get; init; } = [];
 
     public IReadOnlyList<string> ExecutedRows { get; init; } = [];

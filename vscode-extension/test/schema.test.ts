@@ -1,15 +1,4 @@
-// Validates schemas/trulic.schema.json against the compiler's diagnostic
-// severity-override policy (ConfigSeverityPolicy.IsOverridable). The schema is
-// the client-side (VS Code) mirror of that policy, so it must accept the
-// overridable codes and reject the locked ones — otherwise the editor
-// green-lights a trulic.json the compiler rejects (or vice-versa). Pins a
-// representative set spanning both bands: locked band-1 and band-2 codes, the
-// four overridable band-2 exceptions (TRULIC2030 / TRULIC2051 / TRULIC2086 /
-// TRULIC2102),
-// the locked band-3 codes (TRULIC3002, TRULIC3011, TRULIC3020, TRULIC3021, TRULIC3024, TRULIC3025, TRULIC3026, TRULIC3027), the locked TRULIC2077 variant-match code, the
-// locked fail-closed TRULIC2085 / TRULIC2087 / TRULIC2097 pattern-matching
-// codes, and normal
-// overridable codes — so a drift in either direction fails here.
+// The schema mirrors ConfigSeverityPolicy.IsOverridable in the compiler.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import Ajv, { type ValidateFunction } from "ajv";
@@ -68,7 +57,9 @@ describe("trulic.json diagnostics severity overrides", () => {
     { code: "TRULIC3026", overridable: false },
     { code: "TRULIC3027", overridable: false },
     { code: "TRULIC3019", overridable: true }, // verification — open
-    { code: "TRULIC3001", overridable: true }, // verification — open
+    { code: "TRULIC3001", overridable: false },
+    { code: "TRULIC3005", overridable: false },
+    { code: "TRULIC3017", overridable: false },
     { code: "TRULIC3006", overridable: true }, // verification — open
     { code: "TRULIC4007", overridable: true }, // config — open
     { code: "TRULIC4018", overridable: false }, // a referenced project does not analyze — locked (ADR-0050)
@@ -89,14 +80,14 @@ describe("trulic.json diagnostics severity overrides", () => {
 
   it("accepts all four severity values for an overridable code", () => {
     for (const severity of ["error", "warning", "info", "none"]) {
-      expect(isValidConfig({ diagnostics: { TRULIC3001: severity } })).toBe(
+      expect(isValidConfig({ diagnostics: { TRULIC6006: severity } })).toBe(
         true,
       );
     }
   });
 
   it("rejects an unknown severity value", () => {
-    expect(isValidConfig({ diagnostics: { TRULIC3001: "silent" } })).toBe(
+    expect(isValidConfig({ diagnostics: { TRULIC6006: "silent" } })).toBe(
       false,
     );
   });
@@ -112,7 +103,7 @@ describe("trulic.json diagnostics severity overrides", () => {
       isValidConfig({
         diagnostics: {
           TRULIC2030: "error",
-          TRULIC3001: "error",
+          TRULIC6006: "error",
           TRULIC4007: "none",
         },
       }),

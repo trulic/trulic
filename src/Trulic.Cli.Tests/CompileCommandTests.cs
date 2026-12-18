@@ -1035,37 +1035,23 @@ public sealed class CompileCommandTests
         }
         """;
 
-    [Fact]
-    public void LoweredError_DoesNotStopEvaluation_SoAWrongRowElsewhereFailsTheBuild()
+    [Theory]
+    [InlineData("warning")]
+    [InlineData("info")]
+    [InlineData("none")]
+    public void MissingSuccessRow_StopsEvaluationDespiteOverride(string severity)
     {
-        // A trulic.json that lowers an error lowered it only in the printout:
-        // the runner's error gate read the raw severity, so nothing was
-        // evaluated and the build passed over the wrong row ("0 rows
-        // evaluated"). The gate reads the configured severity now.
         InTempWorkspace(ClaimOnlyAndWrongRowModule, dir =>
         {
-            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning" }""");
+            WriteFailOn(dir, "[]", $$""", "diagnostics": { "TRULIC3001": "{{severity}}" }""");
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(1, exit);
             Assert.Equal(
-                "  WRN TRULIC3001 Module.trulic(3,1): Function 'Identity' has no happy-path verification\n"
-                + "  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.\n"
-                + "  FAIL Module.trulic(13,5) Twice_doubles\n"
-                + "       expected 5\n"
-                + "       actual   4\n"
-                + "       values:\n"
-                + "         n = 2\n"
-                + "State|Count\n"
-                + "Verified|1\n"
-                + "Failed|1\n"
-                + "Total|2\n"
-                + "Time|*\n"
-                + "Cross-check: the run confirmed 1 of 1 Z3 answer(s).\n"
-                + SkippedDeclarationSummary
-                + $"Docs: 2 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
-                + "Build failed.\n",
-                WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
+                "  WRN TRULIC4006: Diagnostic 'TRULIC3001' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored.\n"
+                + "  ERR TRULIC3001 Module.trulic(3,1): Function 'Identity' has no happy-path verification\n"
+                + $"Docs: 1 file(s) written to {Path.Combine(dir, "docs", "generated")}.\n"
+                + "Build aborted due to compilation errors.\n", output.ReplaceLineEndings("\n"));
         });
     }
 
@@ -1209,7 +1195,7 @@ public sealed class CompileCommandTests
 
     private const string SkippedDeclarationSummary =
         "Mutation: 0 variant(s) from 0 changed declaration(s) with variants, "
-        + "0 survivor(s); 1 declaration(s) skipped because their rows failed.\n";
+        + "0 survivor(s); 1 declaration(s) skipped due to failed or unverified rows: Test.App.Twice.\n";
 
     [Fact]
     public void AMissingExternImpl_WithTRULIC3012Lowered_FailsTheBuild()
@@ -1258,7 +1244,7 @@ public sealed class CompileCommandTests
     private const string ClaimOnlyModule = """
         module Test.Verify.ClaimOnly
 
-        pure Abs(n: Integer): Integer
+        private pure Abs(n: Integer): Integer
           verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
             (n) == n
           }
@@ -1272,19 +1258,18 @@ public sealed class CompileCommandTests
         """;
 
     [Fact]
-    public void ClaimOnlyFunction_WithTRULIC3001Lowered_ItsProvenClaimCreditsOnlyTheElseSide()
+    public void PrivateClaimOnlyFunction_ItsProvenClaimCreditsOnlyTheElseSide()
     {
         // The claim's domain (n >= 0) takes the else side, so the report
         // credits that side and its line by proof; the then side and its line
         // are uncovered, and both outcomes count in branches-valid. The then
-        // side is owed (TRULIC3005), lowered here so the build passes.
+        // side is owed (TRULIC3005).
         InTempWorkspace(ClaimOnlyModule, dir =>
         {
-            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning", "TRULIC3005": "warning" }""");
             var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
             var (exit, output) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
 
-            Assert.Equal(0, exit);
+            Assert.Equal(1, exit);
             var expected = """
                 <?xml version="1.0" encoding="utf-8"?>
                 <coverage line-rate="0.6667" branch-rate="0.5" lines-covered="2" lines-valid="3" branches-covered="1" branches-valid="2" complexity="2" version="trulic" timestamp="0">
@@ -1349,21 +1334,24 @@ public sealed class CompileCommandTests
         });
     }
 
-    [Fact]
-    public void EmptyFailOn_IsTheEmptySet_AndTheVerdictNamesTheFailedRow()
+    [Theory]
+    [InlineData("[]", false)]
+    [InlineData("[]", true)]
+    [InlineData("[\"refused\"]", false)]
+    public void FailOn_CannotWaiveASkippedMeasurement(string failOn, bool overflow)
     {
-        InTempWorkspace(FailingModule, dir =>
+        var source = overflow
+            ? FailingModule.Replace("(3) == 7", "(9223372036854775807) == 7", StringComparison.Ordinal)
+            : FailingModule;
+        InTempWorkspace(source, dir =>
         {
-            WriteFailOn(dir, "[]");
+            WriteFailOn(dir, failOn);
             var (exit, output) = RunVerify(dir);
-            Assert.Equal(0, exit);
-            Assert.Equal(1, Occurrences(output, "FAIL"));
-            // A green line over a red row is the defect this command exists to
-            // remove, so the verdict names every state it left out.
-            Assert.Contains(
-                "Build passed (1 failed excluded by verify.failOn — see the rows above).",
-                output,
-                StringComparison.Ordinal);
+            Assert.Equal(1, exit);
+            Assert.Equal(1, Occurrences(output, overflow ? "UNV " : "FAIL"));
+            Assert.Contains("1 declaration(s) skipped due to failed or unverified rows: Test.Verify.Fail.Double.", output, StringComparison.Ordinal);
+            Assert.Contains("Build failed (verify.failOn cannot waive skipped mutation analysis).", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("TRULIC3017", output, StringComparison.Ordinal);
         });
     }
 
@@ -1401,24 +1389,6 @@ public sealed class CompileCommandTests
             Assert.Equal(0, exit);
             Assert.Contains(
                 "Build passed (1 refused excluded by the default failing set — see the rows above).",
-                output,
-                StringComparison.Ordinal);
-        });
-    }
-
-    [Fact]
-    public void FailOnRefusedOnly_ReplacesTheDefaultSet()
-    {
-        InTempWorkspace(FailingModule, dir =>
-        {
-            // The set replaces the default, so "refused but not failed" stays
-            // expressible, and the verdict still names the failed row it dropped.
-            WriteFailOn(dir, """["refused"]""");
-            var (exit, output) = RunVerify(dir);
-            Assert.Equal(0, exit);
-            Assert.Equal(1, Occurrences(output, "FAIL"));
-            Assert.Contains(
-                "Build passed (1 failed excluded by verify.failOn — see the rows above).",
                 output,
                 StringComparison.Ordinal);
         });

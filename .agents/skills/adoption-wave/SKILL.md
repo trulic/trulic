@@ -107,14 +107,14 @@ trulic compile
 
 The build's mutation step measures every declaration whose own rows pass and that has no current evidence in the project's `mutation-baseline.json`: a declaration the file does not name, one whose logic or judging rows changed, and every declaration after the mutation catalog or the toolchain changes. A wave's new and edited declarations are therefore always measured once their rows pass. With no baseline file, the build measures every such declaration; `trulic compile --update-baseline` records the evidence so later builds reuse it. [Language reference §6.12](../../../docs/language-reference.md#612-mutation-analysis) owns the catalog, the outcomes and the baseline schema.
 
-Standing rule: no wave is complete until this has run and every surviving variant carries a pinning row. A green suite hides gaps — eight waves of green tests once hid 28 of 72 indistinguishable variants, including a `/` → `*` edit that survived because a money rule's entire capped branch had no row at all. A survivor on a public declaration fails the build (`TRULIC3017`).
+Standing rule: no wave is complete until this has run and every surviving variant carries a pinning row. A green suite hides gaps — eight waves of green tests once hid 28 of 72 indistinguishable variants, including a `/` → `*` edit that survived because a money rule's entire capped branch had no row at all. A survivor fails the build (`TRULIC3017`).
 
 Triage every survivor and equivalence verdict:
 
 | Verdict | Action |
 | --- | --- |
 | **Survivor with a row offered** — the comparison found an input that tells the variant apart | Write the row. The error, and the editor's **Add verify row** quick fix, give it; its expected side is what the code does there now, so check it against the rule before you add it. |
-| **Survivor with no row offered** — the samples agree, the comparison cannot decide, or it cannot express the input as a row | Check the boundaries of the rule. Write the row by hand when you can. When no row can reach the edited construct, that is a Trulic defect: shrink it and fix or file it per [`SURPRISES.md`](SURPRISES.md). There is no acceptance in the baseline. Lowering `TRULIC3017` in `trulic.json` turns off the gate for the whole system, so do it only with the issue named in the findings file, and restore it when the fix lands. |
+| **Survivor with no row offered** — the samples agree, the comparison cannot decide, or it cannot express the input as a row | Check the boundaries of the rule. Write the row by hand when you can. If no row can reach the edit, reduce the example and fix or file the Trulic defect per [`SURPRISES.md`](SURPRISES.md). A project cannot lower `TRULIC3017` or accept a survivor in the baseline ([ADR-0067](../../../docs/adr/0067-one-verification-standard.md)). |
 | **Equivalent (Z3)** — Z3 proves the edit does not change behaviour, and a run cross-checks the proof | Nothing to do: the build leaves it out of the count. |
 | **Equivalent (exhaustive)** — both versions agree on every combination of literal names, fresh names and union cases | No action is necessary. The build excludes the variant from the count. |
 

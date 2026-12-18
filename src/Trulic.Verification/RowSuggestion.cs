@@ -12,7 +12,6 @@ using Trulic.Verification.Coverage;
 using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
 using Trulic.Compiler.Lowering;
-using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification;
 
@@ -114,14 +113,6 @@ public static class RowSuggestion
         ? "The verifier could not name inputs a row can write that reach it, so no row is suggested"
         : $"The inputs ({suggested.Inputs}) reach it: `trulic compile fix` adds the row `{suggested.Row}`, "
             + "and the expected value is yours to state";
-
-    public static bool Inserts(Compiler.Config.TrulicProjectConfig? config)
-    {
-        if (config is null) return true;
-        var probe = new CompilerDiagnostic(DiagnosticCodes.UntakenOutcome, "", DiagnosticSeverity.Error, new SourceLocation(1, 1));
-        return Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride(probe, config, out var configured)
-            && configured.Severity == DiagnosticSeverity.Error;
-    }
 
     /// <summary>The insertion that adds <paramref name="rows"/> to the first verify block of
     /// <paramref name="declaration"/>, or a new verify block with them; null when the block's <c>}</c>, or the
@@ -249,7 +240,6 @@ public static class RowSuggestion
     {
         ArgumentNullException.ThrowIfNull(sources);
         var unchanged = sources.Select(source => new RewriteResult(source, 0)).ToList();
-        if (!Inserts(config)) return unchanged;
         var parsed = new List<ParsedSource>();
         var trees = new List<SyntaxTree>();
         for (var i = 0; i < sources.Count; i++)

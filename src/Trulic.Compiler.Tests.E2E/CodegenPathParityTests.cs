@@ -329,8 +329,6 @@ public partial class CodegenPathParityTests
         Assert.DoesNotContain(sgOffDiags, d => d.Id == suggestion.Code);
     }
 
-    // A function verified only by a forall claim: TRULIC3001 (no happy-path
-    // row) is an error by default and one trulic.json may lower.
     private const string ClaimOnlySource =
         "module Demo.ClaimOnly\n\n" +
         "pure Same(n: Integer): Integer\n" +
@@ -338,25 +336,22 @@ public partial class CodegenPathParityTests
         "{\n  return n;\n}\n";
 
     [Fact]
-    public void A_Lowered_Error_Does_Not_Stop_Codegen_And_Both_Paths_Emit_The_Same()
+    public void MissingSuccessRow_StopsBothPathsDespiteOverride()
     {
-        // trulic compile runs a project whose TRULIC3001 is lowered (#1276), so
-        // the build-time generator must emit it too, byte for byte, or a
-        // consumer's build has no manifest for the rows the CLI evaluates.
         var input = new[] { (Path: "/g/ClaimOnly.trulic", Source: ClaimOnlySource) };
         const string json = "{ \"diagnostics\": { \"TRULIC3001\": \"warning\" } }";
         var (config, configDiags) = TrulicProjectConfigLoader.Parse(json, "/g/trulic.json");
-        Assert.Empty(configDiags);
+        Assert.Equal("TRULIC4006", Assert.Single(configDiags).Code);
 
         var (cli, cliDiags) = RunCliEmit(input, config);
         Assert.Contains(cliDiags, d => d.Code == "TRULIC3001" && d.Severity == CompilerSeverity.Error);
-        Assert.NotEmpty(cli);
+        Assert.Empty(cli);
 
         var (sg, sgDiags) = RunGenerator(input, (Path: "/g/trulic.json", Source: json));
         Assert.Equal(
-            new[] { ("TRULIC3001", RoslynSeverity.Warning) },
+            new[] { ("TRULIC4006", RoslynSeverity.Warning), ("TRULIC3001", RoslynSeverity.Error) },
             sgDiags.Select(d => (d.Id, d.Severity)).ToArray());
-        AssertSourcesEqual("lowered TRULIC3001", sourceGenerator: sg, cli: cli);
+        Assert.Empty(sg);
     }
 
     [Fact]

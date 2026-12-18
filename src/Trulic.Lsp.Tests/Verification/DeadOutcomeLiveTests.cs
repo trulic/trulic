@@ -208,12 +208,10 @@ public class DeadOutcomeLiveTests
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
     }
 
-    // DeadElse with no rows: the function's only entry is its DeadOutcomes
-    // one, under a project that lowers TRULIC3001.
     private const string RowlessDeadElse = """
         module M
 
-        pure Sign(n: Integer): Integer {
+        private pure Sign(n: Integer): Integer {
             if (n < 0) {
                 return -1
             } else {
@@ -237,21 +235,13 @@ public class DeadOutcomeLiveTests
         // no longer holds. Each publish here is what the server sends: the
         // merged set as of that moment.
         var workspace = new TrulicWorkspace();
-        var lowered = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
-        {
-            Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
-            {
-                [DiagnosticCodes.MissingHappyPathVerification] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
-            },
-        };
-        workspace.ProjectConfig = lowered;
         workspace.OpenDocument(Uri, RowlessDeadElse);
         var published = new ConcurrentQueue<string>();
         LiveVerificationCoordinator? live = null;
         void Publish() => published.Enqueue(string.Join(",",
             TrulicLanguageServer.BuildMergedDiagnostics(workspace, live, Uri).Select(d => $"{d.Code?.String} {d.Severity}")));
         using var coordinator = new LiveVerificationCoordinator(
-            new RecordingPublisher(), onResultsChanged: _ => Publish(), configuredSeverities: () => lowered);
+            new RecordingPublisher(), configuredSeverities: null, onResultsChanged: _ => Publish());
         live = coordinator;
         await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);

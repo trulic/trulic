@@ -1600,7 +1600,7 @@ public class TrulicCoverageTests : IDisposable
     private const string ClaimOnlySource = """
         module Test.CoverageClaimOnly
 
-        pure Abs(n: Integer): Integer
+        private pure Abs(n: Integer): Integer
           verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
             (n) == n
           }
@@ -1612,7 +1612,7 @@ public class TrulicCoverageTests : IDisposable
           }
         }
 
-        pure Sign(n: Integer): Integer {
+        private pure Sign(n: Integer): Integer {
           if (n < 0) {
             return -1
           }
@@ -1620,24 +1620,11 @@ public class TrulicCoverageTests : IDisposable
         }
         """;
 
-    /// <summary>
-    /// A run of <paramref name="source"/> from disk under a trulic.json that
-    /// lowers TRULIC3001: a function verified only by a claim has no
-    /// happy-path row, and the runner stops only on an error the project
-    /// leaves one (#1276).
-    /// </summary>
     private VerifyRun RunClaimOnly(string source)
     {
         var path = Path.Combine(_dir, "ClaimOnly.trulic");
         File.WriteAllText(path, source);
-        return VerifyRunner.RunFiles(
-            [path],
-            config: new Compiler.Config.TrulicProjectConfig(
-                new Dictionary<string, string>(),
-                new Dictionary<string, Compiler.Config.ConfigSeverityOverride>
-                {
-                    [Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification] = Compiler.Config.ConfigSeverityOverride.Warning,
-                }));
+        return VerifyRunner.RunFiles([path]);
     }
 
     [Fact]
