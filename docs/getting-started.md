@@ -249,7 +249,7 @@ trulic compile fix --check
 
 **There is one build.** `trulic compile` always runs every claim — `verify` rows, `verify … forall` claims and module checks — and the proof cache under `.trulic/` is the one the language server reads, so a claim the editor discharged is not discharged again. A failed build — whether from a parse error, analysis error, failed claim, or unmet obligation — still refreshes `docs/generated` as a unit with the build failure, diagnostics, valid independent modules, and unavailable modules before exiting 1, so the pages never lag behind the current attempt (#939).
 
-**`verify.failOn` in `trulic.json` selects the failing states.** The default set holds `failed` and `unverified`; `refused` is warning-level. `"verify": { "failOn": ["failed", "unverified", "refused"] }` adds `refused`. With `["failed"]`, an unverified claim leaves the set, but an [unverified example still fails the build](language-reference.md#612-mutation-analysis). Use `"sampled"` to fail a `forall` claim that Z3 refused and sampling held. Use `[]` for the empty set. A value outside those states is an error (`TRULIC4001`).
+**`verify.failOn` in `trulic.json` selects the failing states.** The default set holds `failed` and `unverified`; `refused` is warning-level. `"verify": { "failOn": ["failed", "unverified", "refused"] }` adds `refused`. With `["failed"]`, an unverified claim leaves the set, but an [unverified `verify` row still fails the build](language-reference.md#612-mutation-analysis). Use `"sampled"` to fail a `forall` claim that Z3 refused and sampling held. Use `[]` for the empty set. A value outside those states is an error (`TRULIC4001`).
 
 **The verdict names the states it left out.** For example, `Build passed (1 refused excluded by the default failing set — see the rows above).` The [minimum evidence rules](language-reference.md#661-contract-verification-obligations) still apply with `[]`. A surviving mutation fails the build, even on a private helper.
 
@@ -261,7 +261,7 @@ trulic compile fix --check
 
 **The mutation step shows its progress.** It prints its plan first, then a live display on a terminal or a line in a log when a phase passes into a new tenth; `--verbose` adds each survivor as it is found and the slowest declarations. The first Ctrl+C stops the build, prints what it measured and exits 130; the next build reuses the finished variant runs the outcome cache keeps. See [§6.12](language-reference.md#612-mutation-analysis).
 
-**A declaration whose rows fail is not measured further.** When a function's own `verify` row fails, its `verify … forall` claims are skipped and render as `_[skipped: rows failed]_`, and the mutation step leaves the declaration out. A failed or unverified example fails the build even with `verify.failOn` set to `[]`. The build still checks other declarations.
+**A declaration whose rows fail is not measured further.** When a function's own `verify` row fails, its `verify … forall` claims are skipped and render as `_[skipped: rows failed]_`, and the mutation step leaves the declaration out. A failed or unverified `verify` row fails the build even with `verify.failOn` set to `[]`. The build still checks other declarations.
 
 When a verification fails, `trulic compile` re-runs that row and prints the parameter and `let` binding values that produced the failure inline beneath it — a value-level trace, no debugger or breakpoints (see language-reference §6.11). Runtime faults also resolve back to the `.trulic` line via emitted `#line` mapping.
 
