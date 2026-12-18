@@ -144,7 +144,8 @@ internal sealed class SampleProgram
 /// <summary>
 /// One sampler run over the evaluator: the run context the evaluator records calls and branches on, and the observer
 /// that turns a failed check into the sampler's outcome. A forall row evaluates a rejection before it excludes
-/// the input. Other observers can inspect the enclosing check via <see cref="SampleCheckRejectedException"/>. A failed
+/// the input; a failed check of a transition's claim function excludes it with no rejection
+/// (<see cref="TransitionClaimFunctions.IsClaimFunction"/>). Other observers can inspect the enclosing check via <see cref="SampleCheckRejectedException"/>. A failed
 /// landing the enclosing body carries stops it with <see cref="SampleLandingRejectedException"/>. A nested function
 /// that rejects returns its rejection, so its caller propagates it or a handling <c>match</c> takes it. A failed
 /// landing nothing carries throws on, and <see cref="LandingOf"/> reads where it failed.
@@ -239,6 +240,8 @@ internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
 
     public void FunctionCheckFailed(CoreProgramFunction function, int clause, Func<object?> rejection)
     {
+        if (TransitionClaimFunctions.IsClaimFunction(function.Declared))
+            throw new SampleCheckRejectedException(function, clause, rejection);
         // ForallRow excludes a returned rejection after its payload runs.
         if (EvaluatesForall)
             return;
