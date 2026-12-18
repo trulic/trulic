@@ -631,7 +631,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     private IEnumerable<CommandOrCodeAction> SuggestedRowActions(
         DocumentSnapshot snapshot, SourceModule module, Container<LspDiagnostic>? diagnostics)
     {
-        if (diagnostics is null || !Trulic.Verification.RowSuggestion.Inserts(_workspace.ProjectConfig))
+        if (diagnostics is null)
             yield break;
         var tree = snapshot.Tree;
         var currentHash = CurrentDeadOutcomeHashes(snapshot);

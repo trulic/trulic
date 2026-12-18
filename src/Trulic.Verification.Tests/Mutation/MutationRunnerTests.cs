@@ -44,16 +44,6 @@ public sealed class MutationRunnerTests : IDisposable
     /// refuses on any error diagnostic).</summary>
     private MutationBaseline Baseline(params string[] sources) => Baseline(null, sources);
 
-    /// <summary>A project with TRULIC3005 off: an outcome no row takes is
-    /// not named, so the variants inside it are generated and the coverage
-    /// pre-filter classifies them.</summary>
-    private static readonly Trulic.Compiler.Config.TrulicProjectConfig UntakenOutcomesOff = new(
-        new Dictionary<string, string>(),
-        new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
-        {
-            ["TRULIC3005"] = Trulic.Compiler.Config.ConfigSeverityOverride.None,
-        });
-
     private MutationBaseline Baseline(Trulic.Compiler.Config.TrulicProjectConfig? config, params string[] sources)
     {
         var paths = new List<string>();
@@ -153,7 +143,7 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.Equal(byTarget["Positional"], byTarget["Reordered"]);
         Assert.Contains(byTarget["Positional"], item =>
             item.Outcome == MutationVariantOutcome.DistinguishedByRowFailure);
-        var weak = Baseline(UntakenOutcomesOff, """
+        var weak = Baseline("""
             module Probe.WeakRowLabelMutation
 
             pure Positional(a: Decimal, b: Decimal): Rational
@@ -1295,14 +1285,11 @@ public sealed class MutationRunnerTests : IDisposable
     [Fact]
     public void CoveragePreFilter_ClassifiesUnreachedSitesWithoutCompiling_AndSelectsCoveringRows()
     {
-        // With TRULIC3005 off the else arm is not named, so its variant is
-        // generated. Variants: the condition swap (outside any outcome span →
-        // both, i.e. the one, row selected), the then-arm swap (reached by
-        // the row), and the else-arm swap (reached by nothing — classified
-        // Indistinguishable with zero executions).
+        // A proof covers the else arm without a concrete row that takes it.
         var stage = new CountingStage();
         using var runner = new MutationRunner(stage);
-        var report = runner.Run(Baseline(UntakenOutcomesOff, UntakenElseSource));
+        var report = runner.Run(Baseline(UntakenElseSource.Replace("(1) == 2",
+            "(1) == 2 } verify \"zero\" forall (n) where n == 0 { (n) == -1", StringComparison.Ordinal)));
 
         Assert.Equal(3, report.Variants.Count);
         var byOriginal = report.Variants.ToDictionary(v => v.Variant.Original, StringComparer.Ordinal);

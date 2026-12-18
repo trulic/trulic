@@ -50,21 +50,15 @@ public class ConfigSeverityOverrideWireTests
         Assert.Equal(expected is null ? [] : new List<(string, LspSeverity, int)> { ("TRULIC3023", expected.Value, 1) }, Published(config, source));
     }
 
-    [Fact]
-    public void SilencedCode_IsLeftOutOfThePublishedSet_AsTheLoaderLeavesItOut()
+    [Theory]
+    [InlineData("none")]
+    [InlineData("warning")]
+    [InlineData("info")]
+    public void MissingSuccessRow_StaysAnError(string severity)
     {
         Assert.Equal(
             [(DiagnosticCodes.MissingHappyPathVerification, LspSeverity.Error, 2)],
-            Published(config: null));
-        Assert.Empty(Published("""{ "diagnostics": { "TRULIC3001": "none" } }"""));
-    }
-
-    [Fact]
-    public void LoweredCode_IsPublishedAtTheSeverityTheProjectGaveIt()
-    {
-        Assert.Equal(
-            [(DiagnosticCodes.MissingHappyPathVerification, LspSeverity.Warning, 2)],
-            Published("""{ "diagnostics": { "TRULIC3001": "warning" } }"""));
+            Published($$"""{ "diagnostics": { "TRULIC3001": "{{severity}}" } }""", ignored: true));
     }
 
     [Theory]
@@ -99,7 +93,7 @@ public class ConfigSeverityOverrideWireTests
     /// <summary>The published set of <see cref="Source"/>, as (code,
     /// severity, line), with <paramref name="config"/> as its project's
     /// <c>trulic.json</c>, loaded by the loader the CLI uses.</summary>
-    private static List<(string, LspSeverity, int)> Published(string? config, string source = Source)
+    private static List<(string, LspSeverity, int)> Published(string? config, string source = Source, bool ignored = false)
     {
         var root = Path.Combine(Path.GetTempPath(), "trulic-lsp-severity-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -110,7 +104,7 @@ public class ConfigSeverityOverrideWireTests
             {
                 File.WriteAllText(Path.Combine(root, "trulic.json"), config);
                 var (loaded, loaderDiagnostics) = TrulicProjectConfigLoader.Load(TrulicProjectConfigLoader.FindConfigFile(root)!);
-                Assert.Empty(loaderDiagnostics);
+                Assert.Equal(ignored ? ["TRULIC4006"] : Array.Empty<string>(), loaderDiagnostics.Select(d => d.Code));
                 workspace.ProjectConfig = loaded;
             }
             var path = Path.Combine(root, "Silenced.trulic");

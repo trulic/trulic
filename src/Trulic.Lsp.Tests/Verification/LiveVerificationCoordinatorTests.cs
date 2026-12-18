@@ -1357,12 +1357,12 @@ public class LiveVerificationCoordinatorTests
         Assert.Equal((7, 19), (alarm.Location.Line, alarm.Location.Column));
     }
 
-    // A claim-only `Same` raises TRULIC3001, an error trulic.json may lower;
-    // `Twice` has a wrong row (#1276).
     private const string LoweredErrorSource = """
         module Coord.Lowered
 
-        pure Same(n: Integer): Integer
+        error Unused { Issue }
+        private pure Same(n: Integer): Integer
+          rejects Unused
           verify "is itself" forall (n: Integer) {
             (n) == n
           }
@@ -1379,12 +1379,12 @@ public class LiveVerificationCoordinatorTests
         }
         """;
 
-    private static Trulic.Compiler.Config.TrulicProjectConfig LoweringTRULIC3001() =>
+    private static Trulic.Compiler.Config.TrulicProjectConfig LoweringTRULIC3003() =>
         Trulic.Compiler.Config.TrulicProjectConfig.Empty with
         {
             Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
             {
-                ["TRULIC3001"] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
+                ["TRULIC3003"] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
             },
         };
 
@@ -1408,8 +1408,18 @@ public class LiveVerificationCoordinatorTests
         return states;
     }
 
-    private const string StoppedByTRULIC3001 =
-        "Unverified verification could not run: Function 'Same' has no happy-path verification";
+    private const string StoppedByTRULIC3003 =
+        "Unverified verification could not run: Rejection variant 'Issue' is declared in 'Unused' but never used in function 'Same'";
+
+    private static readonly string[] StoppedEntries =
+    [
+        $"Twice_doubles {StoppedByTRULIC3003}",
+        $"forall_Same_is_itself {StoppedByTRULIC3003}",
+        $"vc.reject.Same.Issue {StoppedByTRULIC3003}",
+    ];
+
+    private const string UnusedRejection =
+        "vc.reject.Same.Issue Failed declared rejection variant `Issue` is never produced by `Same` (no construction site)";
 
     [Fact]
     public async Task AReloadThatLowersAnError_RerunsEveryEntry_SoTheWrongRowFailsAndTheClaimVerifies()
@@ -1424,13 +1434,13 @@ public class LiveVerificationCoordinatorTests
             new RecordingPublisher(), configuredSeverities: () => config);
 
         await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
-        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        var stopped = StoppedEntries;
         Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
 
-        config = LoweringTRULIC3001();
+        config = LoweringTRULIC3003();
         await coordinator.ReverifyAllAsync();
 
-        string[] ran = ["Twice_doubles Failed ", "forall_Same_is_itself Verified "];
+        string[] ran = ["Twice_doubles Failed ", "forall_Same_is_itself Verified ", UnusedRejection];
         Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered.trulic", ran));
     }
 
@@ -1442,7 +1452,7 @@ public class LiveVerificationCoordinatorTests
             publisher, configuredSeverities: () => Trulic.Compiler.Config.TrulicProjectConfig.Empty);
 
         await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
-        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        var stopped = StoppedEntries;
         Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
         var before = publisher.Notifications.Count;
 
@@ -1499,7 +1509,7 @@ public class LiveVerificationCoordinatorTests
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: () => config);
         await coordinator.OnDocumentChangedAsync("other.trulic", Parse(OtherShardSource));
         await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
-        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        var stopped = StoppedEntries;
         Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
 
         Task? edit = null;
@@ -1511,12 +1521,12 @@ public class LiveVerificationCoordinatorTests
                     "lowered.trulic", Parse(LoweredErrorSource.Replace("(2) == 5", "(2) == 4", StringComparison.Ordinal)));
             }
         };
-        config = LoweringTRULIC3001();
+        config = LoweringTRULIC3003();
         await coordinator.ReverifyAllAsync();
         Assert.NotNull(edit);
         await edit!;
 
-        string[] ran = ["Twice_doubles Verified ", "forall_Same_is_itself Verified "];
+        string[] ran = ["Twice_doubles Verified ", "forall_Same_is_itself Verified ", UnusedRejection];
         Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered.trulic", ran));
     }
 
@@ -1530,7 +1540,7 @@ public class LiveVerificationCoordinatorTests
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: () => config);
         await coordinator.OnDocumentChangedAsync("other.trulic", Parse(OtherShardSource));
         await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
-        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        var stopped = StoppedEntries;
         Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
 
         Task? close = null;
@@ -1543,7 +1553,7 @@ public class LiveVerificationCoordinatorTests
                 closedAt = publisher.Notifications.Count;
             }
         };
-        config = LoweringTRULIC3001();
+        config = LoweringTRULIC3003();
         await coordinator.ReverifyAllAsync();
         Assert.NotNull(close);
         await close!;
@@ -1568,14 +1578,14 @@ public class LiveVerificationCoordinatorTests
         var second = LoweredErrorSource.Replace("module Coord.Lowered", "module Coord.Lowered2", StringComparison.Ordinal);
         await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
         await coordinator.OnDocumentChangedAsync("lowered2.trulic", Parse(second));
-        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        var stopped = StoppedEntries;
         Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
         Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered2.trulic", stopped));
 
-        config = LoweringTRULIC3001();
+        config = LoweringTRULIC3003();
         await coordinator.ReverifyAllAsync();
 
-        string[] ran = ["Twice_doubles Failed ", "forall_Same_is_itself Verified "];
+        string[] ran = ["Twice_doubles Failed ", "forall_Same_is_itself Verified ", UnusedRejection];
         Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered.trulic", ran));
         Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered2.trulic", ran));
     }
@@ -1606,9 +1616,9 @@ public class LiveVerificationCoordinatorTests
     public async Task AnEntryTheRunCouldNotRun_NamesTheErrorThatStoppedIt_NotALoweredOne()
     {
         // N19: the reason read the first raw error, which trulic.json lowered
-        // (TRULIC3001), and so named a code that stops nothing.
+        // (TRULIC3003), and so named a code that stops nothing.
         using var coordinator = new LiveVerificationCoordinator(
-            new RecordingPublisher(), configuredSeverities: LoweringTRULIC3001);
+            new RecordingPublisher(), configuredSeverities: LoweringTRULIC3003);
 
         await coordinator.OnDocumentChangedAsync("stopped.trulic", Parse(LoweredAndLockedErrorSource));
 
@@ -1620,6 +1630,7 @@ public class LiveVerificationCoordinatorTests
             $"Twice_doubles {stoppedByTRULIC3002}",
             $"forall_Same_is_itself {stoppedByTRULIC3002}",
             $"vc.reject.Guard.Negative {stoppedByTRULIC3002}",
+            $"vc.reject.Same.Issue {stoppedByTRULIC3002}",
         ];
         Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "stopped.trulic", stopped));
     }

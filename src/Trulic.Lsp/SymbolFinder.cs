@@ -1,3 +1,4 @@
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Lsp;
@@ -47,7 +48,8 @@ public static class SymbolFinder
         if (token is null)
             return null;
 
-        var cstKind = snapshot.Tree?.FindToken(new SourceLocation(token.Line, token.Column))?.Kind;
+        var syntax = snapshot.Tree.FindToken(new SourceLocation(token.Line, token.Column));
+        var cstKind = syntax?.Kind;
         if (token.Kind == TokenKind.It || cstKind == TokenKind.It)
             return ResolveSubject(snapshot, token.Kind == TokenKind.It ? token : token with { Kind = TokenKind.It });
 
@@ -66,9 +68,9 @@ public static class SymbolFinder
         if (symbolTable is null)
             return null;
 
-        // Try type resolution first, then function
-        var entry = symbolTable.ResolveType(token.Value)
-                    ?? symbolTable.ResolveFunction(token.Value);
+        var entry = syntax?.Parent?.Kind == SyntaxKind.FunctionDeclaration
+            ? symbolTable.ResolveOwnFunction(token.Value)
+            : symbolTable.ResolveType(token.Value) ?? symbolTable.ResolveFunction(token.Value);
 
         if (entry is null)
             return null;

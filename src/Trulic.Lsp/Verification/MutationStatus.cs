@@ -17,28 +17,28 @@ internal static class MutationStatus
 
     private static readonly ConditionalWeakTable<IReadOnlyList<ParsedModule>, ConcurrentDictionary<string, Lazy<IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), (SourceLocation Location, MutationSubjectKind SubjectKind)>>>> Sites = new();
 
-    private sealed record ReadFile(string Path, System.DateTime Written, long Length, IReadOnlyDictionary<string, MutationResults.Declaration> Results);
+    private sealed record ReadFile(string Path, System.DateTime Written, long Length, MutationResults.ResultsFile Results);
 
     // A reference, so a request on another thread sees one whole read or the next.
     private static ReadFile? _lastRead;
 
-    private static IReadOnlyDictionary<string, MutationResults.Declaration> Results(string root)
+    private static MutationResults.ResultsFile? Results(string root)
     {
         var path = Path.Combine(root, MutationResults.RelativePath);
         var before = new FileInfo(path);
-        if (!before.Exists) return MutationResults.Read(root);
+        if (!before.Exists) return null;
         var last = _lastRead;
         if (last is not null && last.Path == path && last.Written == before.LastWriteTimeUtc && last.Length == before.Length)
             return last.Results;
         if (!MutationResults.TryRead(root, out var results))
-            return new Dictionary<string, MutationResults.Declaration>();
+            return null;
         var after = new FileInfo(path);
         if (after.Exists && after.LastWriteTimeUtc == before.LastWriteTimeUtc && after.Length == before.Length)
             _lastRead = new ReadFile(path, after.LastWriteTimeUtc, after.Length, results);
         return results;
     }
 
-    internal sealed record Measured(MutationResults.Declaration Result, bool Current);
+    internal sealed record Measured(DocMutationCounts? Verdicts, bool Current, bool Skipped = false);
 
     internal static (System.DateTime WrittenUtc, long Length)? BuildResultsFileStamp(string? rootPath)
     {
@@ -47,19 +47,36 @@ internal static class MutationStatus
         return info.Exists ? (info.LastWriteTimeUtc, info.Length) : null;
     }
 
-    public static Measured? Find(TrulicWorkspace workspace, string moduleName, string declarationName)
+    public static Measured? Find(TrulicWorkspace workspace, string moduleName, string declarationName,
+        MutationSubjectKind kind = MutationSubjectKind.Unknown)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         if (workspace.RootPath is not { } root) return null;
         var target = moduleName + "." + declarationName;
-        if (!Results(root).TryGetValue(target, out var result)) return null;
+        var file = Results(root);
+        if (file is null) return null;
+        if (file.SkippedTargets?.Any(s => s.Target == target && (s.Kind == kind || s.Kind == MutationSubjectKind.Unknown)) == true
+            || file.SkippedProjects is { } projects && (projects.Contains(".", StringComparer.Ordinal)
+                || workspace.GetProjectScopes().Any(scope => scope.Owned.Contains(moduleName)
+                    && projects.Contains(Path.GetRelativePath(root, scope.Key), ProjectFolders.Comparer))))
+            return new Measured(null, Current: false, Skipped: true);
+        if (!file.Declarations.TryGetValue(target, out var result)) return null;
         if (workspace.ProjectConfig?.ModuleNames?.Mode == ModuleNamesMode.Folders)
-            return new Measured(result, Current: false);
+            return new Measured(result.Verdicts, Current: false);
         var current = CurrentHashes(workspace.GetAnalyzedScope(moduleName));
         var isCurrent = current.TryGetValue(target, out var now)
-            && string.Equals(now.Logic, result.Logic, StringComparison.Ordinal)
-            && string.Equals(now.Rows, result.Rows, StringComparison.Ordinal);
-        return new Measured(result, isCurrent);
+            && result.Matches(now);
+        var counts = isCurrent && kind != MutationSubjectKind.Unknown && result.Details is { } variants
+            ? CountsFor(target, kind == MutationSubjectKind.Function, variants, result.Verdicts)
+            : result.Verdicts;
+        return new Measured(counts, isCurrent);
+    }
+
+    // Only the function uses the bare name. Type checks, transitions and fact groups have their own owner keys.
+    internal static DocMutationCounts? CountsFor(string target, bool function, IReadOnlyList<DocMutationVariant> variants, DocMutationCounts? total)
+    {
+        bool Own(DocMutationVariant variant) => variant.Owners.Contains(target, StringComparer.Ordinal) == function;
+        return variants.All(Own) ? total : DocMutationCounts.Of(variants.Where(Own));
     }
 
     internal sealed record Placed(string Target, MutationSubjectKind SubjectKind, MutationResults.Survivor Survivor, Diagnostic Diagnostic);
@@ -69,8 +86,8 @@ internal static class MutationStatus
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(uri);
         if (workspace.RootPath is not { } root || workspace.GetDocumentModule(uri) is not { } module) return [];
-        var results = Results(root);
-        if (results.Count == 0) return [];
+        var results = Results(root)?.Declarations;
+        if (results is null || results.Count == 0) return [];
         var modules = workspace.GetAnalyzedScope(module.Name);
         var current = CurrentHashes(modules);
         var placed = new List<Placed>();
@@ -83,8 +100,7 @@ internal static class MutationStatus
             var target = module.Name + "." + name;
             if (!results.TryGetValue(target, out var result)) continue;
             if (!current.TryGetValue(target, out var now)
-                || !string.Equals(now.Logic, result.Logic, StringComparison.Ordinal)
-                || !string.Equals(now.Rows, result.Rows, StringComparison.Ordinal))
+                || !result.Matches(now))
                 continue;
             foreach (var survivor in result.Survivors)
             {
@@ -112,7 +128,7 @@ internal static class MutationStatus
         _ => null,
     };
 
-    private static MutationSubjectKind SubjectKindOf(DeclarationSyntax declaration) => declaration switch
+    internal static MutationSubjectKind SubjectKindOf(DeclarationSyntax? declaration) => declaration switch
     {
         FunctionDeclarationSyntax => MutationSubjectKind.Function,
         TypeAliasDeclarationSyntax => MutationSubjectKind.TypeAlias,
@@ -122,7 +138,7 @@ internal static class MutationStatus
         _ => MutationSubjectKind.Unknown,
     };
 
-    private static MutationSubjectKind SubjectKindOf(BoundDecl declaration) => declaration switch
+    internal static MutationSubjectKind SubjectKindOf(BoundDecl declaration) => declaration switch
     {
         BoundFunctionDecl => MutationSubjectKind.Function,
         BoundTypeAliasDecl => MutationSubjectKind.TypeAlias,
@@ -159,18 +175,19 @@ internal static class MutationStatus
     internal static string? Describe(Measured? measured, bool measuringNow, LiveMutationSnapshot? live)
     {
         var hasBuildCurrent = measured is { Current: true };
-        var hasBuildStale = measured is { Current: false };
+        var hasBuildStale = measured is { Current: false, Skipped: false };
         var liveState = live?.State ?? Policy.LiveEvidenceState.Unmeasured;
         if (liveState is Policy.LiveEvidenceState.Variants.Current && live?.Counts is null)
-            liveState = Policy.LiveEvidenceState.Pending;
+            liveState = Policy.LiveEvidenceState.UnavailableCheckFailed;
         var display = Policy.MutationFeedbackPolicyFunctions.ResolveFeedback(
             hasBuildCurrent, measuringNow, hasBuildStale, liveState);
 
-        return display switch
+        var description = display switch
         {
             Policy.FeedbackDisplay.Variants.Absent => null,
             Policy.FeedbackDisplay.Variants.BuildCurrent =>
-                "mutation " + (measured!.Result.Verdicts?.Summary ?? "pending"),
+                "mutation " + (measured!.Verdicts?.Summary ?? "unavailable (incomplete build result)"),
+            Policy.FeedbackDisplay.Variants.InputsChanged => "mutation unavailable (inputs changed)",
             Policy.FeedbackDisplay.Variants.BuildMeasuring => "mutation measuring now",
             Policy.FeedbackDisplay.Variants.LiveCurrent =>
                 "mutation current (rows only): " + LiveSummary(live!.Counts!),
@@ -188,6 +205,9 @@ internal static class MutationStatus
                 "mutation unavailable (live check failed)",
             _ => throw new InvalidOperationException($"Unexpected feedback display: {display}"),
         };
+        if (measured is { Skipped: true } && !measuringNow)
+            return "mutation skipped by build" + (description is null ? "" : " · " + description);
+        return description;
     }
 
     internal static string LiveSummary(DocMutationCounts? counts)

@@ -6,12 +6,6 @@ using Xunit;
 
 namespace Trulic.Cli.Tests;
 
-/// <summary>
-/// The outcome obligation fails the build (#302): <c>trulic compile</c> exits
-/// non-zero on a body outcome no verify row takes, and names the outcome. It
-/// stays in band 3 and overridable, so a project that lowers TRULIC3005 to a
-/// warning in <c>trulic.json</c> builds, and still sees it.
-/// </summary>
 [Collection("CliConsole")]
 public sealed class OutcomeObligationExitCodeTests : IDisposable
 {
@@ -74,20 +68,37 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
         AssertOutcomeDiagnostic("ERR", "Build failed.", output);
     }
 
-    /// <summary>
-    /// The obligation is overridable like the rest of band 3: lowered to a
-    /// warning, the same untaken outcome is reported and the build passes.
-    /// Without this, the assertion above would also pass if TRULIC3005 had
-    /// been locked.
-    /// </summary>
-    [Fact]
-    public void LoweredToAWarning_TheBuildPasses_AndStillNamesTheOutcome()
+    [Theory]
+    [InlineData("warning")]
+    [InlineData("info")]
+    [InlineData("none")]
+    public void RushFee_RequiresBothOutcomes_OnColdAndWarmBuilds(string severity)
     {
-        var input = Workspace(Untaken, """{ "diagnostics": { "TRULIC3005": "warning" } }""");
+        const string source = """
+            module Shipping.Rates
 
-        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
-
-        Assert.Equal(0, exit);
-        AssertOutcomeDiagnostic("WRN", "Build passed.", output);
+            pure Fee(rush: Boolean): Integer
+                verify "standard" {
+                    (false) == 5
+                }
+            {
+                return rush ? 12 : 5
+            }
+            """;
+        var input = Workspace(source, $$"""{ "diagnostics": { "TRULIC3005": "{{severity}}" } }""");
+        const string ignored = "  WRN TRULIC4006: Diagnostic 'TRULIC3005' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored.";
+        for (var build = 0; build < 2; build++)
+        {
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
+            Assert.Equal(1, exit);
+            Assert.Equal([ignored,
+                "  ERR TRULIC3005 Module.trulic(8,19): Fee: then branch of `rush ? …` (line 8) is reached by no verify row. The inputs (rush = true) reach it: `trulic compile fix` adds the row `(true) == ___`, and the expected value is yours to state",
+                "Build failed."], CliCommandHarness.DiagnosticsAndVerdict(output.ReplaceLineEndings("\n").Replace("\nexpected value", " expected value", StringComparison.Ordinal)));
+        }
+        File.WriteAllText(Path.Combine(input, "Module.trulic"),
+            source.Replace("(false) == 5", "(false) == 5\n        (true) == 12", StringComparison.Ordinal) + "\n");
+        var repaired = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
+        Assert.Equal(0, repaired.ExitCode);
+        Assert.Equal([ignored, "Build passed."], CliCommandHarness.DiagnosticsAndVerdict(repaired.Output));
     }
 }

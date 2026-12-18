@@ -160,35 +160,14 @@ internal sealed class MutationBaseline
             run.Modules, run.ModulePaths, absolute, config, configDirectory,
             run.Results, oracle, refused, run.BranchTables, skippedRows)
         {
-            UntakenOutcomes = NamesUntakenOutcomes(config) ? run.UntakenOutcomes : NoOutcomes,
+            UntakenOutcomes = run.UntakenOutcomes,
             ReferenceModules = run.ReferenceModules,
             Sources = run.Sources,
         });
     }
 
-    private static readonly IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>> NoOutcomes =
-        new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
-
-    private static bool NamesUntakenOutcomes(Trulic.Compiler.Config.TrulicProjectConfig? config) =>
-        config is null
-        || Trulic.Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride(
-            new CompilerDiagnostic(
-                Trulic.Compiler.Diagnostics.DiagnosticCodes.UntakenOutcome, "",
-                Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                new SourceLocation(1, 1)),
-            config, out _);
-
-    public static IReadOnlySet<string> SkippedTargetsOf(VerifyRun run)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-        var targets = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var row in NotGreen(VerifyRows(run)))
-        {
-            if (row.TargetFunction is { } target)
-                targets.Add(target);
-        }
-        return targets;
-    }
+    public static IReadOnlyList<VerificationResult> SkippedRowsOf(VerifyRun run) =>
+        NotGreen(VerifyRows(run)).ToList();
 
     public (ParsedModule Module, string Path, BoundFunctionDecl? Function)? Locate(string targetFqn)
     {

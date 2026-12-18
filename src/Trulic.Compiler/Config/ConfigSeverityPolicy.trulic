@@ -93,40 +93,9 @@ pure ApplyOverride(o: ConfigSeverity): OverrideEffect
 }
 
 /// Whether a diagnostic code accepts a trulic.json severity override.
-/// Band 1 (syntax) and band 2 (semantic) codes are locked — a program
-/// either parses and typechecks or it doesn't. Four band-2 codes are
-/// deliberately overridable: TRULIC2051 (the examples-tier import
-/// boundary, #277) is a structural boundary an adopter may downgrade,
-/// TRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning
-/// over an undecidable domain that strict teams may escalate to an error,
-/// TRULIC2086 (redundant duplicate-variant match arm, #377) is a
-/// reachability warning strict teams may escalate, and TRULIC2102
-/// (value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030
-/// and carries the same advisory shape: the catch-all it asks for may be
-/// dead code under a narrowing the language cannot express. Seven band-3
-/// codes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness
-/// floor; TRULIC3002 (Contract Rejection Obligations, #859) is a build
-/// gate the language reference states unconditionally — an obligation a
-/// project config can switch off is a report, not a gate; TRULIC3020 (an
-/// unproven alias landing, #751) is the gate that keeps a landing from
-/// throwing at run time, so lowering it brings the throw back; and
-/// TRULIC3021 (a proven landing that threw) and TRULIC3024 (a forall claim
-/// whose run contradicts Z3, #1049) report a wrong proof. TRULIC3025 and TRULIC3026 stop a claim
-/// with an empty assertion domain or a confirmed defect. Three
-/// codes mean the program could not be built or run, so nothing is
-/// verified once one stands, and lowering it would pass a build that ran
-/// nothing (#1276): TRULIC0001 (the generated C# does not compile),
-/// TRULIC3012 (an extern's implementation file is missing) and TRULIC3004
-/// (a rejection outside the declared set, which emits C# that does not
-/// compile). TRULIC4018 (a referenced project that does not analyze,
-/// ADR-0050) is locked too: the reference's own errors are the project's
-/// to lower, and a member that lowers the report builds on modules that
-/// do not. So is TRULIC4020 ('references' and the .csproj's
-/// <ProjectReference> items disagree): a build that lowers it compiles
-/// another set of modules than `trulic compile`. TRULIC4024 (an undeclared
-/// C# source in a standalone domain library) and TRULIC4025 (an unrelated
-/// host declaration inside a declared extern implementation file) are locked
-/// too: lowering them would reopen the standalone library boundary (ADR-0058).
+/// Syntax and semantic errors are locked except for the four advisory
+/// or project boundary checks below. A project cannot waive required
+/// evidence, a failed proof gate or a failure to build the program.
 pure IsOverridable(band: Integer, code: String): Boolean
   verify "Override bands" {
     (1, "TRULIC1001") == false
@@ -147,8 +116,11 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (2, "TRULIC2120") == false
     (2, "TRULIC2121") == false
     (2, "TRULIC2122") == false
+    (3, "TRULIC3001") == false
     (3, "TRULIC3002") == false
+    (3, "TRULIC3005") == false
     (3, "TRULIC3011") == false
+    (3, "TRULIC3017") == false
     (3, "TRULIC3020") == false
     (3, "TRULIC3021") == false
     (3, "TRULIC3024") == false
@@ -159,9 +131,7 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (4, "TRULIC4020") == false
     (4, "TRULIC4024") == false
     (4, "TRULIC4025") == false
-    (3, "TRULIC3001") == true
     (3, "TRULIC3019") == true
-    (3, "TRULIC3005") == true
     (3, "TRULIC3018") == true
     (3, "TRULIC3025") == false
     (3, "TRULIC3026") == false
@@ -176,8 +146,11 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (2, "TRULIC2086") => true
     (2, "TRULIC2102") => true
     (2, _) => false
+    (_, "TRULIC3001") => false
     (_, "TRULIC3002") => false
+    (_, "TRULIC3005") => false
     (_, "TRULIC3011") => false
+    (_, "TRULIC3017") => false
     (_, "TRULIC3020") => false
     (_, "TRULIC3021") => false
     (_, "TRULIC3024") => false

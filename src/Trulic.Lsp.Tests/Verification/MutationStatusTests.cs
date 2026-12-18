@@ -100,6 +100,211 @@ public sealed class MutationStatusTests : IDisposable
         return workspace;
     }
 
+    private sealed class Publisher : ILiveDecorationPublisher
+    {
+        public void Publish(LiveDecorationsParams payload) { }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("warning")]
+    [InlineData("info")]
+    [InlineData("none")]
+    public async Task RushFee_ShowsTheBuildMeasurementUntilTheSourceChanges(string? severity)
+    {
+        const string source = """
+            module Shipping.Rates
+
+            pure Fee(rush: Boolean): Integer
+                verify "standard" {
+                    (false) == 5
+                }
+            {
+                return rush ? 12 : 5
+            }
+            """;
+        var path = TrulicWorkspace.UriToPath(_uri)!;
+        var configPath = Path.Combine(_root, "trulic.json");
+        string[] required = ["TRULIC3001", "TRULIC3002", "TRULIC3005", "TRULIC3017", "TRULIC3025", "TRULIC3026"];
+        if (severity is not null)
+            File.WriteAllText(configPath, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                diagnostics = required.ToDictionary(code => code, _ => severity),
+                verify = new { failOn = Array.Empty<string>() },
+            }));
+        var (config, _) = Trulic.Compiler.Config.TrulicProjectConfigLoader.Load(configPath);
+        void Build(string text)
+        {
+            File.WriteAllText(path, text);
+            var run = Trulic.Verification.VerifyRunner.RunFiles([path], config: config);
+            var result = MutationGateRunner.Run(_root, config, run, false, false, false);
+            Assert.Equal(MutationGateStatus.Completed, result.Status);
+        }
+        Build(source);
+        var workspace = new TrulicWorkspace();
+        var published = TrulicLanguageServer.OpenFolder(workspace, _root);
+        Assert.Equal(Enumerable.Repeat("TRULIC4006", severity is null ? 0 : required.Length),
+            published.SelectMany(p => p.Diagnostics).Select(d => d.Code));
+        workspace.OpenDocument(_uri, source);
+        const string heading = "```trulic\npure Fee(rush: Boolean): Integer\n```\n---\n**Status:** ";
+        string? HoverText() => HoverProvider.GetHover(workspace, _uri, 3, 6)?.Markdown;
+        const string measured = heading + "mutation 1 variants · 1 by rows\n";
+        Assert.Equal(measured, HoverText());
+        using var live = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: () => workspace.ProjectConfig);
+        await live.OnDocumentChangedAsync(_uri, workspace.GetDocumentSource(_uri)!);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (live.ExtraDiagnosticsForFile(_uri).Count == 0 && clock.Elapsed < Trulic.Testing.HangGuard.Bound)
+            await Task.Delay(20);
+        var gap = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, live, _uri));
+        Assert.Equal(("TRULIC3005", "Error", 7, 18),
+            (gap.Code?.String, gap.Severity.ToString(), gap.Range.Start.Line, gap.Range.Start.Character));
+
+        var repaired = source.Replace("(false) == 5", "(false) == 5\n        (true) == 12", StringComparison.Ordinal);
+        workspace.UpdateDocument(_uri, repaired);
+        await live.OnDocumentChangedAsync(_uri, workspace.GetDocumentSource(_uri)!);
+        Assert.Empty(TrulicLanguageServer.BuildMergedDiagnostics(workspace, live, _uri));
+        Assert.Equal(heading + "mutation unavailable (inputs changed)\n", HoverText());
+        Build(repaired);
+        Assert.Equal(measured, HoverText());
+    }
+
+    [Fact]
+    public void AFailedRow_ReplacesTheMeasurementUntilTheRowPasses()
+    {
+        const string broken = """
+            module Test.Limits
+            pure Over(x: Integer): Boolean
+              verify "limit" { (20) == true
+                (0) == false
+                (5) == true }
+            { return x > 10 }
+            """;
+        var weak = broken.Replace("(5) == true", "(5) == false", StringComparison.Ordinal);
+        var covered = weak.Replace("(5) == false", "(5) == false\n    (10) == false", StringComparison.Ordinal);
+        var path = TrulicWorkspace.UriToPath(_uri)!;
+        var workspace = new TrulicWorkspace();
+        File.WriteAllText(path, covered);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "verify": { "failOn": [] } }""");
+        TrulicLanguageServer.OpenFolder(workspace, _root);
+        workspace.OpenDocument(_uri, covered);
+        foreach (var source in new[] { covered, broken, weak, covered })
+        {
+            workspace.UpdateDocument(_uri, source);
+            File.WriteAllText(path, source);
+            for (var build = 0; build < 2; build++)
+            {
+                var run = Trulic.Verification.VerifyRunner.RunFiles([path], config: workspace.ProjectConfig);
+                var outcome = MutationGateRunner.Run(_root, workspace.ProjectConfig!, run, false, false, false);
+                Assert.Equal(source == covered ? 0 : 1, outcome.Errors);
+                var hover = HoverProvider.GetHover(workspace, _uri, 2, 6)?.Markdown;
+                var status = source == broken ? "mutation skipped by build"
+                    : source == weak ? "mutation 1 variants · 1 survivors" : "mutation 1 variants · 1 by rows";
+                Assert.Equal($"```trulic\npure Over(x: Integer): Boolean\n```\n---\n**Status:** {status}\n", hover);
+                Assert.Equal(source == weak ? new[] { "TRULIC3017" } : [],
+                    TrulicLanguageServer.BuildMergedDiagnostics(workspace, null, _uri).Select(d => d.Code?.String));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task AFailedAliasRow_LeavesTheSurvivorOnTheSameNamedFunction()
+    {
+        const string broken = """
+            module Examples.SkipOwner
+            error Fault { Bad }
+            type Item: Integer check value > 0 rejects Fault.Bad
+             verify "alias" { (1) == 1
+             (2) == 3
+             (0) rejects Fault.Bad }
+            pure Item(n: Integer): Integer
+              verify "function" { (30) == 12
+                (10) == 5 }
+            { return n > 20 ? 12 : 5 }
+            """;
+        var aliasFixed = broken.Replace("(2) == 3", "(2) == 2", StringComparison.Ordinal);
+        var bothFixed = aliasFixed.Replace("(10) == 5", "(10) == 5\n    (20) == 5", StringComparison.Ordinal);
+        var path = TrulicWorkspace.UriToPath(_uri)!;
+        var workspace = new TrulicWorkspace();
+        File.WriteAllText(path, broken);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "verify": { "failOn": [] }, "diagnostics": { "TRULIC3017": "none" } }""");
+        TrulicLanguageServer.OpenFolder(workspace, _root);
+        workspace.OpenDocument(_uri, broken);
+        using var live = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: () => workspace.ProjectConfig);
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        using var mutation = new LiveMutationCoordinator(new LiveMutationExecutor(), time);
+        mutation.Initialize(workspace);
+        string? Status(int line) => HoverProvider.GetHover(workspace, _uri, line, 6, live.States, mutation)?.Markdown
+            .Split("**Status:** ", StringSplitOptions.None).Last().Trim();
+        foreach (var source in new[] { broken, aliasFixed, bothFixed })
+        {
+            workspace.UpdateDocument(_uri, source);
+            await live.OnDocumentChangedAsync(_uri, workspace.GetDocumentSource(_uri)!);
+            if (source != broken)
+            {
+                mutation.OnWorkspaceChanged(workspace, _uri);
+                time.Advance(TimeSpan.FromSeconds(1));
+                await mutation.WorkIdle.WaitAsync(Trulic.Testing.HangGuard.Bound);
+                var previous = source == aliasFixed ? "mutation skipped by build · " : "";
+                Assert.Equal($"rows 3/3 verified · {previous}mutation current (rows only): 2 variants · 2 by rows", Status(3));
+                Assert.Equal(source == bothFixed
+                    ? "rows 3/3 verified · mutation current (rows only): 1 variants · 1 by rows"
+                    : "rows 2/2 verified · mutation current (rows only): 1 variants · 1 not told apart by rows", Status(7));
+            }
+            File.WriteAllText(path, source);
+            for (var build = 0; build < 2; build++)
+            {
+                var run = Trulic.Verification.VerifyRunner.RunFiles([path], config: workspace.ProjectConfig);
+                MutationGateRunner.Run(_root, workspace.ProjectConfig!, run, false, false, false);
+                var diagnostics = TrulicLanguageServer.BuildMergedDiagnostics(workspace, live, _uri)
+                    .Where(d => d.Code?.String == "TRULIC3017");
+                Assert.Equal(source == bothFixed ? [] : new[] { (9, 9, "Error") },
+                    diagnostics.Select(d => (d.Range.Start.Line, d.Range.Start.Character, d.Severity!.Value.ToString())));
+                Assert.Equal(source == broken
+                    ? "rows 2/3 verified (1 failed) · mutation skipped by build · mutation unavailable (own verify rows do not pass)"
+                    : "rows 3/3 verified · mutation 2 variants · 2 by rows", Status(3));
+                Assert.Equal(source == bothFixed
+                    ? "rows 3/3 verified · mutation 1 variants · 1 by rows"
+                    : "rows 2/2 verified · mutation 1 variants · 1 survivors", Status(7));
+            }
+        }
+    }
+
+    [Fact]
+    public void ABuildThatSkipsMutation_ReplacesTheHoverAndRemovesTheSurvivor()
+    {
+        var workspace = Load();
+        Assert.Equal([Describe(Survivor())], Published(workspace));
+        MutationResults.RecordSkipped(_root);
+
+        Assert.Equal(Hover + "**Status:** mutation skipped by build\n", HoverProvider.GetHover(workspace, _uri, 4, 6)?.Markdown);
+        Assert.Empty(Published(workspace));
+    }
+
+    [Fact]
+    public void AnUnsavedCallerRow_InvalidatesTheHelpersBuildResult()
+    {
+        const string source = """
+            module Shipping.Rates
+            private pure Fee(rush: Boolean): Integer { return rush ? 12 : 5 }
+            pure Total(rush: Boolean): Integer
+              verify "standard" { (false) == 5 }
+            { return Fee(rush) }
+            """;
+        var path = TrulicWorkspace.UriToPath(_uri)!;
+        File.WriteAllText(path, source);
+        var config = Trulic.Compiler.Config.TrulicProjectConfig.Empty;
+        var run = Trulic.Verification.VerifyRunner.RunFiles([path], config: config);
+        Assert.Equal(["TRULIC3005"], run.Diagnostics.Select(d => d.Code));
+        var result = MutationGateRunner.Run(_root, config, run, false, false, true);
+        Assert.Equal(MutationGateStatus.Completed, result.Status);
+        var workspace = new TrulicWorkspace();
+        TrulicLanguageServer.OpenFolder(workspace, _root);
+        workspace.OpenDocument(_uri, source);
+        Assert.True(MutationStatus.Find(workspace, "Shipping.Rates", "Fee")?.Current);
+        workspace.UpdateDocument(_uri, source.Replace("(false) == 5", "(true) == 12", StringComparison.Ordinal));
+        Assert.False(MutationStatus.Find(workspace, "Shipping.Rates", "Fee")?.Current);
+    }
+
     [Fact]
     public void TheEditorHashesADeclaration_AsTheBuildDoes()
     {
@@ -163,7 +368,7 @@ public sealed class MutationStatusTests : IDisposable
     }
 
     [Fact]
-    public void TheHover_SaysPending_OnceTheRowsChangeSinceTheBuild()
+    public void TheHover_ReportsStaleEvidence_OnceTheRowsChangeSinceTheBuild()
     {
         var workspace = Load();
         workspace.OpenDocument(_uri, WeakSource.Replace("(10) == 5", "(10) == 5\n    (20) == 5", StringComparison.Ordinal));
@@ -171,7 +376,7 @@ public sealed class MutationStatusTests : IDisposable
         var result = HoverProvider.GetHover(workspace, _uri, 4, 6);
 
         Assert.NotNull(result);
-        Assert.Equal(Hover + "**Status:** mutation pending\n", result.Markdown);
+        Assert.Equal(Hover + "**Status:** mutation unavailable (inputs changed)\n", result.Markdown);
     }
 
     private void WriteProgress(string target, bool live) =>
@@ -182,7 +387,7 @@ public sealed class MutationStatusTests : IDisposable
 
     [Theory]
     [InlineData(true, true, "mutation measuring now")]
-    [InlineData(true, false, "mutation pending")]
+    [InlineData(true, false, "mutation unavailable (inputs changed)")]
     [InlineData(false, true, "mutation 1 variants · 1 survivors")]
     public void TheHover_SaysMeasuringNow_WhileARunningBuildMeasuresAPendingDeclaration(
         bool rowsChanged, bool buildRunning, string expected)
@@ -255,10 +460,20 @@ public sealed class MutationStatusTests : IDisposable
     private List<string> Published(TrulicWorkspace workspace) =>
         [.. TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator: null, _uri).Select(Describe)];
 
-    [Fact]
-    public void TheBuildsSurvivor_IsPublished_AsTrulic3017_OnTheEdit()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("warning")]
+    [InlineData("info")]
+    [InlineData("none")]
+    public void TheBuildsSurvivor_IsPublished_AsTrulic3017_OnTheEdit(string? severity)
     {
         var workspace = Load();
+        if (severity is not null)
+        {
+            File.WriteAllText(Path.Combine(_root, "trulic.json"), $$"""{ "diagnostics": { "TRULIC3017": "{{severity}}" } }""");
+            var published = TrulicLanguageServer.OpenFolder(workspace, _root);
+            Assert.Equal(["TRULIC4006"], published.SelectMany(p => p.Diagnostics).Select(d => d.Code));
+        }
 
         Assert.Equal([Describe(Survivor())], Published(workspace));
     }

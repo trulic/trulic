@@ -515,7 +515,7 @@ public class SuggestedRowQuickFixTests
     }
 
     [Fact]
-    public async Task QuickFix_IsNotOffered_WhenTrulicJsonLowersTheCode()
+    public async Task QuickFix_RemainsAvailableDespiteAnIgnoredOverride()
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, Source);
@@ -527,7 +527,7 @@ public class SuggestedRowQuickFixTests
             },
         };
 
-        Assert.Empty(await ActionsAsync(workspace, Suggesting));
+        Assert.Single(await ActionsAsync(workspace, Suggesting));
     }
 
     // The one edit of a fix: a single document change, for this document,

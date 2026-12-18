@@ -152,7 +152,8 @@ internal sealed class MutationRunner : IMutationRunner
     {
         cancellationToken.ThrowIfCancellationRequested();
         var oracle = new MutationOracleIndex(baseline, options.IncludeHostCallEdges);
-        var ordered = OrderedVariants(baseline, options, oracle);
+        List<MutationVariant>? catalog = baseline.SkippedRows.Count > 0 || baseline.UntakenOutcomes.Count > 0 ? [] : null;
+        var ordered = OrderedVariants(baseline, options, oracle, catalog);
         var references = VerificationPipeline.BuildReferences();
         var variantConfig = VariantAnalysisConfig(baseline.Config);
 
@@ -579,6 +580,8 @@ internal sealed class MutationRunner : IMutationRunner
             progress?.EvaluatorUsed(evaluatorUse);
             return new MutationRunReport(results, baseline.EffectiveOracleSize, baseline.RefusedVerifyRowCount)
             {
+                Catalog = catalog,
+                SkippedSubjects = oracle.FailedOwners,
                 CompiledModules = compiledModules.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
                 ExecutedRows = executedRows.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
                 Evaluator = evaluatorUse,
@@ -667,37 +670,34 @@ internal sealed class MutationRunner : IMutationRunner
         });
     }
 
-    internal List<(int ModuleIndex, MutationVariant Variant)> OrderedVariants(
-        MutationBaseline baseline, MutationRunOptions options, MutationOracleIndex oracle)
+    internal IEnumerable<(int ModuleIndex, MutationVariant Variant)> Catalog(MutationBaseline baseline)
     {
-        var all = new List<(int ModuleIndex, MutationVariant Variant)>();
         for (var m = 0; m < baseline.Modules.Count; m++)
         {
-            // A variant is an edit of the module's text (ADR 0051), so every module the run mutates has its parse.
-            var source = baseline.SourceOf(baseline.Modules[m])
+            var module = baseline.Modules[m];
+            var source = baseline.SourceOf(module)
                 ?? throw new InvalidOperationException(
-                    $"The mutation baseline holds no text for module '{baseline.Modules[m].Name}', so no variant of it can be written.");
-            var variants = MutationRatchet.InRunOrder(_variantSource.VariantsOf(baseline.Modules[m], baseline.Modules, source));
-            for (var i = 0; i < variants.Count; i++)
-            {
-                if (options.TargetFqn is not null
-                    && !string.Equals(variants[i].TargetFqn, options.TargetFqn, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-                var outcomeTarget = MutationOracleIndex.OutcomeTarget(variants[i]);
-                if (options.TargetFilter?.Invoke(variants[i].TargetFqn) == false
-                    || oracle.RowsFailed(variants[i]))
-                {
-                    continue;
-                }
-                if (baseline.UntakenOutcomes.TryGetValue(outcomeTarget, out var untaken)
-                    && oracle.RequiredOutcomes(variants[i]).Any(untaken.Contains))
-                {
-                    continue;
-                }
-                all.Add((m, variants[i]));
-            }
+                    $"The mutation baseline holds no text for module '{module.Name}', so no variant of it can be written.");
+            foreach (var variant in MutationRatchet.InRunOrder(_variantSource.VariantsOf(module, baseline.Modules, source)))
+                yield return (m, variant);
+        }
+    }
+
+    private List<(int ModuleIndex, MutationVariant Variant)> OrderedVariants(
+        MutationBaseline baseline, MutationRunOptions options, MutationOracleIndex oracle, List<MutationVariant>? catalog = null)
+    {
+        var all = new List<(int ModuleIndex, MutationVariant Variant)>();
+        foreach (var (index, variant) in Catalog(baseline))
+        {
+            if (options.TargetFqn is not null && variant.TargetFqn != options.TargetFqn
+                || options.TargetFilter?.Invoke(variant.TargetFqn) == false)
+                continue;
+            catalog?.Add(variant);
+            if (oracle.RowsFailed(variant)) continue;
+            if (baseline.UntakenOutcomes.TryGetValue(MutationOracleIndex.OutcomeTarget(variant), out var untaken)
+                && oracle.RequiredOutcomes(variant).Any(untaken.Contains))
+                continue;
+            all.Add((index, variant));
         }
         return all;
     }

@@ -35,9 +35,9 @@
     },
     "diagnostics": {
       "type": "object",
-      "description": "Map of diagnostic code → severity override. Syntax (TRULIC1xxx) and semantic (TRULIC2xxx) codes are locked, except TRULIC2030 (predicate-match exhaustiveness), TRULIC2051 (examples-tier import boundary), TRULIC2086 (redundant duplicate-variant match arm), and TRULIC2102 (value-match exhaustiveness); TRULIC0001 (emitted C# failed to compile), TRULIC3002 (contract rejection obligations), TRULIC3004 (undeclared rejection), TRULIC3011 (extern purity gate), TRULIC3012 (missing extern implementation file), TRULIC3020 (unproven alias landing), TRULIC3021 (a proven landing that threw), TRULIC3024 (Z3 and the run disagree), TRULIC3025 (empty assertion domain), TRULIC3026 (confirmed defect), TRULIC4018 (a referenced project does not analyze), TRULIC4020 (references and the .csproj's ProjectReference items disagree), TRULIC4024 (undeclared C# source in a standalone domain library) and TRULIC4025 (unrelated host declaration inside a declared extern implementation file) are locked. Every other code — verification (3xxx), config (4xxx), refactoring (6xxx), formatting (9xxx) — is overridable. Use 'none' to suppress a diagnostic entirely.",
+      "description": "Map of diagnostic code → severity override. Syntax (TRULIC1xxx) and semantic (TRULIC2xxx) codes are locked, except TRULIC2030 (predicate-match exhaustiveness), TRULIC2051 (examples-tier import boundary), TRULIC2086 (redundant duplicate-variant match arm), and TRULIC2102 (value-match exhaustiveness); TRULIC0001 (emitted C# failed to compile), TRULIC3001 (required success row), TRULIC3002 (contract rejection obligations), TRULIC3004 (undeclared rejection), TRULIC3005 (untaken outcome), TRULIC3011 (extern purity gate), TRULIC3012 (missing extern implementation file), TRULIC3017 (surviving mutation), TRULIC3020 (unproven alias landing), TRULIC3021 (a proven landing that threw), TRULIC3024 (Z3 and the run disagree), TRULIC3025 (empty assertion domain), TRULIC3026 (confirmed defect), TRULIC4018 (a referenced project does not analyze), TRULIC4020 (references and the .csproj's ProjectReference items disagree), TRULIC4024 (undeclared C# source in a standalone domain library) and TRULIC4025 (unrelated host declaration inside a declared extern implementation file) are locked. Every other code — verification (3xxx), config (4xxx), refactoring (6xxx), formatting (9xxx) — is overridable. Use 'none' to suppress a diagnostic entirely.",
       "propertyNames": {
-        "$comment": "Mirror of ConfigSeverityPolicy.IsOverridable: the pattern rejects every band-1 (TRULIC1xxx) and band-2 (TRULIC2xxx) code except the four overridable exceptions TRULIC2030, TRULIC2051, TRULIC2086, and TRULIC2102, and also rejects the locked codes TRULIC0001, TRULIC3002, TRULIC3004, TRULIC3011, TRULIC3012, TRULIC3020, TRULIC3021, TRULIC3024, TRULIC3025, TRULIC3026, TRULIC4018, TRULIC4020, TRULIC4024 and TRULIC4025. Codes not blocked by the pattern (band 3+ and any non-TRULIC1xxx/2xxx name) are accepted here and fall through to the compiler's own ConfigUnknownDiagnosticCode check.",
+        "$comment": "See ConfigSeverityPolicy.IsOverridable.",
         "not": {
           "anyOf": [
             {
@@ -46,7 +46,7 @@
                 { "not": { "enum": ["TRULIC2030", "TRULIC2051", "TRULIC2086", "TRULIC2102"] } }
               ]
             },
-            { "enum": ["TRULIC0001", "TRULIC3002", "TRULIC3004", "TRULIC3011", "TRULIC3012", "TRULIC3020", "TRULIC3021", "TRULIC3024", "TRULIC3025", "TRULIC3026", "TRULIC4018", "TRULIC4020", "TRULIC4024", "TRULIC4025"] }
+            { "enum": ["TRULIC0001", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3005", "TRULIC3011", "TRULIC3012", "TRULIC3017", "TRULIC3020", "TRULIC3021", "TRULIC3024", "TRULIC3025", "TRULIC3026", "TRULIC4018", "TRULIC4020", "TRULIC4024", "TRULIC4025"] }
           ]
         }
       },
@@ -58,7 +58,7 @@
       "examples": [
         {
           "TRULIC2030": "error",
-          "TRULIC3001": "error",
+          "TRULIC6006": "error",
           "TRULIC4007": "none"
         }
       ]
@@ -169,7 +169,7 @@
           "items": { "enum": ["failed", "unverified", "refused", "sampled"] },
           "uniqueItems": true,
           "default": ["failed", "unverified"],
-          "description": "The verification states that fail `trulic compile`. The list replaces the default set, so [] fails on no state; a failed, unverified or refused state present but outside the set is still named in the verdict. \"sampled\" fails a forall claim Z3 refused and sampling held."
+          "description": "The verification states that fail `trulic compile`. The list replaces the default set. Even with [], locked errors and failed or unverified examples that prevent mutation analysis fail the build. \"sampled\" fails a forall claim Z3 refused and sampling held."
         }
       }
     },
@@ -212,7 +212,7 @@
         "GH": "https://github.com/trulic/trulic/issues/{id}"
       },
       "diagnostics": {
-        "TRULIC3001": "error"
+        "TRULIC6006": "error"
       }
     }
   ]

@@ -582,7 +582,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             hover!.Markdown);
         Assert.Equal(Policy.LiveEvidenceState.Current, mutation.GetLiveEvidence(workspace, "Editor.Unrelated", "Other").State);
 
-        // Modify Host.impl.cs (preserving mtime) -> Editor.Active.Passes immediately reads pending!
+        // No watcher notification has queued a check yet.
         var mtime = File.GetLastWriteTimeUtc(hostImplPath);
         File.WriteAllText(hostImplPath, """
             namespace Editor.Host;
@@ -595,7 +595,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         File.SetLastWriteTimeUtc(hostImplPath, mtime);
 
         var afterHostEdit = HoverProvider.GetHover(workspace, activeUri, 3, 6, states: null, mutation);
-        Assert.Equal(PassesHoverHead + "**Status:** mutation pending\n", afterHostEdit!.Markdown);
+        Assert.Equal(PassesHoverHead + "**Status:** mutation unavailable (inputs changed)\n", afterHostEdit!.Markdown);
 
         // Notify host file change -> re-measures Active without host call into Passes -> now not told apart by rows; Unrelated stays current.
         mutation.OnHostFileChanged(workspace, hostImplPath);

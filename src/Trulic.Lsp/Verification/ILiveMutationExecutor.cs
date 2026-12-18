@@ -32,6 +32,8 @@ internal sealed record LiveMutationBatchRequest(
     IReadOnlyDictionary<string, string> InitialHostStamps,
     int MaxVariantParallelism);
 
+internal sealed record SharedNameCounts(DocMutationCounts? Function, DocMutationCounts? Type);
+
 internal sealed record LiveMutationBatchOutput(
     bool BaselineUnavailable,
     IReadOnlyDictionary<string, DocMutationCounts> CountsByTarget,
@@ -45,7 +47,8 @@ internal sealed record LiveMutationBatchOutput(
     IReadOnlyList<string> CompiledModules,
     IReadOnlyList<string> ExecutedRows,
     int VariantExecutedRowCount,
-    LiveMutationStageTimings Timings);
+    LiveMutationStageTimings Timings,
+    IReadOnlyDictionary<string, SharedNameCounts>? SharedNames = null);
 
 internal sealed record LiveMutationRunRecord(
     long SnapshotVersion,
