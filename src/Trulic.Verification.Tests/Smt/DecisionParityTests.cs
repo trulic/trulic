@@ -301,6 +301,42 @@ public class DecisionParityTests
     }
 
     [Fact]
+    public void APayloadCheckCanExcludeTheNecessaryFallback()
+    {
+        var run = Check(SourceModule.Parse("""
+            module Audit.Bands
+            error E { Negative }
+            type Count: Integer
+              check value >= 0 rejects E.Negative
+              verify "counts" {
+                (0) == 0
+                (-1) rejects E.Negative
+              }
+            union Holder {
+              Holds(Slot: Count)
+              Nothing
+            }
+            pure Fee(h: Holder): Integer
+              verify "rates" {
+                (Holder.Holds(0)) == 1
+                (Nothing) == 0
+              }
+            {
+              return match h {
+                Holds(w) => table (w) {
+                  (>= 0) => 1
+                  (_) => 0
+                }
+                _ => 0
+              }
+            }
+            """));
+        var reach = run.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability);
+        Assert.Equal(new[] { (VerificationState.Verified, true), (VerificationState.Verified, false) },
+            reach.Select(r => (r.State, r.Witness is not null)));
+    }
+
+    [Fact]
     public void APatternBindingCanShadowTheFallback()
     {
         var run = Check(SourceModule.Parse("""

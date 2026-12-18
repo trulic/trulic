@@ -409,12 +409,12 @@ internal static class DecisionTableGenerator
             // Drop input restrictions but keep the definitions that relate the columns.
             var domain = new List<BoolExpr>();
             if (_definitions is not null) domain.AddRange(_definitions);
-            CollectDomainAxioms(domain);
+            domain.AddRange(_encoder.DomainWithoutProjectionChecks);
             CollectStringLengthFacts(columns, domain);
             using var solver = SolverBounds.NewSolver(_ctx);
             foreach (var fact in domain) solver.Assert(fact);
             solver.Assert(_ctx.MkNot(prior));
-            return _completeWitness && CheckWitness(solver, columns) == Status.SATISFIABLE;
+            return _completeWitness && _encoder.CheckWitness(solver, domain, WitnessTerms(columns)) == Status.SATISFIABLE;
         }
 
         public void RequireCompleteWitness()
