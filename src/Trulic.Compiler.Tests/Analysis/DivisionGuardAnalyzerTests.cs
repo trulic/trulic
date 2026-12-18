@@ -85,8 +85,7 @@ public class DivisionGuardAnalyzerTests
     [Fact]
     public void EveryUnguardedDivision_IsReported()
     {
-        // Two separate divisions (the single-division rule, §4.8.1, forbids two
-        // in one expression); both unguarded divisors must be flagged.
+        // Two divisions in separate statements; both unguarded divisors must be flagged.
         var diags = Analyze("""
             module Test.Div
             pure Two(a: Integer, b: Integer, c: Integer): Rational
@@ -98,6 +97,26 @@ public class DivisionGuardAnalyzerTests
 
         Assert.Equal(2, diags.Count);
         Assert.All(diags, d => Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code));
+    }
+
+    /// <summary>A chain groups as <c>(a / b) / c</c>; each divisor needs its own proof (§4.8.1).</summary>
+    [Theory]
+    [InlineData("b", "c", 18)]
+    [InlineData("c", "b", 14)]
+    public void ChainedDivision_ReportsEachUnguardedDivisor(string guarded, string unguarded, int column)
+    {
+        var diags = Analyze($$"""
+            module Test.Div
+            error E { Zero }
+            pure Chain(a: Integer, b: Integer, c: Integer): Rational
+              rejects E
+              check {{guarded}} != 0 rejects E.Zero
+            { return a / b / c }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal((DiagnosticCodes.DivisionByZeroNotGuarded, 6, column), (d.Code, d.Location.Line, d.Location.Column));
+        Assert.Contains($"`{unguarded}`", d.Message);
     }
 
     [Fact]

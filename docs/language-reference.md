@@ -7825,9 +7825,33 @@ Like its pattern twin it fires only where **both sides pin positively**. The tar
 
 Numeric division returns exact `Rational`. Integer-only `+`, `-` and `*` remain checked Integer arithmetic. A Decimal or Rational operand makes `+`, `-`, `*` and numeric negation return Rational. A destination never changes these operations or their overflow behavior.
 
-### 4.8.1 Single Division Rule
+### 4.8.1 Grouping and exact division
 
-One expression may contain at most one `/`. Name intermediate ratios when a formula needs more divisions. This syntax rule identifies each division; it does not introduce rounding.
+`*` and `/` share one precedence level, which binds tighter than `+` and `-`. Each level groups from left to right, so `a / b / c` is `(a / b) / c` and `a / b * c` is `(a / b) * c`. An expression can hold any number of divisions. Each `/` returns an exact Rational ([ADR-0044](adr/0044-exact-rational-arithmetic.md)), so a chain rounds nothing: `12.0 / 2 / 3` is exactly `2`, and `1 / 3 * 3` is exactly `1`. Add parentheses or a named `let` step when a reader can misread the order.
+
+The grouping still selects the arithmetic of each operation. In `a * b / 2` with Integer `a` and `b`, the product comes first as checked Integer arithmetic and can overflow. In `a * (b / 2)`, the quotient is Rational, so the product is exact and cannot overflow.
+
+Each `/` has its own divisor, and each divisor needs its own nonzero proof (§4.8.3). Here `parts` and `days` each have a check. The first row gives `5.0` because the chain groups as `(total / parts) / days`; `total / (parts / days)` gives `45.0`.
+
+```trulic emit
+module Docs.ChainedDivision
+
+error ShareError { NoParts, NoDays }
+
+pure DailyShare(total: Rational, parts: Integer, days: Integer): Rational
+  rejects ShareError
+  check parts != 0 rejects ShareError.NoParts
+  check days != 0 rejects ShareError.NoDays
+  verify "divides left to right, with one check for each divisor" {
+    (total: 60.0, parts: 4, days: 3) == 5.0
+    (total: 1.0, parts: 3, days: 3) == 1 / 9
+    (total: 60.0, parts: 0, days: 3) rejects ShareError.NoParts
+    (total: 60.0, parts: 4, days: 0) rejects ShareError.NoDays
+  }
+{
+  return total / parts / days
+}
+```
 
 ### 4.8.2 Result Type
 
@@ -7840,6 +7864,20 @@ Numeric result comparisons widen both values to their exact common representatio
 ### 4.8.3 Divisor guards (no division by zero)
 
 A divisor must be provably nonzero. Nonzero literals, refined aliases, function checks, enclosing conditions, early returns and short-circuit conditions can establish that fact. The rule reaches every expression root, including rows, checks, examples, tag arguments and transition seeds, and governs `/`, `.mod(d)` and `.rem(d)`. Shape and alias checks run independently, since the boundary parser runs every one of them; one does not guard another. Division by zero is a defect, not a rejection.
+
+The analysis reads each divisor as written. In `total / parts / days`, the divisors are `parts` and `days` (§4.8.1). A compound divisor needs a fact about the whole expression: checks on `parts` and `days` do not prove `parts / days != 0`. Check the quotient after its own divisor, as `check days != 0` and then `check parts / days != 0`. Or name it with `let` and reject or return early when the name is zero. This example intentionally fails:
+
+```trulic fails TRULIC2053
+module Docs.CompoundDivisor
+
+error RateError { NoParts, NoDays }
+
+pure PerRate(total: Rational, parts: Integer, days: Integer): Rational
+  rejects RateError
+  check parts != 0 rejects RateError.NoParts
+  check days != 0 rejects RateError.NoDays
+{ return total / (parts / days) }
+```
 
 ```trulic emit
 module Docs.GuardedSplit
@@ -7972,7 +8010,7 @@ Sampling is finite evidence. Rational fixed samples include signed thirds and de
 
 ### 4.8.9 Integer modulo and remainder (`.mod` and `.rem`)
 
-Trulic has no infix `%` operator (the lexer rejects `%` with `TRULIC1006`). Two `Integer` members express integer remainder without widening to `Rational` or triggering the single-division rule:
+Trulic has no infix `%` operator (the lexer rejects `%` with `TRULIC1006`). Two `Integer` members express integer remainder without widening to `Rational`:
 
 - `a.mod(d)` is **Euclidean modulo**: the unique `Integer` result `r` satisfying `0 <= r < |d|` and `a = q * d + r`.
 - `a.rem(d)` is **truncated remainder** (sign of the dividend `a`, matching C# `%`): `r = a - trunc(a / d) * d`, with `|r| < |d|`.

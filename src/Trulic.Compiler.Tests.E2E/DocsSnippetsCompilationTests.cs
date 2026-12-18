@@ -120,6 +120,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.BareVariant",
         "docs/language-reference.md#Docs.BareVariantOneUnion",
         "docs/language-reference.md#Docs.CaseList",
+        "docs/language-reference.md#Docs.ChainedDivision",
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
         "docs/language-reference.md#Docs.DecoratedMachine",
@@ -194,6 +195,7 @@ public class DocsSnippetsCompilationTests
     [
         "docs/language-reference.md#Docs.BareLet",
         "docs/language-reference.md#Docs.CapabilityScope",
+        "docs/language-reference.md#Docs.CompoundDivisor",
         "docs/language-reference.md#Docs.HostMemberPattern",
         "docs/language-reference.md#Docs.LetTwoUses",
         "docs/language-reference.md#Docs.Loaded",
@@ -377,6 +379,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.BareVariant", 4),
         ("docs/language-reference.md#Docs.BareVariantOneUnion", 1),
         ("docs/language-reference.md#Docs.CaseList", 3),
+        ("docs/language-reference.md#Docs.ChainedDivision", 4),
         ("docs/language-reference.md#Docs.ContextualVerification", 3),
         // §4.8.7's two measured division figures: the reference states them as
         // rows a run produces rather than as prose nothing re-takes.
@@ -599,8 +602,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(23, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(24, claims.Count);
+        Assert.Equal(25, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(26, claims.Count);
     }
 
     [Fact]
