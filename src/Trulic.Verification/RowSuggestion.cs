@@ -87,7 +87,8 @@ public static class RowSuggestion
                 : analysis.BaseTypeName(parameter.Type.Spelling);
             if (input.Variant is { } variant)
             {
-                literals.Add($"{baseType}.{variant}");
+                var owner = MatchVariantModel.WitnessOwner(analysis, baseType, parameter.Type.Spelling);
+                literals.Add($"{owner}.{variant}");
                 continue;
             }
             var text = input.Text;

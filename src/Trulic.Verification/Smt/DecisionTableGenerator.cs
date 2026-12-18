@@ -368,7 +368,7 @@ internal static class DecisionTableGenerator
             var kind = ClassifyColumn(baseType);
             if (kind is not null)
                 columns.Add(new Column(j, label, kind.Value, declaredType));
-            else if (hir.Analysis.EffectiveVariantsOf(baseType) is { Count: > 0 } variants
+            else if (MatchVariantModel.DecisionVariants(hir.Analysis, baseType, input.Type) is { Count: > 0 } variants
                 && variants.All(v => v.IsPayloadFree))
                 columns.Add(new Column(j, label, ColKind.Union, declaredType) { Union = baseType, Variants = variants });
             else return null;
@@ -1043,8 +1043,9 @@ internal static class DecisionTableGenerator
             {
                 var raw = model.Eval(c.Const!);
                 var rendered = c.Variants is { } variants
-                    ? c.Union + "." + (_encoder.VariantInModel(model, c.Const!, c.Union!, variants)
-                        ?? throw new EncoderUnknownException("no case identifies the decision input"))
+                    ? MatchVariantModel.WitnessOwner(_hir.Analysis, c.Union!, c.DeclaredType)
+                        + "." + (_encoder.VariantInModel(model, c.Const!, c.Union!, variants)
+                            ?? throw new EncoderUnknownException("no case identifies the decision input"))
                     : RenderValue(c, raw, model);
                 var key = c.Label;
                 for (var n = 2; fields.ContainsKey(key); n++)

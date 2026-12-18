@@ -277,6 +277,41 @@ public class DecisionParityTests
             && r.State != VerificationState.Verified);
     }
 
+    [Fact]
+    public void TwoUnlistedEnumsWithTheSameName_KeepSeparateDomains()
+    {
+        var orders = TrulicParser.Parse("""
+            module Hf.Orders
+            enum Status { Open, Pending, Closed }
+            type Stat: Status
+            """);
+        var jobs = TrulicParser.Parse("""
+            module Hf.Jobs
+            enum Status { Active, Idle }
+            type Phase: Status
+            """);
+        var app = TrulicParser.Parse("""
+            module Hf.App
+            import Hf.Orders { Stat }
+            import Hf.Jobs { Phase }
+            pure Score(s: Stat, p: Phase): Integer
+              verify "scores" {
+                (Stat.Open, Phase.Idle) == 1
+                (Stat.Closed, Phase.Idle) == 3
+                (Stat.Pending, Phase.Active) == 4
+              }
+            { return table (s, p) { (Stat.Open, _) => 1, (Stat.Closed, _) => 3, (_, Phase.Active) => 4 } }
+            """);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([orders, jobs, app]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var run = ModuleVcGenerator.Run([orders, jobs, app], ["orders.trulic", "jobs.trulic", "app.trulic"]);
+        var gap = Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.DecisionTableCoverage);
+        Assert.Equal(VerificationState.Failed, gap.State);
+        Assert.Equal("Stat.Pending", gap.Witness!.Fields!["s"].PrimitiveValue);
+        Assert.Equal("Phase.Idle", gap.Witness.Fields["p"].PrimitiveValue);
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal(("TRULIC3027", 10, 10), (diagnostic.Code, diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
     [Theory]
     [InlineData("match s { L.Stat.Open => 1, L.Stat.Closed => 3, L.Stat.Pending => 4 }", true)]
     [InlineData("table (s) { (L.Stat.Open) => 1, (L.Stat.Closed) => 3, (L.Stat.Pending) => 4 }", true)]
