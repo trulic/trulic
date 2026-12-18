@@ -149,7 +149,7 @@ The `verify "Name" { ... }` construct attached to a function, alias, or `transit
 _Avoid_: test, spec, unit test.
 
 **Verification obligation**:
-The rule assigning own-row, rejection and outcome evidence obligations to functions. Visibility changes the own-row obligation; the canonical requirements and caller-evidence boundaries are in [§6.6.1](docs/language-reference.md#661-contract-verification-obligations).
+The minimum evidence that every project must supply for success rows, rejections and live outcomes. Visibility changes the own-row obligation; the canonical requirements and caller-evidence boundaries are in [§6.6.1](docs/language-reference.md#661-contract-verification-obligations).
 _Avoid_: coverage requirement, test obligation.
 
 **Obligation map**:
@@ -328,7 +328,7 @@ Executable owner identities remain separate from declaration hash keys and recor
 _Avoid_: mutation cache, ratchet file.
 
 **Rows hash**:
-A hash of the declaration's own specification blocks and those of each caller that can judge its variants. It includes the Logic Hash of each such caller and of the names the blocks reference. It also covers the specifications of types that supply named examples, including nested examples. A caller or a named example can change which inputs reach a declaration even when every row stays the same. The mutation baseline stores the declaration's own Logic Hash separately.
+A hash of the declaration's own specification blocks and those of each caller that can judge its variants. It includes the Logic Hash of each such caller and of the names the blocks reference. It also covers the specifications of types that supply named examples, including nested examples. A caller or a named example can change which inputs reach a declaration even when every row stays the same. The build also includes untaken outcomes that exclude variants. The editor matches the source inputs to that measurement.
 _Avoid_: spec hash, test hash.
 
 **Mutation equivalence evidence**:
@@ -336,7 +336,7 @@ A comparison of a variant with the original over the declared input domain. Z3 c
 _Avoid_: human acceptance, forgiven survivor.
 
 **Mutation results**:
-The last measured mutation result of each declaration, which every build that runs the mutation step writes to `.trulic/mutation-results.json` under the project's folder (gitignored), and a workspace compile also under the workspace folder with every member's results, for the language server: the hover's full-tier mutation counts, `TRULIC3017` diagnostics, and the quick fix that inserts a validated row. A build entry counts only while the editor's hashes of its declaration match the measured ones, and outranks live editor mutation for identical hashes. When edits move past the build, the language server computes rows-only live mutation evidence in memory for hover without writing `.trulic/mutation-results.json` or `mutation-baseline.json` ([ADR-0046](docs/adr/0046-live-editor-mutation-evidence.md)).
+The current build’s measurements and the projects or declarations it skipped. The build writes them to `.trulic/mutation-results.json` under the project's folder (gitignored), and a workspace compile also under the workspace folder with every member's results, for the language server: the hover's full-tier mutation counts, `TRULIC3017` diagnostics, and the quick fix that inserts a validated row. A skipped check replaces the previous measurement. A build entry counts only while the editor's hashes of its declaration match the measured ones, and outranks live editor mutation for identical hashes. When edits move past the build, the language server computes rows-only live mutation evidence in memory for hover without writing `.trulic/mutation-results.json` or `mutation-baseline.json` ([ADR-0046](docs/adr/0046-live-editor-mutation-evidence.md)).
 _Avoid_: mutation cache (that is the variant outcome cache).
 
 **Docs render**:

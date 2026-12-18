@@ -83,7 +83,7 @@ amended: 2026-12-18
 > including the actual sample counts, seed, boundary inputs, parameter domains
 > and a digest of the complete assignment schedule. Unchanged declarations
 > reuse only complete current-producer measurements, as required by
-> [ADR-0044](0044-exact-rational-arithmetic.md). Builds replay configured diagnostics.
+> [ADR-0044](0044-exact-rational-arithmetic.md). Builds replay survivor diagnostics.
 > Schema 0.3 and its human-acceptance keys are retired (#1280/#1285).
 > A refused or disproved survivor remains TRULIC3017 on every build.
 > The typed doc model renders owner and module figures without percentages, where
@@ -126,11 +126,10 @@ the four-state verification model. This ADR records the native re-derivation.
 > one `mutation-baseline.json` at the root when present ([ADR-0050](0050-projects-references-and-workspaces.md):
 > each project's folder holds its own, and a workspace compile ratchets each member against its own). [ADR-0044](0044-exact-rational-arithmetic.md)
 > requires current-producer evidence before unchanged declarations can reuse verdicts.
-> Missing, expired or incomplete live evidence triggers measurement. A survivor on
-> a public declaration is the error `TRULIC3017`, which `trulic.json` can
-> override. Re-discharging the mutated declaration's proofs and the equivalence
+> Missing, expired or incomplete live evidence triggers measurement. A survivor fails the build under the
+> [minimum evidence rule](../language-reference.md#661-contract-verification-obligations). Re-discharging the mutated declaration's proofs and the equivalence
 > check always run. `VariantsLost` and `NothingAssessed` fail the build.
-> `trulic compile --update-baseline` writes the baseline from a passing build. A
+> `trulic compile --update-baseline` can record a survivor, which still fails the build. A
 > declaration whose own verify rows did not pass is left out of the step rather
 > than refusing the run (#922 Q48). The **Command**, **Exit codes** and **Docs
 > artifact** sections below record the original decision; this block is the

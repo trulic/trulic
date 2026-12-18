@@ -899,21 +899,16 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     [Fact]
-    public void Check_OnADeadOutcome_BesideAnErrorTheProjectLowered_ExitsOne()
+    public void Check_OnADeadOutcome_BesideAMissingSuccessRow_LeavesTheSystemAsWritten()
     {
-        // #1276 sweep: the rewrite left a system with an analysis error as
-        // written, and counted the errors raw, so a lowered TRULIC3001 in
-        // another module kept the dead outcome: `compile` failed on it while
-        // `compile fix --check` passed. The errors are counted at the
-        // configured severities, as the build counts them.
         Write("trulic.json", """{ "diagnostics": { "TRULIC3001": "warning" } }""");
         var path = Write("a.trulic", DeadElse);
         Write("b.trulic", ClaimOnly);
 
         var (exit, output) = RunFix("--check");
 
-        Assert.Equal(1, exit);
-        Assert.Contains("would fix a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("would fix", output, StringComparison.Ordinal);
         Assert.Equal(DeadElse, File.ReadAllText(path));
     }
 
@@ -1077,18 +1072,17 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
     }
 
-    /// <summary>A project that lowers TRULIC3005 gets no row: `compile`
-    /// passes, so `fix --check` does too.</summary>
     [Fact]
-    public void Check_OnAnUntakenOutcomeTheProjectLowered_ExitsZero_AndDoesNotWrite()
+    public void Fix_AddsTheMissingRowDespiteAnIgnoredOverride()
     {
         var path = Write("a.trulic", UntakenThen);
         Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
 
-        var (exit, output) = RunFix("--check");
-
-        Assert.True(exit == 0, output);
-        Assert.Equal(UntakenThen.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal(0, RunFix().ExitCode);
+        var text = File.ReadAllText(path).ReplaceLineEndings("\n");
+        var expected = UntakenThen.ReplaceLineEndings("\n");
+        Assert.Equal(expected, System.Text.RegularExpressions.Regex.Replace(text, @"        \(-[0-9]+\) == ___\n", ""));
+        Assert.NotEqual(expected, text);
     }
 
     [Fact]

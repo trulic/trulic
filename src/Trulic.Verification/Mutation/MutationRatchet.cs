@@ -26,7 +26,11 @@ internal static class MutationRatchet
     internal sealed record Entry(
         string Logic, string Rows,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DocMutationCounts? Verdicts = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<DocMutationVariant>? Variants = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<DocMutationVariant>? Variants = null)
+    {
+        // The editor can reconstruct caller evidence but cannot rerun the build's outcome analysis.
+        [JsonIgnore] public string? SourceRows { get; init; }
+    }
 
     internal sealed record BaselineFile(
         string SchemaVersion,
@@ -83,10 +87,18 @@ internal static class MutationRatchet
             {
                 if (!owner.Visibility.EmitsPublic())
                     rowsHash = LogicHasher.Combine(rowsHash, (ulong)owner.Visibility);
-                if (untakenOutcomes is not null && untakenOutcomes.TryGetValue(owner.Target, out var untaken) && untaken.Count > 0)
-                    rowsHash = WithUntaken(rowsHash, untaken, owner);
             }
-            current[target] = new Entry(FormatLogicHash(hash), FormatLogicHash(rowsHash));
+            var sourceRows = rowsHash;
+            if (untakenOutcomes is not null)
+            {
+                foreach (var owner in declarations[target])
+                    if (untakenOutcomes.TryGetValue(owner.Target, out var untaken) && untaken.Count > 0)
+                        rowsHash = WithUntaken(rowsHash, untaken, owner);
+            }
+            current[target] = new Entry(FormatLogicHash(hash), FormatLogicHash(rowsHash))
+            {
+                SourceRows = rowsHash == sourceRows ? null : FormatLogicHash(sourceRows),
+            };
         }
         return current;
     }

@@ -3,7 +3,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
-using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Internal.Verification;
@@ -109,16 +108,6 @@ public class ManifestClaimDescriptorE2ETests
     /// <c>VerifyEntries</c> is empty and whose descriptors are not — the shape
     /// that must compile and load, since before ADR-0024 no manifest was
     /// emitted for such a module at all.
-    /// <para>
-    /// A claim-only function trips TRULIC3001 (missing happy-path
-    /// verification) by default, so this shape reaches emission only in a
-    /// project that downgrades it. TRULIC3001 sits in the overridable band 3
-    /// (<c>ConfigSeverityPolicy.IsOverridable</c>), so that project is legal
-    /// and supported — and it is exactly the project whose proof tier a
-    /// manifest consumer would otherwise never learn about. The override is
-    /// applied here rather than asserted away, so the fixture stays a program
-    /// the pipeline would really verify.
-    /// </para>
     /// </summary>
     [Fact]
     public void ClaimOnlyModule_CompilesToAManifestWithNoRowsAndItsClaims()
@@ -126,15 +115,14 @@ public class ManifestClaimDescriptorE2ETests
         var (entries, descriptors) = CompileManifest("""
             module Probe.ClaimsOnly
 
-            pure Double(n: Integer): Integer
+            private pure Double(n: Integer): Integer
               verify "doubles" forall (n) {
                 (n) == n + n
               }
             {
               return n * 2
             }
-            """,
-            DowngradeMissingHappyPath);
+            """);
 
         Assert.Empty(entries);
         Assert.Equal(
@@ -208,25 +196,10 @@ public class ManifestClaimDescriptorE2ETests
         }
     }
 
-    /// <summary>
-    /// A <c>trulic.json</c> that downgrades TRULIC3001 to a warning — the
-    /// supported configuration under which a function may carry claims and no
-    /// <c>verify</c> row. Pinned as a config object rather than a filtered
-    /// assertion so the "fixture is analysis-clean" gate stays real.
-    /// </summary>
-    private static readonly TrulicProjectConfig DowngradeMissingHappyPath =
-        TrulicProjectConfig.Empty with
-        {
-            Diagnostics = new Dictionary<string, ConfigSeverityOverride>(StringComparer.Ordinal)
-            {
-                [DiagnosticCodes.MissingHappyPathVerification] = ConfigSeverityOverride.Warning,
-            },
-        };
-
     private static (IReadOnlyList<VerifyEntry> Entries, IReadOnlyList<ClaimDescriptor> Descriptors)
-        CompileManifest(string source, TrulicProjectConfig? config = null)
+        CompileManifest(string source)
     {
-        var assembly = CompileToAssembly(source, config);
+        var assembly = CompileToAssembly(source);
         var manifestType = assembly.GetTypes()
             .Single(t => t.Name == "__TrulicVerificationManifest");
 
@@ -242,17 +215,11 @@ public class ManifestClaimDescriptorE2ETests
             (IReadOnlyList<ClaimDescriptor>)descriptorsField!.GetValue(null)!);
     }
 
-    private static Assembly CompileToAssembly(string source, TrulicProjectConfig? config = null)
+    private static Assembly CompileToAssembly(string source)
     {
         var module = TrulicParser.Parse(source);
 
-        // Severity overrides are applied exactly as the CLI applies them, so a
-        // downgraded code is genuinely not an error here rather than filtered
-        // out of the gate.
-        var diagnostics = SemanticAnalyzer.Analyze([module], config).Diagnostics;
-        if (config is not null)
-            diagnostics = TrulicProjectConfigLoader.ApplyOverrides(diagnostics, config);
-
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
         var analysisErrors = diagnostics
             .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
             .ToList();

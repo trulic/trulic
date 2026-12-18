@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Trulic.Cli.Commands;
+using Trulic.Verification.Mutation;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -629,7 +630,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         Assert.False(File.Exists(Generated("Lib.Money.md")));
         // Each member measured its own Lib.Money.Add; the workspace folder holds neither as the one it names.
         Assert.True(File.Exists(Path.Combine(_root, "Lib", ".trulic", "mutation-results.json")), output);
-        Assert.False(File.Exists(Path.Combine(_root, ".trulic", "mutation-results.json")));
+        Assert.Empty(MutationResults.Read(_root));
         var junit = File.ReadAllText(Path.Combine(_root, "out", "junit.xml"));
         Assert.Contains("workspace errors", junit, StringComparison.Ordinal);
         Assert.Contains("TRULIC2060", junit, StringComparison.Ordinal);
@@ -862,6 +863,50 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             .Single(t => (string?)t!["name"] == "Card")!;
         Assert.Equal(["Lib.Tags"], card["declaredIn"]!.AsArray().Select(d => (string?)d!["module"]));
         Assert.Equal(["App.Pay.Mask"], card["propagatesThrough"]!.AsArray().Select(n => (string?)n));
+    }
+
+    [Theory]
+    [InlineData("warning")]
+    [InlineData("info")]
+    [InlineData("none")]
+    public void Workspace_KeepsRequiredRejectionsAndDropsOnlyTheSkippedMembersResults(string severity)
+    {
+        Write("trulic.json", $$"""{ "projects": ["Lib", "App"], "diagnostics": { "TRULIC3002": "{{severity}}" } }""");
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Money.trulic", Money);
+        Write("App/trulic.json", "{}");
+        const string source = """
+            module App.Shipping
+            error Fault { Negative }
+            pure Fee(n: Integer): Integer
+              rejects Fault
+              verify "rates" {
+                (0) == 5
+                (-1) rejects Fault.Negative
+              }
+            {
+              if (n < 0) { reject Fault.Negative }
+              return 5
+            }
+            """;
+        Write("App/Fee.trulic", source);
+        var passing = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(passing.ExitCode == 0, passing.Output);
+        var current = MutationResults.Read(_root).Keys.Order().ToArray();
+        Assert.Contains("App.Shipping.Fee", current);
+        Write("App/Fee.trulic", source.Replace("(-1) rejects Fault.Negative", "", StringComparison.Ordinal));
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("WRN TRULIC4006: Diagnostic 'TRULIC3002'", output, StringComparison.Ordinal);
+        Assert.Equal("ERR TRULIC3002 App/Fee.trulic(3,1): Rejection 'Negative' is used in function 'Fee' but has no verification",
+            ErrorLines(output).Replace('\\', '/').TrimEnd());
+        Assert.True(MutationResults.TryRead(_root, out var failed));
+        Assert.Equal(["App"], failed.SkippedProjects ?? []);
+        Assert.Equal(current.Where(k => k.StartsWith("Lib.", StringComparison.Ordinal)), failed.Declarations.Keys.Order());
+        Assert.Empty(MutationResults.Read(Path.Combine(_root, "App")));
+        Write("App/Fee.trulic", source);
+        Assert.Equal(0, CliCommandHarness.RunIn<CompileCommand>(_root, "compile").ExitCode);
+        Assert.Equal(current, MutationResults.Read(_root).Keys.Order());
     }
 
     [Fact]

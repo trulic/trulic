@@ -11,6 +11,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
+using MutationResults = Trulic.Verification.Mutation.MutationResults;
 using ReportKind = Trulic.Cli.CliPolicy.ReportKind;
 using VerificationPolicyFunctions = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
 
@@ -157,11 +158,13 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             DiagnosticOutput.WriteDiagnosticLine(finding.Diagnostic, finding.SourceFile);
         var workspaceErrors = found.Where(f => f.Diagnostic.Severity == DiagnosticSeverity.Error).ToList();
         errors += workspaceErrors.Count;
-        // The language server opened in the workspace folder reads every member's mutation results there. A
-        // workspace error, such as one module name in two members (TRULIC2060), makes a name ambiguous, so the
-        // file keeps what the last good build wrote.
-        if (!SkipClaimsOverride.Value && workspaceErrors.Count == 0)
-            Trulic.Verification.Mutation.MutationResults.Merge(workspace.Directory, members.Select(m => m.Directory));
+        if (!SkipClaimsOverride.Value)
+        {
+            if (workspaceErrors.Count == 0)
+                MutationResults.Merge(workspace.Directory, members.Select(m => m.Directory));
+            else
+                MutationResults.RecordSkipped(workspace.Directory);
+        }
 
         if (outcomes.Select(o => o.Abort).OfType<AbortReport>().FirstOrDefault() is { } abort)
         {
@@ -349,6 +352,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 configAbortStatus = new Trulic.Compiler.Docs.DocBuildStatus(
                     Trulic.Compiler.Docs.DocBuildOutcome.Failed, [cause], diags, []);
             }
+            if (!SkipClaimsOverride.Value) MutationResults.RecordSkipped(system.Directory);
             return new ProjectOutcome(system, 1, null, configAbort, ConfigAbortStatus: configAbortStatus);
         }
 
@@ -447,6 +451,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             }
 
             AnsiConsole.MarkupLine($"[red]{(member is null ? "Build" : "Member")} aborted due to compilation errors.[/]");
+            if (verifies) MutationResults.RecordSkipped(system.Directory);
             return new ProjectOutcome(system, 1, null, compileAbort, partialDocs);
         }
 
@@ -554,6 +559,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 hasFailingStates: stateExit != 0 || untaken > 0,
                 cancellationToken, settings.Verbose, member?.DisplayRoot)
             : new MutationGateResult(0, null);
+        if (verifies && mutation.Evidence is null) MutationResults.RecordSkipped(system.Directory);
         errors += mutation.Errors;
 
         var postExecErrorDiags = attributed

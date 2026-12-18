@@ -293,7 +293,7 @@ internal static class MutationGateRunner
             writtenBaselinePath = baselinePath;
         }
 
-        MutationResults.Record(rootDirectory, evidence, diagnosticsByKey);
+        MutationResults.Record(rootDirectory, evidence, diagnosticsByKey, baseline.SkippedDeclarations);
         var measuredDeclarations = report.Variants.Select(result => (result.Variant.TargetFqn, result.Variant.SubjectKind)).Distinct().Count();
 
         // Pre-resolve survivor sites before disposing runner so callers can render step summaries without a live runner.

@@ -57,7 +57,7 @@ public sealed class LiveMutationPolicyTests
                     Policy.LiveEvidenceState.Variants.UnavailableClosureErrors => Policy.FeedbackDisplay.UnavailableClosureErrors,
                     Policy.LiveEvidenceState.Variants.UnavailableOwnRowsFailed => Policy.FeedbackDisplay.UnavailableOwnRowsFailed,
                     Policy.LiveEvidenceState.Variants.UnavailableCheckFailed => Policy.FeedbackDisplay.UnavailableCheckFailed,
-                    Policy.LiveEvidenceState.Variants.Unmeasured => hasBuildStale ? Policy.FeedbackDisplay.Pending : Policy.FeedbackDisplay.Absent,
+                    Policy.LiveEvidenceState.Variants.Unmeasured => hasBuildStale ? Policy.FeedbackDisplay.BuildStale : Policy.FeedbackDisplay.Absent,
                     _ => throw new InvalidOperationException(),
                 };
 
@@ -66,12 +66,13 @@ public sealed class LiveMutationPolicyTests
         }
 
         Assert.Equal(72, total);
-        Assert.Equal(11, counts.Count);
+        Assert.Equal(12, counts.Count);
         Assert.Equal(36, counts[typeof(Policy.FeedbackDisplay.Variants.BuildCurrent)]);
         Assert.Equal(18, counts[typeof(Policy.FeedbackDisplay.Variants.BuildMeasuring)]);
         Assert.Equal(2, counts[typeof(Policy.FeedbackDisplay.Variants.LiveCurrent)]);
         Assert.Equal(2, counts[typeof(Policy.FeedbackDisplay.Variants.Checking)]);
-        Assert.Equal(3, counts[typeof(Policy.FeedbackDisplay.Variants.Pending)]);
+        Assert.Equal(2, counts[typeof(Policy.FeedbackDisplay.Variants.Pending)]);
+        Assert.Equal(1, counts[typeof(Policy.FeedbackDisplay.Variants.BuildStale)]);
         Assert.Equal(1, counts[typeof(Policy.FeedbackDisplay.Variants.Absent)]);
         Assert.Equal(2, counts[typeof(Policy.FeedbackDisplay.Variants.UnavailableNoRoot)]);
         Assert.Equal(2, counts[typeof(Policy.FeedbackDisplay.Variants.UnavailableFolderModuleNames)]);
