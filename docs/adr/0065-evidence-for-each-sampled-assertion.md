@@ -24,7 +24,9 @@ A total would overstate the evidence for a less frequent assertion.
 A requirement for one shared input would rule out assertions with disjoint domains.
 
 Try direct example inputs and written comparison boundaries within the sample budget.
+A claim about a transition takes its examples from the rows of its block that call the same transition (#1933).
 Run the claim with its own checks and capabilities. The example supplies no verdict.
+For a transition, the claim also keeps its own state, guards and filter.
 Include these inputs and their dependencies in the cache key.
 Keep the random seed independent of example edits so that a new example does not change all the random draws.
 

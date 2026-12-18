@@ -150,6 +150,10 @@ public static class ProofConjectureDispatcher
         {
             if (declaration is BoundFunctionDecl function)
                 return ProofClaimKeys.For(moduleName, function, block, targetHashes);
+            if (declaration is BoundRecordDecl { Transitions: { } recordTransitions })
+                return ProofClaimKeys.For(moduleName, owner, recordTransitions, block, targetHashes);
+            if (declaration is BoundUnionDecl { Transitions: { } unionTransitions })
+                return ProofClaimKeys.For(moduleName, owner, unionTransitions, block, targetHashes);
             var key = ProofClaimKeys.For(moduleName, owner, block, targetHashes);
             return (key, key);
         }

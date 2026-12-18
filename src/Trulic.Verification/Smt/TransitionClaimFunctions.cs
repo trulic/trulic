@@ -354,13 +354,7 @@ internal static class TransitionClaimFunctions
             if (!entry.IsCreation && variants.Any(v => v.Holds is not null)
                 && !HirBinder.Unwrap(call.Arguments[0]).IsWrittenName)
                 return Refuse($"a row of the claim starts `{entry.Name}` from a value of a type case of `{union}`, a state holding a value, which this tier does not build");
-            var inputs = call.Arguments
-                .Select((argument, i) => new BoundRowInput(
-                    Synthesis.NoSyntax,
-                    Qualify(argument, parameters[i].Type, bound, hir),
-                    rowSlots[i])
-                { Synthesized = true, SynthesizedAt = argument.Location })
-                .ToImmutableArray();
+            var inputs = Inputs(call, bound);
             var expected = row.Expectation;
             if (expected.Equality is { } equal)
             {
@@ -393,6 +387,27 @@ internal static class TransitionClaimFunctions
                 };
             }
             rows.Add(new BoundVerifyRow(row.Syntax, inputs, rowSlots, expected, row.SubjectExplicit, row.StartsFromState)
+            {
+                Synthesized = true,
+                SynthesizedAt = row.Location,
+                SynthesizedEnd = row.End,
+            });
+        }
+
+        // The transition's own rows lend their arguments as sample inputs (§6.10). Their expectations give no verdict.
+        var examples = new List<BoundVerifyRow>();
+        foreach (var row in transitions.Verify.SelectMany(verify => verify.Rows))
+        {
+            if (row.Inputs is not [{ Value: var inputValue }]
+                || HirBinder.Unwrap(inputValue) is not BoundCall call
+                || HirBinder.Unwrap(call.Callee).WrittenName is not { } called
+                || !ReferenceEquals(EntryCalledBy(transitions, called, call), entry)
+                || call.Arguments.Length != parameters.Count
+                || call.Arguments.Any(a => HirBinder.Unwrap(a) is BoundFieldInit))
+                continue;
+            var none = new BoundExpectation(row.Expectation.Syntax, null, row.Expectation.Comparison, null, null, null, null, false)
+            { Synthesized = true, SynthesizedAt = row.Location };
+            examples.Add(new BoundVerifyRow(row.Syntax, Inputs(call, []), rowSlots, none, false, row.StartsFromState)
             {
                 Synthesized = true,
                 SynthesizedAt = row.Location,
@@ -439,7 +454,11 @@ internal static class TransitionClaimFunctions
             [],
             [],
             [acceptsCheck],
-            [],
+            examples.Count == 0 ? [] : [new BoundVerify(Synthesis.NoSyntax, "examples", [.. examples], [], null)
+            {
+                Synthesized = true,
+                SynthesizedAt = at,
+            }],
             [claim],
             body,
             [],
@@ -450,6 +469,15 @@ internal static class TransitionClaimFunctions
         };
 
         return new Claim(host, block, function, claim, null);
+
+        ImmutableArray<BoundRowInput> Inputs(BoundCall call, HashSet<string> binders) =>
+        [
+            .. call.Arguments.Select((argument, i) => new BoundRowInput(
+                Synthesis.NoSyntax,
+                Qualify(argument, parameters[i].Type, binders, hir),
+                rowSlots[i])
+            { Synthesized = true, SynthesizedAt = argument.Location }),
+        ];
     }
 
     private static BoundTypeRef SynthTypeRef(BoundType type, SourceLocation at) =>
