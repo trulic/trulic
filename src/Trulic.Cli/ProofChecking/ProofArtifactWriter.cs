@@ -49,9 +49,11 @@ internal sealed class ProofArtifactWriter : IDisposable
     public string Current => Path.Combine(Root, "current.json");
     public List<ProofExportClaim> Claims { get; } = [];
 
+    internal static string RootOf(string directory) => Path.Combine(directory, Format);
+
     public ProofArtifactWriter(string directory)
     {
-        Root = Path.Combine(directory, Format);
+        Root = RootOf(directory);
         Directory.CreateDirectory(Root);
         _staging = Path.Combine(Root, ".pending-" + BuildId);
         _lock = File.Open(Path.Combine(Root, "writer.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);

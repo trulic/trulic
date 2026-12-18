@@ -153,7 +153,7 @@ public sealed class MutationGateTests : IDisposable
         }
         """;
 
-    private const string StrengthenedSource = """
+    internal const string StrengthenedSource = """
         module Examples.MutationStrengthened
 
         /// Flat shipping fee: parcels over 20 kg pay the bulk rate.
@@ -287,7 +287,7 @@ public sealed class MutationGateTests : IDisposable
 
     /// <summary>Cancels the build as the step starts to run the variants the evaluator did not run in their
     /// preparation, as Ctrl+C does, and records each Execute phase it sees.</summary>
-    private sealed class CancelAtFirstRun(CancellationTokenSource? cancellation) : IMutationProgress
+    internal sealed class CancelAtFirstRun(CancellationTokenSource? cancellation) : IMutationProgress
     {
         public List<(int Items, int Cached)> Executes { get; } = [];
 

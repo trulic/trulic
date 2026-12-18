@@ -325,7 +325,7 @@ public static class ProofConjectureDispatcher
             if (diag is not null)
             {
                 diagnostics.Add(diag);
-                moduleDiagnostics.Add(new ModuleDiagnostic(claim.ModuleName, diag));
+                moduleDiagnostics.Add(new VerificationDiagnostic(claim.ModuleName, diag, slot.Result.TargetFunction, slot.Result));
             }
         }
 

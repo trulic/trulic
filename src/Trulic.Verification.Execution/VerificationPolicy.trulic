@@ -118,11 +118,9 @@ pure DefectLabel(kind: DefectKind): String
   }
 }
 
-/// TRX per-test outcome attribute. Unverified counts as failed so CI never
-/// reports an unproven claim as green; Refused maps to NotExecuted so TRX
-/// consumers treat a documented refusal as skipped, not build-breaking. TRX
-/// has no state for an unproven claim, so TestNodeOutcome keeps it separate
-/// where the platform allows it.
+/// TRX counts a failed or unverified example as a failure.
+/// A mandatory obligation can fail even if all examples pass.
+/// The build reserves `Error` for infrastructure failures.
 pure TrxOutcome(state: VerificationState): String
   verify "TRX outcome per state" {
     (VerificationState.Verified) == "Passed"
@@ -139,9 +137,8 @@ pure TrxOutcome(state: VerificationState): String
   }
 }
 
-/// JUnit testcase outcome. Same policy as TRX in JUnit's vocabulary:
-/// pass carries no child element, failure covers Failed and Unverified,
-/// skipped covers Refused.
+/// JUnit counts a failed or unverified example as a failure.
+/// An optional refusal appears as a skipped claim.
 pure JUnitOutcome(state: VerificationState): String
   verify "JUnit outcome per state" {
     (VerificationState.Verified) == "passed"
@@ -158,12 +155,7 @@ pure JUnitOutcome(state: VerificationState): String
   }
 }
 
-/// Microsoft.Testing.Platform test node outcome (ADR-0025). Unverified maps
-/// to Error, not Failed. The difference from TrxOutcome is deliberate: an
-/// Unverified row is a defect or a timeout, not a broken assertion, and TRX
-/// collapses the two only because it has no better state. MTP has one, so
-/// the platform shows the distinction the four-state model already makes.
-/// Error still fails the run.
+/// Test Explorer distinguishes an unverified example from a failed assertion (ADR-0025).
 pure TestNodeOutcome(state: VerificationState): String
   verify "Test node outcome per state" {
     (VerificationState.Verified) == "Passed"
@@ -590,10 +582,9 @@ pure RejectionState(discharge: RejectionDischarge): VerificationState
   }
 }
 
-/// How many result rows flip the build, given the states `verify.failOn`
-/// treats as failing. Refused defaults to warning-level and only counts
-/// when explicitly opted in. A sampled claim holds on every case drawn,
-/// so it counts only when `"sampled"` is opted in too.
+/// Count the results that `verify.failOn` rejects. A project can require
+/// a proof instead of a sample or reject an optional refusal.
+/// A refusal on a mandatory check can still carry an error with an empty set.
 pure FailingCount(
   failed: Integer,
   unverified: Integer,
@@ -622,8 +613,8 @@ pure FailingCount(
   return f + u + r + s
 }
 
-/// The `trulic compile` process exit code: non-zero iff any state counted
-/// by the `verify.failOn` policy occurred.
+/// The contribution of `verify.failOn` to the build verdict.
+/// Error diagnostics, mutation checks and output failures also stop the build (ADR-0002).
 pure VerifyExitCode(
   failed: Integer,
   unverified: Integer,
@@ -656,4 +647,51 @@ union ClaimBadge {
   Refused
   Unverified
   Failed
+}
+
+/// A separate result in a CI report supplies no example evidence (ADR-0002).
+union BuildProblemKind {
+  Failure
+  Error
+  Excluded
+  Aborted
+}
+
+/// The XML outcomes for a build check, an infrastructure error, an excluded claim or an abort.
+shape ReportOutcome {
+  JUnit: String
+  JUnitType: String
+  Trx: String
+}
+
+pure BuildOutcome(kind: BuildProblemKind): ReportOutcome
+  verify "Each build result has the same effect in both reports" {
+    (BuildProblemKind.Failure) == ReportOutcome {
+      JUnit: "failure"
+      JUnitType: "Build"
+      Trx: "Failed"
+    }
+    (BuildProblemKind.Error) == ReportOutcome {
+      JUnit: "error"
+      JUnitType: "Infrastructure"
+      Trx: "Error"
+    }
+    (BuildProblemKind.Excluded) == ReportOutcome {
+      JUnit: "skipped"
+      JUnitType: "Excluded"
+      Trx: "NotExecuted"
+    }
+    (BuildProblemKind.Aborted) == ReportOutcome {
+      JUnit: "failure"
+      JUnitType: "Unverified"
+      Trx: "Failed"
+    }
+  }
+{
+  return match kind {
+    Error => ReportOutcome { JUnit: "error", JUnitType: "Infrastructure", Trx: "Error" }
+    Excluded => ReportOutcome { JUnit: "skipped", JUnitType: "Excluded", Trx: "NotExecuted" }
+    Aborted => ReportOutcome { JUnit: "failure", JUnitType: "Unverified", Trx: "Failed" }
+    Failure => ReportOutcome { JUnit: "failure", JUnitType: "Build", Trx: "Failed" }
+  }
 }

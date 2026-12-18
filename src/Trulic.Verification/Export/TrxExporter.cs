@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Xml.Linq;
 
 using Trulic.Verification.VerificationPolicy;
@@ -21,38 +20,63 @@ public static class TrxExporter
             ? string.Create(CultureInfo.InvariantCulture, $"{r.SourceFile}({r.Line},{r.Column})")
             : r.SourceFile;
 
-    public static string ToTrx(IReadOnlyList<VerificationResult> results)
+    public static string ToTrx(IReadOnlyList<VerificationResult> results) =>
+        ToTrx(results, []);
+
+    internal static string ToTrx(IReadOnlyList<VerificationResult> results, IReadOnlyList<BuildProblem> problems)
     {
         ArgumentNullException.ThrowIfNull(results);
 
         var runId = Guid.NewGuid();
         var now = System.DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
 
-        var testDefinitions = new XElement(Ns + "TestDefinitions",
-            results.Select((r, i) => new XElement(Ns + "UnitTest",
-                new XAttribute("name", r.EntryName),
-                new XAttribute("id", DeterministicGuid(r.EntryName, i)),
-                new XElement(Ns + "Description", Where(r)))));
+        var testDefinitions = new XElement(Ns + "TestDefinitions");
+        var resultsSection = new XElement(Ns + "Results");
+        var passed = 0;
+        var failed = 0;
+        var errors = 0;
+        var skipped = 0;
+        var total = 0;
 
-        var resultsSection = new XElement(Ns + "Results",
-            results.Select((r, i) => new XElement(Ns + "UnitTestResult",
-                new XAttribute("testId", DeterministicGuid(r.EntryName, i)),
-                new XAttribute("testName", r.EntryName),
-                new XAttribute("outcome", OutcomeFor(r.State)),
-                new XElement(Ns + "Output",
-                    new XElement(Ns + "StdOut", BuildOutputMessage(r))))));
+        void Add(string name, string location, string outcome, string message)
+        {
+            var id = DeterministicGuid(name, total++);
+            testDefinitions.Add(new XElement(Ns + "UnitTest",
+                new XAttribute("name", name),
+                new XAttribute("id", id),
+                new XElement(Ns + "Description", location)));
+            resultsSection.Add(new XElement(Ns + "UnitTestResult",
+                new XAttribute("testId", id),
+                new XAttribute("testName", name),
+                new XAttribute("outcome", outcome),
+                new XElement(Ns + "Output", new XElement(Ns + "StdOut", message))));
+            switch (outcome)
+            {
+                case "Passed": passed++; break;
+                case "Failed": failed++; break;
+                case "Error": errors++; break;
+                case "NotExecuted": skipped++; break;
+                default: throw new InvalidOperationException(outcome);
+            }
+        }
 
-        var outcomes = results.Select(r => OutcomeFor(r.State)).ToList();
-        var failedCount = outcomes.Count(o => o == "Failed");
+        foreach (var r in results)
+            Add(r.EntryName, Where(r), OutcomeFor(r.State), BuildOutputMessage(r));
+        foreach (var p in problems)
+        {
+            var prefix = p.Kind is BuildProblemKind.Variants.Aborted ? "State: Unverified\nMessage: " : "";
+            Add(p.Name, p.Location, p.Outcome.Trx, $"{prefix}{p.Message}\nSource: {p.Location}");
+        }
 
         var summary = new XElement(Ns + "ResultSummary",
-            new XAttribute("outcome", failedCount > 0 ? "Failed" : "Passed"),
+            new XAttribute("outcome", failed + errors > 0 ? "Failed" : "Passed"),
             new XElement(Ns + "Counters",
-                new XAttribute("total", results.Count.ToString(CultureInfo.InvariantCulture)),
-                new XAttribute("passed", outcomes.Count(o => o == "Passed").ToString(CultureInfo.InvariantCulture)),
-                new XAttribute("failed", failedCount.ToString(CultureInfo.InvariantCulture)),
-                new XAttribute("notExecuted", outcomes.Count(o => o == "NotExecuted").ToString(CultureInfo.InvariantCulture))),
-            results.Count == 0
+                new XAttribute("total", total),
+                new XAttribute("passed", passed),
+                new XAttribute("failed", failed),
+                new XAttribute("error", errors),
+                new XAttribute("notExecuted", skipped)),
+            total == 0
                 ? new XElement(Ns + "Output",
                     new XElement(Ns + "StdOut", VerificationRunNotes.NoRowsEvaluated + "."))
                 : null);

@@ -5,6 +5,10 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Verification;
 
+internal sealed record VerificationDiagnostic(
+    string? ModuleName, Diagnostic Diagnostic, string Target, VerificationResult? Result = null)
+    : ModuleDiagnostic(ModuleName, Diagnostic);
+
 public sealed record VerifyRun(
     IReadOnlyList<Diagnostic> Diagnostics,
     IReadOnlyList<VerificationResult> Results)

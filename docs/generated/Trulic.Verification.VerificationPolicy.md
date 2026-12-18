@@ -82,11 +82,9 @@ and the Z3 tier's refusal both render from here.
 
 ### `pure TrxOutcome`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): `String`
 
-TRX per-test outcome attribute. Unverified counts as failed so CI never
-reports an unproven claim as green; Refused maps to NotExecuted so TRX
-consumers treat a documented refusal as skipped, not build-breaking. TRX
-has no state for an unproven claim, so TestNodeOutcome keeps it separate
-where the platform allows it.
+TRX counts a failed or unverified example as a failure.
+A mandatory obligation can fail even if all examples pass.
+The build reserves `Error` for infrastructure failures.
 
 **Rule:** cases of `state`
 
@@ -113,9 +111,8 @@ where the platform allows it.
 
 ### `pure JUnitOutcome`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): `String`
 
-JUnit testcase outcome. Same policy as TRX in JUnit's vocabulary:
-pass carries no child element, failure covers Failed and Unverified,
-skipped covers Refused.
+JUnit counts a failed or unverified example as a failure.
+An optional refusal appears as a skipped claim.
 
 **Rule:** cases of `state`
 
@@ -142,12 +139,7 @@ skipped covers Refused.
 
 ### `pure TestNodeOutcome`(state: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): `String`
 
-Microsoft.Testing.Platform test node outcome (ADR-0025). Unverified maps
-to Error, not Failed. The difference from TrxOutcome is deliberate: an
-Unverified row is a defect or a timeout, not a broken assertion, and TRX
-collapses the two only because it has no better state. MTP has one, so
-the platform shows the distinction the four-state model already makes.
-Error still fails the run.
+Test Explorer distinguishes an unverified example from a failed assertion (ADR-0025).
 
 **Rule:** cases of `state`
 
@@ -696,10 +688,9 @@ The four-state verification outcome for a rejection discharge form.
 
 ### `pure FailingCount`(failed: `Integer`, unverified: `Integer`, refused: `Integer`, sampled: `Integer`, failOnFailed: `Boolean`, failOnUnverified: `Boolean`, failOnRefused: `Boolean`, failOnSampled: `Boolean`): `Integer`
 
-How many result rows flip the build, given the states `verify.failOn`
-treats as failing. Refused defaults to warning-level and only counts
-when explicitly opted in. A sampled claim holds on every case drawn,
-so it counts only when `"sampled"` is opted in too.
+Count the results that `verify.failOn` rejects. A project can require
+a proof instead of a sample or reject an optional refusal.
+A refusal on a mandatory check can still carry an error with an empty set.
 
 **Rule:**
 
@@ -753,8 +744,8 @@ so it counts only when `"sampled"` is opted in too.
 
 ### `pure VerifyExitCode`(failed: `Integer`, unverified: `Integer`, refused: `Integer`, sampled: `Integer`, failOnFailed: `Boolean`, failOnUnverified: `Boolean`, failOnRefused: `Boolean`, failOnSampled: `Boolean`): `Integer`
 
-The `trulic compile` process exit code: non-zero iff any state counted
-by the `verify.failOn` policy occurred.
+The contribution of `verify.failOn` to the build verdict.
+Error diagnostics, mutation checks and output failures also stop the build (ADR-0002).
 
 **Rule:** conditional
 
@@ -794,6 +785,31 @@ by the `verify.failOn` policy occurred.
 - `FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) -> FailingCount(failed, unverified, refused, sampled, failOnUnverified, failOnFailed, failOnRefused, failOnSampled)` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 7](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/7), `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 8](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/8)
 - `FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) -> FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnRefused, failOnUnverified, failOnSampled)` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 3](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/3), `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 8](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/8)
 - `FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) -> FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnSampled, failOnRefused)` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 4](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/4), `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 6](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/6)
+
+<a id="/declarations/function/4275696c644f7574636f6d65"></a>
+
+### `pure BuildOutcome`(kind: [BuildProblemKind](Trulic.Verification.VerificationPolicy.md#/declarations/union/4275696c6450726f626c656d4b696e64)): [ReportOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/shape/5265706f72744f7574636f6d65)
+
+**Rule:** cases of `kind`
+
+| case | result | shown by |
+|---|---|---|
+| `Error` | `ReportOutcome { JUnit: "error", JUnitType: "Infrastructure", Trx: "Error" }` | ["Each build result has the same effect in both reports", row 2](Trulic.Verification.VerificationPolicy.md#/functions/BuildOutcome/verify/1/row/2) |
+| `Excluded` | `ReportOutcome { JUnit: "skipped", JUnitType: "Excluded", Trx: "NotExecuted" }` | ["Each build result has the same effect in both reports", row 3](Trulic.Verification.VerificationPolicy.md#/functions/BuildOutcome/verify/1/row/3) |
+| `Aborted` | `ReportOutcome { JUnit: "failure", JUnitType: "Unverified", Trx: "Failed" }` | ["Each build result has the same effect in both reports", row 4](Trulic.Verification.VerificationPolicy.md#/functions/BuildOutcome/verify/1/row/4) |
+| `Failure` | `ReportOutcome { JUnit: "failure", JUnitType: "Build", Trx: "Failed" }` | ["Each build result has the same effect in both reports", row 1](Trulic.Verification.VerificationPolicy.md#/functions/BuildOutcome/verify/1/row/1) |
+
+**Verified behaviors:**
+
+- **Each build result has the same effect in both reports** _[verified]_ — listed examples checked
+  - <a id="/functions/BuildOutcome/verify/1/row/1"></a>`BuildProblemKind.Failure` == ReportOutcome { JUnit: "failure", JUnitType: "Build", Trx: "Failed" } _[verified]_ — returned a value
+  - <a id="/functions/BuildOutcome/verify/1/row/2"></a>`BuildProblemKind.Error` == ReportOutcome { JUnit: "error", JUnitType: "Infrastructure", Trx: "Error" } _[verified]_ — returned a value
+  - <a id="/functions/BuildOutcome/verify/1/row/3"></a>`BuildProblemKind.Excluded` == ReportOutcome { JUnit: "skipped", JUnitType: "Excluded", Trx: "NotExecuted" } _[verified]_ — returned a value
+  - <a id="/functions/BuildOutcome/verify/1/row/4"></a>`BuildProblemKind.Aborted` == ReportOutcome { JUnit: "failure", JUnitType: "Unverified", Trx: "Failed" } _[verified]_ — returned a value
+
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** no variants
 
 ## Unions
 
@@ -935,9 +951,34 @@ The badge a claim's outcome renders as in the docs (#407, #922, #1392).
 - **`Unverified`**
 - **`Failed`**
 
+<a id="/declarations/union/4275696c6450726f626c656d4b696e64"></a>
+
+### `BuildProblemKind`
+
+A separate result in a CI report supplies no example evidence (ADR-0002).
+
+- **`Failure`**
+- **`Error`**
+- **`Excluded`**
+- **`Aborted`**
+
+## Shapes
+
+<a id="/declarations/shape/5265706f72744f7574636f6d65"></a>
+
+### `ReportOutcome`
+
+The XML outcomes for a build check, an infrastructure error, an excluded claim or an abort.
+
+| Field | Type |
+|-------|------|
+| `JUnit` | `String` |
+| `JUnitType` | `String` |
+| `Trx` | `String` |
+
 ## Module evidence
 
-**Evidence:** 90 outcomes · 90 by rows · CC 86
+**Evidence:** 94 outcomes · 94 by rows · CC 90
 
 **Mutation:** 89 variants · 86 by rows · 3 equivalent (Z3)
 

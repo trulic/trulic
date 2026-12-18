@@ -34,12 +34,9 @@ MTP wins on the two things that decide this feature:
    | `Unverified` | `ErrorTestNodeStateProperty` |
    | `Refused` | `SkippedTestNodeStateProperty` |
 
-   TRX collapses `Unverified` onto `Failed` because TRX has nowhere better.
-   MTP does have somewhere better. `Unverified` is a defect or a timeout, not a
-   broken assertion. A new verified `TestNodeOutcome(state)` in
-   `VerificationPolicy.trulic` holds this mapping beside `TrxOutcome` and
-   `JUnitOutcome`, so the framework inherits a proved mapping. `Error` still
-   fails the run, so nothing turns green that was not green before.
+   MTP counts an unverified row as an error. The CLI counts it as a failure in TRX.
+   Both stop the run. The [CLI reports](../getting-started.md#ci-reports) also distinguish infrastructure errors from failed obligations.
+   These build checks have no row in Test Explorer. [ADR-0002](0002-unified-verification-runtime.md) explains why they appear in CI.
 
 Supporting decisions:
 
@@ -75,7 +72,7 @@ Supporting decisions:
 
 ## Considered options
 
-- **VSTest.** Rejected. Its outcome set forces the same collapse TRX forces,
+- **VSTest.** Rejected. Its outcome set combines errors with failures,
   and its location model is weaker. MSTest, xUnit v3, and NUnit are all moving
   to MTP.
 - **Both, via `Microsoft.Testing.Extensions.VSTestBridge`.** Rejected for now.

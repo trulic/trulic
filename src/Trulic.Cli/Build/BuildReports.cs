@@ -1,0 +1,175 @@
+using Spectre.Console;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification;
+using Trulic.Verification.Mutation;
+using BuildProblemKind = Trulic.Verification.VerificationPolicy.BuildProblemKind;
+using ClaimKind = Trulic.Verification.VerificationPolicy.ClaimKind;
+using ReportKind = Trulic.Cli.CliPolicy.ReportKind;
+
+namespace Trulic.Cli.Build;
+
+internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
+{
+    private readonly List<VerificationResult> _rows = [];
+    private readonly List<BuildProblem> _problems = [];
+    private readonly Dictionary<string, int> _names = new(StringComparer.Ordinal);
+
+    private void Add(BuildProblem problem)
+    {
+        var occurrence = _names.GetValueOrDefault(problem.Name) + 1;
+        _names[problem.Name] = occurrence;
+        _problems.Add(occurrence == 1 ? problem : problem with { Name = $"{problem.Name} #{occurrence}" });
+    }
+
+    public void Error(string name, string file, string? detail = null) =>
+        Add(new(name, file, 0, 0, detail ?? name, BuildProblemKind.Error));
+
+    public void Abort(string cause, string file, IReadOnlyList<AttributedDiagnostic> errors,
+        IReadOnlyList<ParsedModule>? modules = null)
+    {
+        var location = errors.Count == 0 ? new SourceLocation(0, 0) : errors[0].Diagnostic.Location;
+        var redaction = new DocDiagnosticRedaction(modules ?? []);
+        var lines = errors.Select(e =>
+        {
+            var diagnostic = redaction.ToDocDiagnostic(e.Diagnostic, e.ModuleName, e.SourceFile);
+            return $"{diagnostic.Code}: {diagnostic.Message}" + DiagnosticOutput.Location(e.Diagnostic, e.SourceFile);
+        });
+        Add(new("trulic compile (aborted)", file, location.Line, location.Column,
+            $"Build aborted: {cause}.\n" + string.Join("\n", lines), BuildProblemKind.Aborted));
+    }
+
+    public void Project(VerifyRun run, IReadOnlyList<AttributedDiagnostic> errors, string configFile,
+        IReadOnlySet<VerificationState>? failOn = null, bool failOnSampled = false)
+    {
+        var redaction = new DocDiagnosticRedaction(run.Modules);
+        var names = run.ModuleFiles.ToLookup(p => p.Value, p => p.Key, ProjectFolders.Comparer);
+        var claims = new HashSet<VerificationResult>(ReferenceEqualityComparer.Instance);
+        foreach (var item in errors)
+        {
+            var diagnostic = item.Diagnostic;
+            var at = diagnostic.Location;
+            var owner = item.Owner;
+            if (owner is null && item.ModuleName is not null
+                && diagnostic.Code is DiagnosticCodes.MissingHappyPathVerification or DiagnosticCodes.MissingRejectionVerification)
+            {
+                owner = run.Modules.Where(m => m.Name == item.ModuleName).SelectMany(CheckOwners.Of)
+                    .FirstOrDefault(o => o.Location == at)?.Target;
+            }
+            // The diagnostic explains this claim. Counting both would report one obligation twice.
+            if (item.Claim is { } claim) claims.Add(claim);
+            Diagnostic(item with { Owner = owner }, redaction, configFile);
+        }
+
+        foreach (var row in run.Results)
+        {
+            var diagnosed = claims.Contains(row);
+            if (diagnosed && row.State != VerificationState.Verified
+                && !(row.State == VerificationState.Refused && VerificationStatePolicy.IsForall(row)))
+                continue;
+            var module = names[row.SourceFile].FirstOrDefault();
+            var hide = redaction.ProtectsResult(module, new SourceLocation(row.Line, row.Column),
+                row.Message, row.Actual, row.Expected);
+            var message = hide ? DocRedaction.Placeholder : row.Message;
+            if (row.State is VerificationState.Failed or VerificationState.Unverified
+                && VerificationStatePolicy.ClaimKindOf(row) != ClaimKind.Verify)
+            {
+                if (failOn?.Contains(row.State) == false)
+                {
+                    Add(new(row.EntryName, row.SourceFile, row.Line, row.Column,
+                        $"{row.State} excluded by verify.failOn. {message}", BuildProblemKind.Excluded));
+                    continue;
+                }
+                if (Infrastructure(row))
+                {
+                    Add(new(row.EntryName, row.SourceFile, row.Line, row.Column,
+                        $"{row.TargetFunction} ({row.State}): {message}", BuildProblemKind.Error));
+                    continue;
+                }
+            }
+
+            _rows.Add(hide ? row with { Message = message, Actual = null, Expected = null } : row);
+            if (diagnosed) continue;
+            if (row.State == VerificationState.Refused && failOn?.Contains(row.State) == true)
+                Reject(row, "refused");
+            if (failOnSampled && row.State == VerificationState.Verified && row.SampledCases is not null)
+                Reject(row, "sampled");
+        }
+    }
+
+    private static bool Infrastructure(VerificationResult? row) =>
+        row?.Reason is VerificationFailureReason.OperationalResourceFailure or VerificationFailureReason.EncoderError
+            or VerificationFailureReason.TimeoutInDischarge or VerificationFailureReason.ToolchainDisagreement;
+
+    private void Reject(VerificationResult row, string state) =>
+        Add(new($"verify.failOn {state} {row.EntryName}", row.SourceFile, row.Line, row.Column,
+            $"verify.failOn rejects a {state} claim on {row.TargetFunction}.", BuildProblemKind.Failure));
+
+    private void Diagnostic(AttributedDiagnostic item, DocDiagnosticRedaction redaction, string configFile)
+    {
+        var diagnostic = item.Diagnostic;
+        var at = diagnostic.Location;
+        var name = $"{diagnostic.Code} {item.Owner ?? item.ModuleName ?? item.SourceFile}";
+        if (at.Line > 0) name += $" ({at.Line},{at.Column})";
+        var message = redaction.ToDocDiagnostic(diagnostic, item.ModuleName, item.SourceFile).Message;
+        if (item.Claim is { } claim)
+            message = $"{claim.EntryName} ({claim.State}): {message}";
+        Add(new(name, item.SourceFile ?? configFile, at.Line, at.Column, message,
+            diagnostic.Code is DiagnosticCodes.ToolchainDisagreement or DiagnosticCodes.EncoderInternalFailure
+                || Infrastructure(item.Claim) ? BuildProblemKind.Error : BuildProblemKind.Failure));
+    }
+
+    public void Mutation(MutationGateResult mutation, VerifyRun run, string project)
+    {
+        if (mutation.ErrorDiagnostics is { Count: > 0 } errors)
+        {
+            var redaction = new DocDiagnosticRedaction(run.Modules);
+            foreach (var item in errors)
+                Diagnostic(item, redaction, project);
+        }
+        if (mutation.Failure is { } failure)
+            Error("Mutation analysis failed", project, failure);
+        if (mutation.SkippedTargets is not { Count: > 0 } targets) return;
+        foreach (var row in MutationBaseline.SkippedRowsOf(run).DistinctBy(r => r.TargetFunction))
+            if (targets.Contains(row.TargetFunction))
+                Add(new($"Mutation skipped {row.TargetFunction}", row.SourceFile, row.Line, row.Column,
+                    $"Mutation analysis skipped because {row.EntryName} was {row.State}.", BuildProblemKind.Failure));
+    }
+
+    public int Write(string? protectedRoot = null)
+    {
+        var written = new List<ReportRequest>();
+        foreach (var file in files)
+        {
+            if (protectedRoot is not null && ProjectFolders.IsAtOrBelow(protectedRoot, ProjectFolders.CanonicalOrParent(file.Path)))
+                continue;
+            if (TryWrite(file)) written.Add(file);
+        }
+        // A later destination can fail after its sibling has already published a pass.
+        if (protectedRoot is null && written.Count != files.Count)
+            foreach (var file in written) TryWrite(file);
+        return files.Count - written.Count;
+    }
+
+    private bool TryWrite(ReportRequest file)
+    {
+        try
+        {
+            var trx = file.Kind is ReportKind.Variants.Trx;
+            Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);
+            using (var output = new StreamWriter(file.Path))
+                output.Write(trx ? TrxExporter.ToTrx(_rows, _problems) : JUnitExporter.ToJUnitXml(_rows, _problems));
+            AnsiConsole.MarkupLine($"[dim]{(trx ? "TRX" : "JUnit XML")} written:[/] {Markup.Escape(file.Path)}");
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            Error($"Cannot write {file.Name}", file.Path);
+            AnsiConsole.MarkupLine($"[red]Cannot write {file.Name}:[/] {Markup.Escape(ex.Message)}");
+            return false;
+        }
+    }
+}

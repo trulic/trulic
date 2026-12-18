@@ -20,7 +20,7 @@ public sealed class DocsTransitionCoverageTests
 {
     // `<` over String is outside the solver's fragment, so the chain's
     // reachability rows are refused (TRULIC3006). `>` over Integer is not.
-    private const string Module = """
+    internal const string Module = """
         module Test.Docs.Coverage
 
         union Door {

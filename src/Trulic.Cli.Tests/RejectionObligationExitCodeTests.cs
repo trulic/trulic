@@ -33,7 +33,7 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
     /// A converting rule declaring both daylight-saving rejection kinds and
     /// supplying neither row — the fixture #859 measured exiting 0 three times.
     /// </summary>
-    private const string Undemonstrated = """
+    internal const string Undemonstrated = """
         module Test.Billing
 
         pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant

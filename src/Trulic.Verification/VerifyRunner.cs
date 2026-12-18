@@ -315,7 +315,7 @@ public static class VerifyRunner
         var obligation = OutcomeObligationRule.Check(
             parsedModules, outcomeCoverage, suggest: true, cancellationToken: cancellationToken, config: config, callerContext: callerContext);
         AddAttributedDiagnostics(obligation.Select(f =>
-            new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
+            new VerificationDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic, f.Target)));
         untakenOutcomes = UntakenByTarget(obligation);
         suggestedRows = [.. obligation.Where(f => f.Row is not null && !referenceModules.Contains(parsedModules[f.Row.ModuleIndex].Name)).Select(f => f.Row!)];
 
@@ -330,7 +330,7 @@ public static class VerifyRunner
             cancellationToken: cancellationToken,
             landingCache: landingCache);
         cache?.Flush();
-        AddAttributedDiagnostics(AttributeLandingDiagnostics(
+        AddAttributedDiagnostics(AttributeModuleDiagnostics(
             moduleVcOutput, parsedModules, modulePaths));
         AddAttributedDiagnostics(LandingRunFailures(
             results, moduleVcOutput, parsedModules, modulePaths));
@@ -435,49 +435,19 @@ public static class VerifyRunner
             },
             cancellationToken);
 
-    internal static IEnumerable<ModuleDiagnostic> AttributeLandingDiagnostics(
+    private static IEnumerable<ModuleDiagnostic> AttributeModuleDiagnostics(
         ModuleVcGenerator.Output output,
-        IReadOnlyList<ParsedModule> modules,
-        IReadOnlyList<string> modulePaths)
+        List<ParsedModule> modules,
+        List<string> modulePaths)
     {
-        var rows = output.Results
-            .Where(r => r.Claim == ModuleVcClaim.AliasLanding && r.State != VerificationState.Verified)
-            .ToList();
-        var arrows = output.Results
-            .Where(r => r.Claim == ModuleVcClaim.InvariantPreservation && r.State != VerificationState.Verified)
-            .ToList();
         foreach (var diagnostic in output.Diagnostics)
         {
-            string? module = null;
-            if (diagnostic.Code == DiagnosticCodes.IncompleteDecision)
-            {
-                var file = modulePaths.ToList().IndexOf(diagnostic.SourceFile!);
-                module = file >= 0 ? modules[file].Name : null;
-            }
-            else if (diagnostic.Code is DiagnosticCodes.UnprovenLanding or DiagnosticCodes.SureLandingFailure)
-            {
-                var at = rows.FindIndex(r =>
-                    r.Line == diagnostic.Location.Line && r.Column == diagnostic.Location.Column);
-                if (at >= 0)
-                {
-                    var file = modulePaths.ToList().IndexOf(rows[at].SourceFile);
-                    module = file >= 0 ? modules[file].Name : null;
-                    rows.RemoveAt(at);
-                }
-                else if (diagnostic.Code == DiagnosticCodes.UnprovenLanding)
-                {
-                    var arrow = arrows.FindIndex(r =>
-                        string.Equals(r.Message, diagnostic.Message, StringComparison.Ordinal)
-                        && string.Equals(r.Help, diagnostic.Help, StringComparison.Ordinal));
-                    if (arrow >= 0)
-                    {
-                        var file = modulePaths.ToList().IndexOf(arrows[arrow].SourceFile);
-                        module = file >= 0 ? modules[file].Name : null;
-                        arrows.RemoveAt(arrow);
-                    }
-                }
-            }
-            yield return new ModuleDiagnostic(module, diagnostic);
+            var claim = output.Claims![diagnostic];
+            var file = modulePaths.IndexOf(claim.SourceFile);
+            var module = file >= 0 ? modules[file].Name : null;
+            // A guard warning covers the whole transition. Whichever arrow reports it first still has its own result.
+            var shared = diagnostic.Code == DiagnosticCodes.ProofRefusedNonExactOperation;
+            yield return new VerificationDiagnostic(module, diagnostic, claim.TargetFunction, shared ? null : claim);
         }
     }
 

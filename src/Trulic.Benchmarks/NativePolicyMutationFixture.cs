@@ -57,7 +57,7 @@ internal sealed class NativePolicyMutationFixture
             "lsp" => ("LspPolicy.trulic", "Trulic.Lsp.LspPolicy",
                 "4F480CC3A9C20748598180FB1E5E843C2D4D8279AC1BCF2DD8309D49E396C8C7", (string?)null),
             "worstof" => ("VerificationPolicy.trulic", "Trulic.Verification.VerificationPolicy",
-                "D8C8F2D3DCFE1324636723F65B2C949CA4E7A1750181BF64C00A30F5692DBCC0", "Trulic.Verification.VerificationPolicy.WorstOf"),
+                "48FC6BE141A411DF6156B29583D10E0D097BA965F306BE44B59F7B8A98177BFE", "Trulic.Verification.VerificationPolicy.WorstOf"),
             _ => throw new InvalidOperationException("Unknown native mutation fixture."),
         };
         var path = Path.Combine(AppContext.BaseDirectory, "native-policy-corpus", file);
@@ -74,7 +74,8 @@ internal sealed class NativePolicyMutationFixture
             throw new InvalidOperationException("The native policy fixture has an unfamiliar module or declaration population.");
         var bound = HirBinder.Bind([module])[0];
         if (bound.Name != moduleName || bound.Imports.Length != 0 ||
-            bound.Declarations.Any(declaration => declaration is not (BoundFunctionDecl or BoundUnionDecl)))
+            bound.Declarations.Any(declaration => declaration is not (BoundFunctionDecl or BoundUnionDecl)
+                && !(scope == "worstof" && declaration is BoundShapeDecl { Name: "ReportOutcome", Checks.Length: 0, Transitions: null })))
             throw new InvalidOperationException("The native policy fixture has an unfamiliar module or declaration population.");
         var functions = bound.DeclarationsOf<BoundFunctionDecl>().ToArray();
         if (functions.Any(function => function.Forall.Length != 0))
