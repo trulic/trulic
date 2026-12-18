@@ -230,6 +230,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             ClaimOutcomes = claimOutcomes,
             BranchTables = _loaded.Rows.BranchTables,
             Failures = FailedExample.Describe(moduleList, results, _loaded.Rows.BranchTables),
+            Withheld = FailedExample.WithheldClaims(moduleList, results),
         };
     }
 
@@ -841,6 +842,8 @@ public sealed record DriverRun(
     IReadOnlyList<VerificationResult> Results)
 {
     internal Dictionary<VerificationResult, FailedExample> Failures { get; init; } = [];
+
+    internal Dictionary<VerificationResult, VerificationResult> Withheld { get; init; } = [];
 
     public IReadOnlyList<DeadOutcomeReport> DeadOutcomes { get; init; } = [];
 

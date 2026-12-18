@@ -93,4 +93,55 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
         }
         return examples;
     }
+
+    /// <summary>The console and editor display of each <c>forall</c> or module claim whose declaration
+    /// a protected value decides (<see cref="DocRedaction.ProtectsEvidence"/>). Its texts keep their lead
+    /// and lose their inputs (<see cref="WithholdInputs"/>); its verdict and location stay.</summary>
+    internal static Dictionary<VerificationResult, VerificationResult> WithheldClaims(
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results)
+    {
+        var withheld = new Dictionary<VerificationResult, VerificationResult>(ReferenceEqualityComparer.Instance);
+        var claims = results.Where(r => VerificationStatePolicy.ClaimKindOf(r) != VerificationPolicy.ClaimKind.Verify
+            && ((r.Message ?? r.Actual ?? r.Expected ?? r.Help ?? r.CrossCheck?.Detail) is not null || r.Trace is not null)).ToList();
+        if (claims.Count == 0) return withheld;
+
+        var bound = HirBinder.Bind(modules);
+        var redaction = DocDiagnosticRedaction.ForBoundModules(bound);
+        foreach (var claim in claims)
+        {
+            var target = CheckOwners.DeclarationTarget(claim.TargetFunction);
+            var module = bound.Select(m => m.Name).Where(name => target.StartsWith(name + ".", StringComparison.Ordinal))
+                .MaxBy(name => name.Length);
+            if (!redaction.ProtectsResult(module, new SourceLocation(claim.Line, claim.Column), claim.Message, claim.Actual, claim.Expected))
+                continue;
+            withheld.Add(claim, claim with
+            {
+                Message = WithholdInputs(claim.Message),
+                Actual = claim.Actual is null ? null : DocRedaction.Placeholder,
+                Expected = claim.Expected is null ? null : DocRedaction.Placeholder,
+                Help = null,
+                Trace = null,
+                CrossCheck = claim.CrossCheck is { } check ? check with { Detail = WithholdInputs(check.Detail)! } : null,
+            });
+        }
+        return withheld;
+    }
+
+    /// <summary>The diagnostic of a withheld claim, with the claim texts it quotes in their withheld form.</summary>
+    internal static Diagnostic WithholdIn(Diagnostic diagnostic, VerificationResult claim, VerificationResult shown)
+    {
+        var message = diagnostic.Message;
+        if (claim.Message is { Length: > 0 } text) message = message.Replace(text, shown.Message, StringComparison.Ordinal);
+        if (claim.CrossCheck?.Detail is { Length: > 0 } detail)
+            message = message.Replace(detail, shown.CrossCheck!.Detail, StringComparison.Ordinal);
+        var help = claim.Help is { Length: > 0 } hint && diagnostic.Help?.Contains(hint, StringComparison.Ordinal) == true
+            ? null : diagnostic.Help;
+        return diagnostic with { Message = message, Help = help };
+    }
+
+    /// <summary>A claim text names its inputs after its first <c>": "</c>, as in
+    /// <c>assertion row 1 (line 18) is falsifiable — counter-example: n = 5</c>. A producer of claim text keeps
+    /// to this form, so that the lead stays readable when <see cref="WithheldClaims"/> drops the inputs.</summary>
+    internal static string? WithholdInputs(string? text) =>
+        text?.IndexOf(": ", StringComparison.Ordinal) is >= 0 and var at ? text[..(at + 2)] + DocRedaction.Placeholder : text;
 }

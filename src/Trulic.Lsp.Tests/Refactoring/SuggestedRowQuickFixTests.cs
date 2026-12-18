@@ -156,8 +156,8 @@ public class SuggestedRowQuickFixTests
     }
 
     /// <summary>A protected value that decides the branch keeps the row out of the message and the action (#1940); the
-    /// same tag without <c>redacts</c> keeps both. An edit to the tag alone leaves the rows the editor solved for the
-    /// function valid, so each pass reads them again.</summary>
+    /// same tag without <c>redacts</c> keeps both. A change to <c>redacts</c> changes the hash of the function, so the editor
+    /// solves its rows again, and the same text reads them from the memo.</summary>
     [Fact]
     public async Task AProtectedValueThatDecidesTheBranch_OffersNoRow_AcrossEditsToTheTag()
     {
@@ -202,7 +202,7 @@ public class SuggestedRowQuickFixTests
                 (missing.Range.Start.Line, missing.Range.Start.Character, missing.Message));
             Assert.Equal(redacts ? [] : ["Add verify row `(917338) == ___` to Gate"], (await ActionsAsync(workspace, [missing])).Select(action => action.Title));
         }
-        Assert.Equal(1, coordinator.SuggestionSolves);
+        Assert.Equal(3, coordinator.SuggestionSolves);
     }
 
     [Theory]
