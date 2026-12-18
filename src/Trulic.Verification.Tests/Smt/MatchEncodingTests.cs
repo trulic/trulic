@@ -543,6 +543,41 @@ public class MatchEncodingTests
         }
     }
 
+    [Fact]
+    public void ACarriedLandingInARowInputRefusesTheProof()
+    {
+        var run = Verify("""
+            module Check.Input
+            error Gap { Bad(Value: Integer) }
+            type Box: Integer
+              check value <= 9 rejects Gap.Bad((value == 123456 ? 9223372036854775807 : 0) + value)
+
+            pure G(n: Integer): Integer rejects Gap
+              verify "rows" {
+                (9) == 9
+                (10) rejects Gap.Bad
+              }
+            {
+              let _b: Box = n
+              return n
+            }
+
+            pure F(n: Integer): Integer
+              verify "row" { (9) == 9 }
+              verify "one" forall (n) {
+                (G(n)) == n
+              }
+            {
+              return n
+            }
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_F_one");
+        Assert.Equal((VerificationState.Verified, true), (claim.State, claim.SampledCases is > 0));
+        Assert.Equal("a landing at `Box` that rejects is in a position the SMT tier does not encode", claim.SolverRefusal);
+        Assert.Single(run.Diagnostics, d => d.Code == "TRULIC3006");
+    }
+
     [Theory]
     [InlineData("Quiet(n) - Loud(n)")]
     [InlineData("Quiet(n) - Loud(n)", true)]
