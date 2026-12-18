@@ -31,6 +31,7 @@ public class TransitionAnalyzerTests
     [Theory]
     [InlineData("Pick(x)", null, 0, null)]
     [InlineData("x < -5 ? E.Bad : Pick(x)", null, 0, null)]
+    [InlineData("Picked(E.Bad)", null, 0, null)]
     [InlineData("Count(x)", "TRULIC2103", 0, "Rejection 'Count' in transition 'Go' reads a value of type 'Integer', "
         + "which is not a declared error; a transition rejects with a declared error.")]
     [InlineData("Oops(1)", "TRULIC2095", 0, "transition 'Go' rejects 'Oops', which names no error type; "
@@ -49,6 +50,7 @@ public class TransitionAnalyzerTests
             error E { Bad, Worse, Oops(Code: Integer) }
             pure Pick(x: Integer): E { return x == 0 ? E.Bad : E.Worse }
             pure Count(x: Integer): Integer { return x }
+            type Picked: E
             error F { Far }
             pure Risky(x: Integer): E
               rejects F
@@ -74,7 +76,7 @@ public class TransitionAnalyzerTests
             return;
         }
         var error = Assert.Single(errors);
-        Assert.Equal((code, 18, 51 + offset), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal((code, 19, 51 + offset), (error.Code, error.Location.Line, error.Location.Column));
         Assert.Equal(message, error.Message);
     }
 

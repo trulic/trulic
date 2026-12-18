@@ -276,8 +276,10 @@ depth (`Kind.Inner.Bad`), the member of a parameter (`rejects k.Bad` over
 `k: Holder`), a field itself (`rejects Err` over `Err: Fault`), a
 parameter itself (`rejects why` over `why: Fault`), or a call to a declared
 function (`rejects Pick(x)` over `pure Pick(x: Integer): Fault`). The name the
-call resolves to decides it: a case of an error or a type is not a function,
-so a bare `rejects Bad(1)` or `rejects Light(x)` is still `TRULIC2095`. The
+call resolves to decides it: a case of an error, a union or a record is not a
+function, so a bare `rejects Bad(1)` or `rejects Light(x)` is still
+`TRULIC2095`. A landing such as `rejects EA(E.Bad)` over `type EA: E` is a
+value of its alias, as a function's result is. The
 rejection is a value, so a call to a function that rejects or emits there is
 `TRULIC2141`. This holds for a
 command's `check` and `otherwise rejects`, and for a fact's `check`, where
