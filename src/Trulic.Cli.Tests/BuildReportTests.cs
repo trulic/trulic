@@ -191,6 +191,21 @@ public sealed class BuildReportTests : IDisposable
     }
 
     [Fact]
+    public void AStricterTransitionDiagnosticKeepsBothRefusedArrows()
+    {
+        Write("trulic.json", """{"diagnostics":{"TRULIC3006":"error"},"verify":{"failOn":[]}}""");
+        Write("Module.trulic", DocsTransitionCoverageTests.Module);
+        Compile(1);
+        Check(_root, ("Door_shutting_Case1", "Passed"), ("Door_shutting_Case2", "Passed"),
+            ("Door_shutting_Case3", "Passed"), ("Door_shutting_Case4", "Passed"),
+            ("vc.arrow.Door.Shut.Open.0", "NotExecuted"), ("vc.arrow.Door.Shut.Open.1", "NotExecuted"),
+            ("vc.arrow.Door.Lock.Closed.0", "Passed"), ("vc.arrow.Door.Lock.Closed.1", "Passed"),
+            ("TRULIC3006 Test.Docs.Coverage.Door.Shut (9,5)", "Failed"));
+        foreach (var file in new[] { "cases.xml", "cases.trx" })
+            Assert.Contains("Module.trulic(9,5)", File.ReadAllText(Path.Combine(_root, file)));
+    }
+
+    [Fact]
     public void ARefusedCoverageCheckFailsOnceAndKeepsTheOptionalRefusals()
     {
         Write("trulic.json", Minimum);
