@@ -127,7 +127,7 @@ the four-state verification model. This ADR records the native re-derivation.
 > each project's folder holds its own, and a workspace compile ratchets each member against its own). [ADR-0044](0044-exact-rational-arithmetic.md)
 > requires current-producer evidence before unchanged declarations can reuse verdicts.
 > Missing, expired or incomplete live evidence triggers measurement. A survivor fails the build under the
-> [minimum evidence rule](../language-reference.md#661-contract-verification-obligations). Re-discharging the mutated declaration's proofs and the equivalence
+> [minimum evidence rule](0066-one-verification-standard.md). Re-discharging the mutated declaration's proofs and the equivalence
 > check always run. `VariantsLost` and `NothingAssessed` fail the build.
 > `trulic compile --update-baseline` can record a survivor, which still fails the build. A
 > declaration whose own verify rows did not pass is left out of the step rather

@@ -365,16 +365,16 @@ internal sealed class LiveMutationCoordinator : IDisposable
             || !string.Equals(stored.RowsHash, rows, StringComparison.Ordinal)
             || !string.Equals(stored.ConfigFingerprint, currentConfig, StringComparison.Ordinal))
         {
-            return new LiveMutationSnapshot(Policy.LiveEvidenceState.Pending);
+            return new LiveMutationSnapshot(Policy.LiveEvidenceState.InputsChanged);
         }
 
         if (stored.HostStamps.Count > 0 && !HostSourceStamps.MatchesOnDisk(stored.HostStamps))
         {
-            return new LiveMutationSnapshot(Policy.LiveEvidenceState.Pending);
+            return new LiveMutationSnapshot(Policy.LiveEvidenceState.InputsChanged);
         }
 
         if (stored.State is Policy.LiveEvidenceState.Variants.Current && stored.Counts is null)
-            return new LiveMutationSnapshot(Policy.LiveEvidenceState.Pending);
+            return new LiveMutationSnapshot(Policy.LiveEvidenceState.UnavailableCheckFailed);
 
         return new LiveMutationSnapshot(stored.State, stored.Counts);
     }

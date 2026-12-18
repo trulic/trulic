@@ -125,8 +125,13 @@ public sealed class MutationStatusTests : IDisposable
             """;
         var path = TrulicWorkspace.UriToPath(_uri)!;
         var configPath = Path.Combine(_root, "trulic.json");
+        string[] required = ["TRULIC3001", "TRULIC3002", "TRULIC3005", "TRULIC3017", "TRULIC3025", "TRULIC3026"];
         if (severity is not null)
-            File.WriteAllText(configPath, $$"""{ "diagnostics": { "TRULIC3005": "{{severity}}" } }""");
+            File.WriteAllText(configPath, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                diagnostics = required.ToDictionary(code => code, _ => severity),
+                verify = new { failOn = Array.Empty<string>() },
+            }));
         var (config, _) = Trulic.Compiler.Config.TrulicProjectConfigLoader.Load(configPath);
         void Build(string text)
         {
@@ -138,7 +143,7 @@ public sealed class MutationStatusTests : IDisposable
         Build(source);
         var workspace = new TrulicWorkspace();
         var published = TrulicLanguageServer.OpenFolder(workspace, _root);
-        Assert.Equal(severity is null ? Array.Empty<string>() : ["TRULIC4006"],
+        Assert.Equal(Enumerable.Repeat("TRULIC4006", severity is null ? 0 : required.Length),
             published.SelectMany(p => p.Diagnostics).Select(d => d.Code));
         workspace.OpenDocument(_uri, source);
         const string heading = "```trulic\npure Fee(rush: Boolean): Integer\n```\n---\n**Status:** ";
@@ -158,7 +163,7 @@ public sealed class MutationStatusTests : IDisposable
         workspace.UpdateDocument(_uri, repaired);
         await live.OnDocumentChangedAsync(_uri, workspace.GetDocumentSource(_uri)!);
         Assert.Empty(TrulicLanguageServer.BuildMergedDiagnostics(workspace, live, _uri));
-        Assert.Equal(heading + "mutation unavailable (source changed since build)\n", HoverText());
+        Assert.Equal(heading + "mutation unavailable (inputs changed)\n", HoverText());
         Build(repaired);
         Assert.Equal(measured, HoverText());
     }
@@ -270,7 +275,7 @@ public sealed class MutationStatusTests : IDisposable
         var result = HoverProvider.GetHover(workspace, _uri, 4, 6);
 
         Assert.NotNull(result);
-        Assert.Equal(Hover + "**Status:** mutation unavailable (source changed since build)\n", result.Markdown);
+        Assert.Equal(Hover + "**Status:** mutation unavailable (inputs changed)\n", result.Markdown);
     }
 
     private void WriteProgress(string target, bool live) =>
@@ -281,7 +286,7 @@ public sealed class MutationStatusTests : IDisposable
 
     [Theory]
     [InlineData(true, true, "mutation measuring now")]
-    [InlineData(true, false, "mutation unavailable (source changed since build)")]
+    [InlineData(true, false, "mutation unavailable (inputs changed)")]
     [InlineData(false, true, "mutation 1 variants · 1 survivors")]
     public void TheHover_SaysMeasuringNow_WhileARunningBuildMeasuresAPendingDeclaration(
         bool rowsChanged, bool buildRunning, string expected)

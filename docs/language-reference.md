@@ -8919,7 +8919,7 @@ rejection (`TRULIC3002`); it never acquires an own-row requirement.
 - **No Dead Contract Members**: Each declared kind must have a producer and satisfy its evidence obligation. Remove a kind that cannot meet those conditions.
 - **No Unreachable Annotations**: Trulic has no `unreachable` annotation for a declared kind.
 
-**Minimum evidence.** Every project and workspace member must meet these obligations.
+**Minimum evidence.** Every project and workspace member must meet these obligations ([ADR-0066](adr/0066-one-verification-standard.md)).
 A missing success row (`TRULIC3001`), a missing rejection example (`TRULIC3002`)
 or an untaken live outcome (`TRULIC3005`) fails the build.
 The same rule applies to a [surviving mutation](#612-mutation-analysis) (`TRULIC3017`).

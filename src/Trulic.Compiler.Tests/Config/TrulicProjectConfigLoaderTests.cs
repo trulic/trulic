@@ -401,7 +401,7 @@ public class TrulicProjectConfigLoaderTests
     [InlineData("none")]
     public void RequiredEvidence_RejectsEachDowngrade(string severity)
     {
-        string[] codes = ["TRULIC3001", "TRULIC3002", "TRULIC3005", "TRULIC3017"];
+        string[] codes = ["TRULIC3001", "TRULIC3002", "TRULIC3005", "TRULIC3017", "TRULIC3025", "TRULIC3026"];
         var overrides = codes.ToDictionary(code => code, _ => severity);
         using var tmp = TempJson(System.Text.Json.JsonSerializer.Serialize(new { diagnostics = overrides }));
         var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);

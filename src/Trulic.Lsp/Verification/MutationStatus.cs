@@ -176,7 +176,7 @@ internal static class MutationStatus
             Policy.FeedbackDisplay.Variants.Absent => null,
             Policy.FeedbackDisplay.Variants.BuildCurrent =>
                 "mutation " + (measured!.Result!.Verdicts?.Summary ?? "unavailable (incomplete build result)"),
-            Policy.FeedbackDisplay.Variants.BuildStale => "mutation unavailable (source changed since build)",
+            Policy.FeedbackDisplay.Variants.InputsChanged => "mutation unavailable (inputs changed)",
             Policy.FeedbackDisplay.Variants.BuildMeasuring => "mutation measuring now",
             Policy.FeedbackDisplay.Variants.LiveCurrent =>
                 "mutation current (rows only): " + LiveSummary(live!.Counts!),

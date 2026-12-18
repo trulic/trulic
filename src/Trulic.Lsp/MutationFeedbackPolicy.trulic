@@ -9,6 +9,7 @@ rationale {
 /// Live in-memory state of a declaration in the language server.
 union LiveEvidenceState {
   Unmeasured
+  InputsChanged
   Pending
   Checking
   Current
@@ -23,7 +24,7 @@ union LiveEvidenceState {
 union FeedbackDisplay {
   Absent
   BuildCurrent
-  BuildStale
+  InputsChanged
   BuildMeasuring
   LiveCurrent
   Pending
@@ -79,7 +80,8 @@ pure ResolveFeedback(
     (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.UnavailableCheckFailed) == FeedbackDisplay.UnavailableCheckFailed
     (hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed) == FeedbackDisplay.BuildCurrent
     (hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed) == FeedbackDisplay.BuildMeasuring
-    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Unmeasured) == FeedbackDisplay.BuildStale
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.InputsChanged) == FeedbackDisplay.InputsChanged
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Unmeasured) == FeedbackDisplay.InputsChanged
     (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured) == FeedbackDisplay.Absent
   }
 {
@@ -98,7 +100,8 @@ pure ResolveFeedback(
     UnavailableClosureErrors => FeedbackDisplay.UnavailableClosureErrors
     UnavailableOwnRowsFailed => FeedbackDisplay.UnavailableOwnRowsFailed
     UnavailableCheckFailed => FeedbackDisplay.UnavailableCheckFailed
-    Unmeasured => hasBuildStale ? FeedbackDisplay.BuildStale : FeedbackDisplay.Absent
+    InputsChanged => FeedbackDisplay.InputsChanged
+    Unmeasured => hasBuildStale ? FeedbackDisplay.InputsChanged : FeedbackDisplay.Absent
   }
 }
 

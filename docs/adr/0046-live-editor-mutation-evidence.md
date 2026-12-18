@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-12-01
-amended: 2026-12-12
+amended: 2026-12-18
 ---
 
 # Live editor mutation evidence after idle edits
