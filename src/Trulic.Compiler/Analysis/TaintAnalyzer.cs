@@ -84,7 +84,7 @@ public static class TaintAnalyzer
 
     private static void CheckUnknownTagReferencesNoTags(BoundModule hir, List<Diagnostic> diagnostics)
     {
-        foreach (var tag in AllTagApplications(hir))
+        foreach (var (tag, _) in hir.TagApplications())
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UnknownTagReference,
                 $"Unknown tag '@{tag.Name}': no tag named '{tag.Name}' is declared in this module or imported",
@@ -92,24 +92,12 @@ public static class TaintAnalyzer
                 tag.Location));
     }
 
-    private static IEnumerable<BoundTag> AllTagApplications(BoundModule hir)
-    {
-        foreach (var (tag, _) in hir.DeclarationTags)
-            yield return tag;
-        foreach (var function in hir.DeclarationsOf<BoundFunctionDecl>())
-            foreach (var verify in function.Verify)
-                foreach (var row in verify.Rows)
-                    if (row.Expectation.TaggedWith is { } tags)
-                        foreach (var tag in tags)
-                            yield return tag;
-    }
-
     private static void CheckUnknownTagReferences(
         BoundModule hir,
         TaintContext ctx,
         List<Diagnostic> diagnostics)
     {
-        foreach (var tag in AllTagApplications(hir))
+        foreach (var (tag, _) in hir.TagApplications())
         {
             if (ctx.HasTag(tag.Name))
                 continue;
@@ -1396,7 +1384,7 @@ public static class TaintAnalyzer
         public ProtectedResults(IReadOnlyList<BoundModule> modules, IReadOnlyCollection<string> protectedTags, bool protectedFields)
         {
             _protectedTags = protectedTags;
-            if (!protectedFields && !modules.Any(module => AllTagApplications(module).Any(tag => protectedTags.Contains(tag.Name))
+            if (!protectedFields && !modules.Any(module => module.TagApplications().Any(application => protectedTags.Contains(application.Tag.Name))
                 || BoundTransitionOwner.Of(module).Any(owner =>
                     (owner.Lent?.BoundParameters ?? owner.Command?.Parameters ?? [])
                         .Any(parameter => parameter.Tags.Any(tag => protectedTags.Contains(tag.Name))))))

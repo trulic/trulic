@@ -10212,7 +10212,9 @@ A tag marks a field, a parameter or a return. It is not a type, and no value has
 An `@Tag` application that names no declared or imported tag is reported as `TRULIC2047` — a typo'd tag would otherwise silently disable tracking.
 
 A structured tag declares fields of type `String`, `Integer` or `Boolean`
-(`TRULIC2063`). Supply arguments by name.
+(`TRULIC2063`). Supply each field once by name. The compiler lists missing
+fields at the tag (`TRULIC2153`) and reports a wrong type at the value
+(`TRULIC2115`).
 Names resolve in the module that applies the tag. A missing name gives
 `TRULIC2002`. A qualifier that names both an imported module and a type
 with the same case gives `TRULIC2130` (§3.5.3).

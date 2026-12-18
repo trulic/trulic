@@ -106,7 +106,6 @@ internal sealed class CommonEmitContext
     private IReadOnlyDictionary<string, string>? _typeNamespaces;
     private bool _qualifyCurrentModuleTypes;
     private IReadOnlyCollection<string>? _memberNames;
-    private IReadOnlyDictionary<string, string>? _tagTypeNames;
     private (string Declaration, IReadOnlyDictionary<string, string> Names)? _emittedTypeParameters;
     private IReadOnlyCollection<string>? _namesOwnedInCSharp;
 
@@ -136,9 +135,6 @@ internal sealed class CommonEmitContext
         && string.Equals(scope.Declaration, parameter.DeclarationName, StringComparison.Ordinal)
             ? GenericParameterEmission.Emitted(scope.Names, parameter.Name)
             : parameter.Name;
-
-    internal void SetTagTypeNames(IReadOnlyDictionary<string, string>? names) =>
-        _tagTypeNames = names;
 
     internal bool MemberHides(string name) => _memberNames?.Contains(name) == true;
 
@@ -197,14 +193,12 @@ internal sealed class CommonEmitContext
     }
 
     internal string EmitFieldTagAttributes(
-        System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags,
-        IReadOnlyDictionary<string, Analysis.DeclaredTag>? tagDecls = null) =>
-        EmitTagAttributes(tags, tagDecls, "property");
+        System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags) =>
+        EmitTagAttributes(tags, "property");
 
     internal string EmitParameterTagAttributes(
-        System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags,
-        IReadOnlyDictionary<string, Analysis.DeclaredTag>? tagDecls = null) =>
-        EmitTagAttributes(tags, tagDecls, "param");
+        System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags) =>
+        EmitTagAttributes(tags, "param");
 
     /// <summary>The C# spelling of the type the bare name <paramref name="name"/> names: the type it binds to, else the
     /// name mapped as a built-in, or as the interface of a trait of <paramref name="context"/>.</summary>
@@ -358,15 +352,19 @@ internal sealed class CommonEmitContext
 
     private string EmitTagAttributes(
         System.Collections.Immutable.ImmutableArray<Hir.BoundTag> tags,
-        IReadOnlyDictionary<string, Analysis.DeclaredTag>? tagDecls,
         string target)
     {
         if (tags.Length == 0) return "";
         var parts = new List<string>();
-        foreach (var t in tags)
+        var module = _session?.Core?.Source;
+        foreach (var written in tags)
         {
+            var application = module?.TagAsWritten(written);
+            var scope = application?.Scope;
+            var t = application?.Tag ?? written;
             var trulicArgs = new List<string> { $"\"{t.Name}\"" };
-            var decl = tagDecls != null && tagDecls.TryGetValue(t.Name, out var found) ? found : null;
+            var resolved = scope?.ResolveTag(t.Name);
+            var decl = resolved?.Declaration;
             if (decl is not null)
             {
                 if (decl.Propagates)
@@ -376,21 +374,22 @@ internal sealed class CommonEmitContext
             }
             parts.Add($"[{target}: {EmittedTypeNames.TrulicTagAttribute}({string.Join(", ", trulicArgs)})]");
 
-            var attrName = _tagTypeNames is not null
-                && _tagTypeNames.TryGetValue(t.Name, out var resolvedTag)
-                    ? resolvedTag
-                    : CSharpSpelling.EscapeCSharpIdentifier(t.Name);
+            var attrName = resolved is { } tag
+                ? EmittedTypeNames.ForTag(tag.Declaration.Name)
+                : CSharpSpelling.EscapeCSharpIdentifier(t.Name);
+            if (resolved is { Module: var owner } && owner != module)
+                attrName = $"global::{EmitNamespaceResolver.Resolve(owner, _session?.ProjectConfig)}.{attrName}";
             if (t.Arguments.Length == 0)
                 parts.Add($"[{target}: {attrName}]");
             else
             {
                 IEnumerable<Hir.BoundFieldInit> ordered = decl is not null
-                    ? decl.FieldNames
-                        .Select(field => t.Arguments.FirstOrDefault(a => a.Path.Length == 1 && a.Path[0] == field))
+                    ? decl.Fields
+                        .Select(field => t.Arguments.FirstOrDefault(a => a.Path.Length == 1 && a.Path[0] == field.Name))
                         .Where(a => a is not null)
                         .Cast<Hir.BoundFieldInit>()
                     : t.Arguments;
-                var args = string.Join(", ", ordered.Select(a => TagArgument(a.Value)));
+                var args = string.Join(", ", ordered.Select(a => TagArgument(scope, a.Value)));
                 parts.Add($"[{target}: {attrName}({args})]");
             }
         }
@@ -399,11 +398,11 @@ internal sealed class CommonEmitContext
 
     /// <summary>A tag's argument, a constant of a <c>String</c>, <c>Integer</c> or <c>Boolean</c> field, written from the
     /// core IR of the module that applies the tag; outside one, only a literal is written.</summary>
-    private string TagArgument(Hir.BoundExpr value)
+    private static string TagArgument(Hir.BoundModule? module, Hir.BoundExpr value)
     {
-        if (_session?.Core is { Source: var module })
+        if (module is not null)
         {
-            return Analysis.TagAttributeArguments.Constant(module, value) switch
+            return Analysis.TagArguments.Constant(module, value) switch
             {
                 string text => $"\"{CSharpSpelling.EscapeStringLiteral(text)}\"",
                 bool truth => truth ? "true" : "false",

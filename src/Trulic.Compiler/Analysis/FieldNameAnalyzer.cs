@@ -99,21 +99,17 @@ internal static class FieldNameAnalyzer
 
         foreach (var declaration in hir.Declarations)
         {
-            (ImmutableArray<BoundField> fields, ImmutableArray<BoundExample> examples, BoundTransitions? transitions,
-                ImmutableArray<BoundVerify> verifyBlocks, ImmutableArray<BoundForall> forallBlocks) = declaration switch
+            if (declaration is BoundRecordDecl record)
+                foreach (var example in record.Examples)
+                    yield return new FieldList(
+                        $"example '{example.Name}'", [.. example.Fields.Select(a => Name(a, null))], Paths: true,
+                        Builds: true, Heads: record.Fields);
+            var (fields, transitions) = declaration switch
             {
-                BoundRecordDecl record => (record.Fields, record.Examples, record.Transitions, ImmutableArray<BoundVerify>.Empty, ImmutableArray<BoundForall>.Empty),
-                BoundUnionDecl union => (ImmutableArray<BoundField>.Empty, ImmutableArray<BoundExample>.Empty, union.Transitions, ImmutableArray<BoundVerify>.Empty, ImmutableArray<BoundForall>.Empty),
-                BoundTypeAliasDecl alias => (ImmutableArray<BoundField>.Empty, ImmutableArray<BoundExample>.Empty, (BoundTransitions?)null, alias.Verify, ImmutableArray<BoundForall>.Empty),
-                BoundFunctionDecl function => (ImmutableArray<BoundField>.Empty, ImmutableArray<BoundExample>.Empty, (BoundTransitions?)null, function.Verify, function.Forall),
-                _ => (ImmutableArray<BoundField>.Empty, ImmutableArray<BoundExample>.Empty, (BoundTransitions?)null, ImmutableArray<BoundVerify>.Empty, ImmutableArray<BoundForall>.Empty),
+                BoundRecordDecl owner => (owner.Fields, owner.Transitions),
+                BoundUnionDecl union => (ImmutableArray<BoundField>.Empty, union.Transitions),
+                _ => (ImmutableArray<BoundField>.Empty, null),
             };
-            foreach (var example in examples)
-                yield return new FieldList(
-                    $"example '{example.Name}'", [.. example.Fields.Select(a => Name(a, null))], Paths: true,
-                    Builds: true, Heads: fields);
-            var rows = verifyBlocks.SelectMany(block => block.Rows)
-                .Concat(forallBlocks.SelectMany(block => block.Rows));
             if (transitions is not null)
             {
                 if (transitions.InitRecord is { IsDefaultOrEmpty: false } seed)
@@ -129,19 +125,13 @@ internal static class FieldNameAnalyzer
                             [.. arrow.Updates.Select(update => Name(update, FieldOwner(update, typed)))],
                             Paths: true);
                 }
-                rows = rows
-                    .Concat(transitions.Verify.SelectMany(block => block.Rows))
-                    .Concat(transitions.Forall.SelectMany(block => block.Rows));
             }
-            foreach (var row in rows)
+            foreach (var row in declaration.VerificationRows())
             {
                 if (row.Expectation.PatternItems is { IsDefaultOrEmpty: false } items)
                     yield return new FieldList(
                         "this `is { … }`", [.. items.Select(item => Expectation(item, typed)).OfType<Written>()],
                         Paths: false, Reads: true);
-                if (row.Expectation.TaggedWith is { IsDefaultOrEmpty: false } tagged)
-                    foreach (var tag in tagged)
-                        yield return TagList(tag, hir);
                 if (row.Expectation.Rejects is { } rejected)
                     expectations.Add(HirBinder.Unwrap(rejected));
                 if (row.Expectation.Emits is { IsDefaultOrEmpty: false } emits)
@@ -149,7 +139,7 @@ internal static class FieldNameAnalyzer
                         expectations.Add(HirBinder.Unwrap(emitted));
             }
         }
-        foreach (var (tag, _) in hir.DeclarationTags)
+        foreach (var (tag, _) in hir.TagApplications())
             yield return TagList(tag, hir);
 
         foreach (var declaration in hir.Declarations)
@@ -232,7 +222,7 @@ internal static class FieldNameAnalyzer
 
     private static FieldList TagList(BoundTag tag, BoundModule hir)
     {
-        var declared = hir.ResolveTag(tag.Name) is { } declaration
+        var declared = hir.ResolveTag(tag.Name) is (_, var declaration)
             ? new Owner(null, $"@{tag.Name}", [.. declaration.Fields.Select(f => f.Name)])
             : null;
         return new FieldList($"the tag '@{tag.Name}'", [.. tag.Arguments.Select(a => Name(a, declared))],

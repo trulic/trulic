@@ -138,7 +138,7 @@ internal sealed class TransitionEmitSession
             var arguments = TransitionSurface.EntryArguments(entry.IsCreation, entry.Parameters.Length, capabilities.Length).ToList();
             string Parameter(BoundParameter p)
             {
-                var tagAttrs = Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
+                var tagAttrs = Common.EmitParameterTagAttributes(p.Tags);
                 var paramType = Common.ResolveType(p.Type, context, n => Respell(renames, n));
                 return $"{tagAttrs}{paramType} {CSharpSpelling.EscapeCSharpIdentifier(p.Name)}";
             }
@@ -1253,7 +1253,7 @@ internal sealed class TransitionEmitSession
         var arguments = TransitionSurface.EntryArguments(entry.IsCreation, entry.Parameters.Length, capabilities.Count).ToList();
         string Parameter(BoundParameter p)
         {
-            var tagAttrs = Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
+            var tagAttrs = Common.EmitParameterTagAttributes(p.Tags);
             var paramType = Common.ResolveType(p.Type, context, n => Respell(renames, n));
             return $"{tagAttrs}{paramType} {CSharpSpelling.EscapeCSharpIdentifier(p.Name)}";
         }

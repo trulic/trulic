@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
@@ -5,14 +6,23 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
-internal static class TagAttributeArguments
+internal static class TagArguments
 {
     internal static IEnumerable<Diagnostic> Analyze(BoundModule module, HashSet<SourceLocation> errors)
     {
-        foreach (var (tag, attribute) in module.DeclarationTags)
+        foreach (var (tag, attribute) in module.TagApplications())
         {
-            if (!attribute || tag.Arguments.IsEmpty || module.ResolveTag(tag.Name) is not { } declaration)
+            if (module.ResolveTag(tag.Name) is not (_, { Fields.IsEmpty: false } declaration))
                 continue;
+            List<string>? missing = null;
+            foreach (var field in declaration.Fields)
+                if (!tag.Arguments.Any(a => a.Path is [var name, ..] && name == field.Name))
+                    (missing ??= []).Add($"'{field.Name}'");
+            if (missing is not null)
+                yield return new Diagnostic(DiagnosticCodes.ConstructionMissingField,
+                    $"Tag '@{tag.Name}' requires field{(missing.Count == 1 ? "" : "s")} {string.Join(", ", missing)}.",
+                    DiagnosticSeverity.Error, tag.Location);
+
             foreach (var argument in tag.Arguments)
             {
                 if (argument.Path is not [var name]
@@ -21,6 +31,16 @@ internal static class TagAttributeArguments
                     continue;
                 var type = field.Type.Head;
                 if (type is not ("String" or "Integer" or "Boolean"))
+                    continue;
+                if (field.Type.Type is { } slot && argument.Value.Type is { } actual
+                    && ConversionLattice.Between(actual, slot, module.Analysis) is null)
+                {
+                    yield return new Diagnostic(DiagnosticCodes.ScalarSlotTypeMismatch,
+                        $"Argument '{name}' of '@{tag.Name}' requires {type}, but this value has type {actual.Name.Format()}.",
+                        DiagnosticSeverity.Error, argument.Value.Location);
+                    continue;
+                }
+                if (!attribute)
                     continue;
                 var constant = Constant(module, argument.Value);
                 if ((type, constant) is ("String", string) or ("Integer", long) or ("Boolean", bool))
