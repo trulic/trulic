@@ -44,7 +44,8 @@ tier. A running build measuring the declaration outranks every live state
         UnavailableClosureErrors => FeedbackDisplay.UnavailableClosureErrors
         UnavailableOwnRowsFailed => FeedbackDisplay.UnavailableOwnRowsFailed
         UnavailableCheckFailed => FeedbackDisplay.UnavailableCheckFailed
-        Unmeasured => hasBuildStale ? FeedbackDisplay.Pending : FeedbackDisplay.Absent
+        InputsChanged => FeedbackDisplay.InputsChanged
+        Unmeasured => hasBuildStale ? FeedbackDisplay.InputsChanged : FeedbackDisplay.Absent
     }
 }
 ```
@@ -70,17 +71,18 @@ tier. A running build measuring the declaration outranks every live state
   - <a id="/functions/ResolveFeedback/verify/1/row/14"></a>`(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.UnavailableCheckFailed)` == FeedbackDisplay.UnavailableCheckFailed _[verified]_ — returned a value
   - <a id="/functions/ResolveFeedback/verify/1/row/15"></a>`(hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)` == FeedbackDisplay.BuildCurrent _[verified]_ — returned a value
   - <a id="/functions/ResolveFeedback/verify/1/row/16"></a>`(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)` == FeedbackDisplay.BuildMeasuring _[verified]_ — returned a value
-  - <a id="/functions/ResolveFeedback/verify/1/row/17"></a>`(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Unmeasured)` == FeedbackDisplay.Pending _[verified]_ — returned a value
-  - <a id="/functions/ResolveFeedback/verify/1/row/18"></a>`(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured)` == FeedbackDisplay.Absent _[verified]_ — returned a value
+  - <a id="/functions/ResolveFeedback/verify/1/row/17"></a>`(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.InputsChanged)` == FeedbackDisplay.InputsChanged _[verified]_ — returned a value
+  - <a id="/functions/ResolveFeedback/verify/1/row/18"></a>`(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Unmeasured)` == FeedbackDisplay.InputsChanged _[verified]_ — returned a value
+  - <a id="/functions/ResolveFeedback/verify/1/row/19"></a>`(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured)` == FeedbackDisplay.Absent _[verified]_ — returned a value
 
-**Evidence:** 15 outcomes · 15 by rows · CC 12
+**Evidence:** 16 outcomes · 16 by rows · CC 13
 
-**Mutation:** 17 variants · 17 by rows
+**Mutation:** 18 variants · 18 by rows
 
 - `(hasBuildCurrent: Boolean, buildMeasuringNow: Boolean) -> (buildMeasuringNow: Boolean, hasBuildCurrent: Boolean)` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/1), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 15](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/15), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 16](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/16), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 3](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/3), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 4](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/4)
-- `(buildMeasuringNow: Boolean, hasBuildStale: Boolean) -> (hasBuildStale: Boolean, buildMeasuringNow: Boolean)` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 14](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/14), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 16](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/16), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 17](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/17), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 4](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/4), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 6](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/6)
+- `(buildMeasuringNow: Boolean, hasBuildStale: Boolean) -> (hasBuildStale: Boolean, buildMeasuringNow: Boolean)` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 14](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/14), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 16](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/16), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 18](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/18), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 4](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/4), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 6](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/6)
 - `if (hasBuildCurrent) { … } -> (removed)` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/1), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 15](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/15), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 2](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/2)
-- `FeedbackDisplay.BuildCurrent -> FeedbackDisplay.BuildMeasuring` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/1), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 15](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/15), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 2](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/2)
+- `FeedbackDisplay.BuildCurrent -> FeedbackDisplay.InputsChanged` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 1](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/1), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 15](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/15), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 2](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/2)
 - `if (buildMeasuringNow) { … } -> (removed)` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 16](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/16), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 3](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/3), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 4](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/4)
 - `FeedbackDisplay.BuildMeasuring -> FeedbackDisplay.LiveCurrent` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 16](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/16), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 3](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/3), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 4](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/4)
 - `FeedbackDisplay.LiveCurrent -> FeedbackDisplay.Pending` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 5](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/5), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 6](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/6)
@@ -91,9 +93,10 @@ tier. A running build measuring the declaration outranks every live state
 - `FeedbackDisplay.UnavailableClosureErrors -> FeedbackDisplay.UnavailableOwnRowsFailed` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 11](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/11)
 - `FeedbackDisplay.UnavailableOwnRowsFailed -> FeedbackDisplay.UnavailableCheckFailed` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 12](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/12)
 - `FeedbackDisplay.UnavailableCheckFailed -> FeedbackDisplay.Absent` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 13](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/13), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 14](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/14)
-- `hasBuildStale ? … -> !hasBuildStale ? …` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 17](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/17), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 18](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/18)
-- `FeedbackDisplay.Pending -> FeedbackDisplay.Checking` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 17](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/17)
-- `FeedbackDisplay.Absent -> FeedbackDisplay.BuildCurrent` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 18](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/18)
+- `FeedbackDisplay.InputsChanged -> FeedbackDisplay.BuildMeasuring` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 17](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/17)
+- `hasBuildStale ? … -> !hasBuildStale ? …` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 18](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/18), `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 19](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/19)
+- `FeedbackDisplay.InputsChanged -> FeedbackDisplay.BuildMeasuring` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 18](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/18)
+- `FeedbackDisplay.Absent -> FeedbackDisplay.BuildCurrent` (occurrence 1) caught by `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` ["build and live precedence", row 19](Trulic.Lsp.MutationFeedbackPolicy.md#/functions/ResolveFeedback/verify/1/row/19)
 
 <a id="/declarations/function/44656369646541646d697373696f6e"></a>
 
@@ -242,6 +245,7 @@ match the workspace as it stands now.
 Live in-memory state of a declaration in the language server.
 
 - **`Unmeasured`**
+- **`InputsChanged`**
 - **`Pending`**
 - **`Checking`**
 - **`Current`**
@@ -259,6 +263,7 @@ What the editor hover renders for a declaration's mutation status.
 
 - **`Absent`**
 - **`BuildCurrent`**
+- **`InputsChanged`**
 - **`BuildMeasuring`**
 - **`LiveCurrent`**
 - **`Pending`**
@@ -294,9 +299,9 @@ Scheduling priority lane for admitted live mutation declarations.
 
 ## Module evidence
 
-**Evidence:** 29 outcomes · 29 by rows · CC 22
+**Evidence:** 30 outcomes · 30 by rows · CC 23
 
-**Mutation:** 44 variants · 41 by rows · 3 equivalent (Z3)
+**Mutation:** 45 variants · 42 by rows · 3 equivalent (Z3)
 
 ## Trust
 
