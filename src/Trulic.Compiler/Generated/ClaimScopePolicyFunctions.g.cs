@@ -32,7 +32,7 @@ public static class ClaimScopePolicyFunctions
         }
         {
             if (@__trulic_match_subject0 is "sampled")
-                return "random samples checked; not a proof";
+                return "each assertion held on at least this many samples";
         }
         {
             if (true)

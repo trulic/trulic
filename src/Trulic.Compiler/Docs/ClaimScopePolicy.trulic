@@ -11,7 +11,7 @@ pure Describe(result: String): String
   verify "Recorded evidence" {
     ("verified") == "listed examples checked"
     ("proven") == "proved for every input in the stated scope; value comparisons assume applicable preconditions"
-    ("sampled") == "random samples checked; not a proof"
+    ("sampled") == "each assertion held on at least this many samples"
     ("not run") == ""
     ("no result") == ""
     ("refused") == ""
@@ -24,7 +24,7 @@ pure Describe(result: String): String
   return match result {
     "verified" => "listed examples checked"
     "proven" => "proved for every input in the stated scope; value comparisons assume applicable preconditions"
-    "sampled" => "random samples checked; not a proof"
+    "sampled" => "each assertion held on at least this many samples"
     _ => ""
   }
 }

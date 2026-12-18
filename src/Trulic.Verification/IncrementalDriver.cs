@@ -316,7 +316,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     case BoundFunctionDecl fn:
                         AddVerifyEntries(entries, snapshot.FilePath, module.Name, fn.Name, fn.Verify, targetHashes);
                         AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, fn.Name, fn.Forall,
-                            targetHashes, evidenceLocationFingerprint);
+                            targetHashes, evidenceLocationFingerprint, fn);
                         break;
                     case BoundTypeAliasDecl alias when alias.Verify.Length > 0:
                         AddAliasVerifyEntries(
@@ -620,12 +620,15 @@ public sealed class IncrementalDriver : IIncrementalDriver
         string owner,
         ImmutableArray<BoundForall> blocks,
         IReadOnlyDictionary<string, ulong> targetHashes,
-        ulong? evidenceLocationFingerprint)
+        ulong? evidenceLocationFingerprint, BoundFunctionDecl? function = null)
     {
         var fqn = $"{moduleName}.{owner}";
 
         foreach (var forall in blocks)
         {
+            var key = function is null
+                ? ProofClaimKeys.For(moduleName, owner, forall, targetHashes)
+                : ProofClaimKeys.For(moduleName, function, forall, targetHashes).Key;
             entries.Add(new EntryDescriptor(
                 Name: VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, owner, forall.Name),
                 SourceFile: file,
@@ -635,8 +638,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 Kind: EntryKind.Forall,
                 Tier: VcTier.Fast,
                 LogicHash: evidenceLocationFingerprint is ulong locations
-                    ? LogicHasher.Combine(ProofClaimKeys.For(moduleName, owner, forall, targetHashes), locations)
-                    : ProofClaimKeys.For(moduleName, owner, forall, targetHashes)));
+                    ? LogicHasher.Combine(key, locations)
+                    : key));
         }
     }
 

@@ -2,9 +2,9 @@
   "version": "0.54",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 902,
+    "cc": 903,
     "coverage": {
-      "byExample": 915,
+      "byExample": 917,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 1047,
-      "byRow": 962,
+      "variants": 1049,
+      "byRow": 964,
       "byDefect": 7,
       "byAnalysis": 45,
       "byProof": 0,
@@ -11450,7 +11450,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-          "line": 338,
+          "line": 337,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -11468,7 +11468,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-          "line": 338,
+          "line": 337,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -11486,7 +11486,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-          "line": 338,
+          "line": 337,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -11498,16 +11498,39 @@
             "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
             "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case3",
             "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+            "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+            "kind": "row"
           }
         ]
       },
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-          "line": 338,
+          "line": 337,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+            "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
+          "line": 340,
+          "column": 26,
+          "kind": "If",
+          "ordinal": 1
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -11521,8 +11544,26 @@
       },
       {
         "id": {
+          "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
+          "line": 340,
+          "column": 26,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+            "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
           "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-          "line": 359,
+          "line": 358,
           "column": 23,
           "kind": "If",
           "ordinal": 1
@@ -11555,7 +11596,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-          "line": 359,
+          "line": 358,
           "column": 23,
           "kind": "If",
           "ordinal": 0
@@ -11588,7 +11629,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.IsCacheable",
-          "line": 374,
+          "line": 373,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -11606,7 +11647,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.IsCacheable",
-          "line": 374,
+          "line": 373,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -11634,7 +11675,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 0
@@ -11657,7 +11698,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 1
@@ -11675,7 +11716,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 2
@@ -11693,7 +11734,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 3
@@ -11711,7 +11752,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 4
@@ -11729,7 +11770,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 5
@@ -11747,7 +11788,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 6
@@ -11765,7 +11806,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 7
@@ -11783,7 +11824,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 8
@@ -11801,7 +11842,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 9
@@ -11819,7 +11860,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 10
@@ -11837,7 +11878,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 11
@@ -11855,7 +11896,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 12
@@ -11873,7 +11914,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 13
@@ -11891,7 +11932,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-          "line": 464,
+          "line": 463,
           "column": 10,
           "kind": "Table",
           "ordinal": 14
@@ -11914,7 +11955,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-          "line": 568,
+          "line": 567,
           "column": 10,
           "kind": "Table",
           "ordinal": 0
@@ -11942,7 +11983,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-          "line": 568,
+          "line": 567,
           "column": 10,
           "kind": "Table",
           "ordinal": 1
@@ -11960,7 +12001,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-          "line": 568,
+          "line": 567,
           "column": 10,
           "kind": "Table",
           "ordinal": 2
@@ -11978,7 +12019,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-          "line": 568,
+          "line": 567,
           "column": 10,
           "kind": "Table",
           "ordinal": 3
@@ -12001,7 +12042,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-          "line": 568,
+          "line": 567,
           "column": 10,
           "kind": "Table",
           "ordinal": 4
@@ -12019,7 +12060,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-          "line": 568,
+          "line": 567,
           "column": 10,
           "kind": "Table",
           "ordinal": 5
@@ -12037,7 +12078,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-          "line": 589,
+          "line": 588,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -12055,7 +12096,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-          "line": 589,
+          "line": 588,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -12073,7 +12114,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-          "line": 589,
+          "line": 588,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -12091,7 +12132,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-          "line": 589,
+          "line": 588,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
@@ -12109,7 +12150,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-          "line": 589,
+          "line": 588,
           "column": 10,
           "kind": "Match",
           "ordinal": 4
@@ -12127,7 +12168,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-          "line": 589,
+          "line": 588,
           "column": 10,
           "kind": "Match",
           "ordinal": 5
@@ -12145,7 +12186,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-          "line": 624,
+          "line": 623,
           "column": 24,
           "kind": "If",
           "ordinal": 1
@@ -12218,7 +12259,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-          "line": 624,
+          "line": 623,
           "column": 24,
           "kind": "If",
           "ordinal": 0
@@ -12251,7 +12292,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-          "line": 625,
+          "line": 624,
           "column": 28,
           "kind": "If",
           "ordinal": 1
@@ -12324,7 +12365,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-          "line": 625,
+          "line": 624,
           "column": 28,
           "kind": "If",
           "ordinal": 0
@@ -12357,7 +12398,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-          "line": 626,
+          "line": 625,
           "column": 25,
           "kind": "If",
           "ordinal": 1
@@ -12385,7 +12426,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-          "line": 626,
+          "line": 625,
           "column": 25,
           "kind": "If",
           "ordinal": 0
@@ -12463,7 +12504,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-          "line": 627,
+          "line": 626,
           "column": 25,
           "kind": "If",
           "ordinal": 1
@@ -12491,7 +12532,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-          "line": 627,
+          "line": 626,
           "column": 25,
           "kind": "If",
           "ordinal": 0
@@ -12569,7 +12610,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-          "line": 654,
+          "line": 653,
           "column": 127,
           "kind": "If",
           "ordinal": 1
@@ -12602,7 +12643,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-          "line": 654,
+          "line": 653,
           "column": 127,
           "kind": "If",
           "ordinal": 0
@@ -39106,7 +39147,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 4,
+        "oracleRows": 5,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39134,7 +39175,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 4,
+        "oracleRows": 5,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39152,7 +39193,68 @@
         "owners": [
           "Trulic.Verification.VerificationPolicy.SampledForallState"
         ],
-        "op": "MatchArmResultStep",
+        "op": "ConditionNegation",
+        "edit": "unreached ? … -> !unreached ? …",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+            "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+            "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.VerificationPolicy.SampledForallState",
+        "owners": [
+          "Trulic.Verification.VerificationPolicy.SampledForallState"
+        ],
+        "op": "VariantValueStep",
+        "edit": "VerificationState.Unverified -> VerificationState.Refused",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+            "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.VerificationPolicy.SampledForallState",
+        "owners": [
+          "Trulic.Verification.VerificationPolicy.SampledForallState"
+        ],
+        "op": "VariantValueStep",
         "edit": "VerificationState.Refused -> VerificationState.Verified",
         "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
@@ -39162,7 +39264,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 4,
+        "oracleRows": 5,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39182,7 +39284,7 @@
         ],
         "op": "MatchArmResultStep",
         "edit": "VerificationState.Refused -> VerificationState.Verified",
-        "occurrence": 2,
+        "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
         "diagnosticCode": null,
@@ -39190,7 +39292,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 4,
+        "oracleRows": 5,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39198,7 +39300,7 @@
         "caughtBy": [
           {
             "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
-            "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+            "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case5",
             "kind": "row"
           }
         ]
@@ -154139,7 +154241,7 @@
                 },
                 "result": {
                   "kind": "shown",
-                  "text": "\"random samples checked; not a proof\""
+                  "text": "\"each assertion held on at least this many samples\""
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
@@ -154291,7 +154393,7 @@
                     "op": "==",
                     "value": {
                       "kind": "shown",
-                      "text": "\"random samples checked; not a proof\"",
+                      "text": "\"each assertion held on at least this many samples\"",
                       "type": "String"
                     }
                   },
@@ -154318,7 +154420,7 @@
                     "execution": "returned",
                     "observed": {
                       "kind": "shown",
-                      "text": "\"random samples checked; not a proof\""
+                      "text": "\"each assertion held on at least this many samples\""
                     }
                   }
                 },
@@ -166711,9 +166813,9 @@
       "name": "Trulic.Verification.VerificationPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 85,
+        "cc": 86,
         "coverage": {
-          "byExample": 88,
+          "byExample": 90,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -166721,8 +166823,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 87,
-          "byRow": 84,
+          "variants": 89,
+          "byRow": 86,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -167715,7 +167817,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-              "line": 338,
+              "line": 337,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -167733,7 +167835,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-              "line": 338,
+              "line": 337,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -167751,7 +167853,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-              "line": 338,
+              "line": 337,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -167763,16 +167865,39 @@
                 "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
                 "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case3",
                 "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+                "kind": "row"
               }
             ]
           },
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-              "line": 338,
+              "line": 337,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
+              "line": 340,
+              "column": 26,
+              "kind": "If",
+              "ordinal": 1
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -167786,8 +167911,26 @@
           },
           {
             "id": {
+              "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
+              "line": 340,
+              "column": 26,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
               "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-              "line": 359,
+              "line": 358,
               "column": 23,
               "kind": "If",
               "ordinal": 1
@@ -167820,7 +167963,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-              "line": 359,
+              "line": 358,
               "column": 23,
               "kind": "If",
               "ordinal": 0
@@ -167853,7 +167996,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.IsCacheable",
-              "line": 374,
+              "line": 373,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -167871,7 +168014,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.IsCacheable",
-              "line": 374,
+              "line": 373,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -167899,7 +168042,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 0
@@ -167922,7 +168065,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 1
@@ -167940,7 +168083,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 2
@@ -167958,7 +168101,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 3
@@ -167976,7 +168119,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 4
@@ -167994,7 +168137,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 5
@@ -168012,7 +168155,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 6
@@ -168030,7 +168173,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 7
@@ -168048,7 +168191,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 8
@@ -168066,7 +168209,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 9
@@ -168084,7 +168227,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 10
@@ -168102,7 +168245,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 11
@@ -168120,7 +168263,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 12
@@ -168138,7 +168281,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 13
@@ -168156,7 +168299,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-              "line": 464,
+              "line": 463,
               "column": 10,
               "kind": "Table",
               "ordinal": 14
@@ -168179,7 +168322,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-              "line": 568,
+              "line": 567,
               "column": 10,
               "kind": "Table",
               "ordinal": 0
@@ -168207,7 +168350,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-              "line": 568,
+              "line": 567,
               "column": 10,
               "kind": "Table",
               "ordinal": 1
@@ -168225,7 +168368,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-              "line": 568,
+              "line": 567,
               "column": 10,
               "kind": "Table",
               "ordinal": 2
@@ -168243,7 +168386,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-              "line": 568,
+              "line": 567,
               "column": 10,
               "kind": "Table",
               "ordinal": 3
@@ -168266,7 +168409,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-              "line": 568,
+              "line": 567,
               "column": 10,
               "kind": "Table",
               "ordinal": 4
@@ -168284,7 +168427,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-              "line": 568,
+              "line": 567,
               "column": 10,
               "kind": "Table",
               "ordinal": 5
@@ -168302,7 +168445,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-              "line": 589,
+              "line": 588,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -168320,7 +168463,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-              "line": 589,
+              "line": 588,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -168338,7 +168481,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-              "line": 589,
+              "line": 588,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -168356,7 +168499,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-              "line": 589,
+              "line": 588,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
@@ -168374,7 +168517,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-              "line": 589,
+              "line": 588,
               "column": 10,
               "kind": "Match",
               "ordinal": 4
@@ -168392,7 +168535,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-              "line": 589,
+              "line": 588,
               "column": 10,
               "kind": "Match",
               "ordinal": 5
@@ -168410,7 +168553,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-              "line": 624,
+              "line": 623,
               "column": 24,
               "kind": "If",
               "ordinal": 1
@@ -168483,7 +168626,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-              "line": 624,
+              "line": 623,
               "column": 24,
               "kind": "If",
               "ordinal": 0
@@ -168516,7 +168659,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-              "line": 625,
+              "line": 624,
               "column": 28,
               "kind": "If",
               "ordinal": 1
@@ -168589,7 +168732,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-              "line": 625,
+              "line": 624,
               "column": 28,
               "kind": "If",
               "ordinal": 0
@@ -168622,7 +168765,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-              "line": 626,
+              "line": 625,
               "column": 25,
               "kind": "If",
               "ordinal": 1
@@ -168650,7 +168793,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-              "line": 626,
+              "line": 625,
               "column": 25,
               "kind": "If",
               "ordinal": 0
@@ -168728,7 +168871,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-              "line": 627,
+              "line": 626,
               "column": 25,
               "kind": "If",
               "ordinal": 1
@@ -168756,7 +168899,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-              "line": 627,
+              "line": 626,
               "column": 25,
               "kind": "If",
               "ordinal": 0
@@ -168834,7 +168977,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-              "line": 654,
+              "line": 653,
               "column": 127,
               "kind": "If",
               "ordinal": 1
@@ -168867,7 +169010,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-              "line": 654,
+              "line": 653,
               "column": 127,
               "kind": "If",
               "ordinal": 0
@@ -171227,7 +171370,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 4,
+            "oracleRows": 5,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -171255,7 +171398,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 4,
+            "oracleRows": 5,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -171273,7 +171416,68 @@
             "owners": [
               "Trulic.Verification.VerificationPolicy.SampledForallState"
             ],
-            "op": "MatchArmResultStep",
+            "op": "ConditionNegation",
+            "edit": "unreached ? … -> !unreached ? …",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.VerificationPolicy.SampledForallState",
+            "owners": [
+              "Trulic.Verification.VerificationPolicy.SampledForallState"
+            ],
+            "op": "VariantValueStep",
+            "edit": "VerificationState.Unverified -> VerificationState.Refused",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.VerificationPolicy.SampledForallState",
+            "owners": [
+              "Trulic.Verification.VerificationPolicy.SampledForallState"
+            ],
+            "op": "VariantValueStep",
             "edit": "VerificationState.Refused -> VerificationState.Verified",
             "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
@@ -171283,7 +171487,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 4,
+            "oracleRows": 5,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -171303,7 +171507,7 @@
             ],
             "op": "MatchArmResultStep",
             "edit": "VerificationState.Refused -> VerificationState.Verified",
-            "occurrence": 2,
+            "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
             "diagnosticCode": null,
@@ -171311,7 +171515,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 4,
+            "oracleRows": 5,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -171319,7 +171523,7 @@
             "caughtBy": [
               {
                 "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+                "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case5",
                 "kind": "row"
               }
             ]
@@ -174169,11 +174373,11 @@
           "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
           "kind": "function",
           "declaration": "Trulic.Verification.VerificationPolicy.SampledForallState",
-          "cc": 4,
+          "cc": 5,
           "evidence": {
-            "cc": 4,
+            "cc": 5,
             "coverage": {
-              "byExample": 4,
+              "byExample": 6,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -174181,8 +174385,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 4,
-              "byRow": 4,
+              "variants": 6,
+              "byRow": 6,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -174196,7 +174400,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                  "line": 338,
+                  "line": 337,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -174214,7 +174418,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                  "line": 338,
+                  "line": 337,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -174232,7 +174436,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                  "line": 338,
+                  "line": 337,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -174244,13 +174448,18 @@
                     "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
                     "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case3",
                     "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                    "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+                    "kind": "row"
                   }
                 ]
               },
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                  "line": 338,
+                  "line": 337,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -174260,7 +174469,43 @@
                 "references": [
                   {
                     "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                    "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                  "line": 340,
+                  "column": 26,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
                     "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                  "line": 340,
+                  "column": 26,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                    "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case3",
                     "kind": "row"
                   }
                 ]
@@ -174282,7 +174527,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 4,
+                "oracleRows": 5,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -174310,7 +174555,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 4,
+                "oracleRows": 5,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -174328,7 +174573,68 @@
                 "owners": [
                   "Trulic.Verification.VerificationPolicy.SampledForallState"
                 ],
-                "op": "MatchArmResultStep",
+                "op": "ConditionNegation",
+                "edit": "unreached ? … -> !unreached ? …",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                    "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                    "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                "owners": [
+                  "Trulic.Verification.VerificationPolicy.SampledForallState"
+                ],
+                "op": "VariantValueStep",
+                "edit": "VerificationState.Unverified -> VerificationState.Refused",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                    "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                "owners": [
+                  "Trulic.Verification.VerificationPolicy.SampledForallState"
+                ],
+                "op": "VariantValueStep",
                 "edit": "VerificationState.Refused -> VerificationState.Verified",
                 "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
@@ -174338,7 +174644,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 4,
+                "oracleRows": 5,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -174358,7 +174664,7 @@
                 ],
                 "op": "MatchArmResultStep",
                 "edit": "VerificationState.Refused -> VerificationState.Verified",
-                "occurrence": 2,
+                "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
                 "diagnosticCode": null,
@@ -174366,7 +174672,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 4,
+                "oracleRows": 5,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -174374,7 +174680,7 @@
                 "caughtBy": [
                   {
                     "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                    "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+                    "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case5",
                     "kind": "row"
                   }
                 ]
@@ -174382,7 +174688,7 @@
             ]
           },
           "lines": 5,
-          "outcomes": 4
+          "outcomes": 6
         },
         {
           "target": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
@@ -174415,7 +174721,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-                  "line": 359,
+                  "line": 358,
                   "column": 23,
                   "kind": "If",
                   "ordinal": 1
@@ -174448,7 +174754,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-                  "line": 359,
+                  "line": 358,
                   "column": 23,
                   "kind": "If",
                   "ordinal": 0
@@ -174612,7 +174918,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.IsCacheable",
-                  "line": 374,
+                  "line": 373,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -174630,7 +174936,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.IsCacheable",
-                  "line": 374,
+                  "line": 373,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -174759,7 +175065,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -174782,7 +175088,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -174800,7 +175106,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 2
@@ -174818,7 +175124,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 3
@@ -174836,7 +175142,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 4
@@ -174854,7 +175160,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 5
@@ -174872,7 +175178,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 6
@@ -174890,7 +175196,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 7
@@ -174908,7 +175214,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 8
@@ -174926,7 +175232,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 9
@@ -174944,7 +175250,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 10
@@ -174962,7 +175268,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 11
@@ -174980,7 +175286,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 12
@@ -174998,7 +175304,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 13
@@ -175016,7 +175322,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 14
@@ -175567,7 +175873,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                  "line": 568,
+                  "line": 567,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -175595,7 +175901,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                  "line": 568,
+                  "line": 567,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -175613,7 +175919,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                  "line": 568,
+                  "line": 567,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 2
@@ -175631,7 +175937,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                  "line": 568,
+                  "line": 567,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 3
@@ -175654,7 +175960,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                  "line": 568,
+                  "line": 567,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 4
@@ -175672,7 +175978,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                  "line": 568,
+                  "line": 567,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 5
@@ -176004,7 +176310,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                  "line": 589,
+                  "line": 588,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -176022,7 +176328,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                  "line": 589,
+                  "line": 588,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -176040,7 +176346,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                  "line": 589,
+                  "line": 588,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -176058,7 +176364,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                  "line": 589,
+                  "line": 588,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -176076,7 +176382,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                  "line": 589,
+                  "line": 588,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -176094,7 +176400,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                  "line": 589,
+                  "line": 588,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -176315,7 +176621,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                  "line": 624,
+                  "line": 623,
                   "column": 24,
                   "kind": "If",
                   "ordinal": 1
@@ -176388,7 +176694,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                  "line": 624,
+                  "line": 623,
                   "column": 24,
                   "kind": "If",
                   "ordinal": 0
@@ -176421,7 +176727,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                  "line": 625,
+                  "line": 624,
                   "column": 28,
                   "kind": "If",
                   "ordinal": 1
@@ -176494,7 +176800,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                  "line": 625,
+                  "line": 624,
                   "column": 28,
                   "kind": "If",
                   "ordinal": 0
@@ -176527,7 +176833,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                  "line": 626,
+                  "line": 625,
                   "column": 25,
                   "kind": "If",
                   "ordinal": 1
@@ -176555,7 +176861,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                  "line": 626,
+                  "line": 625,
                   "column": 25,
                   "kind": "If",
                   "ordinal": 0
@@ -176633,7 +176939,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                  "line": 627,
+                  "line": 626,
                   "column": 25,
                   "kind": "If",
                   "ordinal": 1
@@ -176661,7 +176967,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                  "line": 627,
+                  "line": 626,
                   "column": 25,
                   "kind": "If",
                   "ordinal": 0
@@ -177403,7 +177709,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-                  "line": 654,
+                  "line": 653,
                   "column": 127,
                   "kind": "If",
                   "ordinal": 1
@@ -177436,7 +177742,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-                  "line": 654,
+                  "line": 653,
                   "column": 127,
                   "kind": "If",
                   "ordinal": 0
@@ -182755,7 +183061,7 @@
         },
         {
           "name": "SampledForallState",
-          "docs": "The state of a forall claim Z3 refused, from the sampler's state (#922).\nThe sampler can only add evidence: a held sample makes the claim\nVerified (its badge reads sampled, not proven), and a counterexample\nmakes it Failed. A sampler that refuses or cannot finish leaves Z3's\nrefusal standing, so the claim stays Refused and still warns.",
+          "docs": "The state of a forall claim Z3 refused, from the sampler's state (#922).\nA completed sample must reach each assertion. An unsupported generator\nleaves the proof refusal in place.",
           "kind": "pure",
           "visibility": "public",
           "returns": "VerificationState",
@@ -182770,6 +183076,10 @@
             {
               "name": "sampled",
               "type": "VerificationState"
+            },
+            {
+              "name": "unreached",
+              "type": "Boolean"
             }
           ],
           "rule": {
@@ -182790,7 +183100,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                  "line": 338,
+                  "line": 337,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -182807,7 +183117,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                  "line": 338,
+                  "line": 337,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -182820,11 +183130,11 @@
                 },
                 "result": {
                   "kind": "shown",
-                  "text": "VerificationState.Refused"
+                  "text": "unreached ? VerificationState.Unverified : VerificationState.Refused"
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                  "line": 338,
+                  "line": 337,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -182841,7 +183151,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                  "line": 338,
+                  "line": 337,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -182864,10 +183174,18 @@
                         "text": "VerificationState.Verified",
                         "type": "VerificationState"
                       }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
                     }
                   ],
                   "inputTypes": [
-                    "VerificationState"
+                    "VerificationState",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "compares",
@@ -182881,7 +183199,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                      "line": 338,
+                      "line": 337,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -182893,7 +183211,7 @@
                       "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case1",
                       "kind": "row"
                     },
-                    "line": 332,
+                    "line": 330,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -182909,10 +183227,18 @@
                         "text": "VerificationState.Failed",
                         "type": "VerificationState"
                       }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
                     }
                   ],
                   "inputTypes": [
-                    "VerificationState"
+                    "VerificationState",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "compares",
@@ -182926,7 +183252,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                      "line": 338,
+                      "line": 337,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -182938,7 +183264,7 @@
                       "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case2",
                       "kind": "row"
                     },
-                    "line": 333,
+                    "line": 331,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -182954,10 +183280,18 @@
                         "text": "VerificationState.Refused",
                         "type": "VerificationState"
                       }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
                     }
                   ],
                   "inputTypes": [
-                    "VerificationState"
+                    "VerificationState",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "compares",
@@ -182971,10 +183305,17 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                      "line": 338,
+                      "line": 337,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
+                    },
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                      "line": 340,
+                      "column": 26,
+                      "kind": "If",
+                      "ordinal": 0
                     }
                   ],
                   "example": {
@@ -182983,7 +183324,67 @@
                       "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case3",
                       "kind": "row"
                     },
-                    "line": 334,
+                    "line": 332,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "VerificationState.Refused",
+                        "type": "VerificationState"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "VerificationState",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "VerificationState.Unverified",
+                      "type": "VerificationState"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                      "line": 337,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 2
+                    },
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                      "line": 340,
+                      "column": 26,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+                      "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+                      "kind": "row"
+                    },
+                    "line": 333,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -182999,10 +183400,18 @@
                         "text": "VerificationState.Unverified",
                         "type": "VerificationState"
                       }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
                     }
                   ],
                   "inputTypes": [
-                    "VerificationState"
+                    "VerificationState",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "compares",
@@ -183016,7 +183425,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                      "line": 338,
+                      "line": 337,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 3
@@ -183025,10 +183434,10 @@
                   "example": {
                     "reference": {
                       "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
-                      "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+                      "entry": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case5",
                       "kind": "row"
                     },
-                    "line": 335,
+                    "line": 334,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183079,14 +183488,14 @@
             },
             "thenOutcome": {
               "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-              "line": 359,
+              "line": 358,
               "column": 23,
               "kind": "If",
               "ordinal": 1
             },
             "elseOutcome": {
               "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-              "line": 359,
+              "line": 358,
               "column": 23,
               "kind": "If",
               "ordinal": 0
@@ -183137,7 +183546,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-                      "line": 359,
+                      "line": 358,
                       "column": 23,
                       "kind": "If",
                       "ordinal": 0
@@ -183149,7 +183558,7 @@
                       "entry": "StateAfterResourceLoss_Reported_state_Case1",
                       "kind": "row"
                     },
-                    "line": 349,
+                    "line": 348,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183190,7 +183599,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-                      "line": 359,
+                      "line": 358,
                       "column": 23,
                       "kind": "If",
                       "ordinal": 0
@@ -183202,7 +183611,7 @@
                       "entry": "StateAfterResourceLoss_Reported_state_Case2",
                       "kind": "row"
                     },
-                    "line": 350,
+                    "line": 349,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183243,7 +183652,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-                      "line": 359,
+                      "line": 358,
                       "column": 23,
                       "kind": "If",
                       "ordinal": 0
@@ -183255,7 +183664,7 @@
                       "entry": "StateAfterResourceLoss_Reported_state_Case3",
                       "kind": "row"
                     },
-                    "line": 351,
+                    "line": 350,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183296,7 +183705,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-                      "line": 359,
+                      "line": 358,
                       "column": 23,
                       "kind": "If",
                       "ordinal": 0
@@ -183308,7 +183717,7 @@
                       "entry": "StateAfterResourceLoss_Reported_state_Case4",
                       "kind": "row"
                     },
-                    "line": 352,
+                    "line": 351,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183349,7 +183758,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-                      "line": 359,
+                      "line": 358,
                       "column": 23,
                       "kind": "If",
                       "ordinal": 1
@@ -183361,7 +183770,7 @@
                       "entry": "StateAfterResourceLoss_Reported_state_Case5",
                       "kind": "row"
                     },
-                    "line": 353,
+                    "line": 352,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183402,7 +183811,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-                      "line": 359,
+                      "line": 358,
                       "column": 23,
                       "kind": "If",
                       "ordinal": 1
@@ -183414,7 +183823,7 @@
                       "entry": "StateAfterResourceLoss_Reported_state_Case6",
                       "kind": "row"
                     },
-                    "line": 354,
+                    "line": 353,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183455,7 +183864,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-                      "line": 359,
+                      "line": 358,
                       "column": 23,
                       "kind": "If",
                       "ordinal": 1
@@ -183467,7 +183876,7 @@
                       "entry": "StateAfterResourceLoss_Reported_state_Case7",
                       "kind": "row"
                     },
-                    "line": 355,
+                    "line": 354,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183508,7 +183917,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
-                      "line": 359,
+                      "line": 358,
                       "column": 23,
                       "kind": "If",
                       "ordinal": 1
@@ -183520,7 +183929,7 @@
                       "entry": "StateAfterResourceLoss_Reported_state_Case8",
                       "kind": "row"
                     },
-                    "line": 356,
+                    "line": 355,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183569,7 +183978,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.IsCacheable",
-                  "line": 374,
+                  "line": 373,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -183586,7 +183995,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.IsCacheable",
-                  "line": 374,
+                  "line": 373,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -183626,7 +184035,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.IsCacheable",
-                      "line": 374,
+                      "line": 373,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -183638,7 +184047,7 @@
                       "entry": "IsCacheable_Cache_eligibility_per_state_Case1",
                       "kind": "row"
                     },
-                    "line": 368,
+                    "line": 367,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183675,7 +184084,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.IsCacheable",
-                      "line": 374,
+                      "line": 373,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -183687,7 +184096,7 @@
                       "entry": "IsCacheable_Cache_eligibility_per_state_Case2",
                       "kind": "row"
                     },
-                    "line": 369,
+                    "line": 368,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183724,7 +184133,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.IsCacheable",
-                      "line": 374,
+                      "line": 373,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -183736,7 +184145,7 @@
                       "entry": "IsCacheable_Cache_eligibility_per_state_Case3",
                       "kind": "row"
                     },
-                    "line": 370,
+                    "line": 369,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183773,7 +184182,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.IsCacheable",
-                      "line": 374,
+                      "line": 373,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -183785,7 +184194,7 @@
                       "entry": "IsCacheable_Cache_eligibility_per_state_Case4",
                       "kind": "row"
                     },
-                    "line": 371,
+                    "line": 370,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -183926,7 +184335,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -183973,7 +184382,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -184020,7 +184429,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 2
@@ -184067,7 +184476,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 3
@@ -184114,7 +184523,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 4
@@ -184161,7 +184570,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 5
@@ -184208,7 +184617,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 6
@@ -184255,7 +184664,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 7
@@ -184302,7 +184711,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 8
@@ -184349,7 +184758,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 9
@@ -184396,7 +184805,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 10
@@ -184443,7 +184852,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 11
@@ -184490,7 +184899,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 12
@@ -184537,7 +184946,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 13
@@ -184584,7 +184993,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                  "line": 464,
+                  "line": 463,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 14
@@ -184686,7 +185095,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -184698,7 +185107,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case1",
                       "kind": "row"
                     },
-                    "line": 406,
+                    "line": 405,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -184793,7 +185202,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 0
@@ -184805,7 +185214,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case2",
                       "kind": "row"
                     },
-                    "line": 407,
+                    "line": 406,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -184900,7 +185309,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 0
@@ -184912,7 +185321,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case3",
                       "kind": "row"
                     },
-                    "line": 411,
+                    "line": 410,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -185007,7 +185416,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 1
@@ -185019,7 +185428,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case4",
                       "kind": "row"
                     },
-                    "line": 415,
+                    "line": 414,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -185114,7 +185523,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 4
@@ -185126,7 +185535,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case5",
                       "kind": "row"
                     },
-                    "line": 419,
+                    "line": 418,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -185221,7 +185630,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 3
@@ -185233,7 +185642,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case6",
                       "kind": "row"
                     },
-                    "line": 423,
+                    "line": 422,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -185328,7 +185737,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 2
@@ -185340,7 +185749,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case7",
                       "kind": "row"
                     },
-                    "line": 427,
+                    "line": 426,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -185435,7 +185844,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 6
@@ -185447,7 +185856,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case8",
                       "kind": "row"
                     },
-                    "line": 431,
+                    "line": 430,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -185542,7 +185951,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 10
@@ -185554,7 +185963,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case9",
                       "kind": "row"
                     },
-                    "line": 432,
+                    "line": 431,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -185649,7 +186058,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 9
@@ -185661,7 +186070,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case10",
                       "kind": "row"
                     },
-                    "line": 436,
+                    "line": 435,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -185756,7 +186165,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -185768,7 +186177,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case11",
                       "kind": "row"
                     },
-                    "line": 440,
+                    "line": 439,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -185863,7 +186272,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 11
@@ -185875,7 +186284,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case12",
                       "kind": "row"
                     },
-                    "line": 444,
+                    "line": 443,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -185970,7 +186379,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 13
@@ -185982,7 +186391,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case13",
                       "kind": "row"
                     },
-                    "line": 448,
+                    "line": 447,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -186077,7 +186486,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 12
@@ -186089,7 +186498,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case14",
                       "kind": "row"
                     },
-                    "line": 452,
+                    "line": 451,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -186184,7 +186593,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 14
@@ -186196,7 +186605,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case15",
                       "kind": "row"
                     },
-                    "line": 456,
+                    "line": 455,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -186291,7 +186700,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 14
@@ -186303,7 +186712,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case16",
                       "kind": "row"
                     },
-                    "line": 457,
+                    "line": 456,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -186398,7 +186807,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
-                      "line": 464,
+                      "line": 463,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 7
@@ -186410,7 +186819,7 @@
                       "entry": "DiagnosticFor_Diagnostic_selection_Case17",
                       "kind": "row"
                     },
-                    "line": 458,
+                    "line": 457,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -186499,7 +186908,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                  "line": 568,
+                  "line": 567,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -186530,7 +186939,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                  "line": 568,
+                  "line": 567,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -186561,7 +186970,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                  "line": 568,
+                  "line": 567,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 2
@@ -186592,7 +187001,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                  "line": 568,
+                  "line": 567,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 3
@@ -186623,7 +187032,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                  "line": 568,
+                  "line": 567,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 4
@@ -186654,7 +187063,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                  "line": 568,
+                  "line": 567,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 5
@@ -186722,7 +187131,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                      "line": 568,
+                      "line": 567,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 0
@@ -186732,6 +187141,79 @@
                     "reference": {
                       "target": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
                       "entry": "RejectionVerdict_Rejection_discharge_tiers_Case1",
+                      "kind": "row"
+                    },
+                    "line": 556,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "hasWitness",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "hasSite",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "handedOn",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "prod",
+                      "value": {
+                        "kind": "shown",
+                        "text": "Producibility.Dead",
+                        "type": "Producibility"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Producibility"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RejectionDischarge.Witnessed",
+                      "type": "RejectionDischarge"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
+                      "line": 567,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
+                      "entry": "RejectionVerdict_Rejection_discharge_tiers_Case2",
                       "kind": "row"
                     },
                     "line": 557,
@@ -186764,79 +187246,6 @@
                       "path": "handedOn",
                       "value": {
                         "kind": "shown",
-                        "text": "false",
-                        "type": "Boolean"
-                      }
-                    },
-                    {
-                      "path": "prod",
-                      "value": {
-                        "kind": "shown",
-                        "text": "Producibility.Dead",
-                        "type": "Producibility"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Boolean",
-                    "Boolean",
-                    "Boolean",
-                    "Producibility"
-                  ],
-                  "expected": {
-                    "kind": "compares",
-                    "op": "==",
-                    "value": {
-                      "kind": "shown",
-                      "text": "RejectionDischarge.Witnessed",
-                      "type": "RejectionDischarge"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                      "line": 568,
-                      "column": 10,
-                      "kind": "Table",
-                      "ordinal": 0
-                    }
-                  ],
-                  "example": {
-                    "reference": {
-                      "target": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                      "entry": "RejectionVerdict_Rejection_discharge_tiers_Case2",
-                      "kind": "row"
-                    },
-                    "line": 558,
-                    "column": 5,
-                    "result": {
-                      "kind": "verified"
-                    },
-                    "execution": "returned"
-                  }
-                },
-                {
-                  "inputs": [
-                    {
-                      "path": "hasWitness",
-                      "value": {
-                        "kind": "shown",
-                        "text": "true",
-                        "type": "Boolean"
-                      }
-                    },
-                    {
-                      "path": "hasSite",
-                      "value": {
-                        "kind": "shown",
-                        "text": "false",
-                        "type": "Boolean"
-                      }
-                    },
-                    {
-                      "path": "handedOn",
-                      "value": {
-                        "kind": "shown",
                         "text": "true",
                         "type": "Boolean"
                       }
@@ -186868,7 +187277,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                      "line": 568,
+                      "line": 567,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 0
@@ -186880,7 +187289,7 @@
                       "entry": "RejectionVerdict_Rejection_discharge_tiers_Case3",
                       "kind": "row"
                     },
-                    "line": 559,
+                    "line": 558,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -186941,7 +187350,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                      "line": 568,
+                      "line": 567,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 2
@@ -186953,7 +187362,7 @@
                       "entry": "RejectionVerdict_Rejection_discharge_tiers_Case4",
                       "kind": "row"
                     },
-                    "line": 560,
+                    "line": 559,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -187014,7 +187423,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                      "line": 568,
+                      "line": 567,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 1
@@ -187024,6 +187433,79 @@
                     "reference": {
                       "target": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
                       "entry": "RejectionVerdict_Rejection_discharge_tiers_Case5",
+                      "kind": "row"
+                    },
+                    "line": 560,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "hasWitness",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "hasSite",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "handedOn",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "prod",
+                      "value": {
+                        "kind": "shown",
+                        "text": "Producibility.Producible",
+                        "type": "Producibility"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Producibility"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RejectionDischarge.SymbolicLive",
+                      "type": "RejectionDischarge"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
+                      "line": 567,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
+                      "entry": "RejectionVerdict_Rejection_discharge_tiers_Case6",
                       "kind": "row"
                     },
                     "line": 561,
@@ -187056,79 +187538,6 @@
                       "path": "handedOn",
                       "value": {
                         "kind": "shown",
-                        "text": "false",
-                        "type": "Boolean"
-                      }
-                    },
-                    {
-                      "path": "prod",
-                      "value": {
-                        "kind": "shown",
-                        "text": "Producibility.Producible",
-                        "type": "Producibility"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Boolean",
-                    "Boolean",
-                    "Boolean",
-                    "Producibility"
-                  ],
-                  "expected": {
-                    "kind": "compares",
-                    "op": "==",
-                    "value": {
-                      "kind": "shown",
-                      "text": "RejectionDischarge.SymbolicLive",
-                      "type": "RejectionDischarge"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                      "line": 568,
-                      "column": 10,
-                      "kind": "Table",
-                      "ordinal": 3
-                    }
-                  ],
-                  "example": {
-                    "reference": {
-                      "target": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                      "entry": "RejectionVerdict_Rejection_discharge_tiers_Case6",
-                      "kind": "row"
-                    },
-                    "line": 562,
-                    "column": 5,
-                    "result": {
-                      "kind": "verified"
-                    },
-                    "execution": "returned"
-                  }
-                },
-                {
-                  "inputs": [
-                    {
-                      "path": "hasWitness",
-                      "value": {
-                        "kind": "shown",
-                        "text": "false",
-                        "type": "Boolean"
-                      }
-                    },
-                    {
-                      "path": "hasSite",
-                      "value": {
-                        "kind": "shown",
-                        "text": "true",
-                        "type": "Boolean"
-                      }
-                    },
-                    {
-                      "path": "handedOn",
-                      "value": {
-                        "kind": "shown",
                         "text": "true",
                         "type": "Boolean"
                       }
@@ -187160,7 +187569,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                      "line": 568,
+                      "line": 567,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 3
@@ -187172,7 +187581,7 @@
                       "entry": "RejectionVerdict_Rejection_discharge_tiers_Case7",
                       "kind": "row"
                     },
-                    "line": 563,
+                    "line": 562,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -187233,7 +187642,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                      "line": 568,
+                      "line": 567,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 4
@@ -187245,7 +187654,7 @@
                       "entry": "RejectionVerdict_Rejection_discharge_tiers_Case8",
                       "kind": "row"
                     },
-                    "line": 564,
+                    "line": 563,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -187306,7 +187715,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
-                      "line": 568,
+                      "line": 567,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -187318,7 +187727,7 @@
                       "entry": "RejectionVerdict_Rejection_discharge_tiers_Case9",
                       "kind": "row"
                     },
-                    "line": 565,
+                    "line": 564,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -187367,7 +187776,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                  "line": 589,
+                  "line": 588,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -187384,7 +187793,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                  "line": 589,
+                  "line": 588,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -187401,7 +187810,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                  "line": 589,
+                  "line": 588,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -187418,7 +187827,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                  "line": 589,
+                  "line": 588,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -187435,7 +187844,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                  "line": 589,
+                  "line": 588,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -187452,7 +187861,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                  "line": 589,
+                  "line": 588,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -187492,7 +187901,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                      "line": 589,
+                      "line": 588,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -187504,7 +187913,7 @@
                       "entry": "RejectionState_Rejection_discharge_state_Case1",
                       "kind": "row"
                     },
-                    "line": 581,
+                    "line": 580,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -187537,7 +187946,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                      "line": 589,
+                      "line": 588,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -187549,7 +187958,7 @@
                       "entry": "RejectionState_Rejection_discharge_state_Case2",
                       "kind": "row"
                     },
-                    "line": 582,
+                    "line": 581,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -187582,7 +187991,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                      "line": 589,
+                      "line": 588,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -187594,7 +188003,7 @@
                       "entry": "RejectionState_Rejection_discharge_state_Case3",
                       "kind": "row"
                     },
-                    "line": 583,
+                    "line": 582,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -187627,7 +188036,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                      "line": 589,
+                      "line": 588,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 3
@@ -187639,7 +188048,7 @@
                       "entry": "RejectionState_Rejection_discharge_state_Case4",
                       "kind": "row"
                     },
-                    "line": 584,
+                    "line": 583,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -187672,7 +188081,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                      "line": 589,
+                      "line": 588,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 4
@@ -187684,7 +188093,7 @@
                       "entry": "RejectionState_Rejection_discharge_state_Case5",
                       "kind": "row"
                     },
-                    "line": 585,
+                    "line": 584,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -187717,7 +188126,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.RejectionState",
-                      "line": 589,
+                      "line": 588,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 5
@@ -187729,7 +188138,7 @@
                       "entry": "RejectionState_Rejection_discharge_state_Case6",
                       "kind": "row"
                     },
-                    "line": 586,
+                    "line": 585,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -187891,28 +188300,28 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 626,
+                      "line": 625,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
+                      "line": 626,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
@@ -187924,7 +188333,7 @@
                       "entry": "FailingCount_Failon_selection_Case1",
                       "kind": "row"
                     },
-                    "line": 614,
+                    "line": 613,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -188021,28 +188430,28 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 626,
+                      "line": 625,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
+                      "line": 626,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
@@ -188054,7 +188463,7 @@
                       "entry": "FailingCount_Failon_selection_Case2",
                       "kind": "row"
                     },
-                    "line": 615,
+                    "line": 614,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -188151,28 +188560,28 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 626,
+                      "line": 625,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
+                      "line": 626,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 1
@@ -188184,7 +188593,7 @@
                       "entry": "FailingCount_Failon_selection_Case3",
                       "kind": "row"
                     },
-                    "line": 616,
+                    "line": 615,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -188281,28 +188690,28 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 626,
+                      "line": 625,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
+                      "line": 626,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
@@ -188314,7 +188723,7 @@
                       "entry": "FailingCount_Failon_selection_Case4",
                       "kind": "row"
                     },
-                    "line": 617,
+                    "line": 616,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -188411,28 +188820,28 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 626,
+                      "line": 625,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
+                      "line": 626,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
@@ -188444,7 +188853,7 @@
                       "entry": "FailingCount_Failon_selection_Case5",
                       "kind": "row"
                     },
-                    "line": 618,
+                    "line": 617,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -188541,28 +188950,28 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 626,
+                      "line": 625,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
+                      "line": 626,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 1
@@ -188574,7 +188983,7 @@
                       "entry": "FailingCount_Failon_selection_Case6",
                       "kind": "row"
                     },
-                    "line": 619,
+                    "line": 618,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -188671,28 +189080,28 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 626,
+                      "line": 625,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
+                      "line": 626,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
@@ -188704,7 +189113,7 @@
                       "entry": "FailingCount_Failon_selection_Case7",
                       "kind": "row"
                     },
-                    "line": 620,
+                    "line": 619,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -188801,28 +189210,28 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 626,
+                      "line": 625,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
+                      "line": 626,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
@@ -188834,7 +189243,7 @@
                       "entry": "FailingCount_Failon_selection_Case8",
                       "kind": "row"
                     },
-                    "line": 621,
+                    "line": 620,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -188909,14 +189318,14 @@
             },
             "thenOutcome": {
               "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-              "line": 654,
+              "line": 653,
               "column": 127,
               "kind": "If",
               "ordinal": 1
             },
             "elseOutcome": {
               "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-              "line": 654,
+              "line": 653,
               "column": 127,
               "kind": "If",
               "ordinal": 0
@@ -189018,17 +189427,24 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 1
+                    },
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
+                      "line": 625,
+                      "column": 25,
+                      "kind": "If",
+                      "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
@@ -189038,15 +189454,8 @@
                       "ordinal": 0
                     },
                     {
-                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
-                      "column": 25,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
                       "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-                      "line": 654,
+                      "line": 653,
                       "column": 127,
                       "kind": "If",
                       "ordinal": 0
@@ -189058,7 +189467,7 @@
                       "entry": "VerifyExitCode_Exit_code_decision_Case1",
                       "kind": "row"
                     },
-                    "line": 644,
+                    "line": 643,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -189159,17 +189568,24 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 1
+                    },
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
+                      "line": 625,
+                      "column": 25,
+                      "kind": "If",
+                      "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
@@ -189179,15 +189595,8 @@
                       "ordinal": 0
                     },
                     {
-                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
-                      "column": 25,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
                       "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-                      "line": 654,
+                      "line": 653,
                       "column": 127,
                       "kind": "If",
                       "ordinal": 1
@@ -189199,7 +189608,7 @@
                       "entry": "VerifyExitCode_Exit_code_decision_Case2",
                       "kind": "row"
                     },
-                    "line": 645,
+                    "line": 644,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -189300,17 +189709,24 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 1
+                    },
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
+                      "line": 625,
+                      "column": 25,
+                      "kind": "If",
+                      "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
@@ -189320,15 +189736,8 @@
                       "ordinal": 0
                     },
                     {
-                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
-                      "column": 25,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
                       "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-                      "line": 654,
+                      "line": 653,
                       "column": 127,
                       "kind": "If",
                       "ordinal": 0
@@ -189340,7 +189749,7 @@
                       "entry": "VerifyExitCode_Exit_code_decision_Case3",
                       "kind": "row"
                     },
-                    "line": 646,
+                    "line": 645,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -189441,15 +189850,22 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
+                      "kind": "If",
+                      "ordinal": 1
+                    },
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
+                      "line": 625,
+                      "column": 25,
                       "kind": "If",
                       "ordinal": 1
                     },
@@ -189458,18 +189874,11 @@
                       "line": 626,
                       "column": 25,
                       "kind": "If",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
-                      "column": 25,
-                      "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-                      "line": 654,
+                      "line": 653,
                       "column": 127,
                       "kind": "If",
                       "ordinal": 1
@@ -189481,7 +189890,7 @@
                       "entry": "VerifyExitCode_Exit_code_decision_Case4",
                       "kind": "row"
                     },
-                    "line": 647,
+                    "line": 646,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -189582,17 +189991,24 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 1
+                    },
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
+                      "line": 625,
+                      "column": 25,
+                      "kind": "If",
+                      "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
@@ -189602,15 +190018,8 @@
                       "ordinal": 0
                     },
                     {
-                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
-                      "column": 25,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
                       "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-                      "line": 654,
+                      "line": 653,
                       "column": 127,
                       "kind": "If",
                       "ordinal": 0
@@ -189622,7 +190031,7 @@
                       "entry": "VerifyExitCode_Exit_code_decision_Case5",
                       "kind": "row"
                     },
-                    "line": 648,
+                    "line": 647,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -189723,35 +190132,35 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 626,
+                      "line": 625,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
+                      "line": 626,
                       "column": 25,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-                      "line": 654,
+                      "line": 653,
                       "column": 127,
                       "kind": "If",
                       "ordinal": 1
@@ -189763,7 +190172,7 @@
                       "entry": "VerifyExitCode_Exit_code_decision_Case6",
                       "kind": "row"
                     },
-                    "line": 649,
+                    "line": 648,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -189864,15 +190273,22 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
+                      "line": 625,
+                      "column": 25,
                       "kind": "If",
                       "ordinal": 0
                     },
@@ -189884,15 +190300,8 @@
                       "ordinal": 0
                     },
                     {
-                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
-                      "column": 25,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
                       "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-                      "line": 654,
+                      "line": 653,
                       "column": 127,
                       "kind": "If",
                       "ordinal": 0
@@ -189904,7 +190313,7 @@
                       "entry": "VerifyExitCode_Exit_code_decision_Case7",
                       "kind": "row"
                     },
-                    "line": 650,
+                    "line": 649,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -190005,17 +190414,24 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 624,
+                      "line": 623,
                       "column": 24,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 625,
+                      "line": 624,
                       "column": 28,
                       "kind": "If",
                       "ordinal": 1
+                    },
+                    {
+                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
+                      "line": 625,
+                      "column": 25,
+                      "kind": "If",
+                      "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
@@ -190025,15 +190441,8 @@
                       "ordinal": 0
                     },
                     {
-                      "owner": "Trulic.Verification.VerificationPolicy.FailingCount",
-                      "line": 627,
-                      "column": 25,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
                       "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
-                      "line": 654,
+                      "line": 653,
                       "column": 127,
                       "kind": "If",
                       "ordinal": 1
@@ -190045,7 +190454,7 @@
                       "entry": "VerifyExitCode_Exit_code_decision_Case8",
                       "kind": "row"
                     },
-                    "line": 651,
+                    "line": 650,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -190685,6 +191094,14 @@
           "calls": [],
           "calledBy": [],
           "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
             {
               "text": "VerificationState",
               "parts": [
@@ -307798,9 +308215,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "a0356eb688b93d46b7cf19c51522c7108a26a5e5898611c270ed1d186c700d83",
-    "logicDigest": "f3431d188b06e39c115d489263d9aed0e5f5896d42b48f1f085ccb4c84d3e12c",
+    "sourceDigest": "d856dcdba494bfbd678799642ef7fb408ecc97f42017c83c9c7cb578fc5f75af",
+    "logicDigest": "66103541d3ffd078a13e71eb8c3701fbe7fe8fb6a92bd06389f1ad24e2108e0f",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "a0356eb688b93d46b7cf19c51522c7108a26a5e5898611c270ed1d186c700d83"
+    "evidenceRevision": "d856dcdba494bfbd678799642ef7fb408ecc97f42017c83c9c7cb578fc5f75af"
   }
 }

@@ -436,13 +436,11 @@ the claim is not discharged and never will be by this route.
 
 <a id="/declarations/function/53616d706c6564466f72616c6c5374617465"></a>
 
-### `pure SampledForallState`(sampled: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)): [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)
+### `pure SampledForallState`(sampled: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465), unreached: `Boolean`): [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)
 
 The state of a forall claim Z3 refused, from the sampler's state (#922).
-The sampler can only add evidence: a held sample makes the claim
-Verified (its badge reads sampled, not proven), and a counterexample
-makes it Failed. A sampler that refuses or cannot finish leaves Z3's
-refusal standing, so the claim stays Refused and still warns.
+A completed sample must reach each assertion. An unsupported generator
+leaves the proof refusal in place.
 
 **Rule:** cases of `sampled`
 
@@ -450,25 +448,28 @@ refusal standing, so the claim stays Refused and still warns.
 |---|---|---|
 | `Verified` | `VerificationState.Verified` | ["Sampler outcome after a Z3 refusal", row 1](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/1) |
 | `Failed` | `VerificationState.Failed` | ["Sampler outcome after a Z3 refusal", row 2](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/2) |
-| `Refused` | `VerificationState.Refused` | ["Sampler outcome after a Z3 refusal", row 3](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/3) |
-| `Unverified` | `VerificationState.Refused` | ["Sampler outcome after a Z3 refusal", row 4](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/4) |
+| `Refused` | `unreached ? VerificationState.Unverified : VerificationState.Refused` | ["Sampler outcome after a Z3 refusal", row 3](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/3), ["Sampler outcome after a Z3 refusal", row 4](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/4) |
+| `Unverified` | `VerificationState.Refused` | ["Sampler outcome after a Z3 refusal", row 5](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/5) |
 
 **Verified behaviors:**
 
 - **Sampler outcome after a Z3 refusal** _[verified]_ — listed examples checked
-  - <a id="/functions/SampledForallState/verify/1/row/1"></a>`VerificationState.Verified` == VerificationState.Verified _[verified]_ — returned a value
-  - <a id="/functions/SampledForallState/verify/1/row/2"></a>`VerificationState.Failed` == VerificationState.Failed _[verified]_ — returned a value
-  - <a id="/functions/SampledForallState/verify/1/row/3"></a>`VerificationState.Refused` == VerificationState.Refused _[verified]_ — returned a value
-  - <a id="/functions/SampledForallState/verify/1/row/4"></a>`VerificationState.Unverified` == VerificationState.Refused _[verified]_ — returned a value
+  - <a id="/functions/SampledForallState/verify/1/row/1"></a>`(VerificationState.Verified, false)` == VerificationState.Verified _[verified]_ — returned a value
+  - <a id="/functions/SampledForallState/verify/1/row/2"></a>`(VerificationState.Failed, false)` == VerificationState.Failed _[verified]_ — returned a value
+  - <a id="/functions/SampledForallState/verify/1/row/3"></a>`(VerificationState.Refused, false)` == VerificationState.Refused _[verified]_ — returned a value
+  - <a id="/functions/SampledForallState/verify/1/row/4"></a>`(VerificationState.Refused, true)` == VerificationState.Unverified _[verified]_ — returned a value
+  - <a id="/functions/SampledForallState/verify/1/row/5"></a>`(VerificationState.Unverified, false)` == VerificationState.Refused _[verified]_ — returned a value
 
-**Evidence:** 4 outcomes · 4 by rows · CC 4
+**Evidence:** 6 outcomes · 6 by rows · CC 5
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 6 variants · 6 by rows
 
 - `VerificationState.Verified -> VerificationState.Failed` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.SampledForallState` ["Sampler outcome after a Z3 refusal", row 1](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/1)
 - `VerificationState.Failed -> VerificationState.Unverified` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.SampledForallState` ["Sampler outcome after a Z3 refusal", row 2](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/2)
+- `unreached ? … -> !unreached ? …` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.SampledForallState` ["Sampler outcome after a Z3 refusal", row 3](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/3), `Trulic.Verification.VerificationPolicy.SampledForallState` ["Sampler outcome after a Z3 refusal", row 4](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/4)
+- `VerificationState.Unverified -> VerificationState.Refused` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.SampledForallState` ["Sampler outcome after a Z3 refusal", row 4](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/4)
 - `VerificationState.Refused -> VerificationState.Verified` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.SampledForallState` ["Sampler outcome after a Z3 refusal", row 3](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/3)
-- `VerificationState.Refused -> VerificationState.Verified` (occurrence 2) caught by `Trulic.Verification.VerificationPolicy.SampledForallState` ["Sampler outcome after a Z3 refusal", row 4](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/4)
+- `VerificationState.Refused -> VerificationState.Verified` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.SampledForallState` ["Sampler outcome after a Z3 refusal", row 5](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/5)
 
 <a id="/declarations/function/537461746541667465725265736f757263654c6f7373"></a>
 
@@ -947,9 +948,9 @@ The badge a claim's outcome renders as in the docs (#407, #922, #1392).
 
 ## Module evidence
 
-**Evidence:** 88 outcomes · 88 by rows · CC 85
+**Evidence:** 90 outcomes · 90 by rows · CC 86
 
-**Mutation:** 87 variants · 84 by rows · 3 equivalent (Z3)
+**Mutation:** 89 variants · 86 by rows · 3 equivalent (Z3)
 
 ## Trust
 

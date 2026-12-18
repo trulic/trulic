@@ -16,10 +16,7 @@ namespace Trulic.Verification.Smt;
 
 public sealed partial class ConjectureSampler
 {
-    private sealed record FiniteGen(IReadOnlyList<object> Values, IReadOnlyList<BoundCheck> Checks, bool FillStrings = false) : ValueGen
-    {
-        public override bool HasChecks => Checks.Count > 0;
-    }
+    private sealed record FiniteGen(IReadOnlyList<object> Values, IReadOnlyList<BoundCheck> Checks, bool FillStrings = false) : ValueGen;
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Seeded equivalence samples are reproducible test inputs, not security values.")]

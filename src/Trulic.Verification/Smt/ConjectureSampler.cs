@@ -22,7 +22,7 @@ public sealed partial class ConjectureSampler
         Verified,   // No counter-example in any sample; reports evaluated case count and seed
         Failed,     // A sample produced a counter-example
         Unverified, // The Core-IR evaluator could not run a sample (a form it refuses)
-        Refused,    // Sampler declined; `Decline` says which of the four declines it was
+        Refused,    // The sampler declined for the reason in `Decline`.
     }
 
     public enum Decline
@@ -34,6 +34,8 @@ public sealed partial class ConjectureSampler
         BindingDomain,
 
         NoSampleReached,
+
+        AssertionUnreached,
     }
 
     public readonly record struct Result(
@@ -45,7 +47,10 @@ public sealed partial class ConjectureSampler
         IReadOnlyList<Coverage.OutcomeKey>? Taken = null,
         bool LandingThrew = false,
         VerificationFailureReason? Reason = null,
-        ThrownValidation? ThrownValidation = null);
+        ThrownValidation? ThrownValidation = null)
+    {
+        internal IReadOnlyList<int>? AcceptedPerAssertion { get; init; }
+    }
 
     internal static Result Sample(
         BoundForall conjecture,
@@ -169,18 +174,31 @@ public sealed partial class ConjectureSampler
         var crossedCount = ranked.Count;
         var phaseCases = BoundaryPhaseLength(sweepRadix, crossedCount);
 
+        var limit = Math.Clamp(caseCount, 0, DefaultCaseCount / 4);
+        var examples = Examples(conjecture, judge, limit).ToList();
+        var comparisons = ComparisonInputs(conjecture, bindings, limit);
+        var comparisonCount = comparisons.Length == 0 ? 0 : comparisons.Max(values => values.Count);
+        var prefix = examples.Count + comparisonCount;
         var casesRun = 0;
         var filterUnevaluated = 0;
         var recordExhausted = 0;
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
         {
-            var assignment = new Dictionary<string, object>(StringComparer.Ordinal);
+            var comparison = caseIdx - examples.Count;
+            var drawIndex = caseIdx - prefix;
+            var assignment = comparison < 0 ? examples[caseIdx] : new Dictionary<string, object>(StringComparer.Ordinal);
             var drawn = true;
             try
             {
-                for (int bindingIdx = 0; bindingIdx < bindings.Count && drawn; bindingIdx++)
+                for (int bindingIdx = 0; comparison >= 0 && bindingIdx < bindings.Count && drawn; bindingIdx++)
                 {
                     var binding = bindings[bindingIdx];
+                    var candidates = comparisons[bindingIdx];
+                    if (drawIndex < 0 && candidates.Count > 0)
+                    {
+                        assignment[binding.Name] = candidates[comparison % candidates.Count];
+                        continue;
+                    }
                     if (binding.Record is { } record)
                     {
                         var budget = RecordDrawBudget;
@@ -192,7 +210,7 @@ public sealed partial class ConjectureSampler
                     }
                     assignment[binding.Name] = Draw(
                         binding.TypeName, boundaries[bindingIdx], rng,
-                        caseIdx, crossedIndex[bindingIdx], crossedCount, sweepRadix);
+                        Math.Max(0, drawIndex), crossedIndex[bindingIdx], crossedCount, sweepRadix);
                 }
             }
             catch (Exception generatorFault)
@@ -246,23 +264,27 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        if (casesRun == 0)
+        var minimum = judge.Accepted.Length == 0 ? 0 : judge.Accepted.Min();
+        string Summary() => "samples per assertion (" +
+            string.Join(", ", judge.Accepted.Select((n, i) => $"{i + 1}: {n}")) + ")";
+        if (minimum == 0)
         {
-            var hasFilter = conjecture.Where is not null
-                || enclosingFunction.Checks.Length > 0
-                || bindings.Exists(b => b.AliasChecks.Count > 0 || b.Record is { HasChecks: true });
-            var cause = hasFilter
-                ? $"where clause / check constraints rejected all {caseCount} attempted samples"
-                : $"no samples were drawn (caseCount = {caseCount})";
+            var cause = caseCount == 0 ? "no assertions were evaluated (caseCount = 0)"
+                : casesRun == 0 ? $"no assertions were evaluated in {caseCount} attempted samples"
+                : $"some assertions were not evaluated in {caseCount} attempted samples";
             return new Result(Outcome.Refused,
-                $"{cause}, seed 0x{seed:X8}; no assertions were evaluated{Excluded(filterUnevaluated, recordExhausted)}",
-                seed, 0, Decline.NoSampleReached);
+                $"{cause}, seed 0x{seed:X8}; {Summary()}{Excluded(filterUnevaluated, recordExhausted)}",
+                seed, 0, casesRun == 0 ? Decline.NoSampleReached : Decline.AssertionUnreached)
+            { AcceptedPerAssertion = judge.Accepted };
         }
 
         return new Result(Outcome.Verified,
-            $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example"
-            + Excluded(filterUnevaluated, recordExhausted) + Truncated(phaseCases, caseCount),
-            seed, casesRun, Taken: judge.Taken());
+            $"sampled {minimum} cases, seed 0x{seed:X8}, no counter-example"
+            + (judge.Accepted.Length > 1 ? "; " + Summary() : "")
+            + Excluded(filterUnevaluated, recordExhausted)
+            + Truncated((int)Math.Min(int.MaxValue, (long)phaseCases + prefix), caseCount),
+            seed, minimum, Taken: judge.Taken())
+        { AcceptedPerAssertion = judge.Accepted };
     }
 
     private static (List<DrawnBinding> Bindings, Result? Refusal) ResolveBindings(
@@ -612,32 +634,21 @@ public sealed partial class ConjectureSampler
 
     private abstract record ValueGen
     {
-        public abstract bool HasChecks { get; }
-
         /// <summary>The type the generator draws values of.</summary>
         public BoundType? Type { get; init; }
     }
 
     private sealed record ScalarGen(
-        string BaseType, IReadOnlyList<BoundCheck> AliasChecks, List<object> Boundaries) : ValueGen
-    {
-        public override bool HasChecks => AliasChecks.Count > 0;
-    }
+        string BaseType, IReadOnlyList<BoundCheck> AliasChecks, List<object> Boundaries) : ValueGen;
 
-    private sealed record ListGen(ValueGen? Element) : ValueGen
-    {
-        public override bool HasChecks => Element?.HasChecks == true;
-    }
+    private sealed record ListGen(ValueGen? Element) : ValueGen;
 
     private sealed record RecordGen(
         string TypeName,
         IReadOnlyList<(string Name, ValueGen Gen)> Fields,
         IReadOnlyList<BoundCheck> Checks,
         IReadOnlyList<string> EqualityFields,
-        IReadOnlyList<BoundCheck> AliasChecks) : ValueGen
-    {
-        public override bool HasChecks => Checks.Count > 0 || AliasChecks.Count > 0 || Fields.Any(f => f.Gen.HasChecks);
-    }
+        IReadOnlyList<BoundCheck> AliasChecks) : ValueGen;
 
     internal const int MaxRecordDepth = 3;
 

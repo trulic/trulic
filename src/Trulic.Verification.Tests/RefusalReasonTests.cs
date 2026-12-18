@@ -170,22 +170,6 @@ public class RefusalReasonTests : IDisposable
             Assert.Equal(reason, ProofConjectureDispatcher.ConjectureReason(outcome, declined: null));
     }
 
-    /// <summary>
-    /// Every decline a refused sampling can be, and the exact reason it
-    /// reports.
-    /// </summary>
-    /// <remarks>
-    /// <para>One outcome, four declines, and they are not one family. An
-    /// <c>extern</c> target is the boundary Z3 reports as extern taint,
-    /// and a body-less target is a body the tier cannot read — the two
-    /// distinctions this change exists to draw. Giving all four
-    /// <c>RefusedOperator</c> told a reader that a missing generator and a
-    /// vacuous <c>where</c> were demand for a wider expression encoder, which
-    /// is the harm the equality reason was doing.</para>
-    /// <para>The population is the enum, so a decline added later fails here
-    /// rather than picking up a neighbour's reason, and a refusal that names no
-    /// decline throws rather than defaulting into one bucket.</para>
-    /// </remarks>
     [Fact]
     public void EverySamplerDecline_ReportsItsOwnReason()
     {
@@ -195,6 +179,7 @@ public class RefusalReasonTests : IDisposable
             (ConjectureSampler.Decline.BodylessTarget, VerificationFailureReason.OutOfModuleCall),
             (ConjectureSampler.Decline.BindingDomain, VerificationFailureReason.DischargeDeferred),
             (ConjectureSampler.Decline.NoSampleReached, VerificationFailureReason.DischargeDeferred),
+            (ConjectureSampler.Decline.AssertionUnreached, VerificationFailureReason.DischargeDeferred),
         };
 
         Assert.Equal(
@@ -212,18 +197,6 @@ public class RefusalReasonTests : IDisposable
             ProofConjectureDispatcher.ConjectureReason(ConjectureSampler.Outcome.Refused, declined: null));
     }
 
-    /// <summary>
-    /// The sampler's answer to a binding it cannot draw is a deferred
-    /// discharge, from a real run — not an operator the tier could not state.
-    /// </summary>
-    /// <remarks>
-    /// Red before the repair batch, where it read <c>RefusedOperator</c>. A raw
-    /// <c>String</c> is not in the day-one generator set (#279); nothing about
-    /// this claim is an operator, and the work that closes it is a generator.
-    /// This is the corpus-reachable one of the four declines, so it is the one
-    /// held at pipeline altitude; the other three are pinned on the mapping and
-    /// at each site.
-    /// </remarks>
     [Fact]
     public void AClaimTheSamplerCannotDraw_IsNotAnOperatorRefusal()
     {

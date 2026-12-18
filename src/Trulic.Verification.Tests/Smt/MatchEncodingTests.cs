@@ -593,8 +593,9 @@ public class MatchEncodingTests
         Assert.Equal((VerificationState.Verified, true, reason), (input.State, input.SampledCases is > 0, input.SolverRefusal));
 
         var expected = Assert.Single(run.Results, r => r.EntryName == "forall_H_one");
-        Assert.Equal((VerificationState.Refused, reason), (expected.State, expected.SolverRefusal));
-        Assert.Equal([("TRULIC3006", input.Line), ("TRULIC3008", expected.Line)],
+        Assert.Equal((VerificationState.Unverified, reason), (expected.State, expected.SolverRefusal));
+        Assert.Equal(0, expected.SampledCases);
+        Assert.Equal([("TRULIC3006", input.Line), ("TRULIC3007", expected.Line)],
             run.Diagnostics.Select(d => (d.Code, d.Location.Line)).OrderBy(d => d.Line));
     }
 

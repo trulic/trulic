@@ -24,7 +24,7 @@ public static class ProofClaimKeys
         return LogicHasher.Combine(contextHash, LogicHasher.HirNodeHash(block));
     }
 
-    internal static ulong For(
+    internal static (ulong Key, ulong Seed) For(
         string moduleName,
         BoundFunctionDecl subject,
         BoundForall block,
@@ -32,7 +32,8 @@ public static class ProofClaimKeys
     {
         ArgumentNullException.ThrowIfNull(subject);
         var targetFunction = $"{moduleName}.{subject.Name}";
-        return LogicHasher.ClaimHash(ContextHash(targetFunction, targetHashes), block, subject, targetFunction, targetHashes);
+        var seed = LogicHasher.ClaimHash(ContextHash(targetFunction, targetHashes), block, subject, targetFunction, targetHashes);
+        return (LogicHasher.WithExampleInputs(seed, subject, targetFunction, targetHashes), seed);
     }
 
     private static ulong ContextHash(string targetFunction, IReadOnlyDictionary<string, ulong>? targetHashes) =>

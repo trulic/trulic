@@ -165,14 +165,14 @@ A source measure of paths that sets no number of rows, with an optional project 
 _Avoid_: TCC (the retired name).
 
 **Forall claim**:
-A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function. Z3 attempts it first; when Z3 refuses, the sampler answers it with randomized inputs. Its badge is **Proven**, **Sampled(N)**, **Failed**, **Unverified** or **Refused**; see [the discharge states](docs/language-reference.md#693-four-state-outcome).
+A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function. Z3 attempts it first; when Z3 refuses, the sampler tries examples, boundaries and random inputs. Its badge is **Proven**, **Sampled(N)**, **Failed**, **Unverified** or **Refused**; see [the discharge states](docs/language-reference.md#693-four-state-outcome).
 _Avoid_: proof, conjecture (removed keywords).
 
 **Proven**:
 The badge of a forall claim Z3 discharged over the whole domain, defect-freedom included. The verification drivers can pass an index of proven claims to module VCs. No module VC asserts those claims ([ADR-0003](docs/adr/0003-whole-module-verification-conditions.md)). [#1260](https://github.com/trulic/trulic/issues/1260) decides whether a callee's proven claims become axioms.
 
 **Sampled(N)**:
-The badge of a forall claim Z3 refused and the sampler held on N cases. Evidence, never proof: its refusal still warns (`TRULIC3006`). The sampler refuses inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead), and the claim is then **Refused**.
+The badge of a forall claim Z3 refused and each assertion passed on at least N samples. A completed sample that misses an assertion leaves the claim **Unverified** unless another case fails ([ADR-0065](docs/adr/0065-evidence-for-each-sampled-assertion.md)). Evidence, never proof: its refusal still warns (`TRULIC3006`). The sampler refuses inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead), and the claim is then **Refused**.
 
 **Evidence** (of a decision outcome):
 What establishes that a decision outcome of a reported owner is exercised, strongest first (#1276): **by example** (an executed verify row took it), **by proof only** (a proven forall claim's domain reaches it), **sampled only** (a sampled claim's run took it), **unverified only** (an `Unverified` row, one whose run threw, took it: the report counts it, and it meets no obligation, #1281) and **dead** (Z3 proves no legal input reaches it). Source coverage credits each outcome with the strongest kind and reports the **mix**, the count per kind, never a bare percentage. See [docs/coverage.md](docs/coverage.md#what-a-proof-covers).

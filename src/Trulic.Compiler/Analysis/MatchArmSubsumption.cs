@@ -1415,7 +1415,7 @@ internal static class MatchArmSubsumption
         && (range.Upper > cell.Upper
             || range.Upper == cell.Upper && (range.UpperInclusive || !cell.UpperInclusive));
 
-    private static decimal? NextDecimal(decimal value)
+    internal static decimal? NextDecimal(decimal value)
     {
         var bits = decimal.GetBits(value);
         var coefficient = new System.Numerics.BigInteger((uint)bits[0])

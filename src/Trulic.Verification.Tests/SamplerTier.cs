@@ -40,7 +40,7 @@ internal static class SamplerTier
 
                     var sample = ConjectureSampler.Sample(
                         block, fn, hir,
-                        ProofClaimKeys.For(hir.Name, fn, block, targetHashes));
+                        ProofClaimKeys.For(hir.Name, fn, block, targetHashes).Seed);
                     return new VerificationResult(
                         EntryName: entryName,
                         SourceFile: i < modulePaths.Count ? modulePaths[i] : "",

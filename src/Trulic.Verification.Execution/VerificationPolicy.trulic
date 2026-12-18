@@ -323,22 +323,21 @@ pure ProofOutcomeState(outcome: ProofEngineOutcome): VerificationState
 }
 
 /// The state of a forall claim Z3 refused, from the sampler's state (#922).
-/// The sampler can only add evidence: a held sample makes the claim
-/// Verified (its badge reads sampled, not proven), and a counterexample
-/// makes it Failed. A sampler that refuses or cannot finish leaves Z3's
-/// refusal standing, so the claim stays Refused and still warns.
-pure SampledForallState(sampled: VerificationState): VerificationState
+/// A completed sample must reach each assertion. An unsupported generator
+/// leaves the proof refusal in place.
+pure SampledForallState(sampled: VerificationState, unreached: Boolean): VerificationState
   verify "Sampler outcome after a Z3 refusal" {
-    (VerificationState.Verified) == VerificationState.Verified
-    (VerificationState.Failed) == VerificationState.Failed
-    (VerificationState.Refused) == VerificationState.Refused
-    (VerificationState.Unverified) == VerificationState.Refused
+    (VerificationState.Verified, false) == VerificationState.Verified
+    (VerificationState.Failed, false) == VerificationState.Failed
+    (VerificationState.Refused, false) == VerificationState.Refused
+    (VerificationState.Refused, true) == VerificationState.Unverified
+    (VerificationState.Unverified, false) == VerificationState.Refused
   }
 {
   return match sampled {
     Verified => VerificationState.Verified
     Failed => VerificationState.Failed
-    Refused => VerificationState.Refused
+    Refused => unreached ? VerificationState.Unverified : VerificationState.Refused
     Unverified => VerificationState.Refused
   }
 }
