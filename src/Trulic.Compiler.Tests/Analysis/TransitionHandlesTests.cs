@@ -151,16 +151,19 @@ public class TransitionHandlesTests
 
     /// <summary>A bare member names no error union, and no group head
     /// declares one any more, so the check must name it.</summary>
-    [Fact]
-    public void AFactsCheckThatNamesNoErrorUnion_IsTRULIC2095()
+    [Theory]
+    [InlineData("Fused", 29)]
+    [InlineData("true ? Fused : LampError.Fused", 36)]
+    public void AFactsCheckThatNamesNoErrorUnion_IsTRULIC2095(string rejection, int column)
     {
-        var error = Assert.Single(Errors(Lamp("""
+        var error = Assert.Single(Errors(Lamp($$"""
                   Surge: _ => Broken
-                    check false rejects Fused
+                    check false rejects {{rejection}}
                   Restored: _ => unchanged
             """)));
 
         Assert.Equal(DiagnosticCodes.ProjectionRejectionWithoutContract, error.Code);
+        Assert.Equal((25, column), (error.Location.Line, error.Location.Column));
         Assert.Equal(
             "fact 'Surge' in union 'Lamp' rejects 'Fused', which names no error union; " +
                 "a fact is refused only through its own `check … rejects E.Member`",

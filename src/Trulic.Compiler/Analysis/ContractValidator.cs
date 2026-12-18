@@ -183,39 +183,6 @@ public sealed class ContractValidator
         }
     }
 
-    private static IEnumerable<BoundExpr> ResultFlowLeaves(BoundExpr value)
-    {
-        var unwrapped = HirBinder.Unwrap(value);
-        switch (unwrapped)
-        {
-            case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } expr }:
-                foreach (var leaf in ResultFlowLeaves(expr)) yield return leaf;
-                yield break;
-            case BoundConditional conditional:
-                foreach (var leaf in ResultFlowLeaves(conditional.Then)) yield return leaf;
-                foreach (var leaf in ResultFlowLeaves(conditional.Else)) yield return leaf;
-                yield break;
-            case BoundMatch match:
-                foreach (var arm in match.Arms)
-                    foreach (var leaf in ResultFlowLeaves(arm.Body))
-                        yield return leaf;
-                yield break;
-            case BoundTable table:
-                foreach (var row in table.Rows)
-                    foreach (var leaf in ResultFlowLeaves(row.Result))
-                        yield return leaf;
-                yield break;
-            case BoundBlock { Form: BoundBlockForm.Block } block:
-                if (block.Result is { } result)
-                    foreach (var leaf in ResultFlowLeaves(result))
-                        yield return leaf;
-                yield break;
-            default:
-                yield return unwrapped;
-                yield break;
-        }
-    }
-
     private void ValidateFactContract(string declName, BoundHandlesGroup group, VariantDomain error)
     {
         var analysis = _analysis!;
@@ -223,7 +190,7 @@ public sealed class ContractValidator
         var subject = $"the facts of `{group.Union.Head}` in '{declName}'";
         var uses = new List<RejectionUse>();
         var readsAValue = false;
-        foreach (var payload in FactPayloads(group).SelectMany(ResultFlowLeaves))
+        foreach (var payload in FactPayloads(group).SelectMany(ResultFlow.Leaves))
         {
             if (!TransitionRejections.ReadsAValue(payload))
             {

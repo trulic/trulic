@@ -327,6 +327,9 @@ public sealed partial class TypeChecker
                 case BoundLet { Annotation: { } annotation }:
                     CheckTypeRef(annotation);
                     break;
+                case BoundWith update:
+                    CheckWithExpr(update);
+                    break;
                 case BoundRecord record when !handledKinds.Contains(record):
                     CheckConstruction(hir, record.Written, record.Bare, record.Fields, record.Location, inPattern);
                     break;
@@ -1092,10 +1095,6 @@ public sealed partial class TypeChecker
             $"in function '{func.Name}'",
             cap => $"Function '{func.Name}' names capability '{cap}' more than once in its `using` clause.",
             clause);
-
-        // Check with-expressions in body (skip for bodiless stdlib functions)
-        if (func.Body is not null)
-            CheckWithExpressions(func.Body);
     }
 
     private void CheckCapabilityList(
@@ -1142,13 +1141,6 @@ public sealed partial class TypeChecker
             $"in transitions on '{host}'",
             cap => $"Transitions on '{host}' name capability '{cap}' more than once in their `using` clause.",
             transitions.Location);
-    }
-
-    private void CheckWithExpressions(BoundBlock body)
-    {
-        foreach (var node in HirWalk.DescendantsAndSelf(body))
-            if (node is BoundWith withExpr)
-                CheckWithExpr(withExpr);
     }
 
     private static (bool Fieldless, UnionDeclarationSyntax? Union)? FieldlessKind(ModuleAnalysis analysis, BoundType baseType) =>
@@ -1388,7 +1380,7 @@ public sealed partial class TypeChecker
                     continue;
             }
             foreach (var (head, refused) in heads.Select(h => (h, true)).Concat(rows.Select(h => (h, false))))
-                foreach (var leaf in declaration is BoundFunctionDecl ? ResultFlowLeaves(head) : [HirBinder.Unwrap(head)])
+                foreach (var leaf in declaration is BoundFunctionDecl ? Binding.ResultFlow.Leaves(head) : [HirBinder.Unwrap(head)])
                     if (leaf is BoundRecord braced
                         && RejectionForms.Resolve(braced) is { } form
                         && RejectionHeads.OwnedRejectionAt(braced, site, scope) is { } kind)
@@ -1436,7 +1428,7 @@ public sealed partial class TypeChecker
                 : null;
             if (decl is BoundFunctionDecl checkedFunction)
                 foreach (var check in checkedFunction.Checks)
-                    foreach (var head in ResultFlowLeaves(check.Rejects))
+                    foreach (var head in Binding.ResultFlow.Leaves(check.Rejects))
                         if (head is BoundCall { Arguments.Length: > 0 }
                             && _activeAnalysis is { } active && !RejectionHeads.ReadsValue(head, active)
                             && RejectionHeads.OwnedRejectionAt(head,
@@ -1454,7 +1446,7 @@ public sealed partial class TypeChecker
                     var site = new RejectionHeadSite(Channels: channels, BareFunctions: active.BareFunctionNames);
                     foreach (var reject in FindRejectStatements(body))
                     {
-                        foreach (var head in ResultFlowLeaves(reject.Error))
+                        foreach (var head in Binding.ResultFlow.Leaves(reject.Error))
                         {
                             if (head is not BoundCall { Arguments.Length: > 0 } call
                                 || RejectionForms.Resolve(call) is not { } form
@@ -1714,7 +1706,7 @@ public sealed partial class TypeChecker
             foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
                 CheckWrittenOwners($"fact '{fact.Name}'",
                     fact.Arrows.SelectMany(arrow => arrow.Checks).Select(check => check.Rejects)
-                        .Where(TransitionRejections.ReadsAValue),
+                        .Where(TransitionRejections.IsValuePayload),
                     valueRejects: true);
         foreach (var entry in transitions.Entries)
         {
@@ -1751,8 +1743,9 @@ public sealed partial class TypeChecker
         {
             var unwrapped = HirBinder.Unwrap(head);
             var analysis = _activeAnalysis ?? _analysis;
-            if ((hasFields || valueRejects) && analysis is not null
-                && TransitionRejections.ReadsAValue(unwrapped))
+            if (analysis is not null && (valueRejects
+                ? TransitionRejections.IsValuePayload(unwrapped)
+                : hasFields && TransitionRejections.ReadsAValue(unwrapped)))
             {
                 if (ValueRejection(subject, unwrapped, analysis, valueRejects) is { } refused
                     && (_ownerReported ??= []).Add(unwrapped.Location))
@@ -1789,7 +1782,18 @@ public sealed partial class TypeChecker
     {
         var value = head.Type ?? analysis.Facts.TypeOf(head.Syntax);
         if (value is null)
-            return null;
+        {
+            if (!transition || analysis.Facts.DisagreementsBelow(head.Syntax) is not [var conflict, ..])
+                return null;
+            var mixed = TransitionRejections.ValueError(conflict.Earlier, analysis) is not null
+                && TransitionRejections.ValueError(conflict.Other, analysis) is not null;
+            return new Diagnostic(
+                mixed ? DiagnosticCodes.MixedTransitionRejectionUnions : DiagnosticCodes.NonErrorTransitionRejectionType,
+                $"The branches of the rejection in {subject} give '{conflict.Earlier.Name.Format()}' and '{conflict.Other.Name.Format()}'. "
+                    + "Each branch must give a member of the same declared error.",
+                DiagnosticSeverity.Error,
+                conflict.Result.Location);
+        }
         var spelled = RejectionForms.Resolve(head)?.Spelling ?? head.Spelling;
         var target = head is BoundCall call ? HirBinder.Unwrap(call.Callee) : head;
         var field = target switch
@@ -1844,11 +1848,10 @@ public sealed partial class TypeChecker
             return;
         var analysis = _activeAnalysis ?? _analysis;
         var index = ChannelIndex();
-        foreach (var head in forms)
+        foreach (var head in forms.SelectMany(Binding.ResultFlow.Leaves))
         {
-            var unwrapped = HirBinder.Unwrap(head);
-            if (RejectionForms.Resolve(unwrapped) is not { Owner: null } bare
-                || analysis is not null && TransitionRejections.ReadsAValue(unwrapped))
+            if (RejectionForms.Resolve(head) is not { Owner: null } bare
+                || analysis is not null && TransitionRejections.ReadsAValue(head))
                 continue;
             var owners = index.CaseCandidates(bare.Variant).Domains
                 .Where(e => e.IsError && !index.IsForeignPrivate(e))
@@ -1961,7 +1964,7 @@ public sealed partial class TypeChecker
                 });
         }
 
-        foreach (var head in function.Checks.SelectMany(check => ResultFlowLeaves(check.Rejects)))
+        foreach (var head in function.Checks.SelectMany(check => Binding.ResultFlow.Leaves(check.Rejects)))
         {
             var (_, judged) = RejectionHeads.ReadClauseFreeReject(head, analysis);
             string? refusedType = judged switch
@@ -2143,39 +2146,6 @@ public sealed partial class TypeChecker
         foreach (var node in HirWalk.DescendantsAndSelf(root))
             if (node is BoundReject reject)
                 yield return reject;
-    }
-
-    private static IEnumerable<BoundExpr> ResultFlowLeaves(BoundExpr value)
-    {
-        var unwrapped = HirBinder.Unwrap(value);
-        switch (unwrapped)
-        {
-            case BoundConditional conditional:
-                foreach (var leaf in ResultFlowLeaves(conditional.Then)) yield return leaf;
-                foreach (var leaf in ResultFlowLeaves(conditional.Else)) yield return leaf;
-                yield break;
-            case BoundMatch match:
-                foreach (var arm in match.Arms)
-                    foreach (var leaf in ResultFlowLeaves(arm.Body))
-                        yield return leaf;
-                yield break;
-            case BoundTable table:
-                foreach (var row in table.Rows)
-                    foreach (var leaf in ResultFlowLeaves(row.Result))
-                        yield return leaf;
-                yield break;
-            case BoundBlock { Form: BoundBlockForm.Statement }:
-                yield return unwrapped;
-                yield break;
-            case BoundBlock block:
-                if (block.Result is { } result)
-                    foreach (var leaf in ResultFlowLeaves(result))
-                        yield return leaf;
-                yield break;
-            default:
-                yield return unwrapped;
-                yield break;
-        }
     }
 
     private static IEnumerable<BoundNode> CodeRoots(BoundModule hir)

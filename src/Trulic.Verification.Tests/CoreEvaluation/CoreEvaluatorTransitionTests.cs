@@ -11,6 +11,40 @@ namespace Trulic.Verification.Tests.CoreEvaluation;
 /// capability the run gives, a fact that rejects mid-replay, and rows that fail.</summary>
 public sealed class CoreEvaluatorTransitionTests(ITestOutputHelper output)
 {
+    [Theory]
+    [InlineData("x == 0 ? E.Bad : E.Worse")]
+    [InlineData("match x { 0 => E.Bad, _ => E.Worse }")]
+    [InlineData("table (x) { (0) => E.Bad, (_) => E.Worse }")]
+    public void ConditionalRejection_SelectsTheSameCaseAsEmittedCode(string rejection)
+    {
+        var source = $$"""
+            module Test.Clause
+            error E { Bad, Worse }
+            union Light { Off, On }
+            shape Lamp {
+              State: Light
+              transitions on State {
+                Go(x: Integer): Off => On check x > 0 rejects {{rejection}}
+                verify "checks" {
+                  Go(Lamp { State: Light.Off }, 1) is { State: Light.On }
+                  Go(Lamp { State: Light.Off }, 0) rejects E.Bad
+                  Go(Lamp { State: Light.Off }, -1) rejects E.Worse
+                  Go(Lamp { State: Light.On }, -1) rejects NotAllowed
+                }
+              }
+            }
+            """;
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("lamp.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran && comparison.Compared == 4, comparison.Report);
+        Assert.Empty(comparison.Mismatches);
+        Assert.Empty(comparison.Refusals);
+        var evaluator = Trulic.Compiler.CoreIr.Evaluation.CoreEvaluator.Build(modules, paths, config: null);
+        var rows = CoreEvaluatorParity.Run(evaluator, filter: null, default);
+        Assert.Equal(4, rows.Count);
+        Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.Result!.State));
+    }
+
     internal const string Fixture = """
         module Probe.Transitions
 
