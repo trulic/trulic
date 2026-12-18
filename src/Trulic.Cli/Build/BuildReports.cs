@@ -6,6 +6,7 @@ using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
+using BuildProblemKind = Trulic.Verification.VerificationPolicy.BuildProblemKind;
 using ClaimKind = Trulic.Verification.VerificationPolicy.ClaimKind;
 using ReportKind = Trulic.Cli.CliPolicy.ReportKind;
 
@@ -27,10 +28,16 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
     public void Error(string name, string file, string? detail = null) =>
         Add(new(name, file, 0, 0, detail ?? name, BuildProblemKind.Error));
 
-    public void Abort(string cause, string file, IReadOnlyList<AttributedDiagnostic> errors)
+    public void Abort(string cause, string file, IReadOnlyList<AttributedDiagnostic> errors,
+        IReadOnlyList<ParsedModule>? modules = null)
     {
         var location = errors.Count == 0 ? new SourceLocation(0, 0) : errors[0].Diagnostic.Location;
-        var lines = errors.Select(e => e.Diagnostic.Code + DiagnosticOutput.Location(e.Diagnostic, e.SourceFile));
+        var redaction = new DocDiagnosticRedaction(modules ?? []);
+        var lines = errors.Select(e =>
+        {
+            var diagnostic = redaction.ToDocDiagnostic(e.Diagnostic, e.ModuleName, e.SourceFile);
+            return $"{diagnostic.Code}: {diagnostic.Message}" + DiagnosticOutput.Location(e.Diagnostic, e.SourceFile);
+        });
         Add(new("trulic compile (aborted)", file, location.Line, location.Column,
             $"Build aborted: {cause}.\n" + string.Join("\n", lines), BuildProblemKind.Aborted));
     }
@@ -59,7 +66,10 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
 
         foreach (var row in run.Results)
         {
-            if (claims.Contains(row)) continue;
+            var diagnosed = claims.Contains(row);
+            if (diagnosed && row.State != VerificationState.Verified
+                && !(row.State == VerificationState.Refused && VerificationStatePolicy.IsForall(row)))
+                continue;
             var module = names[row.SourceFile].FirstOrDefault();
             var hide = redaction.ProtectsResult(module, new SourceLocation(row.Line, row.Column),
                 row.Message, row.Actual, row.Expected);
@@ -82,6 +92,7 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
             }
 
             _rows.Add(hide ? row with { Message = message, Actual = null, Expected = null } : row);
+            if (diagnosed) continue;
             if (row.State == VerificationState.Refused && failOn?.Contains(row.State) == true)
                 Reject(row, "refused");
             if (failOnSampled && row.State == VerificationState.Verified && row.SampledCases is not null)
@@ -95,7 +106,7 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
 
     private void Reject(VerificationResult row, string state) =>
         Add(new($"verify.failOn {state} {row.EntryName}", row.SourceFile, row.Line, row.Column,
-            $"verify.failOn rejects a {state} claim on {row.TargetFunction}."));
+            $"verify.failOn rejects a {state} claim on {row.TargetFunction}.", BuildProblemKind.Failure));
 
     private void Diagnostic(AttributedDiagnostic item, DocDiagnosticRedaction redaction, string configFile)
     {
@@ -125,7 +136,7 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
         foreach (var row in MutationBaseline.SkippedRowsOf(run).DistinctBy(r => r.TargetFunction))
             if (targets.Contains(row.TargetFunction))
                 Add(new($"Mutation skipped {row.TargetFunction}", row.SourceFile, row.Line, row.Column,
-                    $"Mutation analysis skipped because {row.EntryName} was {row.State}."));
+                    $"Mutation analysis skipped because {row.EntryName} was {row.State}.", BuildProblemKind.Failure));
     }
 
     public int Write(string? protectedRoot = null)

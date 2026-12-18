@@ -64,14 +64,8 @@ public static class TrxExporter
             Add(r.EntryName, Where(r), OutcomeFor(r.State), BuildOutputMessage(r));
         foreach (var p in problems)
         {
-            var outcome = p.Kind switch
-            {
-                BuildProblemKind.Excluded => "NotExecuted",
-                BuildProblemKind.Error => "Error",
-                _ => "Failed",
-            };
-            var prefix = p.Kind == BuildProblemKind.Aborted ? "State: Unverified\nMessage: " : "";
-            Add(p.Name, p.Location, outcome, $"{prefix}{p.Message}\nSource: {p.Location}");
+            var prefix = p.Kind is BuildProblemKind.Variants.Aborted ? "State: Unverified\nMessage: " : "";
+            Add(p.Name, p.Location, p.Outcome.Trx, $"{prefix}{p.Message}\nSource: {p.Location}");
         }
 
         var summary = new XElement(Ns + "ResultSummary",

@@ -428,7 +428,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 if (obligations.Count > 0) results.Project(run, obligations, system.ConfigPath);
                 var other = errorsBeforeRun.Except(obligations).ToList();
                 if (other.Count > 0)
-                    results.Abort("compilation errors", other[0].SourceFile ?? displayRoot, other);
+                    results.Abort("compilation errors", other[0].SourceFile ?? displayRoot, other, run.Modules);
             }
 
             var abortDocErrors = 0;

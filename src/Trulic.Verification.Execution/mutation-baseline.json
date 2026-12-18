@@ -2,6 +2,40 @@
   "SchemaVersion": "0.5",
   "Catalog": 9,
   "Declarations": {
+    "Trulic.Verification.VerificationPolicy.BuildOutcome": {
+      "Logic": "644862efa706efb7",
+      "Rows": "7be93ffa08d92f8b",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.Verification.VerificationPolicy.BuildProblemKind": {
+      "Logic": "f3e672388ab6b914",
+      "Rows": "f3f38d852d3886a3",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Verification.VerificationPolicy.ClaimBadge": {
       "Logic": "dd903841f3afea44",
       "Rows": "e1a3b0a0f64c8aca",
@@ -1855,6 +1889,23 @@
           "InDenominator": true
         }
       ]
+    },
+    "Trulic.Verification.VerificationPolicy.ReportOutcome": {
+      "Logic": "8acead80b393f4ca",
+      "Rows": "f3f38d852d3886a3",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
     },
     "Trulic.Verification.VerificationPolicy.SampledForallState": {
       "Logic": "077bdb5f073220b7",

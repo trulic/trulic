@@ -520,8 +520,18 @@ public sealed class FailedBuildDocsTests : IDisposable
               return match pin { <= 8765431 => true, >= 8765433 => false }
             }
             """);
-        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile",
+            ["--report", "junit=cases.xml", "--report", "trx=cases.trx"]);
         Assert.Equal(1, exit);
+        BuildReportTests.Check(root, ("Gate_both_Case1", "Passed"), ("Gate_both_Case2", "Passed"),
+            ("vc.table.reach.Gate.10_22", "Passed"), ("vc.table.reach.Gate.10_42", "Passed"),
+            ("TRULIC3027 Demo.SecretDecision.Gate (10,10)", "Failed"));
+        foreach (var file in new[] { "cases.xml", "cases.trx" })
+        {
+            var xml = File.ReadAllText(Path.Combine(root, file));
+            Assert.Contains(redact ? "(Failed): [redacted]" : "pin = 8765432", xml);
+            if (redact) Assert.DoesNotContain("8765432", xml);
+        }
         using var docs = JsonDocument.Parse(ReadGenerated(root, "docs.json"));
         var gap = Assert.Single(docs.RootElement.GetProperty("build").GetProperty("diagnostics").EnumerateArray(),
             d => d.GetProperty("code").GetString() == "TRULIC3027");

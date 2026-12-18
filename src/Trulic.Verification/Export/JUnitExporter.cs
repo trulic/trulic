@@ -17,8 +17,8 @@ public static class JUnitExporter
     {
         ArgumentNullException.ThrowIfNull(results);
 
-        var errors = problems.Count(p => p.Kind == BuildProblemKind.Error);
-        var excluded = problems.Count(p => p.Kind == BuildProblemKind.Excluded);
+        var errors = problems.Count(p => p.Outcome.JUnit == "error");
+        var excluded = problems.Count(p => p.Outcome.JUnit == "skipped");
         var failures = results.Count(r => r.State.ToPolicy().CountsAsFailure()) + problems.Count - errors - excluded;
         var skipped = results.Count(r => r.State.ToPolicy().CountsAsSkipped()) + excluded;
         var now = System.DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
@@ -43,21 +43,14 @@ public static class JUnitExporter
 
     private static XElement BuildCase(BuildProblem p)
     {
-        var (outcome, type) = p.Kind switch
-        {
-            BuildProblemKind.Error => ("error", "Infrastructure"),
-            BuildProblemKind.Excluded => ("skipped", "Excluded"),
-            BuildProblemKind.Aborted => ("failure", "Unverified"),
-            _ => ("failure", "Build"),
-        };
         return new XElement("testcase",
             new XAttribute("name", p.Name),
             new XAttribute("classname", "Trulic.Build"),
             new XAttribute("file", p.File),
             p.Line > 0 ? new XAttribute("line", p.Line) : null,
-            new XElement(outcome,
+            new XElement(p.Outcome.JUnit,
                 new XAttribute("message", p.Message),
-                new XAttribute("type", type),
+                new XAttribute("type", p.Outcome.JUnitType),
                 $"{p.Message}\nSource:   {p.Location}"));
     }
 

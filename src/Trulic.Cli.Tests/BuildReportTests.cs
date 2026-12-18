@@ -60,6 +60,14 @@ public sealed class BuildReportTests : IDisposable
             {
                 "Failed" => "failure", "Error" => "error", "NotExecuted" => "skipped", _ => null,
             }, item.Elements().SingleOrDefault()?.Name.LocalName);
+            if ((string?)item.Attribute("classname") == "Trulic.Build")
+                Assert.Equal(outcome switch
+                {
+                    "NotExecuted" => "Excluded",
+                    "Error" => "Infrastructure",
+                    _ when name == "trulic compile (aborted)" => "Unverified",
+                    _ => "Build",
+                }, (string?)item.Elements().Single().Attribute("type"));
             Assert.StartsWith((string)item.Attribute("file")!, definition.Element(ns + "Description")!.Value);
         }
         var failed = expected.Count(x => x.Outcome == "Failed");
@@ -175,6 +183,34 @@ public sealed class BuildReportTests : IDisposable
         Write("trulic.json", $$$"""{"verify":{"failOn":["{{{state}}}"]}}""");
         Compile(1);
         Check(_root, (row, "Passed"), (claim, outcome), ($"verify.failOn {state} {claim}", "Failed"));
+
+        var (code, owner) = state == "refused" ? ("TRULIC3008", "Test.Verify.Refused.Half") : ("TRULIC3006", "Test.Verify.Clean.Id");
+        Write("trulic.json", $$$"""{"diagnostics":{"{{{code}}}":"error"},"verify":{"failOn":["{{{state}}}"]}}""");
+        Compile(1);
+        Check(_root, (row, "Passed"), (claim, outcome), ($"{code} {owner} (7,3)", "Failed"));
+    }
+
+    [Fact]
+    public void ARefusedCoverageCheckFailsOnceAndKeepsTheOptionalRefusals()
+    {
+        Write("trulic.json", Minimum);
+        Write("Module.trulic", """
+            module Audit.Bands
+            pure Fees(ks: List<Integer>): List<Integer>
+              verify "rates" { ([19, 21, 20]) == [5, 12] }
+            {
+              return ks.filter(k => k != 20).map(k => match k { < 20 => 5, > 20 => 12 })
+            }
+            """);
+        Compile(1);
+        Check(_root, ("Fees_rates", "Passed"), ("vc.table.reach.Fees.5_53", "NotExecuted"),
+            ("vc.table.reach.Fees.5_64", "NotExecuted"), ("TRULIC3027 Audit.Bands.Fees (5,43)", "Failed"));
+        foreach (var file in new[] { "cases.xml", "cases.trx" })
+        {
+            var xml = File.ReadAllText(Path.Combine(_root, file));
+            Assert.Contains("(Refused): Cannot establish decision coverage. The verifier cannot determine which inputs reach this decision.", xml);
+            Assert.DoesNotContain("k = 20", xml);
+        }
     }
 
     [Fact]
@@ -269,6 +305,36 @@ public sealed class BuildReportTests : IDisposable
         var junit = XElement.Load(Path.Combine(_root, "cases.xml"));
         Assert.Equal(1, (int)junit.Attribute("errors")!);
         Assert.Equal("Cannot write trx", (string?)Assert.Single(junit.Descendants("error")).Parent!.Attribute("name"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("@Secret ")]
+    public void AnAbortExplainsAnInvalidValueUnlessItIsProtected(string tag)
+    {
+        Write("trulic.json", Minimum);
+        Write("Module.trulic", $$"""
+            module Store
+            tag Secret propagates redacts
+            error Fault { Bad }
+            type Qty: Integer check value > 0 rejects Fault.Bad
+              verify "valid" { (1) == 1
+                (0) rejects Fault.Bad }
+            pure Double(q: {{tag}}Qty): Integer
+              verify "bad" { (-7234567) == 0 }
+            { return q * 2 }
+            """);
+        Compile(1);
+        Check(_root, ("trulic compile (aborted)", "Failed"));
+        var message = tag.Length == 0
+            ? "-7234567 is not a valid Qty: it fails `value > 0` (Fault.Bad). The value fails on every path, so a declared rejection does not make it valid."
+            : "[redacted]";
+        foreach (var file in new[] { "cases.xml", "cases.trx" })
+        {
+            var xml = File.ReadAllText(Path.Combine(_root, file));
+            Assert.Contains($"TRULIC2173: {message} Module.trulic(8,19)", XElement.Parse(xml).Value);
+            if (tag.Length > 0) Assert.DoesNotContain("7234567", xml);
+        }
     }
 
     [Fact]

@@ -27,7 +27,7 @@ Otherwise a wrong example could hide a survivor.
 We keep the green baseline from [ADR-0019](0019-mutation-analysis-native-model.md).
 A row that already fails cannot distinguish a variant.
 A subset of the rows would measure a different contract.
-Other declarations keep their own results.
+Other declarations keep their own results. The [CI reports](../getting-started.md#ci-reports) distinguish a skipped measurement from a survivor.
 
 A missing outcome fails the build even when the build can measure other variants.
 The build excludes edits that require that outcome and records which outcomes it excluded in the rows hash.

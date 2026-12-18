@@ -249,7 +249,7 @@ trulic compile fix --check
 
 **There is one build.** `trulic compile` always runs every claim — `verify` rows, `verify … forall` claims and module checks — and the proof cache under `.trulic/` is the one the language server reads, so a claim the editor discharged is not discharged again. A failed build — whether from a parse error, analysis error, failed claim, or unmet obligation — still refreshes `docs/generated` as a unit with the build failure, diagnostics, valid independent modules, and unavailable modules before exiting 1, so the pages never lag behind the current attempt (#939).
 
-**`verify.failOn` in `trulic.json` selects the failing states.** The default set holds `failed` and `unverified`; `refused` is warning-level. `"verify": { "failOn": ["failed", "unverified", "refused"] }` adds `refused`. With `["failed"]`, an unverified claim leaves the set, but an [unverified `verify` row still fails the build](language-reference.md#612-mutation-analysis). Use `"sampled"` to fail a `forall` claim that Z3 refused and sampling held. Use `[]` for the empty set. A value outside those states is an error (`TRULIC4001`).
+**`verify.failOn` in `trulic.json` selects the failing states.** The default set holds `failed` and `unverified`. An optional refusal gives a warning. A refusal to prove required decision coverage stops the build. `"verify": { "failOn": ["failed", "unverified", "refused"] }` adds `refused`. With `["failed"]`, an unverified claim leaves the set, but an [unverified `verify` row still fails the build](language-reference.md#612-mutation-analysis). Use `"sampled"` to fail a `forall` claim that Z3 refused and sampling held. Use `[]` for the empty set. A value outside those states is an error (`TRULIC4001`).
 
 **The verdict names the states it left out.** For example, `Build passed (1 refused excluded by the default failing set — see the rows above).` The [minimum evidence rules](language-reference.md#661-contract-verification-obligations) still apply with `[]`. A surviving mutation fails the build, even on a private helper.
 
@@ -264,15 +264,16 @@ trulic compile fix --check
 | Result | JUnit | TRX |
 | --- | --- | --- |
 | Verified example or claim | Pass | `Passed` |
-| Failed or unverified example | `failure` | `Failed` |
-| Optional refusal or claim outside `verify.failOn` with no error diagnostic | `skipped` | `NotExecuted` |
+| Failed or unverified example or required claim | `failure` | `Failed` |
+| Optional refusal, or failed or unverified claim that the build excludes | `skipped` | `NotExecuted` |
 | Unmet obligation, error diagnostic or failed mutation check | `failure` | `Failed` |
 | Verification infrastructure error, cancellation or output failure | `error` | `Error` |
 
 For example, two fee examples can pass while a change from `>` to `>=` survives at 20 kg.
 Each report then has three results, with one failure for `TRULIC3017`.
 A failed example keeps its result. Its declaration gets a separate failure for the skipped mutation check.
-A stricter `verify.failOn` adds a failure for a refusal or a sample and keeps the original claim result.
+A stricter `verify.failOn` adds a failure for an optional refusal or a sample and keeps the original claim result.
+If you also raise the diagnostic to an error, the report counts the failure once.
 A mandatory claim and its diagnostic count once. The detail gives the claim state, even when the verifier refused the claim.
 Report totals include build checks. Only the examples supply example evidence.
 
