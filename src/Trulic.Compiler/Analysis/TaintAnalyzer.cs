@@ -1456,10 +1456,11 @@ public static class TaintAnalyzer
         {
             var context = _modules[module.Name];
             var analysis = module.Analysis;
-            if (TransitionFacts.GroupOf(block, sequence, analysis, TransitionFacts.UnionsIn(analysis)) is not { } group)
-                return ([], false);
+            if (TransitionFacts.GroupOf(block, sequence, analysis, TransitionFacts.UnionsIn(analysis)) is not { } group
+                || context.Bind(group.Union) is not { } union)
+                return ([], true);
 
-            var domain = context.Bind(group.Union) is { } union ? context.VariantDomainOf(union) : null;
+            var domain = context.VariantDomainOf(union);
             var fields = record?.Fields ?? [];
             var current = new HashSet<string>();
             var state = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
@@ -1471,10 +1472,10 @@ public static class TaintAnalyzer
                 current.UnionWith(initial);
             foreach (var element in sequence.Elements)
             {
-                var variant = TransitionGraph.TargetName(element) ?? TransitionFacts.SpelledCase(element);
-                if (variant is null) continue;
+                // A function can return any case. Only a constructor binds its arguments directly to payload fields.
+                var variant = TransitionFacts.KnownCaseOf(element, union);
                 var arrows = TransitionFacts.ArrowsOf(group, variant);
-                if (arrows.Count == 0) continue;
+                if (arrows.Count == 0) return ([], true);
                 if (block.TargetField is { } targetField)
                     state[targetField] = current;
                 var next = new HashSet<string>();
@@ -1487,7 +1488,7 @@ public static class TaintAnalyzer
                     foreach (var source in arrow.SourcePatterns)
                         BindPayloadPattern(scope, source, current, record is null ? state : null, source.Slot, context);
                     if (fact.HeadPattern is { } head)
-                        BindFact(scope, head, element, domain?.PayloadOf(variant), context);
+                        BindFact(scope, head, element, variant is null ? null : domain?.PayloadOf(variant), context);
 
                     visit(arrow, value => InferExpressionTags(value, null, context, scope).Overlaps(_protectedTags));
 

@@ -263,6 +263,69 @@ public sealed class FailedBuildDocsTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void ExampleFields_ProtectTypeCaseFactsThroughProjectionsAndCalls(bool passes)
+    {
+        var root = ExampleLibrary();
+        var expected = passes ? 93847162 : 93847165;
+        File.WriteAllText(Path.Combine(root, "Use.trulic"), $$"""
+            module Audit.Use
+            import Audit.Lib as L
+            union Input(Leaf)
+            private pure AsLeaf(l: Leaf): Leaf { return l }
+            private pure AsInput(l: Leaf): Input { return l }
+            union State {
+                Idle
+                Got(N: Integer, Code: Integer)
+                transitions {
+                    init Idle
+                    Input { Leaf l: _ => Got { N: l.V, Code: l.Open } }
+                    verify "read" {
+                        [Item.One.Part] == Got { N: {{expected}}, Code: 24 }
+                        [L.Item.One.Part] == Got { N: 93847162, Code: 24 }
+                        [AsLeaf(Item.One.Part)] == Got { N: 93847162, Code: 24 }
+                        [AsInput(Item.One.Part)] == Got { N: 93847162, Code: 24 }
+                    }
+                }
+            }
+            """);
+        var module = CompileExamples(root, passes);
+        var rows = module["unions"]![1]!["transitionGraph"]!["verifications"]![0]!["assertions"]!.AsArray();
+        Assert.Equal([passes ? "verified" : "failed", "verified", "verified", "verified"],
+            rows.Select(row => row!["example"]!["result"]!["kind"]!.GetValue<string>()));
+        Assert.All(rows, row => Assert.Equal("Got { N: [redacted], Code: 24 }", row!["expected"]!["value"]!["text"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void ExampleFields_ProtectThePayloadWhenACallChoosesTheFact()
+    {
+        var root = ExampleLibrary();
+        File.WriteAllText(Path.Combine(root, "Use.trulic"), """
+            module Audit.Use
+            import Audit.Lib as L
+            union Ev { Add(N: Integer) }
+            private pure Event(n: Integer): Ev { return Ev.Add(n) }
+            union State {
+                Idle
+                Got(N: Integer)
+                transitions {
+                    init Idle
+                    Ev { Add(n): _ => Got(n) }
+                    verify "read" {
+                        [Event(L.Item.One.Part.V)] == Got(93847162)
+                        [Event(Item.One.Part.Open)] == Got(24)
+                    }
+                }
+            }
+            """);
+        var module = CompileExamples(root, true);
+        var rows = module["unions"]![1]!["transitionGraph"]!["verifications"]![0]!["assertions"]!.AsArray();
+        Assert.Equal(["Got([redacted])", "Got(24)"],
+            rows.Select(row => row!["expected"]!["value"]!["text"]!.GetValue<string>()));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void ExampleFields_ProtectOnlyTheCommandWritesThatDependOnThem(bool passes)
     {
         var root = ExampleLibrary();

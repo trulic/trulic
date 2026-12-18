@@ -10,9 +10,25 @@ namespace Trulic.Compiler.Analysis;
 
 internal static class TransitionFacts
 {
-    internal static IReadOnlyList<(BoundTransitionEntry Fact, BoundTransitionArrow Arrow)> ArrowsOf(BoundHandlesGroup group, string variant) =>
+    internal static string? KnownCaseOf(BoundExpr element, BoundType union)
+    {
+        var conversion = element is BoundConversion converted ? converted.Conversion : null;
+        if (conversion is BoundConversionKind.Path path)
+            conversion = path.Then;
+        if (conversion is BoundConversionKind.ToCase injected && ModuleAnalysis.SameType(injected.Union, union))
+            return injected.Case;
+
+        var value = HirBinder.Unwrap(element);
+        if (BoundModule.SymbolOf(value) is BoundVariantSymbol variant && ModuleAnalysis.SameType(variant.Owner, union))
+            return variant.Name;
+        return value is BoundRecord { Type: { } type } && ModuleAnalysis.SameType(type, union)
+            ? TransitionGraph.TargetName(value)
+            : null;
+    }
+
+    internal static IReadOnlyList<(BoundTransitionEntry Fact, BoundTransitionArrow Arrow)> ArrowsOf(BoundHandlesGroup group, string? variant) =>
         [.. group.Facts
-            .Where(fact => string.Equals(fact.Name, variant, StringComparison.Ordinal))
+            .Where(fact => variant is null || string.Equals(fact.Name, variant, StringComparison.Ordinal))
             .SelectMany(fact => fact.Arrows.Select(arrow => (fact, arrow)))];
 
     internal static IReadOnlyList<(FactSyntax Fact, TransitionArrowSyntax Arrow)> ArrowsOf(
