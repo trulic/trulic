@@ -22,6 +22,21 @@ public sealed record CorpusRow(string Name, string State, string SourceFile, int
 }
 
 /// <summary>
+/// A TRX row for a build check rather than an example, such as a coverage
+/// diagnostic or a skipped mutation step. It carries the TRX outcome, because
+/// a build check has no four-state word (ADR-0002).
+/// </summary>
+public sealed record BuildCheckRow(string Name, string Outcome, string SourceFile, int Line, int Column)
+{
+    public override string ToString() => string.Format(
+        CultureInfo.InvariantCulture,
+        "{0} [{1}] {2}({3},{4})", Name, Outcome, SourceFile, Line, Column);
+}
+
+/// <summary>The TRX <c>ResultSummary</c>: its outcome and its counters.</summary>
+public sealed record TrxSummary(string Outcome, int Total, int Passed, int Failed, int Error, int NotExecuted);
+
+/// <summary>
 /// A corpus prepared for the dogfood gate: the domain assembly an adopter's
 /// build produces, and the rows <c>trulic compile</c> reports for the same
 /// <c>.trulic</c> files.
@@ -54,7 +69,12 @@ public abstract class DogfoodCorpus
     /// <param name="corpusPath">
     /// The corpus the CLI copies and builds, relative to the repository root.
     /// </param>
-    protected DogfoodCorpus(string project, string systemRoot, string corpusPath)
+    /// <param name="buildChecks">
+    /// The names of the TRX rows the CLI reports for build checks. Every other
+    /// row must be an example that states its four-state word.
+    /// </param>
+    protected DogfoodCorpus(
+        string project, string systemRoot, string corpusPath, IReadOnlyCollection<string>? buildChecks = null)
     {
         var configuration = DotnetCli.Configuration;
         RepositoryRoot = Path.GetFullPath(DotnetCli.Recorded("TrulicRepositoryRoot"));
@@ -85,14 +105,14 @@ public abstract class DogfoodCorpus
             CliExitCode = verify.ExitCode;
             CliLog = verify.Output;
             CliRecordedMutations = File.Exists(Path.Combine(copy, ".trulic", "mutation-results.json"));
-            CliRows = File.Exists(report)
-                ? ReadTrx(report, copy)
-                    .Select(row => row with
-                    {
-                        SourceFile = Path.GetFullPath(Path.GetRelativePath(copy, row.SourceFile), root),
-                    })
-                    .ToList()
-                : Array.Empty<CorpusRow>();
+            if (File.Exists(report))
+            {
+                var trx = ReadTrx(report, copy, buildChecks ?? []);
+                string OnCheckout(string file) => Path.GetFullPath(Path.GetRelativePath(copy, file), root);
+                CliRows = trx.Examples.Select(row => row with { SourceFile = OnCheckout(row.SourceFile) }).ToList();
+                CliBuildChecks = trx.BuildChecks.Select(row => row with { SourceFile = OnCheckout(row.SourceFile) }).ToList();
+                CliSummary = trx.Summary;
+            }
         }
         finally
         {
@@ -172,7 +192,14 @@ public abstract class DogfoodCorpus
 
     public bool CliRecordedMutations { get; }
 
-    public IReadOnlyList<CorpusRow> CliRows { get; }
+    /// <summary>The examples the CLI reports, in TRX order.</summary>
+    public IReadOnlyList<CorpusRow> CliRows { get; } = [];
+
+    /// <summary>The build checks the CLI reports, in TRX order.</summary>
+    public IReadOnlyList<BuildCheckRow> CliBuildChecks { get; } = [];
+
+    /// <summary>The TRX summary, or null when the CLI wrote no report.</summary>
+    public TrxSummary? CliSummary { get; }
 
     /// <summary>
     /// A recorded path onto the one string both surfaces can be compared by.
@@ -185,7 +212,8 @@ public abstract class DogfoodCorpus
             ? sourceFile
             : Path.GetFullPath(sourceFile, baseDirectory);
 
-    private static List<CorpusRow> ReadTrx(string path, string baseDirectory)
+    private static (List<CorpusRow> Examples, List<BuildCheckRow> BuildChecks, TrxSummary Summary)
+        ReadTrx(string path, string baseDirectory, IReadOnlyCollection<string> buildChecks)
     {
         var document = XDocument.Load(path);
 
@@ -196,20 +224,31 @@ public abstract class DogfoodCorpus
                 test => test.Element(Trx + "Description")?.Value ?? string.Empty,
                 StringComparer.Ordinal);
 
-        return document
-            .Descendants(Trx + "UnitTestResult")
-            .Select(result =>
+        var checkNames = new HashSet<string>(buildChecks, StringComparer.Ordinal);
+        var examples = new List<CorpusRow>();
+        var checks = new List<BuildCheckRow>();
+        foreach (var result in document.Descendants(Trx + "UnitTestResult"))
+        {
+            var name = Attribute(result, "testName");
+            var outcome = Attribute(result, "outcome");
+            var (file, line, column) = SplitLocation(locations[Attribute(result, "testId")]);
+            if (checkNames.Contains(name))
             {
-                var (file, line, column) =
-                    SplitLocation(locations[Attribute(result, "testId")]);
-                return new CorpusRow(
-                    Attribute(result, "testName"),
-                    State(result),
-                    Canonical(file, baseDirectory),
-                    line,
-                    column);
-            })
-            .ToList();
+                checks.Add(new BuildCheckRow(name, outcome, Canonical(file, baseDirectory), line, column));
+                continue;
+            }
+            var state = State(result, name);
+            Assert.True(TrxOutcome(state) == outcome,
+                $"the TRX report gives the example '{name}' the outcome '{outcome}' for the state '{state}'");
+            examples.Add(new CorpusRow(name, state, Canonical(file, baseDirectory), line, column));
+        }
+
+        var summary = document.Descendants(Trx + "ResultSummary").Single();
+        var counters = summary.Elements(Trx + "Counters").Single();
+        int Count(string name) => int.Parse(Attribute(counters, name), CultureInfo.InvariantCulture);
+        return (examples, checks, new TrxSummary(
+            Attribute(summary, "outcome"),
+            Count("total"), Count("passed"), Count("failed"), Count("error"), Count("notExecuted")));
     }
 
     private static string Attribute(XElement element, string name)
@@ -224,14 +263,27 @@ public abstract class DogfoodCorpus
     /// The four-state word, which TRX carries in the row's standard output
     /// because its own outcome set has no <c>Unverified</c> to collapse onto.
     /// </summary>
-    private static string State(XElement result)
+    private static string State(XElement result, string name)
     {
         const string marker = "State: ";
         var standardOutput = result.Descendants(Trx + "StdOut").FirstOrDefault()?.Value ?? string.Empty;
         var first = standardOutput.Split('\n')[0];
-        Assert.StartsWith(marker, first, StringComparison.Ordinal);
+        Assert.True(first.StartsWith(marker, StringComparison.Ordinal),
+            $"the TRX row '{name}' states no state, and the corpus names no build check by that name:\n{standardOutput}");
         return first[marker.Length..].Trim();
     }
+
+    /// <summary>
+    /// The TRX outcome of each four-state word. A word outside the four fails
+    /// here, so a malformed state cannot reach the diff.
+    /// </summary>
+    internal static string TrxOutcome(string state) => state switch
+    {
+        "Verified" => "Passed",
+        "Failed" or "Unverified" => "Failed",
+        "Refused" => "NotExecuted",
+        _ => throw new Xunit.Sdk.XunitException($"the TRX report names the state '{state}', which no Trulic state names"),
+    };
 
     private static (string SourceFile, int Line, int Column) SplitLocation(string description)
     {
