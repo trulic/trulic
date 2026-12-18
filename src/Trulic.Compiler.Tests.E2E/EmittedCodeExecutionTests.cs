@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -483,13 +484,80 @@ public class EmittedCodeExecutionTests
         }
     }
 
+    private static readonly Lazy<Assembly> WeightedSettlement = new(() =>
+        LoadAssembly(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "examples", "WeightedSettlement.trulic"))));
+
+    private static object Get(object value, string name) => OpaqueProperty(value, name)!;
+
+    [Fact]
+    public void WeightedSettlement_AllocatePaysWholeCentsAndRetainsExactEntitlement()
+    {
+        var assembly = WeightedSettlement.Value;
+        var money = assembly.GetType("Examples.WeightedSettlement.Money")!;
+        var allocate = assembly.GetType("Examples.WeightedSettlement.WeightedSettlementFunctions")!.GetMethod("Allocate")!;
+        var zeroWeight = assembly.GetType("Examples.WeightedSettlement.AllocationError+Variants+ZeroWeight")!;
+        var negativeWeight = assembly.GetType("Examples.WeightedSettlement.AllocationError+Variants+NegativeWeight")!;
+
+        object Allocate(int cents, int first, int second) => allocate.Invoke(null,
+            [Activator.CreateInstance(money, new Rational(cents, 100)), (Rational)first, (Rational)second])!;
+
+        static (BigInteger, BigInteger) Fraction(int numerator, int denominator)
+        {
+            var gcd = BigInteger.GreatestCommonDivisor(numerator, denominator);
+            return (numerator / gcd, denominator / gcd);
+        }
+
+        static (BigInteger, BigInteger) Parts(Rational value) => (value.Numerator, value.Denominator);
+
+        int successes = 0, rejections = 0;
+        for (int cents = 0; cents <= 100; cents++)
+        for (int first = 0; first <= 4; first++)
+        for (int second = 0; second <= 4; second++)
+        {
+            var result = Allocate(cents, first, second);
+            int weight = first + second;
+            if (weight == 0)
+            {
+                Assert.Equal(true, Get(result, "IsError"));
+                Assert.IsType(zeroWeight, Get(result, "Error"));
+                rejections++;
+                continue;
+            }
+
+            Assert.Equal(true, Get(result, "IsOk"));
+            var settlement = Get(result, "Value");
+            int firstCents = cents * first / weight;
+            var expected = (
+                Fraction(firstCents, 100),
+                Fraction(cents - firstCents, 100),
+                Fraction(cents * first, 100 * weight));
+            var actual = (
+                Parts((Rational)Get(Get(settlement, "First"), "Value")),
+                Parts((Rational)Get(Get(settlement, "Second"), "Value")),
+                Parts((Rational)Get(settlement, "ExactFirst")));
+            if (expected != actual)
+                Assert.Fail($"Allocate(total cents = {cents}, weights = ({first}, {second})) " +
+                    $"expected (First, Second, ExactFirst) {expected}, got {actual}");
+            successes++;
+        }
+        Assert.Equal((2424, 101), (successes, rejections));
+
+        foreach (var (first, second, message) in new[] { (-1, 2, "1st"), (1, -1, "2nd"), (-1, -2, "1st") })
+        {
+            var result = Allocate(5, first, second);
+            Assert.Equal(true, Get(result, "IsError"));
+            var error = Get(result, "Error");
+            Assert.IsType(negativeWeight, error);
+            Assert.Equal(message, Get(error, "Message"));
+        }
+    }
+
     [Fact]
     public void WeightedSettlement_ExactHostInputSettlesAndSerializesWithoutLoss()
     {
-        var assembly = LoadAssembly(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "examples", "WeightedSettlement.trulic")));
+        var assembly = WeightedSettlement.Value;
         var requestType = assembly.GetType("Examples.WeightedSettlement.AllocationRequest")!;
         var allocate = assembly.GetType("Examples.WeightedSettlement.WeightedSettlementFunctions")!.GetMethod("AllocateStored")!;
-        static object Get(object value, string name) => value.GetType().GetProperty(name)!.GetValue(value)!;
         object Parse(object total, object first, object second) => requestType.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!.Invoke(null,
             [new Dictionary<string, object?> { ["Total"] = total, ["FirstWeight"] = first, ["SecondWeight"] = second }])!;
         foreach (var weights in new (object First, object Second)[]
