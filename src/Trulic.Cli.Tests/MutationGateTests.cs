@@ -286,38 +286,50 @@ public sealed class MutationGateTests : IDisposable
     }
 
     /// <summary>The source of #1934: <c>Check</c> compares with a protected value, so the input that tells
-    /// apart the `+` -> `-` variant is that value minus 5.</summary>
-    internal static string KeysSource(string declaration, string tag) => $$"""
-        module Demo.Keys
-        {{declaration}}
-        pure Pin(): {{tag}}Integer
-          verify "pin" {
-            () == 917333
-          }
-        {
-          return 917333
-        }
+    /// apart the `+` -> `-` variant is that value minus 5. The value is a function's result or a constant.</summary>
+    private static string KeysSource(string declaration, string tag, bool constant)
+    {
+        var pin = constant
+            ? $"{tag.TrimEnd()}\nconst Pin: Integer = 917333".TrimStart('\n')
+            : $$"""
+                pure Pin(): {{tag}}Integer
+                  verify "pin" {
+                    () == 917333
+                  }
+                {
+                  return 917333
+                }
+                """;
+        return $$"""
+            module Demo.Keys
+            {{declaration}}
+            {{pin}}
 
-        pure Check(n: Integer): Boolean
-          verify "c" {
-            (1) == false
-          }
-        {
-          return n == Pin() + 5 || n == 3
-        }
-        """;
+            pure Check(n: Integer): Boolean
+              verify "c" {
+                (1) == false
+              }
+            {
+              return n == {{(constant ? "Pin" : "Pin()")}} + 5 || n == 3
+            }
+            """;
+    }
 
     /// <summary>A rule that reads a protected value keeps the verdict and the location of each survivor, but its hint
     /// names no input, row or expected result, as the guide hides them. A public rule keeps its rows.</summary>
     [Theory]
-    [InlineData("\ntag Credential redacts\n", "@Credential ")]
-    [InlineData("", "@Secret ")]
-    [InlineData("", "")]
-    public void AProtectedValue_StaysOutOfTheHint_ColdAndCached(string declaration, string tag)
+    [InlineData("\ntag Credential redacts\n", "@Credential ", false)]
+    [InlineData("", "@Secret ", false)]
+    [InlineData("", "", false)]
+    [InlineData("\ntag Credential redacts\n", "@Credential ", true)]
+    [InlineData("", "@Secret ", true)]
+    [InlineData("", "", true)]
+    public void AProtectedValue_StaysOutOfTheHint_ColdAndCached(string declaration, string tag, bool constant)
     {
         Write("trulic.json", """{ "verify": { "failOn": [] } }""");
-        Write("Keys.trulic", KeysSource(declaration, tag));
-        var line = declaration.Length == 0 ? 16 : 18;
+        var source = KeysSource(declaration, tag, constant);
+        Write("Keys.trulic", source);
+        var line = Array.FindIndex(source.ReplaceLineEndings("\n").Split('\n'), l => l.Contains("return n ==", StringComparison.Ordinal)) + 1;
         string Hint(string witness, string row) => tag.Length == 0
             ? $"An input tells it apart ({witness}): add the row `{row}` to a verify block of `Check`. "
                 + "Its expected side is read from the code, so check it against the rule first."
@@ -344,8 +356,8 @@ public sealed class MutationGateTests : IDisposable
                 : "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 2 survivor(s). ",
                 flat, StringComparison.Ordinal);
             Assert.EndsWith(" Build failed. ", flat, StringComparison.Ordinal);
-            BuildReportTests.Check(_dir, ("Pin_pin", "Passed"), ("Check_c", "Passed"),
-                ($"TRULIC3017 Demo.Keys.Check ({line},10)", "Failed"), ($"TRULIC3017 Demo.Keys.Check ({line},15)", "Failed"));
+            BuildReportTests.Check(_dir, [.. constant ? [] : new[] { ("Pin_pin", "Passed") }, ("Check_c", "Passed"),
+                ($"TRULIC3017 Demo.Keys.Check ({line},10)", "Failed"), ($"TRULIC3017 Demo.Keys.Check ({line},15)", "Failed")]);
             foreach (var report in new[] { "cases.xml", "cases.trx" })
                 Assert.Equal(tag.Length == 0, File.ReadAllText(Path.Combine(_dir, report)).Contains("917328", StringComparison.Ordinal));
             // The editor offers a row only where the build hint shows it.

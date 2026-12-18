@@ -8127,7 +8127,7 @@ the rule and links to the constant.
 constant that carries `@Secret` or a tag with `redacts`, or whose value reads
 a protected value, shows `[redacted]`. In a definition, a value that a tagged
 field holds shows `[redacted]`, and the computed value is then hidden too. This redaction applies to the guide
-only. The generated C# holds the value, and a host can read a public constant.
+and to mutation hints (§9.6). The generated C# holds the value, and a host can read a public constant.
 
 ## 5. With Expressions & Immutable Updates
 
