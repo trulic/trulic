@@ -33,7 +33,7 @@ public static class FunctionEmitter
             decl.Doc, indent: writer.CurrentIndent, capabilities: capabilityDocs, crefs: docCrefs));
 
         var entryChecked = session.Expressions.EntryCheckedParams(decl.Parameters);
-        var wrap = ExpressionEmitSession.WrapEntry(decl.Parameters.Select(p => p.Type.Type), decl.Capabilities);
+        var wrap = session.Expressions.WrapEntry(decl.Parameters.Select(p => p.Type.Type), decl.Capabilities);
         var bodyName = wrap ? ExpressionEmitSession.EntryBodyName(decl.Name) : decl.Name;
         var bodyParamStr = wrap
             ? string.Join(", ", BuildParameterList(session, decl, context, receiver: false))
@@ -252,7 +252,7 @@ public static class FunctionEmitter
         {
             using var body = writer.Block("try");
             var resultWalk = resultType is null ? string.Empty : session.Expressions.EntryWalk(resultType, "__result", writer.CurrentIndent);
-            if (resultWalk.Length == 0 && !ExpressionEmitSession.NeedsHostCheck(resultType))
+            if (resultWalk.Length == 0 && !session.Expressions.NeedsHostCheck(resultType))
             {
                 writer.WriteLine($"return {directReturn};");
                 return;

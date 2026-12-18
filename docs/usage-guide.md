@@ -953,7 +953,7 @@ The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<strin
 
 #### The contract
 
-A `ParseError` carries a structural **`Path`**, a stable **`Code`**, an optional **`Message`**, and an optional **`Meta`** payload. A `ParseResult` carries the `Value` (populated iff there are no errors) and the `Errors` list. The full contract — schema, path format, error-code vocabulary, draft-mode rules, accumulation order — is locked in `docs/spec/parse-result.schema.json`, versioned in `docs/spec/parse-result.CHANGELOG.md`, with the code vocabulary in `docs/parse-codes.md`.
+A `ParseError` carries a structural **`Path`**, a stable **`Code`**, an optional **`Message`**, and an optional **`Meta`** payload. The wire schema covers completed parses. A completed `ParseResult` carries a `Value` if and only if its `Errors` list is empty. The full contract — schema, path format, error-code vocabulary, draft-mode rules, accumulation order — is locked in `docs/spec/parse-result.schema.json`, versioned in `docs/spec/parse-result.CHANGELOG.md`, with the code vocabulary in `docs/parse-codes.md`.
 
 **Paths** mirror the language's deep-path syntax (language-reference §5.2) and use the field names verbatim by default (`"pascal"`): `""` is the root, `Email` a field, `Items[1].Quantity` a list element's field, `Tags["region"]` a map entry. Set `{ "boundary": { "casing": "camel" } }` in `trulic.json` to emit camelCase JSON keys and camelCase `ParseError.Path` segments (`email`, `items[1].quantity`). If two fields normalize to the same wire name, analysis rejects both declarations with `TRULIC2198`; an invalid `boundary` setting fails with `TRULIC4022`.
 

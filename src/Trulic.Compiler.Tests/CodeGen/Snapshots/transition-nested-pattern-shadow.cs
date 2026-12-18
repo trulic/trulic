@@ -257,7 +257,7 @@ public closed record Inner : global::System.IComparable<Inner>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Inner3BoxCaseWireForm))]
-        public sealed record Box(long V) : Inner, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
+        public sealed record Box(long V) : Inner, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Box? other)
             {
@@ -280,10 +280,6 @@ public closed record Inner : global::System.IComparable<Inner>
                 return true;
             }
 
-            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
-            {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.V, parameter);
-            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("V", this.V) };
         }
     }
@@ -873,7 +869,7 @@ public closed record ShadowError : global::System.IComparable<ShadowError>
 
             void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
             {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Reason, parameter);
+                if (this.Reason is null) throw new global::System.ArgumentNullException(parameter);
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Reason", this.Reason) };
         }

@@ -445,7 +445,7 @@ public closed record Ev : global::System.IComparable<Ev>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic2Ev4TickCaseWireForm))]
-        public sealed record Tick(long G) : Ev, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
+        public sealed record Tick(long G) : Ev, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Tick? other)
             {
@@ -468,10 +468,6 @@ public closed record Ev : global::System.IComparable<Ev>
                 return true;
             }
 
-            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
-            {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.G, parameter);
-            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G) };
         }
     }
@@ -715,7 +711,7 @@ public closed record CrateError : global::System.IComparable<CrateError>
 
             void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
             {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Reason, parameter);
+                if (this.Reason is null) throw new global::System.ArgumentNullException(parameter);
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Reason", this.Reason) };
         }
@@ -1098,7 +1094,6 @@ public sealed class Amount : global::System.IEquatable<Amount>, global::System.I
     /// <summary>The record, or the rejection of the first check its fields fail.</summary>
     public static global::Trulic.Runtime.Result<Amount, global::Test.UfcsEmitTarget.CrateError> Create(long V)
     {
-        global::Trulic.Runtime.Internal.HostInput.Require(V, nameof(V));
         if (!(__Check0(V)))
             return global::Trulic.Runtime.Result.Error<Amount, global::Test.UfcsEmitTarget.CrateError>(CrateError.Invalid("must be positive"));
         return global::Trulic.Runtime.Result.Ok<Amount, global::Test.UfcsEmitTarget.CrateError>(new Amount(V));

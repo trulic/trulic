@@ -203,6 +203,19 @@ public class TransitionHostApiExecutionTests
     }
 
     [Fact]
+    public void Replay_StopsBeforeAnInvalidCommandInAList()
+    {
+        var machine = new Machine(Compile(Lifecycle), "Probe.HostApi", "DeletionStatus");
+        var commands = Array.CreateInstance(machine.Commands, 2);
+        commands.SetValue(machine.Command("Succeed"), 0);
+        commands.SetValue(machine.Command("Fail", null!, 1L), 1);
+        var list = typeof(TrulicList).GetMethod(nameof(TrulicList.Of))!.MakeGenericMethod(machine.Commands).Invoke(null, [commands])!;
+
+        foreach (var stream in new object[] { commands, list })
+            Assert.Equal("NotAllowed(NotAttempted, Succeed)", Property(machine.Call("Replay", stream), "Error").ToString());
+    }
+
+    [Fact]
     public void Can_AnswersWhetherTheEntryWouldSucceed_ForEveryState()
     {
         var machine = new Machine(Compile(Lifecycle), "Probe.HostApi", "DeletionStatus");

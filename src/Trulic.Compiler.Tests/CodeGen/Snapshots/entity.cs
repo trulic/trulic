@@ -186,12 +186,8 @@ using Trulic.Runtime.Internal;
 namespace Test.EntitySnapshot;
 
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public interface IBillable : global::Trulic.Runtime.Internal.IHostInput
+public interface IBillable
 {
-    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
-    {
-        global::Trulic.Runtime.Internal.HostInput.Require(this.Total, parameter);
-    }
     Money Total { get; }
 }
 
@@ -505,7 +501,6 @@ public sealed class Order : IBillable, global::System.IEquatable<Order>, global:
     void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
     {
         global::Trulic.Runtime.Internal.HostInput.Require(this.Status, parameter);
-        global::Trulic.Runtime.Internal.HostInput.Require(this.Total, parameter);
     }
 
     public global::System.Guid Id { get; }

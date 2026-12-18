@@ -50,7 +50,7 @@ public closed record HostSpellingLookup : global::System.IComparable<HostSpellin
 
             void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
             {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Member, parameter);
+                if (this.Member is null) throw new global::System.ArgumentNullException(parameter);
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Member", this.Member) };
         }

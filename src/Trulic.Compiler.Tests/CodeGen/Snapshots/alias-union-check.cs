@@ -546,7 +546,7 @@ public closed record GradeError : global::System.IComparable<GradeError>
 
             void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
             {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Reason, parameter);
+                if (this.Reason is null) throw new global::System.ArgumentNullException(parameter);
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Reason", this.Reason) };
         }

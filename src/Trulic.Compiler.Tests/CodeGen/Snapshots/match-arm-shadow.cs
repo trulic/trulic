@@ -256,7 +256,7 @@ public closed record Shape : global::System.IComparable<Shape>
         /// A circle with a radius.
         /// </summary>
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Shape6CircleCaseWireForm))]
-        public sealed record Circle(long Radius) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
+        public sealed record Circle(long Radius) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Circle? other)
             {
@@ -279,17 +279,13 @@ public closed record Shape : global::System.IComparable<Shape>
                 return true;
             }
 
-            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
-            {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Radius, parameter);
-            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Radius", this.Radius) };
         }
         /// <summary>
         /// A rectangle destructured by name (ADR-0013).
         /// </summary>
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Shape4RectCaseWireForm))]
-        public sealed record Rect(long Width, long Height) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
+        public sealed record Rect(long Width, long Height) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Rect? other)
             {
@@ -315,11 +311,6 @@ public closed record Shape : global::System.IComparable<Shape>
                 return true;
             }
 
-            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
-            {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Width, parameter);
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Height, parameter);
-            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Width", this.Width), new global::System.Collections.Generic.KeyValuePair<string, object?>("Height", this.Height) };
         }
         /// <summary>
@@ -742,7 +733,7 @@ public closed record Pairing : global::System.IComparable<Pairing>
         /// Two same-typed sides, so a swap is observable.
         /// </summary>
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Pairing4BothCaseWireForm))]
-        public sealed record Both(long Left, long Right) : Pairing, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
+        public sealed record Both(long Left, long Right) : Pairing, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Both? other)
             {
@@ -768,11 +759,6 @@ public closed record Pairing : global::System.IComparable<Pairing>
                 return true;
             }
 
-            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
-            {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Left, parameter);
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Right, parameter);
-            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Left", this.Left), new global::System.Collections.Generic.KeyValuePair<string, object?>("Right", this.Right) };
         }
         /// <summary>
@@ -1087,7 +1073,7 @@ public closed record Cell : global::System.IComparable<Cell>
         /// One value, so the nested pattern can destructure positionally.
         /// </summary>
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4Cell3OneCaseWireForm))]
-        public sealed record One(long Value) : Cell, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
+        public sealed record One(long Value) : Cell, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(One? other)
             {
@@ -1110,10 +1096,6 @@ public closed record Cell : global::System.IComparable<Cell>
                 return true;
             }
 
-            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
-            {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Value, parameter);
-            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
         /// <summary>

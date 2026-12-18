@@ -747,8 +747,6 @@ public sealed class Account : global::System.IEquatable<Account>, global::System
     /// <summary>The record, or the rejection of the first check its fields fail.</summary>
     public static global::Trulic.Runtime.Result<Account, CreateRejection> Create(long Balance, long Limit)
     {
-        global::Trulic.Runtime.Internal.HostInput.Require(Balance, nameof(Balance));
-        global::Trulic.Runtime.Internal.HostInput.Require(Limit, nameof(Limit));
         if (!(__Check0(Balance, Limit)))
             return global::Trulic.Runtime.Result.Error<Account, CreateRejection>((CreateRejection)Account.Overdrawn);
         if (!(__Check1(Limit)))

@@ -10,6 +10,12 @@ public interface IHostInput
 }
 
 [EditorBrowsable(EditorBrowsableState.Never)]
+public interface IHostInput<T>
+{
+    void ValidateInput(string parameter);
+}
+
+[EditorBrowsable(EditorBrowsableState.Never)]
 public static class HostInput
 {
     // A constrained call avoids boxing a container at each typed entry.
@@ -43,6 +49,8 @@ public static class HostInput
             throw new ArgumentNullException(parameter);
         if (value is IHostInput input)
             input.ValidateInput(parameter);
+        else if (value is IHostInput<T> trait)
+            trait.ValidateInput(parameter);
         else if (value is IHeldValues held)
             held.ValidateInput(parameter);
         else if (value is Enum member && !Enum.IsDefined(member.GetType(), member))

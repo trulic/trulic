@@ -52,8 +52,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
 
             void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
             {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Sku, parameter);
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Quantity, parameter);
+                if (this.Sku is null) throw new global::System.ArgumentNullException(parameter);
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Sku", this.Sku), new global::System.Collections.Generic.KeyValuePair<string, object?>("Quantity", this.Quantity) };
         }

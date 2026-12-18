@@ -406,7 +406,6 @@ public static class ExtensionReceiverFunctions
     /// </summary>
     public static bool IsBoiling(this Fahrenheit temp)
     {
-        global::Trulic.Runtime.Internal.HostInput.Require(temp, nameof(temp));
         global::Test.ExtensionReceiver.Fahrenheit.__Verify(temp);
         return IsBoiling__Body(temp);
     }

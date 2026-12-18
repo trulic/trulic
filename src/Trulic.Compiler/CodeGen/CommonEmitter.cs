@@ -143,14 +143,6 @@ public static class CommonEmitter
 
     internal static void EmitDeclaredVariantPayload(StringBuilder sb, IReadOnlyList<string> fields, string indent)
     {
-        if (fields.Count > 0)
-        {
-            sb.AppendLine($"{indent}void {EmittedTypeNames.IHostInput}.ValidateInput(string parameter)");
-            sb.AppendLine($"{indent}{{");
-            foreach (var field in fields)
-                sb.AppendLine($"{indent}    {EmittedTypeNames.HostInput}.Require(this.{field}, parameter);");
-            sb.AppendLine($"{indent}}}");
-        }
         var pair = $"{EmittedFrameworkTypeNames.KeyValuePair}<string, object?>";
         var payload = fields.Count == 0
             ? $"{EmittedFrameworkTypeNames.Array}.Empty<{pair}>()"

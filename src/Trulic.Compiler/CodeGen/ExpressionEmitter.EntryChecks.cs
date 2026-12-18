@@ -276,12 +276,16 @@ internal sealed partial class ExpressionEmitSession
         return checkedParams;
     }
 
-    internal static bool WrapEntry(IEnumerable<BoundType?> parameters, IEnumerable<string> capabilities) =>
-        parameters.Any(NeedsHostCheck) || capabilities.Contains("Collation");
+    internal bool WrapEntry(IEnumerable<BoundType?> parameters, IEnumerable<string> capabilities) =>
+        parameters.Any(type => NeedsHostCheck(type) || type is not null && CarriesChecks(type)) || capabilities.Contains("Collation");
 
-    internal static bool NeedsHostCheck(BoundType? type) => type?.Identity switch
+    internal bool NeedsHostCheck(BoundType? type) => type?.Identity switch
     {
         null => false,
+        // Stop at containers. An alias can hold itself through a list.
+        BoundTypeIdentity.Declared when _typeAnalysis?.ResolveBaseType(type) is
+            { AliasHops: > 0, Base.Identity: BoundTypeIdentity.BuiltIn, Base.TypeArguments.Count: 0 } alias =>
+            NeedsHostCheck(alias.Base),
         BoundTypeIdentity.BuiltIn { Name: "Boolean" or "Integer" or "Decimal" or "Rational"
             or "Bytes" or "Uuid" or "Instant" or "Date" or "Time" or "LocalDateTime"
             or "Duration" or "CalendarDuration" } => false,
@@ -289,12 +293,24 @@ internal sealed partial class ExpressionEmitSession
         _ => true,
     };
 
-    internal void WriteHostCheck(IndentedCodeWriter writer, BoundType? type, string value, string parameter)
+    internal List<Hir.BoundField> HostFields(IEnumerable<Hir.BoundField> fields) =>
+        fields.Where(f => NeedsHostCheck(f.Type.Type)).ToList();
+
+    internal void WriteHostFields(IndentedCodeWriter writer, IReadOnlyList<Hir.BoundField> fields, string contract = EmittedTypeNames.IHostInput)
+    {
+        if (fields.Count == 0) return;
+        using (writer.Block($"void {contract}.ValidateInput(string parameter)"))
+            foreach (var field in fields)
+                WriteHostCheck(writer, field.Type.Type, $"this.{field.Name}", "parameter");
+    }
+
+    internal void WriteHostCheck(IndentedCodeWriter writer, BoundType? type, string value, string parameter, bool nullChecked = false)
     {
         if (!NeedsHostCheck(type)) return;
         if (type?.Identity is BoundTypeIdentity.BuiltIn { Name: "String" })
         {
-            writer.WriteLine($"if ({value} is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}({parameter});");
+            if (!nullChecked)
+                writer.WriteLine($"if ({value} is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}({parameter});");
             return;
         }
         if (type is not null && _typeAnalysis?.DeclarationOf(type)?.Declaration is Syntax.Views.EnumDeclarationSyntax { Members.Count: > 0 } declared)

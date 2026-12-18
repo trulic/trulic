@@ -70,7 +70,7 @@ internal static class ShapeEmitter
             baseTypes.Add($"{EmittedFrameworkTypeNames.IEquatable}<{selfType}>");
         if (!isEntity)
             baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{selfType}>");
-        var hostFields = fields.Where(f => ExpressionEmitSession.NeedsHostCheck(f.Type.Type)).ToList();
+        var hostFields = session.Expressions.HostFields(fields);
         if (hostFields.Count > 0)
             baseTypes.Add(EmittedTypeNames.IHostInput);
         if (session.Expressions.DeclarationVerifies(decl))
@@ -117,9 +117,7 @@ internal static class ShapeEmitter
         {
             if (hostFields.Count > 0)
             {
-                using (writer.Block($"void {EmittedTypeNames.IHostInput}.ValidateInput(string parameter)"))
-                    foreach (var field in hostFields)
-                        session.Expressions.WriteHostCheck(writer, field.Type.Type, $"this.{field.Name}", "parameter");
+                session.Expressions.WriteHostFields(writer, hostFields);
                 writer.WriteLine();
             }
             var fieldNames = fields.Select(f => f.Name).ToList();
@@ -183,7 +181,7 @@ internal static class ShapeEmitter
                 WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, context, SubstituteTypeParameter);
             }
 
-            WriteGuard(session, writer, owner, selfType, typeParams, rejectionIdentity, isGoverned, initTargetField, initStateExpr);
+            WriteGuard(session, writer, owner, hostFields, selfType, typeParams, rejectionIdentity, isGoverned, initTargetField, initStateExpr);
 
             if (isGoverned)
             {
@@ -298,7 +296,7 @@ internal static class ShapeEmitter
 
     private static void WriteGuard(
         CodeGenSession session,
-        IndentedCodeWriter writer, CheckOwnerEmitter owner, string type, IReadOnlyList<string> typeParams,
+        IndentedCodeWriter writer, CheckOwnerEmitter owner, IReadOnlyList<BoundField> hostFields, string type, IReadOnlyList<string> typeParams,
         Func<BoundCheck, string?>? rejectionIdentity, bool governed, string? initTargetField, string? initStateExpr)
     {
         if (owner.Checks.Count == 0)
@@ -312,7 +310,7 @@ internal static class ShapeEmitter
             TypeEmitter.WriteInlineRejections(writer, owner.Name, checks);
             writer.WriteRendered(createMembers);
         }
-        RecordGuardEmitter.Write(session, writer, owner, type, createError, rejectionIdentity, governed, initTargetField, initStateExpr);
+        RecordGuardEmitter.Write(session, writer, owner, hostFields, type, createError, rejectionIdentity, governed, initTargetField, initStateExpr);
     }
 
     private static void WriteComparison(

@@ -529,7 +529,6 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
             void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
             {
                 global::Trulic.Runtime.Internal.HostInput.Require(this.G, parameter);
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Weight, parameter);
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G), new global::System.Collections.Generic.KeyValuePair<string, object?>("Weight", this.Weight) };
         }

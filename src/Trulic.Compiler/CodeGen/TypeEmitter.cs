@@ -65,7 +65,7 @@ public static class TypeEmitter
         if (converter is { } wireForm)
             writer.WriteLine(wireForm.Attribute);
         var recheck = session.Expressions.EmitAliasRecheck(decl);
-        var hostCheck = ExpressionEmitSession.NeedsHostCheck(decl.Base.Type);
+        var hostCheck = session.Expressions.NeedsHostCheck(decl.Base.Type);
         var stringHops = session.Expressions.StringAliasHops(decl.Base);
         writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
             + (hostCheck ? $", {EmittedTypeNames.IHostInput}" : "")
@@ -283,7 +283,7 @@ public static class TypeEmitter
                     writer.WriteLine("_ = value.Value;");
                 if (structuralInvalidExpr is not null)
                     writer.WriteLine($"if ({structuralInvalidExpr}) throw __InvalidDefault();");
-                session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)");
+                session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)", nullChecked: nullBaseSuffix is not null);
                 WriteValueNormalization(writer, decl);
                 writer.WriteLine($"return new {name}(value, __checked: true);");
             }
@@ -301,7 +301,7 @@ public static class TypeEmitter
                 writer.WriteLine("_ = value.Value;");
             if (structuralInvalidExpr is not null)
                 writer.WriteLine($"if ({structuralInvalidExpr}) throw __InvalidDefault();");
-            session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)");
+            session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)", nullChecked: nullBaseSuffix is not null);
             WriteValueNormalization(writer, decl);
             foreach (var check in owner.Checks)
             {
@@ -339,7 +339,7 @@ public static class TypeEmitter
                 writer.WriteLine("_ = value.Value;");
             if (structuralInvalidExpr is not null)
                 writer.WriteLine($"if ({structuralInvalidExpr}) throw __InvalidDefault();");
-            session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)");
+            session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)", nullChecked: nullBaseSuffix is not null);
             WriteValueNormalization(writer, decl);
             foreach (var check in owner.Checks)
             {
@@ -609,7 +609,7 @@ public static class TypeEmitter
             }
             if (structuralInvalidExpr is not null)
                 writer.WriteLine($"if ({structuralInvalidExpr}) return false;");
-            session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)");
+            session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)", nullChecked: nullBaseSuffix is not null);
             WriteValueNormalization(writer, decl);
             foreach (var check in owner.Checks)
                 writer.WriteRenderedLine($"if (!({owner.Condition(check)})) return false;");

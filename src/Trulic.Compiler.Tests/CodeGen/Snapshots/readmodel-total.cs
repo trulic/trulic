@@ -24,7 +24,7 @@ public closed record CounterEvent : global::System.IComparable<CounterEvent>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12CounterEvent11IncrementedCaseWireForm))]
-        public sealed record Incremented(long By) : CounterEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
+        public sealed record Incremented(long By) : CounterEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Incremented? other)
             {
@@ -47,10 +47,6 @@ public closed record CounterEvent : global::System.IComparable<CounterEvent>
                 return true;
             }
 
-            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
-            {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.By, parameter);
-            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("By", this.By) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12CounterEvent5ResetCaseWireForm))]

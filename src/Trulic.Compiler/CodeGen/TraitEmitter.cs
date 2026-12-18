@@ -17,16 +17,14 @@ public static class TraitEmitter
         var writer = new IndentedCodeWriter();
         writer.WriteRendered(CommonEmitter.EmitDocText(decl.Doc, crefs: docCrefs));
         writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
-        var inputs = decl.Fields.Where(f => ExpressionEmitSession.NeedsHostCheck(f.Type.Type)).ToList();
-        var contract = inputs.Count == 0 ? "" : $" : {EmittedTypeNames.IHostInput}";
-        using (writer.Block($"{decl.Visibility.CSharpAccessibility()} interface {EmittedTypeNames.ForTrait(decl.Name)}{contract}"))
+        var inputs = session.Expressions.HostFields(decl.Fields);
+        var name = EmittedTypeNames.ForTrait(decl.Name);
+        // A host can implement several traits. Each needs its own default interface method.
+        var contract = $"{EmittedTypeNames.IHostInput}<{name}>";
+        var baseClause = inputs.Count == 0 ? "" : $" : {contract}";
+        using (writer.Block($"{decl.Visibility.CSharpAccessibility()} interface {name}{baseClause}"))
         {
-            if (inputs.Count > 0)
-            {
-                using (writer.Block($"void {EmittedTypeNames.IHostInput}.ValidateInput(string parameter)"))
-                    foreach (var field in inputs)
-                        session.Expressions.WriteHostCheck(writer, field.Type.Type, $"this.{field.Name}", "parameter");
-            }
+            session.Expressions.WriteHostFields(writer, inputs, contract);
             foreach (var field in decl.Fields)
             {
                 writer.WriteRendered(CommonEmitter.EmitDocText(field.Doc, writer.CurrentIndent, docCrefs));

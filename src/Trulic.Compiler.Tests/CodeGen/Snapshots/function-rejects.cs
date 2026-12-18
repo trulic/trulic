@@ -23,7 +23,7 @@ public closed record DivisionError : global::System.IComparable<DivisionError>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13DivisionError12DivideByZeroCaseWireForm))]
-        public sealed record DivideByZero(long Attempted) : DivisionError, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
+        public sealed record DivideByZero(long Attempted) : DivisionError, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(DivideByZero? other)
             {
@@ -46,10 +46,6 @@ public closed record DivisionError : global::System.IComparable<DivisionError>
                 return true;
             }
 
-            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
-            {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Attempted, parameter);
-            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Attempted", this.Attempted) };
         }
     }

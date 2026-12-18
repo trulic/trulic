@@ -92,7 +92,6 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
     public static global::Trulic.Runtime.Result<Code, Rejection> Create(string value)
     {
         if (value is null) throw __NullBase();
-        if (value is null) throw new global::System.ArgumentNullException(nameof(value));
         if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<Code, Rejection>(Code.InvalidCode);
         return global::Trulic.Runtime.Result.Ok<Code, Rejection>(new Code(value, __checked: true));
@@ -103,7 +102,6 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
     private static string __Check(string value)
     {
         if (value is null) throw __NullBase();
-        if (value is null) throw new global::System.ArgumentNullException(nameof(value));
         if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidCode", "Code must be 3 characters"),
@@ -117,7 +115,6 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
     public static bool Validate(string value)
     {
         if (value is null) return false;
-        if (value is null) throw new global::System.ArgumentNullException(nameof(value));
         if (!(__Check0(value))) return false;
         return true;
     }
@@ -254,7 +251,7 @@ public closed record Method : global::System.IComparable<Method>
 
             void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
             {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Last4, parameter);
+                if (this.Last4 is null) throw new global::System.ArgumentNullException(parameter);
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Last4", this.Last4) };
         }
@@ -904,14 +901,11 @@ public sealed class Basket : global::System.IEquatable<Basket>, global::System.I
     /// <summary>The record, or the rejection of the first check its fields fail.</summary>
     public static global::Trulic.Runtime.Result<Basket, Rejection> Create(string Owner, global::Trulic.Runtime.TrulicList<Line> Lines, global::Trulic.Runtime.TrulicMap<string, string> Labels, global::Trulic.Runtime.Option<string> Note, Method Pay, global::System.DateTimeOffset PlacedAt, long Count, long Capacity)
     {
-        global::Trulic.Runtime.Internal.HostInput.Require(Owner, nameof(Owner));
+        if (Owner is null) throw new global::System.ArgumentNullException(nameof(Owner));
         global::Trulic.Runtime.Internal.HostInput.Require(Lines, nameof(Lines));
         global::Trulic.Runtime.Internal.HostInput.Require(Labels, nameof(Labels));
         global::Trulic.Runtime.Internal.HostInput.Require(Note, nameof(Note));
         global::Trulic.Runtime.Internal.HostInput.Require(Pay, nameof(Pay));
-        global::Trulic.Runtime.Internal.HostInput.Require(PlacedAt, nameof(PlacedAt));
-        global::Trulic.Runtime.Internal.HostInput.Require(Count, nameof(Count));
-        global::Trulic.Runtime.Internal.HostInput.Require(Capacity, nameof(Capacity));
         if (!(__Check0(Count)))
             return global::Trulic.Runtime.Result.Error<Basket, Rejection>(Basket.NegativeCount);
         if (!(__Check1(Count, Capacity)))

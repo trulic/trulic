@@ -13,6 +13,7 @@ internal static class RecordGuardEmitter
         CodeGenSession session,
         IndentedCodeWriter writer,
         CheckOwnerEmitter owner,
+        IReadOnlyList<BoundField> hostFields,
         string type,
         string createError,
         Func<BoundCheck, string?>? rejectionIdentity,
@@ -31,10 +32,10 @@ internal static class RecordGuardEmitter
 
         void CheckInputs()
         {
-            foreach (var field in owner.Parameters)
+            foreach (var field in hostFields)
             {
                 var argument = CSharpSpelling.EscapeCSharpIdentifier(field.Name);
-                writer.WriteLine($"{EmittedTypeNames.HostInput}.Require({argument}, nameof({argument}));");
+                session.Expressions.WriteHostCheck(writer, field.Type.Type, argument, $"nameof({argument})");
             }
         }
 

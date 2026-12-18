@@ -63,8 +63,8 @@ public closed record Relation : global::System.IComparable<Relation>
 
             void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
             {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Value, parameter);
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Slot, parameter);
+                if (this.Value is null) throw new global::System.ArgumentNullException(parameter);
+                if (this.Slot is null) throw new global::System.ArgumentNullException(parameter);
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value), new global::System.Collections.Generic.KeyValuePair<string, object?>("Slot", this.Slot) };
         }

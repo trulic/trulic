@@ -54,7 +54,7 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
 
             void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
             {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Last4, parameter);
+                if (this.Last4 is null) throw new global::System.ArgumentNullException(parameter);
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Last4", this.Last4) };
         }
@@ -87,8 +87,8 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
 
             void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
             {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Iban, parameter);
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Reference, parameter);
+                if (this.Iban is null) throw new global::System.ArgumentNullException(parameter);
+                if (this.Reference is null) throw new global::System.ArgumentNullException(parameter);
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Iban", this.Iban), new global::System.Collections.Generic.KeyValuePair<string, object?>("Reference", this.Reference) };
         }

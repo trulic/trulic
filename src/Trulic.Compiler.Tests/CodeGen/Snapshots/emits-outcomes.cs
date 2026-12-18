@@ -258,8 +258,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
 
             void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
             {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.OrderId, parameter);
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Total, parameter);
+                if (this.OrderId is null) throw new global::System.ArgumentNullException(parameter);
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("OrderId", this.OrderId), new global::System.Collections.Generic.KeyValuePair<string, object?>("Total", this.Total) };
         }
@@ -289,7 +288,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
 
             void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
             {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.OrderId, parameter);
+                if (this.OrderId is null) throw new global::System.ArgumentNullException(parameter);
             }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("OrderId", this.OrderId) };
         }
@@ -1034,7 +1033,6 @@ public static class EmitOutcomesFunctions
     public static global::Trulic.Runtime.DomainOutcome<string> Reserve(string orderId, Quantity qty)
     {
         if (orderId is null) throw new global::System.ArgumentNullException(nameof(orderId));
-        global::Trulic.Runtime.Internal.HostInput.Require(qty, nameof(qty));
         global::Snapshot.EmitOutcomes.Quantity.__Verify(qty);
         return Reserve__Body(orderId, qty);
     }

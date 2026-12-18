@@ -1077,6 +1077,8 @@ public sealed class BoundaryInputCasingJsonTests
               Cancelled = 3
             }
             trait Labelled { Label: String }
+            trait Coded { Code: String }
+            union Tag(Labelled, Coded)
             shape Ticket : Labelled {
               State: State
               Label: String
@@ -1099,6 +1101,12 @@ public sealed class BoundaryInputCasingJsonTests
               verify "states" { ([State.Paid]) == 1 }
             {
               return ts.Length
+            }
+            pure HasTag(t: Tag): Boolean {
+              return match t {
+                Labelled l => l.Label != ""
+                Coded c => c.Code != ""
+              }
             }
             pure HasLabel(t: Labelled): Boolean
               verify "label" { (Ticket { State: State.Paid, Label: "a" }) == true }
@@ -1138,7 +1146,10 @@ public sealed class BoundaryInputCasingJsonTests
             using Audit.Pay;
             using Trulic.Runtime;
 
-            public sealed record Labelled(string Label) : ILabelled;
+            public sealed record Labelled(string Label) : ILabelled, ICoded
+            {
+                public string Code => "valid";
+            }
             public static class Caller
             {
                 public static string[] Run()
@@ -1162,6 +1173,8 @@ public sealed class BoundaryInputCasingJsonTests
                         Outcome(() => PayFunctions.Submit(0, Wrap(null!))),
                         Outcome(() => Order.Create(gap, 0)),
                         Outcome(() => PayFunctions.HasLabel(new Labelled(null!))),
+                        Outcome(() => PayFunctions.HasTag(new Tag((ICoded)new Labelled(null!)))),
+                        PayFunctions.HasTag(new Tag((ILabelled)new Labelled("a"))).ToString(),
                         Outcome(() => PayFunctions.CountTickets(TrulicList.Of(ticket, gap))),
                         Outcome(() => PayFunctions.CountStates(TrulicList.Of(State.Paid, (State)2))),
                         PayFunctions.CountTickets(TrulicList.Of(ticket, closed)).ToString(),
@@ -1179,7 +1192,7 @@ public sealed class BoundaryInputCasingJsonTests
         Assert.Equal(["ArgumentOutOfRangeException", "ArgumentNullException", "ArgumentNullException",
             "ArgumentOutOfRangeException", "ArgumentNullException", "ArgumentOutOfRangeException",
             "ArgumentNullException", "ArgumentOutOfRangeException", "ArgumentNullException",
-            "ArgumentOutOfRangeException", "ArgumentOutOfRangeException", "2", "2", "closed", "True", "1", "closed"], results);
+            "ArgumentNullException", "True", "ArgumentOutOfRangeException", "ArgumentOutOfRangeException", "2", "2", "closed", "True", "1", "closed"], results);
     }
 
     private static Assembly Compile(string trulicSource, TrulicProjectConfig? config, string extraHostSources, EmitMode mode = EmitMode.Verification)

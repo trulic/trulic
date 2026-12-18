@@ -964,7 +964,7 @@ internal sealed class TransitionEmitSession
                     $"{(hiding.Contains(p) ? "" : attributes(entry, TransitionSurface.CommandField(entry.Name, p.Name)))}{Common.ResolveType(p.Type, context)} {TransitionSurface.CommandField(entry.Name, p.Name)}"));
                 writer.WriteLine();
                 writer.WriteLine($"/// <summary>The <c>{entry.Name}</c> transition.</summary>");
-                var inputs = entry.Parameters.Where(p => ExpressionEmitSession.NeedsHostCheck(p.Type.Type)).ToList();
+                var inputs = entry.Parameters.Where(p => Expressions.NeedsHostCheck(p.Type.Type)).ToList();
                 if (hiding.Count == 0 && inputs.Count == 0)
                 {
                     writer.WriteLine($"public sealed record {entry.Name}({fields}) : {CommandUnion};");
@@ -1066,7 +1066,7 @@ internal sealed class TransitionEmitSession
         writer.WriteLine("/// <summary>Applies <paramref name=\"commands\"/> in order from the block's <c>init</c>; the first rejection is the result.</summary>");
         using (writer.Block($"public static {result} Replay({string.Join(", ", parameters)})"))
         {
-            writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(commands, nameof(commands));");
+            writer.WriteLine($"if (commands is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(commands));");
             ExpressionEmitSession.WriteHostCapabilities(writer, capabilities);
             EmitSubjectMark(writer, replay: true);
             writer.WriteLine($"{selfType} __state = {seed};");
@@ -1100,7 +1100,7 @@ internal sealed class TransitionEmitSession
         writer.WriteLine("/// <summary>Applies <paramref name=\"commands\"/> in order, the first a creation command; the first rejection is the result.</summary>");
         using (writer.Block($"public static {result} Replay({string.Join(", ", parameters)})"))
         {
-            writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(commands, nameof(commands));");
+            writer.WriteLine($"if (commands is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(commands));");
             ExpressionEmitSession.WriteHostCapabilities(writer, capabilities);
             EmitSubjectMark(writer, replay: true);
             writer.WriteLine($"{selfType} __state = default!;");

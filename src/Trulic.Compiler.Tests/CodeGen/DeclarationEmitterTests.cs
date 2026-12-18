@@ -60,9 +60,9 @@ public sealed class DeclarationEmitterTests
             /// A thing with a name.
             /// </summary>
             [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-            public interface INamed : global::Trulic.Runtime.Internal.IHostInput
+            public interface INamed : global::Trulic.Runtime.Internal.IHostInput<INamed>
             {
-                void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+                void global::Trulic.Runtime.Internal.IHostInput<INamed>.ValidateInput(string parameter)
                 {
                     if (this.Name is null) throw new global::System.ArgumentNullException(parameter);
                 }

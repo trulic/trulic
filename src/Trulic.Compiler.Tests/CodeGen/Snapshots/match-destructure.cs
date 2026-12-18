@@ -33,7 +33,7 @@ public closed record Shape : global::System.IComparable<Shape>
         /// A circle with a radius.
         /// </summary>
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Shape6CircleCaseWireForm))]
-        public sealed record Circle(long Radius) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
+        public sealed record Circle(long Radius) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Circle? other)
             {
@@ -56,17 +56,13 @@ public closed record Shape : global::System.IComparable<Shape>
                 return true;
             }
 
-            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
-            {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Radius, parameter);
-            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Radius", this.Radius) };
         }
         /// <summary>
         /// A rectangle with two sides — destructured by name (ADR-0013).
         /// </summary>
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Shape4RectCaseWireForm))]
-        public sealed record Rect(long Width, long Height) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
+        public sealed record Rect(long Width, long Height) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Rect? other)
             {
@@ -92,11 +88,6 @@ public closed record Shape : global::System.IComparable<Shape>
                 return true;
             }
 
-            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
-            {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Width, parameter);
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Height, parameter);
-            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Width", this.Width), new global::System.Collections.Generic.KeyValuePair<string, object?>("Height", this.Height) };
         }
         /// <summary>
@@ -523,7 +514,7 @@ public closed record Blob : global::System.IComparable<Blob>
         /// Same name and payload as <c>Shape.Circle</c>, different owner.
         /// </summary>
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4Blob6CircleCaseWireForm))]
-        public sealed record Circle(long Radius) : Blob, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
+        public sealed record Circle(long Radius) : Blob, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Circle? other)
             {
@@ -546,10 +537,6 @@ public closed record Blob : global::System.IComparable<Blob>
                 return true;
             }
 
-            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
-            {
-                global::Trulic.Runtime.Internal.HostInput.Require(this.Radius, parameter);
-            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Radius", this.Radius) };
         }
         /// <summary>
