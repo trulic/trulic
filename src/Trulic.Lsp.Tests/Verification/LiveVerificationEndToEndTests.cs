@@ -561,19 +561,7 @@ public class LiveVerificationEndToEndTests
     [Fact]
     public async Task ImportTheWorkspaceCannotSee_SaysSoOnTheWire_RatherThanGoingQuiet()
     {
-        // An import the workspace does not hold — stdlib resolved from an
-        // installed path, a vendored library outside the root, a sibling still
-        // being written — must never leave the editor merely SILENT about a
-        // file's verification. Here A imports B and B imports a module that is
-        // absent, so nothing about A can be discharged.
-        //
-        // What the user gets is loud: the run aborts on the unresolved import
-        // and every dispatched entry resolves to Unverified carrying the
-        // reason, which reaches the Problems panel through the same merged
-        // publish as any other diagnostic. This is the pin for that — it is
-        // also why the trace-coverage checker's own decline is never the thing
-        // a reader observes here: with no Verified row for A, the checker has
-        // nothing to count and returns before it can form an opinion.
+        // A transitive import can be absent even when the workspace has both open files.
         const string appUri = "wire-absent-app.trulic";
         const string libUri = "wire-absent-lib.trulic";
         const string libSource =
@@ -601,20 +589,22 @@ public class LiveVerificationEndToEndTests
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync(libUri, workspace.GetDocumentSource(libUri)!);
         await coordinator.OnDocumentChangedAsync(appUri, workspace.GetDocumentSource(appUri)!);
+        await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
 
         var appDiagnostics = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, appUri);
 
-        // One entry per verify row, each naming the module that could not be
-        // resolved — not an empty publish.
-        Assert.Equal(2, appDiagnostics.Count);
-        Assert.All(appDiagnostics, d => Assert.Contains(
-            "verification could not run: Module 'Wire.NotInThisWorkspace' not found",
-            d.Message, StringComparison.Ordinal));
+        // The two verify rows run immediately. The two match arms have background reach checks.
+        var locations = new[] { (7, 5), (10, 5), (17, 5), (18, 5) };
+        Assert.Equal(locations, appDiagnostics.Select(d => (d.Range.Start.Line + 1, d.Range.Start.Character + 1)).Order());
+        Assert.All(appDiagnostics, d =>
+        {
+            Assert.Equal("TRULIC3010", d.Code?.String);
+            Assert.Equal("verification could not run: Module 'Wire.NotInThisWorkspace' not found", d.Message);
+        });
 
-        // And the store agrees: Unverified, never a silent Verified.
-        Assert.All(
-            coordinator.States.SnapshotForFile(appUri),
-            r => Assert.Equal(VerificationState.Unverified, r.State));
+        var states = coordinator.States.SnapshotForFile(appUri);
+        Assert.Equal(locations, states.Select(r => (r.Line, r.Column)).Order());
+        Assert.All(states, r => Assert.Equal(VerificationState.Unverified, r.State));
     }
 
     [Fact]
