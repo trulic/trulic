@@ -237,10 +237,8 @@ public static partial class DocSystemBuilder
             Run = run;
             Inferred = inferred;
             ExternTaint = ExternTaintAnalyzer.Analyze(modules);
-            RedactingTagNames = DocRedaction.CollectRedactingTagNames(Hir);
-            TaggedFields = DocTaggedFields.Of(Hir, RedactingTagNames);
+            Redaction = new DocRedaction(Hir);
             RejectionErrors = inferred.RejectionErrors(Hir);
-            RedactingFunctions = RedactingReturns(Hir, RedactingTagNames);
             ModuleLookup = ModuleVisibility.BuildModuleLookup(modules);
         }
 
@@ -255,13 +253,9 @@ public static partial class DocSystemBuilder
 
         public ExternTaintAnalyzer ExternTaint { get; }
 
-        public HashSet<string> RedactingTagNames { get; }
-
-        public DocTaggedFields TaggedFields { get; }
+        public DocRedaction Redaction { get; }
 
         public Func<BoundExpr, string?> RejectionErrors { get; }
-
-        public HashSet<string> RedactingFunctions { get; }
 
         public IReadOnlyDictionary<string, ParsedModule> ModuleLookup { get; }
 
@@ -294,6 +288,15 @@ public static partial class DocSystemBuilder
         public BoundModule Hir { get; } = hir;
         public ModuleAnalysis Analysis => Hir.Analysis;
         public string Name => Hir.Name;
+
+        public List<int>? ProtectedArguments(BoundCall call) =>
+            DocRowDisclosure.ProtectedArguments(call, Hir, Context.Redaction.Tags);
+
+        public string Disclose(BoundExpr expression) =>
+            Context.Redaction.Fields.Disclosed(expression, ProtectedArguments) ?? DocRedaction.Placeholder;
+
+        public string Rejection(BoundExpr payload) =>
+            Context.RejectionErrors(payload) is { } error ? $"{Disclose(payload)}: {error}" : Disclose(payload);
 
         public static string FormatExpression(BoundNode node, ISet<SyntaxNode>? redacted) =>
             TryFormatSyntaxNode(node, FragmentKind.Expression, redacted)
@@ -450,7 +453,7 @@ public static partial class DocSystemBuilder
         return cleaned.Length == 0 ? null : cleaned;
     }
 
-    private static DocTagUse TagUse(ModuleScope scope, BoundTag tag) => new(tag.Name, scope.Context.TaggedFields.Spelled(tag));
+    private static DocTagUse TagUse(ModuleScope scope, BoundTag tag) => new(tag.Name, scope.Context.Redaction.Fields.Spelled(tag));
 
     private static List<DocTagUse> TagUses(ModuleScope scope, IReadOnlyList<BoundTag> tags) =>
         [.. tags.Select(tag => TagUse(scope, tag))];
@@ -475,9 +478,9 @@ public static partial class DocSystemBuilder
             VisibilityOf(alias.Visibility),
             Docs(alias.Doc),
             alias.Base.Spelling,
-            Checks(scope.Context, alias.Checks, "/types/" + alias.Name, alias.Name),
+            Checks(scope, alias.Checks, "/types/" + alias.Name, alias.Name),
             [.. alias.Verify.Select(block => Verification(
-                scope, block, new RowHost(target, alias.Name, VerifyEntryNaming.AliasEntryName, TransitionRows: false), redaction: null, notAllowed: null))]);
+                scope, block, new RowHost(target, alias.Name, VerifyEntryNaming.AliasEntryName, TransitionRows: false), function: null, notAllowed: null))]);
     }
 
     private static DocVariant Variant(ModuleScope scope, BoundVariant variant, bool injected) =>
@@ -534,7 +537,7 @@ public static partial class DocSystemBuilder
             [.. shape.Traits.Select(t => t.Spelling)],
             TagUses(scope, shape.Tags),
             [.. shape.Fields.Select(field => Field(scope, field))],
-            Checks(scope.Context, shape.Checks, "/shapes/" + shape.Name, shape.Name),
+            Checks(scope, shape.Checks, "/shapes/" + shape.Name, shape.Name),
             ImplementBlocks(shape.Implementations),
             [.. shape.Examples.Select(example => Example(scope, example, shape.Fields))],
             graph,
@@ -558,7 +561,7 @@ public static partial class DocSystemBuilder
             TagUses(scope, entity.Tags),
             entity.Identity.ToList(),
             [.. entity.Fields.Select(field => Field(scope, field))],
-            Checks(scope.Context, entity.Checks, "/entities/" + entity.Name, entity.Name),
+            Checks(scope, entity.Checks, "/entities/" + entity.Name, entity.Name),
             ImplementBlocks(entity.Implementations),
             [.. entity.Examples.Select(example => Example(scope, example, entity.Fields))],
             graph,
@@ -786,7 +789,7 @@ public static partial class DocSystemBuilder
 
     private static DocExample Example(ModuleScope scope, BoundExample example, IReadOnlyList<BoundField> fields)
     {
-        var redacting = scope.Context.RedactingTagNames;
+        var redacting = scope.Context.Redaction.Tags;
         var assignments = example.Fields.Select(assignment =>
         {
             var field = assignment.Path.Length > 0 ? fields.FirstOrDefault(f => f.Name == assignment.Path[0]) : null;
@@ -794,7 +797,7 @@ public static partial class DocSystemBuilder
             return field is not null && DocRedaction.ShouldRedact(field.Tags, redacting)
                 ? new DocExampleAssignment(path, new DocValue.Redacted(), null)
                 : new DocExampleAssignment(path,
-                    scope.Context.TaggedFields.Disclosed(assignment.Value) is { } shown
+                    scope.Context.Redaction.Fields.Disclosed(assignment.Value, scope.ProtectedArguments) is { } shown
                         ? new DocValue.Shown(shown, scope.TypeOf(assignment.Value))
                         : new DocValue.Redacted(),
                     scope.InferredOf(assignment.Value));
@@ -807,10 +810,6 @@ public static partial class DocSystemBuilder
         var target = scope.TargetOf(function.Name);
         var diagnostics = scope.DiagnosticsOf(function);
         var run = scope.Context.Run;
-        var redaction = new RowRedaction(
-            row => DocRowDisclosure.RedactedInputs(function, scope.Context.RedactingTagNames, row),
-            DocRowDisclosure.RedactsResult(function, scope.Context.RedactingTagNames));
-
         var effectiveRejects = function.EffectiveRejectsType;
         var channels = effectiveRejects is null ? []
             : function.IsExtern ? [effectiveRejects.Spelling]
@@ -826,17 +825,17 @@ public static partial class DocSystemBuilder
         var rule = Rule(scope, function, target);
         var host = new RowHost(target, function.Name, VerifyEntryNaming.EntryName, TransitionRows: false,
             Literals: run.Claims is not null && !function.Verify.IsEmpty && function.Kind == FunctionKind.Pure
-                && !redaction.Result && !scope.Context.ExternTaint.ReachesExtern(target)
+                && !scope.Context.Redaction.Results.Contains(function) && !scope.Context.ExternTaint.ReachesExtern(target)
                 ? DisclosedLiterals(rule, function.ReturnType.Spelling) : null);
         var verifications = function.Verify.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Verification(scope, block, host, redaction, notAllowed: null);
+            return Verification(scope, block, host, function, notAllowed: null);
         }).ToList();
         var foralls = function.Forall.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Forall(scope, block, target, redaction);
+            return Forall(scope, block, target, function);
         }).ToList();
 
         var credit = run.CallerCredit is not null && run.CallerCredit.TryGetValue(target, out var measured) ? measured : null;
@@ -865,7 +864,7 @@ public static partial class DocSystemBuilder
             effectiveRejects is null ? null : string.Join(" | ", channels),
             channels,
             function.Capabilities.ToList(),
-            Checks(scope.Context, function.Checks, "/functions/" + function.Name, aliasName: null),
+            Checks(scope, function.Checks, "/functions/" + function.Name, aliasName: null, function),
             fulfills,
             rule,
             verifications,

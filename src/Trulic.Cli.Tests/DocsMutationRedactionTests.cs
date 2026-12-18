@@ -187,8 +187,8 @@ public sealed class DocsMutationRedactionTests : IDisposable
             var variant = Assert.Single(variants, value =>
                 value!["subject"]!.GetValue<string>() == "Probe.OperandDropEvidence.Outer"
                 && value["op"]!.GetValue<string>() == "CheckOperandDrop"
-                && value["edit"]!.GetValue<string>().Contains("n <= 100", StringComparison.Ordinal)
                 && value["variantRejectionDisplay"] is not null);
+            Assert.Equal("[redacted]", variant!["edit"]!.GetValue<string>());
             Assert.Equal("[redacted]", variant!["witness"]!.GetValue<string>());
             Assert.Equal("[redacted]", variant["row"]!.GetValue<string>());
             Assert.All(variant["comparedInput"]!.AsArray(), value =>

@@ -19,24 +19,14 @@ public sealed class DocDiagnosticRedaction
             return;
 
         var bound = HirBinder.Bind(modules);
-        var redacting = DocRedaction.CollectRedactingTagNames(bound);
-        _taggedFields = DocTaggedFields.Of(bound, redacting);
+        var redaction = new DocRedaction(bound);
+        _taggedFields = redaction.Fields;
         foreach (var module in bound)
         {
             var list = new List<ProtectedDecl>();
-            foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
-            {
-                if (DocRowDisclosure.RedactsResult(fn, redacting)
-                    || fn.Parameters.Any(p => DocRedaction.ShouldRedact(p.Tags, redacting)))
-                {
-                    list.Add(new ProtectedDecl(fn.Name, fn.Location, fn.End));
-                }
-            }
-            foreach (var record in module.DeclarationsOf<BoundRecordDecl>())
-            {
-                if (record.Fields.Any(f => DocRedaction.ShouldRedact(f.Tags, redacting)))
-                    list.Add(new ProtectedDecl(record.Name, record.Location, record.End));
-            }
+            foreach (var declaration in module.Declarations)
+                if (redaction.Protects(declaration) || redaction.HiddenValues(module, declaration) is not null)
+                    list.Add(new ProtectedDecl(declaration.Name, declaration.Location, declaration.End));
             if (list.Count > 0)
                 _protectedByModule[module.Name] = list;
         }

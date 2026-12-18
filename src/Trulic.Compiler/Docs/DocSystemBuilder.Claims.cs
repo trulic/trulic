@@ -6,7 +6,7 @@ namespace Trulic.Compiler.Docs;
 
 public static partial class DocSystemBuilder
 {
-    private static List<DocCheck> Checks(Context context, IReadOnlyList<BoundCheck> checks, string anchorBase, string? aliasName)
+    private static List<DocCheck> Checks(ModuleScope scope, IReadOnlyList<BoundCheck> checks, string anchorBase, string? aliasName, BoundFunctionDecl? function = null)
     {
         var built = new List<DocCheck>(checks.Count);
         for (var index = 0; index < checks.Count; index++)
@@ -21,16 +21,14 @@ public static partial class DocSystemBuilder
             built.Add(new DocCheck(
                 check.Label,
                 CheckAnchor.Fragment(anchorBase, check.Label, index),
-                check.Condition.Spelling,
-                DocRejections.Text(check.Rejects, context.RejectionErrors),
+                scope.Context.Redaction.HidesCondition(scope.Hir, function, check) ? DocRedaction.Placeholder : scope.Disclose(check.Condition),
+                scope.Rejection(check.Rejects),
                 rejection,
                 message,
                 check.Because));
         }
         return built;
     }
-
-    private sealed record RowRedaction(Func<BoundVerifyRow, IReadOnlyCollection<int>?> Inputs, bool Result);
 
     private sealed record RowHost(
         string Target,
@@ -45,7 +43,7 @@ public static partial class DocSystemBuilder
         ModuleScope scope,
         BoundVerify block,
         RowHost host,
-        RowRedaction? redaction,
+        BoundFunctionDecl? function,
         Func<DisclosedRow, DocNotAllowed?>? notAllowed) =>
         new(block.Name,
             Docs(block.Doc),
@@ -54,7 +52,7 @@ public static partial class DocSystemBuilder
             {
                 var reference = new DocEvidenceReference(host.Target,
                     host.EntryName(host.Owner, block.Name, index, block.Rows.Length), DocEvidenceReferenceKind.Row);
-                var assertion = Assertion(scope, row, redaction, notAllowed, Taken(scope, reference),
+                var assertion = Assertion(scope, row, function, notAllowed, Taken(scope, reference),
                     host.TransitionRows, host.TransitionHost, host.Transitions);
                 var location = row.Location;
                 var claims = scope.Context.Run.Claims;
@@ -73,6 +71,7 @@ public static partial class DocSystemBuilder
     private static DocValue.Shown? Observed(RowHost host, DocAssertion assertion, DocRowRun? run)
     {
         if (run is not { Execution: DocExecution.Returned, Returned: { } actual }
+            || assertion.Expected is DocExpected.Compares { Value: DocValue.Redacted }
             || assertion.Inputs.Any(input => input.Value is not DocValue.Shown v || v.Text.Contains(DocRedaction.Placeholder)))
             return null;
         return host.Literals?.TryGetValue(actual, out var value) == true ? value : null;
@@ -107,12 +106,12 @@ public static partial class DocSystemBuilder
         scope.Context.Run.Evidence?.Rows.TryGetValue(row, out var taken) == true ? taken : null;
 
     private static DocForallClaim Forall(
-        ModuleScope scope, BoundForall block, string target, RowRedaction? redaction, bool transitionRows = false) =>
+        ModuleScope scope, BoundForall block, string target, BoundFunctionDecl? function, bool transitionRows = false) =>
         new(block.Name,
             ResultOf(scope, target, DocVerificationStatus.Forall, block.Location),
             [.. block.Bindings.Select(binding => new DocBinding(binding.Name, binding.TypeSpelling))],
-            block.Where?.Spelling,
-            [.. block.Rows.Select(row => Assertion(scope, row, redaction, notAllowed: null, taken: null, transitionRows))],
+            block.Where is { } where ? scope.Disclose(where) : null,
+            [.. block.Rows.Select(row => Assertion(scope, row, function, notAllowed: null, taken: null, transitionRows))],
             block.Fulfills.ToList());
 
     private static ClaimResult ResultOf(ModuleScope scope, string target, string claimKind, SourceLocation location) =>
@@ -122,12 +121,13 @@ public static partial class DocSystemBuilder
             : new ClaimResult.NoResult();
 
     private static DocAssertion Assertion(
-        ModuleScope scope, BoundVerifyRow row, RowRedaction? redaction, Func<DisclosedRow, DocNotAllowed?>? notAllowed,
+        ModuleScope scope, BoundVerifyRow row, BoundFunctionDecl? function, Func<DisclosedRow, DocNotAllowed?>? notAllowed,
         IReadOnlyList<DocOutcomeId>? taken, bool transitionRows, BoundDecl? transitionHost = null, BoundTransitions? transitions = null)
     {
         var shown = DocRowDisclosure.Disclose(
-            row, redaction?.Inputs(row), redaction?.Result == true, transitionRows,
-            scope.Hir, scope.Context.RedactingTagNames, scope.Context.TaggedFields);
+            row, DocRowDisclosure.RedactedInputs(function, scope.Context.Redaction.Tags, row),
+            scope.Context.Redaction.Results.HidesExpectation(function, row), transitionRows,
+            scope.Hir, scope.Context.Redaction.Tags, scope.Context.Redaction.Fields);
 
         var inputs = shown.From is null ? shown.Inputs : [shown.Inputs[0]];
         var written = inputs.Select(input => new DocRowInput(input.Label, Value(scope, input.Shown))).ToList();

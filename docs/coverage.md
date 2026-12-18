@@ -129,6 +129,7 @@ the figures and links the generated pages display.
   and so does any argument whose expression at its call site reads a secret:
   a parameter that holds one, a local bound from one, a tagged field or a
   tagged return, through any untagged function between.
+  A quote also hides a result that depends on a protected argument (see [§9.6](language-reference.md#96-generated-documentation-governance-406)).
   A tagged return counts however the call is written, bare, by its
   qualified name or receiver-style,
   and a `check` clause's calls are call sites too.

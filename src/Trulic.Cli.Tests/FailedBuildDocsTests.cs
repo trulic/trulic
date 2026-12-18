@@ -572,4 +572,89 @@ public sealed class FailedBuildDocsTests : IDisposable
         Assert.Equal("Demo.App", rendered.GetProperty("name").GetString());
         Assert.Equal("notRun", rendered.GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("result").GetProperty("kind").GetString());
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProtectedValuesStayOutOfChecksExamplesAndSearch(bool fail)
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Contact.trulic"), $$"""
+            module Audit.Contact
+            tag Secret propagates
+            tag Vault propagates blocks [Logging]
+            tag Public
+            error E {
+              Invalid(@Secret Name: String)
+            }
+            shape Card {
+              @Vault
+              Pin: String
+              Label: String
+            }
+            private pure Copy(x: String): @Public String {
+              return x
+            }
+            pure Echo(x: @Secret String): String
+              verify "copy" { ("CANARY47") == "CANARY47" }
+            { return x.Copy() }
+            pure Read(card: Card): String
+              verify "field" { (Card { Pin: "CANARY48", Label: "open" }) == "CANARY48" }
+            { return card.Pin }
+            pure Display(card: Card): String
+              verify "label" { (Card { Pin: "CANARY48", Label: "open" }) == "open" }
+            { return card.Label }
+            pure Replace(x: @Secret String): @Public String
+              verify "replacement" { ("CANARY49") == "public" }
+            { return "public" }
+            pure Forward(x: String): String
+              verify "call" { ("open") == "{{(fail ? "CANARY50" : "CANARY51")}}" }
+            { return Echo("CANARY51") }
+            pure Guard(x: @Secret String): String
+              rejects E
+              check x != "CANARY60" rejects E.Invalid("CANARY61")
+              verify "gate" {
+                ("other") == "other"
+                ("CANARY60") rejects E.Invalid("CANARY61")
+              }
+            { return x }
+            pure Pass(x: String): String
+              verify "via" {
+                (Echo("CANARY54")) == "CANARY54"
+                (Replace("CANARY55")) == "public"
+              }
+            { return Copy(x) }
+            pure Check(x: String): String
+              rejects E
+              check x != Replace("CANARY52") rejects E.Invalid("CANARY53")
+              verify "gate" {
+                ("open") == "open"
+                ("public") rejects E.Invalid("CANARY53")
+              }
+            { return x }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
+        Assert.True(exit == (fail ? 1 : 0), output);
+        var json = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(json);
+        var system = JsonNode.Parse(json)!;
+        Assert.Equal(fail ? "failed" : "passed", system["build"]!["outcome"]!.GetValue<string>());
+        var functions = system["modules"]![0]!["functions"]!.AsArray().ToDictionary(f => f!["name"]!.GetValue<string>(), f => f!);
+        JsonNode Result(string name) => functions[name]["verifications"]![0]!["assertions"]![0]!["expected"]!["value"]!;
+        Assert.All(GeneratedEntries(root), file => Assert.DoesNotContain("CANARY", ReadGenerated(root, file), StringComparison.Ordinal));
+        Assert.Equal("[redacted]", functions["Guard"]["checks"]![0]!["condition"]!.GetValue<string>());
+        var check = functions["Check"]["checks"]![0]!;
+        Assert.Equal("E.Invalid([redacted])", check["rejects"]!.GetValue<string>());
+        Assert.Equal("x != Replace([redacted])", check["condition"]!.GetValue<string>());
+        Assert.Equal(new[] { "redacted", "redacted", "redacted" },
+            new[] { "Echo", "Read", "Forward" }.Select(name => Result(name)["kind"]!.GetValue<string>()));
+        Assert.Equal("redacted", Result("Pass")["kind"]!.GetValue<string>());
+        var second = functions["Pass"]["verifications"]![0]!["assertions"]![1]!;
+        Assert.Equal("\"public\"", second["expected"]!["value"]!["text"]!.GetValue<string>());
+        Assert.Equal("\"open\"", Result("Display")["text"]!.GetValue<string>());
+        Assert.Equal("\"public\"", Result("Replace")["text"]!.GetValue<string>());
+        var html = ReadGenerated(root, "index.html");
+        var echo = Assert.Single(html.Split('\n'), line => line.StartsWith("<li><a id=\"m-Audit.Contact/functions/Echo/verify/", StringComparison.Ordinal));
+        Assert.Equal("[redacted]", System.Xml.Linq.XElement.Parse(echo).Element("a")!.Attribute("data-input")!.Value);
+    }
 }

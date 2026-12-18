@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
 
@@ -9,28 +10,28 @@ namespace Trulic.Verification.Coverage;
 internal sealed class CallSiteSecrets
 {
     private readonly IReadOnlyList<BoundModule> _modules;
-    private readonly IReadOnlyCollection<string> _redacting;
-    private readonly DocTaggedFields _taggedFields;
+    private readonly DocRedaction _redaction;
     private readonly HashSet<string> _taggedReturns = new(StringComparer.Ordinal);
 
     private const string Tagged = "@tagged";
 
-    public CallSiteSecrets(IReadOnlyList<BoundModule> modules, IReadOnlyCollection<string> redacting)
+    public CallSiteSecrets(IReadOnlyList<BoundModule> modules)
     {
         _modules = modules;
-        _redacting = redacting;
-        _taggedFields = DocTaggedFields.Of(modules, redacting);
+        _redaction = new DocRedaction(modules);
         foreach (var module in modules)
             foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
-                if (DocRedaction.ShouldRedact(fn.ReturnTags, redacting))
+                if (Results.Contains(fn))
                     _taggedReturns.Add(fn.Name);
     }
 
-    public DocTaggedFields TaggedFields => _taggedFields;
+    public TaintAnalyzer.ProtectedResults Results => _redaction.Results;
 
-    public IReadOnlyCollection<string> RedactingTagNames => _redacting;
+    public DocTaggedFields TaggedFields => _redaction.Fields;
 
-    public IReadOnlyList<HashSet<int>?> Of(VerificationResult row)
+    public IReadOnlyCollection<string> RedactingTagNames => _redaction.Tags;
+
+    public IReadOnlyList<HashSet<int>?> Of(VerificationResult row, BoundVerifyRow? source)
     {
         var calls = row.Calls ?? [];
         var secret = new List<HashSet<int>?>(calls.Count);
@@ -41,6 +42,9 @@ internal sealed class CallSiteSecrets
             var parent = calls[j].Parent;
             if (parent < 0 || parent >= j)
             {
+                if (source is not null && calls[j].Function == row.TargetFunction
+                    && Results.Arguments(FunctionOf(row.TargetFunction), source) is { } hidden)
+                    declared.UnionWith(hidden);
                 secret.Add(declared);
                 continue;
             }
@@ -61,7 +65,7 @@ internal sealed class CallSiteSecrets
         var positions = new HashSet<int>();
         if (decl is null) return positions;
         for (var i = 0; i < decl.Parameters.Length; i++)
-            if (DocRedaction.ShouldRedact(decl.Parameters[i].Tags, _redacting))
+            if (DocRedaction.ShouldRedact(decl.Parameters[i].Tags, _redaction.Tags))
                 positions.Add(i);
         return positions;
     }
@@ -209,7 +213,7 @@ internal sealed class CallSiteSecrets
                 {
                     case BoundFieldReference field:
                         names.Add(field.Name);
-                        if (field.WrittenWithSelf && owner._taggedFields.Contains(field.Name))
+                        if (field.WrittenWithSelf && owner._redaction.Fields.Contains(field.Name))
                             names.Add(Tagged);
                         break;
                     case BoundReference reference:
@@ -218,7 +222,7 @@ internal sealed class CallSiteSecrets
                     case BoundIt:
                         names.Add("it");
                         break;
-                    case BoundMemberAccess member when owner._taggedFields.Contains(member.Member):
+                    case BoundMemberAccess member when owner._redaction.Fields.Contains(member.Member):
                         names.Add(Tagged);
                         break;
                     case BoundCall call when CalleeName(call) is { } callee && owner._taggedReturns.Contains(callee):
@@ -251,15 +255,15 @@ internal sealed class CallSiteSecrets
                 switch (n)
                 {
                     case BoundRecordPatternField { Path.Length: > 0 } field
-                        when owner._taggedFields.Contains(field.Path[^1]):
+                        when owner._redaction.Fields.Contains(field.Path[^1]):
                         names.AddRange(Names(field.Pattern));
                         return;
                     case BoundFieldInit { IsMapEntry: false, Path.Length: > 0 } field
-                        when owner._taggedFields.Contains(field.Path[^1]):
+                        when owner._redaction.Fields.Contains(field.Path[^1]):
                         names.AddRange(Names(field.Value));
                         return;
                     case BoundVariantPattern variant
-                        when owner._taggedFields.PositionsOf(variant.Variant) is { } at:
+                        when owner._redaction.Fields.PositionsOf(variant.Variant) is { } at:
                         for (var i = 0; i < variant.Payload.Length; i++)
                         {
                             var isNamedField = variant.Payload[i] is BoundValuePattern vp

@@ -10237,7 +10237,7 @@ pure Combine(a: @PII String, b: @Secret String): String {
 }
 ```
 
-Propagation is structural: binary operators, branches of `?:` and `match` expressions, list literals, `with` updates, and local `let` bindings all carry the union of their constituents' tags. A call site carries the callee's output tags — declared return tags when the callee is annotated, the tags inferred from its return expressions when it isn't.
+Propagation is structural: binary operators, branches of `?:` and `match` expressions, list literals, `with` updates, and local `let` bindings all carry the union of their constituents' tags. A call carries the declared propagating return tags and the tags that reach a return through the body. An argument contributes its tags only where the result depends on it. A fixed replacement therefore carries no tags from the replaced argument. An `extern` with return tags supplies the trusted contract below.
 
 A name a `match` arm binds has the type its case narrows to (§3.5.3): over `union Pay(Card, Invoice)`, `Card c` binds a `Card`, so `c.Number` carries the tag `Card` puts on `Number`, as `card.Number` does, and a card that `Some(c)` unwraps from an `Option<Card>` case is a `Card` too. A field of an inline case bound whole, `Cash c => c.Note`, carries the field's tag and the subject's taint, as the same field bound by position, `Cash(note)`, does. A type case destructures through the fields of the type it holds, so `Card { Number: n }` binds `n` with the tag `Card` puts on `Number` and the subject's taint, a held entity's tagged field the same way, and a record pattern nested in it (`Holder { Inner: Card { Number: n } }`) reads the inner type's fields in turn.
 
@@ -10374,14 +10374,13 @@ non-configurable policy:
 - **`@Secret`** (and any tag carrying a `blocks [...]` clause): sample values and
   verify literals are **always redacted**. A page shows `[redacted]`; `docs.json`
   holds the value as `{ "kind": "redacted" }`, and inside a shown value a tagged
-  field reads `[redacted]` without quotes. A row of a function whose return
-  carries such a tag shows its expected result as `[redacted]`, with its
-  operator kept; a rejection's payload is no returned value. A caller quote shows
-  the caller's row as the caller's page does. Call arguments, including a
-  receiver, follow the declared parameters; see [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md). The mutation evidence of a page reads
-  as `[redacted]` where its text could show such a value: a mutation edit of an
-  expression that can reach such a function's result reads `[redacted]`, and an
-  operator, a mode, a precision, a guard or a rejection stays shown. This is
+  field reads `[redacted]` without quotes. A row keeps its operator and hides
+  the expected result if the return declares a protected tag or the result
+  depends on a protected value. Only declared tags appear in `returnTags`.
+  A rejection keeps its own field tags. The same rule applies to checks,
+  caller quotes, search and failed builds. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
+  The guide hides a mutation edit that quotes a protected value or could
+  disclose a protected result. Operators, modes and precisions stay visible. This is
   non-configurable and pinned by emitter tests, so a credential in an `example`
   block never reaches published docs. The redaction follows the whole module
   graph: an imported `@Secret` still redacts.

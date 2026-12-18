@@ -4,6 +4,7 @@ using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Verification.Mutation;
 using Policy = Trulic.Verification.MutationDisclosurePolicy;
 
@@ -12,8 +13,8 @@ namespace Trulic.Verification;
 internal sealed class DocMutationRedaction
 {
     private readonly IReadOnlyList<ParsedModule> _modules;
-    private readonly HashSet<string> _redacting;
-    private readonly DocTaggedFields _fields;
+    private readonly DocRedaction _redaction;
+    private readonly Dictionary<string, HashSet<SyntaxNode>> _hiddenValues = new(StringComparer.Ordinal);
     private readonly HashSet<string> _secretSubjects = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BoundFunctionDecl> _functions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), bool>> _edits =
@@ -23,15 +24,17 @@ internal sealed class DocMutationRedaction
     {
         _modules = modules;
         var bound = HirBinder.Bind(modules);
-        _redacting = DocRedaction.CollectRedactingTagNames(bound);
-        _fields = DocTaggedFields.Of(bound, _redacting);
+        _redaction = new DocRedaction(bound);
         foreach (var module in bound)
-            foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
+            foreach (var declaration in module.Declarations)
             {
-                var subject = module.Name + "." + function.Name;
-                _functions.TryAdd(subject, function);
-                if (DocRowDisclosure.RedactsResult(function, _redacting)
-                    || function.Parameters.Any(parameter => DocRedaction.ShouldRedact(parameter.Tags, _redacting)))
+                var subject = module.Name + "." + declaration.Name;
+                if (declaration is BoundFunctionDecl function)
+                    _functions.TryAdd(subject, function);
+                var hidden = _redaction.HiddenValues(module, declaration);
+                if (hidden is not null)
+                    _hiddenValues[subject] = hidden;
+                if (hidden is not null || _redaction.Protects(declaration))
                     _secretSubjects.Add(subject);
             }
     }
@@ -43,7 +46,7 @@ internal sealed class DocMutationRedaction
         // A witness, a row and a cause state the subject's inputs and result.
         var statesSecrets = _secretSubjects.Contains(variant.Subject);
         string? Text(string? text, bool statesInputs) =>
-            text is not null && (statesInputs && statesSecrets || _fields.Renders(text)) ? DocRedaction.Placeholder : text;
+            text is not null && (statesInputs && statesSecrets || _redaction.Fields.Renders(text)) ? DocRedaction.Placeholder : text;
         var edit = ShowsEdit(variant) ? Text(variant.Edit, statesInputs: false)! : DocRedaction.Placeholder;
         var caught = variant.Verdict is DocMutationVerdict.DistinguishedByRowFailure or DocMutationVerdict.DistinguishedByDefect && !statesSecrets
             && edit != DocRedaction.Placeholder && verified is not null
@@ -80,7 +83,7 @@ internal sealed class DocMutationRedaction
             return shows;
         _functions.TryGetValue(variant.Subject, out var function);
         return Policy.MutationDisclosurePolicyFunctions.ShowsEdit(
-            Policy.EditText.Expression, Policy.EditPosition.Value, DocRowDisclosure.RedactsResult(function, _redacting));
+            Policy.EditText.Expression, Policy.EditPosition.Value, _hiddenValues.ContainsKey(variant.Subject) || _redaction.Results.Contains(function));
     }
 
     private IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), bool> EditsOf(ParsedModule module)
@@ -98,8 +101,10 @@ internal sealed class DocMutationRedaction
             // A rounding step edits a `by` increment's literal or a precision.
             var byIncrement = node is not BoundRounded rounded || rounded.Increment is not null;
             var text = Policy.MutationDisclosurePolicyFunctions.TextOf(OperatorOf(variant.Op), byIncrement);
-            edits[(variant.TargetFqn, op, edit, occurrence)] = Policy.MutationDisclosurePolicyFunctions.ShowsEdit(
-                text, position, DocRowDisclosure.RedactsResult(function, _redacting));
+            var protectedEdit = text != Policy.EditText.Operator && _hiddenValues.TryGetValue(variant.TargetFqn, out var hidden)
+                && (node is null || hidden.Any(value => value.Span.Start < node.Syntax.Span.End && node.Syntax.Span.Start < value.Span.End));
+            edits[(variant.TargetFqn, op, edit, occurrence)] = !protectedEdit
+                && Policy.MutationDisclosurePolicyFunctions.ShowsEdit(text, position, _redaction.Results.Contains(function));
         }
         _edits[module.Name] = edits;
         return edits;

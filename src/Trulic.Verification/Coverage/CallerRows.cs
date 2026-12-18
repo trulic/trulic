@@ -50,11 +50,11 @@ public static class CallerRows
     }
 
     public static IReadOnlyList<string> Quotes(FunctionCoverage fn, IReadOnlyList<ParsedModule> modules,
-        Trulic.Compiler.Config.TrulicProjectConfig? config = null) => QuotesCore(fn, modules, null, config, null, null, null);
+        Trulic.Compiler.Config.TrulicProjectConfig? config = null) => QuotesCore(fn, modules, null, config, null, null);
 
     private static List<string> QuotesCore(FunctionCoverage fn, IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<BoundModule>? sharedBound, Trulic.Compiler.Config.TrulicProjectConfig? config,
-        RejectionScope? scope, HashSet<string>? sharedRedacting, CallSiteSecrets? sharedSecrets)
+        RejectionScope? scope, CallSiteSecrets? sharedSecrets)
     {
         ArgumentNullException.ThrowIfNull(fn);
         ArgumentNullException.ThrowIfNull(modules);
@@ -75,18 +75,17 @@ public static class CallerRows
             ? decl.ChannelsIn((scope ?? RejectionScope.For(owner.Syntax, modules.ToList())).Domains).Kinds
             : Array.Empty<RejectionKind>();
         var name = fn.Target[(fn.Target.LastIndexOf('.') + 1)..];
-        var redacting = sharedRedacting ?? DocRedaction.CollectRedactingTagNames(bound);
-        var secrets = sharedSecrets ?? new CallSiteSecrets(bound, redacting);
-        var secretResult = decl is not null && DocRedaction.ShouldRedact(decl.ReturnTags, redacting);
+        var secrets = sharedSecrets ?? new CallSiteSecrets(bound);
+        var secretResult = secrets.Results.Contains(decl);
         var quotes = new List<string>();
         foreach (var (row, calls) in fn.Runs)
         {
             var ordinary = credited.TryGetValue(row, out var keys);
             if (!ordinary && (!straightPrivate || row.State != VerificationState.Verified || row.TargetFunction == fn.Target)) continue;
             var subjects = ordinary ? null : TrulicCoverage.SubjectCalls(row);
-            var via = $"via {Label(bound, row)}" + (RowText(bound, row, secrets) is { } text ? $": {text}" : "");
+            var via = $"via {Label(bound, row)}" + (RowText(bound, row, secrets, out var source) is { } text ? $": {text}" : "");
             var recorded = row.Calls ?? [];
-            var held = secrets.Of(row);
+            var held = secrets.Of(row, source);
             foreach (var (call, took) in calls)
             {
                 if (call.Exit is null) continue;
@@ -98,7 +97,7 @@ public static class CallerRows
                     secretArguments is null || secretArguments.Contains(i) || secrets.TaggedFields.Renders(argument)
                         ? DocRedaction.Placeholder
                         : argument);
-                var gave = secretResult && call.Exit == CallExit.Returned
+                var gave = call.Exit == CallExit.Returned && (secretResult || secrets.Results.DependsOn(decl, secretArguments))
                     || call.Result is { } result && secrets.TaggedFields.Renders(result)
                     ? DocRedaction.Placeholder
                     : Gave(call, channels, modules, config);
@@ -120,11 +119,10 @@ public static class CallerRows
         var scopes = run.Modules.GroupBy(m => m.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => RejectionScope.For(g.First(), run.Modules.ToList()), StringComparer.Ordinal);
         var bound = BindModules(run.Modules, run.Analysis);
-        var redacting = DocRedaction.CollectRedactingTagNames(bound);
-        var secrets = new CallSiteSecrets(bound, redacting);
+        var secrets = new CallSiteSecrets(bound);
         foreach (var fn in coverage)
         {
-            var quotes = QuotesCore(fn, run.Modules, bound, run.Config, scopes.GetValueOrDefault(fn.ModuleName), redacting, secrets);
+            var quotes = QuotesCore(fn, run.Modules, bound, run.Config, scopes.GetValueOrDefault(fn.ModuleName), secrets);
             measured.TryGetValue(fn.Target, out var obligations);
             if (quotes.Count > 0 || obligations is not null)
                 credit[fn.Target] = new DocCallerCredit(SummaryCore(fn, row => Label(bound, row)), quotes) { Obligations = obligations };
@@ -154,13 +152,15 @@ public static class CallerRows
             ? semantic.Hir
             : HirBinder.Bind(modules);
 
-    private static string? RowText(IReadOnlyList<BoundModule> modules, VerificationResult row, CallSiteSecrets secrets)
+    private static string? RowText(IReadOnlyList<BoundModule> modules, VerificationResult row, CallSiteSecrets secrets, out BoundVerifyRow? source)
     {
-        if (Locate(modules, row) is not { } at) return null;
+        var located = Locate(modules, row);
+        source = located?.Row;
+        if (located is not { } at) return null;
         var function = at.Function ? FunctionOf(modules, row.TargetFunction) : null;
         var inputs = DocRowDisclosure.RedactedInputs(function, secrets.RedactingTagNames, at.Row);
         var tagged = secrets.TaggedFields.CollectRedacted(at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, at.Module, secrets.RedactingTagNames));
-        var redacted = DocRowDisclosure.AddShownRedactions(at.Row, tagged, inputs, DocRowDisclosure.RedactsResult(function, secrets.RedactingTagNames));
+        var redacted = DocRowDisclosure.AddShownRedactions(at.Row, tagged, inputs, secrets.Results.HidesExpectation(function, at.Row));
         var owner = at.Function ? VerifyRowOwner.Function : at.TransitionRows ? VerifyRowOwner.Transitions : VerifyRowOwner.TypeAlias;
         return TryFormatVerifyRow(at.Module, at.Row, owner, redacted)
             ?? FormatVerifyRowFallback(at.Module, at.Row, owner, redacted);
