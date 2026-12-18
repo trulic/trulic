@@ -811,7 +811,23 @@ internal sealed class BoundFacts
 
     internal IReadOnlyList<BoundSite> ScopesOf(SyntaxView root) => ScopesOf(root.Node);
 
+    private Dictionary<(TransitionSyntax Decoration, int At), BoundFacts>? _overloads;
     private List<BoundFacts>? _secondaryFacts;
+
+    internal BoundFacts? FactsFor(TransitionFold.LentTransition lent) =>
+        lent.Decoration is { } decoration && _overloads?.TryGetValue((decoration, lent.At), out var facts) == true
+            ? facts : null;
+
+    internal BoundFacts ForOverload((TransitionSyntax Decoration, int At) key)
+    {
+        _overloads ??= [];
+        if (!_overloads.TryGetValue(key, out var facts))
+        {
+            _overloads[key] = facts = new BoundFacts(Module);
+            (_secondaryFacts ??= []).Add(facts);
+        }
+        return facts;
+    }
 
     internal IReadOnlyList<BoundFacts> SecondaryFacts => (IReadOnlyList<BoundFacts>?)_secondaryFacts ?? [];
 
@@ -819,10 +835,10 @@ internal sealed class BoundFacts
 
     internal void RetractHoles(SyntaxView root) => RetractHoles(root.Node);
 
-    internal void AddSecondaryOverload(BoundFacts other)
+    internal void IncludeOverloadDiagnostics()
     {
-        _holes.AddRange(other._holes);
-        (_secondaryFacts ??= []).Add(other);
+        foreach (var facts in SecondaryFacts)
+            _holes.AddRange(facts._holes);
     }
 
     private readonly record struct SiteKey(SyntaxKind Kind, SourceLocation Location, SourceLocation? End, int Segments)

@@ -54,8 +54,6 @@ internal static class OptionPresence
                 facts = entry;
             }
 
-            // A read of `.Value` through `self` reads a field by its name, which no entry guard's presence test
-            // states as the read it is; it is not checked here.
             var byName = readsByName && facts.Count > 0
                 ? new HashSet<BoundExpr>(facts, ByBoundIdentity.Instance)
                 : null;
@@ -295,9 +293,6 @@ internal static class OptionPresence
         if (!isMemberValue && !isPathValue && !isSelfValue)
             return;
 
-        if (readsByName && ReadsThroughSelfBound(node))
-            return;
-
         if (ReadsAfterASpellingReport(node, hir, scope))
             return;
 
@@ -309,7 +304,7 @@ internal static class OptionPresence
                     && ColorColorCalls.VariantAndWrapperMember(dotted, HeadType(scope, dotted[0]), analysis))
                     return;
                 if (WrapperOf(ReceiverTypeOf(member.Object, hir, scope), analysis) is { } wrapper
-                    && (wrapper != "Option" || !ProvesBound(member.Object, facts, byName)))
+                    && (wrapper != "Option" || !ProvesBound(member.Object, facts, byName, readsByName)))
                 {
                     diagnostics.Add(UnwrapRefusedBound(wrapper, member.Object, MemberLocation(member)));
                 }
@@ -324,7 +319,7 @@ internal static class OptionPresence
                     var receiverType = PathPrefixType(path, index, hir, scope);
                     if (WrapperOf(receiverType, analysis) is not { } pathWrapper) continue;
                     var receiverParts = path.Parts.Take(index).ToArray();
-                    if (pathWrapper != "Option" || !ProvesPath(receiverParts, facts, byName))
+                    if (pathWrapper != "Option" || !ProvesPath(receiverParts, facts, byName, readsByName))
                     {
                         diagnostics.Add(UnwrapRefusedText(
                             pathWrapper, string.Join(".", receiverParts), isPath: true,
@@ -432,6 +427,11 @@ internal static class OptionPresence
             current = head;
             start = 1;
         }
+        else if (scope is not null && path.Parts[0] == "self" && index >= 2)
+        {
+            current = NamedType(scope, path.Parts[1], hir.Analysis);
+            start = 2;
+        }
         else if (hir.PathValueRootOf(path) is { } root && root.Parts <= index)
         {
             current = root.Type;
@@ -501,17 +501,21 @@ internal static class OptionPresence
         return new(DiagnosticCodes.UnwrapRefused, message, DiagnosticSeverity.Error, location);
     }
 
-    internal static bool ProvesBound(BoundExpr read, IReadOnlyList<BoundExpr> facts, ISet<BoundExpr>? byName = null)
+    internal static bool ProvesBound(BoundExpr read, IReadOnlyList<BoundExpr> facts, ISet<BoundExpr>? byName = null, bool readsByName = false)
     {
         var unwrapped = HirBinder.Unwrap(read);
         if (unwrapped is BoundSome)
             return true;
-        return BoundParts(unwrapped) is { } readParts && ProvesPath(readParts, facts, byName);
+        return BoundParts(unwrapped) is { } readParts && ProvesPath(readParts, facts, byName, readsByName);
     }
 
-    internal static bool ProvesPath(IReadOnlyList<string> readParts, IReadOnlyList<BoundExpr> facts, ISet<BoundExpr>? byName = null) =>
-        facts.Any(fact => HirBinder.Unwrap(fact) is BoundBinary cmp
-            && ProvesPathComparison(readParts, cmp, byName?.Contains(fact) == true));
+    internal static bool ProvesPath(IReadOnlyList<string> readParts, IReadOnlyList<BoundExpr> facts, ISet<BoundExpr>? byName = null, bool readsByName = false)
+    {
+        if (readsByName && readParts is ["self", _, ..])
+            readParts = readParts.Skip(1).ToArray();
+        return facts.Any(fact => HirBinder.Unwrap(fact) is BoundBinary cmp
+            && ProvesPathComparison(readParts, cmp, readsByName || byName?.Contains(fact) == true));
+    }
 
     private static bool ProvesPathComparison(IReadOnlyList<string> readParts, BoundBinary comparison, bool byName) =>
         comparison.Operator switch
@@ -543,15 +547,6 @@ internal static class OptionPresence
         BoundPath path => path.Parts,
         BoundMemberAccess member when BoundParts(member.Object, byName) is { } head => [.. head, member.Member],
         _ => null,
-    };
-
-    private static bool ReadsThroughSelfBound(BoundNode node) => node switch
-    {
-        BoundFieldReference { WrittenWithSelf: true } => true,
-        BoundReference { SelfObject: not null } => true,
-        BoundReference when node.WrittenPath is ["self", _] => true,
-        BoundPath { Parts.Length: >= 2 } path when path.Parts[0] == "self" => true,
-        _ => HirWalk.Children(node).Any(ReadsThroughSelfBound),
     };
 
     internal static IEnumerable<BoundExpr> HoldsValue(BoundLet let, IReadOnlyList<BoundExpr> facts, ISet<BoundExpr>? byName = null) =>

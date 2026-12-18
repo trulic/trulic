@@ -4606,6 +4606,8 @@ public class TransitionAnalyzerTests
     {
         var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
 
-        Assert.Equal([expected], result.Diagnostics.Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+        Assert.Equal(["TRULIC2003 Error 2:14 Box declares the type parameter 'T' twice.", expected],
+            result.Diagnostics.OrderBy(d => d.Location.Line)
+                .Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 }

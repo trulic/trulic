@@ -487,7 +487,27 @@ internal sealed partial class CoreInterpreter
             && member.Object.Type is { } owner && frame.Analysis.DeclaresMember(owner, member.Member) != true)
             return TextOf(member.Object, member, frame);
         var receiver = Eval(member.Object, frame);
-        return ReadMember(receiver, member.Member, member);
+        return ReadMember(receiver, member.Member, member, member.Object.Type);
+    }
+
+    private object? ReadMember(object? receiver, string name, CoreNode at, BoundType? receiverType)
+    {
+        if (receiver is EvaluatedRecord record && receiverType?.Identity is BoundTypeIdentity.Declared trait
+            && _records.TryGetValue(record.Declaration, out var info)
+            && info.TraitFields?.TryGetValue((trait, name), out var path) == true)
+        {
+            var value = ReadMember(record, path[0], at);
+            if (path.Length == 1) return value;
+            var owner = info.Core.Fields[record.IndexOf(path[0])].Type;
+            for (var i = 1; i < path.Length; i++)
+            {
+                value = ReadMember(value, path[i], at, owner);
+                if (i + 1 < path.Length && owner is not null)
+                    owner = info.Module.Analysis.MemberTypeOf(owner, path[i]);
+            }
+            return value;
+        }
+        return ReadMember(receiver, name, at);
     }
 
     internal static object? ReadMember(object? receiver, string name, CoreNode at) => receiver switch

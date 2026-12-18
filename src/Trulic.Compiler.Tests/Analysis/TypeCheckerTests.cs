@@ -6,6 +6,17 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TypeCheckerTests
 {
+    [Theory]
+    [InlineData("union Box<T, T> { Empty transitions { Create: init => Empty } }")]
+    [InlineData("shape Box<T, T> { Item: T }")]
+    public void DuplicateTypeParameterReportsTheRepeatedName(string declaration)
+    {
+        var error = Assert.Single(AnalyzeParsed("module Test.Generic\n" + declaration));
+        Assert.Equal(("TRULIC2003", DiagnosticSeverity.Error, 2, 14),
+            (error.Code, error.Severity, error.Location.Line, error.Location.Column));
+        Assert.Equal("Box declares the type parameter 'T' twice.", error.Message);
+    }
+
     /// <summary>The whole analysis, for a rule the type checker hands to a
     /// later phase (a `with` field name is FieldNameAnalyzer's, #1353).</summary>
     private static IReadOnlyList<Diagnostic> AnalyzeParsed(string source) =>

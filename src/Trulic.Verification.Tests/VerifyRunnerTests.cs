@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Threading;
 using System.Threading.Tasks;
+using Trulic.Compiler.Diagnostics;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -16,6 +17,87 @@ namespace Trulic.Verification.Tests;
 /// </summary>
 public class VerifyRunnerTests : IDisposable
 {
+    [Theory]
+    [InlineData("m.set(k, b)", 19, VerificationState.Unverified)]
+    [InlineData("(k == \"b\" ? m : m.set(\"a\", b)).set(k, b)", 20, VerificationState.Verified)]
+    public void StoredMapChecksTheCompletedCallAndItsElementsOnce(string call, int column, VerificationState replaced)
+    {
+        WriteSource("T.trulic", $$"""
+            module Test.ElementCheck
+            error E { Bad }
+            shape B { N: Integer }
+            type BA: B check value.N >= 0 rejects E.Bad
+              verify "neg" { (B { N: -1 }) rejects E.Bad }
+            type Prices: Map<String, BA>
+              check value.Length > 1 rejects E.Bad
+              verify "short" { (Map { "a": BA(B { N: 3 }) }) rejects E.Bad }
+            pure F(m: Map<String, B>, b: B, k: String): Integer
+              verify "ok" { (Map<String, B> { "a": B { N: 3 } }, B { N: 3 }, "b") == 2 }
+              verify "replace" { (Map<String, B> { "a": B { N: -3 } }, B { N: 3 }, "c") == 2 }
+              verify "invalid" { (Map<String, B> { "a": B { N: -3 } }, B { N: 3 }, "b") == 2 }
+            {
+              let p: Prices = {{call}};
+              return p.Length;
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        AssertMapDiagnostics(run,
+            (14, column, "implicit stored-container landing into `BA` requires an element proof the encoder cannot express",
+                "construct each checked element explicitly, proving its checks or handling its rejection before storing the container"),
+            SetRefusal(14, column, call));
+        var verified = VerificationState.Verified;
+        var invalid = VerificationState.Unverified;
+        Assert.Equal([("F_ok", verified), ("F_replace", replaced), ("F_invalid", invalid),
+                ("type_BA_neg", verified), ("type_Prices_short", verified)],
+            run.Results.Where(r => r.Claim == ModuleVcClaim.None).Select(r => (r.EntryName, r.State)));
+        Assert.All(run.Results.Where(r => r.State == invalid),
+            r => Assert.Contains("is not a valid BA", r.Message));
+    }
+
+    [Fact]
+    public void ConditionalMapChecksEachBranchAndTheLaterSetOnce()
+    {
+        WriteSource("T.trulic", """
+            module Test.BranchDest
+            error E { Bad }
+            type Prices: Map<String, Integer> check value.Length > 1 rejects E.Bad
+              verify "short" { (Map { "a": 1 }) rejects E.Bad }
+            pure H(m: Map<String, Integer>, o: Map<String, Integer>, flag: Boolean): Integer
+              verify "t" { (m: Map { "a": 1, "b": 2 }, o: Map { "a": 1 }, flag: true) == 3 }
+              verify "f" { (m: Map { "a": 1 }, o: Map { "a": 1, "b": 2 }, flag: false) == 3 }
+            {
+              let q: Prices = flag ? m : o;
+              let p: Prices = q.set("c", 3);
+              return p.Length;
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        AssertMapDiagnostics(run, BranchFailure(26, "m"), BranchFailure(30, "o"), SetRefusal(10, 19, "q.set(\"c\", 3)"));
+        Assert.Equal(["H_t", "H_f", "type_Prices_short"], run.Results
+            .Where(r => r.Claim == ModuleVcClaim.None).Select(r => r.EntryName));
+        Assert.All(run.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    private static (int, int, string, string) BranchFailure(int column, string name) =>
+        (9, column, $"`{name}` may not be a valid Prices: Z3 found a value of it, which fails `value.Length > 1` (E.Bad).",
+            PricesHelp(name, $"`{name}`"));
+
+    private static (int, int, string, string) SetRefusal(int line, int column, string call) =>
+        (line, column, $"cannot prove that `{call}` is a valid Prices: Z3 does not read `{call}` (member call `set` is not encoded).",
+            PricesHelp(call, "the value"));
+
+    private static string PricesHelp(string value, string subject) =>
+        $"Remedies, in order: 1) take {subject} as a `Prices` parameter, so the caller lands it; "
+        + $"2) guard the landing with `if ({value}.Length > 1) {{ … }}`; "
+        + $"3) handle it with `match Prices({value}) {{ E.Bad => …  w => … }}`; "
+        + "4) declare the rejection: `rejects E.Bad`.";
+
+    private static void AssertMapDiagnostics(VerifyRun run, params (int Line, int Column, string Message, string Help)[] errors)
+    {
+        Assert.Equal(errors.Select(e => ("TRULIC3020", DiagnosticSeverity.Error, e.Line, e.Column, e.Message, e.Help)),
+            run.Diagnostics.Select(d => (d.Code, d.Severity, d.Location.Line, d.Location.Column, d.Message, d.Help!)));
+    }
+
     private readonly string _tempDir;
 
     public VerifyRunnerTests()

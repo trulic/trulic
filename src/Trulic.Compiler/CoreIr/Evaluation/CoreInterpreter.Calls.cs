@@ -522,6 +522,8 @@ internal sealed partial class CoreInterpreter
 
         public required IReadOnlyList<string> FieldNames { get; init; }
 
+        public Dictionary<(BoundTypeIdentity.Declared Trait, string Field), ImmutableArray<string>>? TraitFields { get; init; }
+
         /// <summary>The kinds the record's checks declare inline, in the order they first appear.</summary>
         public IReadOnlyList<string> InlineVariants { get; init; } = [];
 
@@ -564,6 +566,7 @@ internal sealed partial class CoreInterpreter
             FullName = Qualified(module, core.Name),
             CheckTarget = CheckOwners.CheckTarget(module.Name, core.Name),
             FieldNames = core.Fields.Select(field => field.Name).ToList(),
+            TraitFields = typed.Implementations.IsEmpty ? null : [],
             Identity = typed is BoundEntityDecl { Identity: { Length: > 0 } identity }
                 ? identity.Select(name => core.Fields.ToList().FindIndex(field => field.Name == name)).ToList()
                 : null,
@@ -573,6 +576,14 @@ internal sealed partial class CoreInterpreter
                     _ => check.IdentityIn(module.Name, core.Name, scope)))
                 .ToList(),
         };
+        foreach (var implementation in typed.Implementations)
+        {
+            var trait = typed.Traits.FirstOrDefault(t => t.Head == implementation.Trait);
+            if (trait is null || module.Analysis.TypeNamedBy(trait)?.Identity is not BoundTypeIdentity.Declared traitIdentity)
+                throw Refuse(at, $"the trait {implementation.Trait} of {key} has no declared type");
+            foreach (var mapping in implementation.Mappings)
+                info.TraitFields![(traitIdentity, mapping.TraitField)] = mapping.Source;
+        }
         _records[key] = info;
         return info;
     }

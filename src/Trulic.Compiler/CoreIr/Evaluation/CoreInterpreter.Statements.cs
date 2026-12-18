@@ -710,7 +710,7 @@ internal sealed partial class CoreInterpreter
             var below = Into(receiver);
             if (below.Type is { } scalar && ScalarMemberPatterns.ScalarOf(scalar, Analysis) is not null)
                 throw Refuse(at, $"the member {member} of a scalar in an arm's test");
-            return new Held(ReadMember(below.Value, member, at), memberType);
+            return new Held(interpreter.ReadMember(below.Value, member, at, below.Type), memberType);
         }
 
         private Held WrapperValue(Held value) =>
