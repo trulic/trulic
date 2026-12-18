@@ -113,10 +113,10 @@ Triage every survivor and equivalence verdict:
 
 | Verdict | Action |
 | --- | --- |
-| **Survivor with a row offered** — Z3 or sampling found an input that tells the variant apart | Write the row. The error, and the editor's **Add verify row** quick fix, give it; its expected side is what the code does there now, so check it against the rule before you add it. |
-| **Survivor with no row offered** — the equivalence check refused, or found an input it cannot spell as a row | Write the row by hand when you can. When no row can reach the edited construct, that is a Trulic defect: shrink it and fix or file it per [`SURPRISES.md`](SURPRISES.md). There is no acceptance in the baseline. Lowering `TRULIC3017` in `trulic.json` turns off the gate for the whole system, so do it only with the issue named in the findings file, and restore it when the fix lands. |
+| **Survivor with a row offered** — the comparison found an input that tells the variant apart | Write the row. The error, and the editor's **Add verify row** quick fix, give it; its expected side is what the code does there now, so check it against the rule before you add it. |
+| **Survivor with no row offered** — the samples agree, the comparison cannot decide, or it cannot express the input as a row | Check the boundaries of the rule. Write the row by hand when you can. When no row can reach the edited construct, that is a Trulic defect: shrink it and fix or file it per [`SURPRISES.md`](SURPRISES.md). There is no acceptance in the baseline. Lowering `TRULIC3017` in `trulic.json` turns off the gate for the whole system, so do it only with the issue named in the findings file, and restore it when the fix lands. |
 | **Equivalent (Z3)** — Z3 proves the edit does not change behaviour, and a run cross-checks the proof | Nothing to do: the build leaves it out of the count. |
-| **Equivalent (sampled)** — sampling found no input that tells it apart, and Z3 could not decide | Read the `TRULIC3006` warning. A sampled equivalence on a rule the wave calls done is a question for the rule, and it is often a missing boundary row. |
+| **Equivalent (exhaustive)** — both versions agree on every combination of literal names, fresh names and union cases | No action is necessary. The build excludes the variant from the count. |
 
 Compute a pinning row's expected value **from the rule**, never by running the code and copying the output — a row fitted to the implementation is the tautology mutation analysis exists to catch. Two shapes recur: a rounding tie, where two rounding modes differ only at an exact `.5`; and a boundary, where a strict and a non-strict comparison differ only at equality.
 
@@ -160,7 +160,7 @@ A wave is done when all of these hold:
 - The findings file says what the wave changed in Trulic, or which rule went well and why. Each toolchain fix is proven on the port with its workaround removed.
 - `trulic compile` is green, and its count is recorded with the revision it was measured at.
 - The host builds with the configuration its CI uses, and the host suite is green, with its count recorded.
-- The mutation step has run over the wave's declarations, and every survivor has a pinning row or a Trulic issue that the findings file names. Each sampled equivalence has been read against the rule.
+- The mutation step has run over the wave's declarations, and every survivor has a pinning row or a Trulic issue that the findings file names.
 - The docs are regenerated and committed, every declaration the wave added renders with its prose, and every claim's rendered status matches the wave's own result.
 - Every surprise is shrunk to a minimal reproducer, measured for scale, checked against the tracker and the work in flight, and then filed or fixed — and nothing filed upstream carries host code. Every language change, as [`SURPRISES.md`](SURPRISES.md#look-outside-before-a-language-change) defines it, went through outside prior art and the persona panel first.
 - The findings file names this wave's scope, defects, and the updated queue, and it is committed in the host repository. Every lesson that outlives the wave has been carried into `PORTING.md`, `SURPRISES.md` or `BOOTSTRAP.md`.
