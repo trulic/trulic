@@ -179,7 +179,7 @@ public sealed class DocsClaimStatesTests : IDisposable
             """[{"path":"key","value":{"kind":"redacted"}},{"path":"label","value":{"kind":"shown","text":"\"[redacted]\"","type":"String"}}]""",
             inputs.ToJsonString(new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
         var markdown = Read(Module + ".md");
-        Assert.Equal(1, Count(markdown, "`(key: [redacted], label: \"[redacted]\")` == true"));
+        Assert.Equal(1, Count(markdown, "`(key: [redacted], label: \"[redacted]\")` == [redacted]"));
         foreach (var page in new[] { markdown, Read("docs.json"), Read("index.html") })
             Assert.DoesNotContain("sk-live-1", page, StringComparison.Ordinal);
     }
