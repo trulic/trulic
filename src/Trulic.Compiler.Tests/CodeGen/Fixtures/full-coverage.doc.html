@@ -149,7 +149,7 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <body>
 <nav id="sidebar">
 <div class="brand"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path class="lintel" d="M4 15h92L85 29H15zM19 41h62v10H19z"/><path class="pillar" d="M33 29h13v56H33zM54 29h13v56H54z"/></svg><span>Documentation</span></div>
-<div class="revision-meta" data-source-digest="6aadd46d8222fbbd07b34942e1b9ea9b772a179df604e92e32c33668a3b81069" data-logic-digest="2d75d407f34739239d36b45851a941992451e860d80cf55556f86713ec0be8fc">Revision <code>6aadd46d8222</code></div>
+<div class="revision-meta" data-source-digest="e6e61629a2a21b6ba3827829eb3872cd3b27f6e6471de52c818014d13c21e8ae" data-logic-digest="351adce1ba15e29ea287abeb81fca3ffc1d4983be199819097c498df10aed176">Revision <code>e6e61629a2a2</code></div>
 <div class="filter">
 <input id="filter" type="search" placeholder="Find a rule or example" aria-label="Filter declarations" autocomplete="off">
 <span class="help" tabindex="0" title="Search by module, declaration, command, example input, result or requirement id. @Tag matches declarations that carry the tag. trust: matches declarations with trust entries; trust:sampled names one kind. missing: matches functions with an unmet obligation; missing:Variant names one. Several terms must all match.">?</span>
@@ -261,13 +261,13 @@ governed by the transitions block.</p>
 <h2>Tags</h2>
 <table>
 <thead>
-<tr><th>Tag</th><th style="text-align:center">Propagates</th><th>Blocks</th><th>Parameters</th></tr>
+<tr><th>Tag</th><th style="text-align:center">Propagates</th><th style="text-align:center">Declares <code>redacts</code></th><th>Parameters</th></tr>
 </thead>
 <tbody>
-<tr><td><code>@Public</code></td><td style="text-align:center">no</td><td>—</td><td>—</td></tr>
-<tr><td><code>@PII</code></td><td style="text-align:center">yes</td><td>Logging</td><td>—</td></tr>
-<tr><td><code>@Secret</code></td><td style="text-align:center">yes</td><td>Logging</td><td>—</td></tr>
-<tr><td><code>@Owner</code></td><td style="text-align:center">no</td><td>—</td><td><code>Team: String</code></td></tr>
+<tr><td><code>@Public</code></td><td style="text-align:center">no</td><td style="text-align:center">no</td><td>—</td></tr>
+<tr><td><code>@PII</code></td><td style="text-align:center">yes</td><td style="text-align:center">yes</td><td>—</td></tr>
+<tr><td><code>@Secret</code></td><td style="text-align:center">yes</td><td style="text-align:center">yes</td><td>—</td></tr>
+<tr><td><code>@Owner</code></td><td style="text-align:center">no</td><td style="text-align:center">no</td><td><code>Team: String</code></td></tr>
 </tbody>
 </table>
 <h2>Types</h2>

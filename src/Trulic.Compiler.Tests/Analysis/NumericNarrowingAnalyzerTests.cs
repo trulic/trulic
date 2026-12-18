@@ -1173,7 +1173,7 @@ public class NumericNarrowingAnalyzerTests
             bound.Analysis,
             new Dictionary<SyntaxNode, BoundNode>(ReferenceEqualityComparer.Instance),
             new Dictionary<SyntaxNode, BoundExpr>(ReferenceEqualityComparer.Instance),
-            new Dictionary<SourceLocation, BoundExpr>(), bound.DeclarationTagArguments);
+            new Dictionary<SourceLocation, BoundExpr>());
 
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);

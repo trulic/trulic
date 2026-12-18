@@ -18,8 +18,8 @@
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
  14 | tag PII propagates
     | "tag"→storage.type.tag.trulic  "PII"→entity.name.tag.trulic  "propagates"→keyword.other.propagates.trulic
- 16 | tag Secret propagates blocks [Logging]
-    | "tag"→storage.type.tag.trulic  "Secret"→entity.name.tag.trulic  "propagates"→keyword.other.propagates.trulic  "blocks"→keyword.other.blocks.trulic  "["→punctuation.section.brackets.begin.trulic  "Logging"→entity.name.type.custom.trulic  "]"→punctuation.section.brackets.end.trulic
+ 16 | tag Secret propagates redacts
+    | "tag"→storage.type.tag.trulic  "Secret"→entity.name.tag.trulic  "propagates"→keyword.other.propagates.trulic  "redacts"→keyword.other.redacts.trulic
  18 | tag Public
     | "tag"→storage.type.tag.trulic  "Public"→entity.name.tag.trulic
  20 | tag DataOwner {

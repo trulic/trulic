@@ -745,9 +745,8 @@ public class DocumentationMarkdownEmitterTests
               Team: String
             }
             """);
-        // No tag blocks a capability, so the table has no Blocks column (#1383).
-        Assert.Contains("| Tag | Propagates | Parameters |\n|-----|:---------:|------------|\n"
-            + "| `@Plain` | no | — |\n| `@Owner` | no | `Name: String`, `Team: String` |\n\n", md);
+        Assert.Contains("| Tag | Propagates | Declares `redacts` | Parameters |\n|-----|:---------:|:----------------:|------------|\n"
+            + "| `@Plain` | no | no | — |\n| `@Owner` | no | no | `Name: String`, `Team: String` |\n\n", md);
     }
 
     [Fact]
@@ -1382,18 +1381,15 @@ public class DocumentationMarkdownEmitterTests
         Assert.Contains("**Applied to:**", md);
         Assert.Contains("`Demo.App` — field `Customer` (`Name`)", md);
         Assert.Contains("`Demo.Fns` — param `Scrub` (`x`)", md);
-        Assert.Contains("**Propagates through:**", md);
+        Assert.Contains("**Signatures with this propagating tag:**", md);
         Assert.Contains("- `Demo.Fns.Scrub`", md);
     }
 
     [Fact]
-    public void EmitTagGovernance_RendersBlocksClauseAndOrphanedTag()
+    public void EmitTagGovernance_RendersRedactionAndOrphanedTag()
     {
-        // A tag declared with `blocks` plus an orphaned application
-        // (tag applied but never declared anywhere) exercises both the
-        // blocks-suffix branch and the "Declared in: _none_" branch.
         var modules = ParseModules(
-            "module Demo.Decl\ntag Secret propagates blocks [Sink, Log]",
+            "module Demo.Decl\ntag Secret propagates redacts",
             """
             module Demo.App
 
@@ -1406,12 +1402,10 @@ public class DocumentationMarkdownEmitterTests
 
         var md = DocRender.TagGovernance(modules);
         Assert.NotNull(md);
-        // Blocks list is sorted ordinally by the governance view, so
-        // `[Sink, Log]` becomes `[Log, Sink]` in the rendered output.
-        Assert.Contains("`Demo.Decl` — propagates — blocks [Log, Sink]", md);
+        Assert.Contains("`Demo.Decl` — propagates — redacts", md);
         Assert.Contains("## @Undeclared", md);
         Assert.Contains("_none_ — this tag is applied but not declared", md);
-        Assert.Contains("**Propagates through:** _none_", md);
+        Assert.Contains("**Signatures with this propagating tag:** _none_", md);
     }
 
     // =========================================================================

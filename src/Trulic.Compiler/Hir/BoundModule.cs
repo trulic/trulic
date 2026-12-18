@@ -34,8 +34,7 @@ internal sealed partial class BoundModule
         ModuleAnalysis analysis,
         Dictionary<SyntaxNode, BoundNode> bySyntax,
         Dictionary<SyntaxNode, BoundExpr> slotted,
-        IReadOnlyDictionary<SourceLocation, BoundExpr> rootValues,
-        ImmutableArray<BoundExpr> declarationTagArguments)
+        IReadOnlyDictionary<SourceLocation, BoundExpr> rootValues)
     {
         Syntax = syntax;
         Imports = imports;
@@ -47,13 +46,67 @@ internal sealed partial class BoundModule
         _bySyntax = bySyntax;
         _slotted = slotted;
         _rootValues = rootValues;
-        DeclarationTagArguments = declarationTagArguments;
+        _declarationTags = new(() => [.. WrittenTags()]);
         _redundantAnnotations = new(() => [.. HirInferredTypes.RedundantAnnotations(this)]);
         _scopes = new(() => BoundScopes.Of(Facts, analysis));
         _bareVariants = new(() => BareVariants.Read(syntax, analysis));
     }
 
-    public ImmutableArray<BoundExpr> DeclarationTagArguments { get; }
+    private readonly Lazy<ImmutableArray<(BoundTag Tag, bool Attribute)>> _declarationTags;
+
+    public ImmutableArray<(BoundTag Tag, bool Attribute)> DeclarationTags => _declarationTags.Value;
+
+    internal IEnumerable<BoundExpr> DeclarationTagArguments(bool emittedOnly = false)
+    {
+        foreach (var (tag, attribute) in DeclarationTags)
+            if (!emittedOnly || attribute)
+                foreach (var argument in tag.Arguments)
+                    yield return argument.Value;
+    }
+
+    private IEnumerable<(BoundTag Tag, bool Attribute)> WrittenTags()
+    {
+        if (SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } module) yield break;
+        foreach (var declaration in module.Declarations)
+            foreach (var (syntax, attribute) in SyntaxWalk.DeclarationTags(
+                declaration, Analysis.TransitionFold.Of(declaration) is { Refused: true }))
+                if (Node(syntax) is BoundTag tag)
+                    yield return (tag, attribute);
+    }
+
+    internal BoundTagDecl? ResolveTag(string tagName)
+    {
+        if (Declaration<BoundTagDecl>(tagName) is { } own)
+            return own;
+
+        var dot = tagName.LastIndexOf('.');
+        if (dot > 0)
+        {
+            var qualifier = tagName.Substring(0, dot);
+            var simple = tagName.Substring(dot + 1);
+            foreach (var import in Imports)
+            {
+                if (!import.Qualifiers.Contains(qualifier, StringComparer.Ordinal))
+                    continue;
+                if (Analysis.ModuleNamed(import.Module) is { } imported
+                    && !string.Equals(imported.Name, Name, StringComparison.Ordinal)
+                    && Declaring(imported).Declaration<BoundTagDecl>(simple) is { } found)
+                    return found;
+            }
+            return null;
+        }
+
+        foreach (var import in Imports)
+        {
+            if (!import.Types.IsEmpty && !import.Types.Contains(tagName, StringComparer.Ordinal))
+                continue;
+            if (Analysis.ModuleNamed(import.Module) is { } imported
+                && !string.Equals(imported.Name, Name, StringComparison.Ordinal)
+                && Declaring(imported).Declaration<BoundTagDecl>(tagName) is { } found)
+                return found;
+        }
+        return null;
+    }
 
     public ParsedModule Syntax { get; }
 

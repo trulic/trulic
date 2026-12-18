@@ -98,7 +98,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     public void ATagOfAReferencedProject_RedactsTheMembersDocs()
     {
         Write("Lib/trulic.json", "{}");
-        Write("Lib/Tags.trulic", "module Lib.Tags\n\ntag Card propagates blocks [Logging]\n");
+        Write("Lib/Tags.trulic", "module Lib.Tags\n\ntag Card propagates redacts\n");
         Write("App/trulic.json", """{ "references": ["../Lib"], "docs": { "formats": ["markdown"] } }""");
         Write("App/Pay.trulic", """
             module App.Pay
@@ -839,7 +839,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     {
         Write("trulic.json", """{ "projects": ["Lib", "App"], "docs": { "formats": ["json"] } }""");
         Write("Lib/trulic.json", "{}");
-        Write("Lib/Tags.trulic", "module Lib.Tags\n\ntag Card propagates blocks [Logging]\n");
+        Write("Lib/Tags.trulic", "module Lib.Tags\n\ntag Card propagates redacts\n");
         Write("App/trulic.json", """{ "references": ["../Lib"] }""");
         Write("App/Pay.trulic", """
             module App.Pay

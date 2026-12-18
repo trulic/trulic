@@ -580,3 +580,7 @@ Trulic.Runtime.Internal.RestorationToken
 static Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(System.Text.Json.JsonSerializerOptions? options) -> Trulic.Runtime.Internal.RestorationToken?
 static Trulic.Runtime.Internal.TrulicJson.IsRestoration(System.Text.Json.JsonSerializerOptions? options) -> bool
 static Trulic.Runtime.Internal.TrulicJson.TryGetRestorationToken(System.Text.Json.JsonSerializerOptions? options, out Trulic.Runtime.Internal.RestorationToken? token) -> bool
+*REMOVED*Trulic.Runtime.TrulicTagAttribute.Blocks.get -> string![]?
+*REMOVED*Trulic.Runtime.TrulicTagAttribute.Blocks.set -> void
+Trulic.Runtime.TrulicTagAttribute.Redacts.get -> bool
+Trulic.Runtime.TrulicTagAttribute.Redacts.set -> void

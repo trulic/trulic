@@ -130,44 +130,6 @@ public class TaintAnalyzerTests
     }
 
     // =========================================================================
-    // Tag blocking
-    // =========================================================================
-
-    [Fact]
-    public void Tag_Blocking_Capability_Produces_TRULIC2024()
-    {
-        var diags = AnalyzeModule("""
-            module Test.Taint
-
-            tag Secret propagates blocks [Logging]
-
-            contextual LogData(data: @Secret String): String
-              using [Logging]
-            {
-              return data
-            }
-            """);
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.TagBlockingViolation);
-    }
-
-    [Fact]
-    public void Tag_Not_Blocking_Unrelated_Capability_No_Error()
-    {
-        var diags = AnalyzeModule("""
-            module Test.Taint
-
-            tag Secret propagates blocks [Logging]
-
-            contextual Process(data: @Secret String): String
-              using [Moment]
-            {
-              return data
-            }
-            """);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagBlockingViolation);
-    }
-
-    // =========================================================================
     // Declassification — return-type tags are a checked contract (TRULIC2046)
     // =========================================================================
 
@@ -3276,43 +3238,6 @@ public class TaintAnalyzerTests
         var diagnostic = Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.TagPropagationViolation, diagnostic.Code);
         Assert.Equal("Propagating tag '@PII' on data flows into field 'Note' of 'User' which is not tagged with '@PII'", diagnostic.Message);
-    }
-
-    /// <summary>
-    /// Turnstile pin for #979: the reference §9 presents <c>tag … blocks
-    /// […]</c> as a containment rule, and the check reads the analysed
-    /// function's own capability list and nothing else. <c>Leak</c> is
-    /// <c>pure</c>, carries a <c>@Secret</c> parameter, and reaches the
-    /// blocked capability through a <c>contextual</c> callee — no call-graph
-    /// walk runs, so the analysis is silent. A compliance reader trusting the
-    /// rule gets no answer here. Retire by asserting the containment
-    /// diagnostic on <c>Leak</c>.
-    ///
-    /// <para>A call from a <c>pure</c> function to a <c>contextual</c> callee
-    /// has its own diagnostic. <see cref="Tag_Blocking_Capability_Produces_TRULIC2024"/>
-    /// exercises the direct case for the containment diagnostic.</para>
-    /// </summary>
-    [Fact]
-    public void TagBlockingACapability_IsSilent_WhenAPureCallerReachesItThroughACallee()
-    {
-        var diags = AnalyzeModule("""
-            module Test.Taint
-
-            tag Secret propagates blocks [Moment]
-
-            contextual Stamp(s: String): String
-              using [Moment]
-            {
-              return s
-            }
-
-            pure Leak(pwd: @Secret String): String
-            {
-              return Stamp(pwd)
-            }
-            """);
-
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagBlockingViolation);
     }
 
     // A match over a rejecting call is the handling form (language reference

@@ -366,15 +366,14 @@ public class HoverHandlerTests
         var source = """
             module Test.Tags
 
-            tag PII propagates blocks [Logging]
+            tag PII propagates redacts
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///test.trulic", source);
 
         var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 3, 5);
         Assert.NotNull(result);
-        Assert.Contains("PII", result.Markdown);
-        Assert.Contains("propagates", result.Markdown);
+        Assert.Equal("```trulic\ntag PII propagates redacts\n```", result.Markdown.ReplaceLineEndings("\n"));
     }
 
     [Fact]

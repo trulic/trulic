@@ -21,7 +21,7 @@ public sealed class BoundaryInputCasingJsonTests
     private const string FormModule = """
         module Probe.Forms
 
-        tag Secret propagates blocks [Logging]
+        tag Secret propagates redacts
 
         type Email: String
           check value.contains("@") rejects InvalidEmail("must contain @")
@@ -382,7 +382,7 @@ public sealed class BoundaryInputCasingJsonTests
         const string module = """
             module Probe.ReviewBoundary
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             shape CheckedLine {
               Qty: Integer

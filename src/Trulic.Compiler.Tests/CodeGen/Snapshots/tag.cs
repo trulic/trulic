@@ -33,7 +33,7 @@ namespace Snapshot.Tags;
 public sealed class PIIAttribute : global::System.Attribute
 {
     public bool Propagates => true;
-    public string[] Blocks => new[] { "Logging" };
+    public bool Redacts => true;
 }
 
 // ==========================================================================

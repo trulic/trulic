@@ -1093,23 +1093,14 @@ public sealed partial class Parser
         AdvanceContextual(TokenKind.Tag); // tag
 
         var name = Expect(TokenKind.TypeIdentifier, "after `tag` to name it",
-            help: "tags are declared `tag Name`, `tag Name propagates`, or `tag Name { Field: Type }`");
+            help: "tags are declared `tag Name`, `tag Name propagates`, `tag Name redacts`, or `tag Name { Field: Type }`");
 
-        if (IsContextual("propagates"))
-        {
-            AdvanceContextual(TokenKind.Propagates);
-            if (IsContextual("blocks"))
-            {
-                AdvanceContextual(TokenKind.Blocks);
-                Expect(TokenKind.LBracket, "after `blocks` to list the blocked capabilities",
-                    help: "blocked capabilities are listed in brackets: `tag PII propagates blocks [Export]`");
-                _ = ParseCommaSep(
-                    () => Expect(TokenKind.TypeIdentifier, "for the capability name"),
-                    TokenKind.RBracket);
-                Expect(TokenKind.RBracket, "to close the capability list");
-            }
-            return;
-        }
+        var propagates = MatchContextual("propagates", TokenKind.Propagates);
+        var redacts = MatchContextual("redacts", TokenKind.Redacts);
+        if (IsContextual("blocks"))
+            throw Error("tags no longer support `blocks`", Current,
+                help: "replace `blocks [...]` with `redacts` to keep values hidden. Keep `propagates` if present");
+        if (propagates || redacts) return;
 
         if (Kind == TokenKind.LBrace)
         {

@@ -31,7 +31,7 @@ public partial class DocRuleDisclosureTests
         /// <summary>A parameter that carries <c>@Secret</c>.</summary>
         SecretInput,
 
-        /// <summary>A parameter that carries a declared tag with <c>blocks [...]</c>.</summary>
+        /// <summary>A parameter that carries a declared tag with <c>redacts</c>.</summary>
         CustomInput,
 
         /// <summary>A return that carries <c>@Secret</c>.</summary>
@@ -299,8 +299,8 @@ public partial class DocRuleDisclosureTests
         return $$"""
             module Probe.Hide
 
-            tag Secret propagates blocks [Logging]
-            tag Credential propagates blocks [Docs]
+            tag Secret propagates redacts
+            tag Credential propagates redacts
             tag PII propagates
 
             shape User {
@@ -413,7 +413,7 @@ public partial class DocRuleDisclosureTests
         var lockModule = TrulicParser.Parse("""
             module Probe.Lock
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             pure Check(pin: @Secret Integer): Integer
               verify "own" { (2) == 1 }
@@ -588,8 +588,8 @@ public partial class DocRuleDisclosureTests
             _ => "",
         };
         var declarations = $$"""
-            tag Secret propagates blocks [Logging]
-            tag Credential propagates blocks [Docs]
+            tag Secret propagates redacts
+            tag Credential propagates redacts
             tag PII propagates
             {{(local ? "" : "type Count: Integer")}}
             pure Make(n: Integer): {{type}}
@@ -695,7 +695,7 @@ public partial class DocRuleDisclosureTests
     {
         var module = TrulicParser.Parse("""
             module Scope.Owners
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
             type Check: Integer
             type Base: Integer
             type Count: Base
@@ -761,7 +761,7 @@ public partial class DocRuleDisclosureTests
     {
         var first = TrulicParser.Parse("""
             module Scope.First
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
             pure Check(pin: @Secret Integer): Integer
               verify "own" { (1) == 1 }
             { return 1 }
@@ -788,7 +788,7 @@ public partial class DocRuleDisclosureTests
     {
         var library = TrulicParser.Parse("""
             module Scope.Library
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
             pure Check(pin: @Secret Integer): Integer verify "own" { (1) == 1 } { return 1 }
             pure Other(n: Integer): Integer verify "own" { (1) == 1 } { return 1 }
             """);
@@ -811,7 +811,7 @@ public partial class DocRuleDisclosureTests
     {
         var library = TrulicParser.Parse("""
             module Scope.Library
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
             type Count: Integer
             pure Check(pin: @Secret Count): Integer verify "own" { (2) == 1 } { return 1 }
             """);

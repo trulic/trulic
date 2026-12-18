@@ -95,12 +95,12 @@ PublicProfile {
 
 ## Tags
 
-| Tag | Propagates | Blocks | Parameters |
-|-----|:---------:|--------|------------|
-| `@PII` | yes | — | — |
-| `@Secret` | yes | Logging | — |
-| `@Public` | no | — | — |
-| `@DataOwner` | no | — | `Team: String`, `Contact: String` |
+| Tag | Propagates | Declares `redacts` | Parameters |
+|-----|:---------:|:----------------:|------------|
+| `@PII` | yes | no | — |
+| `@Secret` | yes | yes | — |
+| `@Public` | no | no | — |
+| `@DataOwner` | no | no | `Team: String`, `Contact: String` |
 
 ## Errors
 

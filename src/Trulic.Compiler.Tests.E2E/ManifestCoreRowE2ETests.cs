@@ -258,7 +258,7 @@ public class ManifestCoreRowE2ETests
             }
 
             shape Ledger {
-              @Owner(Tier: -2, Team: "Pay\"ments", Audited: true)
+              @Owner(Tier: -2, Team: "Pay" + "\"ments", Audited: !false && 1 < 0x0F)
               Amount: Integer
             }
             """);

@@ -13,8 +13,6 @@ internal readonly record struct ExpressionRoot(
     IReadOnlyDictionary<string, WrittenType>? Types = null,
     WrittenType? PredicateSubject = null)
 {
-    public bool DeclarationTagArgument { get; init; }
-
     public bool Expectation { get; init; }
 
     public bool RejectsRowInput { get; init; }
@@ -217,9 +215,11 @@ internal static class ExpressionRootEnumerator
                 yield return root;
             foreach (var root in ExampleRoots(decl))
                 yield return root;
-            foreach (var value in SyntaxWalk.DeclarationTagArguments(
-                decl, filter.HasFlag(RootFilter.Emitted), decoration is { Refused: true }))
-                yield return new ExpressionRoot(value, EmptyScope) { DeclarationTagArgument = true };
+            foreach (var (tag, attribute) in SyntaxWalk.DeclarationTags(decl, decoration is { Refused: true }))
+                if (attribute || !filter.HasFlag(RootFilter.Emitted))
+                    foreach (var argument in tag.Args)
+                        if (argument.Value is { } value)
+                            yield return new ExpressionRoot(value, EmptyScope);
         }
     }
 

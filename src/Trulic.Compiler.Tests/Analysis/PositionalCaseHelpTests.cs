@@ -390,9 +390,7 @@ public class PositionalCaseHelpTests
     }
 
     /// <summary>A decorating block's own transition parameter is the block's
-    /// to repair: a positional case in its tag gets the literal, and the
-    /// module analyzes clean with it in place. Only the parameters the union
-    /// lends are left to the union's module.</summary>
+    /// to repair. The corrected literal still needs the attribute check.</summary>
     [Fact]
     public void ADecoratingBlocksOwnParameterTag_GetsTheLiteral()
     {
@@ -433,8 +431,10 @@ public class PositionalCaseHelpTests
             """;
         Assert.Equal("write `Rect { W: 1, H: 2 }`", Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
             d => d.Code == DiagnosticCodes.PositionalVariantConstruction).Help);
-        Assert.DoesNotContain(SemanticAnalyzer.Analyze([TrulicParser.Parse(source.Replace("Rect(1, 2)", "Rect { W: 1, H: 2 }", StringComparison.Ordinal))]).Diagnostics,
+        var corrected = source.Replace("Rect(1, 2)", "Rect { W: 1, H: 2 }", StringComparison.Ordinal);
+        var error = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(corrected)]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal));
+        Assert.Equal((DiagnosticCodes.TagAttributeConstant, 30, 28), (error.Code, error.Location.Line, error.Location.Column));
     }
 
     /// <summary>A lambda is no field value of a record literal, so a

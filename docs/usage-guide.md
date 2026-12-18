@@ -661,11 +661,12 @@ pure FirstPage(products: List<Product>): Page<Product> {
 
 ## 14. Tags & Governance
 
-Tags annotate fields and shapes with governance metadata — data classification, ownership, and capability restrictions.
+Tags describe data classification and ownership. Marker tags can also control propagation and redaction.
 
 ```trulic
 tag PII propagates
-tag Secret propagates blocks [Logging]
+tag Secret propagates
+tag Credential redacts
 tag Public
 
 tag DataOwner {
@@ -674,9 +675,10 @@ tag DataOwner {
 }
 ```
 
-- `propagates` means the tag follows data through function calls
-- `blocks [Capability]` prevents tagged data from flowing into specific capabilities
-- Structured tags carry additional metadata fields
+- Use `propagates` to track the tag when a result depends on the input.
+- Use `redacts` to hide values in the guide. The guide always hides `@Secret`.
+- Replace `blocks [...]` with `redacts`. Keep `propagates` before `redacts` if present.
+- Use constants for structured tag arguments on shape and entity fields and on function and transition parameters. See [§9.2](language-reference.md#92-applying-tags).
 
 Apply tags to shapes, fields, and function parameters:
 

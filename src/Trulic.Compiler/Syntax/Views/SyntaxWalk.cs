@@ -239,8 +239,10 @@ public static class SyntaxWalk
     {
         foreach (var decl in module.Declarations)
         {
-            foreach (var argument in DeclarationTagArguments(decl, emittedOnly: false))
-                yield return argument;
+            foreach (var (tag, _) in DeclarationTags(decl))
+                foreach (var argument in tag.Args)
+                    if (argument.Value is { } value)
+                        yield return value;
             switch (decl)
             {
                 case FunctionDeclarationSyntax fn:
@@ -367,46 +369,43 @@ public static class SyntaxWalk
                 yield return root;
     }
 
-    internal static IEnumerable<SyntaxView> DeclarationTagArguments(
-        DeclarationSyntax declaration, bool emittedOnly, bool skipTransitions = false)
+    internal static IEnumerable<(TagApplicationSyntax Tag, bool Attribute)> DeclarationTags(
+        DeclarationSyntax declaration, bool skipTransitions = false)
     {
-        if (!emittedOnly)
+        if (declaration is FunctionDeclarationSyntax function)
         {
-            var tags = declaration switch
-            {
-                RecordDeclarationSyntax record => record.Tags,
-                FunctionDeclarationSyntax function => function.ReturnTags,
-                _ => [],
-            };
-            foreach (var value in TagArgRoots(tags))
-                yield return value;
-
-            var variants = declaration switch
-            {
-                UnionDeclarationSyntax union => union.Variants,
-                ErrorDeclarationSyntax error => error.Variants,
-                _ => [],
-            };
-            foreach (var variant in variants)
-                foreach (var field in variant.Fields)
-                    foreach (var value in TagArgRoots(field.Tags))
-                        yield return value;
+            foreach (var parameter in function.Params)
+                foreach (var tag in parameter.Tags)
+                    yield return (tag, true);
+            foreach (var tag in function.ReturnTags)
+                yield return (tag, false);
+            yield break;
         }
+        if (declaration is RecordDeclarationSyntax owner)
+            foreach (var tag in owner.Tags)
+                yield return (tag, false);
 
         var fields = declaration switch
         {
             RecordDeclarationSyntax record => record.Fields,
-            TraitDeclarationSyntax trait when !emittedOnly => trait.Fields,
-            TagDeclarationSyntax tag when !emittedOnly => tag.Fields,
+            TraitDeclarationSyntax trait => trait.Fields,
+            TagDeclarationSyntax tag => tag.Fields,
             _ => [],
         };
         foreach (var field in fields)
-            foreach (var value in TagArgRoots(field.Tags))
-                yield return value;
-        if (declaration is FunctionDeclarationSyntax fn)
-            foreach (var parameter in fn.Params)
-                foreach (var value in TagArgRoots(parameter.Tags))
-                    yield return value;
+            foreach (var tag in field.Tags)
+                yield return (tag, declaration is RecordDeclarationSyntax);
+
+        var variants = declaration switch
+        {
+            UnionDeclarationSyntax union => union.Variants,
+            ErrorDeclarationSyntax error => error.Variants,
+            _ => [],
+        };
+        foreach (var variant in variants)
+            foreach (var field in variant.Fields)
+                foreach (var tag in field.Tags)
+                    yield return (tag, false);
 
         var transitions = declaration switch
         {
@@ -417,8 +416,8 @@ public static class SyntaxWalk
         if (transitions is null) yield break;
         foreach (var entry in transitions.Entries)
             foreach (var parameter in entry.Params)
-                foreach (var value in TagArgRoots(parameter.Tags))
-                    yield return value;
+                foreach (var tag in parameter.Tags)
+                    yield return (tag, true);
     }
 
     private static IEnumerable<SyntaxView> TagArgRoots(IReadOnlyList<TagApplicationSyntax> tags)

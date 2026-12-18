@@ -29,7 +29,7 @@ public sealed class DocsClaimStatesTests : IDisposable
     private const string Source = """
         module Test.Docs.States
 
-        tag Secret propagates blocks [Logging]
+        tag Secret propagates redacts
 
         pure Same(n: Integer): Integer
           verify "verified rows" { (1) == 1 }

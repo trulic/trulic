@@ -254,13 +254,13 @@ internal sealed class DocRedaction
         _ => false,
     };
 
-    /// <summary>The tags whose values a page hides: <c>Secret</c> and each tag that blocks a target.</summary>
+    /// <summary>The tags whose values a page hides: <c>Secret</c> and each tag with <c>redacts</c>.</summary>
     private static HashSet<string> CollectRedactingTagNames(IEnumerable<BoundModule> modules)
     {
         var names = new HashSet<string>(StringComparer.Ordinal) { "Secret" };
         foreach (var module in modules)
             foreach (var tag in module.DeclarationsOf<BoundTagDecl>())
-                if (tag.Blocks.Length > 0)
+                if (tag.Redacts)
                     names.Add(tag.Name);
         return names;
     }

@@ -1076,7 +1076,7 @@
     },
     "tagDefs": {
       "name": "meta.tag.trulic",
-      "begin": "\\b(tag)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:\\s+(propagates))?(?:\\s+(blocks)\\s*(\\[))?",
+      "begin": "\\b(tag)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:\\s+(propagates))?(?:\\s+(redacts)\\b)?",
       "beginCaptures": {
         "1": {
           "name": "storage.type.tag.trulic"
@@ -1088,13 +1088,10 @@
           "name": "keyword.other.propagates.trulic"
         },
         "4": {
-          "name": "keyword.other.blocks.trulic"
-        },
-        "5": {
-          "name": "punctuation.section.brackets.begin.trulic"
+          "name": "keyword.other.redacts.trulic"
         }
       },
-      "end": "(?:\\}|(?<=\\])|\\n)",
+      "end": "(?:\\}|$)",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1911,7 +1908,7 @@
         },
         {
           "name": "keyword.other.trulic",
-          "match": "\\b(let|using|as|is|propagates|blocks|tagged|not)\\b"
+          "match": "\\b(let|using|as|is|tagged|not)\\b"
         },
         {
           "name": "storage.modifier.trulic",

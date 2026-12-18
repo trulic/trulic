@@ -181,7 +181,7 @@ public static class UndefinedReferenceAnalyzer
 
     private static IEnumerable<EvaluatedRoot> ReferenceRoots(BoundModule hir)
     {
-        foreach (var argument in hir.DeclarationTagArguments)
+        foreach (var argument in hir.DeclarationTagArguments())
             yield return new EvaluatedRoot(argument, EmptyEntryScope);
         foreach (var decl in hir.Declarations)
         {
@@ -460,7 +460,7 @@ public static class UndefinedReferenceAnalyzer
 
     private static IEnumerable<ValueRoot> NonExecutableValueRoots(BoundModule hir)
     {
-        foreach (var argument in hir.DeclarationTagArguments)
+        foreach (var argument in hir.DeclarationTagArguments())
             yield return new ValueRoot(argument, []);
         foreach (var decl in hir.Declarations)
         {

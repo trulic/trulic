@@ -3,7 +3,7 @@ module Snapshot.Tags
 // Pins emitted attribute types for plain, propagating, and typed tags.
 
 tag Public
-tag PII propagates blocks [Logging]
+tag PII propagates redacts
 tag Owner {
   Team: String
 }

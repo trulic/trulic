@@ -1,6 +1,6 @@
 # Tag Governance
 
-Every tag mentioned by the repo, with its declaration(s), application sites, and propagation targets. Tags that are applied but never declared are surfaced with an empty **Declared in** section so drift is visible.
+The signatures show which functions declare a tag on a parameter or return. The guide also hides results that depend on protected inputs. It always hides values with `@Secret`.
 
 ## @DataOwner
 
@@ -10,7 +10,7 @@ Every tag mentioned by the repo, with its declaration(s), application sites, and
 **Applied to:**
 - `Examples.Governance` — shape `User`
 
-**Propagates through:** _none_
+**Signatures with this propagating tag:** _none_
 
 ## @PII
 
@@ -27,7 +27,7 @@ Every tag mentioned by the repo, with its declaration(s), application sites, and
 - `Examples.Governance` — param `RedactEmail` (`_email`)
 - `Examples.Governance` — param `RedactName` (`_name`)
 
-**Propagates through:**
+**Signatures with this propagating tag:**
 - `Examples.Governance.ExtractEmailDomain`
 - `Examples.Governance.RedactEmail`
 - `Examples.Governance.RedactName`
@@ -43,15 +43,15 @@ Every tag mentioned by the repo, with its declaration(s), application sites, and
 - `Examples.Governance` — return `RedactEmail`
 - `Examples.Governance` — return `RedactName`
 
-**Propagates through:** _none_
+**Signatures with this propagating tag:** _none_
 
 ## @Secret
 
 **Declared in:**
-- `Examples.Governance` — propagates — blocks [Logging]
+- `Examples.Governance` — propagates — redacts
 
 **Applied to:**
 - `Examples.Governance` — field `User` (`PasswordHash`)
 
-**Propagates through:** _none_
+**Signatures with this propagating tag:** _none_
 

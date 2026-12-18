@@ -13,7 +13,7 @@ tag Public
 
 tag PII propagates
 
-tag Secret propagates blocks [Logging, Export]
+tag Secret propagates redacts
 
 tag Owner {
   Team: String

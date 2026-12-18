@@ -452,7 +452,7 @@ public class DocArtifactSchemaTests
         var module = TrulicParser.Parse("""
             module Test.DocSurfaceSchema
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
             tag DataOwner {
               Team: String
             }

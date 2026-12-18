@@ -24,9 +24,6 @@ public sealed class TrulicTagAttribute : Attribute
     /// <summary>True when the tag is declared with <c>propagates</c>, meaning taint flows through computations.</summary>
     public bool Propagates { get; set; }
 
-    /// <summary>
-    /// Channels or capabilities that this tag prevents tagged data from entering
-    /// (e.g. <c>Logging</c> for a <c>blocks [Logging]</c> declaration).
-    /// </summary>
-    public string[]? Blocks { get; set; }
+    /// <summary>True when the declaration specifies <c>redacts</c>. The guide always hides <c>@Secret</c>.</summary>
+    public bool Redacts { get; set; }
 }

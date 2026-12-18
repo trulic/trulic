@@ -6,7 +6,7 @@ public class TrulicTagsTests
 {
     private sealed record PersonRecord(
         [property: TrulicTag("PII", Propagates = true)] string Email,
-        [property: TrulicTag("Secret", Propagates = true, Blocks = new[] { "Logging" })] string Password,
+        [property: TrulicTag("Secret", Propagates = true, Redacts = true)] string Password,
         string Name);
 
     [Fact]
@@ -48,15 +48,14 @@ public class TrulicTagsTests
     }
 
     [Fact]
-    public void GetTags_ReturnsBlocksMetadata()
+    public void GetTags_ReturnsRedactionMetadata()
     {
         var person = new PersonRecord("a@b.com", "secret", "Alice");
         var tags = TrulicTags.GetTags(person, "Password");
         Assert.Single(tags);
         Assert.Equal("Secret", tags[0].Name);
         Assert.True(tags[0].Propagates);
-        Assert.NotNull(tags[0].Blocks);
-        Assert.Contains("Logging", tags[0].Blocks!);
+        Assert.True(tags[0].Redacts);
     }
 
     [Fact]

@@ -453,7 +453,7 @@ public static partial class DocSystemBuilder
         return cleaned.Length == 0 ? null : cleaned;
     }
 
-    private static DocTagUse TagUse(ModuleScope scope, BoundTag tag) => new(tag.Name, scope.Context.Redaction.Fields.Spelled(tag));
+    private static DocTagUse TagUse(ModuleScope scope, BoundTag tag) => new(tag.Name, scope.Context.Redaction.Fields.Spelled(tag, scope.ProtectedArguments));
 
     private static List<DocTagUse> TagUses(ModuleScope scope, IReadOnlyList<BoundTag> tags) =>
         [.. tags.Select(tag => TagUse(scope, tag))];
@@ -462,7 +462,7 @@ public static partial class DocSystemBuilder
         new(field.Name, field.Type.Spelling, Docs(field.Doc), TagUses(scope, field.Tags));
 
     private static DocTag Tag(ModuleScope scope, BoundTagDecl tag) =>
-        new(tag.Name, tag.Propagates, tag.Blocks.ToList(), [.. tag.Fields.Select(field => Field(scope, field))]);
+        new(tag.Name, tag.Propagates, tag.Redacts, [.. tag.Fields.Select(field => Field(scope, field))]);
 
     private static DocTrait Trait(ModuleScope scope, BoundTraitDecl trait) =>
         new(trait.Name, VisibilityOf(trait.Visibility), Docs(trait.Doc), [.. trait.Fields.Select(field => Field(scope, field))]);
@@ -911,7 +911,7 @@ public static partial class DocSystemBuilder
 
     private static DocTagGovernance TagGovernance(GovernanceViews.TagEntry entry) =>
         new(entry.Name,
-            [.. entry.DeclaredIn.Select(d => new DocTagDeclaration(d.Module, d.Propagates, d.Blocks.ToList()))],
+            [.. entry.DeclaredIn.Select(d => new DocTagDeclaration(d.Module, d.Propagates, d.Redacts))],
             [.. entry.AppliedTo.Select(site => new DocTagApplicationSite(
                 site.Module,
                 site.Target switch

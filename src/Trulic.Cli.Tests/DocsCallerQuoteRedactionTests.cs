@@ -8,7 +8,7 @@ namespace Trulic.Cli.Tests;
 /// <summary>
 /// A caller quote on a function's page shows the caller's row as the
 /// caller's own page shows it (ADR-0017, #406, #1392): when the caller's
-/// return carries <c>@Secret</c> or another <c>blocks</c> tag, the row's
+/// return carries <c>@Secret</c> or another tag with <c>redacts</c>, the row's
 /// expected result reads <c>[redacted]</c> in the quote too, through both
 /// routes a quote takes (an outcome only a caller's row takes, and a
 /// straight-line private helper) and in every successful expectation form.
@@ -24,8 +24,8 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
     private const string Source = """
         module Probe.Quotes
 
-        tag Secret propagates blocks [Logging]
-        tag Vault propagates blocks [Docs]
+        tag Secret propagates redacts
+        tag Vault propagates redacts
         tag PII propagates
 
         error GateError {

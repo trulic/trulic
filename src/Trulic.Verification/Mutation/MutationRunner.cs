@@ -840,7 +840,7 @@ internal sealed class MutationRunner : IMutationRunner
         (BoundTagDecl a, BoundTagDecl b) =>
             string.Equals(a.Name, b.Name, StringComparison.Ordinal)
             && a.Propagates == b.Propagates
-            && a.Blocks.SequenceEqual(b.Blocks, StringComparer.Ordinal)
+            && a.Redacts == b.Redacts
             && SameFields(a.Fields, b.Fields),
         (BoundProjectionDecl a, BoundProjectionDecl b) =>
             string.Equals(a.Name, b.Name, StringComparison.Ordinal)

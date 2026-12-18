@@ -451,7 +451,7 @@ public static class CSharpEmitter
             if (module.SyntaxTree is not { } tree || Syntax.Views.ModuleSyntax.Of(tree) is not { } syntax)
                 continue;
             foreach (var decl in syntax.Declarations)
-                if (decl is Syntax.Views.TagDeclarationSyntax { Name: { Length: > 0 } name, Blocks.Count: > 0 })
+                if (decl is Syntax.Views.TagDeclarationSyntax { Name: { Length: > 0 } name, Redacts: true })
                     tags.Add(name);
         }
         return tags;

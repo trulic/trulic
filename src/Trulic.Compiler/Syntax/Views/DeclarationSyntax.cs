@@ -411,18 +411,16 @@ public sealed class FunctionDeclarationSyntax : DeclarationSyntax
     internal static string? BecauseText(SyntaxNode? clause) => clause?.ChildToken(TokenKind.StringLiteral)?.Value;
 }
 
-/// <summary><c>tag Name propagates blocks [Caps]</c> or <c>tag Name { fields }</c>.</summary>
+/// <summary><c>tag Name propagates redacts</c> or <c>tag Name { fields }</c>.</summary>
 public sealed class TagDeclarationSyntax : DeclarationSyntax
 {
-    private string[]? _blocks;
     private IReadOnlyList<FieldDeclarationSyntax>? _fields;
 
     internal TagDeclarationSyntax(SyntaxNode node) : base(node) { }
 
     public bool Propagates => Token(TokenKind.Propagates) is not null;
 
-    /// <summary>The capabilities after <c>blocks</c>.</summary>
-    public IReadOnlyList<string> Blocks => _blocks ??= [.. Node.ChildTokens(TokenKind.TypeIdentifier).Skip(1).Select(t => t.Value)];
+    public bool Redacts => Token(TokenKind.Redacts) is not null;
 
     public IReadOnlyList<FieldDeclarationSyntax> Fields => _fields ??= Children<FieldDeclarationSyntax>(SyntaxKind.FieldDeclaration);
 }

@@ -56,7 +56,7 @@ public class DiagnosticCodeContractTests
     /// (e.g. TRULIC2017/2018, the physical-unit diagnostics retired by ADR-0017).
     /// </summary>
     private static readonly HashSet<string> RetiredCodes =
-        ["TRULIC2011", "TRULIC2017", "TRULIC2018"];
+        ["TRULIC2011", "TRULIC2017", "TRULIC2018", "TRULIC2024"];
 
     // Reflection over DiagnosticCodes is deterministic; compute once and reuse.
     private static readonly List<(string Name, string Code)> AllCodes =

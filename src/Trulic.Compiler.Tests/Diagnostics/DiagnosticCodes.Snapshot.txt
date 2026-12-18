@@ -34,7 +34,6 @@ TRULIC2019	GenericArityMismatch
 TRULIC2020	NeverArrowExists
 TRULIC2021	UnreachableState
 TRULIC2023	TagPropagationViolation
-TRULIC2024	TagBlockingViolation
 TRULIC2025	FulfillsWithoutVerify
 TRULIC2026	NeverEverRouteExists
 TRULIC2027	UnhandledRejection
@@ -210,6 +209,7 @@ TRULIC2203	UnusedBinding
 TRULIC2204	UnusedParameter
 TRULIC2205	RepeatedBinding
 TRULIC2206	UnreachableStatement
+TRULIC2207	TagAttributeConstant
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

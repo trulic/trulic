@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis;
 internal sealed record DeclaredTag(
     string Name,
     bool Propagates,
-    IReadOnlyList<string> Blocks,
+    bool Redacts,
     IReadOnlyList<string> FieldNames)
 {
     /// <summary>The tags <paramref name="modules"/> declare, by name; the first module that declares a name wins.</summary>
@@ -45,7 +45,7 @@ internal sealed record DeclaredTag(
                 for (var j = 0; j < fields.Count; j++)
                     if (fields[j].Name is { } fieldName)
                         fieldNames.Add(fieldName);
-                tags.Add(name, new DeclaredTag(name, tag.Propagates, tag.Blocks, fieldNames));
+                tags.Add(name, new DeclaredTag(name, tag.Propagates, tag.Redacts, fieldNames));
             }
         }
     }

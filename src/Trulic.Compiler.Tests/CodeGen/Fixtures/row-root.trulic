@@ -1,6 +1,6 @@
 module Probe.Entry
 
-tag Secret propagates blocks [Logging]
+tag Secret propagates redacts
 pure Take(_a: Integer, _n: @Secret Integer): Integer
   verify "own" { (_a: 0, _n: 1) == 1 }
 { return 1 }

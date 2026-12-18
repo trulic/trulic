@@ -175,7 +175,7 @@ public class DocumentationMarkdownBenchmarks
                 module Bench.Gov{{i}}
 
                 tag PII propagates
-                tag Secret propagates blocks [Logging]
+                tag Secret propagates redacts
 
                 shape Record{{i}} {
                   @PII

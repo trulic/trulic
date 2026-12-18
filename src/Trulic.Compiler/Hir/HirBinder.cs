@@ -147,7 +147,6 @@ internal sealed partial class HirBinder
         ImmutableArray<BoundDecl> declarations = syntax is null
             ? ImmutableArray<BoundDecl>.Empty
             : [.. syntax.Declarations.Select(BindDeclaration)];
-        List<BoundExpr>? tagArguments = null;
         var rootValues = new Dictionary<SourceLocation, BoundExpr>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(_module))
         {
@@ -157,8 +156,6 @@ internal sealed partial class HirBinder
                 FieldExpectationSyntax { Value: { } expected } => expected,
                 _ => root.Node,
             };
-            if (root.DeclarationTagArgument && _bySyntax.TryGetValue(value.Node, out var argument) && argument is BoundExpr bound)
-                (tagArguments ??= []).Add(bound);
             if (rootValues.ContainsKey(value.Location) || TypeOf(value) is null)
                 continue;
             rootValues[value.Location] = _bySyntax.TryGetValue(value.Node, out var known) && known is BoundExpr expression
@@ -167,7 +164,7 @@ internal sealed partial class HirBinder
         }
         return new BoundModule(
             _module, imports, declarations, diagnostics,
-            [.. _facts.ReferencedTypes], _analysis, _bySyntax, _slotted, rootValues, tagArguments is null ? [] : [.. tagArguments]);
+            [.. _facts.ReferencedTypes], _analysis, _bySyntax, _slotted, rootValues);
     }
 
     private T Register<T>(T node) where T : BoundNode
@@ -229,7 +226,7 @@ internal sealed partial class HirBinder
         TraitDeclarationSyntax trait => new BoundTraitDecl(
             trait.Node, trait.Name ?? "", trait.Visibility, DocOf(trait.Doc), BindFields(trait.Fields)),
         TagDeclarationSyntax tag => new BoundTagDecl(
-            tag.Node, tag.Name ?? "", tag.Propagates, [.. tag.Blocks], BindFields(tag.Fields)),
+            tag.Node, tag.Name ?? "", tag.Propagates, tag.Redacts, BindFields(tag.Fields)),
         FunctionDeclarationSyntax function => BindFunction(function),
         ProjectionDeclarationSyntax projection => BindProjection(projection),
         _ => new BoundUnknownDecl(declaration.Node),

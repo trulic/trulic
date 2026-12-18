@@ -242,11 +242,8 @@ internal sealed partial class TreeDocBuilder
         var sb = new StringBuilder("tag ").Append(NameOf(tag));
         if (tag.ChildToken(TokenKind.Propagates) is not null)
             sb.Append(" propagates");
-        if (tag.ChildToken(TokenKind.Blocks) is not null)
-        {
-            var blocked = tag.ChildTokens(TokenKind.TypeIdentifier).Skip(1).Select(t => t.Value);
-            sb.Append(" blocks [").Append(string.Join(", ", blocked)).Append(']');
-        }
+        if (tag.ChildToken(TokenKind.Redacts) is not null)
+            sb.Append(" redacts");
 
         var fields = tag.ChildNodes(SyntaxKind.FieldDeclaration)
             .Select(f => Member(f, () => BuildField(f)))

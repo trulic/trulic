@@ -24,7 +24,7 @@ public sealed class DomainGovernanceE2ETests
     private const string FullDomainSource = """
         module Shop.Domain
 
-        tag PII propagates blocks [Logging]
+        tag PII propagates redacts
 
         error DomainError {
           InvalidRange

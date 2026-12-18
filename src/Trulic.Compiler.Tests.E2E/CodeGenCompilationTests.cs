@@ -21,7 +21,7 @@ public class CodeGenCompilationTests
     {
         var library = TrulicParser.Parse("""
             module Probe.Library
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
             type Count: Integer
             pure Check(_pin: @Secret Count): Integer
               verify "own" { (Count(2)) == 1 }
@@ -2682,14 +2682,14 @@ public class CodeGenCompilationTests
         // and `[param: Tag(...)]`. This only compiles once the runtime
         // `TrulicTagAttribute` and the generated tag attribute classes allow
         // `AttributeTargets.Parameter` — otherwise the `param:` usage is CS0592.
-        // Covers a plain tag, a `blocks`-bearing tag, and a parameterized tag on
+        // Covers a plain tag, a tag with `redacts`, and a parameterized tag on
         // both a pure function parameter and a transition parameter.
         AssertEmittedCodeCompiles("""
             module Test.ParamTags
 
             tag PII propagates
 
-            tag Secret propagates blocks [Logging]
+            tag Secret propagates redacts
 
             tag Owner {
               Team: String

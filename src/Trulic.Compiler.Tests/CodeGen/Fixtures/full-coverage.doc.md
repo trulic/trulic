@@ -69,12 +69,12 @@ Strips personal data; the return contract proves the output is clean.
 
 ## Tags
 
-| Tag | Propagates | Blocks | Parameters |
-|-----|:---------:|--------|------------|
-| `@Public` | no | — | — |
-| `@PII` | yes | Logging | — |
-| `@Secret` | yes | Logging | — |
-| `@Owner` | no | — | `Team: String` |
+| Tag | Propagates | Declares `redacts` | Parameters |
+|-----|:---------:|:----------------:|------------|
+| `@Public` | no | no | — |
+| `@PII` | yes | yes | — |
+| `@Secret` | yes | yes | — |
+| `@Owner` | no | no | `Team: String` |
 
 ## Types
 
