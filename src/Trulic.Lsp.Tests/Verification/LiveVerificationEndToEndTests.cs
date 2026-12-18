@@ -150,8 +150,8 @@ public class LiveVerificationEndToEndTests
             Assert.Equal("Error", diagnostic.Severity.ToString());
             Assert.Equal(gap is null ? (4, 42) : (5, 9), (diagnostic.Range.Start.Line, diagnostic.Range.Start.Character));
             Assert.Equal(gap is null
-                ? "Cannot establish decision coverage. refused by decision-table encoder: a complete witness cannot be validated "
-                    + "because a path constraint or definition was not encoded\nAdd an unguarded wildcard (_) fallback for all inputs."
+                ? "Cannot establish decision coverage. The verifier cannot determine which inputs reach this decision."
+                    + "\nAdd an unguarded wildcard (_) fallback for all inputs."
                 : gap + "\nCover the missing input or restrict the admitted inputs.", diagnostic.Message);
 
             var repaired = gap is null ? decision.Replace("> 20", "_", StringComparison.Ordinal)

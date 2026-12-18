@@ -175,8 +175,7 @@ internal static class DecisionTableGenerator
         catch (EncoderUnknownException ex) when (ex is not EncoderResourceException)
         {
             return Refused(subject, ModuleVcClaim.DecisionTableCoverage,
-                ModuleVcGenerator.RefusalReasonFor(ex),
-                $"refused by decision-table encoder: {ex.Message}");
+                ModuleVcGenerator.RefusalReasonFor(ex), ex.Message);
         }
         catch (System.Exception ex)
         {
@@ -398,7 +397,7 @@ internal static class DecisionTableGenerator
         public void RequireCompleteWitness()
         {
             if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(false, false, _completeWitness))
-                throw new EncoderUnknownException("a complete witness cannot be validated because a path constraint or definition was not encoded");
+                throw new EncoderUnknownException("The verifier cannot determine which inputs reach this decision.");
         }
 
         private readonly Dictionary<string, Expr> _empty = new();
