@@ -10604,7 +10604,8 @@ non-configurable policy:
   the same text: it says that an input tells the variant apart, but names no
   input or row, and the editor offers no row. A decision that reads a protected
   value, directly or through a `let`, protects the inputs of its function: an
-  `if`, a `?:`, a match subject, pattern or guard, or a `table` input. A call
+  `if`, a `?:`, a match subject, pattern or guard, a `table` input, or a
+  `check` condition. A call
   to such a function protects the inputs of the caller too. An input
   that reaches one of its outcomes states the value, so the `TRULIC3005` hint
   names no input, and neither `compile fix` nor the editor adds the row. The
