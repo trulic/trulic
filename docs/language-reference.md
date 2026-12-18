@@ -10378,7 +10378,9 @@ non-configurable policy:
   the expected result if the return declares a protected tag or the result
   depends on a protected value. Only declared tags appear in `returnTags`.
   A rejection keeps its own field tags. A transition hides protected command
-  arguments and writes to protected fields in `init` and `with`. The same rule applies to checks,
+  arguments and writes to protected fields in `init` and `with`. A rejection
+  or a transition result also hides each field that receives a protected
+  value. Other fields stay visible. The same rule applies to checks,
   caller quotes, search and failed builds. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
   The guide hides a mutation edit that quotes a protected value or could
   disclose a protected result. Operators, modes and precisions stay visible. This is

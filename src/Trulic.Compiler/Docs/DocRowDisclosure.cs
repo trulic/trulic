@@ -118,7 +118,7 @@ internal static class DocRowDisclosure
                 : ProtectedArguments(call, hir, redactingTagNames);
     }
 
-    private static BoundFunctionDecl? CalledFunction(BoundCall call, BoundModule hir) =>
+    internal static BoundFunctionDecl? CalledFunction(BoundCall call, BoundModule hir) =>
         call.Target is BoundDeclarationSymbol symbol && hir.Analysis.FunctionIn(symbol.Module, symbol.Name) is { } declared
             ? hir.Declaring(declared.Module).Declaration<BoundFunctionDecl>(declared.Name)
             : null;

@@ -722,4 +722,93 @@ public sealed class FailedBuildDocsTests : IDisposable
         },
             search.Select(line => System.Xml.Linq.XElement.Parse(line).Element("a")!.Attribute("data-input")!.Value));
     }
+
+    [Fact]
+    public void TransitionResultsHideOnlyFieldsThatDependOnProtectedInputs()
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Writes.trulic"), """
+            module Audit.Writes
+            tag Secret propagates
+            tag Public
+            private pure Replace(_x: Integer): @Public Integer { return 12 }
+            shape Counter {
+              Count: Integer
+              Label: Integer
+              transitions {
+                init { Count: 0, Label: 0 }
+                Set(n: @Secret Integer): _ => with { Count: n, Label: Replace(n) }
+                verify "set" {
+                  Set(Counter { Count: 0, Label: 0 }, 918273) is { Count: 918273, Label: 12 }
+                }
+              }
+            }
+            union Store {
+              Empty
+              Full(Count: Integer, Label: Integer)
+              transitions {
+                Put(n: @Secret Integer): Empty => Full { Count: n, Label: Replace(n) }
+                verify "put" {
+                  Put(Empty, 918274) == Store.Full { Count: 918274, Label: 12 }
+                }
+              }
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
+        Assert.True(exit == 0, output);
+        var pages = GeneratedEntries(root).ToDictionary(file => file, file => ReadGenerated(root, file));
+        Assert.All(new[] { "918273", "918274" }, secret =>
+            Assert.All(pages.Values, page => Assert.DoesNotContain(secret, page, StringComparison.Ordinal)));
+        var module = JsonNode.Parse(pages["docs.json"])!["modules"]![0]!;
+        Assert.Equal(new[]
+        {
+            "Replace([redacted]) → 12 (via Counter \"set\": Set(Counter { Count: 0, Label: 0 }, [redacted]) is { Count: [redacted], Label: 12 })",
+            "Replace([redacted]) → 12 (via Store \"put\": Put(Empty, [redacted]) == Store.Full { Count: [redacted], Label: 12 })",
+        }, module["functions"]![0]!["callers"]!["quotes"]!.AsArray().Select(quote => quote!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void RejectionPayloadsAndPositionalTargetsKeepInputProtection()
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Writes.trulic"), """
+            module Audit.Writes
+            tag Secret propagates
+            error E { Wrong(Code: Integer) }
+            pure Reject(n: @Secret Integer): Integer
+              rejects E
+              check n != 918276 rejects E.Wrong(n)
+              verify "checked" {
+                (2) == 2
+                (918276) rejects E.Wrong(918276)
+              }
+            { return n }
+            union Store {
+              Empty
+              Full(Count: Integer)
+              transitions {
+                Put(n: @Secret Integer): Empty => Full(n)
+                  check n != 918275 rejects E.Wrong(n)
+                verify "put" {
+                  Put(Empty, 918274) == Store.Full(918274)
+                  Put(Empty, 918275) rejects E.Wrong(918275)
+                }
+              }
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
+        Assert.True(exit == 0, output);
+        var pages = GeneratedEntries(root).ToDictionary(file => file, file => ReadGenerated(root, file));
+        Assert.All(new[] { "918274", "918275", "918276" }, secret =>
+            Assert.All(pages.Values, page => Assert.DoesNotContain(secret, page, StringComparison.Ordinal)));
+        var module = JsonNode.Parse(pages["docs.json"])!["modules"]![0]!;
+        static string Expected(JsonNode owner, int index) =>
+            owner["verifications"]![0]!["assertions"]![index]!["expected"]!["value"]!["text"]!.GetValue<string>();
+        var graph = module["unions"]![0]!["transitionGraph"]!;
+        Assert.Equal("Store.Full([redacted])", Expected(graph, 0));
+        Assert.Equal("E.Wrong([redacted])", Expected(graph, 1));
+        Assert.Equal("E.Wrong([redacted])", Expected(module["functions"]![0]!, 1));
+    }
 }

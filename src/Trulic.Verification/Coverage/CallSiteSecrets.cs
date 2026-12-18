@@ -37,7 +37,10 @@ internal sealed class CallSiteSecrets
         var secret = new List<HashSet<int>?>(calls.Count);
         for (var j = 0; j < calls.Count; j++)
         {
-            var declared = Declared(FunctionOf(calls[j].Function));
+            var function = FunctionOf(calls[j].Function);
+            var declared = Declared(function);
+            if (source is not null && function is not null && _redaction.CommandArguments(source, function) is { } fromCommand)
+                declared.UnionWith(fromCommand);
             // The call that made this one, as the run recorded it (review B6).
             var parent = calls[j].Parent;
             if (parent < 0 || parent >= j)
