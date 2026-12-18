@@ -37,6 +37,10 @@ public class TransitionAnalyzerTests
         + "a member of a declared error is written with its type")]
     [InlineData("x == 0 ? Oops(1) : Pick(x)", "TRULIC2095", 9, "transition 'Go' rejects 'Oops', which names no error type; "
         + "a member of a declared error is written with its type")]
+    [InlineData("Light(x)", "TRULIC2095", 0, "transition 'Go' rejects 'Light', which names no error type; "
+        + "a member of a declared error is written with its type")]
+    [InlineData("Risky(x)", "TRULIC2141", 0, "Transition 'Go' of union 'Light' calls 'Risky' (which rejects 'F') in its rejection, "
+        + "which is lowered as a value and cannot carry the call's effect; call a function that neither rejects nor emits")]
     public void TransitionRejection_ReadsACallToADeclaredFunctionAsAValue(
         string rejection, string? code, int offset, string? message)
     {
@@ -45,6 +49,15 @@ public class TransitionAnalyzerTests
             error E { Bad, Worse, Oops(Code: Integer) }
             pure Pick(x: Integer): E { return x == 0 ? E.Bad : E.Worse }
             pure Count(x: Integer): Integer { return x }
+            error F { Far }
+            pure Risky(x: Integer): E
+              rejects F
+              check x > -10 rejects F.Far
+              verify "far" {
+                (0) == E.Bad
+                (-10) rejects F.Far
+              }
+            { return E.Bad }
             union Light {
               Off
               On
@@ -61,7 +74,7 @@ public class TransitionAnalyzerTests
             return;
         }
         var error = Assert.Single(errors);
-        Assert.Equal((code, 9, 51 + offset), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal((code, 18, 51 + offset), (error.Code, error.Location.Line, error.Location.Column));
         Assert.Equal(message, error.Message);
     }
 

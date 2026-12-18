@@ -1792,20 +1792,24 @@ public sealed partial class TypeChecker
             var rejects = HirBinder.Unwrap(check.Rejects);
             if (rejects is not (BoundConditional or BoundMatch or BoundTable))
                 continue;
-            var chosen = Binding.ResultFlow.Leaves(rejects)
-                .Where(leaf => !TransitionRejections.ReadsAValue(leaf) && RejectionForms.Resolve(leaf) is not null
-                    || leaf.Type is { } type && TransitionRejections.ValueError(type, analysis) is not null)
+            var leaves = Binding.ResultFlow.Leaves(rejects).ToList();
+            var named = leaves
+                .Where(leaf => !TransitionRejections.ReadsAValue(leaf) && RejectionForms.Resolve(leaf) is not null)
                 .ToList();
-            if (chosen.Count == 0)
+            if (named.Count == 0 && !leaves.Any(leaf =>
+                    leaf.Type is { } type && TransitionRejections.ValueError(type, analysis) is not null))
                 continue;
-            var spellings = chosen.Select(leaf => $"`check … rejects {leaf.Spelling}`").Distinct(StringComparer.Ordinal).ToList();
+            var spellings = named.Select(leaf => $"`check … rejects {leaf.Spelling}`").Distinct(StringComparer.Ordinal).ToList();
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ChosenConstructionRejection,
                 $"The check of {subject} chooses between rejections. A check of an alias, a shape or an entity names one rejection.",
                 DiagnosticSeverity.Error,
                 rejects.Location)
             {
-                Help = $"Write one check for each rejection, with the condition that selects it: {string.Join(", ", spellings)}.",
+                Help = spellings.Count == 0
+                    ? "Write one check for each rejection, with the condition that selects it, and name each rejection; "
+                        + "a check of an alias, a shape or an entity does not reject with a value."
+                    : $"Write one check for each rejection, with the condition that selects it: {string.Join(", ", spellings)}.",
             });
         }
     }

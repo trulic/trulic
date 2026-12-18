@@ -223,7 +223,8 @@ internal static class TransitionRejections
         ReadsAValue(SyntaxView.Of(payload), typed);
 
     internal static bool ReadsAValue(SyntaxView? payload, BoundFacts typed) =>
-        payload is CallExpressionSyntax { Target: { } called } && typed.SymbolOf(called) is Binding.Symbol.Declaration
+        payload is CallExpressionSyntax { Target: { } called }
+            && typed.SymbolOf(called) is Binding.Symbol.Declaration && typed.TypeOf(payload) is not null
         || (payload is CallExpressionSyntax call ? call.Target : payload) switch
         {
             MemberAccessExpressionSyntax => true,
@@ -235,7 +236,8 @@ internal static class TransitionRejections
     internal static bool ReadsAValue(BoundExpr payload)
     {
         var unwrapped = HirBinder.Unwrap(payload);
-        if (unwrapped is BoundCall { Callee: var callee } && BoundModule.SymbolOf(HirBinder.Unwrap(callee)) is BoundDeclarationSymbol)
+        if (unwrapped is BoundCall { Callee: var callee, Type: not null }
+            && BoundModule.SymbolOf(HirBinder.Unwrap(callee)) is BoundDeclarationSymbol)
             return true;
         if (unwrapped is BoundCall call)
             unwrapped = call.DottedTarget is not null && HirBinder.Unwrap(call.Callee) is BoundMemberAccess dotted

@@ -47,6 +47,44 @@ public class TypeCheckerTests
     }
 
     [Fact]
+    public void ConstructionCheck_NamesNoValueAmongItsRejections()
+    {
+        var error = Assert.Single(AnalyzeParsed("""
+            module Test.Clause
+            error E { Bad }
+            shape S {
+              X: Integer
+              H: E
+              check X > 0 rejects X == 0 ? H : "negative"
+            }
+            """), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("TRULIC2208", 6, 23), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal("Write one check for each rejection, with the condition that selects it, and name each rejection; "
+            + "a check of an alias, a shape or an entity does not reject with a value.", error.Help);
+    }
+
+    [Fact]
+    public void AliasCheck_RefusesAMessageThatCallsARejectingFunction()
+    {
+        var error = Assert.Single(AnalyzeParsed("""
+            module Test.Clause
+            error F { Far }
+            pure Describe(x: Integer): String
+              rejects F
+              check x > -10 rejects F.Far
+              verify "far" {
+                (0) == "a"
+                (-10) rejects F.Far
+              }
+            { return "a" }
+            type A: Integer check value > 0 rejects value == 0 ? Describe(value) : "negative"
+            """), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("TRULIC2141", 11, 54), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal("Alias 'A' calls 'Describe' (which rejects 'F') in its rejection, which is lowered as a value "
+            + "and cannot carry the call's effect; call a function that neither rejects nor emits", error.Message);
+    }
+
+    [Fact]
     public void ShapeCheck_RejectsUpdateOfAnErrorValue()
     {
         var error = Assert.Single(AnalyzeParsed("""
