@@ -3540,8 +3540,6 @@ public class TaintAnalyzerTests
     [Theory]
     [InlineData("Spot(w) => w")]
     [InlineData("Spot { Where: w } => w")]
-    [InlineData("C.Mark.Spot(w) => w")]
-    [InlineData("Test.Cards.Mark.Spot(w) => w")]
     public void APayloadOfAnUnimportedUnion_TakesItsDeclaredFieldTag(string arm) =>
         Assert.Single(Leaks($"return match Place(n) {{\n    {arm}\n  }};", "@PII"));
 
@@ -3568,15 +3566,6 @@ public class TaintAnalyzerTests
     [InlineData("let s = Hold(n);\n  return s.Inner.Number;")]
     [InlineData("return Hold(n).Inner.Number;")]
     public void AFieldOfAnUnannotatedLocal_TakesItsDeclaredFieldTag(string body) =>
-        Assert.Single(Leaks(body, "@PII"));
-
-    // A local bound to a payload construction of an unimported union, in
-    // either spelling, takes the union, so an arm over it binds the payload
-    // with the tag the declaring module puts on the field.
-    [Theory]
-    [InlineData("let m = C.Mark.Spot(\"x\");\n  return match m {\n    Spot(w) => w\n  };")]
-    [InlineData("let m = C.Mark.Spot { Where: \"x\" };\n  return match m {\n    Spot(w) => w\n  };")]
-    public void APayloadOfAConstructedUnimportedUnion_TakesItsDeclaredFieldTag(string body) =>
         Assert.Single(Leaks(body, "@PII"));
 
     private static List<Diagnostic> CaseLeaks(string body)

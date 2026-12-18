@@ -16,7 +16,7 @@ public static class UnionEmitter
         bool isDomainEvent,
         ParserEmitter.Registry? parserRegistry,
         IReadOnlyDictionary<string, string>? docCrefs,
-        Func<string, bool>? isTrait,
+        Func<Hir.BoundTypeRef, bool>? isTrait,
         bool statusColumn,
         string? nestedMembers,
         CodeGenSession session)
@@ -137,7 +137,7 @@ public static class UnionEmitter
         string? parsers,
         string? write,
         IReadOnlyDictionary<string, string>? docCrefs,
-        Func<string, bool> isTrait,
+        Func<Hir.BoundTypeRef, bool> isTrait,
         Func<string, string?> caseAttributes,
         string? converterAttribute)
     {
@@ -250,7 +250,7 @@ public static class UnionEmitter
                             writer.WriteLine("_value = value;");
                         }
                         writer.WriteLine();
-                        if (!isTrait(decl.TypeCases[i].Head))
+                        if (!isTrait(decl.TypeCases[i]))
                             writer.WriteLine($"public static implicit operator {self}({type} value) => new {self}(value);");
                         writer.WriteLine();
                     }

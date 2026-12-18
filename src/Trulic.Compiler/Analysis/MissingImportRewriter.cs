@@ -57,7 +57,25 @@ public static class MissingImportRewriter
         var moduleImports = syntaxModule.Imports;
         var insertions = new List<TextChange>();
         var lines = new List<string>();
-        foreach (var target in missing.GroupBy(m => m.Module, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
+        var requested = missing.ToList();
+        // A name a qualifier is written with joins the list of the import that the qualifier spells.
+        foreach (var spelled in requested.Where(m => m.Qualifier is not null)
+                     .GroupBy(m => (m.Module, m.Qualifier!)).OrderBy(g => g.Key.Module, StringComparer.Ordinal))
+        {
+            var import = moduleImports.FirstOrDefault(candidate => candidate.ModulePath == spelled.Key.Module
+                && candidate.TypeList.Count > 0 && ImportBindings.QualifiersOf(candidate).Contains(spelled.Key.Item2));
+            var names = spelled.Select(m => m.Name)
+                .Where(name => import is not null && !import.TypeList.Contains(name))
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToList();
+            if (names.Count > 0
+                && import!.Node.ChildNode(SyntaxKind.ImportList)?.DescendantTokens()
+                    .LastOrDefault(t => t.Kind is TokenKind.TypeIdentifier or TokenKind.Identifier) is { } end)
+                insertions.Add(TextChange.Insert(end.Span.End, ", " + string.Join(", ", names)));
+        }
+        foreach (var target in requested.Where(m => m.Qualifier is null)
+                     .GroupBy(m => m.Module, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var imports = moduleImports.Where(import => import.ModulePath == target.Key).ToList();
             var names = target.Select(m => m.Name)

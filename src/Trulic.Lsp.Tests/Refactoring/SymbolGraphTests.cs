@@ -1212,13 +1212,10 @@ public class SymbolGraphTests
     [InlineData("return match n.Find() {\n    Absent => \"none\"\n    c => c.Label\n  };", "Card", "Label")]
     [InlineData("let d = Make(n);\n  return d.Owner.Name;", "Holder", "Name")]
     [InlineData("return match Draw(n) {\n    Circle(h) => h.Name\n  };", "Holder", "Name")]
-    [InlineData("return match Draw(n) {\n    Cards.Fig.Circle(h) => h.Name\n  };", "Holder", "Name")]
     [InlineData("return match Draw(n) {\n    Circle { Of: h } => h.Name\n  };", "Holder", "Name")]
     [InlineData("return match Find(n) {\n    Absent => \"none\"\n    c => c.Owner.Name\n  };", "Holder", "Name")]
     [InlineData("let d = Pick(n);\n  return d.Label;", "Card", "Label")]
     [InlineData("let d = Pick(n);\n  return d.Owner.Name;", "Holder", "Name")]
-    [InlineData("let f = Cards.Fig.Circle(Make(n).Owner);\n  return match f {\n    Circle(h) => h.Name\n  };", "Holder", "Name")]
-    [InlineData("let f = Cards.Fig.Circle { Of: Make(n).Owner };\n  return match f {\n    Circle(h) => h.Name\n  };", "Holder", "Name")]
     public void References_ALocalTypedFromAnUnimportedModule_ReachTheDeclaringModulesField(
         string body, string type, string field)
     {

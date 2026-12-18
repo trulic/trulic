@@ -182,7 +182,7 @@ public sealed class CallGraph
                 if (imp.ModulePath is not { } path)
                     continue;
                 importedModules.Add(path);
-                foreach (var qualifier in QualifiersOf(imp, path))
+                foreach (var qualifier in ImportBindings.QualifiersOf(imp))
                 {
                     if (!importAliases.TryGetValue(qualifier, out var claimed))
                     {
@@ -306,20 +306,6 @@ public sealed class CallGraph
             }
         }
         return false;
-    }
-
-    private static List<string> QualifiersOf(ImportSyntax import, string modulePath)
-    {
-        var qualifiers = new List<string>(3);
-        void Add(string? spelling)
-        {
-            if (!string.IsNullOrEmpty(spelling) && !qualifiers.Contains(spelling!, StringComparer.Ordinal))
-                qualifiers.Add(spelling!);
-        }
-        Add(import.Alias);
-        Add(LastSegment(modulePath));
-        Add(modulePath);
-        return qualifiers;
     }
 
     private static string LastSegment(string path)

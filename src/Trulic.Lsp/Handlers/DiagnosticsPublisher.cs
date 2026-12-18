@@ -60,8 +60,15 @@ public static class DiagnosticsPublisher
 
     public const string ImportDataName = "importName";
 
-    private static Newtonsoft.Json.Linq.JObject ImportData(MissingImport import) =>
-        new() { [ImportDataModule] = import.Module, [ImportDataName] = import.Name };
+    public const string ImportDataQualifier = "importQualifier";
+
+    private static Newtonsoft.Json.Linq.JObject ImportData(MissingImport import)
+    {
+        var data = new Newtonsoft.Json.Linq.JObject { [ImportDataModule] = import.Module, [ImportDataName] = import.Name };
+        if (import.Qualifier is { } qualifier)
+            data[ImportDataQualifier] = qualifier;
+        return data;
+    }
 
     public static MissingImport? MissingImportOf(LspDiagnostic diagnostic)
     {
@@ -70,6 +77,11 @@ public static class DiagnosticsPublisher
             && data[ImportDataModule]?.Type == Newtonsoft.Json.Linq.JTokenType.String
             && data[ImportDataName]?.Type == Newtonsoft.Json.Linq.JTokenType.String
                 ? new MissingImport((string)data[ImportDataModule]!, (string)data[ImportDataName]!)
+                {
+                    Qualifier = data[ImportDataQualifier]?.Type == Newtonsoft.Json.Linq.JTokenType.String
+                        ? (string)data[ImportDataQualifier]!
+                        : null,
+                }
                 : null;
     }
 

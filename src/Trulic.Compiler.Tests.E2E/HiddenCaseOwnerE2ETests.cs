@@ -42,70 +42,21 @@ public class HiddenCaseOwnerE2ETests
             .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}) {d.Message}")];
 
     [Fact]
-    public void ABareBraceWhoseOwnerAnImportListLeavesOut_NamesTheOwnerAndASpelling()
+    public void ABareBraceWhoseOwnerAnImportListLeavesOut_NamesTheOwnerAndTheList()
     {
         Assert.Equal(
             ["TRULIC2157 (10,11) the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `P.Lib.Status`, "
-                + "which the import list of `P.Lib` leaves out; write `Right.Status.Held { … }`"],
+                + "which the import list of `P.Lib` leaves out; add `Status` to the list of `P.Lib`"],
             Errors(Library, App("import P.Lib as Right { Make }", "let h = Held { N: 1 };\n  return true;")));
     }
 
-    /// <summary>The cited spelling, a later use that supplies the slot, and a
-    /// case whose owner the list names each type the value.</summary>
+    /// <summary>A later use that supplies the slot, and a case whose owner the
+    /// list names, each type the value.</summary>
     [Theory]
-    [InlineData("import P.Lib as Right { Make }", "let h = Right.Status.Held { N: 1 };\n  return h == Make();")]
     [InlineData("import P.Lib as Right { Make }", "let h = Held { N: 1 };\n  return h == Make();")]
     [InlineData("import P.Lib as Right { Make, Status }", "let h = Held { N: 1 };\n  return h == Make();")]
     public void AValueTheOwnerTypes_Compiles(string import, string body) =>
         Assert.Empty(Errors(Library, App(import, body)));
-
-    /// <summary>A name the module binds itself takes the import's alias: its
-    /// own module name, or a type of that name. The message cites the
-    /// qualifier that still reaches the owner, and that spelling builds.</summary>
-    [Theory]
-    [InlineData("module Right", "union Status {\n  Other(N: Integer)\n}", "Held { N: 1 }", true)]
-    [InlineData("module Right", "union Status {\n  Other(N: Integer)\n}", "Lib.Status.Held { N: 1 }", false)]
-    [InlineData("module P.App", "union Right {\n  Status(N: Integer)\n}", "Held { N: 1 }", true)]
-    [InlineData("module P.App", "union Right {\n  Status(N: Integer)\n}", "Lib.Status.Held { N: 1 }", false)]
-    public void AQualifierTheModuleBindsItself_IsNotCited(string module, string declaration, string value, bool refused)
-    {
-        var app = $$"""
-            {{module}}
-
-            import P.Lib as Right { Make }
-
-            {{declaration}}
-
-            pure F(): Boolean
-              verify "f" {
-                () == true
-              }
-            {
-              let h = {{value}};
-              return true;
-            }
-            """;
-        Assert.Equal(
-            refused
-                ? ["TRULIC2157 (14,11) the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `P.Lib.Status`, "
-                    + "which the import list of `P.Lib` leaves out; write `Lib.Status.Held { … }`"]
-                : [],
-            Errors(Library, app));
-    }
-
-    /// <summary>A hidden shape of module `Right.Status` takes the alias's
-    /// spelling as a brace, so the message cites the module's last segment.</summary>
-    [Fact]
-    public void AQualifierAHiddenShapeTakes_IsNotCited()
-    {
-        var shapes = "module Right.Status\n\nshape Held {\n  N: Integer\n}\n\nshape Token {\n  T: Integer\n}\n";
-        Assert.Equal(
-            ["TRULIC2157 (15,11) the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `P.Lib.Status`, "
-                + "which the import list of `P.Lib` leaves out; write `Lib.Status.Held { … }`"],
-            Errors(Library, shapes, App(
-                "import P.Lib as Right { Make }\nimport Right.Status { Token }\n\nshape Marker<Held> {\n  Value: Held\n}",
-                "let h = Held { N: 1 };\n  return true;")));
-    }
 
     /// <summary>An extern that no import reaches still adds `Unexpected` to
     /// the error it returns, as the binder reads that error.</summary>
@@ -118,26 +69,10 @@ public class HiddenCaseOwnerE2ETests
         Assert.Equal(
             ["TRULIC2157 (11,11) the type of `Unexpected { Extern: \"x\", ExceptionType: \"y\", Detail: \"z\" }` cannot be inferred here: "
                 + "`Unexpected` is a case of `P.Lib.E` and `P.More.E2`, which the import lists of `P.Lib` and `P.More` leave out; "
-                + "write `Right.E.Unexpected { … }` or `Other.E2.Unexpected { … }`"],
+                + "add `E` to the list of `P.Lib` or `E2` to the list of `P.More`"],
             Errors(errors, external, more, App(
                 "import P.Lib as Right { Make }\nimport P.More as Other { Token }",
                 "let h = Unexpected { Extern: \"x\", ExceptionType: \"y\", Detail: \"z\" };\n  return true;")));
-    }
-
-    /// <summary>`Lib` qualifies both imports, so it reaches neither owner:
-    /// the message names both and cites no spelling.</summary>
-    [Fact]
-    public void AnOwnerNoQualifierReaches_IsNamedWithoutASpelling()
-    {
-        var other = Library.Replace("module P.Lib", "module Q.Lib", StringComparison.Ordinal)
-            .Replace("Make()", "MakeQ()", StringComparison.Ordinal);
-        Assert.Equal(
-            ["TRULIC2157 (11,11) the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `Lib.Status` "
-                + "and `Q.Lib.Status`, which the import lists of `Lib` and `Q.Lib` leave out"],
-            Errors(
-                Library.Replace("module P.Lib", "module Lib", StringComparison.Ordinal),
-                other,
-                App("import Lib { Make }\nimport Q.Lib { MakeQ }", "let h = Held { N: 1 };\n  return true;")));
     }
 
     /// <summary>An owner no import list leaves out keeps the ordinary

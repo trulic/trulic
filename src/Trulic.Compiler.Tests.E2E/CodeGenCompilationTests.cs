@@ -1156,7 +1156,7 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
-    public void WithValue_HiddenQualifiedVariantConstruction_RunsCleanly()
+    public void WithValue_QualifiedVariantConstruction_RunsCleanly()
     {
         var dep = """
             module Test.HiddenVariantDep
@@ -1172,7 +1172,7 @@ public class CodeGenCompilationTests
 
         var caller = """
             module Test.HiddenVariantCaller
-            import Test.HiddenVariantDep as Dep { Holder }
+            import Test.HiddenVariantDep as Dep { Holder, Choice }
 
             pure Swap(h: Holder): Holder
               verify "hidden" {

@@ -126,8 +126,10 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         }
 
         var forallBindings = systemSources.Select(source => ForallBindingRewriter.Rewrite(source, modules)).ToArray();
-        var imports = MissingImportRewriter.Rewrite(
+        var qualifiers = QualifierSpellingRewriter.Rewrite(
             forallBindings.Select(result => result.Output!).ToList(), system.Config, systemPaths, system.Directory, projects);
+        var imports = MissingImportRewriter.Rewrite(
+            qualifiers.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects);
 
         var valueNames = ValueNameCaseRewriter.Rewrite(
             imports.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects);
@@ -182,7 +184,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         for (var i = 0; i < systemPaths.Count; i++)
             spellingByPath[systemPaths[i]] =
                 (rows[i].Output,
-                 forallBindings[i].Applied + imports[i].Applied + valueNames[i].Applied + members[i].Applied + letMatches[i].Applied + deadOutcomes[i].Applied
+                 forallBindings[i].Applied + qualifiers[i].Applied + imports[i].Applied + valueNames[i].Applied + members[i].Applied + letMatches[i].Applied + deadOutcomes[i].Applied
                  + preconditions[i].Applied + rowLabels[i].Applied
                  + rows[i].Applied);
 

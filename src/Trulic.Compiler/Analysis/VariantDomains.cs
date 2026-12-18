@@ -162,19 +162,28 @@ internal sealed class ImportBindings
 
     private readonly Dictionary<(string Prefix, string Member), string> _declaringModuleByQualifiedName;
 
-    private readonly HashSet<(string Prefix, string Member)> _hidden;
+    private readonly Dictionary<(string Prefix, string Member), string> _leftOut;
 
     private readonly Dictionary<string, string> _moduleByPrefix;
 
+    private readonly Dictionary<string, List<(string Alias, string Module)>> _replaced;
+
     private ImportBindings(
         Dictionary<(string Prefix, string Member), string> byQualifiedName,
-        HashSet<(string Prefix, string Member)>? hidden = null,
-        Dictionary<string, string>? moduleByPrefix = null)
+        Dictionary<(string Prefix, string Member), string>? leftOut = null,
+        Dictionary<string, string>? moduleByPrefix = null,
+        Dictionary<string, List<(string Alias, string Module)>>? replaced = null)
     {
         _declaringModuleByQualifiedName = byQualifiedName;
-        _hidden = hidden ?? [];
+        _leftOut = leftOut ?? [];
         _moduleByPrefix = moduleByPrefix ?? [];
+        _replaced = replaced ?? [];
     }
+
+    /// <summary>The imports whose <c>as</c> alias replaces <paramref name="head"/>, the last segment of their module
+    /// path; empty when no import does, or when <paramref name="head"/> still names a module or a type.</summary>
+    internal IReadOnlyList<(string Alias, string Module)> ReplacedBy(string head) =>
+        _replaced.TryGetValue(head, out var imports) ? imports : [];
 
     /// <summary>The qualifiers a name in <paramref name="module"/> can be written with: the module's own name and the
     /// names its imports bind.</summary>
@@ -190,6 +199,8 @@ internal sealed class ImportBindings
         return qualifiers;
     }
 
+    /// <summary>The spellings that name <paramref name="import"/>: its <c>as</c> alias, or else its module path's last
+    /// segment, and the full module path.</summary>
     internal static IReadOnlyList<string> QualifiersOf(ImportSyntax import)
     {
         if (import is null) throw new ArgumentNullException(nameof(import));
@@ -208,12 +219,8 @@ internal sealed class ImportBindings
             }
         }
 
-        Add(alias);
-        if (!string.IsNullOrEmpty(modulePath))
-        {
-            Add(LastSegment(modulePath!));
-            Add(modulePath);
-        }
+        Add(string.IsNullOrEmpty(alias) && !string.IsNullOrEmpty(modulePath) ? LastSegment(modulePath!) : alias);
+        Add(modulePath);
         return qualifiers;
     }
 
@@ -235,6 +242,8 @@ internal sealed class ImportBindings
         var bound = new Dictionary<(string, string), string>();
         var hidden = new Dictionary<(string, string), string>();
         var modules = new Dictionary<string, string>(StringComparer.Ordinal);
+        var replaced = new Dictionary<string, List<(string Alias, string Module)>>(StringComparer.Ordinal);
+        var bare = new HashSet<string>(BareNames(module, import: null), StringComparer.Ordinal);
 
         void Name(string prefix, string target)
         {
@@ -281,6 +290,13 @@ internal sealed class ImportBindings
                 var listed = import.TypeList.Count > 0
                     ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                     : null;
+                bare.UnionWith(BareNames(imported, import));
+                if (import.Alias is { } alias && LastSegment(path) is var segment && segment != alias)
+                {
+                    var renaming = replaced.TryGetValue(segment, out var known) ? known : replaced[segment] = [];
+                    if (!renaming.Contains((alias, path)))
+                        renaming.Add((alias, path));
+                }
                 foreach (var qualifier in QualifiersOf(import))
                 {
                     Name(qualifier, imported.Name);
@@ -290,17 +306,31 @@ internal sealed class ImportBindings
                 }
             }
         }
-        var hiddenOnly = new HashSet<(string, string)>();
-        foreach (var entry in hidden)
-        {
-            if (!bound.ContainsKey(entry.Key))
-            {
-                bound[entry.Key] = entry.Value;
-                hiddenOnly.Add(entry.Key);
-            }
-        }
+        foreach (var key in bound.Keys)
+            hidden.Remove(key);
+        // A head that names a module or a type in scope keeps that reading.
+        foreach (var prefix in modules.Keys.Concat(bare))
+            replaced.Remove(prefix);
+        foreach (var renaming in replaced.Values)
+            renaming.Sort((left, right) => StringComparer.Ordinal.Compare(left.Alias, right.Alias));
 
-        return new ImportBindings(bound, hiddenOnly, modules);
+        return new ImportBindings(bound, hidden, modules, replaced);
+    }
+
+    /// <summary>The type names that <paramref name="import"/> of <paramref name="module"/> brings in bare, or with no
+    /// import, the type names <paramref name="module"/> declares. A function never heads a dotted name.</summary>
+    private static IEnumerable<string> BareNames(ParsedModule module, ImportSyntax? import)
+    {
+        if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+            yield break;
+        foreach (var decl in syntax.Declarations)
+        {
+            if (VariantDomains.DeclaredTypeName(decl) is { } name
+                && (import is null
+                    || decl.Visibility.IsImportable()
+                    && (import.TypeList.Count == 0 || import.TypeList.Contains(name, StringComparer.Ordinal))))
+                yield return name;
+        }
     }
 
     private static IEnumerable<string> DeclaredTypeNames(ParsedModule module)
@@ -326,8 +356,13 @@ internal sealed class ImportBindings
             ? target
             : null;
 
-    internal bool Hides(string prefix, string member) =>
-        Bind(prefix, member) is not null && _hidden.Contains((prefix, member));
+    /// <summary>The module that declares <paramref name="member"/> where the import list of the import spelled
+    /// <paramref name="prefix"/> leaves it out, so the qualifier does not reach it; else null.</summary>
+    internal string? LeftOutBy(string prefix, string member) =>
+        _leftOut.TryGetValue((prefix, member), out var target)
+        && !string.Equals(target, Ambiguous, StringComparison.Ordinal)
+            ? target
+            : null;
 
     internal string? ModuleOf(string prefix) =>
         _moduleByPrefix.TryGetValue(prefix, out var module)

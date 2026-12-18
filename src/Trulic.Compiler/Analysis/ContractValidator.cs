@@ -373,15 +373,15 @@ public sealed class ContractValidator
         var channels = func.ChannelsIn(analysis.RejectionDomains);
         if (func.Body is { } body)
             foreach (var reject in FindRejectStatements(body))
-                AddHead(reject.Error, reject.Location);
+                AddHead(reject.Error, reject.Location, inBody: true);
         foreach (var check in func.Checks)
-            AddHead(check.Rejects, check.Rejects.Location);
+            AddHead(check.Rejects, check.Rejects.Location, inBody: false);
         foreach (var (call, member) in UnhandledInFunction(func, conversions, analysis).Conversions)
             foreach (var kind in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
                 uses.Add(new RejectionUse(kind, member.Rejects, call.Location));
         return uses;
 
-        void AddHead(BoundExpr head, SourceLocation location)
+        void AddHead(BoundExpr head, SourceLocation location, bool inBody)
         {
             if (SyntaxView.Of(head.Syntax) is not { } syntax)
                 return;
@@ -394,7 +394,7 @@ public sealed class ContractValidator
                 {
                     if (ReferenceEquals(leaf.Node, syntax.Node)
                         || JudgeIn(channels, use.Variant, use.Union, analysis.RejectionScope).Verdict == HeadVerdict.Resolved)
-                        uses.Add(use);
+                        uses.Add(use with { InBody = inBody });
                     continue;
                 }
                 // Flat bound sources have their qualified kinds counted in ChannelObligationsOf.
@@ -578,7 +578,7 @@ public sealed class ContractValidator
         IReadOnlyList<RejectionKind> Demonstrated,
         IReadOnlyList<(string Spelled, SourceLocation At)> Outside,
         IReadOnlyList<(string Spelled, IReadOnlyList<RejectionKind> Candidates, SourceLocation At)> Ambiguous,
-        IReadOnlyList<(RejectionForm Form, SourceLocation At)> UnknownOwners);
+        IReadOnlyList<(RejectionForm Form, SourceLocation At, bool InBody)> UnknownOwners);
 
     private static ChannelObligations? ChannelObligationsOf(
         BoundFunctionDecl func, ModuleAnalysis analysis,
@@ -616,7 +616,7 @@ public sealed class ContractValidator
         var raised = new List<RejectionKind>();
         var outside = new List<(string, SourceLocation)>();
         var ambiguous = new List<(string, IReadOnlyList<RejectionKind>, SourceLocation)>();
-        var unknownOwners = new List<(RejectionForm, SourceLocation)>();
+        var unknownOwners = new List<(RejectionForm, SourceLocation, bool)>();
         foreach (var use in RejectionUsesOf(func, conversions, analysis))
         {
             if (use.CarriedKind is { } carried)
@@ -630,7 +630,7 @@ public sealed class ContractValidator
             else if (judged.Verdict == HeadVerdict.Ambiguous)
                 ambiguous.Add((use.Variant, judged.Candidates, use.Location));
             else if (judged.Verdict == HeadVerdict.UnknownOwner)
-                unknownOwners.Add((judged.Form, use.Location));
+                unknownOwners.Add((judged.Form, use.Location, use.InBody));
             else
                 outside.Add((use.Union is null ? use.Variant : $"{use.Union}.{use.Variant}", use.Location));
         }
@@ -837,8 +837,12 @@ public sealed class ContractValidator
                 Help = "Write " + string.Join(" or ", candidates.Select(c => $"{c.Group.Name}.{spelled}")) + ".",
             });
         }
-        foreach (var (form, at) in judged.UnknownOwners)
-            _diagnostics.Add(RejectionHeads.UnknownOwner(form, $"function '{func.Name}'", at));
+        // A `reject` in the body is an expression, and the expression reports the refusal of its qualifier.
+        foreach (var (form, at, inBody) in judged.UnknownOwners)
+            if (QualifierRefusals.OfOwner(_analysis, form, at) is not { } refusal)
+                _diagnostics.Add(RejectionHeads.UnknownOwner(form, $"function '{func.Name}'", at));
+            else if (!inBody)
+                _diagnostics.Add(refusal);
         foreach (var (spelled, at) in judged.Outside)
         {
             _diagnostics.Add(new Diagnostic(
@@ -951,7 +955,10 @@ public sealed class ContractValidator
     }
 
     private readonly record struct RejectionUse(
-        string Variant, string? Union, SourceLocation Location, RejectionKind? CarriedKind = null);
+        string Variant, string? Union, SourceLocation Location, RejectionKind? CarriedKind = null)
+    {
+        public bool InBody { get; init; }
+    }
 
     private static RejectionUse? DescribeRejectionUse(BoundExpr error, SourceLocation location, ModuleAnalysis? analysis = null) =>
         analysis is not null && RejectionHeads.ReadsValue(error, analysis)
@@ -992,6 +999,11 @@ public sealed class ContractValidator
             {
                 case HeadVerdict.Resolved:
                 case HeadVerdict.Ambiguous:
+                    break;
+                case HeadVerdict.UnknownOwner when QualifierRefusals.OfOwner(_analysis, judged.Form, use.Location) is { } refusal:
+                    // A `reject` in the body is an expression, and the expression reports the refusal of its qualifier.
+                    if (!use.InBody)
+                        _diagnostics.Add(refusal);
                     break;
                 case HeadVerdict.UnknownOwner:
                     _diagnostics.Add(RejectionHeads.UnknownOwner(judged.Form, subject, use.Location));

@@ -301,7 +301,8 @@ public static class CSharpEmitter
             var writer = new IndentedCodeWriter();
             writer.WriteRendered(UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
-                isTrait: head => emitContext.TraitNames.Contains(head.Split('.')[^1]),
+                isTrait: typeCase => prepared.SourceAnalysis.TypeNamedBy(typeCase) is { } caseType
+                    && prepared.SourceAnalysis.DeclarationOf(caseType) is { Kind: Analysis.TypeDeclarationKind.Trait },
                 statusColumn: statusColumn,
                 nestedMembers: nested,
                 session: session));

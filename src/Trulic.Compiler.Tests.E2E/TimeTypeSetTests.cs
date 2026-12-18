@@ -481,7 +481,6 @@ public class TimeTypeSetTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("Lib")]
     [InlineData("L")]
     [InlineData("Test.Lib")]
     public void ADottedHead_IsNeverALiteralSpelling(string qualifier)

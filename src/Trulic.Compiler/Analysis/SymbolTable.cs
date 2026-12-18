@@ -131,9 +131,6 @@ public sealed class SymbolTable
 
     private readonly Dictionary<string, SymbolEntry> _types = new();
 
-    private readonly Dictionary<string, SymbolEntry> _qualifiedOnlyTypes = new(StringComparer.Ordinal);
-
-    private readonly HashSet<string> _ambiguousQualifiedOnlyTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SymbolEntry> _functions = new();
 
     private readonly Dictionary<string, SymbolEntry> _privateSpellings = new(StringComparer.Ordinal);
@@ -167,12 +164,7 @@ public sealed class SymbolTable
         if (!_injectedErrorsShared) _injectedErrors = null;
     }
 
-    public IReadOnlyCollection<string> ContestedTypeNames =>
-        _ambiguousQualifiedOnlyTypes.Count == 0
-            ? _contestedTypeNames
-            : new HashSet<string>(
-                _contestedTypeNames.Concat(_ambiguousQualifiedOnlyTypes.Where(name => !_types.ContainsKey(name))),
-                StringComparer.Ordinal);
+    public IReadOnlyCollection<string> ContestedTypeNames => _contestedTypeNames;
 
     public IReadOnlyCollection<string> ContestedFunctionNames => _contestedFunctionNames;
 
@@ -184,8 +176,6 @@ public sealed class SymbolTable
     private SymbolTable(
         string moduleName,
         Dictionary<string, SymbolEntry> types,
-        Dictionary<string, SymbolEntry> qualifiedOnlyTypes,
-        HashSet<string> ambiguousQualifiedOnlyTypes,
         Dictionary<string, SymbolEntry> functions,
         Dictionary<string, SymbolEntry> privateSpellings,
         HashSet<string> contestedTypeNames,
@@ -197,8 +187,6 @@ public sealed class SymbolTable
     {
         ModuleName = moduleName;
         _types = types;
-        _qualifiedOnlyTypes = qualifiedOnlyTypes;
-        _ambiguousQualifiedOnlyTypes = ambiguousQualifiedOnlyTypes;
         _functions = functions;
         _privateSpellings = privateSpellings;
         _contestedTypeNames = contestedTypeNames;
@@ -242,8 +230,6 @@ public sealed class SymbolTable
         return new SymbolTable(
             ModuleName,
             _types,
-            _qualifiedOnlyTypes,
-            _ambiguousQualifiedOnlyTypes,
             functions,
             _privateSpellings,
             _contestedTypeNames,
@@ -352,14 +338,17 @@ public sealed class SymbolTable
             sourceModule,
             ImportBindings.QualifiersOf(import),
             import.TypeList,
-            import.Location);
+            import.Location,
+            aliased: import.Alias is not null);
 
     private void ImportFromCore(
         SymbolTable sourceModule,
         IReadOnlyList<string> qualifiers,
         IReadOnlyList<string> typeList,
-        SourceLocation location)
+        SourceLocation location,
+        bool aliased)
     {
+        _aliased = aliased;
         foreach (var pair in sourceModule._registeredModules)
             _registeredModules[pair.Key] = pair.Value;
         foreach (var pair in sourceModule._registeredSyntaxModules)
@@ -386,6 +375,7 @@ public sealed class SymbolTable
         {
             AddImportedTypes(qualifiers, [], sourceModule, location);
             AddImportedFunctions(qualifiers, [], sourceModule, location);
+            _aliased = false;
             return;
         }
 
@@ -409,31 +399,15 @@ public sealed class SymbolTable
             AddImportedTypes(qualifiers, typeNames, sourceModule, location);
         if (funcNames.Count > 0)
             AddImportedFunctions(qualifiers, funcNames, sourceModule, location);
-
-        // The types the list leaves out stay reachable through a qualifier.
-        var listed = new HashSet<string>(typeNames, StringComparer.Ordinal);
-        foreach (var entry in sourceModule._types.Values)
-        {
-            if (!string.Equals(entry.ModuleName, sourceModule.ModuleName, StringComparison.Ordinal)
-                || listed.Contains(entry.Name)
-                || sourceModule.ResolveOwnType(entry.Name) is not { } own
-                || !IsImportable(own))
-                continue;
-            foreach (var qualifier in qualifiers)
-            {
-                var qualifiedName = $"{qualifier}.{entry.Name}";
-                if (_ambiguousQualifiedOnlyTypes.Contains(qualifiedName))
-                    continue;
-                if (!_qualifiedOnlyTypes.TryGetValue(qualifiedName, out var existing))
-                    _qualifiedOnlyTypes[qualifiedName] = own;
-                else if (!string.Equals(existing.ModuleName, own.ModuleName, StringComparison.Ordinal))
-                {
-                    _qualifiedOnlyTypes.Remove(qualifiedName);
-                    _ambiguousQualifiedOnlyTypes.Add(qualifiedName);
-                }
-            }
-        }
+        _aliased = false;
     }
+
+    /// <summary>Whether the import being read has an <c>as</c> alias. A declaration of this module then keeps its
+    /// bare name, and the alias reaches the imported one of that name (ADR-0070).</summary>
+    private bool _aliased;
+
+    private bool KeepsLocal(SymbolEntry existing) =>
+        _aliased && string.Equals(existing.ModuleName, ModuleName, StringComparison.Ordinal);
 
     private void HidePrivate(string spelling, SymbolEntry entry)
     {
@@ -515,7 +489,11 @@ public sealed class SymbolTable
             }
 
             var again = _types.TryGetValue(name, out var existingType) && ReferenceEquals(existingType, resolved);
-            if (existingType is not null && !again)
+            if (existingType is null || again)
+                _types[name] = resolved;
+            else if (KeepsLocal(existingType))
+                _aliasOnly.Add(resolved);
+            else
             {
                 _contestedTypeNames.Add(name);
                 foreach (var qualifier in qualifiers)
@@ -524,8 +502,6 @@ public sealed class SymbolTable
                     "type", name, existingType.ModuleName, sourceModule.ModuleName, location));
                 continue;
             }
-
-            _types[name] = resolved;
 
             foreach (var qualifier in qualifiers)
             {
@@ -581,7 +557,11 @@ public sealed class SymbolTable
             }
 
             var again = _functions.TryGetValue(name, out var existingFunc) && ReferenceEquals(existingFunc, resolved);
-            if (existingFunc is not null && !again)
+            if (existingFunc is null || again)
+                _functions[name] = resolved;
+            else if (KeepsLocal(existingFunc))
+                _aliasOnly.Add(resolved);
+            else
             {
                 _contestedFunctionNames.Add(name);
                 foreach (var qualifier in qualifiers)
@@ -590,8 +570,6 @@ public sealed class SymbolTable
                     "function", name, existingFunc.ModuleName, sourceModule.ModuleName, location));
                 continue;
             }
-
-            _functions[name] = resolved;
 
             // Every qualified spelling of the import (e.g. Shared.FormatDate).
             foreach (var qualifier in qualifiers)
@@ -623,9 +601,6 @@ public sealed class SymbolTable
 
         if (_types.TryGetValue(name, out var entry))
             return entry;
-
-        if (_qualifiedOnlyTypes.TryGetValue(name, out var qualifiedOnly))
-            return qualifiedOnly;
 
         if (IsBuiltInTypeName(name, includeErrorTypes))
             return new SymbolEntry(name, null, "builtin", IsBuiltIn: true);
@@ -663,9 +638,18 @@ public sealed class SymbolTable
             ? entry
             : null;
 
-    public IEnumerable<SymbolEntry> AllTypes => _types.Values;
+    /// <summary>The types visible by a bare name. A type that only an alias reaches, beside a declaration of this
+    /// module of its name, is not among them.</summary>
+    public IEnumerable<SymbolEntry> AllTypes =>
+        _aliasOnly.Count == 0 ? _types.Values : _types.Values.Where(entry => !_aliasOnly.Contains(entry));
 
-    public IEnumerable<SymbolEntry> AllFunctions => _functions.Values;
+    /// <summary>The functions visible by a bare name; see <see cref="AllTypes"/>.</summary>
+    public IEnumerable<SymbolEntry> AllFunctions =>
+        _aliasOnly.Count == 0 ? _functions.Values : _functions.Values.Where(entry => !_aliasOnly.Contains(entry));
+
+    /// <summary>The imported declarations that only an alias reaches, because a declaration of this module has
+    /// their name.</summary>
+    private readonly HashSet<SymbolEntry> _aliasOnly = [];
 
     public IReadOnlyList<string> TypeNameCandidates(bool includeErrorTypes = false)
     {

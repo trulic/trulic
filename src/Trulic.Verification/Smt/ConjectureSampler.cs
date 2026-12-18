@@ -316,8 +316,6 @@ public sealed partial class ConjectureSampler
                 return ([], new Result(Outcome.Refused,
                     $"binding `{b.Name}` has no resolvable type", seed, 0, Decline.BindingDomain));
             }
-            // Known bug kept on purpose (#1651): an inferred range's base is re-resolved by spelling in this
-            // module, so a local alias can shadow an imported alias's base. See ModuleAnalysis.BaseTypeName.
             var baseName = analysis.BaseTypeName(range);
             var rangeType = SafeBind(range, analysis);
             if (!Generators.ContainsKey(baseName) && baseName != "String"

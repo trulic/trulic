@@ -311,8 +311,7 @@ internal static class RejectionForms
         if (form.OwnerPrefix is not { } prefix)
             return ErrorDomainFor(form.OwnerType!, scope.Domains);
 
-        if (scope.Bindings.Bind(prefix, form.OwnerType!) is not { } declaringModule
-            || scope.Bindings.Hides(prefix, form.OwnerType!))
+        if (scope.Bindings.Bind(prefix, form.OwnerType!) is not { } declaringModule)
             return null;
 
         foreach (var domain in scope.Domains.Domains.Concat(scope.Domains.AliasRejections))

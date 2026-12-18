@@ -242,6 +242,9 @@ internal static class VisibilityAnalyzer
     internal static bool Exports(ParsedModule module, string name) =>
         !IsHidden(module, name, ReferenceKind.Declaration, v => !v.EmitsPublic());
 
+    internal static bool IsPrivateType(ParsedModule? module, string name) =>
+        IsHidden(module, name, ReferenceKind.Type, v => v == Visibility.Private);
+
     /// <summary>Whether a declaration of that name in <paramref name="module"/> has a visibility that
     /// <paramref name="hidden"/> holds, and for a value reference no namesake reaches past it.</summary>
     private static bool IsHidden(ParsedModule? module, string name, ReferenceKind kind, Func<Visibility, bool> hidden)

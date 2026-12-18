@@ -2181,6 +2181,23 @@ internal sealed partial class HirTyping
                         && ImportSuggestions.IsUnimported(fieldTypeName, _analysis)));
         }
 
+        /// <summary>Whether <paramref name="node"/> is written through an import qualifier whose list leaves out the type
+        /// it names, or through a module name an import alias replaces; the undefined-reference rule reports both with
+        /// their fix.</summary>
+        private bool NamesALeftOutType(SyntaxView node)
+        {
+            IReadOnlyList<string>? parts = node switch
+            {
+                QualifiedNameExpressionSyntax path => path.Parts,
+                CasePatternSyntax pattern => pattern.Parts,
+                ConstructExpressionSyntax { Type.Name: { } name } => name.Split('.'),
+                RecordPatternSyntax { Type.Name: { } name } => name.Split('.'),
+                _ => null,
+            };
+            return parts is { Count: >= 2 }
+                && (_analysis.LeftOutQualifier(parts) is not null || _analysis.AliasesReplacing(parts).Count > 0);
+        }
+
         private void Hole(SyntaxView node, string? message, string code = DiagnosticCodes.TypeNotInferred,
             bool branchJoin = false, SourceLocation? at = null)
         {
@@ -3090,7 +3107,7 @@ internal sealed partial class HirTyping
                 && PayloadOf(variant) is { } fields)
                 PayloadHole(node, fields);
             if (!named)
-                Hole(node, typer._rejectionTargets.Contains(node) || typer.UnboundHeadArgument(node)
+                Hole(node, typer._rejectionTargets.Contains(node) || typer.UnboundHeadArgument(node) || NamesALeftOutType(node)
                     ? null
                     : $"`{SyntaxSpelling.Spell(node)}` names nothing here");
             else if ((type is null || _mapJoins.Contains(node)) && _unpinnedVariants.TryGetValue(node, out var unpinned))
@@ -4139,17 +4156,10 @@ internal sealed partial class HirTyping
             if (owners.Count == 0)
                 return null;
 
-            List<string?> spellings = [.. owners.Select(owner => imports
-                .Where(import => import.ModulePath == owner.ModuleName).SelectMany(ImportBindings.QualifiersOf)
-                .Select(qualifier => $"{qualifier}.{owner.Name}.{name}")
-                .FirstOrDefault(path =>
-                    (_analysis.ConstructType(path, construct.Type.Location)
-                        ?? HirReader.VariantReferenceOf(path, construct.Location, _current?.Scope ?? EmptyScope, _analysis))?.Identity
-                        == owner))];
             var modules = owners.Select(owner => owner.ModuleName).Distinct().ToList();
             return $": `{name}` is a case of {Join(owners.Select(owner => $"{owner.ModuleName}.{owner.Name}"))}, which the import "
-                + $"{(modules.Count == 1 ? "list" : "lists")} of {Join(modules)} {(modules.Count == 1 ? "leaves" : "leave")} out"
-                + (spellings.Contains(null) ? "" : "; write " + string.Join(" or ", spellings.Select(spelling => $"`{spelling} {{ … }}`")));
+                + $"{(modules.Count == 1 ? "list" : "lists")} of {Join(modules)} {(modules.Count == 1 ? "leaves" : "leave")} out; add "
+                + string.Join(" or ", owners.Select(owner => $"`{owner.Name}` to the list of `{owner.ModuleName}`"));
 
             static string Join(IEnumerable<string> labels)
             {
@@ -5297,7 +5307,7 @@ internal sealed partial class HirTyping
                         }
                     }
                     else
-                        Hole(target, typer._rejectionTargets.Contains(target)
+                        Hole(target, typer._rejectionTargets.Contains(target) || NamesALeftOutType(target)
                             ? null
                             : $"`{SyntaxSpelling.Spell(target)}` names nothing callable here");
                     _current = outer;
@@ -5864,8 +5874,10 @@ internal sealed partial class HirTyping
                         ? errors
                         : subject;
                 var start = _holes.Count;
+                typer._handledErrors = form is not null && ReferenceEquals(armSubject, errors) ? errors : null;
                 if (arm.Pattern is not null)
                     Pattern(arm.Pattern, armSubject, binders, bodySite);
+                typer._handledErrors = null;
                 contexts.Add((arm, binders, armEnv, bodySite, armSubject, start, _holes.Count));
             }
             var live = new HashSet<MatchArmSyntax>(
@@ -5879,8 +5891,10 @@ internal sealed partial class HirTyping
                 Retract(context.Start, context.End);
                 _deadArm = true;
                 _patternEnv = env;
+                typer._handledErrors = form is not null && ReferenceEquals(context.Subject, errors) ? errors : null;
                 if (context.Arm.Pattern is not null)
                     Pattern(context.Arm.Pattern, context.Subject, context.Binders, context.Site);
+                typer._handledErrors = null;
             }
             _deadArm = outerDead;
             foreach (var context in contexts)
@@ -6265,7 +6279,7 @@ internal sealed partial class HirTyping
                     else if (PatternQualifiedParts(pattern) is not { Count: >= 2 } holderParts
                              || _analysis.EnumReadThroughAHolder(holderParts, subject) is null
                                 && _analysis.CaseMemberReadOf(holderParts)?.Lacks is null)
-                        Hole(pattern, $"`{SyntaxSpelling.Spell(pattern)}` names nothing here");
+                        Hole(pattern, NamesALeftOutType(pattern) ? null : $"`{SyntaxSpelling.Spell(pattern)}` names nothing here");
                     return;
                 }
                 case LiteralPatternSyntax literalPat:
@@ -6420,7 +6434,7 @@ internal sealed partial class HirTyping
             if (target is not null)
             {
                 if (head is not null) _typed.RecordSymbol(target, head);
-                else Hole(target, typer.UnboundHeadArgument(target) ? null
+                else Hole(target, typer.UnboundHeadArgument(target) || NamesALeftOutType(target) ? null
                     : $"`{SyntaxSpelling.Spell(target)}` names nothing here");
             }
             if (head is Symbol.Variant variant && typer.IsTypeCase(variant))
@@ -7162,10 +7176,12 @@ internal sealed partial class HirTyping
             QualifiedNameExpressionSyntax path => AtSubjectInstance(Spelled(path.Parts, path.HeadTypeArguments, path.Location,
                 OwnerQualifiedVariant(path.Parts, subject)
                 ?? SlotVariant(path.Parts, subject) ?? RejectionHolderInAPattern(path.Parts)
+                ?? KindOfTheSubjectError(path.Parts, subject)
                 ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
             CasePatternSyntax { Parts.Count: >= 2 } path => AtSubjectInstance(Spelled(path.Parts, path.HeadTypeArguments, path.Location,
                 OwnerQualifiedVariant(path.Parts, subject)
                 ?? SlotVariant(path.Parts, subject) ?? RejectionHolderInAPattern(path.Parts)
+                ?? KindOfTheSubjectError(path.Parts, subject)
                 ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
             _ => null,
         };
@@ -7177,8 +7193,18 @@ internal sealed partial class HirTyping
         var parts = typeName.Split('.');
         return AtSubjectInstance(OwnerQualifiedVariant(parts, subject)
             ?? SlotVariant(parts, subject) ?? RejectionHolderInAPattern(parts)
+            ?? KindOfTheSubjectError(parts, subject)
             ?? ResolvePath(parts, ImmutableDictionary<string, Symbol>.Empty, null), subject);
     }
+
+    /// <summary>The error a handling-form arm reads while its pattern is typed; null elsewhere.</summary>
+    private BoundType? _handledErrors;
+
+    private Symbol.Variant? KindOfTheSubjectError(IReadOnlyList<string> parts, BoundType? subject) =>
+        _handledErrors is { } handled && subject is not null && ModuleAnalysis.SameType(subject, handled)
+        && _analysis.KindOfALeftOutError(parts, subject, InjectionScope) is { } kind
+            ? new Symbol.Variant(subject, kind)
+            : null;
 
     private Symbol.Member? RejectionHolderInAPattern(IReadOnlyList<string> parts) =>
         parts.Count >= 3
