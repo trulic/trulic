@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Trulic.Cli.Commands;
 using Xunit;
@@ -303,6 +304,79 @@ public sealed class DocsReviewRegressionTests : IDisposable
             "\"2026-03-01T00:00:00Z\"", "\"2026-03-01T00:00:00Z\"", "false",
             "\"2026-03-02T00:00:00Z\"", "\"2026-03-03T00:00:00Z\"", "true",
         }, parsed.Descendants("td").Select(cell => cell.Value));
+    }
+
+    /// <summary>A listing that is the function's only rule stands before its examples, as the rule does in Markdown
+    /// (#1946). A listing beside a formula, and a withheld listing, stay after the evidence.</summary>
+    [Fact]
+    public void OneGuideShowsASourceRuleBeforeItsExamples()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "Rates.trulic"), """
+            module Rental.Rates
+
+            pure Total(days: Integer): Integer {
+              let base = days * 2
+              return base + 1
+
+              verify "totals" { (1) == 3 }
+            }
+
+            pure Charge(days: Integer): Integer {
+              return days * 2
+
+              verify "rates" { (1) == 2 }
+            }
+            """);
+        File.WriteAllText(Path.Combine(_root, "Fees.trulic"), """
+            module Rental.Fees
+            import Rental.Vault
+
+            pure Fee(n: Integer): Integer {
+              let kept = Rental.Vault.Keep(n)
+              return kept
+
+              verify "fee" { (1) == 3 }
+            }
+            """);
+        File.WriteAllText(Path.Combine(_root, "Vault.trulic"), """
+            module Rental.Vault
+            tag Restricted propagates redacts
+            pure Keep(n: @Restricted Integer): Integer {
+              return 3
+
+              verify "vault" { (7) == 3 }
+            }
+            """);
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.Equal(0, exit);
+        var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+
+        // The order of the rule, the examples and the listing in each function, as the static page gives it.
+        // Parts that one element holds share a position, such as a listing that is the rule.
+        string Decl(string module, string function)
+        {
+            var start = html.IndexOf($"<div class=\"decl\" id=\"d-{module}.{function}\"", StringComparison.Ordinal);
+            var end = html.IndexOf("<div class=\"decl\"", start + 1, StringComparison.Ordinal);
+            return html[start..(end < 0 ? html.Length : end)];
+        }
+        string Order(string module, string function)
+        {
+            var decl = Decl(module, function);
+            var rule = decl.IndexOf($"id=\"m-{module}/functions/{function}/rule\"", StringComparison.Ordinal);
+            return string.Join(" > ", new[]
+            {
+                (Name: "rule", At: rule < 0 ? -1 : decl.LastIndexOf('<', rule)),
+                (Name: "examples", At: Regex.Match(decl, "<table class=\"business|<details class=\"fold examples\"") is { Success: true } examples ? examples.Index : -1),
+                (Name: "listing", At: decl.IndexOf("<details class=\"fold listing\"", StringComparison.Ordinal)),
+            }.Where(part => part.At >= 0).GroupBy(part => part.At).OrderBy(group => group.Key)
+                .Select(group => string.Join("+", group.Select(part => part.Name))));
+        }
+        Assert.Equal("rule+listing > examples", Order("Rental.Rates", "Total"));
+        Assert.Equal("rule > examples > listing", Order("Rental.Rates", "Charge"));
+        Assert.Equal("rule > examples > listing", Order("Rental.Fees", "Fee"));
+        Assert.Contains("Full code withheld.", Decl("Rental.Fees", "Fee"), StringComparison.Ordinal);
     }
 
     [Fact]
