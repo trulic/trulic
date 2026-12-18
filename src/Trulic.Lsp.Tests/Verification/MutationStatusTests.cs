@@ -49,13 +49,13 @@ public sealed class MutationStatusTests : IDisposable
     // The results file the build writes for WeakSource, as
     // MutationGateTests.TheBuildRecordsItsResults_ForTheEditor pins it.
     private static readonly string WeakResults =
-        "{\n  \"SchemaVersion\": \"3\",\n  \"Catalog\": 8,\n"
+        "{\n  \"SchemaVersion\": \"4\",\n  \"Catalog\": 8,\n"
         + $"  \"Toolchain\": \"{Trulic.Verification.TrulicVersion.ProofCacheKey}\",\n  \"Declarations\": {{\n"
         + "    \"Examples.MutationUnderConstrained.ParcelFee\": {\n"
         + $"      \"Logic\": \"{WeakLogic}\",\n"
         + $"      \"Rows\": \"{WeakRows}\",\n"
         + "      \"Variants\": 1,\n      \"Killed\": 0,\n      \"Equivalent\": 0,\n"
-        + "      \"Verdicts\": { \"Variants\": 1, \"ByRow\": 0, \"ByDefect\": 0, \"ByAnalysis\": 0, \"ByProof\": 0, \"EquivalentZ3\": 0, \"EquivalentSampled\": 0, \"Survivors\": 1, \"NoIndependentOracle\": 0, \"Unassessed\": 0 },\n"
+        + "      \"Verdicts\": { \"Variants\": 1, \"ByRow\": 0, \"ByDefect\": 0, \"ByAnalysis\": 0, \"ByProof\": 0, \"EquivalentZ3\": 0, \"EquivalentExhaustive\": 0, \"Survivors\": 1, \"NoIndependentOracle\": 0, \"Unassessed\": 0 },\n"
         + "      \"Survivors\": [\n        {\n"
         + "          \"Op\": \"RelationalSwap\",\n"
         + "          \"Edit\": \"> -> >=\",\n          \"Occurrence\": 1,\n"
@@ -149,7 +149,7 @@ public sealed class MutationStatusTests : IDisposable
         entry["Variants"] = 9;
         entry["Killed"] = 4;
         entry["Equivalent"] = 2;
-        entry["Verdicts"] = System.Text.Json.Nodes.JsonNode.Parse("""{"Variants":9,"ByRow":1,"ByDefect":1,"ByAnalysis":1,"ByProof":1,"EquivalentZ3":1,"EquivalentSampled":1,"Survivors":1,"NoIndependentOracle":1,"Unassessed":1}""");
+        entry["Verdicts"] = System.Text.Json.Nodes.JsonNode.Parse("""{"Variants":9,"ByRow":1,"ByDefect":1,"ByAnalysis":1,"ByProof":1,"EquivalentZ3":1,"EquivalentExhaustive":1,"Survivors":1,"NoIndependentOracle":1,"Unassessed":1}""");
         var results = node.ToJsonString();
         var workspace = Load(results);
 
@@ -158,7 +158,7 @@ public sealed class MutationStatusTests : IDisposable
         Assert.NotNull(result);
         Assert.Equal(
             Hover + "**Status:** rows 0/2 verified (2 pending) · "
-            + "mutation 9 variants · 1 by rows · 1 by defect · 1 by analysis · 1 by proof · 1 equivalent (Z3) · 1 equivalent (Sampled) · 1 survivors · 1 no independent oracle · 1 unassessed\n",
+            + "mutation 9 variants · 1 by rows · 1 by defect · 1 by analysis · 1 by proof · 1 equivalent (Z3) · 1 equivalent (exhaustive) · 1 survivors · 1 no independent oracle · 1 unassessed\n",
             result.Markdown);
     }
 
@@ -232,7 +232,7 @@ public sealed class MutationStatusTests : IDisposable
         var node = System.Text.Json.Nodes.JsonNode.Parse(WeakResults)!;
         node[field] = field == "Catalog"
             ? System.Text.Json.Nodes.JsonValue.Create(-1)
-            : System.Text.Json.Nodes.JsonValue.Create("retired-producer");
+            : System.Text.Json.Nodes.JsonValue.Create(field == "SchemaVersion" ? "3" : "retired-producer");
         var workspace = Load(node.ToJsonString());
         var hover = HoverProvider.GetHover(workspace, _uri, 4, 6);
         Assert.NotNull(hover);
@@ -240,13 +240,13 @@ public sealed class MutationStatusTests : IDisposable
         Assert.Empty(Published(workspace));
     }
 
-    private static LspDiagnostic Survivor(int lspLine = 9, int lspCharacter = 9) => new()
+    private static LspDiagnostic Survivor(int lspLine = 9, int lspCharacter = 9, string message = WeakMessage) => new()
     {
         Range = new LspRange(new Position(lspLine, lspCharacter), new Position(lspLine, lspCharacter + 1)),
         Severity = OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
         Code = "TRULIC3017",
         Source = "trulic",
-        Message = WeakMessage,
+        Message = message,
     };
 
     private static string Describe(LspDiagnostic d) =>
@@ -261,6 +261,22 @@ public sealed class MutationStatusTests : IDisposable
         var workspace = Load();
 
         Assert.Equal([Describe(Survivor())], Published(workspace));
+    }
+
+    [Fact]
+    public async Task AnUnresolvedComparisonReportsTheSurvivorWithoutARowAction()
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(WeakResults)!;
+        var survivor = node["Declarations"]!.AsObject().Single().Value!["Survivors"]![0]!;
+        survivor["Verdict"] = "Refused";
+        survivor["Witness"] = null;
+        survivor["Row"] = null;
+        const string message = "No difference found on 1000 sampled inputs (seed 1285). Equivalence remains unresolved.";
+        survivor["Message"] = message;
+        var workspace = Load(node.ToJsonString());
+        var diagnostic = Survivor(message: message);
+        Assert.Equal([Describe(diagnostic)], Published(workspace));
+        Assert.Empty(await ActionsAtAsync(workspace, _uri, 9, diagnostic));
     }
 
     [Fact]
@@ -390,7 +406,7 @@ public sealed class MutationStatusTests : IDisposable
         const string message = "Drop the upper bound and add its boundary row.";
         var results = $$"""
             {
-              "SchemaVersion": "3",
+              "SchemaVersion": "4",
               "Toolchain": "{{Trulic.Verification.TrulicVersion.ProofCacheKey}}",
               "Catalog": 8,
               "Declarations": {

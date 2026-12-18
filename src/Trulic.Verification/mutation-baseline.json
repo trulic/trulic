@@ -1,5 +1,5 @@
 {
-  "SchemaVersion": "0.4",
+  "SchemaVersion": "0.5",
   "Catalog": 8,
   "Declarations": {
     "Trulic.Verification.CoveragePolicy.CountsInReport": {
@@ -12,7 +12,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -93,7 +93,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -426,7 +426,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -528,7 +528,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -545,7 +545,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -562,7 +562,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -579,7 +579,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -596,7 +596,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -656,7 +656,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -854,8 +854,8 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.ApplyEquivalence": {
-      "Logic": "9a00ca40dc179af3",
-      "Rows": "3ba179c8ef478029",
+      "Logic": "caf40e00918fe62d",
+      "Rows": "e264da1a153c2e54",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 3,
@@ -863,7 +863,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -875,7 +875,7 @@
             "Trulic.Verification.MutationPolicy.ApplyEquivalence"
           ],
           "Op": "VariantValueStep",
-          "Edit": "EquivalenceEvidence.Proved -> EquivalenceEvidence.Sampled",
+          "Edit": "EquivalenceEvidence.Proved -> EquivalenceEvidence.Exhaustive",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -896,7 +896,7 @@
             "Trulic.Verification.MutationPolicy.ApplyEquivalence"
           ],
           "Op": "VariantValueStep",
-          "Edit": "EquivalenceEvidence.Sampled -> EquivalenceEvidence.Proved",
+          "Edit": "EquivalenceEvidence.Exhaustive -> EquivalenceEvidence.Proved",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -935,8 +935,8 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.ApplyProofTier": {
-      "Logic": "38fe2df8a1087be2",
-      "Rows": "3c5859618d92c0e3",
+      "Logic": "4a8027769e64dc1b",
+      "Rows": "a084eadf78f5c643",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 3,
@@ -944,7 +944,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1017,7 +1017,7 @@
     },
     "Trulic.Verification.MutationPolicy.ChannelCountsInDenominator": {
       "Logic": "61c8140515f9e262",
-      "Rows": "e610d0c56a7acc80",
+      "Rows": "854e8d796d9808cd",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -1025,7 +1025,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1076,8 +1076,8 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.Classify": {
-      "Logic": "db95c9d433f75b31",
-      "Rows": "162a86afa5c9ad68",
+      "Logic": "3f2206a2d0640fa0",
+      "Rows": "7ee87d820027be40",
       "Verdicts": {
         "Variants": 7,
         "ByRow": 7,
@@ -1085,7 +1085,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1250,7 +1250,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1301,8 +1301,8 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.ComparisonEvidence": {
-      "Logic": "bc137b6da556af7e",
-      "Rows": "ecbdf259c4e4fa12",
+      "Logic": "d49073b272ea3a61",
+      "Rows": "1741efadd8c79da1",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1310,7 +1310,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1318,8 +1318,8 @@
       "Variants": []
     },
     "Trulic.Verification.MutationPolicy.CountsInDenominator": {
-      "Logic": "96d8b8cc5ebfdf29",
-      "Rows": "6bc7d261fe685d49",
+      "Logic": "36fc73f8daaf7642",
+      "Rows": "0298c2b62c045abe",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -1327,7 +1327,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1379,7 +1379,7 @@
     },
     "Trulic.Verification.MutationPolicy.DistinguishedBy": {
       "Logic": "979c25031ab8a087",
-      "Rows": "1f09c34c28686001",
+      "Rows": "f55eb3709c11f721",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1387,7 +1387,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1395,8 +1395,8 @@
       "Variants": []
     },
     "Trulic.Verification.MutationPolicy.EquivalenceEvidence": {
-      "Logic": "6c6cac9959387f2f",
-      "Rows": "1be1ed1ab85ddcdc",
+      "Logic": "c1cccf14914ffdac",
+      "Rows": "bb83b0725d223c06",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1404,7 +1404,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1421,7 +1421,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1429,8 +1429,8 @@
       "Variants": []
     },
     "Trulic.Verification.MutationPolicy.EquivalenceVerdict": {
-      "Logic": "81a8840b9e6dac1d",
-      "Rows": "c6805662f7e6a702",
+      "Logic": "4f1ad415a3d03580",
+      "Rows": "6b2d2bb91db54c02",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1438,7 +1438,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1455,7 +1455,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 1,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1574,8 +1574,8 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.GuidanceForComparison": {
-      "Logic": "14fd8e7bb9095d56",
-      "Rows": "582d0641f2f7ae30",
+      "Logic": "2961f76234efa3f1",
+      "Rows": "16188a6bce52a137",
       "Verdicts": {
         "Variants": 8,
         "ByRow": 8,
@@ -1583,7 +1583,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1769,7 +1769,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2060,7 +2060,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2068,8 +2068,8 @@
       "Variants": []
     },
     "Trulic.Verification.MutationPolicy.MutationOutcome": {
-      "Logic": "624480f3384e60e4",
-      "Rows": "1be1ed1ab85ddcdc",
+      "Logic": "76dadabe6f626d29",
+      "Rows": "bb83b0725d223c06",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2077,7 +2077,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2086,7 +2086,7 @@
     },
     "Trulic.Verification.MutationPolicy.ObservedOutcome": {
       "Logic": "3ab21e7a1a6d2d06",
-      "Rows": "ecbdf259c4e4fa12",
+      "Rows": "1741efadd8c79da1",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2094,7 +2094,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2103,7 +2103,7 @@
     },
     "Trulic.Verification.MutationPolicy.ProgressTally": {
       "Logic": "96c00b5c014b0162",
-      "Rows": "f4034a128b5447c6",
+      "Rows": "7a488685e3ca1de4",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2111,7 +2111,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2119,8 +2119,8 @@
       "Variants": []
     },
     "Trulic.Verification.MutationPolicy.ProgressTallyOf": {
-      "Logic": "d88e606976df898b",
-      "Rows": "a2abd4896accaa72",
+      "Logic": "2b7a4579fe2f824f",
+      "Rows": "27d8d41b2850ebf5",
       "Verdicts": {
         "Variants": 5,
         "ByRow": 5,
@@ -2128,7 +2128,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2242,16 +2242,16 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.ProofFlipDistinguishes": {
-      "Logic": "f0a91096ce920963",
-      "Rows": "667ea978b6a9f159",
+      "Logic": "36685f6c3a3f55ac",
+      "Rows": "e260640850bcddc4",
       "Verdicts": {
-        "Variants": 3,
-        "ByRow": 3,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2284,27 +2284,6 @@
             "Trulic.Verification.MutationPolicy.ProofFlipDistinguishes"
           ],
           "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 2,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 4,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Verification.MutationPolicy.ProofFlipDistinguishes",
-          "Owners": [
-            "Trulic.Verification.MutationPolicy.ProofFlipDistinguishes"
-          ],
-          "Op": "MatchArmResultStep",
           "Edit": "false -> true",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
@@ -2316,7 +2295,7 @@
           "Sampling": null,
           "OracleRows": 4,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
+          "ExecutedRows": 3,
           "SiteReached": true,
           "InDenominator": true
         }
@@ -2332,7 +2311,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 3,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2578,7 +2557,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2587,7 +2566,7 @@
     },
     "Trulic.Verification.MutationPolicy.RowSignal": {
       "Logic": "da7f3ff4b5d7bc46",
-      "Rows": "3a067397d6ecbdf0",
+      "Rows": "699bb332dbffcacc",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2595,7 +2574,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2604,7 +2583,7 @@
     },
     "Trulic.Verification.MutationPolicy.RowState": {
       "Logic": "bdecb7c4224ae360",
-      "Rows": "70bc62bd3e0ffe00",
+      "Rows": "4410269c84fe137b",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2612,7 +2591,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2629,7 +2608,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2743,8 +2722,8 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic": {
-      "Logic": "11a90c2528383cdf",
-      "Rows": "566a067aca699010",
+      "Logic": "e83b75695904f876",
+      "Rows": "39103b42d3cf07b1",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -2752,7 +2731,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2804,7 +2783,7 @@
     },
     "Trulic.Verification.MutationPolicy.SurvivorGuidance": {
       "Logic": "5ac0437e2fdf256f",
-      "Rows": "ecbdf259c4e4fa12",
+      "Rows": "1741efadd8c79da1",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2812,7 +2791,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2829,7 +2808,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 1,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3003,7 +2982,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3042,7 +3021,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 1,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3128,7 +3107,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3230,7 +3209,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3247,7 +3226,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3370,7 +3349,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3409,7 +3388,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3532,7 +3511,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3549,7 +3528,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3566,7 +3545,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3899,7 +3878,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4169,7 +4148,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4186,7 +4165,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4414,7 +4393,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4431,7 +4410,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0

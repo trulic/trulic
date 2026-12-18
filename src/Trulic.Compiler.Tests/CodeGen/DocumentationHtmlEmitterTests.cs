@@ -76,7 +76,7 @@ public class DocumentationHtmlEmitterTests
 
     private static readonly IReadOnlyList<ModuleTrustEntry> BuildEntries =
     [
-        new("Test.Domain", new TrustEntry(TrustKind.SampledEquivalence, "Check", "Relational < → <= #1", "the boundary is not observable")),
+        new("Test.Domain", new TrustEntry(TrustKind.UnresolvedComparison, "Check", "Relational < → <= #1", "the boundary is not observable")),
     ];
 
     private static string Emit(string script = "/* mermaid */")
@@ -127,7 +127,7 @@ public class DocumentationHtmlEmitterTests
                 "<div class=\"decl\" id=\"d-Test.Host.Stamp\" data-name=\"stamp\">",
                 "<div class=\"decl\" id=\"d-Test.Host.Raw\" data-name=\"raw\">",
                 "<div class=\"decl\" id=\"d-Test.Domain.Signed\" data-name=\"signed\" data-reqs=\"req-1\" data-trust=\"externreached\">",
-                "<div class=\"decl\" id=\"d-Test.Domain.Check\" data-name=\"check\" data-trust=\"sampledequivalence\" data-missing=\"obligations toosmall\">",
+                "<div class=\"decl\" id=\"d-Test.Domain.Check\" data-name=\"check\" data-trust=\"unresolvedcomparison\" data-missing=\"obligations toosmall\">",
                 "<div class=\"decl\" id=\"d-Test.Domain.SizeError\" data-name=\"sizeerror\">",
                 "<div class=\"decl\" id=\"d-Test.Domain.Account\" data-name=\"account\" data-tags=\"secret\">",
             ],
@@ -140,7 +140,7 @@ public class DocumentationHtmlEmitterTests
         // A type alias and a function share a name in one module. The
         // alias's verify block links REQ-2 and a claim of that name was
         // refused; the function links REQ-3, tags a parameter, has a
-        // sampled forall claim, a sampled mutation equivalence and no rows.
+        // sampled forall claim, a unresolved mutation comparison and no rows.
         // Each heading carries only its own declaration's facts, and the
         // trust report links each row to its own declaration's heading.
         List<ParsedModule> modules = [TrulicParser.Parse("""
@@ -170,7 +170,7 @@ public class DocumentationHtmlEmitterTests
         [
             new("Test.Same", new TrustEntry(TrustKind.Refused, "Item", "never negative", "Z3 refused")),
             new("Test.Same", new TrustEntry(TrustKind.Sampled, "Item", "identity", "held on 200 sampled case(s)")),
-            new("Test.Same", new TrustEntry(TrustKind.SampledEquivalence, "Item", "Relational < → <= #1", "not observable")),
+            new("Test.Same", new TrustEntry(TrustKind.UnresolvedComparison, "Item", "Relational < → <= #1", "not observable")),
         ];
         var pages = modules.Select(m => new HtmlDocPage(
             "m-" + m.Name, m.Name, DocRender.Markdown(m, config: null, out _, buildTrust: trust), m.Name)).ToList();
@@ -179,7 +179,7 @@ public class DocumentationHtmlEmitterTests
 
         Assert.Equal(
             """
-            <div class="decl" id="d-Test.Same.Item-function" data-name="item" data-tags="secret" data-reqs="req-3" data-trust="sampled sampledequivalence" data-missing="obligations">
+            <div class="decl" id="d-Test.Same.Item-function" data-name="item" data-tags="secret" data-reqs="req-3" data-trust="sampled unresolvedcomparison" data-missing="obligations">
             <div class="decl" id="d-Test.Same.Item" data-name="item" data-reqs="req-2" data-trust="refused">
             <div class="decl" id="d-Test.Same.ItemError" data-name="itemerror">
             """.ReplaceLineEndings("\n"),
@@ -198,20 +198,20 @@ public class DocumentationHtmlEmitterTests
             """
             <section id="trust-report" class="page">
             <h1>Trust report</h1>
-            <p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>
+            <p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the unresolved mutation comparisons.</p>
             <table>
             <thead>
             <tr><th>Module</th><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
             </thead>
             <tbody>
             <tr><td>Test.Domain</td><td><span class="chip externreached">extern reached</span></td><td><a href="#d-Test.Domain.Signed"><code>Signed</code></a></td><td><code>Test.Host.Stamp</code></td><td>the host &lt;appends&gt; a suffix</td></tr>
-            <tr><td>Test.Domain</td><td><span class="chip sampledequivalence">sampled equivalence</span></td><td><a href="#d-Test.Domain.Check"><code>Check</code></a></td><td><code>Relational &lt; → &lt;= #1</code></td><td>the boundary is not observable</td></tr>
+            <tr><td>Test.Domain</td><td><span class="chip unresolvedcomparison">unresolved comparison</span></td><td><a href="#d-Test.Domain.Check"><code>Check</code></a></td><td><code>Relational &lt; → &lt;= #1</code></td><td>the boundary is not observable</td></tr>
             </tbody>
             </table>
             </section>
-            <section id="sampled-equivalences" class="page">
-            <h1>Sampled mutation equivalences</h1>
-            <p>Deterministic samples compare each variant with the original declaration. Sampling is evidence, not proof.</p>
+            <section id="unresolved-comparisons" class="page">
+            <h1>Unresolved mutation comparisons</h1>
+            <p>Each comparison leaves a survivor. The report shows how many inputs the sampler could check.</p>
             <table>
             <thead>
             <tr><th>Module</th><th>Declaration</th><th>Edit</th><th>Reason</th></tr>
@@ -260,7 +260,7 @@ public class DocumentationHtmlEmitterTests
 
         Assert.Contains(
             "<section id=\"trust-report\" class=\"page\">\n<h1>Trust report</h1>\n"
-                + "<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>\n"
+                + "<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the unresolved mutation comparisons.</p>\n"
                 + "<p>No trust entries.</p>\n</section>\n",
             html,
             StringComparison.Ordinal);

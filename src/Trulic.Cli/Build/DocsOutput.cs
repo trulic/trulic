@@ -341,7 +341,7 @@ internal static class DocsOutput
             buildTrust =
             [
                 .. DocTrustEntries.FromRun(modules, run.Results),
-                .. evidence is not null ? DocTrustEntries.SampledEquivalences(modules, evidence) : [],
+                .. evidence is not null ? DocTrustEntries.UnresolvedComparisons(modules, evidence) : [],
             ];
         }
 

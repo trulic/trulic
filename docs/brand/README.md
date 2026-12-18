@@ -82,6 +82,6 @@ A claim result is a badge. The weight of its fill follows the strength of its ev
 | no result, no claims | Ink | Tint |
 | skipped | Ink | None |
 
-A trust entry takes the hue of what it rests on: amber for an extern reached and a refused claim, sky for a sampled claim and a sampled mutation equivalence, teal for a contextual default.
+A trust entry takes the hue of what it rests on: amber for an extern reached, a refused claim and an unresolved mutation comparison, sky for a sampled claim, teal for a contextual default.
 
 The editor shows a live verification state as a dot at step 500, which holds on a light and a dark theme: green for verified, rose for failed, orange for unverified, amber for refused, purple for running, and ink 400 for unknown.

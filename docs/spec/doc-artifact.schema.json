@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.53",
+      "const": "0.54",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -2180,7 +2180,7 @@
         "byAnalysis",
         "byProof",
         "equivalentZ3",
-        "equivalentSampled",
+        "equivalentExhaustive",
         "survivors",
         "noIndependentOracle",
         "unassessed"
@@ -2211,7 +2211,7 @@
           "type": "integer",
           "minimum": 0
         },
-        "equivalentSampled": {
+        "equivalentExhaustive": {
           "type": "integer",
           "minimum": 0
         },
@@ -2299,7 +2299,7 @@
             "NoIndependentOracle",
             "Unassessed",
             "EquivalentProved",
-            "EquivalentBySampling"
+            "EquivalentByExhaustion"
           ]
         },
         "equivalence": {
@@ -2307,7 +2307,7 @@
             {
               "enum": [
                 "Proved",
-                "EquivalentBySampling",
+                "EquivalentByExhaustion",
                 "Disproved",
                 "Refused"
               ]
@@ -2392,7 +2392,7 @@
               "description": "The whole subjects differed at an input from a predicate or sampled disproof."
             },
             {
-              "const": "SampledEquivalent",
+              "const": "NoDifferenceFound",
               "description": "Sampling compared whole-subject outcomes and found agreement."
             },
             {
@@ -3953,9 +3953,9 @@
             "refused",
             "sampled",
             "contextualDefault",
-            "sampledEquivalence"
+            "unresolvedComparison"
           ],
-          "description": "The source or measured evidence on which a green build rests. Sampled equivalence is evidence, not proof."
+          "description": "The source or measured evidence on which a green build rests. An unresolved comparison leaves a survivor."
         },
         "declaration": {
           "type": "string",
@@ -3967,7 +3967,7 @@
         },
         "reason": {
           "type": "string",
-          "description": "The trust basis, including sample counts, seed, boundary inputs and input digest for sampled equivalence."
+          "description": "The trust basis, including sample counts, seed, boundary inputs and input digest for unresolved comparison."
         },
         "mutation": {
           "$ref": "#/$defs/mutationVariant"

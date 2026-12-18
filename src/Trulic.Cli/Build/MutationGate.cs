@@ -176,7 +176,7 @@ internal static class MutationGate
         {
             ("Told apart by a row", counts.ByRow), ("Told apart by a defect", counts.ByDefect),
             ("Rejected by analysis", counts.ByAnalysis), ("Told apart by a proof", counts.ByProof),
-            ("Equivalent (Z3)", counts.EquivalentZ3), ("Equivalent (sampled)", counts.EquivalentSampled),
+            ("Equivalent (Z3)", counts.EquivalentZ3), ("Equivalent (exhaustive)", counts.EquivalentExhaustive),
             ("Survived", counts.Survivors), ("No independent oracle", counts.NoIndependentOracle),
             ("Unassessed", counts.Unassessed), ("Total", counts.Variants),
         })

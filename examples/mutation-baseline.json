@@ -1,5 +1,5 @@
 {
-  "SchemaVersion": "0.4",
+  "SchemaVersion": "0.5",
   "Catalog": 8,
   "Declarations": {
     "Commerce.Orders.AmountDue": {
@@ -12,7 +12,7 @@
         "ByAnalysis": 1,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -72,7 +72,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -174,7 +174,7 @@
         "ByAnalysis": 2,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -255,7 +255,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -336,7 +336,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -353,7 +353,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -370,7 +370,7 @@
         "ByAnalysis": 4,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -514,7 +514,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -531,7 +531,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -548,7 +548,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -565,7 +565,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -582,7 +582,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -599,7 +599,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -616,7 +616,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -633,7 +633,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -650,7 +650,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -667,7 +667,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -684,7 +684,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -744,7 +744,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -761,7 +761,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -821,7 +821,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -860,7 +860,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -899,7 +899,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -938,7 +938,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1019,7 +1019,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1058,7 +1058,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1097,7 +1097,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1136,7 +1136,7 @@
         "ByAnalysis": 1,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1196,7 +1196,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1213,7 +1213,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1230,7 +1230,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1247,7 +1247,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1264,7 +1264,7 @@
         "ByAnalysis": 2,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1324,7 +1324,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1341,7 +1341,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1632,7 +1632,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1649,7 +1649,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1666,7 +1666,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1683,7 +1683,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1700,7 +1700,7 @@
         "ByAnalysis": 2,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1928,7 +1928,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1945,7 +1945,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -1962,7 +1962,7 @@
         "ByAnalysis": 3,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2085,7 +2085,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2124,7 +2124,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2226,7 +2226,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2265,7 +2265,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2282,7 +2282,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2299,7 +2299,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2316,7 +2316,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2333,7 +2333,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2372,7 +2372,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2432,7 +2432,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2492,7 +2492,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2552,7 +2552,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2612,7 +2612,7 @@
         "ByAnalysis": 1,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2672,7 +2672,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2689,7 +2689,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2706,7 +2706,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2723,7 +2723,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2740,7 +2740,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2757,7 +2757,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2774,7 +2774,7 @@
         "ByAnalysis": 1,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2876,7 +2876,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -2915,7 +2915,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3017,7 +3017,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3119,7 +3119,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3136,7 +3136,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3153,7 +3153,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3170,7 +3170,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3187,7 +3187,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3204,7 +3204,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3221,7 +3221,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3238,7 +3238,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3277,7 +3277,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3358,7 +3358,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3375,7 +3375,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3392,7 +3392,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3409,7 +3409,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3426,7 +3426,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3443,7 +3443,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3460,7 +3460,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3477,7 +3477,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3516,7 +3516,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 1,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3602,7 +3602,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3725,7 +3725,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3742,7 +3742,7 @@
         "ByAnalysis": 1,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3823,7 +3823,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3862,7 +3862,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -3901,7 +3901,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 2,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4171,7 +4171,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4188,7 +4188,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4227,7 +4227,7 @@
         "ByAnalysis": 1,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4287,7 +4287,7 @@
         "ByAnalysis": 2,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4347,7 +4347,7 @@
         "ByAnalysis": 2,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4470,7 +4470,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4530,7 +4530,7 @@
         "ByAnalysis": 1,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4590,7 +4590,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4624,12 +4624,12 @@
       "Rows": "6154440678dd4614",
       "Verdicts": {
         "Variants": 11,
-        "ByRow": 5,
+        "ByRow": 6,
         "ByDefect": 0,
-        "ByAnalysis": 6,
+        "ByAnalysis": 5,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4832,7 +4832,7 @@
           "Op": "RoundingDigitStep",
           "Edit": "by 0.01 -> by 0.1",
           "Occurrence": 1,
-          "Verdict": "DistinguishedByAnalysis",
+          "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
           "DiagnosticCode": null,
           "Cause": null,
@@ -4841,9 +4841,9 @@
           "Sampling": null,
           "OracleRows": 11,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 0,
-          "SiteReached": false,
-          "InDenominator": false
+          "ExecutedRows": 11,
+          "SiteReached": true,
+          "InDenominator": true
         },
         {
           "Subject": "Examples.WeightedSettlement.Allocate",
@@ -4878,7 +4878,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4917,7 +4917,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4934,7 +4934,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -4951,7 +4951,7 @@
         "ByAnalysis": 4,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -5111,12 +5111,12 @@
       "Rows": "e5c45451d5abe396",
       "Verdicts": {
         "Variants": 10,
-        "ByRow": 4,
+        "ByRow": 5,
         "ByDefect": 1,
-        "ByAnalysis": 4,
+        "ByAnalysis": 3,
         "ByProof": 0,
         "EquivalentZ3": 1,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -5339,7 +5339,7 @@
           "Op": "RoundingDigitStep",
           "Edit": "by 0.01 -> by 0.001",
           "Occurrence": 1,
-          "Verdict": "DistinguishedByAnalysis",
+          "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
           "DiagnosticCode": null,
           "Cause": null,
@@ -5348,9 +5348,9 @@
           "Sampling": null,
           "OracleRows": 20,
           "DisqualifiedRows": 3,
-          "ExecutedRows": 0,
-          "SiteReached": false,
-          "InDenominator": false
+          "ExecutedRows": 20,
+          "SiteReached": true,
+          "InDenominator": true
         },
         {
           "Subject": "Examples.WeightedSettlement.Money",
@@ -5385,7 +5385,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -5402,7 +5402,7 @@
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -5419,7 +5419,7 @@
         "ByAnalysis": 1,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
+        "EquivalentExhaustive": 0,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0

@@ -131,7 +131,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
             | Rejected by analysis | 0 |
             | Told apart by a proof | 0 |
             | Equivalent (Z3) | 0 |
-            | Equivalent (sampled) | 0 |
+            | Equivalent (exhaustive) | 0 |
             | Survived | 1 |
             | No independent oracle | 0 |
             | Unassessed | 0 |

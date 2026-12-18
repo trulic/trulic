@@ -166,7 +166,7 @@ public sealed class DocsFolderTests : IDisposable
                 "<section id=\"index\" class=\"page\">",
                 "<section id=\"m-Test.Docs.Page\" class=\"page module\">",
                 "<section id=\"trust-report\" class=\"page\">",
-                "<section id=\"sampled-equivalences\" class=\"page\">",
+                "<section id=\"unresolved-comparisons\" class=\"page\">",
                 "<section id=\"extern-justifications\" class=\"page\">",
                 "<section id=\"obligation-map\" class=\"page\">",
             ],

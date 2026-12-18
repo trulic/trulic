@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-10-27
+amended: 2026-12-18
 ---
 
 # An unproven landing does not build
@@ -75,8 +76,10 @@ Exact fractional arithmetic and Rational evidence now follow
    the editor read a throw by the same rule.
 5. **Landing results use the per-function proof cache**, keyed by the target
    and the landing, so an unchanged function is not proved again.
-6. **Mutation judges the landings of each variant.** A variant whose landing
-   no longer proves does not build, and it is distinguished by analysis.
+6. **Mutation judges the landings of each variant.** A counterexample
+   distinguishes a variant by analysis. For the distinction between an
+   inconclusive proof and a failure, see the 2026-12-18 amendment to
+   [ADR-0019](0019-mutation-analysis-native-model.md).
 7. **The editor offers two quick fixes on TRULIC3020**: declare the rejection
    with the row from Z3's counterexample, and wrap the value in
    `match Alias(value)`. `trulic compile fix` does not migrate a landing,

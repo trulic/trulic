@@ -90,7 +90,7 @@ blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); borde
 :is(.badge, .status).no-claims::before { content: "\2013"; content: "\2013" / ""; }
 :is(.badge, .status).skipped::before { content: "\00BB"; content: "\00BB" / ""; }
 .chip { display: inline-block; padding: 0 8px; border: 1px solid var(--trust-line); border-radius: 999px; background: var(--trust-bg); color: var(--trust); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
-.chip.sampled, .chip.sampledequivalence { background: var(--info-bg); border-color: var(--info-line); color: var(--info); }
+.chip.sampled { background: var(--info-bg); border-color: var(--info-line); color: var(--info); }
 .chip.contextualdefault { background: var(--cap-bg); border-color: var(--cap-line); color: var(--cap); }
 .build-banner { margin: 0 0 12px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--bad-mid); background: var(--bad-bg); color: var(--bad); font-size: 13px; }
 .build-alert { margin: 0 0 20px; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--bad-mid); border-left: 4px solid var(--bad); background: var(--bad-bg); color: var(--bad); }
@@ -159,7 +159,7 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <ul>
 <li><a href="#m-Test.FullCoverage">Test.FullCoverage</a></li>
 <li><a href="#trust-report">Trust report</a></li>
-<li><a href="#sampled-equivalences">Sampled mutation equivalences</a></li>
+<li><a href="#unresolved-comparisons">Unresolved mutation comparisons</a></li>
 <li><a href="#extern-justifications">Extern justifications</a></li>
 <li><a href="#obligation-map">Obligation map</a></li>
 </ul>
@@ -542,13 +542,13 @@ flowchart LR
 </section>
 <section id="trust-report" class="page">
 <h1>Trust report</h1>
-<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>
+<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the unresolved mutation comparisons.</p>
 <p>No trust entries.</p>
 </section>
-<section id="sampled-equivalences" class="page">
-<h1>Sampled mutation equivalences</h1>
-<p>Deterministic samples compare each variant with the original declaration. Sampling is evidence, not proof.</p>
-<p>No sampled equivalences.</p>
+<section id="unresolved-comparisons" class="page">
+<h1>Unresolved mutation comparisons</h1>
+<p>Each comparison leaves a survivor. The report shows how many inputs the sampler could check.</p>
+<p>No unresolved comparisons.</p>
 </section>
 <section id="extern-justifications" class="page">
 <h1>Extern justifications</h1>

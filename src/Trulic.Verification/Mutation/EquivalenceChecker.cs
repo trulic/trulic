@@ -80,6 +80,10 @@ internal sealed class EquivalenceChecker(
         var (pair, tainted) = Prepare(originalModule, allModules, variant);
         if (tainted) return EquivalenceAssessment.Refused(DiagnosticCodes.ProofTaintedByExtern, "extern-tainted equivalence has only the row oracle");
         if (pair is null) return assessment;
+        if (pair.AliasOwner is null && ConjectureSampler.ExhaustiveComparison(
+                pair.Original, pair.Candidate, pair.OriginalHir, pair.CandidateHir, cancellationToken) is { } exhaustive)
+            return exhaustive.Verdict == EquivalenceVerdict.Disproved
+                ? Distinguished(exhaustive, pair, exhaustive.Arguments!) : exhaustive;
         return SampleAfterProverOutcome(assessment, pair, SamplingPremise.Refusal, cancellationToken);
     }
 
@@ -188,7 +192,7 @@ internal sealed class EquivalenceChecker(
             return sampled.Arguments is { } sampledArguments
                 ? Distinguished(sampled, pair, sampledArguments)
                 : Inconclusive(assessment, "Whole-subject sampling found a difference but did not retain its input.");
-        return sampled.Verdict == EquivalenceVerdict.EquivalentBySampling
+        return sampled.EvidenceKind == EquivalenceEvidenceKind.NoDifferenceFound
             ? variant.Op == MutationOp.CheckOperandDrop
                 ? assessment with
                 {
@@ -198,7 +202,7 @@ internal sealed class EquivalenceChecker(
                     Row = null,
                     Sampling = sampled.Sampling,
                     Cause = $"Whole-subject sampling compared {sampled.Sampling?.Compared ?? 0} input(s) and found the same outcome.",
-                    EvidenceKind = EquivalenceEvidenceKind.SampledEquivalent,
+                    EvidenceKind = EquivalenceEvidenceKind.NoDifferenceFound,
                     Observation = assessment.Observation,
                 }
                 : Inconclusive(assessment,

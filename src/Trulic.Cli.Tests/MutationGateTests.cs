@@ -54,7 +54,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.DoesNotContain("verify row(s) failed or did not run", output, StringComparison.Ordinal);
     }
 
-    private const string EmptyBaseline = """{ "SchemaVersion": "0.4", "Catalog": 8, "Declarations": { } }""";
+    private const string EmptyBaseline = """{ "SchemaVersion": "0.5", "Catalog": 8, "Declarations": { } }""";
 
     private readonly string _dir;
 
@@ -1496,7 +1496,7 @@ public sealed class MutationGateTests : IDisposable
             var entry = json.RootElement.GetProperty("Declarations").GetProperty("Examples.MutationStrengthened.ParcelFee");
             Assert.Equal(StrengthenedLogic, entry.GetProperty("Logic").GetString());
             Assert.Equal(StrengthenedRows, entry.GetProperty("Rows").GetString());
-            Assert.Equal("{\"Variants\":1,\"ByRow\":1,\"ByDefect\":0,\"ByAnalysis\":0,\"ByProof\":0,\"EquivalentZ3\":0,\"EquivalentSampled\":0,\"Survivors\":0,\"NoIndependentOracle\":0,\"Unassessed\":0}",
+            Assert.Equal("{\"Variants\":1,\"ByRow\":1,\"ByDefect\":0,\"ByAnalysis\":0,\"ByProof\":0,\"EquivalentZ3\":0,\"EquivalentExhaustive\":0,\"Survivors\":0,\"NoIndependentOracle\":0,\"Unassessed\":0}",
                 System.Text.Json.JsonSerializer.Serialize(entry.GetProperty("Verdicts")));
             Assert.Single(entry.GetProperty("Variants").EnumerateArray());
         }
@@ -1739,7 +1739,7 @@ public sealed class MutationGateTests : IDisposable
         Compile();
 
         using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
-        Assert.Equal("3", json.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("4", json.RootElement.GetProperty("SchemaVersion").GetString());
         var entry = json.RootElement.GetProperty("Declarations").GetProperty("Examples.MutationUnderConstrained.ParcelFee");
         Assert.Equal(1, entry.GetProperty("Variants").GetInt32());
         Assert.Equal(1, entry.GetProperty("Verdicts").GetProperty("Survivors").GetInt32());
@@ -1965,7 +1965,7 @@ public sealed class MutationGateTests : IDisposable
         // against it would misread the declaration as changed.
         Write("Weak.trulic", WeakSource);
         Write("mutation-baseline.json", """
-            { "SchemaVersion": "0.4", "Catalog": 3, "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }
+            { "SchemaVersion": "0.5", "Catalog": 3, "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }
             """);
 
         var (exit, output) = Compile();
@@ -2059,9 +2059,9 @@ public sealed class MutationGateTests : IDisposable
     [InlineData("warning", 0)]
     [InlineData("error", 1)]
     [InlineData("none", 0)]
-    public void SampledEquivalence_UsesEffectiveTRULIC3006Severity(string severity, int expectedExit)
+    public void SampleAgreementReportsASurvivorOnEveryBuild(string severity, int expectedExit)
     {
-        Write("trulic.json", "{ \"diagnostics\": { \"TRULIC3006\": \"" + severity + "\" } }");
+        Write("trulic.json", "{ \"diagnostics\": { \"TRULIC3017\": \"" + severity + "\" } }");
         Write("Sample.trulic", """
             module Probe.SampledGate
             pure Adjust(n: Decimal): Rational
@@ -2073,17 +2073,17 @@ public sealed class MutationGateTests : IDisposable
             """);
         var result = Compile("--update-baseline");
         Assert.Equal(expectedExit, result.ExitCode);
-        var diagnostic = severity == "none" ? "" : $"  {(severity == "error" ? "ERR" : "WRN")} TRULIC3006 Sample.trulic(7,30): Sampled mutation equivalence of 'Probe.SampledGate.Adjust': equivalent on 1000 sampled inputs; seed 1285.\n";
+        var diagnostic = severity == "none" ? "" : $"  {(severity == "error" ? "ERR" : "WRN")} TRULIC3017 Sample.trulic(7,30): Indistinguishable mutation variant of 'Probe.SampledGate.Adjust': `+` -> `-` — 2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — no difference found on 1000 of 1000 sampled inputs (seed 1285); equivalence remains unresolved. Add a verify row that pins the intended outcome.\n";
         var measured = "changed declaration(s)";
         var verdict = expectedExit == 0 ? "Build passed.\n" : "Build failed.\n";
-        var summary = $"Mutation: 2 variant(s) from 1 {measured} with variants, 0 survivor(s).\n";
-        Assert.Equal(Plan(2) + diagnostic + $"Mutation baseline written to {Path.Combine("ROOT", "mutation-baseline.json")}.\n" + summary + verdict,
-            AfterSummary(result.Output).Replace(_dir, "ROOT", StringComparison.Ordinal));
+        var summary = $"Mutation: 2 variant(s) from 1 {measured} with variants, 1 survivor(s).\n";
+        Assert.Equal(Flat(Plan(2) + diagnostic + $"Mutation baseline written to {Path.Combine("ROOT", "mutation-baseline.json")}.\n" + summary + verdict),
+            Flat(AfterSummary(result.Output).Replace(_dir, "ROOT", StringComparison.Ordinal)));
         if (severity == "error")
         {
             var unchanged = Compile();
             Assert.Equal(1, unchanged.ExitCode);
-            Assert.Equal(diagnostic + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n" + verdict, AfterSummary(unchanged.Output));
+            Assert.Equal(Flat(diagnostic + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n" + verdict), Flat(AfterSummary(unchanged.Output)));
         }
     }
 

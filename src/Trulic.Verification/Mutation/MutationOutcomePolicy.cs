@@ -24,13 +24,13 @@ internal enum MutationVariantOutcome
     Unassessed,
 
     EquivalentProved,
-    EquivalentBySampling,
+    EquivalentByExhaustion,
 }
 
 internal enum EquivalenceVerdict
 {
     Proved,
-    EquivalentBySampling,
+    EquivalentByExhaustion,
     Disproved,
     Refused,
 }
@@ -38,7 +38,7 @@ internal enum EquivalenceVerdict
 internal enum EquivalenceEvidenceKind
 {
     DistinguishedAtInput,
-    SampledEquivalent,
+    NoDifferenceFound,
     Inconclusive,
     OperationalLoss,
 }
@@ -141,8 +141,8 @@ internal static class MutationOutcomePolicy
         MutationVariantOutcome.Indistinguishable => Policy.MutationOutcome.Indistinguishable,
         MutationVariantOutcome.NoIndependentOracle => Policy.MutationOutcome.NoIndependentOracle,
         MutationVariantOutcome.Unassessed => Policy.MutationOutcome.Unassessed,
-        MutationVariantOutcome.EquivalentBySampling =>
-            Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Sampled),
+        MutationVariantOutcome.EquivalentByExhaustion =>
+            Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Exhaustive),
         MutationVariantOutcome.EquivalentProved =>
             Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Proved),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "unmapped variant outcome"),
@@ -151,7 +151,7 @@ internal static class MutationOutcomePolicy
     public static Policy.EquivalenceVerdict ToPolicy(EquivalenceVerdict verdict) => verdict switch
     {
         EquivalenceVerdict.Proved => Policy.EquivalenceVerdict.Proved,
-        EquivalenceVerdict.EquivalentBySampling => Policy.EquivalenceVerdict.EquivalentBySampling,
+        EquivalenceVerdict.EquivalentByExhaustion => Policy.EquivalenceVerdict.EquivalentByExhaustion,
         EquivalenceVerdict.Disproved => Policy.EquivalenceVerdict.Disproved,
         EquivalenceVerdict.Refused => Policy.EquivalenceVerdict.RefusedCheck,
         _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, "unmapped equivalence verdict"),
@@ -163,7 +163,7 @@ internal static class MutationOutcomePolicy
         var policyEvidence = evidence switch
         {
             DocComparisonEvidence.DistinguishedAtInput => Policy.ComparisonEvidence.DistinguishedAtInput,
-            DocComparisonEvidence.SampledEquivalent => Policy.ComparisonEvidence.SampledEquivalent,
+            DocComparisonEvidence.NoDifferenceFound => Policy.ComparisonEvidence.NoDifferenceFound,
             DocComparisonEvidence.Inconclusive => Policy.ComparisonEvidence.Inconclusive,
             DocComparisonEvidence.OperationalLoss => Policy.ComparisonEvidence.OperationalLoss,
             _ => throw new ArgumentOutOfRangeException(nameof(evidence), evidence, "unmapped comparison evidence"),
@@ -194,7 +194,7 @@ internal static class MutationOutcomePolicy
         Policy.MutationOutcome.Variants.Indistinguishable => MutationVariantOutcome.Indistinguishable,
         Policy.MutationOutcome.Variants.NoIndependentOracle => MutationVariantOutcome.NoIndependentOracle,
         Policy.MutationOutcome.Variants.Unassessed => MutationVariantOutcome.Unassessed,
-        Policy.MutationOutcome.Variants.Equivalent { Evidence: Policy.EquivalenceEvidence.Variants.Sampled } => MutationVariantOutcome.EquivalentBySampling,
+        Policy.MutationOutcome.Variants.Equivalent { Evidence: Policy.EquivalenceEvidence.Variants.Exhaustive } => MutationVariantOutcome.EquivalentByExhaustion,
         Policy.MutationOutcome.Variants.Equivalent { Evidence: Policy.EquivalenceEvidence.Variants.Proved } => MutationVariantOutcome.EquivalentProved,
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "unmapped mutation outcome"),
     };

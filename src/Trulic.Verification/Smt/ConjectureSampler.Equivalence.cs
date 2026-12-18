@@ -199,9 +199,10 @@ public sealed partial class ConjectureSampler
                 };
             }
             if (compared == 0 || lost > 0) return Refused("equivalence sampling lost inputs or compared no inputs");
-            return new EquivalenceAssessment(EquivalenceVerdict.EquivalentBySampling,
-                DiagnosticCode: "TRULIC3006", Cause: $"equivalent on {compared} sampled inputs; seed {seed}", Sampling: Evidence(),
-                EvidenceKind: EquivalenceEvidenceKind.SampledEquivalent);
+            return new EquivalenceAssessment(EquivalenceVerdict.Refused,
+                DiagnosticCode: DiagnosticCodes.ProofRefusedNonExactOperation,
+                Cause: $"no difference found on {compared} of {count} sampled inputs (seed {seed}); equivalence remains unresolved",
+                Sampling: Evidence(), EvidenceKind: EquivalenceEvidenceKind.NoDifferenceFound);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception) when (OperationalReason(exception) is not null)

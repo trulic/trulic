@@ -17,11 +17,11 @@ public sealed class MutationTextEditCompileTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private JsonNode[] Measure(string source)
+    private JsonNode[] Measure(string source, int expectedExit = 0)
     {
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), source);
         var (exitCode, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--update-baseline");
-        Assert.True(exitCode == 0, output);
+        Assert.True(exitCode == expectedExit, output);
         return [.. JsonNode.Parse(File.ReadAllText(Path.Combine(_root, "mutation-baseline.json")))!["Declarations"]!.AsObject()
             .SelectMany(d => d.Value!["Variants"]!.AsArray()).Select(v => v!)];
     }
@@ -109,9 +109,9 @@ public sealed class MutationTextEditCompileTests : IDisposable
                 (2.04) == 2.0
               }
             { return x * 1.0 rounded HalfUp to 1 }
-            """);
+            """, expectedExit: 1);
 
         var swap = Assert.Single(variants, v => v["Edit"]!.GetValue<string>() == "* -> /");
-        Assert.Equal("EquivalentBySampling", swap["Verdict"]!.GetValue<string>());
+        Assert.Equal("Indistinguishable", swap["Verdict"]!.GetValue<string>());
     }
 }

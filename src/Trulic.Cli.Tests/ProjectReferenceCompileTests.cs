@@ -60,10 +60,10 @@ public sealed class ProjectReferenceCompileTests : IDisposable
 
         pure Total(a: Amount, b: Amount): Amount
           verify "adds" {
-            (Amount(1), Amount(2)) == Amount(3)
+            (Amount(1), Amount(2)) == Amount(4)
           }
         {
-          return Add(a, b)
+          return Amount(Add(a, a).Value + b.Value)
         }
         """;
 
@@ -223,7 +223,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile", "--update-baseline");
 
         Assert.Equal(1, exit);
-        Assert.Contains("1 survivor(s)", output, StringComparison.Ordinal);
+        Assert.Contains("2 survivor(s)", output, StringComparison.Ordinal);
         Assert.Contains("\"ByAnalysis\": 0", File.ReadAllText(Path.Combine(_root, "App", "mutation-baseline.json")), StringComparison.Ordinal);
     }
 
@@ -257,10 +257,10 @@ public sealed class ProjectReferenceCompileTests : IDisposable
 
         pure Total(a: Amount, b: Amount): Amount
           verify "adds" {
-            (Amount(1), Amount(2)) == Amount(3)
+            (Amount(1), Amount(2)) == Amount(4)
           }
         {
-          return Add(a, b)
+          return Amount(Add(a, a).Value + b.Value)
         }
         """;
 
@@ -356,14 +356,15 @@ public sealed class ProjectReferenceCompileTests : IDisposable
 
         pure Bigger(a: Amount, b: Amount): Amount
           verify "picks" {
-            (Amount(1), Amount(2)) == Amount(2)
+            (Amount(1), Amount(2)) == Amount(0)
+            (Amount(2), Amount(2)) == Amount(0)
             (Amount(3), Amount(2)) == Amount(3)
           }
         {
           if (a.Value > b.Value) {
             return a
           }
-          return b
+          return Amount(0)
         }
         """;
 
@@ -597,7 +598,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     public void AMemberThatFails_FailsTheWorkspaceBuild_AndTheOtherMembersStillRun()
     {
         Workspace();
-        Write("App/Orders.trulic", Orders.Replace("== Amount(3)", "== Amount(4)", StringComparison.Ordinal));
+        Write("App/Orders.trulic", Orders.Replace("== Amount(4)", "== Amount(5)", StringComparison.Ordinal));
 
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
 

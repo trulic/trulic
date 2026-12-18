@@ -5,7 +5,7 @@ rationale {
   (ADR-0019): fold the (state, reason) evidence of the variant's executed
   oracle rows into a native outcome — distinguished (by row failure, by
   defect, by analysis, by a forall claim), indistinguishable, no independent
-  oracle, unassessed, or equivalent by proof or sampling. The mutation
+  oracle, unassessed, or equivalent by proof or exhaustive comparison. The mutation
   runner calls the generated functions instead of re-implementing the fold;
   the C# adapter translates vocabulary only.
 }
@@ -58,8 +58,8 @@ union EquivalenceEvidence {
   /// over the declared input domain, with equal modeled fault behavior
   /// and equal successful observations (ADR-0019).
   Proved
-  /// The deterministic sample found no distinguishing input.
-  Sampled
+  /// Every input class gave the same result.
+  Exhaustive
 }
 
 /// The native mutation outcome vocabulary (ADR-0019, CONTEXT.md).
@@ -168,22 +168,18 @@ pure Classify(analysisRejected: Boolean, oracleEmpty: Boolean, folded: RowSignal
   }
 }
 
-/// Whether a re-discharged forall claim's outcome, against its
-/// baseline-Verified self, distinguishes the variant: a flip to Failed or
-/// Refused is evidence (the claim no longer holds, or no longer even
-/// encodes); a flip to Unverified is solver loss, evidence of nothing;
-/// Verified is no flip at all.
+/// Only a counterexample can distinguish a variant by a landing or a claim.
+/// A refusal or a timeout leaves the other oracles to judge the variant.
 pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean
   verify "Proof flip per variant outcome" {
     (RowState.Verified) == false
     (RowState.Failed) == true
-    (RowState.Refused) == true
+    (RowState.Refused) == false
     (RowState.Unverified) == false
   }
 {
   return match variantOutcome {
     Failed => true
-    Refused => true
     _ => false
   }
 }
@@ -212,8 +208,8 @@ pure ApplyProofTier(rowOutcome: MutationOutcome, proofDistinguishes: Boolean): M
 union EquivalenceVerdict {
   /// Variant and original have equal modeled fault domains and observations.
   Proved
-  /// No distinguishing input in the deterministic sample.
-  EquivalentBySampling
+  /// All input classes agree.
+  EquivalentByExhaustion
   /// The check found a separating input — the variant is distinguishable
   /// in principle, just not by the current rows.
   Disproved
@@ -227,7 +223,7 @@ union ComparisonEvidence {
   /// The whole subjects differed at an input from a predicate or sampled disproof.
   DistinguishedAtInput
   /// Sampling compared whole-subject outcomes and found agreement.
-  SampledEquivalent
+  NoDifferenceFound
   /// Whole-subject comparison ran but did not decide equivalence.
   Inconclusive
   /// A resource failure stopped comparison, possibly before any input was compared.
@@ -261,7 +257,7 @@ pure GuidanceForComparison(
     (evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Rejected, rowPresent: true) == SurvivorGuidance.OfferRowWithDirection
     (evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Faulted, rowPresent: true) == SurvivorGuidance.OfferRowNeutral
     (evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Unknown, rowPresent: false) == SurvivorGuidance.OfferRowNeutral
-    (evidence: ComparisonEvidence.SampledEquivalent, variant: ObservedOutcome.Rejected, rowPresent: true) == SurvivorGuidance.AdviseDeletion
+    (evidence: ComparisonEvidence.NoDifferenceFound, variant: ObservedOutcome.Rejected, rowPresent: true) == SurvivorGuidance.AdviseDeletion
     (evidence: ComparisonEvidence.Inconclusive, variant: ObservedOutcome.Returned, rowPresent: false) == SurvivorGuidance.ExplainInconclusive
     (evidence: ComparisonEvidence.OperationalLoss, variant: ObservedOutcome.Unknown, rowPresent: false) == SurvivorGuidance.ExplainOperationalLoss
   }
@@ -272,18 +268,18 @@ pure GuidanceForComparison(
       Rejected => SurvivorGuidance.OfferRowWithDirection
       _ => SurvivorGuidance.OfferRowNeutral
     }
-    SampledEquivalent => SurvivorGuidance.AdviseDeletion
+    NoDifferenceFound => SurvivorGuidance.AdviseDeletion
     Inconclusive => SurvivorGuidance.ExplainInconclusive
     OperationalLoss => SurvivorGuidance.ExplainOperationalLoss
   }
 }
 
-/// Fold proof or sampled evidence into an outcome. Only an
+/// Fold proof or exhaustive evidence into an outcome. Only an
 /// Indistinguishable candidate is submitted; disproof and refusal leave it.
 pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome
   verify "Equivalence application" {
     (MutationOutcome.Indistinguishable, EquivalenceVerdict.Proved) == MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
-    (MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentBySampling) == MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)
+    (MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentByExhaustion) == MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive)
     (MutationOutcome.Indistinguishable, EquivalenceVerdict.Disproved) == MutationOutcome.Indistinguishable
     (MutationOutcome.Indistinguishable, EquivalenceVerdict.RefusedCheck) == MutationOutcome.Indistinguishable
     (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), EquivalenceVerdict.Proved) == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
@@ -293,7 +289,7 @@ pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict):
   return match rowOutcome {
     Indistinguishable => match verdict {
       Proved => MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
-      EquivalentBySampling => MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)
+      EquivalentByExhaustion => MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive)
       _ => MutationOutcome.Indistinguishable
     }
     _ => rowOutcome
@@ -400,7 +396,7 @@ pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExter
 
 /// Whether an outcome enters the distinguishing-power denominator.
 /// Analysis-rejected variants are evidence about the type system, not the
-/// rows; equivalent variants carry proof or sampled evidence; a variant
+/// rows; equivalent variants carry proof or exhaustive evidence; a variant
 /// with no independent oracle, or one lost to infrastructure, asserts
 /// nothing either way.
 pure CountsInDenominator(outcome: MutationOutcome): Boolean
@@ -469,7 +465,7 @@ union ProgressTally {
   Killed
   /// No row told the variant apart.
   Survived
-  /// Z3 proved the variant equivalent, or sampling found no difference.
+  /// A proof or an exhaustive comparison established equivalence.
   Equivalent
   /// Analysis rejected the variant, no row could judge it, or the run lost
   /// it. The result says nothing about the rows.
@@ -487,7 +483,7 @@ pure ProgressTallyOf(outcome: MutationOutcome): ProgressTally
     (MutationOutcome.NoIndependentOracle) == ProgressTally.Other
     (MutationOutcome.Unassessed) == ProgressTally.Other
     (MutationOutcome.Equivalent(EquivalenceEvidence.Proved)) == ProgressTally.Equivalent
-    (MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)) == ProgressTally.Equivalent
+    (MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive)) == ProgressTally.Equivalent
   }
 {
   return match outcome {

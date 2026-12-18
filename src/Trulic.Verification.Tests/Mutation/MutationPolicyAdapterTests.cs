@@ -35,14 +35,14 @@ public class MutationPolicyAdapterTests
             [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Rejected, true)] = SurvivorGuidance.OfferRowWithDirection,
             [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Faulted, true)] = SurvivorGuidance.OfferRowNeutral,
             [(DocComparisonEvidence.DistinguishedAtInput, DocMutationOutcomeKind.Unknown, true)] = SurvivorGuidance.OfferRowNeutral,
-            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Returned, false)] = SurvivorGuidance.AdviseDeletion,
-            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Rejected, false)] = SurvivorGuidance.AdviseDeletion,
-            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Faulted, false)] = SurvivorGuidance.AdviseDeletion,
-            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Unknown, false)] = SurvivorGuidance.AdviseDeletion,
-            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Returned, true)] = SurvivorGuidance.AdviseDeletion,
-            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Rejected, true)] = SurvivorGuidance.AdviseDeletion,
-            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Faulted, true)] = SurvivorGuidance.AdviseDeletion,
-            [(DocComparisonEvidence.SampledEquivalent, DocMutationOutcomeKind.Unknown, true)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.NoDifferenceFound, DocMutationOutcomeKind.Returned, false)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.NoDifferenceFound, DocMutationOutcomeKind.Rejected, false)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.NoDifferenceFound, DocMutationOutcomeKind.Faulted, false)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.NoDifferenceFound, DocMutationOutcomeKind.Unknown, false)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.NoDifferenceFound, DocMutationOutcomeKind.Returned, true)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.NoDifferenceFound, DocMutationOutcomeKind.Rejected, true)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.NoDifferenceFound, DocMutationOutcomeKind.Faulted, true)] = SurvivorGuidance.AdviseDeletion,
+            [(DocComparisonEvidence.NoDifferenceFound, DocMutationOutcomeKind.Unknown, true)] = SurvivorGuidance.AdviseDeletion,
             [(DocComparisonEvidence.Inconclusive, DocMutationOutcomeKind.Returned, false)] = SurvivorGuidance.ExplainInconclusive,
             [(DocComparisonEvidence.Inconclusive, DocMutationOutcomeKind.Rejected, false)] = SurvivorGuidance.ExplainInconclusive,
             [(DocComparisonEvidence.Inconclusive, DocMutationOutcomeKind.Faulted, false)] = SurvivorGuidance.ExplainInconclusive,
@@ -94,8 +94,8 @@ public class MutationPolicyAdapterTests
     [Fact]
     public void ApplyEquivalence_CoversTheWholeOutcomeVerdictGrid_WithExactCounts()
     {
-        Assert.Equal(new[] { "Proved", "EquivalentBySampling", "Disproved", "Refused" }, Enum.GetNames<EquivalenceVerdict>());
-        Assert.Equal(new[] { "Proved", "Sampled" }, typeof(Policy.EquivalenceEvidence).GetNestedType("Variants")!
+        Assert.Equal(new[] { "Proved", "EquivalentByExhaustion", "Disproved", "Refused" }, Enum.GetNames<EquivalenceVerdict>());
+        Assert.Equal(new[] { "Exhaustive", "Proved" }, typeof(Policy.EquivalenceEvidence).GetNestedType("Variants")!
             .GetNestedTypes().Select(type => type.Name).OrderBy(name => name, StringComparer.Ordinal));
         Assert.Equal(9, Enum.GetValues<MutationVariantOutcome>().Length);
         var counts = new Dictionary<MutationVariantOutcome, int>();
@@ -105,7 +105,7 @@ public class MutationPolicyAdapterTests
             var expected = outcome == MutationVariantOutcome.Indistinguishable ? verdict switch
             {
                 EquivalenceVerdict.Proved => MutationVariantOutcome.EquivalentProved,
-                EquivalenceVerdict.EquivalentBySampling => MutationVariantOutcome.EquivalentBySampling,
+                EquivalenceVerdict.EquivalentByExhaustion => MutationVariantOutcome.EquivalentByExhaustion,
                 _ => outcome,
             } : outcome;
             var actual = MutationOutcomePolicy.FromPolicy(MutationOutcomePolicy.ApplyEquivalence(MutationOutcomePolicy.ToPolicy(outcome), verdict));
@@ -115,7 +115,7 @@ public class MutationPolicyAdapterTests
         Assert.Equal(36, counts.Values.Sum());
         Assert.Equal(9, counts.Count);
         foreach (var outcome in Enum.GetValues<MutationVariantOutcome>())
-            Assert.Equal(outcome is MutationVariantOutcome.EquivalentProved or MutationVariantOutcome.EquivalentBySampling ? 5
+            Assert.Equal(outcome is MutationVariantOutcome.EquivalentProved or MutationVariantOutcome.EquivalentByExhaustion ? 5
                 : outcome == MutationVariantOutcome.Indistinguishable ? 2 : 4, counts[outcome]);
     }
 
@@ -225,13 +225,13 @@ public class MutationPolicyAdapterTests
         {
             [VerificationState.Verified] = false,
             [VerificationState.Failed] = true,
-            [VerificationState.Refused] = true,
+            [VerificationState.Refused] = false,
             [VerificationState.Unverified] = false,
         };
         Assert.Equal(Enum.GetValues<VerificationState>().Length, flips.Count);
         foreach (var (state, expected) in flips)
             Assert.Equal(expected, MutationOutcomePolicy.ProofFlipDistinguishes(state));
-        Assert.Equal(2, flips.Values.Count(v => v));
+        Assert.Single(flips.Values, v => v);
     }
 
     [Fact]
@@ -284,7 +284,7 @@ public class MutationPolicyAdapterTests
             [Policy.MutationOutcome.NoIndependentOracle] = false,
             [Policy.MutationOutcome.Unassessed] = false,
             [Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Proved)] = false,
-            [Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Sampled)] = false,
+            [Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Exhaustive)] = false,
         };
         foreach (var (outcome, inDenominator) in expected)
             Assert.Equal(inDenominator, MutationOutcomePolicy.CountsInDenominator(outcome));
@@ -306,7 +306,7 @@ public class MutationPolicyAdapterTests
             [Policy.MutationOutcome.NoIndependentOracle] = MutationVariantOutcome.NoIndependentOracle,
             [Policy.MutationOutcome.Unassessed] = MutationVariantOutcome.Unassessed,
             [Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Proved)] = MutationVariantOutcome.EquivalentProved,
-            [Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Sampled)] = MutationVariantOutcome.EquivalentBySampling,
+            [Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Exhaustive)] = MutationVariantOutcome.EquivalentByExhaustion,
         };
         foreach (var (policy, expected) in mapping)
             Assert.Equal(expected, MutationOutcomePolicy.FromPolicy(policy));
