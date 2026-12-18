@@ -51,6 +51,7 @@ jobs:
 
       - name: Install extension dependencies
         working-directory: vscode-extension
+        # Use the same lockfile that extension.yml checks (#590).
         run: npm ci --no-audit --no-fund
 
       - name: Check the tagged commit
