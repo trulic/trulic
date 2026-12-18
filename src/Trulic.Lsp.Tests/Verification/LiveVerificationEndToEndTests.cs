@@ -761,13 +761,15 @@ public class LiveVerificationEndToEndTests
         static string Source(string tag) => $$"""
             module Demo.Keys
             {{tag}}
-            pure Pin(): @Credential Integer
+            pure Pin(): @Credential Integer {
+                return 917333
                 verify "pin" { () == 917333 }
-            { return 917333 }
-            pure Scale(n: Integer): Integer
+            }
+            pure Scale(n: Integer): Integer {
+                return n == Pin() + 5 ? n * 9223372036854775 : 0
                 verify "one" { (1) == 0 }
                 verify "positive" forall (n) where n > 0 { (n) >= 0 }
-            { return n == Pin() + 5 ? n * 9223372036854775 : 0 }
+            }
             """;
         var workspace = new TrulicWorkspace();
         var publisher = new RecordingPublisher();
