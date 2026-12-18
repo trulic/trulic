@@ -235,6 +235,7 @@ TRULIC3022	UnreachableOutcome
 TRULIC3023	ComplexityCeilingExceeded
 TRULIC3024	ToolchainDisagreement
 TRULIC3025	EmptyClaimDomain
+TRULIC3026	ConfirmedDefect
 TRULIC4001	ConfigJsonParseError
 TRULIC4002	ConfigUnknownField
 TRULIC4003	ConfigTrackerMissingIdPlaceholder

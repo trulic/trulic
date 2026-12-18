@@ -121,52 +121,30 @@ public sealed class DocsVerificationStatusTests
         Assert.True(result.GetProperty("cases").GetInt32() > 0);
     }
 
-    [Fact]
-    public void OptedInVacuousForall_RendersEvidence_InMarkdownAndJson()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EmptyDomain_RemainsUnverifiedInTheGuide(bool evidence)
     {
         var (input, output) = Workspace();
         File.WriteAllText(Path.Combine(input, "Module.trulic"), VacuousForallModule);
         File.WriteAllText(Path.Combine(input, "trulic.json"),
-            """{ "verify": { "collectProofEvidence": true }, "docs": { "formats": ["markdown", "json"] }, "diagnostics": { "TRULIC3025": "warning" } }""");
+            JsonSerializer.Serialize(new { verify = new { collectProofEvidence = evidence }, docs = new { formats = new[] { "markdown", "json" } } }));
 
-        // The domain is empty, so the run's check reports TRULIC3025 (#1049);
-        // the project lowers it to keep the build green for its docs.
-        var (exit, text) = Compile(input);
-        Assert.Equal(0, exit);
-        Assert.Equal(1, Occurrences(text, "WRN TRULIC3025"));
-
-        var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Vacuous.md"));
-        Assert.Contains("Assumption evidence:", md);
-        Assert.Contains("vacuously verified", md);
-
-        var json = File.ReadAllText(Path.Combine(output, "docs.json"));
-        using var doc = JsonDocument.Parse(json);
-        var claim = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0].GetProperty("forallClaims")[0];
-        Assert.Equal("proven", claim.GetProperty("result").GetProperty("kind").GetString());
-        Assert.Contains("vacuously verified", claim.GetProperty("result").GetProperty("assumptions").GetString());
-        Assert.NotEmpty(Directory.GetFiles(
-            Path.Combine(input, ".trulic", "proof-cache"), "*.json"));
-
-        // A cache hit keeps the run's check (#1049): the claim is not run
-        // again, and it still reports the empty domain.
-        var (cachedExit, cachedText) = Compile(input);
-        Assert.Equal(0, cachedExit);
-        Assert.Equal(1, Occurrences(cachedText, "WRN TRULIC3025"));
-        Assert.Equal(md, File.ReadAllText(Path.Combine(output, "Test.Docs.Vacuous.md")));
-        Assert.Equal(json, File.ReadAllText(Path.Combine(output, "docs.json")));
-
-        File.WriteAllText(Path.Combine(input, "trulic.json"),
-            """{ "verify": { "collectProofEvidence": false }, "docs": { "formats": ["markdown", "json"] }, "diagnostics": { "TRULIC3025": "warning" } }""");
-        var (defaultExit, _) = Compile(input);
-        Assert.Equal(0, defaultExit);
-        Assert.DoesNotContain("Assumption evidence:",
-            File.ReadAllText(Path.Combine(output, "Test.Docs.Vacuous.md")));
-        using var defaultDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
-        var defaultClaim = defaultDoc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0].GetProperty("forallClaims")[0];
-        Assert.Equal("proven", defaultClaim.GetProperty("result").GetProperty("kind").GetString());
-        Assert.False(defaultClaim.GetProperty("result").TryGetProperty("assumptions", out _));
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var (exit, text) = Compile(input);
+            Assert.Equal(1, exit);
+            Assert.Equal(1, Occurrences(text, "ERR TRULIC3025"));
+            var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Vacuous.md"));
+            Assert.Contains("_[unverified]_", md);
+            Assert.DoesNotContain("_[proven]_", md);
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
+            var result = doc.RootElement.GetProperty("modules")[0]
+                .GetProperty("functions")[0].GetProperty("forallClaims")[0].GetProperty("result");
+            Assert.Equal("unverified", result.GetProperty("kind").GetString());
+            Assert.False(result.TryGetProperty("assumptions", out _));
+        }
     }
 
     [Fact]

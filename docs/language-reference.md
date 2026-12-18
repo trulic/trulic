@@ -9361,7 +9361,7 @@ A `.feature` file names a business rule, its scenarios name business outcomes, a
 
 | Badge | Meaning |
 |---|---|
-| `proven` | Z3 discharged the claim over the whole domain, defect-freedom included |
+| `proven` | Every assertion has a reachable input. Z3 proves the claim and defect-freedom over the whole domain |
 | `sampled(N)` | Z3 refused, and each assertion held on at least `N` sampled cases (`TRULIC3006` still warns) |
 | `failed` | Z3 or the sampler found a counter-example |
 | `unverified` | The claim has no certified answer (§6.9.3) |
@@ -9415,11 +9415,11 @@ This result says nothing about whether the domain is empty. Section 6.9.7 descri
 
 The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. It reads a payload-free variant as a value (`Status.Draft`), and an equality with one as that variant's recogniser over the other side, whatever the union's other variants carry. It builds a case with a payload, written as a call (`Hold(n)`) or as a record literal (`Checking { Rid: 1, Nights: n }`, bare or owner-qualified), as the case's constructor over the field values in field order: its recogniser holds, each payload accessor reads its value back, and an arithmetic value must fit its field as a `with` update must. It builds a shape's or an entity's record literal that names each declared field once (`Room { Count: 0, State: Free }`) as the record whose fields are the literal's values. A field declared as an `Option`, a `List`, a `Map` or a `Set`, or at a type parameter, has no sort this tier builds a value of, so a case or a record literal with one (`Hold(Some(n))`, `Bag([n])`) is `refused` and the sampler answers, and so is one whose field value is a form the tier does not read. It reads a `with` over a shape's or an entity's declared fields as the record whose named fields are the updates and whose other fields are the base's; a nested path or an index in a `with` refuses. An `is { … }` row compares each named field by its declared equality, and a predicate item reads the result's fields by name. A returning guard clause uses the rest of its block as the false branch, so `if (c) { return a } return b` encodes like `if (c) { return a } else { return b }`. Function calls are inlined for visible in-module functions, in a `check` clause and a decision-table guard or `let` as well as in a body: the callee gets a fresh lexical frame, its arguments and its return answer to their declared slots, and its own `check` clauses are assumed as facts under the path that reaches the call. A callee whose body this module cannot see — imported, or reached through an extern — is refused because its body is opaque under the encoding, and so is a recursive callee, which is a finite unfolding with no fixed point this tier builds. A `rounded` operation (§4.8.5) encodes in these positions too, in every rounding mode, as the proof tier encodes it. It reads a `match`: the subject is encoded once, the arms the emitter keeps (§3.15.12) fold into a conditional chain in source order, a literal arm compares against the subject, a wildcard or a variant arm matches, a payload binding reads an uninterpreted accessor, and a `when` guard conjoins to its arm. A union subject keeps its uninterpreted sort — a wider reading is not a wider equality (§3.7.5) — and gains two facts the tier asserts about it: it is one of the union's variants, and it is not two of them. A statement `match` encodes each arm as the body that holds it: a block arm as a block, and a `reject` arm as a path on which no value is produced, as a `reject` in an `if` is (below). Six forms the encoder does not state produce an encoder gap, with the form named; their public claim result is `Unverified` (`TRULIC3007`): a nested pattern, a payload slot that is itself a pattern, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call (the handling form, §4.2), whose subject is an outcome this tier has no sort for, and a union whose effective variant list the binder cannot pin. `RefusalCause.UnencodedMatchExpression` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it. It does **not** read a decision table or a lambda anywhere a claim reaches: a claim whose row, `where` clause or inlined body holds one of those, outside an arm the emitter drops (§3.15.12), is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler runs only after a Z3 `refused` result. It runs the claim on the Core-IR evaluator ([ADR-0049](adr/0049-core-ir-evaluator.md)), so it runs a `match` with the arms the emitted program keeps. The one arm-local binding of the subject is the handling form's success binding (§4.2), and the encoder reports that form as `Unverified` with `EncoderError`, so the dispatcher does not ask the sampler. The encoder does not read a binding arm as a variant arm. The sampler draws `Integer`, `Decimal`, `Rational`, `Boolean` and the shapes and entities built from them (§6.10), and no union, so a sampled claim whose binding is a union is refused at the BINDING with the missing generator named (**TRULIC3008**). A subject no arm takes is `Unverified`, and it is not a defect: the emitted program throws there, and the defect set is closed (§3.11). Z3 reports a claim that holds a decision table or a lambda `unverified` with **TRULIC3007**, so the sampler is never asked.
 
-An inlined callee's `check` preconditions are assumed **under the condition that reaches the call**. A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used and says nothing about a path the call does not lie on. The tier writes that condition — the *guard* — as it descends, and assumes `guard ⇒ check`:
+In a row or a function body, the proof assumes each callee check **under the condition that reaches the call**. In the written `where` clause the proof must establish that check under the same condition (§6.9.3). A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used and says nothing about a path the call does not lie on. The tier writes that condition — the *guard* — as it descends, and assumes `guard ⇒ check`:
 
 | The call sits in | The guard is |
 |---|---|
-| the body, a row, or a `where` clause, under no branch | nothing: the `check` is assumed as itself |
+| an expression under no branch | always true |
 | the `then` branch of an `if` | the `if` condition |
 | the `else` branch of an `if` | the negated `if` condition |
 | the right operand of `&&` | the left operand |
@@ -9428,15 +9428,11 @@ An inlined callee's `check` preconditions are assumed **under the condition that
 
 `&&` and `||` are on the table because they short-circuit: the right operand runs only when the left lets it through. The left operand runs whenever the expression does, so a call there is unguarded.
 
-That guard reaches the defect-freedom side too (ADR-0009): the right operand's arithmetic runs only under the left operand, so its overflow obligation is discharged under that condition rather than over the whole domain. `x < 1000 && x * x < 1000000` states the bound the product needs, and the emitted C# short-circuits the same way, so the claim is answered instead of refused.
+The same guards apply to arithmetic. For example, `x >= -1000 && x <= 1000 && x * x < 1000000` bounds both sides of the product. A bound after the product cannot protect it.
 
-Nothing is dropped, and this is what a reader should take from the table: an `if` written around a call costs the claim only the part of the `check` the branch does not reach. Where the guard and the `check` say the same thing, the assumed fact is a tautology and the claim is answered as written. Where they differ, the guard carries the `check` into the claim: a row calling `Guarded` under `if (n > 0)`, with `check n >= 10` on `Guarded`, is answered on a domain that excludes 1 through 9 — the inputs on which the callee rejects and no value is produced.
-
-The rule reads the same in all three places, and each is asked for itself. A row's branch is that row's: a sibling row keeps its own antecedent, and so does the enclosing body, whose calls the row's branch does not gate. A `where` clause is one expression for the block, and a clause assumed true was evaluated to true, so every conjunct of its top-level `&&` spine was reached.
-
-The **callee-`check`** half of the guard is met most often in a `forall` row, in a `where` clause, and in an `if` inside a function body, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and in a function body a rejecting call under the right operand of `&&` is refused (`TRULIC2139`, §4.3) — so a body usually reaches such a callee through a `return` an `if` statement can branch. The left operand is not a boundary: `Guarded(n).Text == "2" && n > 0` is a program, and its `check` is assumed under the first row of the table, unguarded, like any other left operand. A `forall` row and a `where` clause are not walked by `TRULIC2139`, so the `&&` row applies there as written. The table is the rule; this paragraph is only where a reader meets it.
-
-The **defect-freedom** half has no such limit: any `&&` or `||` the encoder reads carries its guard, in a row and in a function body alike. A body that writes `return x < 1000 && x * x < 1000000` has its product discharged under the bound beside it, whatever the claim's own rows are made of. A `where` clause is not on that list, and the reason is the domain rule in §6.9.3 rather than a limit of the guard: the tier raises no defect-freedom obligation there for a guard to carry.
+A guard applies only to the operations it reaches. A branch in one assertion supplies no fact to a sibling.
+A call that can reject under the right operand of `&&` in a function body follows §4.3 (`TRULIC2139`).
+That restriction does not apply to a `forall` row or a `where` clause.
 
 The enclosing function's OWN `check` preconditions are not conditional on anything, so every row assumes them whatever shape the body has.
 
@@ -9446,13 +9442,13 @@ The proof tier assumes a callee's checks only after the call reaches them. In a 
 
 A claim false on an input the function returns on still fails. An inlined callee's landing rejects on the callee's own clause, so a landing in a callee without one adds no rejection to the caller. A landing in a position the tier does not encode, in the function or in any callee it inlines, refuses the claim. A row's `is { … }` runs after the function returns, so no `rejects` clause carries a record it builds, and a failing check of that record rejects the row. When the tier reaches a checked shape or entity construction it can otherwise encode in an `is { … }` row, it refuses the claim before it reads the record's checks (#1592). This rule covers literals and `with` updates, also in an inlined callee's arguments, checks or body. The refusal names the record's declaration and where the row builds it, and the sampler answers the claim (§6.10). A record the function's body builds is read as above. A `rejects` claim that states a payload is refused, because the tier compares the rejection's kind and not its payload.
 
-The sampler (§6.10), which answers a claim Z3 refuses, reaches its answer by a different route: it evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. A landing reads the same way: the sampler evaluates `.Value` of an alias value, and a landing whose rejection the function's clause carries rejects the sample when the value fails the alias's check. A row argument first lands on its parameter slot, so both tiers exclude an input that fails the slot's alias or record checks before the function runs. Both tiers therefore answer under the same precondition.
+In a row or a function body the sampler (§6.10) follows the same rule. It evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. A landing reads the same way: the sampler evaluates `.Value` of an alias value, and a landing whose rejection the function's clause carries rejects the sample when the value fails the alias's check. A row argument first lands on its parameter slot, so both tiers exclude an input that fails the slot's alias or record checks before the function runs. Both tiers therefore answer under the same precondition.
 
-One shape parts them. Where the guards leave **no** input, Z3's goal is
-vacuously true and Z3 proves the claim. After a proof refusal, a completed sample
-that reaches no assertion gives `unverified` with **TRULIC3007**. The run's check of the proof (§6.9.7)
-asks Z3 for one input in the domain, finds none, and reports the empty domain
-with the error **TRULIC3025**.
+Each assertion must have at least one input on which the call returns and the expectation runs.
+Different assertions can have disjoint domains.
+If one domain is empty, the claim is `unverified` with **TRULIC3025**.
+If the verifier cannot establish reachability, it withholds proof without calling the domain empty (§6.9.7).
+After a proof refusal, a completed sample that misses an assertion gives `unverified` with **TRULIC3007** (§6.10).
 
 `Rational` and `Decimal` encode as Z3 `Real`, with different typed domains (§4.8.8). Decimal inputs retain their finite coefficient, scale and range constraints. Rational arithmetic has no Decimal bounds. Division requires a nonzero divisor. Grid operations select an exact Rational point; explicit representation conversions require exact representability and range. Integer-only arithmetic retains checked overflow obligations.
 
@@ -9530,10 +9526,9 @@ verified proof's assumptions. After the primary solver returns unsatisfiable
 and the defect-freedom checks pass, Trulic runs a separate tracked solve for
 each assertion. This second solve cannot change the verdict. It reports an
 informational **TRULIC3018** when the assumptions are contradictory or when an
-encoded source assumption is absent from that assertion's returned core. When
-no row of the claim has an input, the claim's whole domain is empty: the run's
-check reports that as the error **TRULIC3025** without this option, in place
-of TRULIC3018 (§6.9.7).
+encoded source assumption is absent from that assertion's returned core.
+The verifier checks every assertion for reachability even with this option off (§6.9.7).
+
 If the evidence solve returns `unknown`, the report says that evidence is
 unavailable. It does not present the assumptions as clean. With collection
 disabled, the result has no evidence report.
@@ -9571,61 +9566,27 @@ negation, because both short-circuit (§6.9.2).
 Bounding the claim is the trap made visible, not new friction. The hint names the range
 the term left, so a timeline term reads `Instant`, not `Integer`.
 
-**A claim's own antecedent raises no obligation, because it states the DOMAIN.**
-A quantified claim says which inputs it is about in three positions: the `where`
-clause, the refined-alias `check` clauses each binding's type carries, and the
-`check` clauses carried by the type of a FIELD the claim projects, a record's
-own checks among them. The sampler meets the third differently: it keeps only a
-record whose checks pass, its fields' alias checks among them (§6.10), so no
-record it draws leaves that domain, and the sampled claim never reads a field
-outside it. That domain
-excludes every input the antecedent itself cannot be evaluated on — an
-input on which `where a * a >= 0.0` overflows is one the claim says nothing
-about, exactly as an input the filter answers `false` for is. So the tier
-ASSUMES each antecedent term stayed inside its type's range instead of proving
-it did, in all three of those positions.
+**The written filter must return a Boolean.** A binding admits only values of its declared type.
+That includes its alias checks, the checks of a record and those of its fields.
+The verifier checks `where` on those inputs before it uses the filter to narrow the claim.
+Only `false` excludes an input. A helper that rejects gives the filter no value.
+The verifier withholds proof if it cannot rule out that path.
+A run that encounters this rejection leaves the claim `unverified` with **TRULIC3007**.
 
-**A function's own `check … rejects` clause is not one of them.** Its
-arithmetic is PROVED, not assumed, and the difference is deliberate: a `where`
-clause and a refined alias's `check` state which inputs a claim is about, while
-a function's `check` is a precondition the runtime EVALUATES on every call —
-including the calls it is about to reject. A `check` whose own condition
-overflows throws before it can reject anything, so the tier discharges each
-check's arithmetic under the EARLIER checks only; assuming the check itself
-would let an unsatisfiable one vacuously excuse the overflow the runtime throws
-on. `SmtEncoder.DefectRegion` carries that rule, and §6.9.2's short-circuit
-bounds apply inside a check's own condition as they do anywhere else. So the
-same predicate answers differently depending on where it is written — spelled as
-a refined alias's `check` it is assumed, spelled as the function's own
-`check … rejects` it is proved — and a claim CAN be refused for a hazard in the
-latter.
+For example, the partial filter `where n * n >= 0` over `Integer` overflows at `4000000000`.
+Use a guard such as `where n >= -1000 && n <= 1000 && n * n >= 0` if that is the intended domain.
+The right operand of `&&` runs only when the left is true. The right operand of `||` runs only when the left is false.
 
-This is a rule about what a claim MEANS, not about what the emitter happens to
-lower. A `where` clause reaches no generated code and a refined alias's `check`
-does — the alias boundary evaluates it — and the domain is the same either way.
-The sampler reads the same rule as exclusion, and reports how many
-samples it left out (§6.10). Two limits ride with it, and neither is hidden. An antecedent Z3 can find
-no input for makes the claim hold vacuously, which the run's check reports as
-**TRULIC3025** (§6.9.7), where the sampler would have nothing
-to sample and answer `refused` (§6.10) — and that has TWO causes now, not one:
-an antecedent no value satisfies at all (`where n == n + 1`), and an antecedent
-whose own arithmetic leaves the range on every value that does satisfy it
-(`where a * a > 79228162514264337593543950335.0`), which this rule empties. And
-an alias whose `check` cannot be evaluated at some value declares a value no
-input can carry, which a `verify` row naming one meets at the alias boundary
-rather than as a rejection.
-
-The rule reaches every obligation the antecedent SHARES with the body or a
-row, because a shared term is ONE term. Writing `where a * a >= 0.0` over a body
-that returns `a * a` therefore discharges the body's obligation too — and that
-is the rule rather than a leak: an input the antecedent raises on is outside the
-domain, so the body is never asked about it. A term the antecedent does not
-name, or names under a different short-circuit guard, keeps its obligation, so
-`a * a * a * a` under the same `where` is still refused.
+A function's own `check` runs after the filter and the row arguments.
+The proof of each check can use only earlier checks.
+A rejection can exclude a row only after the payload evaluates safely.
+A confirmed defect anywhere in the claim gives `failed` and **TRULIC3026**.
+The diagnostic points to the filter when the defect occurs there.
+See [ADR-0009](adr/0009-defects-throw-verified-means-defect-free.md).
 
 ### 6.9.4 Relationship to obligations
 
-A `forall` block can supply outcome evidence under §6.6.1. It does not replace a public function's own successful row or a rejection demonstration: a universal claim may hold vacuously when every input rejects. A `rejects` row inside `forall` is a parse error (§6.9.1).
+A `forall` block can supply outcome evidence under §6.6.1. It does not replace a public function's own successful row or a rejection demonstration: only the concrete row demonstrates the specified example or rejection. A `rejects` row inside `forall` is a parse error (§6.9.1).
 
 ### 6.9.5 Checked proof artifacts
 
@@ -9652,8 +9613,7 @@ A `transitions` block (§3.6.1) may hold `verify … forall` blocks beside its `
 Z3 answers a claim from its encoding, and the sampler answers it from the program, on the Core-IR evaluator ([ADR-0049](adr/0049-core-ir-evaluator.md)). Both implement the same semantics, and a defect in the encoder makes them differ. So every answer Z3 gives a claim is checked against a run (#1049), in `trulic compile` and in the editor, with no option to turn it off:
 
 - **A failed claim's counterexample is run.** The sampler runs the claim on Z3's input. When the run fails too, the counterexample is confirmed.
-- **A proven claim is sampled.** The sampler draws cases from the claim's domain, as it does for a claim Z3 refuses (§6.10), and runs the claim on each. When every case holds, the proof is confirmed. The samples are cached with the proof, so an unchanged claim is not sampled again.
-- **A defect Z3 reaches is run at Z3's input.** When the claim holds for Z3 but a defect-freedom side-condition has a model (§6.9.3), the sampler runs the claim on that input. When the run meets the same defect, the claim is `failed` with Z3's input. Otherwise Z3's refusal stands and the sampler answers (§6.10). A defect model the run does not confirm reports no **TRULIC3024**, because Z3 did not answer the claim itself.
+- **The run checks each assertion of a proof.** A sample counts only for the assertions it reaches. The verifier asks Z3 for an input to each assertion that has no sample.
 
 When the run contradicts Z3, the run wins, because it executes the program and Z3 does not:
 
@@ -9664,22 +9624,22 @@ When the run contradicts Z3, the run wins, because it executes the program and Z
 
 Both report **TRULIC3024**, an error that `trulic.json` cannot lower. The program is not at fault, the toolchain is: report the claim with the message. A `proven` badge that a run contradicts must not ship.
 
-If the sample reaches only some assertions of a proven claim, the cross-check reports `NotRun` with the counts for each assertion.
+The run reports the sample counts separately from the inputs Z3 supplies.
+The query includes the binding types and their refinements, the filter and that assertion's own preconditions and rejection paths.
+An input establishes reachability only. The proof must still establish the assertion for every input in its domain.
 
-When no sample reaches a proven claim's domain, or the sampler cannot draw a binding's values (a raw `String`), the run asks Z3 for one input that satisfies the domain: the `where` clause, the bindings' checks and the preconditions of at least one row. The input holds only values the binding's type holds at run time, so a `Decimal` has at most 28 places. Z3 answers from the same encoding as the proof:
+- **An input exists.** The run checks that assertion on the input. If the model omits a field, the run can try a concrete value and check it against the same constraints. A contradiction on a complete input gives **TRULIC3024**.
+- **No input exists.** The claim is `unverified`. **TRULIC3025** identifies the assertion. Check its arguments, the filter and the checks on the function.
+- **The solver cannot answer.** Without a witness the claim is `unverified`. An abstract value alone cannot establish reachability. An algebraic Real value supplies no Rational input (§4.8.8).
 
-- **Z3 finds an input.** The sampler runs the claim on it, unless a binding is one the sampler cannot draw: then the proof is not cross-checked, and the reason prints. When it holds, the proof is confirmed on that one case. When it fails, or the run puts it outside the domain, the result is `failed` with **TRULIC3024**, as for a failed sample.
-  Rational inputs must be exact and replay their type checks; an algebraic-only Real model provides no Rational input. See §4.8.8.
-- **Z3 finds that no input exists.** The domain is empty, so the claim holds vacuously and checks nothing. The claim stays `proven` and the build reports the error **TRULIC3025**, which names the claim: widen the `where` clause or the checks so that some input reaches a row. The author writes the domain, so `trulic.json` can lower **TRULIC3025**, as it can **TRULIC3022** (§6.6.3). The check always runs. It replaces the empty-domain report of the opt-in **TRULIC3018**, which still reports assumptions absent from a proof's core.
-- **Z3 cannot answer.** The proof is not cross-checked, and the reason prints.
-
-When the sampler cannot evaluate a proven claim with an `is { … }` row, the
-same query checks for an empty domain. If Z3 finds an input, the report keeps
-the sampler's reason.
+Neither a severity override nor `verify.failOn` can turn **TRULIC3025** or **TRULIC3026** into a successful build.
+An unverified claim supplies no proof, outcome credit or evidence against a mutation.
 
 A domain query or crosscheck stopped by operational resources leaves the claim `unverified`, grants no outcome credit, and is not cached. It does not establish an empty domain. A resource stop while the run judges Z3's input counts the same way, and the claim keeps no witness. When the outcome query that credits a proven claim (§6.6) stops after the proof and its cross-check finished, the claim stays `proven` with reason `OperationalResourceFailure`: it credits no outcome and is not cached, so a later run asks again. A default `trulic compile` run prints the claim with that message.
 
-A run that cannot answer is reported, never counted as agreement: a binding the sampler cannot draw (a raw `String`, a union), a counterexample with a value the sampler cannot build, a landing that throws in a sample (the landing gate, §3.3, answers for it), or a domain no sample reaches when Z3 cannot give an input either. Such a passing claim prints on a default `trulic compile` run with `not cross-checked:` and the reason, a vacuous claim prints with `vacuous:`, and the build summary's `Cross-check:` line counts the answers the run confirmed, disputed, could not run and found vacuous. The verification result records the check as `CrossCheck` (`Confirmed`, `Disputed`, `NotRun` or `EmptyDomain`, with the cases and a detail; schema 0.14). The mutation equivalence check gets the same two checks (§6.12).
+When the encoding guarantees a representable input but the run cannot replay it, the CLI prints `not cross-checked:` and the reason.
+The summary counts confirmed, disputed, unchecked and empty domains separately.
+The result records `CrossCheck` and the site of a confirmed filter defect (verification result schema 0.16).
 
 The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` is a starting set of claims, and the run must confirm every one: `Integer` arithmetic, `Decimal` comparison, `Boolean` logic, checks and rejections, an alias domain, calls, exact division and `rounded`, and each rounding mode's tie. A change that teaches the encoder a construct adds a probe for it there.
 
@@ -9717,7 +9677,8 @@ The sampler evaluates `is { … }` rows, with Boolean predicate items and named 
 
 **A record is drawn field by field, and kept only when its checks pass (#751).** No path builds a shape or an entity its checks refuse (§3.3), so a binding of a record type draws each field from its own type's generator — a refined alias's checks filtering it as for a binding — and keeps the record only when each of the record's checks holds. A field that holds a record is drawn the same way, to a depth of three; a `List` field holds up to three items drawn the same way, and a list of a record nested past that depth is drawn empty, which ends a type that holds a list of itself. A generic record is drawn at its arguments, so `Box<Integer>`'s `Item: T` draws an `Integer`. A field is drawn at the type its record's declaration writes, read in that record's module: an imported `Account`'s `Amount: Signed` is drawn within its own module's `Signed`, not an alias of the claim's module that shares the name, and a check of an imported record that calls a function runs the function of the record's module, not the claim's module's function of that name. A field whose type the sampler has no generator for (a raw `String`, a union, an `Option`, a `Map`) refuses the binding, with the field and its type named (**TRULIC3008**). The numbers a record's checks name are boundaries of its numeric fields, as an alias's are of its value. A check across fields is FILTERED, not solved: each binding gets 256 draws per case, nested records and items included, and a case whose budget ran out before a draw passed is left out and COUNTED on the row (`N sample(s) left out — no record drawn within the budget passed its checks`), so the row never reads as a clean run; a completed sample that misses an assertion follows §6.9.2. The sampler builds a record from a literal (a field left out takes its default) and from a `with`, as the emitted program does, and compares two records by their declared equality (§3.7.5). A literal or a `with` runs the record's checks where it stands, as a landing does: a failing check the function's `rejects` clause carries rejects the sample, and any other throws on the host, so it is a counter-example. A row's `is { … }` runs outside every function, so there a failing check rejects the sample for that row.
 
-**A sample the claim's domain cannot be evaluated on is excluded, not failed.** The `where` clause and a binding's refined-alias `check` clauses state the domain the claim is about — the two positions a SAMPLE filters, because a record the sampler draws passes its checks by construction (below); §6.9.3 states the rule over all three. A sample on which one of the two raises is a sample the claim says nothing about — it is left out exactly as a false filter leaves it out. The row reports HOW MANY samples were left out that way, so a filter that raises on every draw cannot read as a clean run over a narrow domain; a filter that leaves nothing gives no evidence (§6.9.2). Z3 answers the same way, and §6.9.3 owns the rule: a claim's antecedent states its DOMAIN, so Z3 assumes the antecedent's arithmetic stayed in range rather than proving it did. Exclusion and assumption are the same rule read by an executing tier and by a solving one. Both are rows in the table: no sample takes the process down, and no claim goes unreported. The exception text such a row carries is the HOST's, and this language promises nothing about its wording — it is evidence for a reader, never a contract to pin. A fault raised BEFORE any sample is drawn leaves the claim `refused` too, and never `failed`: nothing of the program ran, so nothing can be a counter-example to it. [ADR-0002](adr/0002-unified-verification-runtime.md#four-state-model) defines how unanswered declared claims contribute to the module rollup. A defect inside an executed row still has different verdicts across tiers. A sampled claim reports the case count and the seed used (derived from the claim and its logic dependencies, independently of edits to example inputs). A failing sample reports the offending witness. The deterministic boundary phase can be longer than a run's case count — a refined `Decimal` alias naming two bounds carries twenty-one boundaries, whose two-binding phase is 401 cases against a default budget of 200 — and a run that stopped inside it says so on the row, because a truncated sweep otherwise reads exactly like a completed one. The two notes a passing row can carry, the exclusion count and the truncated sweep, print on a default `trulic compile` run rather than under `-v`: a bare `PASS` over a narrowed domain is the reading this rule exists to prevent. `trulic compile` prints them in its console table and the TRX it writes. The editor carries them too: a sampled claim keeps its `TRULIC3006` (or `TRULIC3016`) warning, and that warning's message in the Problems panel and its hover is the sampler's whole detail, notes included. The CodeLens counts sampled claims apart, `verified · N sampled`.
+**The sampler checks the filter before the assertions.** A draw outside a binding's type supplies no input.
+After admission, the filter follows §6.9.3. A defect fails the claim even when no assertion has run yet.
 
 A sampled claim is **never** labelled `proven`. The state stays `verified` for unified reporting, but its badge is `sampled(N)`, its message keeps the "sampled N cases" framing, and `TRULIC3006` still warns, so the epistemic difference from a proven claim stays visible.
 

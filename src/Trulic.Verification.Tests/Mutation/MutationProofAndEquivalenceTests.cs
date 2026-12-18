@@ -152,6 +152,38 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(MutationVariantOutcome.Indistinguishable, withoutTier.Outcome);
     }
 
+    [Theory]
+    [InlineData("n > 0", VerificationState.Unverified, false)]
+    [InlineData("n * n >= 0", VerificationState.Failed, true)]
+    public void ForallTier_OnlyAConfirmedFailureDistinguishesTheVariant(
+        string filter, VerificationState state, bool distinguishes)
+    {
+        const string source = """
+            module Probe.Scope
+            error Bad { NonPositive }
+            pure Net(n: Integer): Integer
+              rejects Bad
+              check n > 0 rejects Bad.NonPositive
+              verify "works" {
+                (0) rejects Bad.NonPositive
+                (1) == 1
+              }
+              verify "same" forall (n) where n >= -10 && n <= 10 {
+                (n) == n
+                (-n) == -n
+              }
+            { return n }
+            """;
+        var baseline = Baseline(source);
+        var claim = Assert.Single(baseline.Results, r => r.EntryName == "forall_Net_same");
+        Assert.Equal(VerificationState.Verified, claim.State);
+        var variant = TrulicParser.Parse(source.Replace("n >= -10 && n <= 10", filter, StringComparison.Ordinal));
+        var rerun = MutationRunner.RerunForallClaims(baseline, [variant], 0, "Net", default);
+        var result = Assert.Single(rerun.Results);
+        Assert.Equal(state, result.State);
+        Assert.Equal(distinguishes, MutationOutcomePolicy.ProofFlipDistinguishes(result.State));
+    }
+
     [Fact]
     public void ForallTier_RerunsTheExactBaselineClaim()
     {

@@ -6,7 +6,7 @@
 // representative set spanning both bands: locked band-1 and band-2 codes, the
 // four overridable band-2 exceptions (TRULIC2030 / TRULIC2051 / TRULIC2086 /
 // TRULIC2102),
-// the locked band-3 codes (TRULIC3002, TRULIC3011, TRULIC3020, TRULIC3021, TRULIC3024), the locked TRULIC2077 variant-match code, the
+// the locked band-3 codes (TRULIC3002, TRULIC3011, TRULIC3020, TRULIC3021, TRULIC3024, TRULIC3025, TRULIC3026), the locked TRULIC2077 variant-match code, the
 // locked fail-closed TRULIC2085 / TRULIC2087 / TRULIC2097 pattern-matching
 // codes, and normal
 // overridable codes — so a drift in either direction fails here.
@@ -64,7 +64,8 @@ describe("trulic.json diagnostics severity overrides", () => {
     { code: "TRULIC3020", overridable: false }, // unproven alias landing — would throw at run time (#751)
     { code: "TRULIC3021", overridable: false }, // a proven landing threw — soundness alarm (#751)
     { code: "TRULIC3024", overridable: false }, // Z3 and the run disagree — toolchain alarm (#1049)
-    { code: "TRULIC3025", overridable: true }, // a forall claim holds vacuously — open (#1049)
+    { code: "TRULIC3025", overridable: false },
+    { code: "TRULIC3026", overridable: false },
     { code: "TRULIC3019", overridable: true }, // verification — open
     { code: "TRULIC3001", overridable: true }, // verification — open
     { code: "TRULIC3006", overridable: true }, // verification — open

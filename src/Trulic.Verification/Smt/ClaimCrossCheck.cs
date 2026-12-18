@@ -6,12 +6,20 @@ namespace Trulic.Verification.Smt;
 
 internal static class ClaimCrossCheck
 {
-    internal static (CrossCheck Check, VerificationFailureReason? Reason) ReplayCounterexample(
+    internal static ConfirmedDefect? DefectAt(BoundForall block, DefectKind? kind, bool inFilter)
+    {
+        if (kind is null) return null;
+        var filter = inFilter ? block.Where?.Location : null;
+        return new(kind.Value, filter?.Line, filter?.Column);
+    }
+
+    internal static (CrossCheck Check, VerificationFailureReason? Reason, ConfirmedDefect? Defect) ReplayCounterexample(
         BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness)
     {
         if (Run(block, fn, hir, witness) is not { } run)
-            return (new(CrossCheckKind.NotRun, "Z3's counterexample holds a value the interpreter cannot build"), null);
-        return (OfCounterexample(run.Replay, run.Complete), run.Replay.Reason);
+            return (new(CrossCheckKind.NotRun, "Z3's counterexample holds a value the interpreter cannot build"), null, null);
+        return (OfCounterexample(run.Replay, run.Complete), run.Replay.Reason,
+            DefectAt(block, run.Replay.Defect, run.Replay.InFilter));
     }
 
     internal static CrossCheck OfCounterexample(ConjectureSampler.ReplayResult replay, bool complete) => replay.Reason == VerificationFailureReason.OperationalResourceFailure
@@ -34,19 +42,59 @@ internal static class ClaimCrossCheck
         _ => new(CrossCheckKind.NotRun, $"the interpreter cannot run Z3's counterexample: {replay.Detail}"),
     };
 
-    internal static (CrossCheck Check, VerificationFailureReason? Reason) CheckDomain(
-        BoundForall block, BoundFunctionDecl fn, BoundModule hir,
-        ProofDischargeEngine.DomainInput domain, string sampleDetail)
+    internal static (CrossCheck Check, VerificationFailureReason? Loss) CheckProof(
+        BoundForall block, BoundFunctionDecl fn, BoundModule hir, ulong seed)
     {
-        if (domain.Answer == ProofDischargeEngine.DomainAnswer.Empty)
-            return (new(CrossCheckKind.EmptyDomain,
-                "no input satisfies the claim's domain (its `where` clause, its bindings' checks and a row's preconditions)"), null);
-        if (domain.Answer == ProofDischargeEngine.DomainAnswer.Unknown)
-            return (new(CrossCheckKind.NotRun,
-                $"no sample ran in the claim's domain ({sampleDetail}), and Z3 could not find an input in it: {domain.Detail}"), domain.Transient ? domain.Reason : null);
-        if (Run(block, fn, hir, domain.Witness) is not { } run)
-            return (new(CrossCheckKind.NotRun, "Z3's domain input holds a value the interpreter cannot build"), null);
-        return (OfDomainInput(run.Replay, run.Complete), run.Replay.Reason);
+        var (check, sample) = SampleProof(block, fn, hir, seed);
+        if (sample.Reason is not null || sample.Outcome == ConjectureSampler.Outcome.Failed)
+            return (check, sample.LandingThrew ? VerificationFailureReason.SolverIncomplete : sample.Reason);
+
+        CrossCheck? uncheckedInput = null;
+        CrossCheck? missing = null;
+        var cases = check.Cases ?? 0;
+        for (var index = 0; index < block.Rows.Length; index++)
+        {
+            if (block.Rows.Length == 1 && check.Kind == CrossCheckKind.Confirmed) continue;
+            var domain = ProofDischargeEngine.FindDomainInput(block, fn, hir, index);
+            var row = $"assertion {index + 1}";
+            if (domain.Answer == ProofDischargeEngine.DomainAnswer.Empty)
+                return (new(CrossCheckKind.EmptyDomain, $"no input reaches {row}"), null);
+            if (domain.Answer == ProofDischargeEngine.DomainAnswer.Unknown)
+            {
+                var unknown = new CrossCheck(CrossCheckKind.NotRun, $"Z3 could not establish an input for {row}: {domain.Detail}");
+                if (domain.Transient) return (unknown, domain.Reason);
+                missing ??= unknown;
+                continue;
+            }
+            var run = Run(block, fn, hir, domain.Witness, index);
+            var replay = run is { } input
+                ? OfDomainInput(input.Replay, input.Complete)
+                : new CrossCheck(CrossCheckKind.NotRun, "Z3's domain input holds a value the interpreter cannot build");
+            if (replay.Kind == CrossCheckKind.Disputed || run?.Replay.Reason is not null)
+                return (replay, run?.Replay.Reason);
+            if (replay.Kind == CrossCheckKind.Confirmed)
+            {
+                cases++;
+                check = replay;
+            }
+            else if (domain.Concrete && run?.Replay.Kind == ConjectureSampler.ReplayKind.Unknown)
+                uncheckedInput ??= replay;
+            else
+            {
+                var completion = ConjectureSampler.CompleteDomainInput(block, fn, hir, domain.Witness, index);
+                if (completion.Reason is not null) return (new(CrossCheckKind.NotRun, completion.Detail), completion.Reason);
+                if (completion.Kind == ConjectureSampler.ReplayKind.Falsified)
+                    return (new(CrossCheckKind.Disputed, completion.Detail), null);
+                if (completion.Kind == ConjectureSampler.ReplayKind.Held)
+                    uncheckedInput ??= replay;
+                else
+                    missing ??= new(CrossCheckKind.NotRun, $"no representable input was confirmed for {row}: {replay.Detail}");
+            }
+        }
+        if (missing is not null) return (missing, VerificationFailureReason.SolverIncomplete);
+        if (uncheckedInput is not null) return (uncheckedInput, null);
+        return (cases == check.Cases ? check : new(CrossCheckKind.Confirmed,
+            $"the run reached every assertion in {cases} cases", cases), null);
     }
 
     internal static CrossCheck OfDomainInput(ConjectureSampler.ReplayResult replay, bool complete) => replay.Reason == VerificationFailureReason.OperationalResourceFailure
@@ -60,19 +108,19 @@ internal static class ClaimCrossCheck
         ConjectureSampler.ReplayKind.OutsideDomain when complete => new(
             CrossCheckKind.Disputed, $"Z3's domain input is outside the claim's domain when run: {replay.Detail}"),
         ConjectureSampler.ReplayKind.Unreached when complete => new(
-            CrossCheckKind.Disputed, $"every row rejects Z3's domain input when run: {replay.Detail}"),
+            CrossCheckKind.Disputed, $"the assertion rejects Z3's domain input when run: {replay.Detail}"),
         ConjectureSampler.ReplayKind.LandingThrew => LandingNotRun(replay.Detail),
         _ => new(CrossCheckKind.NotRun,
             $"no sample ran in the claim's domain, and the interpreter cannot judge Z3's input: {replay.Detail}"),
     };
 
     private static (ConjectureSampler.ReplayResult Replay, bool Complete)? Run(
-        BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness)
+        BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness, int? assertion = null)
     {
         var slots = block.Bindings.Select(binding => (binding.Name, hir.RangeOf(binding)!));
         var (values, complete) = EquivalenceWitness.Values(slots, hir.Analysis, witness);
         if (values is null) return null;
-        return (ConjectureSampler.Replay(block, fn, hir, values), complete);
+        return (ConjectureSampler.Replay(block, fn, hir, values, assertion), complete);
     }
 
     private static CrossCheck LandingNotRun(string detail) => new(

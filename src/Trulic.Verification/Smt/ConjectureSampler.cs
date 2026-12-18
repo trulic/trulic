@@ -47,7 +47,9 @@ public sealed partial class ConjectureSampler
         IReadOnlyList<Coverage.OutcomeKey>? Taken = null,
         bool LandingThrew = false,
         VerificationFailureReason? Reason = null,
-        ThrownValidation? ThrownValidation = null)
+        ThrownValidation? ThrownValidation = null,
+        DefectKind? Defect = null,
+        bool InFilter = false))
     {
         internal IReadOnlyList<int>? AcceptedPerAssertion { get; init; }
     }
@@ -87,7 +89,7 @@ public sealed partial class ConjectureSampler
     private static string Excluded(int count, int recordExhausted = 0) =>
         (count == 0
             ? ""
-            : $"; {count} {ExclusionMarker} — the domain filter could not be evaluated on them")
+            : $"; {count} {ExclusionMarker} — a binding check could not be evaluated on them")
         + (recordExhausted == 0
             ? ""
             : $"; {recordExhausted} {ExclusionMarker} — no record drawn within the budget passed its checks");
@@ -123,7 +125,7 @@ public sealed partial class ConjectureSampler
         return DefectOf(escaped) is { } kind
             ? new Result(Outcome.Failed,
                 $"defect ({kind.Label()}) {site}: {RuntimeDefects.Text(escaped, kind)}{witness}",
-                seed, counted ? casesRun : casesRun + 1)
+                seed, counted ? casesRun : casesRun + 1, Defect: kind)
             : new Result(Outcome.Unverified,
                 $"interpreter could not evaluate {site}: "
                 + $"{escaped.GetType().Name}: {escaped.Message}{witness}",
@@ -180,7 +182,7 @@ public sealed partial class ConjectureSampler
         var comparisonCount = comparisons.Length == 0 ? 0 : comparisons.Max(values => values.Count);
         var prefix = examples.Count + comparisonCount;
         var casesRun = 0;
-        var filterUnevaluated = 0;
+        var bindingUnevaluated = 0;
         var recordExhausted = 0;
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
         {
@@ -232,9 +234,17 @@ public sealed partial class ConjectureSampler
                 case CaseKind.Excluded:
                 case CaseKind.Unreached:
                     continue;
-                case CaseKind.FilterUnevaluated:
-                    filterUnevaluated++;
+                case CaseKind.BindingUnevaluated:
+                    bindingUnevaluated++;
                     continue;
+                case CaseKind.FilterRejected:
+                    return new Result(Outcome.Unverified,
+                        $"a call in the `where` clause rejected at case {caseIdx}: {FormatAssignment(assignment)}",
+                        seed, casesRun, Reason: VerificationFailureReason.SolverIncomplete);
+                case CaseKind.FilterDefect:
+                    return EscapedSample(verdict.Escape!, seed, casesRun, true,
+                        $"in the `where` clause at case {caseIdx}", "; " + FormatAssignment(assignment))
+                        with { InFilter = true };
                 case CaseKind.Held:
                     casesRun++;
                     continue;
@@ -242,7 +252,7 @@ public sealed partial class ConjectureSampler
                     casesRun++;
                     return new Result(Outcome.Failed,
                         $"counter-example at case {caseIdx}: "
-                        + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted),
+                        + FormatAssignment(assignment) + Excluded(bindingUnevaluated, recordExhausted),
                         seed, casesRun);
                 case CaseKind.LandingThrew:
                 {
@@ -253,14 +263,14 @@ public sealed partial class ConjectureSampler
                         thrown.Check.Label);
                     return new Result(Outcome.Failed,
                         $"counter-example at case {caseIdx}: {thrown.Message}; "
-                        + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted),
+                        + FormatAssignment(assignment) + Excluded(bindingUnevaluated, recordExhausted),
                         seed, casesRun + 1, LandingThrew: true, ThrownValidation: validation);
                 }
                 default:
                     return EscapedSample(
                         verdict.Escape!, seed, casesRun + (verdict.Counted ? 1 : 0), verdict.Counted,
                         $"at case {caseIdx}",
-                        "; " + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted));
+                        "; " + FormatAssignment(assignment) + Excluded(bindingUnevaluated, recordExhausted));
             }
         }
 
@@ -273,7 +283,7 @@ public sealed partial class ConjectureSampler
                 : casesRun == 0 ? $"no assertions were evaluated in {caseCount} attempted samples"
                 : $"some assertions were not evaluated in {caseCount} attempted samples";
             return new Result(Outcome.Refused,
-                $"{cause}, seed 0x{seed:X8}; {Summary()}{Excluded(filterUnevaluated, recordExhausted)}",
+                $"{cause}, seed 0x{seed:X8}; {Summary()}{Excluded(bindingUnevaluated, recordExhausted)}",
                 seed, 0, casesRun == 0 ? Decline.NoSampleReached : Decline.AssertionUnreached)
             { AcceptedPerAssertion = judge.Accepted };
         }
@@ -281,7 +291,7 @@ public sealed partial class ConjectureSampler
         return new Result(Outcome.Verified,
             $"sampled {minimum} cases, seed 0x{seed:X8}, no counter-example"
             + (judge.Accepted.Length > 1 ? "; " + Summary() : "")
-            + Excluded(filterUnevaluated, recordExhausted)
+            + Excluded(bindingUnevaluated, recordExhausted)
             + Truncated((int)Math.Min(int.MaxValue, (long)phaseCases + prefix), caseCount),
             seed, minimum, Taken: judge.Taken())
         { AcceptedPerAssertion = judge.Accepted };
@@ -339,7 +349,7 @@ public sealed partial class ConjectureSampler
         return (bindings, null);
     }
 
-    internal enum CaseKind { Excluded, FilterUnevaluated, Unreached, Held, Fails, LandingThrew, Escaped }
+    internal enum CaseKind { Excluded, BindingUnevaluated, FilterRejected, FilterDefect, Unreached, Held, Fails, LandingThrew, Escaped }
 
     internal readonly record struct CaseVerdict(CaseKind Kind, bool Counted, Exception? Escape = null);
 

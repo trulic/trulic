@@ -47,7 +47,7 @@ public static class VerifyDiagnosticsConverter
             Code: emit.Code,
             Message: MessageFor(result),
             Severity: VerificationDischargePolicy.FromPolicy(emit.Severity),
-            Location: new SourceLocation(result.Line, result.Column));
+            Location: ProofConjectureDispatcher.DiagnosticLocation(result));
     }
 
     public static IReadOnlyList<CompilerDiagnostic> Convert(IEnumerable<VerificationResult> results)

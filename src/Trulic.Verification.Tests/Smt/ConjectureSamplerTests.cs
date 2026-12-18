@@ -516,15 +516,11 @@ pure Apply(r: Rate): Rate
     [Fact]
     public void Refuses_WhenWhereFilterAlwaysFalse()
     {
-        // `n == n + 1` is never true for integers, so the where filter
-        // eliminates every case before the assertion is checked. It also
-        // overflows at the drawn extreme, which excludes that sample rather
-        // than failing the claim — the exclusion is reported beside the cause.
         var r = Sample(@"
 module T
 
 pure Echo(n: Integer): Integer
-  verify ""vacuous"" forall (n) where n == n + 1 {
+  verify ""vacuous"" forall (n) where n > 0 && n < 0 {
     (n) == n + 1
   }
 {
@@ -534,7 +530,6 @@ pure Echo(n: Integer): Integer
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
         Assert.Equal(0, r.CasesRun);
         Assert.Contains("no assertions were evaluated", r.Detail);
-        Assert.Contains("the domain filter could not be evaluated", r.Detail);
     }
 
     // ----------------------------------------------------------------------
@@ -1569,101 +1564,34 @@ pure Ratio(a: Decimal, b: Decimal): Rational
         Assert.Contains("divisor is zero", r.Detail, System.StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// The claim's DOMAIN is its <c>where</c> clause and each binding's
-    /// refined-alias <c>check</c> clauses, and it EXCLUDES every input on which
-    /// its own antecedent raises a defect — the sampler leaves the sample out
-    /// as a false filter leaves it out, and the proof tier assumes the
-    /// antecedent's arithmetic stayed in range rather than proving it did.
-    /// <para>
-    /// The pair is what this asserts, and the claim is FALSE INSIDE the
-    /// excluded band. A claim true everywhere could not tell exclusion from
-    /// inclusion: both tiers would answer <c>Verified</c> either way. Here the
-    /// row is <c>(n) &lt; bound</c> with the bound above the widest input the
-    /// filter survives, so a tier that keeps the excluded band reports a
-    /// counter-example inside it and this reddens.
-    /// </para>
-    /// <para>
-    /// The count is carried in the sampler's row: dropping the samples
-    /// silently would hide how narrow the measured domain became.
-    /// </para>
-    /// <para>
-    /// The DOMAIN is what the two tiers share, not always the verdict. A filter
-    /// no input satisfies leaves the proof vacuously <c>Verified</c> where the
-    /// sampler has nothing to sample and answers <c>Refused</c> — reference
-    /// §6.9.3's documented empty-domain divergence, which the <c>vacuous</c>
-    /// row carries so it is asserted rather than glossed.
-    /// </para>
-    /// </summary>
     [Theory]
-    // Unsatisfiable in ℤ: no input at all, at any range.
-    [InlineData("Integer", "n == n + 1", "10000000000", true, true)]
-    // Satisfiable over ℝ, empty under the DOMAIN RULE: every input the filter
-    // admits is one its own arithmetic cannot be evaluated on, so the rule that
-    // excludes those inputs empties the domain. The discriminator this change
-    // turned on, crossed here rather than left to a reader.
-    // A Decimal filter's sum or product can need more digits than a Decimal
-    // holds; the proof reads it as the host's rounding (R2.11, #751), so it
-    // decides the Decimal rows as it decides the Integer ones.
-    [InlineData("Decimal", "n + n > 79228162514264337593543950335.0", "0.0", true, true)]
-    [InlineData("Integer", "n * n >= 0", "10000000000", false, true)]
-    [InlineData("Integer", "n + n >= 0 && n >= 0", "5000000000000000000", false, true)]
-    [InlineData("Decimal", "n * 3 >= 0.0", "30000000000000000000000000000.0", false, true)]
-    [InlineData("Decimal", "n + n >= 0.0", "50000000000000000000000000000.0", false, true)]
-    public void AFilterThatCannotBeEvaluated_ExcludesTheSample_FromBothTiersDomains(
-        string typeName, string filter, string bound, bool vacuous, bool proved)
+    [InlineData("Integer", "n == n + 1", "10000000000")]
+    [InlineData("Integer", "n * n >= 0", "10000000000")]
+    [InlineData("Integer", "n + n >= 0 && n >= 0", "5000000000000000000")]
+    [InlineData("Decimal", "n + n > 79228162514264337593543950335.0", "0.0")]
+    [InlineData("Decimal", "n * 3 >= 0.0", "30000000000000000000000000000.0")]
+    [InlineData("Decimal", "n + n >= 0.0", "50000000000000000000000000000.0")]
+    public void AFilterMustReturnABooleanBeforeItCanExcludeAnInput(string typeName, string filter, string bound)
     {
-        // The body is the identity, so only the FILTER and the row can produce
-        // a verdict; the row is false for every input the filter excludes.
-        var source = $@"
-module T
-
-pure Id(n: {typeName}): {typeName}
-  verify ""concrete"" {{ (0) == 0 }}
-  verify ""filtered"" forall (n) where {filter} {{
-    (n) < {bound}
-  }}
-  verify ""filtered"" forall (n) where {filter} {{
-    (n) < {bound}
-  }}
-{{
-  return n
-}}
-";
+        var source = $$"""
+            module T
+            pure Id(n: {{typeName}}): {{typeName}}
+              verify "concrete" { (0) == 0 }
+              verify "filtered" forall (n) where {{filter}} {
+                (n) < {{bound}}
+              }
+            { return n }
+            """;
         var sampled = Sample(source);
-        if (typeName == "Decimal")
-        {
-            Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
-            var exactHir = EngineModules.Bind(TrulicParser.Parse(source));
-            var exactFunction = exactHir.DeclarationsOf<BoundFunctionDecl>().Single();
-            Assert.Equal(ProofDischargeEngine.Outcome.Failed,
-                ProofDischargeEngine.Discharge(exactFunction.Forall[0], exactFunction, exactHir).Outcome);
-            Assert.DoesNotContain("the domain filter could not be evaluated", sampled.Detail, StringComparison.Ordinal);
-            return;
-        }
-        // A vacuous filter admits nothing, so the sampler declines; otherwise it
-        // measures the samples the filter did admit. Neither is a Failed.
-        Assert.Equal(
-            vacuous ? ConjectureSampler.Outcome.Refused : ConjectureSampler.Outcome.Verified,
-            sampled.Outcome);
-        Assert.DoesNotContain("defect (", sampled.Detail, System.StringComparison.Ordinal);
-        Assert.Contains(
-            "the domain filter could not be evaluated", sampled.Detail, System.StringComparison.Ordinal);
-
+        Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
+        Assert.Equal(typeName == "Integer", sampled.InFilter);
         var hir = EngineModules.Bind(TrulicParser.Parse(source));
-        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Forall.Length > 0);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single();
         var proof = ProofDischargeEngine.Discharge(fn.Forall[0], fn, hir);
-        Assert.Equal(
-            proved ? ProofDischargeEngine.Outcome.Verified : ProofDischargeEngine.Outcome.Refused,
-            proof.Outcome);
-        if (!proved)
-            Assert.Contains("more digits than a Decimal holds", proof.Detail, System.StringComparison.Ordinal);
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, proof.Outcome);
+        Assert.Equal(typeName == "Integer", proof.Detail!.Contains("`where`", StringComparison.Ordinal));
     }
 
-    /// <summary>A filter that merely evaluates FALSE still filters, and it
-    /// carries no arithmetic — the control that keeps the exclusion rule above
-    /// from reading as "any narrow domain is excluded". The row carries no
-    /// exclusion count, because nothing was excluded for being unevaluable.</summary>
     [Fact]
     public void AFilterThatIsMerelyFalse_StillFilters()
     {

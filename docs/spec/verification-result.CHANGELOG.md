@@ -24,6 +24,12 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
+## 0.16 — Confirmed defects and empty assertion domains
+
+`Defect` records the kind of defect the run confirms in a `forall` claim.
+A defect in the filter carries its line and column. The claim keeps its own location.
+An empty assertion domain now gives `Unverified` with `CrossCheck.Kind = EmptyDomain`.
+
 ## 0.15 — Structured Help, ClaimKind, SolverRefusal, and ThrownValidation
 
 Replaces string-encoded IPC across verification boundaries with structured optional fields on `VerificationResult`:

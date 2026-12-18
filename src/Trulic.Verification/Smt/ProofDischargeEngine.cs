@@ -29,7 +29,8 @@ public static class ProofDischargeEngine
         VerificationFailureReason? Reason = null,
         WitnessModel? Witness = null,
         ProofEvidenceReport? ProofEvidence = null,
-        CrossCheck? CrossCheck = null);
+        CrossCheck? CrossCheck = null,
+        ConfirmedDefect? Defect = null);
 
     internal enum DomainAnswer
     {
@@ -40,17 +41,18 @@ public static class ProofDischargeEngine
         Unknown,
     }
 
-    internal readonly record struct DomainInput(DomainAnswer Answer, WitnessModel? Witness, string? Detail, bool Transient = false, VerificationFailureReason? Reason = null);
+    internal readonly record struct DomainInput(DomainAnswer Answer, WitnessModel? Witness, string? Detail, bool Transient = false,
+        VerificationFailureReason? Reason = null, bool Concrete = false);
 
     internal static DomainInput FindDomainInput(
-        BoundForall proof, BoundFunctionDecl enclosingFunction, BoundModule hir)
+        BoundForall proof, BoundFunctionDecl enclosingFunction, BoundModule hir, int assertion)
     {
         // The input is run, so a record input is read field by field.
         using var encoder = new SmtEncoder(enclosingFunction, hir) { ResolveRecordWitnesses = true };
-        var found = encoder.FindDomainInput(proof);
+        var found = encoder.FindDomainInput(proof with { Rows = [proof.Rows[assertion]] });
         return found.Status switch
         {
-            SmtEncoder.DischargeStatus.Failed => new DomainInput(DomainAnswer.Input, found.Witness, null),
+            SmtEncoder.DischargeStatus.Failed => new DomainInput(DomainAnswer.Input, found.Witness, null, Concrete: found.ConcreteDomain),
             SmtEncoder.DischargeStatus.Verified => new DomainInput(DomainAnswer.Empty, null, null),
             _ => new DomainInput(DomainAnswer.Unknown, null, found.Detail,
                 Transient: found.Reason is VerificationFailureReason.TimeoutInDischarge or VerificationFailureReason.OperationalResourceFailure,
@@ -99,10 +101,12 @@ public static class ProofDischargeEngine
         var discharge = encoder.Discharge(proof, collectProofEvidence, captureVerifiedQuery);
 
         CrossCheck? crossCheck = null;
+        ConfirmedDefect? confirmed = null;
         if (discharge.Status == SmtEncoder.DischargeStatus.Failed && fractional && !compareCalleeRejections)
         {
             var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, hir, discharge.Witness);
             crossCheck = replay.Check;
+            confirmed = replay.Defect;
             if (crossCheck.Kind != CrossCheckKind.Confirmed)
                 return new Result(Outcome.Unverified, crossCheck.Detail, null,
                     Reason: replay.Reason ?? (crossCheck.Kind == CrossCheckKind.Disputed
@@ -114,9 +118,9 @@ public static class ProofDischargeEngine
         if (discharge is { Status: SmtEncoder.DischargeStatus.Refused, Defect: { } defect } && !compareCalleeRejections)
         {
             var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, hir, defect.Witness);
-            if (MeetsDefect(replay.Check, defect.Kind))
+            if (replay.Defect?.Kind == defect.Kind)
                 return new Result(Outcome.Failed, defect.Detail, null,
-                    Reason: VerificationFailureReason.ProofDisproven, Witness: defect.Witness, CrossCheck: replay.Check);
+                    Reason: VerificationFailureReason.ProofDisproven, Witness: defect.Witness, CrossCheck: replay.Check, Defect: replay.Defect);
         }
 
         return discharge.Status switch
@@ -125,16 +129,12 @@ public static class ProofDischargeEngine
                 Outcome.Verified, null, null, ProofEvidence: discharge.ProofEvidence),
             SmtEncoder.DischargeStatus.Failed => new Result(
                 Outcome.Failed, discharge.Detail, null,
-                Reason: discharge.Reason, Witness: discharge.Witness, CrossCheck: crossCheck),
+                Reason: discharge.Reason, Witness: discharge.Witness, CrossCheck: crossCheck, Defect: confirmed),
             SmtEncoder.DischargeStatus.Refused => new Result(
                 Outcome.Refused, discharge.Detail, null, Reason: discharge.Reason),
             _ => new Result(Outcome.Unverified, discharge.Detail, null, Reason: discharge.Reason),
         };
     }
-
-    private static bool MeetsDefect(CrossCheck check, DefectKind kind) =>
-        check.Kind == CrossCheckKind.Confirmed
-        && check.Detail.StartsWith($"Z3's counterexample fails when run: defect ({kind.Label()}):", StringComparison.Ordinal);
 
     private static System.Collections.Immutable.ImmutableArray<BoundVerifyRow> StripExtraCallRows(
         System.Collections.Immutable.ImmutableArray<BoundVerifyRow> rows,

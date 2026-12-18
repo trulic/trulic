@@ -260,6 +260,7 @@ public static class ProofConjectureDispatcher
                         sourceFile,
                         capturedSource.Location.Line,
                         capturedSource.Location.Column,
+                        capturedSource.Where?.Location,
                         entryName,
                         targetFunction,
                         hit,
@@ -277,7 +278,7 @@ public static class ProofConjectureDispatcher
             if (work[i].Hit is { } hit)
             {
                 slots[i] = new ClaimSlot(
-                    FromCache(hit, work[i].SourceFile, work[i].Line, work[i].Column, collectProofEvidence),
+                    FromCache(hit, work[i].SourceFile, work[i].Line, work[i].Column, work[i].Filter, collectProofEvidence),
                     hit.BlockName,
                     VerifiedProofQuery: null,
                     WasMiss: false,
@@ -363,6 +364,7 @@ public static class ProofConjectureDispatcher
         string SourceFile,
         int Line,
         int Column,
+        SourceLocation? Filter,
         string EntryName,
         string TargetFunction,
         CachedClaim? Hit,
@@ -411,6 +413,7 @@ public static class ProofConjectureDispatcher
             : null;
         var message = dischargeResult.Detail ?? evidenceMessage;
         var witness = dischargeResult.Witness;
+        var defect = dischargeResult.Defect;
 
         // The run checks every answer Z3 gave (#1049).
         CrossCheck? crossCheck = dischargeResult.CrossCheck;
@@ -419,29 +422,16 @@ public static class ProofConjectureDispatcher
         if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Failed)
         {
             if (crossCheck is null)
-                (crossCheck, crossCheckLoss) = ClaimCrossCheck.ReplayCounterexample(block, fn, hir, witness);
+                (crossCheck, crossCheckLoss, defect) = ClaimCrossCheck.ReplayCounterexample(block, fn, hir, witness);
         }
         else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)
         {
-            var (check, sample) = ClaimCrossCheck.SampleProof(block, fn, hir, seed);
-            var unevaluatedPatternClaim = sample.Outcome == ConjectureSampler.Outcome.Unverified
-                && block.Rows.Any(assertion => assertion.Expectation.PatternItems is { Length: > 0 });
-            if (sample.Reason == VerificationFailureReason.OperationalResourceFailure)
+            (crossCheck, crossCheckLoss) = ClaimCrossCheck.CheckProof(block, fn, hir, seed);
+            if (crossCheck.Kind == CrossCheckKind.EmptyDomain)
             {
-                crossCheckLoss = sample.Reason;
-                crossCheck = check;
-            }
-            else if (unevaluatedPatternClaim
-                || sample.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.BindingDomain)
-            {
-                var domain = ProofDischargeEngine.FindDomainInput(block, fn, hir);
-                (crossCheck, crossCheckLoss) = unevaluatedPatternClaim && domain.Answer == ProofDischargeEngine.DomainAnswer.Input
-                    ? (check, null)
-                    : ClaimCrossCheck.CheckDomain(block, fn, hir, domain, sample.Detail);
-            }
-            else
-            {
-                crossCheck = check;
+                state = VerificationState.Unverified;
+                reason = VerificationFailureReason.TypeUninhabited;
+                message = crossCheck.Detail;
             }
         }
         if (crossCheckLoss is not null)
@@ -475,6 +465,7 @@ public static class ProofConjectureDispatcher
             Witness: witness,
             ProofEvidence: state == VerificationState.Verified ? dischargeResult.ProofEvidence : null,
             CrossCheck: crossCheck,
+            Defect: defect,
             ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall);
         IReadOnlyList<OutcomeKey>? reached = null;
         if (state == VerificationState.Verified)
@@ -491,7 +482,8 @@ public static class ProofConjectureDispatcher
                 };
             }
         }
-        return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true, reached, cacheable);
+        return new ClaimSlot(result, block.Name, state == VerificationState.Verified ? verifiedProofQuery : null,
+            WasMiss: true, reached, cacheable);
     }
 
     private static (VerificationResult Result, IReadOnlyList<OutcomeKey>? Taken) SampleAfterRefusal(
@@ -509,6 +501,8 @@ public static class ProofConjectureDispatcher
         var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState(
                 sampleResult.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.AssertionUnreached)
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));
+        if (sampleResult.Reason == VerificationFailureReason.SolverIncomplete)
+            state = VerificationState.Unverified;
         var (message, reason, solverRefusal) = state switch
         {
             VerificationState.Failed when refusal.Reason == VerificationFailureReason.DefectFreedomUnproven => (
@@ -540,6 +534,7 @@ public static class ProofConjectureDispatcher
             SampledCases: sampleResult.CasesRun,
             ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall,
             SolverRefusal: solverRefusal,
+            Defect: ClaimCrossCheck.DefectAt(block, sampleResult.Defect, sampleResult.InFilter),
             ThrownValidation: sampleResult.ThrownValidation), state == VerificationState.Verified ? sampleResult.Taken : null);
     }
 
@@ -605,6 +600,9 @@ public static class ProofConjectureDispatcher
         if (choice is not VerificationPolicy.DiagnosticChoice.Variants.Emit emit)
             return null;
 
+        if (emit.Code == DiagnosticCodes.ConfirmedDefect)
+            return new Diagnostic(emit.Code, $"Forall claim '{blockName}' on `{r.TargetFunction}`: {r.Message}",
+                VerificationDischargePolicy.FromPolicy(emit.Severity), DiagnosticLocation(r));
         if (emit.Code == DiagnosticCodes.ProofAssumptionEvidence)
         {
             return new Diagnostic(
@@ -659,16 +657,21 @@ public static class ProofConjectureDispatcher
         return at < 0 ? null : RefusalOf(message[(at + Z3RefusalMarker.Length)..]);
     }
 
+    internal static SourceLocation DiagnosticLocation(VerificationResult result) =>
+        result.Defect is { FilterLine: { } line, FilterColumn: { } column }
+            ? new SourceLocation(line, column) : new SourceLocation(result.Line, result.Column);
+
     internal static VerificationPolicy.CrossCheckFinding CrossCheckFindingOf(VerificationResult r) => r.CrossCheck?.Kind switch
     {
         CrossCheckKind.Disputed => VerificationPolicy.CrossCheckFinding.Disputed,
         CrossCheckKind.EmptyDomain => VerificationPolicy.CrossCheckFinding.EmptyDomain,
+        _ when r.Defect is not null => VerificationPolicy.CrossCheckFinding.ConfirmedDefect,
         _ => VerificationPolicy.CrossCheckFinding.NoFinding,
     };
 
     internal static string EmptyDomainText(VerificationResult r) =>
-        $"on `{r.TargetFunction}` holds vacuously: {r.CrossCheck?.Detail}. "
-        + "Widen the `where` clause or the checks so that some input reaches a row";
+        $"on `{r.TargetFunction}`: {r.CrossCheck?.Detail}. "
+        + "Check the assertion's arguments, the `where` clause and the function's checks";
 
     internal static string DisagreementText(VerificationResult r) =>
         $"on `{r.TargetFunction}`: Z3 and the run disagree, so the toolchain is wrong here: "
@@ -682,13 +685,14 @@ public static class ProofConjectureDispatcher
         string blockName,
         ulong? evidenceLocationFingerprint = null) =>
         new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason,
-            r.ProofEvidence, evidenceLocationFingerprint, r.SampledCases, CrossCheck: r.CrossCheck);
+            r.ProofEvidence, evidenceLocationFingerprint, r.SampledCases, CrossCheck: r.CrossCheck, Defect: r.Defect);
 
     private static VerificationResult FromCache(
         CachedClaim c,
         string sourceFile,
         int line,
         int column,
+        SourceLocation? filter,
         bool collectProofEvidence = false)
     {
         var evidenceMessage = c.ProofEvidence is not null
@@ -709,6 +713,9 @@ public static class ProofConjectureDispatcher
             Reason: c.Reason,
             ProofEvidence: collectProofEvidence ? c.ProofEvidence : null,
             SampledCases: c.SampledCases,
-            CrossCheck: c.CrossCheck);
+            CrossCheck: c.CrossCheck,
+            Defect: c.Defect is { FilterLine: not null } defect
+                ? defect with { FilterLine = filter?.Line, FilterColumn = filter?.Column }
+                : c.Defect);
     }
 }

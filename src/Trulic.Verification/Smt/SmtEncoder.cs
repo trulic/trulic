@@ -179,7 +179,8 @@ internal sealed partial class SmtEncoder : IDisposable
         VerificationFailureReason? Reason = null,
         WitnessModel? Witness = null,
         ProofEvidenceReport? ProofEvidence = null,
-        DefectCounterexample? Defect = null);
+        DefectCounterexample? Defect = null,
+        bool ConcreteDomain = false);
 
     public readonly record struct DefectCounterexample(DefectKind Kind, string Detail, WitnessModel? Witness);
 
@@ -245,19 +246,32 @@ internal sealed partial class SmtEncoder : IDisposable
         using var solver = SolverBounds.NewSolver(_ctx, 0);
         foreach (var assumption in assumptions) solver.Assert(assumption);
         foreach (var bound in _inputWidthBounds) solver.Assert(bound);
-        if (rows.Count > 0)
-            solver.Assert(_ctx.MkOr(rows.Select(RowDomain).ToArray()));
+        var row = RowDomain(rows.Single());
+        solver.Assert(row);
         var answer = solver.Check(evaluations);
         return answer switch
         {
             Status.SATISFIABLE => BuildFailure(
-                solver.Model, goals, proof, recordFields, unionInputs, recordInputs, _exprEncoder.IsMintedSymbol),
+                solver.Model, goals, proof, recordFields, unionInputs, recordInputs, _exprEncoder.IsMintedSymbol)
+                with { ConcreteDomain = ConcreteDomain(proof, assumptions, row) },
             Status.UNSATISFIABLE => new DischargeResult(DischargeStatus.Verified, null),
             _ => new DischargeResult(
                 DischargeStatus.Unverified,
                 $"solver returned unknown{SolverUnknown.Describe(solver.ReasonUnknown)}",
                 SolverUnknown.Classify(solver.ReasonUnknown)),
         };
+    }
+
+    // A bounded integer or Boolean model needs no conversion. An abstract projection or a
+    // real-valued constraint needs a concrete run before the input can witness reachability.
+    private bool ConcreteDomain(BoundForall proof, IReadOnlyList<BoolExpr> assumptions, BoolExpr row)
+    {
+        const TermFeatures abstractTerms = TermFeatures.HasReal | TermFeatures.HasUninterpApp
+            | TermFeatures.HasUninterpEq | TermFeatures.HasSeq | TermFeatures.HasDistinct;
+        return proof.Bindings.All(binding => _hir.RangeOf(binding) is { } type
+                && _analysis.BaseTypeName(type) is "Integer" or "Boolean")
+            && (row.Features & abstractTerms) == 0
+            && assumptions.SkipLast(_exprEncoder.DomainAxioms.Count).All(fact => (fact.Features & abstractTerms) == 0);
     }
 
     private BoolExpr RowDomain(RowEncoding row)
@@ -313,31 +327,31 @@ internal sealed partial class SmtEncoder : IDisposable
         var trackedAssumptions = new List<UnsatCoreAssumption>();
         assumptions.AddRange(_representableInputBounds);
 
-        var antecedentMark = _exprEncoder.OverflowObligations.Count;
-        try
+        AssumeBindingAliasChecks(proof, env, assumptions, trackedAssumptions);
+        AssumeAntecedentObligations(0, assumptions);
+        var filterChecks = _calleeCheckAssumptions.Count;
+        var filterFacts = assumptions.Count;
+        var filterObligations = 0;
+        List<(BoolExpr When, string? Kind)>? rejections = null;
+        if (proof.Where is { } where)
         {
-            if (proof.Where is not null)
+            _rejectionArms = [];
+            BoolExpr condition;
+            try
             {
-                var encoded = Encode(proof.Where, env);
-                if (encoded is not BoolExpr w)
-                {
-                    throw new EncoderUnknownException("`where` clause did not encode as Boolean");
-                }
-                assumptions.Add(w);
-                trackedAssumptions.Add(new UnsatCoreAssumption(
-                    w, new ProofAssumption("where clause", proof.Where.Location.Line, proof.Where.Location.Column)));
+                condition = Encode(where, env) as BoolExpr
+                    ?? throw new EncoderUnknownException("`where` clause did not encode as Boolean");
+                rejections = _rejectionArms;
             }
+            finally { _rejectionArms = null; }
 
-            AssumeBindingAliasChecks(proof, env, assumptions, trackedAssumptions);
-
-            AssumeAntecedentObligations(antecedentMark, assumptions);
+            if (CompareCalleeRejections)
+                AssumeAntecedentObligations(0, assumptions);
+            filterObligations = _exprEncoder.OverflowObligations.Count;
+            assumptions.Add(condition);
+            trackedAssumptions.Add(new UnsatCoreAssumption(
+                condition, new ProofAssumption("where clause", where.Location.Line, where.Location.Column)));
         }
-        finally
-        {
-            _exprEncoder.DropObligationsSince(antecedentMark);
-        }
-
-        var globalObEnd = _exprEncoder.OverflowObligations.Count;
 
         var rows = new List<RowEncoding>(proof.Rows.Length);
         foreach (var assertion in proof.Rows)
@@ -381,6 +395,29 @@ internal sealed partial class SmtEncoder : IDisposable
         DischargeResult Counterexample(RemoteModel model, string? lead) =>
             BuildFailure(model, goals, proof, recordFields, unionInputs, recordInputs, _exprEncoder.IsMintedSymbol, lead);
 
+        // The filter runs before its truth or any successful call in a row can be assumed.
+        if (!CompareCalleeRejections && (filterObligations > 0 || filterChecks < _calleeCheckAssumptions.Count || rejections?.Count > 0))
+        {
+            List<BoolExpr> inputs = [.. assumptions.Take(filterFacts), .. _inputWidthBounds,
+                .. _exprEncoder.DomainAxioms, .. _calleeCheckAssumptions.Take(filterChecks)];
+            var checks = CalleeChecksSince(filterChecks);
+            var defect = CheckOverflowSlice(0, filterObligations, inputs, checks, evaluations,
+                (model, lead) => Counterexample(model, $"{lead} in the `where` clause"));
+            if (defect is not null) return defect.Value;
+
+            if (checks.Count > 0 || rejections?.Count > 0)
+            {
+                using var rejection = SolverBounds.NewSolver(_ctx);
+                foreach (var fact in inputs) rejection.Assert(fact);
+                rejection.Assert(_ctx.MkOr([.. checks.Select(c => _ctx.MkNot(c.Condition)),
+                    .. rejections!.Select(r => r.When)]));
+                if (rejection.Check(evaluations) != Status.UNSATISFIABLE)
+                    return new(DischargeStatus.Unverified,
+                        "a call in the `where` clause may reject before the filter returns a Boolean",
+                        VerificationFailureReason.SolverIncomplete);
+            }
+        }
+
         using var solver = SolverBounds.NewSolver(_ctx, coreFallback: CompareCalleeRejections);
         solver.Assert(_ctx.MkNot(fullGoal));
         var status = solver.Check(evaluations);
@@ -391,7 +428,7 @@ internal sealed partial class SmtEncoder : IDisposable
         return status switch
         {
             Status.UNSATISFIABLE => BuildVerifiedResult(
-                assumptions, trackedAssumptions, rows, globalObEnd, collectProofEvidence,
+                assumptions, trackedAssumptions, rows, collectProofEvidence,
                 primaryQuery, captureVerifiedQuery, evaluations, Counterexample),
             Status.SATISFIABLE => Counterexample(solver.Model, null),
             _ => new DischargeResult(
@@ -405,14 +442,13 @@ internal sealed partial class SmtEncoder : IDisposable
         IReadOnlyList<BoolExpr> assumptions,
         IReadOnlyList<UnsatCoreAssumption> trackedAssumptions,
         IReadOnlyList<RowEncoding> rows,
-        int globalObEnd,
         bool collectProofEvidence,
         string? primaryQuery,
         Action<PrimaryProofQuery>? captureVerifiedQuery,
         Expr[] evaluations,
         Func<RemoteModel, string?, DischargeResult> counterexample)
     {
-        var defect = DischargeDefectFreedom(assumptions, rows, globalObEnd, evaluations, counterexample);
+        var defect = DischargeDefectFreedom(assumptions, rows, evaluations, counterexample);
         if (defect is not null) return defect.Value;
         if (ReachedUnreadPayload(assumptions, rows, evaluations) is { } unread) return unread;
 
@@ -468,7 +504,6 @@ internal sealed partial class SmtEncoder : IDisposable
     private DischargeResult? DischargeDefectFreedom(
         IReadOnlyList<BoolExpr> globalAssumptions,
         IReadOnlyList<RowEncoding> rows,
-        int globalObEnd,
         Expr[] evaluations,
         Func<RemoteModel, string?, DischargeResult> counterexample)
     {
@@ -476,10 +511,6 @@ internal sealed partial class SmtEncoder : IDisposable
 
         var baseAssumptions = new List<BoolExpr>(globalAssumptions);
         baseAssumptions.AddRange(_inputWidthBounds);
-
-        var noGated = System.Array.Empty<GatedCheck>();
-        var globalScope = CheckOverflowSlice(0, globalObEnd, baseAssumptions, noGated, evaluations, counterexample);
-        if (globalScope is not null) return globalScope;
 
         foreach (var row in rows)
         {

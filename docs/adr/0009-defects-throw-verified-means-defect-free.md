@@ -1,8 +1,31 @@
 ---
 status: accepted
 date: 2026-07-15
-amended: 2026-11-09
+amended: 2026-12-18
 ---
+
+# Defects throw; `Verified` means defect-free
+
+## Amendment 2026-12-18 — Reachability and filters
+
+A law about positive amounts could claim a result for a negative amount that the rule always rejects (#1866).
+An overflowing filter could hide the only counterexample (#1867).
+
+Each assertion needs an input of its own. Requiring a common input would exclude valid laws about disjoint domains.
+A sample can establish reachability only for the assertions it reaches.
+An empty domain leaves the claim unverified. Missing evidence cannot establish emptiness.
+An abstract solver model may describe values outside the runtime type. Only a representable input counts.
+When the run cannot check that input, the report must say so.
+
+The binding types determine admission. The author then uses a Boolean filter to select inputs.
+Treating a failed computation as false would let the claim assume its own safety.
+Only a returned false excludes an admitted input. A helper rejection leaves the filter without a value.
+The verifier withholds a proof on that path. Short-circuit guards still protect operations the program skips.
+
+A confirmed defect or a proved empty assertion must stop the build.
+A configurable warning would let the same law pass with no correction.
+This decision supersedes the earlier treatment of the written filter as a type restriction.
+[§6.9](../language-reference.md#69-universal-claims-verify--forall) defines the diagnostics.
 
 > **Amendment 2026-11-09 (#1261).** A defect Z3 can reach fails the claim when
 > the run confirms it. When the defect-freedom check finds a model that violates
@@ -29,8 +52,6 @@ amended: 2026-11-09
 > rejects does (language reference §6.9.2): the claim is answered on the inputs
 > the function returns on, and fails only on one of those. See [ADR-0041](0041-a-landing-is-a-call-that-can-reject.md).
 >
-# Defects throw; `Verified` means defect-free
-
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
 > …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
@@ -116,7 +137,7 @@ No aborted run grants successful evidence. The sampler preserves skips and loss;
 an exact Rational witness must replay before it becomes a concrete failure.
 
 Function checks owe definedness under earlier checks. A later false check cannot
-excuse an earlier defect. Input refinements and `where` clauses state the claim's
-domain, while strict output landings require the alias proof described by ADR-0042.
+excuse an earlier defect. Input refinements determine admission. The amendment above governs the filter.
+Strict output landings require the alias proof described by ADR-0042.
 The runtime defect vocabulary has one owner, RuntimeDefects; evidence consumers
 must preserve its distinction from rejection and operational failure.

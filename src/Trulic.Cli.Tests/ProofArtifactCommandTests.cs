@@ -363,6 +363,65 @@ public sealed class ProofArtifactCommandTests : IDisposable
     }
 
     [Fact]
+    public void OnlyTheCurrentReachableClaimCanExportAProof()
+    {
+        const string law = """
+            module Test.Domains
+            error Bad { NonPositive }
+            pure Net(n: Integer): Integer
+              rejects Bad
+              check n > 0 rejects Bad.NonPositive
+              verify "works" {
+                (0) rejects Bad.NonPositive
+                (1) == 1
+              }
+              verify "same" forall (n) where n >= -10 && n <= 10 {
+                (n) == n
+                (-n) == -n
+              }
+            { return n }
+            """;
+        const string irrational = """
+            module Test.Domains
+            pure Net(n: Rational): Rational
+              verify "works" { (1.0) == 1.0 }
+              verify "same" forall (n) where n * n == 2.0 { (n) == n }
+            { return n }
+            """;
+        var directory = Path.Combine(_workspace, "proofs");
+        foreach (var (source, outcome) in new[]
+        {
+            (law, "proven"),
+            (law.Replace("n >= -10 && n <= 10", "n > 0", StringComparison.Ordinal), "unverified"),
+            (law, "proven"),
+            (irrational, "unverified"),
+            (law, "proven"),
+            (law.Replace("n >= -10 && n <= 10", "n * n >= 0", StringComparison.Ordinal), "failed"),
+        })
+        {
+            WriteSource(source);
+            var paths = Directory.GetFiles(_workspace, "*.trulic");
+            var plain = VerifyRunner.RunFiles(paths);
+            var captured = VerifyRunner.RunWithProofQueries(paths, null, null,
+                claim => Assert.Equal(outcome == "proven", claim.Query is not null), CancellationToken.None);
+            Assert.Equal(plain.Results, captured.Results);
+            Assert.Equal(plain.Diagnostics, captured.Diagnostics);
+            var result = CliCommandHarness.RunIn<CompileCommand>(_workspace, "compile", "--report", "proofs=" + directory);
+            Assert.True(result.ExitCode == (outcome == "proven" ? 0 : 1), result.Output);
+            var manifest = ReadCurrent(directory, outcome == "proven" ? "passed" : "failed");
+            var current = Assert.Single(manifest["claims"]!.AsArray())!;
+            Assert.Equal(outcome, current["outcome"]!["kind"]!.ToString());
+            if (outcome == "proven")
+            {
+                var rows = current["artifact"]!["assumptions"]!["rows"]!.AsArray();
+                Assert.Equal(new[] { 11, 12 }, rows.Select(row => row!["line"]!.GetValue<int>()));
+                Assert.Equal(2, rows.Select(row => Assert.Single(row!["digests"]!.AsArray())!.ToString()).Distinct().Count());
+            }
+            else Assert.Null(current["artifact"]);
+        }
+    }
+
+    [Fact]
     public void QueryAssumptionsFollowTheirScopesAndCapturePreservesTheVerdict()
     {
         const string source = """

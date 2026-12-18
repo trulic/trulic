@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/verification-result.schema.json",
   "title": "Trulic Verification Result",
-  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.15; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
-  "schemaVersion": "0.15",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.16; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "schemaVersion": "0.16",
   "type": "object",
   "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim"],
   "additionalProperties": false,
@@ -141,6 +141,13 @@
     "SolverRefusal": {
       "type": ["string", "null"],
       "description": "Structured detail of why Z3 refused to prove a `verify … forall` claim before sampling ran. Null when Z3 did not refuse."
+    },
+    "Defect": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/confirmedDefect" }
+      ],
+      "description": "A runtime defect that the run confirmed in a forall claim."
     },
     "ThrownValidation": {
       "oneOf": [
@@ -423,10 +430,24 @@
       },
       "description": "One call's body-entry record (#1281)."
     },
+    "defectKind": {
+      "type": "string",
+      "enum": ["ArithmeticOverflow", "DivisionByZero", "OutOfBoundsIndex", "NonRepresentableConversion"]
+    },
+    "confirmedDefect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Kind"],
+      "properties": {
+        "Kind": { "$ref": "#/$defs/defectKind" },
+        "FilterLine": { "type": ["integer", "null"] },
+        "FilterColumn": { "type": ["integer", "null"] }
+      }
+    },
     "crossCheckKind": {
       "type": "string",
       "enum": ["Confirmed", "Disputed", "NotRun", "EmptyDomain"],
-      "description": "`Confirmed`: the run agrees with Z3 (its counterexample fails when run, every sample of a proven claim holds, or the domain input Z3 supplies holds when no sample reached the domain). `Disputed`: the run contradicts Z3, and TRULIC3024 reports it. `NotRun`: the run could not answer; `Detail` says why. `EmptyDomain`: no input satisfies a proven claim's domain, so it holds vacuously, and TRULIC3025 reports it."
+      "description": "`Confirmed`: the run agrees with Z3 (its counterexample fails when run, every sample of a proven claim holds, or the domain input Z3 supplies holds when no sample reached the domain). `Disputed`: the run contradicts Z3, and TRULIC3024 reports it. `NotRun`: the run could not answer; `Detail` says why. `EmptyDomain`: no input reaches an assertion. TRULIC3025 reports the unverified claim."
     },
     "crossCheck": {
       "type": "object",
