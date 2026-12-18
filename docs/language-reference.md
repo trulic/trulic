@@ -9179,8 +9179,8 @@ The build fails if any of the following conditions are not met:
      (§6.6.1). The rows run first, so it is judged after execution. One
      diagnostic names each such outcome at its source location.
    - If a failed example reached it, the diagnostic points to that row.
-     The CLI and editor show the arguments, expected and actual results,
-     and the decisions the subject call took, including calls to helpers.
+     For a function example, the CLI and editor show the arguments, expected
+     and actual results, and decisions in the subject call and its helpers.
      A passing row on the same path meets the obligation. The failure remains.
    - For an unvisited outcome, Z3 can suggest inputs with `___` as the expected value.
      Resolve failed examples before you use `compile fix` to add rows.

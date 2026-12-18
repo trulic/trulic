@@ -23,6 +23,39 @@ public class LiveVerificationEndToEndTests
         public void Publish(LiveDecorationsParams payload) => Notifications.Enqueue(payload);
     }
 
+    [Fact]
+    public async Task FailedBoundary_InAnotherFileWithholdsTheFixUntilRepair()
+    {
+        const string alias = """
+            module Dx.Check
+            error Fault { Bad }
+            type Item: Integer check value > 0 rejects Fault.Bad
+              verify "alias" {
+                (2) == 3
+                (0) rejects Fault.Bad
+              }
+            """;
+        var rates = Parse("""
+            module Dx.Fee
+            pure Fee(rush: Boolean): Integer
+              verify "standard" { (false) == 5 }
+            { return rush ? 12 : 5 }
+            """);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        await coordinator.OnDocumentChangedAsync("rates.trulic", rates);
+        await coordinator.OnDocumentChangedAsync("item.trulic", Parse(alias));
+        await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+        var missing = Assert.Single(coordinator.ExtraDiagnosticsForFile("rates.trulic"), d => d.Code == "TRULIC3005");
+        Assert.Equal("Fee: then branch of `rush ? …` (line 4) is reached by no verify row", missing.Message);
+        Assert.Null(missing.SuggestedRow);
+        var failure = Assert.Single(VerifyDiagnosticsConverter.Convert(coordinator.States.SnapshotForFile("item.trulic")),
+            d => d.Code == "TRULIC3010");
+        Assert.Equal("Item \"alias\" row 1 `2 == 3`. Item selected the true side of check `value > 0` at 3:26: expected: 3 — actual:   2", failure.Message);
+        await coordinator.OnDocumentChangedAsync("item.trulic", Parse(alias.Replace("== 3", "== 2", StringComparison.Ordinal)));
+        await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+        Assert.NotNull(Assert.Single(coordinator.ExtraDiagnosticsForFile("rates.trulic"), d => d.Code == "TRULIC3005").SuggestedRow);
+    }
+
     [Theory]
     [InlineData("match n { < 0 => true, _ => false }", "arm `< 0 => true`", 20)]
     [InlineData("table (n) { (< 0) => true, (_) => false }", "table row `(< 0) => true`", 22)]

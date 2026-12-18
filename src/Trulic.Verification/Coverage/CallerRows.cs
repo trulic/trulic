@@ -152,7 +152,7 @@ public static class CallerRows
             ? semantic.Hir
             : HirBinder.Bind(modules);
 
-    private static string? RowText(IReadOnlyList<BoundModule> modules, VerificationResult row, CallSiteSecrets secrets, out BoundVerifyRow? source)
+    internal static string? RowText(IReadOnlyList<BoundModule> modules, VerificationResult row, CallSiteSecrets secrets, out BoundVerifyRow? source)
     {
         var located = Locate(modules, row);
         source = located?.Row;

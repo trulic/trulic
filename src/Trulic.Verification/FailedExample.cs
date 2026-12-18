@@ -15,7 +15,7 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
 {
     internal static string Label(IReadOnlyList<BoundModule> modules, VerificationResult row)
     {
-        var name = CheckOwners.LocalTarget(row.TargetFunction);
+        var name = CheckOwners.LocalTarget(CheckOwners.DeclarationTarget(row.TargetFunction));
         return CallerRows.Locate(modules, row) is { } at
             ? $"{name} \"{at.Block.Name}\" row {at.Block.Rows.IndexOf(at.Row) + 1}"
             : $"{name} row";
@@ -70,6 +70,9 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
 
             if (arguments.Count > 0)
                 title += $" ({(hide ? DocRedaction.Placeholder : string.Join(", ", arguments))})";
+            else if (!hide && located is { Function: false }
+                && CallerRows.RowText(bound, row, new CallSiteSecrets(bound), out _) is { } written)
+                title += $" `{written}`";
             var details = string.Join(". ", selected.Distinct().Select(arm =>
                 $"{arm.Name} selected {(hide ? DocRedaction.Placeholder : arm.What)} at {arm.At.Line}:{arm.At.Column}"));
             if (!hide && row.Message is { Length: > 0 } reason)

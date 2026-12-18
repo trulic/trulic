@@ -180,12 +180,13 @@ public sealed class VerificationScheduler : IDisposable
             var previousEntryHashes = new Dictionary<string, ulong>(previousEntries.Count, StringComparer.Ordinal);
             foreach (var previous in previousEntries)
                 previousEntryHashes[EntryKeyOf(previous)] = previous.LogicHash;
+            // The dead-outcome entries include decision locations. A helper can move without a change to its Logic Hash.
+            var refreshFailures = _failedTargets.Count != 0 && (affected.Count != 0 || !previousEntries.SequenceEqual(entries));
             var dirty = entries
                 .Where(e => affected.Contains(e.TargetFunction)
                     || !previousEntryHashes.TryGetValue(EntryKeyOf(e), out var priorHash)
                     || priorHash != e.LogicHash
-                    // An edit can move a selected arm in a helper without a change to its Logic Hash.
-                    || e.Kind == EntryKind.Verify && _failedTargets.Contains(e.TargetFunction))
+                    || refreshFailures && e.Kind == EntryKind.Verify && _failedTargets.Contains(e.TargetFunction))
                 .ToList();
 
             var salvaged = CancelIntersectingCycles(affected);

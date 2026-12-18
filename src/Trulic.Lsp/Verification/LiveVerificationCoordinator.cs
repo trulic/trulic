@@ -22,6 +22,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly VerificationStateStore _store = new();
     private readonly object _gate = new();
     private DriverPool? _pool;
+    private readonly HashSet<string> _failedExampleFiles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SourceModule> _modules = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _filesByModuleName = new(StringComparer.Ordinal);
     private long _topologyVersion;
@@ -472,14 +473,25 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private void PublishFile(string filePath)
     {
         IReadOnlyList<LiveDecoration> rows;
+        string[] refresh = [];
         lock (_gate)
         {
             rows = _decorationsByFile.TryGetValue(filePath, out var map)
                 ? map.Values.ToList()
                 : Array.Empty<LiveDecoration>();
+            var hadFailures = _failedExampleFiles.Count != 0;
+            if (rows.Any(r => r.State == LiveDecorationState.Failed
+                && _store.TryGet(filePath, r.EntryName) is { } result && RowOutcomes.Ran(result)))
+                _failedExampleFiles.Add(filePath);
+            else
+                _failedExampleFiles.Remove(filePath);
+            if (hadFailures != (_failedExampleFiles.Count != 0))
+                refresh = [.. _deadOutcomesByFile.Keys.Where(file => file != filePath && _modules.ContainsKey(file))];
         }
         _publisher.Publish(new LiveDecorationsParams(filePath, rows));
         _onResultsChanged?.Invoke(filePath);
+        foreach (var file in refresh)
+            _onResultsChanged?.Invoke(file);
     }
 
     private bool PruneDecorationsLocked(string filePath, HashSet<string> liveNames)
@@ -858,8 +870,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
         if (CurrentOutcomeCoverage(closure, paths, allModules: false, completePopulation, requestGeneration, workspaceModuleNames) is not { } current)
             return [];
         var modules = Ast(closure);
-        var failed = current.Coverage.Any(fn => fn.Runs.Any(run => run.Row.State == VerificationState.Failed));
-        return [.. OutcomeObligationRule.Check(modules, current.Coverage, suggest: !failed,
+        bool suggest;
+        lock (_gate) suggest = _failedExampleFiles.Count == 0;
+        return [.. OutcomeObligationRule.Check(modules, current.Coverage, suggest: suggest,
                 rows: asked => SuggestedRows(modules, asked, current.Hashes), config: _configuredSeverities?.Invoke(), callerContext: _callerContext)
             .Select(f => f.Diagnostic.SuggestedRow is { } row && current.Hashes.TryGetValue(f.Target, out var hash)
                 ? f.Diagnostic with { SuggestedRow = row with { Hash = hash } }

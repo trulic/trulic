@@ -52,7 +52,7 @@ public static class OutcomeObligationRule
             {
                 redaction ??= DocDiagnosticRedaction.ForBoundModules(boundModules);
                 if (redaction.ProtectsResult(modules[index].Name, at, description, null, null))
-                    description = $"{CheckOwners.LocalTarget(target)}: this outcome";
+                    description = $"{CheckOwners.LocalTarget(CheckOwners.DeclarationTarget(target))}: this outcome";
                 var example = FailedExample.Label(boundModules, failed);
                 message = $"{description} needs passing evidence. {example} at {failed.Line}:{failed.Column} reached it and failed.";
             }
