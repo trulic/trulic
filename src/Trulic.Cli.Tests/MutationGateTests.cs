@@ -1906,7 +1906,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "Error: mutation-baseline.json not written: 1 verify row(s) failed or did not run, so its hashes "
             + "would record logic no passing row measured, whatever verify.failOn says.\n"
-            + "Build failed (1 failed excluded by verify.failOn — see the rows above).\n",
+            + "Build failed (verify.failOn cannot waive skipped mutation analysis).\n",
             AfterSummary(output));
         Assert.False(File.Exists(BaselinePath));
     }

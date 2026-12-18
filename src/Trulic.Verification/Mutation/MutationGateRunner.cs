@@ -39,7 +39,7 @@ internal sealed record MutationGateOutcome(
     int MeasuredVariants = 0,
     int MeasuredDeclarations = 0,
     int ReusedDeclarations = 0,
-    IReadOnlyList<VerificationResult>? SkippedRows = null,
+    IReadOnlySet<string>? SkippedTargets = null,
     int StoredBaselineCount = 0,
     bool BaselineExisted = false,
     Func<DocMutationVariant, (MutationVariant Site, string? SourceFile)>? LocateSite = null);
@@ -84,7 +84,7 @@ internal static class MutationGateRunner
             var unmeasured = run.Results.Count(r => r.State == VerificationState.Failed
                 || (r.State == VerificationState.Unverified
                     && VerificationStatePolicy.ClaimKindOf(r) == VerificationPolicy.ClaimKind.Verify));
-            if (unmeasured > 0 || MutationBaseline.SkippedTargetsOf(run).Count > 0)
+            if (unmeasured > 0)
             {
                 return new MutationGateOutcome(
                     MutationGateStatus.FailedPreflight,
@@ -320,7 +320,7 @@ internal static class MutationGateRunner
             MeasuredVariants: report.Variants.Count,
             MeasuredDeclarations: measuredDeclarations,
             ReusedDeclarations: reused.Count,
-            SkippedRows: baseline.SkippedRows,
+            SkippedTargets: baseline.SkippedTargets,
             StoredBaselineCount: stored.Count,
             BaselineExisted: baselineExists,
             LocateSite: variant => survivorSites[(variant.Subject, variant.Op, variant.Edit, variant.Occurrence)]);

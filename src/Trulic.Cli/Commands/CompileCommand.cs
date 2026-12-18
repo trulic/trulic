@@ -11,6 +11,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
+using MutationBaseline = Trulic.Verification.Mutation.MutationBaseline;
 using MutationResults = Trulic.Verification.Mutation.MutationResults;
 using ReportKind = Trulic.Cli.CliPolicy.ReportKind;
 using VerificationPolicyFunctions = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
@@ -588,7 +589,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         var label = member is null ? "Build" : "Member";
 
         var clauses = new List<string>();
-        var skipped = mutation.SkippedRows ?? [];
+        var skipped = verifies && (failed > 0 || unverified > 0) ? MutationBaseline.SkippedRowsOf(run) : [];
         if (skipped.Any(row => !failOn.Contains(row.State)))
             clauses.Add("verify.failOn cannot waive skipped mutation analysis");
 

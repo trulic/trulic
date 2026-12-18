@@ -13,8 +13,7 @@ namespace Trulic.Cli.Build;
 internal sealed record MutationGateResult(
     int Errors,
     IReadOnlyDictionary<string, MutationRatchet.Entry>? Evidence,
-    IReadOnlyList<AttributedDiagnostic>? ErrorDiagnostics = null,
-    IReadOnlyList<VerificationResult>? SkippedRows = null);
+    IReadOnlyList<AttributedDiagnostic>? ErrorDiagnostics = null);
 
 internal static class MutationGate
 {
@@ -129,15 +128,14 @@ internal static class MutationGate
             AnsiConsole.MarkupLine($"Mutation baseline written to [blue]{Markup.Escape(outcome.WrittenBaselinePath)}[/].");
 
         var all = outcome.AllVariants ?? [];
-        var targets = (outcome.SkippedRows ?? []).Select(row => row.TargetFunction)
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        var skipped = targets.Length > 0
-            ? $"; {targets.Length} declaration(s) skipped due to failed or unverified rows: {Markup.Escape(string.Join(", ", targets))}"
+        var targets = outcome.SkippedTargets;
+        var skipped = targets is { Count: > 0 }
+            ? $"; {targets.Count} declaration(s) skipped due to failed or unverified rows: {Markup.Escape(string.Join(", ", targets.Order(StringComparer.Ordinal)))}"
             : "";
         var comparison = outcome.StoredBaselineCount switch
         {
             > 0 => $" (against {BaselineFileName})",
-            0 when !outcome.BaselineExisted && !updateBaseline && !hasFailingStates && targets.Length == 0
+            0 when !outcome.BaselineExisted && !updateBaseline && !hasFailingStates && targets is { Count: 0 }
                 => " (use --update-baseline to record a baseline)",
             _ => "",
         };
@@ -158,7 +156,7 @@ internal static class MutationGate
             },
             display?.Slowest() ?? []));
 
-        return new MutationGateResult(outcome.Errors, outcome.Evidence, errorDiagnostics, outcome.SkippedRows);
+        return new MutationGateResult(outcome.Errors, outcome.Evidence, errorDiagnostics);
     }
 
     internal static string StepSummary(

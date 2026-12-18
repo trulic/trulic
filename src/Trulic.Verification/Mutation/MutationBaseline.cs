@@ -166,17 +166,8 @@ internal sealed class MutationBaseline
         });
     }
 
-    public static IReadOnlySet<string> SkippedTargetsOf(VerifyRun run)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-        var targets = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var row in NotGreen(VerifyRows(run)))
-        {
-            if (row.TargetFunction is { } target)
-                targets.Add(target);
-        }
-        return targets;
-    }
+    public static IReadOnlyList<VerificationResult> SkippedRowsOf(VerifyRun run) =>
+        NotGreen(VerifyRows(run)).ToList();
 
     public (ParsedModule Module, string Path, BoundFunctionDecl? Function)? Locate(string targetFqn)
     {
