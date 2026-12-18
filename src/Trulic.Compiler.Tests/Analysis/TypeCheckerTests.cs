@@ -6,6 +6,26 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TypeCheckerTests
 {
+    [Fact]
+    public void FunctionCheck_RejectsUpdateOfAnErrorValue()
+    {
+        var error = Assert.Single(AnalyzeParsed("""
+            module Test.Clause
+            error E { Bad }
+            pure F(x: Integer): Integer
+              rejects E
+              check x > 0 rejects E.Bad with { Total: x }
+              verify "values" {
+                (1) == 1
+                (0) rejects E.Bad
+              }
+            { return x }
+            """));
+        Assert.Equal(("TRULIC2010", DiagnosticSeverity.Error, 5, 23),
+            (error.Code, error.Severity, error.Location.Line, error.Location.Column));
+        Assert.Equal("`with` copies a shape or an entity, and `E.Bad` is a `E`, which has no fields to set.", error.Message);
+    }
+
     [Theory]
     [InlineData("union Box<T, T> { Empty transitions { Create: init => Empty } }")]
     [InlineData("""

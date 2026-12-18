@@ -7,6 +7,29 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TransitionAnalyzerTests
 {
+    [Theory]
+    [InlineData("Other.Awful", "Other", "TRULIC2056")]
+    [InlineData("1", "Integer", "TRULIC2103")]
+    public void ConditionalRejection_ReportsIncompatibleBranches(string alternative, string type, string code)
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.Clause
+            error E { Bad }
+            error Other { Awful }
+            union Light {
+              Off
+              On
+              transitions {
+                Go(x: Integer): Off => On check x > 0 rejects x == 0 ? E.Bad : {{alternative}}
+              }
+            }
+            """)]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal((code, 8, 68), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal($"The branches of the rejection in transition 'Go' give 'E' and '{type}'. "
+            + "Each branch must give a member of the same declared error.", error.Message);
+    }
+
     private static string GenericBox(string row) => $$"""
         module Test.GenericUnion
 

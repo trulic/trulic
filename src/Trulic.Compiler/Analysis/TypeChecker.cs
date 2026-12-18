@@ -327,6 +327,9 @@ public sealed partial class TypeChecker
                 case BoundLet { Annotation: { } annotation }:
                     CheckTypeRef(annotation);
                     break;
+                case BoundWith update:
+                    CheckWithExpr(update);
+                    break;
                 case BoundRecord record when !handledKinds.Contains(record):
                     CheckConstruction(hir, record.Written, record.Bare, record.Fields, record.Location, inPattern);
                     break;
@@ -1092,10 +1095,6 @@ public sealed partial class TypeChecker
             $"in function '{func.Name}'",
             cap => $"Function '{func.Name}' names capability '{cap}' more than once in its `using` clause.",
             clause);
-
-        // Check with-expressions in body (skip for bodiless stdlib functions)
-        if (func.Body is not null)
-            CheckWithExpressions(func.Body);
     }
 
     private void CheckCapabilityList(
@@ -1142,13 +1141,6 @@ public sealed partial class TypeChecker
             $"in transitions on '{host}'",
             cap => $"Transitions on '{host}' name capability '{cap}' more than once in their `using` clause.",
             transitions.Location);
-    }
-
-    private void CheckWithExpressions(BoundBlock body)
-    {
-        foreach (var node in HirWalk.DescendantsAndSelf(body))
-            if (node is BoundWith withExpr)
-                CheckWithExpr(withExpr);
     }
 
     private static (bool Fieldless, UnionDeclarationSyntax? Union)? FieldlessKind(ModuleAnalysis analysis, BoundType baseType) =>
@@ -1714,7 +1706,7 @@ public sealed partial class TypeChecker
             foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
                 CheckWrittenOwners($"fact '{fact.Name}'",
                     fact.Arrows.SelectMany(arrow => arrow.Checks).Select(check => check.Rejects)
-                        .Where(TransitionRejections.ReadsAValue),
+                        .Where(TransitionRejections.IsValuePayload),
                     valueRejects: true);
         foreach (var entry in transitions.Entries)
         {
@@ -1751,8 +1743,9 @@ public sealed partial class TypeChecker
         {
             var unwrapped = HirBinder.Unwrap(head);
             var analysis = _activeAnalysis ?? _analysis;
-            if ((hasFields || valueRejects) && analysis is not null
-                && TransitionRejections.ReadsAValue(unwrapped))
+            if (analysis is not null && (valueRejects
+                ? TransitionRejections.IsValuePayload(unwrapped)
+                : hasFields && TransitionRejections.ReadsAValue(unwrapped)))
             {
                 if (ValueRejection(subject, unwrapped, analysis, valueRejects) is { } refused
                     && (_ownerReported ??= []).Add(unwrapped.Location))
@@ -1789,7 +1782,18 @@ public sealed partial class TypeChecker
     {
         var value = head.Type ?? analysis.Facts.TypeOf(head.Syntax);
         if (value is null)
-            return null;
+        {
+            if (!transition || analysis.Facts.DisagreementsBelow(head.Syntax) is not [var conflict, ..])
+                return null;
+            var mixed = TransitionRejections.ValueError(conflict.Earlier, analysis) is not null
+                && TransitionRejections.ValueError(conflict.Other, analysis) is not null;
+            return new Diagnostic(
+                mixed ? DiagnosticCodes.MixedTransitionRejectionUnions : DiagnosticCodes.NonErrorTransitionRejectionType,
+                $"The branches of the rejection in {subject} give '{conflict.Earlier.Name.Format()}' and '{conflict.Other.Name.Format()}'. "
+                    + "Each branch must give a member of the same declared error.",
+                DiagnosticSeverity.Error,
+                conflict.Result.Location);
+        }
         var spelled = RejectionForms.Resolve(head)?.Spelling ?? head.Spelling;
         var target = head is BoundCall call ? HirBinder.Unwrap(call.Callee) : head;
         var field = target switch

@@ -1462,6 +1462,29 @@ public class EmittedCodeExecutionTests
         Assert.Equal("stop", (string)advice.Invoke(null, new[] { VariantValue("Red"), (object)true })!);
     }
 
+    [Fact]
+    public void FunctionCheck_UpdatesRecordInRejectionArgument()
+    {
+        const string source = """
+            module Test.Clause
+            shape Amount { Total: Integer }
+            error E { Bad(Detail: Amount) }
+            pure F(x: Integer): Integer
+              rejects E
+              check x > 0 rejects E.Bad(Amount { Total: 1 } with { Total: x })
+              verify "values" {
+                (1) == 1
+                (0) rejects E.Bad
+              }
+            { return x }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        var function = LoadFunction(source, "Test.Clause.ClauseFunctions", "F");
+        Assert.Equal(1L, Get(function.Invoke(null, [1L])!, "Value"));
+        var error = Get(function.Invoke(null, [-2L])!, "Error");
+        Assert.Equal(-2L, Get(Get(error, "Detail"), "Total"));
+    }
+
     /// <summary>
     /// #613: a <c>match</c> whose subject is ERROR-typed must have its arms
     /// qualified exactly like a union subject's, for every declared variant of

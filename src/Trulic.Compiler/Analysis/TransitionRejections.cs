@@ -68,7 +68,7 @@ internal static class TransitionRejections
     internal static VariantDomain? ErrorOf(SyntaxView payload, ModuleAnalysis analysis, BoundFacts? typed = null)
     {
         typed ??= analysis.Facts;
-        if (ReadsAValue(payload, typed))
+        if (IsValuePayload(payload, typed))
             return typed.TypeOf(payload) is { } value ? ValueError(value, analysis) : null;
         return RejectionForms.Resolve(payload) is { Owner: not null } form
             ? RejectionForms.WrittenOwner(form, analysis.RejectionScope)
@@ -78,7 +78,7 @@ internal static class TransitionRejections
 
     internal static VariantDomain? ErrorOf(BoundExpr payload, ModuleAnalysis analysis)
     {
-        if (ReadsAValue(payload))
+        if (IsValuePayload(payload))
             return (HirBinder.Unwrap(payload).Type ?? payload.Type) is { } value ? ValueError(value, analysis) : null;
         return RejectionForms.Resolve(payload) is { Owner: not null } form
             ? RejectionForms.WrittenOwner(form, analysis.RejectionScope)
@@ -101,7 +101,7 @@ internal static class TransitionRejections
         var typed = analysis.Facts;
         if (FactChannelPayload(group, typed) is not { } payload)
             return null;
-        var bound = ReadsAValue(payload, typed) ? typed.TypeOf(payload)
+        var bound = IsValuePayload(payload, typed) ? typed.TypeOf(payload)
             : RejectionForms.Resolve(payload) is { Owner: { } owner } form
                 && RejectionForms.WrittenOwner(form, analysis.RejectionScope) is not null
                 ? analysis.VisibleTypeHead(WrittenType.Simple(owner, payload.Location)) : null;
@@ -110,11 +110,11 @@ internal static class TransitionRejections
 
     internal static SyntaxView? FactChannelPayload(FactGroupSyntax group, BoundFacts typed) =>
         FactPayloads(group).FirstOrDefault(payload =>
-            ReadsAValue(payload, typed) || RejectionForms.Resolve(payload) is { Owner: not null });
+            IsValuePayload(payload, typed) || RejectionForms.Resolve(payload) is { Owner: not null });
 
     internal static BoundExpr? FactChannelPayload(BoundHandlesGroup group) =>
         FactPayloads(group).FirstOrDefault(payload =>
-            ReadsAValue(payload) || RejectionForms.Resolve(payload) is { Owner: not null });
+            IsValuePayload(payload) || RejectionForms.Resolve(payload) is { Owner: not null });
 
     internal static IEnumerable<SyntaxView> FactPayloads(FactGroupSyntax group) =>
         group.Facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks)
@@ -136,14 +136,14 @@ internal static class TransitionRejections
             : null;
 
     internal static string? ValueErrorSpelling(SyntaxView payload, ModuleAnalysis analysis) =>
-        ReadsAValue(payload, analysis.Facts)
+        IsValuePayload(payload, analysis.Facts)
         && analysis.Facts.TypeOf(payload) is { } type
         && ValueError(type, analysis) is { } error
             ? Spelling(error, analysis)
             : null;
 
     internal static string? ValueErrorSpelling(BoundExpr payload, ModuleAnalysis analysis) =>
-        ReadsAValue(payload)
+        IsValuePayload(payload)
         && (HirBinder.Unwrap(payload).Type ?? payload.Type) is { } type
         && ValueError(type, analysis) is { } error
             ? Spelling(error, analysis)
@@ -212,6 +212,12 @@ internal static class TransitionRejections
         && error.DeclaringModule is null or VariantDomains.BuiltInModule
             ? error
             : null;
+
+    private static bool IsValuePayload(SyntaxView payload, BoundFacts typed) =>
+        Binding.ResultFlow.Branches(payload) || ReadsAValue(payload, typed);
+
+    internal static bool IsValuePayload(BoundExpr payload) =>
+        HirBinder.Unwrap(payload) is BoundConditional or BoundMatch or BoundTable || ReadsAValue(payload);
 
     internal static bool ReadsAValue(SyntaxNode? payload, BoundFacts typed) =>
         ReadsAValue(SyntaxView.Of(payload), typed);
