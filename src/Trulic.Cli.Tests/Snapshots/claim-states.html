@@ -6,9 +6,21 @@
 <div class="decl" id="d-Test.Docs.States.Same" data-name="same" data-trust="sampled">
 <p><a id="m-Test.Docs.States/declarations/function/53616d65"></a></p>
 <h3><code>pure Same</code>(n: <code>Integer</code>): <code>Integer</code></h3>
-<h4 class="rule-name"><small>Test.Docs.States</small>Same</h4>
-<p class="summary">Examples · 1 verified · 1 failed · 1 refused · 1 unverified · 1 no result</p>
+<h4 class="rule-name"><small>Test.Docs.States · Same</small>Same</h4>
+<details class="fold kinds"><summary>N · whole number → whole number</summary>
+<table>
+<thead>
+<tr><th>Value</th><th>Type</th></tr>
+</thead>
+<tbody>
+<tr><td>N, Return value</td><td>A whole number with no fractional part (<code>Integer</code>)</td></tr>
+</tbody>
+</table>
+</details>
+<details class="fold"><summary>Exact formula</summary>
 <p><strong>Rule:</strong> <code>n</code></p>
+</details>
+<p class="summary">Examples · 1 verified · 1 failed · 1 refused · 1 unverified · 1 no result</p>
 <p><strong>Examples</strong></p>
 <ul>
 <li>Author label · <strong>verified rows</strong> <span class="badge verified">verified</span> — listed examples checked
@@ -37,6 +49,7 @@
 </ul>
 </li>
 </ul>
+<section class="open-claims">
 <p><strong>Forall claims:</strong></p>
 <ul>
 <li><a id="m-Test.Docs.States/functions/Same/forall/1"></a>Author label · <strong>proven claim</strong> <span class="badge proven">proven</span> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (n)</code>
@@ -56,17 +69,32 @@
 </ul>
 </li>
 </ul>
-<section class="assurance">
-<p><strong>Evidence:</strong> no decision · CC 1</p>
-<p><strong>Mutation:</strong> not measured</p>
 </section>
+<details class="fold coverage"><summary>Coverage and complexity</summary>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> Not measured</p>
+</details>
+<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <div class="decl" id="d-Test.Docs.States.Differs" data-name="differs" data-tags="secret">
 <p><a id="m-Test.Docs.States/declarations/function/44696666657273"></a></p>
 <h3><code>pure Differs</code>(key: @Secret <code>String</code>, label: <code>String</code>): <code>Boolean</code></h3>
-<h4 class="rule-name"><small>Test.Docs.States</small>Differs</h4>
-<p class="summary">Examples · 1 verified</p>
+<h4 class="rule-name"><small>Test.Docs.States · Differs</small>Differs</h4>
+<details class="fold kinds"><summary>2 inputs → true or false</summary>
+<table>
+<thead>
+<tr><th>Value</th><th>Type</th></tr>
+</thead>
+<tbody>
+<tr><td>Key, Label</td><td>A sequence of characters (<code>String</code>)</td></tr>
+<tr><td>Return value</td><td>Either true or false (<code>Boolean</code>)</td></tr>
+</tbody>
+</table>
+</details>
+<details class="fold"><summary>Exact formula</summary>
 <p><strong>Rule:</strong> <code>[redacted]</code></p>
+</details>
+<details class="fold examples"><summary>Example details</summary>
 <p><strong>Examples</strong></p>
 <ul>
 <li>Author label · <strong>keys</strong> — Author prose (<em>[proven]</em>) is no badge. <span class="badge verified">verified</span> — listed examples checked
@@ -75,10 +103,12 @@
 </ul>
 </li>
 </ul>
-<section class="assurance">
+</details>
+<details class="fold coverage"><summary>Coverage and complexity</summary>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
-<p><strong>Mutation:</strong> not measured</p>
-</section>
+<p><strong>Mutation:</strong> Not measured</p>
+</details>
+<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <h2>Tags</h2>
 <table>
@@ -90,8 +120,10 @@
 </tbody>
 </table>
 <h2>Module evidence</h2>
+<details class="fold evidence"><summary>Coverage and mutations</summary>
 <p><strong>Evidence:</strong> no decision · CC 2</p>
-<p><strong>Mutation:</strong> not measured</p>
+<p><strong>Mutation:</strong> Not measured</p>
+</details>
 <h2>Trust</h2>
 <table>
 <thead>

@@ -61,6 +61,13 @@ internal static class MarkdownHtml
                 continue;
             }
 
+            if (options.Reader?.Fragment(line) is { } fragment)
+            {
+                output.Add(fragment);
+                i++;
+                continue;
+            }
+
             if (line == SourceOpen && CollapsedSourceEnd(lines, i + 1, end) is { } close)
             {
                 output.Add(SourceOpen);
@@ -157,7 +164,7 @@ internal static class MarkdownHtml
                 while (i < end && lines[i].TrimStart().StartsWith("|", StringComparison.Ordinal))
                 {
                     var cells = Cells(lines[i++]);
-                    output.Add("<tr>" + string.Concat(cells.Select((c, k) => $"<td{AlignAt(alignments, k)}>{Inline(c, options, tableCell: true)}</td>")) + "</tr>");
+                    output.Add("<tr>" + string.Concat(cells.Select((c, k) => $"<td{AlignAt(alignments, k)}>{options.Reader?.Fragment(c) ?? Inline(c, options, tableCell: true)}</td>")) + "</tr>");
                 }
                 output.Add("</tbody>");
                 output.Add("</table>");

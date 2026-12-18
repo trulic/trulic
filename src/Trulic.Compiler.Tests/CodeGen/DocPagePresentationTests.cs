@@ -137,6 +137,38 @@ public class DocPagePresentationTests
     }
 
     [Fact]
+    public void TheReaderExplainsEachChangeWithoutInventingACatchingExample()
+    {
+        var module = Parse(Page);
+        var variants = Enum.GetValues<DocMutationVerdict>()
+            .Select((verdict, index) => Variant("Probe.Page.Double", verdict, index + 1)).ToArray();
+        var evidence = Report(module.Name, new Dictionary<string, DocOwnerEvidence>
+        {
+            ["Probe.Page.Double"] = Owner(1, [], variants),
+        });
+        var system = DocSystemBuilder.Build([module], SemanticAnalyzer.Analyze([module]), run: new DocRunFacts
+        {
+            Evidence = evidence, EvidenceRevision = DocSystemBuilder.SourceDigest([module]),
+        }).System;
+        var mark = DocumentationHtmlEmitter.NewBadgeMark();
+        var html = DocumentationHtmlEmitter.Emit(system, DocumentationMarkdownEmitter.ModulePages(system, mark).ToList(), "", mark);
+        var results = Regex.Matches(html, "<p class=\"change-result\">([^<]*)</p>").Select(m => m.Groups[1].Value);
+        Assert.Equal(new[]
+        {
+            "An example passed on the original rule and caught this change.",
+            "The changed rule caused a runtime error.",
+            "The compiler rejected the change.",
+            "A claim lost its previous verification result.",
+            "No independent example caught the change.",
+            "Every candidate example depended on the edited rule.",
+            "Trulic could not finish this check.",
+            "The solver proved the same behavior in the modeled domain.",
+            "Both versions agreed on every input in the finite domain.",
+        }, results);
+        Assert.DoesNotContain("class=\"caught-examples\"", html);
+    }
+
+    [Fact]
     public void AModulePage_PrintsEachOwnersEvidenceBelowItsDeclaration_AndTheModuleFigureOnce()
     {
         var module = Parse(Page);

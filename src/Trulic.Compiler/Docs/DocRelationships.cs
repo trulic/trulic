@@ -19,4 +19,7 @@ public sealed record DocDeclarationLinks(
     [property: Description("Called by Trulic functions: static inverse of Calls, including local callers; excludes host callers. Distinct from measured caller-credit rows.")]
     IReadOnlyList<DocDeclarationTarget> CalledBy,
     [property: Description("Displayed type spellings and ordered linkable parts, sorted by spelling. Punctuation, built-ins, type parameters and unresolved names have no target.")]
-    IReadOnlyList<DocTypeText> Types);
+    IReadOnlyList<DocTypeText> Types)
+{
+    internal IReadOnlyList<DocLexeme>? Listing { get; init; }
+}

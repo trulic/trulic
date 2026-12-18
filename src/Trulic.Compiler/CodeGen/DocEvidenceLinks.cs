@@ -7,7 +7,8 @@ namespace Trulic.Compiler.CodeGen;
 
 internal sealed class DocEvidenceLinks
 {
-    internal sealed record Destination(string Module, string Anchor, string Text, DocAssertion? Row = null);
+    internal sealed record Destination(string Module, string Anchor, string Text, DocAssertion? Row = null,
+        int Block = 0, int Index = 0);
 
     private readonly Dictionary<DocEvidenceReference, Destination?> _destinations = new();
     private readonly HashSet<(string Module, string Anchor)> _linked = new();
@@ -93,7 +94,8 @@ internal sealed class DocEvidenceLinks
             var verification = verifications[block];
             for (var row = 0; row < verification.Assertions.Count; row++)
                 if (verification.Assertions[row].Example is { } example)
-                    Put(example.Reference, new(module, RowAnchor(anchorBase, block, row), $"\"{verification.Name}\", row {row + 1}", verification.Assertions[row]));
+                    Put(example.Reference, new(module, RowAnchor(anchorBase, block, row),
+                        $"\"{verification.Name}\", row {row + 1}", verification.Assertions[row], block + 1, row + 1));
         }
         for (var claim = 0; claim < claims.Count; claim++)
         {

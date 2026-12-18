@@ -357,6 +357,14 @@ internal static class DocsOutput
                 SourceFiles = SourceFiles(project, run),
                 EvidenceRevision = verified ? DocSystemBuilder.SourceDigest(run.Modules) : null,
                 Claims = claims,
+                VerificationDefaults = verified ? new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Moment"] = System.Xml.XmlConvert.ToString(CapabilityDefaults.Moment.UtcDateTime,
+                        System.Xml.XmlDateTimeSerializationMode.Utc),
+                    ["CauseId"] = CapabilityDefaults.CauseId.ToString("D"),
+                    ["Collation"] = ReferenceEquals(CapabilityDefaults.Collation, Trulic.Runtime.Collation.Ordinal)
+                        ? "Unicode code point order" : "Host order",
+                } : null,
                 ModuleBadges = moduleBadges,
                 BuildTrust = buildTrust,
                 CallerCredit = callerCredit,
