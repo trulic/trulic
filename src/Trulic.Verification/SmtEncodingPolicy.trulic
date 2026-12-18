@@ -293,7 +293,9 @@ union RefusalCause {
   /// nested pattern, a payload slot that is itself a pattern, arms naming two
   /// unions, arms that do not close the subject's domain, a match over a
   /// rejecting call, and a union whose effective variant list the binder
-  /// cannot pin. Closing one means a recogniser over the payload's own sort.
+  /// cannot pin. A decision table reads its rows the same way, so rows that
+  /// do not close the inputs refuse here too. Closing one means a recogniser
+  /// over the payload's own sort.
   UnencodedMatchExpression
   /// Another expression form the encoder has no case for. Closing it means a
   /// case for that form.

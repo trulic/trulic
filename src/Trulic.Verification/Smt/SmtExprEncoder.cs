@@ -715,6 +715,8 @@ internal sealed class SmtExprEncoder
                 return EncodeConditional(ife, env);
             case BoundMatch m:
                 return EncodeMatch(m, env);
+            case BoundTable t:
+                return EncodeTable(t, env);
             case BoundWith w:
                 return EncodeWith(w, env);
             case BoundCall or BoundRecord or BoundMap when _variants is not null
@@ -1643,6 +1645,70 @@ internal sealed class SmtExprEncoder
         return result;
     }
 
+    /// <summary>The value of <paramref name="table"/>: the result of the first live row whose cells all hold, each
+    /// cell read as a <c>match</c> pattern over its column. As for a <c>match</c>, rows that do not close the inputs
+    /// refuse, so that no claim reads a value at an input that no row takes.</summary>
+    private Expr EncodeTable(BoundTable table, IReadOnlyDictionary<string, Expr> env)
+    {
+        var closed = Hir?.Owning(table).ClosedByRows(table) ?? BoundModule.ClosedByRowsUntyped(table);
+        if (!closed)
+        {
+            throw new EncoderUnknownException(
+                "table rows do not close the inputs' domain, so the value of an input that no row "
+                + "takes is not encoded by the SMT expression encoder");
+        }
+
+        var inputs = table.Inputs.Select(input => Encode(input, env)).ToList();
+        var liveRows = Hir?.Owning(table).LiveRows(table) ?? BoundModule.LiveRowsUntyped(table);
+        if (liveRows.Any(live => live.Row.Patterns.Length != inputs.Count))
+            throw new EncoderUnknownException("a table row has a different number of cells than the table has inputs");
+        for (var column = 0; column < inputs.Count; column++)
+        {
+            if (UnionNamedByPatterns(liveRows.Select(live => live.Row.Patterns[column])) is not { } union)
+                continue;
+            if (_variants?.VariantsOf(union) is not { } variants)
+            {
+                throw new EncoderUnknownException(
+                    $"table column over `{union}` is not encoded by the SMT expression encoder: this tier "
+                    + "has no effective variant list for that union, so it cannot state which "
+                    + "values the input can take");
+            }
+            RecordVariantAxioms(inputs[column], union, variants);
+        }
+
+        var conditions = new List<BoolExpr>(liveRows.Count);
+        var results = new List<Expr>(liveRows.Count);
+        var unmatchedSoFar = new List<BoolExpr>(liveRows.Count);
+        var conditionLines = new List<int>(liveRows.Count);
+        foreach (var (row, rowIndex) in liveRows)
+        {
+            var bindings = new Dictionary<string, Expr>(StringComparer.Ordinal);
+            var cells = row.Patterns.Select((pattern, column) => PatternPredicate(pattern, inputs[column], bindings)).ToList();
+            var condition = cells.Count == 1 ? cells[0] : (BoolExpr)_ctx.MkAnd(cells.ToArray());
+            var rowEnv = bindings.Count == 0 ? env : ChildEnvironment(env, bindings);
+            if (!condition.IsTrue) conditionLines.Add(row.Location.Line);
+            PushPathGuard(Conjoin(unmatchedSoFar, condition), conditionLines.ToArray());
+            try
+            {
+                OutcomeEntered?.Invoke(OutcomeKey.At(table.Location, BranchSiteKind.Table, rowIndex), null, []);
+                results.Add(Encode(row.Result, rowEnv));
+            }
+            finally
+            {
+                PopPathGuard();
+            }
+            conditions.Add(condition);
+            unmatchedSoFar.Add((BoolExpr)_ctx.MkNot(condition));
+        }
+
+        var unmatched = _ctx.MkConst($"{UnmatchedPrefix}{_unmatchedSerial++}", results[^1].Sort);
+        _computed.Add(unmatched);
+        var result = unmatched;
+        for (var i = results.Count - 1; i >= 0; i--)
+            result = Ite(conditions[i], results[i], result, "a `table` row yields");
+        return result;
+    }
+
     internal BoolExpr ArmCoverage(
         BoundMatch match,
         Expr subject,
@@ -1782,20 +1848,23 @@ internal sealed class SmtExprEncoder
         + "(a match over a rejecting call) is not encoded by the SMT expression encoder: the "
         + "subject is the call's outcome, which this tier has no sort for";
 
-    private string? UnionNamedByArms(IReadOnlyList<(BoundMatchArm Arm, int Index)> arms)
+    private string? UnionNamedByArms(IReadOnlyList<(BoundMatchArm Arm, int Index)> arms) =>
+        UnionNamedByPatterns(arms.Select(arm => arm.Arm.Pattern));
+
+    private string? UnionNamedByPatterns(IEnumerable<BoundPattern> patterns)
     {
         string? union = null;
-        foreach (var (arm, _) in arms)
+        foreach (var pattern in patterns)
         {
             // A case that binds names its union as the bare case does (#1241, D16).
-            var head = arm.Pattern is BoundAsPattern binding ? binding.Inner : arm.Pattern;
+            var head = pattern is BoundAsPattern binding ? binding.Inner : pattern;
             if (!TryReadVariantPattern(head, out var owner, out _, out _)) continue;
             if (union is null) { union = owner; continue; }
             if (!string.Equals(union, owner, StringComparison.Ordinal))
             {
                 throw new EncoderUnknownException(
-                    $"match arms name two unions (`{union}` and `{owner}`), so the subject's "
-                    + "domain is not encoded by the SMT expression encoder");
+                    $"the patterns name two unions (`{union}` and `{owner}`), so the domain of the "
+                    + "value they test is not encoded by the SMT expression encoder");
             }
         }
         return union;

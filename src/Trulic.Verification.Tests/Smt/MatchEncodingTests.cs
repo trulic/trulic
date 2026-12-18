@@ -1582,7 +1582,7 @@ public class MatchEncodingTests
 
     /// <summary>
     /// An arm the emitter drops as unreachable is not encoded (§3.15.12): a
-    /// pattern no rule checks there, or a table this tier does not read, cannot
+    /// pattern no rule checks there, or a lambda this tier does not read, cannot
     /// refuse the claim, and the claim is proved or refuted on the live arms.
     /// </summary>
     [Theory]
@@ -1592,8 +1592,8 @@ public class MatchEncodingTests
     [InlineData("> limit => 1", "8", VerificationState.Failed)]
     [InlineData("> (match n { _ => n }) => 1", "7", VerificationState.Verified)]
     [InlineData("> (match n { _ => n }) => 1", "8", VerificationState.Failed)]
-    [InlineData("> (table (n) { (_) => n }) => 1", "7", VerificationState.Verified)]
-    [InlineData("> (table (n) { (_) => n }) => 1", "8", VerificationState.Failed)]
+    [InlineData("> ([n].count(x => x >= 0)) => 1", "7", VerificationState.Verified)]
+    [InlineData("> ([n].count(x => x >= 0)) => 1", "8", VerificationState.Failed)]
     public void ADeadArmInTheBody_IsNotEncoded(string arm, string value, VerificationState expected)
     {
         var run = Verify($$"""

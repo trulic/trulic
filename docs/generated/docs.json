@@ -16219,7 +16219,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -16237,7 +16237,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -16255,7 +16255,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -16273,7 +16273,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
@@ -16291,7 +16291,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 4
@@ -16309,7 +16309,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 5
@@ -16327,7 +16327,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 6
@@ -16345,7 +16345,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 7
@@ -16363,7 +16363,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 8
@@ -16381,7 +16381,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 9
@@ -16399,7 +16399,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 10
@@ -16417,7 +16417,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 11
@@ -16435,7 +16435,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 12
@@ -16453,7 +16453,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 13
@@ -16471,7 +16471,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 394,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 14
@@ -224696,7 +224696,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -224714,7 +224714,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -224732,7 +224732,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -224750,7 +224750,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
@@ -224768,7 +224768,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 4
@@ -224786,7 +224786,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 5
@@ -224804,7 +224804,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 6
@@ -224822,7 +224822,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 7
@@ -224840,7 +224840,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 8
@@ -224858,7 +224858,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 9
@@ -224876,7 +224876,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 10
@@ -224894,7 +224894,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 11
@@ -224912,7 +224912,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 12
@@ -224930,7 +224930,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 13
@@ -224948,7 +224948,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 394,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 14
@@ -229258,7 +229258,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -229276,7 +229276,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -229294,7 +229294,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -229312,7 +229312,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -229330,7 +229330,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -229348,7 +229348,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -229366,7 +229366,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -229384,7 +229384,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 7
@@ -229402,7 +229402,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 8
@@ -229420,7 +229420,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 9
@@ -229438,7 +229438,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 10
@@ -229456,7 +229456,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 11
@@ -229474,7 +229474,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 12
@@ -229492,7 +229492,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 13
@@ -229510,7 +229510,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 14
@@ -230736,7 +230736,7 @@
           "variants": [
             {
               "name": "UnencodedMatchExpression",
-              "docs": "A `match` FORM the expression encoder still declines. The encoder lowers\nthe arms to a chain of conditional terms, so a wildcard, a literal, a\nvariant and a variant with payload bindings all encode. What remains is a\nnested pattern, a payload slot that is itself a pattern, arms naming two\nunions, arms that do not close the subject's domain, a match over a\nrejecting call, and a union whose effective variant list the binder\ncannot pin. Closing one means a recogniser over the payload's own sort."
+              "docs": "A `match` FORM the expression encoder still declines. The encoder lowers\nthe arms to a chain of conditional terms, so a wildcard, a literal, a\nvariant and a variant with payload bindings all encode. What remains is a\nnested pattern, a payload slot that is itself a pattern, arms naming two\nunions, arms that do not close the subject's domain, a match over a\nrejecting call, and a union whose effective variant list the binder\ncannot pin. A decision table reads its rows the same way, so rows that\ndo not close the inputs refuse here too. Closing one means a recogniser\nover the payload's own sort."
             },
             {
               "name": "UnencodedExpressionForm",
@@ -230799,7 +230799,7 @@
             {
               "name": "UnencodedMatchExpression",
               "kind": "inline",
-              "docs": "A `match` FORM the expression encoder still declines. The encoder lowers\nthe arms to a chain of conditional terms, so a wildcard, a literal, a\nvariant and a variant with payload bindings all encode. What remains is a\nnested pattern, a payload slot that is itself a pattern, arms naming two\nunions, arms that do not close the subject's domain, a match over a\nrejecting call, and a union whose effective variant list the binder\ncannot pin. Closing one means a recogniser over the payload's own sort."
+              "docs": "A `match` FORM the expression encoder still declines. The encoder lowers\nthe arms to a chain of conditional terms, so a wildcard, a literal, a\nvariant and a variant with payload bindings all encode. What remains is a\nnested pattern, a payload slot that is itself a pattern, arms naming two\nunions, arms that do not close the subject's domain, a match over a\nrejecting call, and a union whose effective variant list the binder\ncannot pin. A decision table reads its rows the same way, so rows that\ndo not close the inputs refuse here too. Closing one means a recogniser\nover the payload's own sort."
             },
             {
               "name": "UnencodedExpressionForm",
@@ -234850,7 +234850,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -234867,7 +234867,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -234884,7 +234884,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -234901,7 +234901,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -234918,7 +234918,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -234935,7 +234935,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -234952,7 +234952,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -234969,7 +234969,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 7
@@ -234986,7 +234986,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 8
@@ -235003,7 +235003,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 9
@@ -235020,7 +235020,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 10
@@ -235037,7 +235037,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 11
@@ -235054,7 +235054,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 12
@@ -235071,7 +235071,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 13
@@ -235088,7 +235088,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 394,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 14
@@ -235128,7 +235128,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -235140,7 +235140,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case1",
                       "kind": "row"
                     },
-                    "line": 373,
+                    "line": 375,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235173,7 +235173,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 3
@@ -235185,7 +235185,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case2",
                       "kind": "row"
                     },
-                    "line": 374,
+                    "line": 376,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235218,7 +235218,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 4
@@ -235230,7 +235230,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case3",
                       "kind": "row"
                     },
-                    "line": 375,
+                    "line": 377,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235263,7 +235263,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 6
@@ -235275,7 +235275,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case4",
                       "kind": "row"
                     },
-                    "line": 376,
+                    "line": 378,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235308,7 +235308,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 5
@@ -235320,7 +235320,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case5",
                       "kind": "row"
                     },
-                    "line": 377,
+                    "line": 379,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235353,7 +235353,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 7
@@ -235365,7 +235365,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case6",
                       "kind": "row"
                     },
-                    "line": 378,
+                    "line": 380,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235406,7 +235406,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 8
@@ -235418,7 +235418,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case1",
                       "kind": "row"
                     },
-                    "line": 381,
+                    "line": 383,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235451,7 +235451,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 9
@@ -235463,7 +235463,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case2",
                       "kind": "row"
                     },
-                    "line": 382,
+                    "line": 384,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235496,7 +235496,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 10
@@ -235508,7 +235508,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case3",
                       "kind": "row"
                     },
-                    "line": 383,
+                    "line": 385,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235541,7 +235541,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 11
@@ -235553,7 +235553,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case4",
                       "kind": "row"
                     },
-                    "line": 384,
+                    "line": 386,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235586,7 +235586,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 12
@@ -235598,7 +235598,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case5",
                       "kind": "row"
                     },
-                    "line": 385,
+                    "line": 387,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235631,7 +235631,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 13
@@ -235643,7 +235643,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case6",
                       "kind": "row"
                     },
-                    "line": 386,
+                    "line": 388,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235676,7 +235676,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 14
@@ -235688,7 +235688,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case7",
                       "kind": "row"
                     },
-                    "line": 387,
+                    "line": 389,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235729,7 +235729,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -235741,7 +235741,7 @@
                       "entry": "RefusalOwnershipOf_The_language_intends_an_answer_a_wider_encoder_would_make_wrong_Case1",
                       "kind": "row"
                     },
-                    "line": 390,
+                    "line": 392,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235774,7 +235774,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 394,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -235786,7 +235786,7 @@
                       "entry": "RefusalOwnershipOf_The_language_intends_an_answer_a_wider_encoder_would_make_wrong_Case2",
                       "kind": "row"
                     },
-                    "line": 391,
+                    "line": 393,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235860,7 +235860,7 @@
                       "entry": "HasDecimalDomain_representation_bounds_Case1",
                       "kind": "row"
                     },
-                    "line": 416,
+                    "line": 418,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235897,7 +235897,7 @@
                       "entry": "HasDecimalDomain_representation_bounds_Case2",
                       "kind": "row"
                     },
-                    "line": 417,
+                    "line": 419,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -235934,7 +235934,7 @@
                       "entry": "HasDecimalDomain_representation_bounds_Case3",
                       "kind": "row"
                     },
-                    "line": 418,
+                    "line": 420,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -236022,7 +236022,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case1",
                       "kind": "row"
                     },
-                    "line": 427,
+                    "line": 429,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -236069,7 +236069,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case2",
                       "kind": "row"
                     },
-                    "line": 428,
+                    "line": 430,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -236116,7 +236116,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case3",
                       "kind": "row"
                     },
-                    "line": 429,
+                    "line": 431,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -236163,7 +236163,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case4",
                       "kind": "row"
                     },
-                    "line": 430,
+                    "line": 432,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -236210,7 +236210,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case5",
                       "kind": "row"
                     },
-                    "line": 431,
+                    "line": 433,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -236257,7 +236257,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case6",
                       "kind": "row"
                     },
-                    "line": 432,
+                    "line": 434,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -236304,7 +236304,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case7",
                       "kind": "row"
                     },
-                    "line": 433,
+                    "line": 435,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -236351,7 +236351,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case8",
                       "kind": "row"
                     },
-                    "line": 434,
+                    "line": 436,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -310699,9 +310699,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "193b4b01abd9f28556d9f2f7ec4c202054b9eaa6fada709667c3354dc9c4f167",
+    "sourceDigest": "693a3a2c442d7ff753f0c6be4637cfd6644f3175fc5ce52039fd637a9de0a796",
     "logicDigest": "e153ccc9c54b0121f160b082b580a1bba965d758e3ce9a2ed7c28467dbe8e9bd",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "193b4b01abd9f28556d9f2f7ec4c202054b9eaa6fada709667c3354dc9c4f167"
+    "evidenceRevision": "693a3a2c442d7ff753f0c6be4637cfd6644f3175fc5ce52039fd637a9de0a796"
   }
 }

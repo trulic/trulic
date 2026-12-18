@@ -194,6 +194,10 @@ public static class DeadOutcomeRemoval
                 && match.Arms[key.OutcomeId] is { } arm
                 && (arm.Guard is null || CannotFail(arm.Guard)):
                 return Remove(tree, arm.Node.Span, "");
+            case BranchSiteKind.Table when tree.FindNode(at, kind: SyntaxKind.TableExpression) is { } tableNode
+                && SyntaxView.Of(tableNode) is TableExpressionSyntax table
+                && key.OutcomeId >= 0 && key.OutcomeId < table.Rows.Count:
+                return Remove(tree, table.Rows[key.OutcomeId].Node.Span, "");
             default:
                 return null;
         }

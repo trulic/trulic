@@ -2665,7 +2665,7 @@ public class TrulicCoverageTests : IDisposable
         AssertErrorsMatchUntakenOutcomes(
             run,
             IntWitnessOutcome("TRULIC3005 (8,3): Cap: the false side of `if (n > 10)` (line 8) is reached by no verify row. ", "n", v => v <= 10),
-            actual => Assert.Equal("TRULIC3005 (23,5): Fee: table row `(_) => 12` (line 23) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested", actual));
+            IntWitnessOutcome("TRULIC3005 (23,5): Fee: table row `(_) => 12` (line 23) is reached by no verify row. ", "zone", v => v is not (1 or 2)));
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
 

@@ -400,6 +400,65 @@ public sealed class DeadOutcomeRemovalTests
     }
 
     [Fact]
+    public void ADeadTableRow_IsDropped_AndTheCatchAllThatClosesTheTableStays()
+    {
+        // The check leaves no input for the last two rows. Without the catch-all the rows no longer close the input,
+        // and the claim would stop being proved, so only the middle row goes.
+        var (output, applied) = Fix("""
+            module Test.Dead
+
+            error E {
+              Small
+            }
+
+            pure Size(n: Integer): Integer
+              rejects E
+              check n > 10 rejects E.Small
+              verify "sizes" {
+                (12) == 2
+                (3) rejects E.Small
+              }
+              verify "always two" forall (n) where n > 10 {
+                (n) == 2
+              }
+            {
+              return table (n) {
+                (> 5) => 2
+                (> 3) => 1
+                (_) => 0
+              }
+            }
+            """);
+
+        Assert.Equal(1, applied);
+        Assert.Equal(Formatted("""
+            module Test.Dead
+
+            error E {
+              Small
+            }
+
+            pure Size(n: Integer): Integer
+              rejects E
+              check n > 10 rejects E.Small
+              verify "sizes" {
+                (12) == 2
+                (3) rejects E.Small
+              }
+              verify "always two" forall (n) where n > 10 {
+                (n) == 2
+              }
+            {
+              return table (n) {
+                (> 5) => 2
+
+                (_) => 0
+              }
+            }
+            """), output);
+    }
+
+    [Fact]
     public void DeadElseOfAnIfThatEndsTheBody_LeavesTheThenSide()
     {
         // Dropping the else alone would leave the body without a return

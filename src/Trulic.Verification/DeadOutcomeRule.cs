@@ -264,6 +264,20 @@ public static class DeadOutcomeRule
                     $"{fn.Name}: match arm {key.OutcomeId + 1} (line {arm.Location.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."),
                     arm.End);
             }
+            case BranchSiteKind.Table when sites.Tables.TryGetValue(site, out var table):
+            {
+                var owning = hir.Owning(table);
+                var deadRows = dead.Where(k => k.Kind == BranchSiteKind.Table && k.Line == key.Line && k.Column == key.Column)
+                    .Select(k => k.OutcomeId);
+                if (key.OutcomeId >= table.Rows.Length
+                    || !owning.LiveRows(table).Any(r => r.Index == key.OutcomeId)
+                    || !owning.RemovableRows(table, deadRows).Contains(key.OutcomeId))
+                    return null;
+                var row = table.Rows[key.OutcomeId];
+                return (Report(fn.Name, row.Location,
+                    $"{fn.Name}: table row {key.OutcomeId + 1} (line {row.Location.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."),
+                    row.End);
+            }
             case BranchSiteKind.Check when sites.Checks.TryGetValue(site, out var check):
             {
                 var leaves = GuardLeaves.Of(check);

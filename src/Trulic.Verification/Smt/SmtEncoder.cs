@@ -1813,7 +1813,11 @@ internal sealed partial class SmtEncoder : IDisposable
                 if (match.Handled is null)
                     EncodeEarlyCalls(match.Subject, env);
                 return;
-            case BoundLambda or BoundBlock or BoundTable:
+            case BoundTable table:
+                foreach (var input in table.Inputs)
+                    EncodeEarlyCalls(input, env);
+                return;
+            case BoundLambda or BoundBlock:
                 return;
         }
         foreach (var child in HirWalk.EvaluatedChildren(node))

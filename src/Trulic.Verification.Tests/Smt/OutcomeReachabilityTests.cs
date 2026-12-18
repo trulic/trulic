@@ -710,7 +710,7 @@ public class OutcomeReachabilityTests
     [Fact]
     public void ClaimOverADecisionTheEncoderDoesNotRead_CreditsNoOutcomeOfIt()
     {
-        // The table stops the encoder before the `if` after it: Z3 cannot
+        // The lambda stops the encoder before the `if` after it: Z3 cannot
         // say which outcomes the claim reaches, so it credits none of them.
         var (module, fn, hir) = Parse("""
             module Test.Reach
@@ -720,10 +720,7 @@ public class OutcomeReachabilityTests
                 (n) >= 0
               }
             {
-              let k = table (n) {
-                (>= 0) => 1
-                (< 0) => 2
-              }
+              let k = [n].count(x => x >= 0)
               if (n >= 0) {
                 return k
               }
@@ -1497,17 +1494,13 @@ public class OutcomeReachabilityTests
     [Fact]
     public void BodyTheEncoderDoesNotRead_HasNoDeadOutcome()
     {
-        // A table is outside the encoder: Z3 cannot decide its rows, so the
-        // rule says nothing, even about the unreachable last row.
+        // A lambda is outside the encoder, so the encoder stops before the
+        // `if` and the rule says nothing, even about its unreachable branch.
         Assert.Empty(Dead("""
             module Test.Reach
 
             pure Pick(n: Integer): Integer {
-              let k = table (n) {
-                (>= 0) => 1
-                (< 0) => 2
-                (_) => 3
-              }
+              let k = [n].count(x => x >= 0)
               if (n > n) {
                 return k
               }

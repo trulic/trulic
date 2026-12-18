@@ -8,7 +8,7 @@ namespace Trulic.Verification.Coverage;
 
 /// <summary>The decision sites of an owner's checks and body, read from the typed IR in source order:
 /// each check, each <c>if</c> and its compound condition, each <c>match</c> and each arm
-/// guard, with the bound node at each.</summary>
+/// guard, and each decision table, with the bound node at each.</summary>
 internal sealed class BoundDecisionSites
 {
     public List<(SourceLocation Location, BranchSiteKind Kind)> Ordered { get; } = new();
@@ -17,6 +17,7 @@ internal sealed class BoundDecisionSites
     public Dictionary<SourceLocation, BoundNode> Ifs { get; } = new();
     public Dictionary<SourceLocation, BoundMatch> Matches { get; } = new();
     public Dictionary<SourceLocation, (BoundMatch Match, int Arm)> Guards { get; } = new();
+    public Dictionary<SourceLocation, BoundTable> Tables { get; } = new();
 
     /// <summary>For each <c>if</c> statement of a block, the statement or value after it, or null when it ends the block.</summary>
     public Dictionary<BoundIf, BoundNode?> Following { get; } = new(ReferenceEqualityComparer.Instance);
@@ -96,6 +97,9 @@ internal sealed class BoundDecisionSites
                 for (var i = 0; i < match.Arms.Length; i++)
                     if (match.Arms[i].Guard is { } guard && Guards.TryAdd(guard.Location, (match, i)))
                         Ordered.Add((guard.Location, BranchSiteKind.Guard));
+                break;
+            case BoundTable table:
+                if (Tables.TryAdd(table.Location, table)) Ordered.Add((table.Location, BranchSiteKind.Table));
                 break;
         }
         foreach (var child in EvaluatedChildren(node))
