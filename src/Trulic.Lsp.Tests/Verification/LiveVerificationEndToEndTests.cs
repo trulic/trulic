@@ -41,18 +41,25 @@ public class LiveVerificationEndToEndTests
               verify "standard" { (false) == 5 }
             { return rush ? 12 : 5 }
             """);
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        var changed = new ConcurrentQueue<string>();
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null,
+            onResultsChanged: changed.Enqueue);
         await coordinator.OnDocumentChangedAsync("rates.trulic", rates);
+        await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+        changed.Clear();
         await coordinator.OnDocumentChangedAsync("item.trulic", Parse(alias));
         await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+        Assert.Contains("rates.trulic", changed);
         var missing = Assert.Single(coordinator.ExtraDiagnosticsForFile("rates.trulic"), d => d.Code == "TRULIC3005");
         Assert.Equal("Fee: then branch of `rush ? …` (line 4) is reached by no verify row", missing.Message);
         Assert.Null(missing.SuggestedRow);
         var failure = Assert.Single(VerifyDiagnosticsConverter.Convert(coordinator.States.SnapshotForFile("item.trulic")),
             d => d.Code == "TRULIC3010");
         Assert.Equal("Item \"alias\" row 1 `2 == 3`. Item selected the true side of check `value > 0` at 3:26: expected: 3 — actual:   2", failure.Message);
+        changed.Clear();
         await coordinator.OnDocumentChangedAsync("item.trulic", Parse(alias.Replace("== 3", "== 2", StringComparison.Ordinal)));
         await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+        Assert.Contains("rates.trulic", changed);
         Assert.NotNull(Assert.Single(coordinator.ExtraDiagnosticsForFile("rates.trulic"), d => d.Code == "TRULIC3005").SuggestedRow);
     }
 
