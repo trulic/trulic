@@ -9,8 +9,7 @@ namespace Trulic.Verification.Smt;
 /// <summary>
 /// The union case a written pattern tests or a written name spells, read from the typed IR: a bare <c>Active</c>, a
 /// qualified <c>Status.Active</c>, a payload case <c>Rejected(reason)</c>, a record-shaped case <c>Rect { W: w }</c>, or
-/// a type case <c>Card { Number: n }</c>. A case the engine builds itself is spelled <c>Union.Variants.Case</c> and is
-/// read from that spelling.
+/// a type case <c>Card { Number: n }</c>.
 /// </summary>
 internal static class WrittenCases
 {
@@ -33,16 +32,19 @@ internal static class WrittenCases
     internal static (string Union, string Case)? OfPattern(
         BoundPattern pattern, BoundModule hir, Func<string, IReadOnlyList<EffectiveVariant>?> variantsOf)
     {
-        if (pattern.WrittenPath is [.., var builtUnion, "Variants", var builtCase])
-            return (builtUnion, builtCase);
         var bound = hir.PatternAt(pattern) ?? (pattern.Synthesized ? pattern : null);
+        (string, string)? NamedCase(BoundPattern written, string name) =>
+            UnionName(written.Slot, hir) is { } met
+            && (BoundModule.SymbolOf(written) is BoundVariantSymbol symbol
+                ? UnionName(symbol.Owner, hir) == met
+                : variantsOf(met)?.Any(v => string.Equals(v.Name, name, StringComparison.Ordinal)) == true)
+                ? (met, name)
+                : null;
+
         return bound switch
         {
-            BoundVariantPattern written when UnionName(written.Slot, hir) is { } met
-                && (written.Symbol is BoundVariantSymbol symbol
-                    ? UnionName(symbol.Owner, hir) == met
-                    : variantsOf(met)?.Any(v => string.Equals(v.Name, written.Variant, StringComparison.Ordinal)) == true)
-                => (met, written.Variant),
+            BoundVariantPattern variant => NamedCase(variant, variant.Variant),
+            BoundEnumPattern member => NamedCase(member, member.Member),
             BoundRecordPattern { Head.Type.Identity: BoundTypeIdentity.Case declared } => (declared.UnionName, declared.CaseName),
             BoundRecordPattern { Head: { } head } typeCase
                 when UnionName(typeCase.Slot, hir) is { } slotUnion
@@ -55,9 +57,7 @@ internal static class WrittenCases
 
     /// <summary>The union and case a name spells as a value, such as <c>Active</c> or <c>Status.Active</c>.</summary>
     internal static (string Union, string Case)? OfValue(BoundExpr node, BoundModule hir) =>
-        node.WrittenPath is [.., var builtUnion, "Variants", var builtCase]
-            ? (builtUnion, builtCase)
-            : hir.SymbolAt(node) is BoundVariantSymbol { Owner: var owner } symbol && UnionName(owner, hir) is { } union
-                ? (union, symbol.Name)
-                : null;
+        hir.SymbolAt(node) is BoundVariantSymbol { Owner: var owner } symbol && UnionName(owner, hir) is { } union
+            ? (union, symbol.Name)
+            : null;
 }

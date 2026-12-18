@@ -7437,8 +7437,9 @@ internal sealed partial class HirTyping
             return qualifiedFunction is null ? null : new Symbol.Declaration(qualifiedFunction, last);
         if ((_analysis.ConstructType(prefix) ?? _analysis.ImportQualifiedType(prefix)) is { } ownerType
             && _analysis.VariantDomainOf(ownerType, InjectionScope) is { } domain
-            && domain.Declares(last))
-            return new Symbol.Variant(ownerType, last);
+            && domain.Declares(last)
+            && _analysis.ResolveBaseType(ownerType)?.Base is { } ownerBase)
+            return new Symbol.Variant(ownerBase, last);
         if (_analysis.CallReturnTypeRef(parts) is not null
             || _analysis.DeclaredCallParameters(parts) is not null)
             return new Symbol.Declaration(prefix, last);

@@ -1,6 +1,9 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Verification;
+using Trulic.Verification.Internal;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -218,6 +221,50 @@ public class ImportSpellingE2ETests
         Assert.Equal((fixedApp, 1), (rewritten[1].Output, rewritten[1].Applied));
         Assert.Equal(0, QualifierSpellingRewriter.Rewrite([Library, fixedApp])[1].Applied);
         AssertRuns(Library, fixedApp);
+    }
+
+    [Theory]
+    [InlineData("Drawing", true)]
+    [InlineData("Drawing", false)]
+    [InlineData("L.Drawing", false)]
+    [InlineData("L.Variants", false)]
+    public void AliasPatterns_SelectTheUnionCaseInBothExecutors(string owner, bool local)
+    {
+        const string library = """
+            module Hf.Lib
+            union Fig { Circle(R: Integer), Square(S: Integer) }
+            type Drawing: Fig
+            type Variants: Fig
+            """;
+        var decisions = $$"""
+            pure Size(fig: Fig): Integer
+              verify "size" {
+                (Fig.Circle(1)) == 1
+                (Fig.Square(2)) == 2
+              }
+            { return match fig { {{owner}}.Circle(r) => r, Fig.Square(s) => s } }
+
+            pure Area(fig: Fig): Integer
+              verify "area" {
+                (Fig.Circle(3)) == 3
+                (Fig.Square(4)) == 4
+              }
+            { return table (fig) { ({{owner}}.Circle(r)) => r, (Fig.Square(s)) => s } }
+            """;
+        string[] sources = local ? [library + "\n" + decisions]
+            : [library, "module Hf.App\nimport Hf.Lib as L { Fig, Drawing, Variants }\n" + decisions];
+        var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);
+        Assert.Empty(analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        var modules = analysis.Modules.ToList();
+        var paths = modules.Select(m => m.Name + ".trulic").ToArray();
+        var emitted = ExecutionStage.Run(modules, paths, null, VerificationPipeline.BuildReferences(), null, default);
+        Assert.Empty(emitted.Diagnostics);
+        Assert.Equal(4, emitted.Results.Count);
+        Assert.All(emitted.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+        var evaluator = CoreEvaluator.Build(modules, paths, config: null);
+        var comparison = CoreEvaluatorParity.Compare(emitted.Results, emitted.BranchTables, evaluator,
+            CoreEvaluatorParity.Run(evaluator, filter: null, default));
+        Assert.True(comparison.Compared == 4 && comparison.Mismatches.Count == 0, comparison.Report);
     }
 
     /// <summary>A type named <c>Variants</c> keeps its own reading, and an enum's holder stays an undefined name.</summary>
