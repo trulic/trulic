@@ -905,10 +905,16 @@ internal static class MatchArmSubsumption
     {
         if (match is null) throw new System.ArgumentNullException(nameof(match));
 
+        return CoveredVariants(match.Arms, payloadOf, analysis);
+    }
+
+    private static HashSet<string> CoveredVariants(
+        IReadOnlyList<MatchArmSyntax> candidates, PayloadResolver? payloadOf, ModuleAnalysis? analysis)
+    {
         var covered = new HashSet<string>(System.StringComparer.Ordinal);
         Dictionary<string, List<MatchArmSyntax>>? constrained = null;
 
-        foreach (var arm in match.Arms)
+        foreach (var arm in candidates)
         {
             var (variant, gap) = ArmCoverage(arm);
             if (variant is null) continue;
@@ -1553,8 +1559,10 @@ internal static class MatchArmSubsumption
         PayloadResolver? payloadOf = null,
         System.Func<string, string>? caseName = null,
         CoverageDomain? subjectDomain = null,
-        ModuleAnalysis? analysis = null)
+        ModuleAnalysis? analysis = null,
+        ReadOnlyIndexSet? without = null)
     {
+        var arms = without is { Count: > 0 } ? match.Arms.Where((_, i) => !without.Contains(i)).ToList() : match.Arms;
         var decided = DecisionOf(match, analysis);
         subjectIsBoolean |= decided.BooleanSubject;
 
@@ -1563,9 +1571,9 @@ internal static class MatchArmSubsumption
 
         var evidence = default(ClosureEvidence);
 
-        for (var i = 0; i < match.Arms.Count; i++)
+        for (var i = 0; i < arms.Count; i++)
         {
-            var arm = match.Arms[i];
+            var arm = arms[i];
 
             if (arm.Guard is not null || arm.Pattern is null)
                 continue;
@@ -1587,7 +1595,7 @@ internal static class MatchArmSubsumption
 
         if (subjectDomain is not null
             && Covers(subjectDomain,
-                match.Arms.Where(a => a.Guard is null).Select(a => a.Pattern).OfType<SyntaxView>().ToList(), analysis))
+                arms.Where(a => a.Guard is null).Select(a => a.Pattern).OfType<SyntaxView>().ToList(), analysis))
             return true;
 
         if (wantVariants && covered is not null && subjectVariants!.All(covered.Contains))
@@ -1595,7 +1603,7 @@ internal static class MatchArmSubsumption
 
         if (wantVariants && payloadOf is not null)
         {
-            var jointly = CoveredVariants(match, payloadOf, analysis);
+            var jointly = CoveredVariants(arms, payloadOf, analysis);
             if (caseName is not null)
                 jointly = new HashSet<string>(jointly.Select(caseName), System.StringComparer.Ordinal);
             if (subjectVariants!.All(jointly.Contains))
@@ -1605,15 +1613,15 @@ internal static class MatchArmSubsumption
         if (evidence.ClosesOption)
             return true;
 
-        if (evidence.HasNestedOption && ClosesOptionLayers(UnguardedPatterns(match), top: true))
+        if (evidence.HasNestedOption && ClosesOptionLayers(UnguardedPatterns(arms), top: true))
             return true;
 
         return subjectIsBoolean && evidence.ClosesBoolean;
     }
 
-    private static IEnumerable<SyntaxView?> UnguardedPatterns(MatchExpressionSyntax match)
+    private static IEnumerable<SyntaxView?> UnguardedPatterns(IReadOnlyList<MatchArmSyntax> arms)
     {
-        foreach (var arm in match.Arms)
+        foreach (var arm in arms)
             if (arm.Guard is null && arm.Pattern is not null)
                 yield return arm.Pattern;
     }

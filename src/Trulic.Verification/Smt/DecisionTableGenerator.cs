@@ -237,6 +237,7 @@ internal static class DecisionTableGenerator
             var constraints = new List<BoolExpr>();
             enc.CollectRefinements(columns, constraints);
             enc.CollectGuards(columns, site.Guards, lets, site.Scope, constraints);
+            var constrained = constraints.Count != 0;
             enc.CollectDomainAxioms(constraints);
             enc.CollectStringLengthFacts(columns, constraints);
             foreach (var c in constraints) solver.Assert(c);
@@ -250,6 +251,14 @@ internal static class DecisionTableGenerator
                     enc.RequireCompleteWitness();
                     return Verified(subject, ModuleVcClaim.DecisionTableReachability) with { Witness = enc.WitnessFrom(solver.Model, columns).Model };
                 case Status.UNSATISFIABLE:
+                    // Closure alone cannot rule out shadowing, for example when two columns read the same input.
+                    if (rowIndex > 0 && row.IsTrue && constrained
+                        && !hir.RemovableRows(table.Expression, [rowIndex]).Contains(rowIndex)
+                        && enc.CanMissEarlierRows(columns, prior, lets, site.Scope))
+                        return Verified(subject, ModuleVcClaim.DecisionTableReachability) with
+                        {
+                            Message = "No admitted input selects this arm. The decision needs it to cover the full input domain.",
+                        };
                     return new VerificationResult(
                         EntryName: subject.EntryName,
                         SourceFile: subject.SourceFile,
@@ -393,6 +402,19 @@ internal static class DecisionTableGenerator
 
         public Status CheckWitness(BoundedSolver solver, IReadOnlyList<Column> columns) =>
             _encoder.CheckWitness(solver, _encoder.DomainAxioms, WitnessTerms(columns));
+
+        public bool CanMissEarlierRows(IReadOnlyList<Column> columns, BoolExpr prior,
+            IReadOnlyDictionary<string, BoundExpr> lets, IReadOnlyDictionary<string, string> scope)
+        {
+            var domain = new List<BoolExpr>();
+            if (lets.Count > 0) CollectGuards(columns, [], lets, scope, domain);
+            CollectDomainAxioms(domain);
+            CollectStringLengthFacts(columns, domain);
+            using var solver = SolverBounds.NewSolver(_ctx);
+            foreach (var fact in domain) solver.Assert(fact);
+            solver.Assert(_ctx.MkNot(prior));
+            return _completeWitness && CheckWitness(solver, columns) == Status.SATISFIABLE;
+        }
 
         public void RequireCompleteWitness()
         {

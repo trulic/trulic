@@ -473,11 +473,6 @@ public sealed class OutcomeObligationTests : IDisposable
             Errors(Run(DeadOutcomeRuleTests.DeadElseSource)));
     }
 
-    /// <summary>
-    /// A table row no input reaches is dead code as a <c>match</c> arm is: it owes no row, and the branches inside
-    /// its result report nothing of their own. The table keeps its dead catch-all quiet, since the rows need it to
-    /// close the input; the <c>match</c> still reports its catch-all (#1913).
-    /// </summary>
     [Theory]
     [InlineData("table", "table row")]
     [InlineData("match", "match arm")]
@@ -507,12 +502,22 @@ public sealed class OutcomeObligationTests : IDisposable
         string[] expected =
         [
             $"TRULIC3022 17:5 Pick: {what} 2 (line 17) is unreachable: the conditions on lines 16 and 17 and the check on line 9 leave no input for it. Remove it.",
-            .. form == "table" ? [] : new[]
-            {
-                $"TRULIC3022 18:5 Pick: {what} 3 (line 18) is unreachable: the conditions on lines 16 and 17 and the check on line 9 leave no input for it. Remove it.",
-            },
         ];
-        Assert.Equal(expected, Errors(Run(source)));
+        var run = Run(source);
+        Assert.Equal(expected, Errors(run));
+        var reach = run.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability).OrderBy(r => r.Line);
+        Assert.Equal(new[]
+        {
+            (16, VerificationState.Verified, true),
+            (17, VerificationState.Failed, false),
+            (18, VerificationState.Verified, false),
+        }, reach.Select(r => (r.Line, r.State, r.Witness is not null)));
+        Assert.Equal("No admitted input selects this arm. The decision needs it to cover the full input domain.",
+            reach.Last().Message);
+        var owner = Assert.Single(TrulicCoverage.Compute(run), o => o.Target == "Audit.Dead.Pick");
+        var decision = owner.Outcomes.Where(o => o.Key.Line == 15).OrderBy(o => o.Key.OutcomeId);
+        Assert.Equal(new[] { CoverageEvidence.ByExample, CoverageEvidence.Dead, CoverageEvidence.Dead },
+            decision.Select(o => o.Evidence));
     }
 
     /// <summary>

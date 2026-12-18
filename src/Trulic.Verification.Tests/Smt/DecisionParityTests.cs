@@ -278,6 +278,32 @@ public class DecisionParityTests
     }
 
     [Theory]
+    [InlineData("kg")]
+    [InlineData("weight")]
+    public void ARepeatedInputCanShadowTheFallback(string column)
+    {
+        var run = Check(SourceModule.Parse($$"""
+            module Audit.Bands
+            pure Fee(kg: Integer): Integer
+              verify "rates" { (19) == 5
+                (21) == 12 }
+            {
+              if (kg < 0) { return 0 }
+              let weight = kg
+              return table (kg, {{column}}) {
+                (< 20, _) => 5
+                (_, >= 20) => 12
+                (_, _) => 0
+              }
+            }
+            """));
+        var reach = run.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability).ToList();
+        Assert.Equal(new[] { VerificationState.Verified, VerificationState.Verified, VerificationState.Failed },
+            reach.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, reach[2].Reason);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void EarlierReturnMakesTheFirstArmUnreachable(bool table)

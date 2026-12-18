@@ -52,7 +52,8 @@ internal static class ResultOutput
             AnsiConsole.MarkupLine($"       actual   [red]{Markup.Escape(result.Actual ?? "?")}[/]");
         }
         if (result.Message is not null
-            && (result.State != VerificationState.Verified || CarriesADomainNote(result) || LostEvidence(result) || result.Witness is not null))
+            && (result.State != VerificationState.Verified || CarriesADomainNote(result) || LostEvidence(result)
+                || result.Witness is not null || result.Claim == ModuleVcClaim.DecisionTableReachability))
         {
             AnsiConsole.MarkupLine($"       {Markup.Escape(result.Message).Replace("\n", "\n       ", StringComparison.Ordinal)}");
             if (result.Help is not null)
