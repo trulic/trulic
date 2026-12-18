@@ -40,7 +40,7 @@ public sealed class OptionPresenceTests
     [InlineData("return o != None && o.Value > 0 ? 1 : 0")]
     [InlineData("return o == None || o.Value > 0 ? 1 : 0")]
     [InlineData("if (b.O == None) { return 0 }\n  return b.O.Value")]
-    [InlineData("if (b.Xs.Head == None) { return 0 }\n  return b.Xs.Head.Value")]
+    [InlineData("if (b.Xs.FirstOrNone == None) { return 0 }\n  return b.Xs.FirstOrNone.Value")]
     [InlineData("if (o == None) { return 0 }\n  let n = o\n  return n.Value")]
     [InlineData("let s = Some(2)\n  return s.Value")]
     public void AGuardedValue_IsAccepted(string body) =>
@@ -60,7 +60,7 @@ public sealed class OptionPresenceTests
     [InlineData("return o != None || p != None ? o.Value : 0", 14, 37)]
     [InlineData("if (o == Some(3) || o == None) { return o.Value }\n  return 0", 14, 45)]
     [InlineData("return b.O.Value", 14, 14)]
-    [InlineData("return b.Xs.Head.Value", 14, 20)]
+    [InlineData("return b.Xs.FirstOrNone.Value", 14, 27)]
     [InlineData("return Id(o).Value", 14, 16)]
     public void AnUnguardedValue_IsRefusedAtTheMember(string body, int line, int column)
     {

@@ -589,7 +589,7 @@ public class ExpressionEmitterTests
         Assert.DoesNotContain(".containsKey(", code);
     }
 
-    /// <summary>The whole lowering of <c>items.Head</c> and
+    /// <summary>The whole lowering of
     /// <c>items.FirstOrNone</c>: the receiver is evaluated once, and LINQ is
     /// called statically, so a user <c>First</c> or <c>Any</c> cannot capture
     /// the call (#1102).</summary>
@@ -597,22 +597,6 @@ public class ExpressionEmitterTests
         "return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<global::Trulic.Runtime.Option<long>>(__call, __stage, __line, "
         + "(items is global::System.Collections.Generic.IEnumerable<long> __seq0 && global::System.Linq.Enumerable.Any<long>(__seq0) "
         + "? global::Trulic.Runtime.Option.Some<long>(global::System.Linq.Enumerable.First<long>(__seq0)) : default));";
-
-    [Fact]
-    public void Head_EmitsOptionWrappedFirst_EvaluatesReceiverOnce()
-    {
-        var source = """
-            module Test.Expr
-            pure Fn(items: List<Integer>): Option<Integer>
-            {
-              return items.Head
-            }
-            """;
-        var module = TrulicParser.Parse(source);
-        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
-
-        Assert.Equal(OptionWrappedFirst, Assert.Single(code.Split('\n'), line => line.Contains("__seq")).Trim());
-    }
 
     [Fact]
     public void FirstOrNone_EmitsOptionWrappedFirst_EvaluatesReceiverOnce()

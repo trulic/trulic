@@ -9,6 +9,27 @@ namespace Trulic.Lsp.Tests;
 public class HoverHandlerTests
 {
     [Theory]
+    [InlineData("FirstOrNone", "FirstOrNone: Option<Integer>")]
+    [InlineData("LastOrNone", "LastOrNone: Option<Integer>")]
+    [InlineData("any(x => x > 0)", "any(predicate): Boolean")]
+    [InlineData("all(x => x > 0)", "all(predicate): Boolean")]
+    [InlineData("get(0)", "get(index: Integer): Option<Integer>")]
+    public void ListMembersShowTheResult(string expression, string signature)
+    {
+        const string uri = "file:///list-hover.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, $$"""
+            module Test.Hover
+            pure Check(xs: List<Integer>): Boolean {
+              let a = xs.{{expression}}
+              return a == a
+            }
+            """);
+
+        Assert.Equal("```trulic\nList<Integer>." + signature + "\n```", HoverProvider.GetHover(workspace, uri, 3, 14)?.Markdown);
+    }
+
+    [Theory]
     [InlineData("Zone.Utc", "`Zone.Utc` rules out every kind of `DaylightSavingFault` at this call.")]
     [InlineData("zone", "This call can reject with `DaylightSavingFault`. A parameter or other input can carry any value of its type. `Zone.Utc` and `Zone.FixedOffset(hours, minutes)` rule out both kinds.")]
     public void TemporalCall_HoverDescribesTheSite(string argument, string expected)

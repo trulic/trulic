@@ -128,7 +128,7 @@ public sealed partial class CoreLowererTests
 
         shape LastView {
           Last: Option<Integer>
-          example Sample { Last: Subject.Sample.Items.Last }
+          example Sample { Last: Subject.Sample.Items.LastOrNone }
         }
 
         pure LowMessage(): String
@@ -211,7 +211,7 @@ public sealed partial class CoreLowererTests
     {
         var view = Declaration<CoreShape>(Lower(Writing), "LastView");
         var last = Assert.IsType<CoreIntrinsicCall>(view.Examples.Single().Fields.Single().Value);
-        Assert.Equal("Last", last.Name);
+        Assert.Equal("LastOrNone", last.Name);
         var items = Assert.IsType<CoreMember>(Assert.Single(last.Arguments));
         Assert.Equal("Items", items.Member);
         var example = Assert.IsType<CoreSymbolRef>(items.Object);
@@ -281,14 +281,14 @@ public sealed partial class CoreLowererTests
             import Links.Data as D { Subject }
             shape LastView {
               Last: Option<Integer>
-              example Sample { Last: D.Subject.Sample.Items.Last }
+              example Sample { Last: D.Subject.Sample.Items.LastOrNone }
             }
             """;
         var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(data), TrulicParser.Parse(use)]);
         Assert.Empty(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
         var view = CoreLowerer.Lower(result.Hir.Single(module => module.Name == "Links.Reader")).DeclarationsOf<CoreShape>().Single();
         var last = Assert.IsType<CoreIntrinsicCall>(view.Examples.Single().Fields.Single().Value);
-        Assert.Equal("Last", last.Name);
+        Assert.Equal("LastOrNone", last.Name);
         var items = Assert.IsType<CoreMember>(Assert.Single(last.Arguments));
         Assert.Equal("Items", items.Member);
         var example = Assert.IsType<CoreSymbolRef>(items.Object);

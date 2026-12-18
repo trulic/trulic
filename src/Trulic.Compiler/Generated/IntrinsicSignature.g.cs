@@ -411,16 +411,13 @@ internal sealed class __Trulic18IntrinsicSignatureWireForm : global::System.Text
             case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithReceiver __w13:
                 writer.WriteString("$type", "ReplaceWithReceiver");
                 break;
-            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead __w14:
-                writer.WriteString("$type", "ReplaceWithHead");
-                break;
-            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseResult __w15:
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseResult __w14:
                 writer.WriteString("$type", "ReverseResult");
                 break;
-            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseReceiver __w16:
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseReceiver __w15:
                 writer.WriteString("$type", "ReverseReceiver");
                 break;
-            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithEquality __w17:
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithEquality __w16:
                 writer.WriteString("$type", "ReplaceWithEquality");
                 break;
         }
@@ -433,18 +430,18 @@ internal sealed class __Trulic18IntrinsicSignatureWireForm : global::System.Text
         writer.WriteStartObject();
         switch (value)
         {
-            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.Exact __w18:
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.Exact __w17:
                 writer.WriteString("$type", "Exact");
                 writer.WritePropertyName("TypeName");
-                writer.WriteStringValue(__w18.TypeName);
+                writer.WriteStringValue(__w17.TypeName);
                 break;
-            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.MapKey __w19:
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.MapKey __w18:
                 writer.WriteString("$type", "MapKey");
                 break;
-            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.MapValue __w20:
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.MapValue __w19:
                 writer.WriteString("$type", "MapValue");
                 break;
-            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.Element __w21:
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.Element __w20:
                 writer.WriteString("$type", "Element");
                 break;
         }

@@ -41,10 +41,10 @@ public class NumericNarrowingAnalyzerTests
             type Quantity: Integer
 
             pure AliasFirst(q: Quantity): Option<Quantity> {
-              return [q, 1].Last
+              return [q, 1].LastOrNone
             }
             pure BaseFirst(q: Quantity): Option<Quantity> {
-              return [1, q].Last
+              return [1, q].LastOrNone
             }
             """);
 
@@ -63,7 +63,7 @@ public class NumericNarrowingAnalyzerTests
 
             pure Alias(q: Quantity): Option<Quantity> {
               let values: List<Quantity> = [1, q]
-              return values.Last
+              return values.LastOrNone
             }
             pure Base(q: Quantity): Integer {
               let values: List<Integer> = [1, q]
@@ -96,19 +96,19 @@ public class NumericNarrowingAnalyzerTests
             type Second: Integer
 
             pure Siblings(first: First, second: Second): Option<First> {
-              return [first, second].Last
+              return [first, second].LastOrNone
             }
             pure Nested(whole: Integer, part: Decimal): Option<List<Integer>> {
-              return [[whole], [part]].Last
+              return [[whole], [part]].LastOrNone
             }
             pure Incompatible(): Option<Integer> {
-              return [1, "s"].Last
+              return [1, "s"].LastOrNone
             }
             pure Unknown(value: First): Option<First> {
-              return [missing, value].Last
+              return [missing, value].LastOrNone
             }
             pure Homogeneous(left: First, right: First): Option<First> {
-              return [left, right].Last
+              return [left, right].LastOrNone
             }
             """);
 

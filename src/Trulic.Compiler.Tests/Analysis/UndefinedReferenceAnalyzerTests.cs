@@ -1485,7 +1485,7 @@ public class UndefinedReferenceAnalyzerTests
     [InlineData("an enclosing let", "match s {\n    Point => n\n    Circle(r) => r\n  }")]
     [InlineData(
         "a lambda parameter",
-        "[1].map(x => match s {\n    Point => x\n    Circle(r) => r\n  }).Head")]
+        "[1].map(x => match s {\n    Point => x\n    Circle(r) => r\n  }).FirstOrNone")]
     [InlineData(
         "a guard over a binding",
         "match s {\n    Circle(r) when r > n => r\n    _ => n\n  }")]
@@ -1583,7 +1583,7 @@ public class UndefinedReferenceAnalyzerTests
     [Theory]
     [InlineData("Where", "filter")]
     [InlineData("Aggregate", "fold")]
-    [InlineData("First", "Head")]
+    [InlineData("First", "FirstOrNone")]
     [InlineData("OrderBy", "sort")]
     public void KnownLinqSynonyms_SuggestTheTrulicIntrinsic(string linqName, string intrinsic)
     {
@@ -1611,7 +1611,7 @@ public class UndefinedReferenceAnalyzerTests
             ("Select(i => i)", "map"),
             ("Where(i => true)", "filter"),
             ("Aggregate(i => i)", "fold"),
-            ("First()", "Head"),
+            ("First()", "FirstOrNone"),
             ("FirstOrDefault()", "FirstOrNone"),
             ("OrderBy(i => i)", "sort"),
             ("Count()", "Length"),
@@ -1835,7 +1835,7 @@ public class UndefinedReferenceAnalyzerTests
     [Theory]
     [InlineData("n")]
     [InlineData("true ? n : 0")]
-    [InlineData("[n].Head.Value")]
+    [InlineData("[n].FirstOrNone.Value")]
     public void ConstructExpectation_CannotReadAFunctionParameter(string value)
     {
         var source = $$"""

@@ -40,7 +40,7 @@ internal static class FieldNameAnalyzer
 
     private sealed record Written(SourceLocation Location, IReadOnlyList<Segment> Path, Owner? Owner, bool Condition = false);
 
-    private sealed record Segment(string Name, BoundExpr? Index);
+    private sealed record Segment(string Name, BoundExpr? Index, SourceLocation? Location = null);
 
     private sealed record Owner(BoundType? Type, string? Name = null, IReadOnlyList<string>? Fields = null);
 
@@ -201,7 +201,7 @@ internal static class FieldNameAnalyzer
     }
 
     private static Written Name(BoundFieldInit field, Owner? owner) =>
-        new(field.Location, [.. field.Path.Select(name => new Segment(name, null))], owner);
+        new(field.Location, [.. field.Path.Select((name, i) => new Segment(name, null, field.WrittenPartSpan(i)?.Start))], owner);
 
     private static Written? Name(BoundExpr assignment, Owner? owner) => HirBinder.Unwrap(assignment) switch
     {
@@ -496,6 +496,10 @@ internal static class FieldNameAnalyzer
         var segment = name.Path[at];
         var owner = type.Name.Format();
         var receiver = ((BoundTypeIdentity.BuiltIn)builtIn.Identity).Name;
+        if (reads && segment.Location is { } location
+            && MemberSpellings.CollectionReplacement(segment.Name) is { } replacement
+            && IntrinsicMemberCalls.ZeroArgument(replacement) && IntrinsicReceivers.Carries(receiver, replacement))
+            return MemberSpellings.OldSpelling(segment.Name, location);
         var members = IntrinsicReceivers.MembersOf(receiver)
             .Where(member => ScalarMemberPatterns.MemberTypeOf(type, member, name.Location, analysis) is not null)
             .ToList();

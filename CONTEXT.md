@@ -82,7 +82,7 @@ A closed set of named constants, exhaustively matched, compiled to a host `enum`
 _Avoid_: enumeration type, flags, constant set.
 
 **Value member** (and **call member**):
-A built-in member that takes no argument is a value: spelled in PascalCase and written without parentheses, as a field is (`s.Length`, `xs.Head`, `m.Keys`, `d.StartOfMonth`), so a field pattern over a scalar reads it with the same spelling (`String { Length: 0 }`). A member that takes an argument is a call, spelled in lowercase with parentheses (`xs.take(2)`). A declaration's own field or case of the same name wins over a built-in member. The old lowercase spelling, or a value written as a call, is `TRULIC2175`, which `trulic compile fix` rewrites.
+A built-in member that takes no argument is a value: spelled in PascalCase and written without parentheses, as a field is (`s.Length`, `xs.FirstOrNone`, `m.Keys`, `d.StartOfMonth`), so a field pattern over a scalar reads it with the same spelling (`String { Length: 0 }`). A member that takes an argument is a call, spelled in lowercase with parentheses (`xs.take(2)`). A declaration's own field or case of the same name wins over a built-in member. The old lowercase spelling, or a value written as a call, is `TRULIC2175`, which `trulic compile fix` rewrites.
 _Avoid_: property, getter, zero-arity call.
 
 **Error**:

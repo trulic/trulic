@@ -510,13 +510,13 @@ public class CodeGenExecutionTests
             type Quantity: Integer
 
             pure ReadSecond(values: List<Rational>): Rational { return values[1] }
-            pure Numeric(): Rational { return match [1, 2.5].Last { Some(value) => value, None => 0.0 } }
-            pure NumericReverse(): Rational { return match [2.5, 1].Last { Some(value) => value, None => 0.0 } }
+            pure Numeric(): Rational { return match [1, 2.5].LastOrNone { Some(value) => value, None => 0.0 } }
+            pure NumericReverse(): Rational { return match [2.5, 1].LastOrNone { Some(value) => value, None => 0.0 } }
             pure NumericUfcs(): Rational { return [1, 2.5].ReadSecond() }
             pure Alias(): Integer {
               let q: Quantity = 2
               let values: List<Quantity> = [1, q]
-              return match values.Last { Some(value) => value.Value, None => 0 }
+              return match values.LastOrNone { Some(value) => value.Value, None => 0 }
             }
             pure Base(): Integer {
               let q: Quantity = 2
@@ -1885,7 +1885,7 @@ public class CodeGenExecutionTests
                 init { Final: None }
 
                 Event {
-                  Added evt: _ => with { Final: evt.Items.Last }
+                  Added evt: _ => with { Final: evt.Items.LastOrNone }
                 }
               }
             }
@@ -2069,7 +2069,7 @@ public class CodeGenExecutionTests
 
             pure LastSample(items: List<Integer>): Option<Integer>
             {
-              return items.Last
+              return items.LastOrNone
 
               verify "last" {
                 (Subject.Sample.Items) == Some(2)
@@ -2564,7 +2564,7 @@ public class CodeGenExecutionTests
             module Test.Heads
 
             pure SameHead(a: List<Integer>, b: List<Integer>): Boolean {
-              return a.Head == b.Head
+              return a.FirstOrNone == b.FirstOrNone
             }
             """);
 

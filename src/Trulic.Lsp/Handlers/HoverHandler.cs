@@ -35,8 +35,8 @@ public static class HoverProvider
         var module = snapshot.Module;
         if (module is not null && IsOnModuleName(snapshot, module, line, column))
             return new HoverResult(FormatModule(source!.Name, module).ReplaceLineEndings("\n"));
-        if (TemporalCallHover(snapshot, line, column) is { } timeCall)
-            return timeCall;
+        if (MemberHover(snapshot, line, column) is { } memberHover)
+            return memberHover;
 
         var result = SymbolFinder.FindSymbolAtPosition(snapshot, line, column);
         if (result is null)
@@ -89,11 +89,26 @@ public static class HoverProvider
         return new HoverResult(markdown.ReplaceLineEndings("\n"));
     }
 
-    private static HoverResult? TemporalCallHover(DocumentSnapshot snapshot, int line, int column)
+    private static HoverResult? MemberHover(DocumentSnapshot snapshot, int line, int column)
     {
         var token = snapshot.Tokens.FirstOrDefault(t => t.Line == line
             && t.Column <= column && t.EndLine == line && column < t.EndColumn);
-        if (token is null || !TemporalMembers.CallNames.Contains(token.Value) || snapshot.Hir is not { } module) return null;
+        if (token is null || snapshot.Hir is not { } module) return null;
+        if (token.Value is "FirstOrNone" or "LastOrNone" or "any" or "all" or "get"
+            && MemberSurfaceAnalyzer.BuiltInReceiverAt(module, token.Value, new SourceLocation(line, token.Column)) is { } type)
+        {
+            var element = type.TypeArguments.Count > 0 ? type.TypeArguments[0].Name.Format() : null;
+            var signature = token.Value switch
+            {
+                "FirstOrNone" or "LastOrNone" => $"{token.Value}: Option<{element}>",
+                "any" or "all" => $"{token.Value}(predicate): Boolean",
+                "get" when type.Name.Head == "List" => $"get(index: Integer): Option<{element}>",
+                _ => null,
+            };
+            if (signature is not null)
+                return new HoverResult($"```trulic\n{type.Name.Format()}.{signature}\n```");
+        }
+        if (!TemporalMembers.CallNames.Contains(token.Value)) return null;
 
         return module.TemporalCallEndingAt(token.Value, new SourceLocation(token.EndLine, token.EndColumn)) is var (member, description)
             ? new HoverResult($"```trulic\n{member.Receiver}{TemporalMembers.Spelling(member)}: {member.Result}\n```\n\n{description}")

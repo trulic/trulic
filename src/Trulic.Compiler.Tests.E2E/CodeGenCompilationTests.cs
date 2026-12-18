@@ -2717,7 +2717,7 @@ public class CodeGenCompilationTests
 
             pure BothPresent(a: List<Integer>, b: List<Integer>): Boolean
             {
-              return a.Head == b.Head
+              return a.FirstOrNone == b.FirstOrNone
 
               verify "same heads" {
                 ([1, 2], [1, 9]) == true

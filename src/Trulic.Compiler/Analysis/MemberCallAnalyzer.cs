@@ -111,9 +111,9 @@ internal static class MemberCallAnalyzer
                              && IsUnaryCollectionCall(HirBinder.Unwrap(collection), "filter", hir):
                         diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.FirstMatchByIndex,
-                            "`[0]` throws if the filtered list is empty; `.Head` returns an `Option` that a `match` handles.",
+                            "`[0]` throws if the filtered list is empty; `.FirstOrNone` returns an `Option` that a `match` handles.",
                             DiagnosticSeverity.Info, index.Location)
-                        { Help = "use `.Head` in place of `[0]` and match its `Some` and `None`" });
+                        { Help = "use `.FirstOrNone` in place of `[0]` and match its `Some` and `None`" });
                         break;
                     case BoundMemberAccess { Member: "Length", Object: var obj } length
                         when length.WrittenMemberAccess is not null

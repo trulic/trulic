@@ -26,7 +26,7 @@ public static class IntrinsicCallPolicyFunctions
     internal static SignatureLookup Lookup__Body(string name)
     {
         #line default
-        #line 60 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 191 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject0 = name;
         {
             if (@__trulic_match_subject0 is "startsWith")
@@ -57,16 +57,12 @@ public static class IntrinsicCallPolicyFunctions
                 return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.StringListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseReceiver));
         }
         {
-            if (@__trulic_match_subject0 is "Last")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead));
-        }
-        {
-            if (@__trulic_match_subject0 is "Head")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last")));
+            if (@__trulic_match_subject0 is "LastOrNone")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("FirstOrNone")));
         }
         {
             if (@__trulic_match_subject0 is "FirstOrNone")
-                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last")));
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("LastOrNone")));
         }
         {
             if (@__trulic_match_subject0 is "Distinct")
@@ -113,7 +109,7 @@ public static class IntrinsicCallPolicyFunctions
     internal static CollectionOperationLookup CollectionOperationOf__Body(string name)
     {
         #line default
-        #line 392 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 519 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject1 = name;
         {
             if (@__trulic_match_subject1 is "add")
@@ -176,23 +172,7 @@ public static class IntrinsicCallPolicyFunctions
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
         }
         {
-            if (@__trulic_match_subject1 is "exists")
-                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "some")
-                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
-        }
-        {
             if (@__trulic_match_subject1 is "all")
-                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "forall")
-                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
-        }
-        {
-            if (@__trulic_match_subject1 is "every")
                 return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
         }
         {
@@ -231,7 +211,7 @@ public static class IntrinsicCallPolicyFunctions
     internal static bool IsCollatedSort__Body(string name, long arity)
     {
         #line default
-        #line 739 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 672 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "sort")) && (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(arity, 2)));
         #line default
     }
@@ -251,7 +231,7 @@ public static class IntrinsicCallPolicyFunctions
     internal static ArgumentLookup ArgumentsOf__Body(string kind, string member)
     {
         #line default
-        #line 757 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 726 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column2 = kind;
         string @__trulic_match_column3 = member;
         {
@@ -421,7 +401,7 @@ public static class IntrinsicCallPolicyFunctions
     internal static ResultLookup ResultOf__Body(string kind, string member)
     {
         #line default
-        #line 849 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 800 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column4 = kind;
         string @__trulic_match_column5 = member;
         {
@@ -528,7 +508,7 @@ public static class IntrinsicCallPolicyFunctions
     internal static HostSpellingLookup HostSpelling__Body(string name, string comparison, long arguments, bool onString)
     {
         #line default
-        #line 919 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 875 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column6 = name;
         string @__trulic_match_column7 = comparison;
         long @__trulic_match_column8 = ((long)(arguments));
@@ -547,7 +527,7 @@ public static class IntrinsicCallPolicyFunctions
         }
         {
             if (@__trulic_match_column6 is "First")
-                return HostSpellingLookup.Found("Head");
+                return HostSpellingLookup.Found("FirstOrNone");
         }
         {
             if (@__trulic_match_column6 is "FirstOrDefault")

@@ -692,7 +692,7 @@ public static class UndefinedReferenceAnalyzer
                     continue;
                 CheckMemberCall(
                     member, callee.Location, SegmentLocation(callee, parts.Count - 1), context,
-                    call.Arguments);
+                    call);
                 continue;
             }
 
@@ -1864,7 +1864,7 @@ public static class UndefinedReferenceAnalyzer
         else if (callee.WrittenMemberAccess is (var receiverObj, var memberName))
         {
             CheckMemberCall(
-                memberName, callee.Location, MemberLocation(callee), context, call.Arguments,
+                memberName, callee.Location, MemberLocation(callee), context, call,
                 onString: HirBinder.Unwrap(receiverObj).WrittenName == "string");
             Walk(receiverObj, scope, context);
         }
@@ -2193,14 +2193,17 @@ public static class UndefinedReferenceAnalyzer
 
     private static void CheckMemberCall(
         string memberName, SourceLocation location, SourceLocation nameAt, Context context,
-        ImmutableArray<BoundExpr> callArguments, bool onString = false)
+        BoundCall call, bool onString = false)
     {
+        var callArguments = call.Arguments;
         var arguments = callArguments.Length > 0;
         if (IntrinsicMemberCalls.IsReserved(memberName) || context.IsFunction(memberName))
             return;
         if (RefusePrivate(memberName, location, context))
             return;
-        // A member renamed by #1249 names its new spelling, and the fix.
+        if (MemberSpellings.CollectionReplacement(memberName) is not null
+            && MemberSurfaceAnalyzer.RetiredCollectionMember(call, context.Hir.ScopeAt(call), context.Hir) is not null)
+            return;
         if (MemberSpellings.CurrentOf(memberName) is not null)
         {
             context.Diagnostics.Add(MemberSpellings.OldSpelling(memberName, nameAt));

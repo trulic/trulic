@@ -56,7 +56,7 @@ pure Nearest(couriers: List<Courier>, radiusKm: Integer): Dispatch {
 
 /// A queued job goes to the first free courier in queue order, however far.
 pure FirstInQueue(queue: List<Courier>): Dispatch {
-  return match queue.filter(c => c.Free).Head {
+  return match queue.filter(c => c.Free).FirstOrNone {
     Some(c) => Dispatch.Assigned(c.Id)
     None => Dispatch.Unassigned
   }

@@ -55,11 +55,6 @@ public closed record MutationContract : global::System.IComparable<MutationContr
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16MutationContract15ReplaceWithHeadCaseWireForm))]
-        public sealed record ReplaceWithHead() : MutationContract, global::Trulic.Runtime.Internal.IDeclaredVariant
-        {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
-        }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16MutationContract13ReverseResultCaseWireForm))]
         public sealed record ReverseResult() : MutationContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
@@ -85,20 +80,18 @@ public closed record MutationContract : global::System.IComparable<MutationContr
         {
             Variants.ReplaceMember _ => 0,
             Variants.ReplaceWithReceiver _ => 1,
-            Variants.ReplaceWithHead _ => 2,
-            Variants.ReverseResult _ => 3,
-            Variants.ReverseReceiver _ => 4,
-            Variants.ReplaceWithEquality _ => 5,
+            Variants.ReverseResult _ => 2,
+            Variants.ReverseReceiver _ => 3,
+            Variants.ReplaceWithEquality _ => 4,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
         {
             Variants.ReplaceMember _ => 0,
             Variants.ReplaceWithReceiver _ => 1,
-            Variants.ReplaceWithHead _ => 2,
-            Variants.ReverseResult _ => 3,
-            Variants.ReverseReceiver _ => 4,
-            Variants.ReplaceWithEquality _ => 5,
+            Variants.ReverseResult _ => 2,
+            Variants.ReverseReceiver _ => 3,
+            Variants.ReplaceWithEquality _ => 4,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -118,7 +111,6 @@ public closed record MutationContract : global::System.IComparable<MutationContr
 
     public static MutationContract ReplaceMember(string name) => new Variants.ReplaceMember(name);
     public static readonly MutationContract ReplaceWithReceiver = new Variants.ReplaceWithReceiver();
-    public static readonly MutationContract ReplaceWithHead = new Variants.ReplaceWithHead();
     public static readonly MutationContract ReverseResult = new Variants.ReverseResult();
     public static readonly MutationContract ReverseReceiver = new Variants.ReverseReceiver();
     public static readonly MutationContract ReplaceWithEquality = new Variants.ReplaceWithEquality();
@@ -138,7 +130,7 @@ public closed record MutationContract : global::System.IComparable<MutationContr
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors); }
         if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReplaceWithHead, ReverseResult, ReverseReceiver, ReplaceWithEquality" })); return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReverseResult, ReverseReceiver, ReplaceWithEquality" })); return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors); }
         switch (__tag)
         {
             case "ReplaceMember":
@@ -159,10 +151,6 @@ public closed record MutationContract : global::System.IComparable<MutationContr
             {
                 return global::Trulic.Runtime.ParseResult.Success<MutationContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceWithReceiver);
             }
-            case "ReplaceWithHead":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<MutationContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceWithHead);
-            }
             case "ReverseResult":
             {
                 return global::Trulic.Runtime.ParseResult.Success<MutationContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReverseResult);
@@ -176,7 +164,7 @@ public closed record MutationContract : global::System.IComparable<MutationContr
                 return global::Trulic.Runtime.ParseResult.Success<MutationContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceWithEquality);
             }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReplaceWithHead, ReverseResult, ReverseReceiver, ReplaceWithEquality" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReverseResult, ReverseReceiver, ReplaceWithEquality" }));
                 return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors);
         }
     }
@@ -221,16 +209,13 @@ internal sealed class __Trulic16MutationContractWireForm : global::System.Text.J
             case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithReceiver __w1:
                 writer.WriteString("$type", "ReplaceWithReceiver");
                 break;
-            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead __w2:
-                writer.WriteString("$type", "ReplaceWithHead");
-                break;
-            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseResult __w3:
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseResult __w2:
                 writer.WriteString("$type", "ReverseResult");
                 break;
-            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseReceiver __w4:
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseReceiver __w3:
                 writer.WriteString("$type", "ReverseReceiver");
                 break;
-            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithEquality __w5:
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithEquality __w4:
                 writer.WriteString("$type", "ReplaceWithEquality");
                 break;
         }
@@ -354,47 +339,6 @@ internal sealed class __Trulic16MutationContract19ReplaceWithReceiverCaseWireFor
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithReceiver>(errors); }
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithReceiver>(errors); }
         return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithReceiver>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithReceiver());
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic16MutationContract15ReplaceWithHeadCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead>
-{
-    public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        int __depth = reader.CurrentDepth;
-        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead> parsed;
-        try
-        {
-            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
-        }
-        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
-        {
-            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
-        }
-        if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReplaceWithHead", parsed.Errors, __depth > 0);
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        try
-        {
-            writer.WriteStartObject(); writer.WriteEndObject();
-        }
-        catch (global::Trulic.Runtime.AliasValidationException)
-        {
-            throw new global::System.Text.Json.JsonException("Cannot serialize invalid MutationContract.ReplaceWithHead.");
-        }
-    }
-
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead>(errors); }
-        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead>(errors); }
-        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead());
     }
 }
 

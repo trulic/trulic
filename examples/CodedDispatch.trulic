@@ -23,7 +23,7 @@ pure CountryField(code: String): String {
 
 /// The final tag, when the route has any tags.
 pure FinalTag(tags: List<String>): Option<String> {
-  return tags.Last
+  return tags.LastOrNone
 
   verify "returns the final tag" { (["bulk", "fragile"]) == Some("fragile") }
   verify "keeps absence explicit" { ([]) == None }

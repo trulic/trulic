@@ -101,7 +101,7 @@ public sealed class IntrinsicCallAnalyzerTests
             """));
 
     /// <summary>The program of #1110: a <c>String</c> does not carry
-    /// <c>Head</c>, so the receiver rule refuses it (TRULIC2122, #1133).
+    /// <c>FirstOrNone</c>, so the receiver rule refuses it (TRULIC2122, #1133).
     /// <see cref="ACallResultReceiver_IsNamedAsWrittenOnEachShape"/> pins the
     /// receiver text where TRULIC2120 names it.</summary>
     [Fact]
@@ -112,7 +112,7 @@ public sealed class IntrinsicCallAnalyzerTests
 
             pure F(xs: List<String>): Integer
             {
-              let y = xs.map(x => x.toLower(Locale.Invariant)).Head.Value.Head
+              let y = xs.map(x => x.toLower(Locale.Invariant)).FirstOrNone.Value.FirstOrNone
               return 0
 
               verify "row" { (["Ab"]) == 0 }
@@ -121,7 +121,7 @@ public sealed class IntrinsicCallAnalyzerTests
 
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "'Head' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).",
+            "'FirstOrNone' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new SourceLocation(5, 11), diagnostic.Location);
     }
@@ -132,11 +132,11 @@ public sealed class IntrinsicCallAnalyzerTests
     /// conditional (#1110).
     /// </summary>
     [Theory]
-    [InlineData("xs.Head.Value.Head", "xs.Head.Value")]
-    [InlineData("Holder.Sample.Xs.get(0).Value.Head", "Holder.Sample.Xs.get(…).Value")]
-    [InlineData("xs.map(x => x).Reverse.Head.Value.Head", "xs.map(…).Reverse.Head.Value")]
-    [InlineData("Holder.Sample.Xs.map(x => x).Head.Value.Head", "Holder.Sample.Xs.map(…).Head.Value")]
-    [InlineData("(b ? xs : xs).Head.Value.Head", "(… ? … : …).Head.Value")]
+    [InlineData("xs.FirstOrNone.Value.FirstOrNone", "xs.FirstOrNone.Value")]
+    [InlineData("Holder.Sample.Xs.get(0).Value.FirstOrNone", "Holder.Sample.Xs.get(…).Value")]
+    [InlineData("xs.map(x => x).Reverse.FirstOrNone.Value.FirstOrNone", "xs.map(…).Reverse.FirstOrNone.Value")]
+    [InlineData("Holder.Sample.Xs.map(x => x).FirstOrNone.Value.FirstOrNone", "Holder.Sample.Xs.map(…).FirstOrNone.Value")]
+    [InlineData("(b ? xs : xs).FirstOrNone.Value.FirstOrNone", "(… ? … : …).FirstOrNone.Value")]
     public void ACallResultReceiver_IsNamedAsWrittenOnEachShape(string expression, string described)
     {
         var diagnostic = Assert.Single(ReceiverErrors($$"""
@@ -168,12 +168,12 @@ public sealed class IntrinsicCallAnalyzerTests
             """));
 
         Assert.Equal(
-            ("TRULIC2120", $"`Head` requires a `List<T>` receiver, and `{described}` has type `Order`."),
+            ("TRULIC2120", $"`FirstOrNone` requires a `List<T>` receiver, and `{described}` has type `Order`."),
             (diagnostic.Code, diagnostic.Message));
     }
 
     /// <summary>A collection operation on a declared type that is not a collection names the receivers it takes, as
-    /// `Head` does; before, `map` reached the emitted C# untyped.</summary>
+    /// `FirstOrNone` does; before, `map` reached the emitted C# untyped.</summary>
     [Theory]
     [InlineData("xs.map(a => a).Length", "`map` requires a `List<T>` or `Map<K, V>` receiver, and `xs` has type `Box`.")]
     [InlineData("xs.count(a => true)", "`count` requires a `List<T>`, `Map<K, V>` or `String` receiver, and `xs` has type `Box`.")]
@@ -230,8 +230,8 @@ public sealed class IntrinsicCallAnalyzerTests
 
             pure F(s: String, xs: List<String>, o: Option<String>): Integer
             {
-              let e = xs.map(x => x).Head.Value.Keys
-              let h = xs.Head.Value.Keys
+              let e = xs.map(x => x).FirstOrNone.Value.Keys
+              let h = xs.FirstOrNone.Value.Keys
               let i = o.Value.Keys
               let g = (s == "a" ? s : s).Keys
               return 0
@@ -240,7 +240,7 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """).Select(d => $"{d.Code}|{d.Location.Line}:{d.Location.Column}|{d.Message}");
 
-        const string NotOnString = "'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).";
+        const string NotOnString = "'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).";
         Assert.Equal(
             [
                 $"TRULIC2122|5:11|{NotOnString}",
@@ -285,7 +285,7 @@ public sealed class IntrinsicCallAnalyzerTests
 
         Assert.Equal(
             [
-                "TRULIC2122|12:11|'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).",
+                "TRULIC2122|12:11|'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).",
                 "TRULIC2122|13:11|'Keys' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.",
                 "TRULIC2122|14:11|'Keys' is not a member of 'Option'. 'Option' carries no intrinsic member; every value carries 'Text'.",
                 "TRULIC2122|15:11|'Keys' is not a member of 'Boolean'. 'Boolean' carries no intrinsic member; every value carries 'Text'.",
@@ -419,7 +419,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "'startsWith' is not a member of 'List'. 'List' carries Distinct, FirstOrNone, Flatten, Head, Last, Length and 23 more (the reference lists them).",
+            "'startsWith' is not a member of 'List'. 'List' carries Distinct, FirstOrNone, Flatten, LastOrNone, Length, Reverse and 18 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new SourceLocation(13, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
@@ -788,7 +788,7 @@ public sealed class IntrinsicCallAnalyzerTests
 
             pure LastArity(items: List<Integer>): Option<Integer>
             {
-              return items.Last(1)
+              return items.LastOrNone(1)
 
               verify "sample" { ([1]) == Some(1) }
             }
@@ -828,7 +828,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2122", diagnostic.Code);
                 Assert.Equal(
-                    "'remove' is not a member of 'List'. 'List' carries Distinct, FirstOrNone, Flatten, Head, Last, Length and 23 more (the reference lists them).",
+                    "'remove' is not a member of 'List'. 'List' carries Distinct, FirstOrNone, Flatten, LastOrNone, Length, Reverse and 18 more (the reference lists them).",
                     diagnostic.Message);
                 Assert.Equal(30, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
@@ -838,11 +838,11 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2175", diagnostic.Code);
                 Assert.Equal(
-                    "`Last` is a value, not a call: write `.Last` without parentheses. It takes no argument.",
+                    "`LastOrNone` is a value, not a call: write `.LastOrNone` without parentheses. It takes no argument.",
                     diagnostic.Message);
                 Assert.Equal(9, diagnostic.Location.Line);
                 Assert.Equal(16, diagnostic.Location.Column);
-                Assert.Equal(4, diagnostic.Length);
+                Assert.Equal(10, diagnostic.Length);
             },
             diagnostic =>
             {
@@ -924,7 +924,7 @@ public sealed class IntrinsicCallAnalyzerTests
 
             pure LastLabel(): String
             {
-              return Subject.Sample.Label.Last
+              return Subject.Sample.Label.LastOrNone
 
               verify "sample" { () == "abc" }
             }
@@ -933,7 +933,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "'Last' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).",
+            "'LastOrNone' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new SourceLocation(10, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
@@ -957,7 +957,7 @@ public sealed class IntrinsicCallAnalyzerTests
               verify "index" { () == Map<String, Integer> { "x": 1 } }
             }
             pure Final(): Option<Integer> {
-              return Items().Last
+              return Items().LastOrNone
 
               verify "final" { () == Some(1) }
             }
@@ -1026,7 +1026,7 @@ public sealed class IntrinsicCallAnalyzerTests
 
             pure Final(values: Numbers): Option<Integer>
             {
-              return values.Last
+              return values.LastOrNone
 
               verify "final" { ([1]) == Some(1) }
             }
@@ -1065,7 +1065,7 @@ public sealed class IntrinsicCallAnalyzerTests
 
             pure Indexed(rows: List<Integer>): Option<Integer>
             {
-              return rows[0].Last
+              return rows[0].LastOrNone
 
               verify "sample" { ([1]) == Some(1) }
             }
@@ -1092,7 +1092,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 // The receiver rule owns a kind that does not carry the
                 // member, so the fault is TRULIC2122 alone (#1133).
                 Assert.Equal("TRULIC2122", indexed.Code);
-                Assert.Equal("'Last' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.", indexed.Message);
+                Assert.Equal("'LastOrNone' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.", indexed.Message);
                 Assert.Equal(new SourceLocation(5, 10), indexed.Location);
                 Assert.Equal(1, indexed.Length);
             });
@@ -1318,7 +1318,6 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     [Theory]
-    [InlineData("xs.Head")]
     [InlineData("xs.FirstOrNone")]
     [InlineData("xs.Length")]
     [InlineData("xs.Reverse")]
@@ -1343,11 +1342,10 @@ public sealed class IntrinsicCallAnalyzerTests
     /// carry is TRULIC2122, and a carried one is silent.
     /// </summary>
     [Theory]
-    [InlineData("Subject.Sample.Label.Keys", "'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).")]
-    [InlineData("Zone.Utc.Text.Keys", "'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).")]
-    [InlineData("Subject.Sample.Label.Values.Length", "'Values' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).")]
-    [InlineData("Subject.Sample.Label.Head", "'Head' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).")]
-    [InlineData("Subject.Sample.Label.FirstOrNone", "'FirstOrNone' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 18 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.Keys", "'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).")]
+    [InlineData("Zone.Utc.Text.Keys", "'Keys' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.Values.Length", "'Values' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.FirstOrNone", "'FirstOrNone' is not a member of 'String'. 'String' carries Length, Reverse, Trim, all, any, contains and 14 more (the reference lists them).")]
     [InlineData("Zone.Utc.Text.Length", null)]
     public void APathFromADeclarationOrARendering_IsJudgedLikeAValue(string expression, string? message)
     {
@@ -1367,12 +1365,12 @@ public sealed class IntrinsicCallAnalyzerTests
     /// A receiver that ends in a zero-arity intrinsic is typed by the result the
     /// shared binder gives that intrinsic, on a value and on a path alike
     /// (#1036). So the member after it is judged against that result:
-    /// <c>Last</c> gives an <c>Option</c>, which carries no <c>Keys</c>.
+    /// <c>LastOrNone</c> gives an <c>Option</c>, which carries no <c>Keys</c>.
     /// </summary>
     [Theory]
-    [InlineData("xs.Last.Keys")]
-    [InlineData("Holder.Sample.Items.Last.Keys")]
-    [InlineData("Holder.Sample.Items.Reverse.Last.Keys")]
+    [InlineData("xs.LastOrNone.Keys")]
+    [InlineData("Holder.Sample.Items.LastOrNone.Keys")]
+    [InlineData("Holder.Sample.Items.Reverse.LastOrNone.Keys")]
     public void AMemberAfterAZeroArityIntrinsic_IsJudgedOnItsResult(string expression)
     {
         var diagnostic = Assert.Single(Errors($$"""

@@ -58,7 +58,8 @@ public static class MemberSpellingRewriter
         var changes = new List<TextChange>();
         foreach (var token in names.Values)
         {
-            var renamed = MemberSpellings.CurrentOf(token.Text) ?? token.Text;
+            var renamed = MemberSpellings.CollectionReplacement(token.Text)
+                ?? MemberSpellings.CurrentOf(token.Text) ?? token.Text;
             var end = EmptyArgumentList(token) is { } close ? close.Span.End : token.Span.End;
             if (renamed == token.Text && end == token.Span.End) continue;
             changes.Add(new TextChange(new SourceSpan(token.Span.Start, end - token.Span.Start), renamed));
