@@ -263,7 +263,7 @@ internal static class MutationGateRunner
 
             var diagnostic = disputed
                 ? new Diagnostic(DiagnosticCodes.ToolchainDisagreement,
-                    $"Mutation equivalence of '{variant.Subject}' ({Edit(site)}): {shown.Cause}. "
+                    $"Mutation equivalence of '{variant.Subject}' ({Edit(site)}): {CauseFragment(shown.Cause)}. "
                     + "Z3 and the run disagree, so the toolchain is wrong here. Report it with this variant; trulic.json cannot lower it."
                     + (variant.Equivalence == DocEquivalenceVerdict.Disproved ? Guidance(shown, site) : ""),
                     DiagnosticSeverity.Error, site.Location)
