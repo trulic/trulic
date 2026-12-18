@@ -460,6 +460,58 @@ public sealed class MutationStatusTests : IDisposable
     private List<string> Published(TrulicWorkspace workspace) =>
         [.. TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator: null, _uri).Select(Describe)];
 
+    /// <summary>The editor shows the build's hint and offers a row only where the hint shows one: a rule that compares
+    /// with a protected value gets neither its input nor a row (#1934).</summary>
+    [Theory]
+    [InlineData("\ntag Credential redacts\n", "@Credential ")]
+    [InlineData("", "@Secret ")]
+    [InlineData("", "")]
+    public async Task TheEditor_OffersARow_OnlyWhereTheBuildHintShowsIt(string declaration, string tag)
+    {
+        var source = $$"""
+            module Demo.Keys
+            {{declaration}}
+            pure Pin(): {{tag}}Integer
+              verify "pin" {
+                () == 917333
+              }
+            {
+              return 917333
+            }
+
+            pure Check(n: Integer): Boolean
+              verify "c" {
+                (1) == false
+              }
+            {
+              return n == Pin() + 5 || n == 3
+            }
+            """.ReplaceLineEndings("\n");
+        var path = TrulicWorkspace.UriToPath(_uri)!;
+        File.WriteAllText(path, source);
+        var (config, _) = Trulic.Compiler.Config.TrulicProjectConfigLoader.Load(Path.Combine(_root, "trulic.json"));
+        var run = Trulic.Verification.VerifyRunner.RunFiles([path], config: config);
+        Assert.Equal(MutationGateStatus.Completed, MutationGateRunner.Run(_root, config, run, false, false, false).Status);
+        var workspace = new TrulicWorkspace();
+        workspace.InitializeRoot(_root, configPath: Path.Combine(_root, "trulic.json"));
+        workspace.OpenDocument(_uri, source);
+
+        var survivors = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator: null, _uri)
+            .Where(diagnostic => diagnostic.Code?.String == "TRULIC3017").ToList();
+        Assert.Equal([(15, 9), (15, 14)], survivors.Select(survivor => (survivor.Range.Start.Line - (declaration.Length == 0 ? 0 : 2),
+            survivor.Range.Start.Character)).Order());
+        Assert.Equal(tag.Length == 0 ? 1 : 0, survivors.Count(survivor => survivor.Message.Contains("917328", StringComparison.Ordinal)));
+        Assert.Equal(tag.Length == 0 ? 0 : 2, survivors.Count(survivor => survivor.Message.EndsWith(
+            "An input tells it apart, but the hint leaves it out, because a protected value decides it. "
+            + "Add a verify row that pins the intended outcome.", StringComparison.Ordinal)));
+        var titles = new List<string>();
+        foreach (var survivor in survivors)
+            titles.AddRange((await ActionsAtAsync(workspace, _uri, survivor.Range.Start.Line, survivor)).Select(action => action.Title));
+        Assert.Equal(
+            tag.Length == 0 ? ["Add verify row `(3) == true` to Check", "Add verify row `(917328) == false` to Check"] : [],
+            titles.Order(StringComparer.Ordinal));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("warning")]

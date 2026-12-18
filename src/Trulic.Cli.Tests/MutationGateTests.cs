@@ -285,6 +285,78 @@ public sealed class MutationGateTests : IDisposable
         Assert.False(File.Exists(BaselinePath));
     }
 
+    /// <summary>The source of #1934: <c>Check</c> compares with a protected value, so the input that tells
+    /// apart the `+` -> `-` variant is that value minus 5.</summary>
+    internal static string KeysSource(string declaration, string tag) => $$"""
+        module Demo.Keys
+        {{declaration}}
+        pure Pin(): {{tag}}Integer
+          verify "pin" {
+            () == 917333
+          }
+        {
+          return 917333
+        }
+
+        pure Check(n: Integer): Boolean
+          verify "c" {
+            (1) == false
+          }
+        {
+          return n == Pin() + 5 || n == 3
+        }
+        """;
+
+    /// <summary>A rule that reads a protected value keeps the verdict and the location of each survivor, but its hint
+    /// names no input, row or expected result, as the guide hides them. A public rule keeps its rows.</summary>
+    [Theory]
+    [InlineData("\ntag Credential redacts\n", "@Credential ")]
+    [InlineData("", "@Secret ")]
+    [InlineData("", "")]
+    public void AProtectedValue_StaysOutOfTheHint_ColdAndCached(string declaration, string tag)
+    {
+        Write("trulic.json", """{ "verify": { "failOn": [] } }""");
+        Write("Keys.trulic", KeysSource(declaration, tag));
+        var line = declaration.Length == 0 ? 16 : 18;
+        string Hint(string witness, string row) => tag.Length == 0
+            ? $"An input tells it apart ({witness}): add the row `{row}` to a verify block of `Check`. "
+                + "Its expected side is read from the code, so check it against the rule first."
+            : "An input tells it apart, but the hint leaves it out, because a protected value decides it. "
+                + "Add a verify row that pins the intended outcome.";
+        var survivors =
+            $"ERR TRULIC3017 Keys.trulic({line},10): Indistinguishable mutation variant of 'Demo.Keys.Check': `||` -> `&&` — "
+            + "1 oracle row(s) ran and passed. " + Hint("n = 3", "(3) == true") + " "
+            + $"ERR TRULIC3017 Keys.trulic({line},15): Indistinguishable mutation variant of 'Demo.Keys.Check': `+` -> `-` — "
+            + "1 oracle row(s) ran and passed. " + Hint("n = 917328", "(917328) == false") + " ";
+
+        // The second build reuses the evidence the first one recorded.
+        foreach (var cold in new[] { true, false })
+        {
+            var (exit, output) = Compile(["--report", "junit=cases.xml", "--report", "trx=cases.trx", .. cold ? ["--update-baseline"] : Array.Empty<string>()]);
+
+            Assert.Equal(1, exit);
+            // The lines after the step name the temp root.
+            var flat = Flat(AfterSummary(output));
+            var step = flat.IndexOf(cold ? "Mutation baseline written to " : "Mutation: 0 variant(s)", StringComparison.Ordinal);
+            Assert.True(step >= 0, output);
+            Assert.Equal((cold ? Flat(Plan(4)) : "") + survivors, flat[..step].TrimStart());
+            Assert.Contains(cold ? "Mutation: 4 variant(s) from 1 changed declaration(s) with variants, 2 survivor(s). "
+                : "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 2 survivor(s). ",
+                flat, StringComparison.Ordinal);
+            Assert.EndsWith(" Build failed. ", flat, StringComparison.Ordinal);
+            BuildReportTests.Check(_dir, ("Pin_pin", "Passed"), ("Check_c", "Passed"),
+                ($"TRULIC3017 Demo.Keys.Check ({line},10)", "Failed"), ($"TRULIC3017 Demo.Keys.Check ({line},15)", "Failed"));
+            foreach (var report in new[] { "cases.xml", "cases.trx" })
+                Assert.Equal(tag.Length == 0, File.ReadAllText(Path.Combine(_dir, report)).Contains("917328", StringComparison.Ordinal));
+            // The editor offers a row only where the build hint shows it.
+            using var results = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
+            Assert.Equal(
+                tag.Length == 0 ? ["(3) == true", "(917328) == false"] : [null, null],
+                results.RootElement.GetProperty("Declarations").GetProperty("Demo.Keys.Check").GetProperty("Survivors")
+                    .EnumerateArray().Select(survivor => survivor.GetProperty("Row").GetString()).Order().ToArray());
+        }
+    }
+
     /// <summary>Cancels the build as the step starts to run the variants the evaluator did not run in their
     /// preparation, as Ctrl+C does, and records each Execute phase it sees.</summary>
     internal sealed class CancelAtFirstRun(CancellationTokenSource? cancellation) : IMutationProgress
