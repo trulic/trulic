@@ -622,7 +622,7 @@ public sealed partial class Parser
         }
     }
 
-    private void ParseCheckClause(bool allowUpdateClause = false)
+    private void ParseCheckClause(bool inTransition = false)
     {
         using var node = Node(SyntaxKind.CheckClause);
         AdvanceContextual(TokenKind.Check); // check
@@ -652,7 +652,7 @@ public sealed partial class Parser
 
         ExpectContextual("rejects", TokenKind.Rejects, "after the check condition",
             help: "check clauses are written `check <condition> rejects <error> [because \"reason\"]`");
-        _ = ParseTernary(allowWith: !allowUpdateClause);
+        _ = ParseTernary(allowWith: !inTransition);
 
         var saved = Mark();
         SkipNewlines();
@@ -2333,7 +2333,6 @@ public sealed partial class Parser
         var emptyWith = false;
         void ParseWith()
         {
-            SkipNewlines();
             using var withClause = Node(SyntaxKind.ArrowWithClause);
             AdvanceContextual(TokenKind.With); // with
             Expect(TokenKind.LBrace, "after `with` to open the field updates");
@@ -2390,11 +2389,16 @@ public sealed partial class Parser
         while (NextPastNewlinesIsContextual("check"))
         {
             SkipNewlines();
-            ParseCheckClause(allowUpdateClause: !targetOmitted);
+            ParseCheckClause(inTransition: true);
         }
 
-        if (!targetOmitted && NextPastNewlinesIsContextual("with"))
+        if (NextPastNewlinesIsContextual("with"))
+        {
+            SkipNewlines();
+            if (targetOmitted)
+                throw Error("Put all field updates in the `with` clause after `=>`.", Current);
             ParseWith();
+        }
 
         if (NextPastNewlinesIsContextual("fulfills"))
         {

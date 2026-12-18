@@ -3753,7 +3753,7 @@ entity Order {
 }
 ```
 
-After a transition check, `with` updates the record on success, even on the same line as `rejects`. A `with` inside an error argument updates only that argument.
+Each transition arrow has at most one `with` clause. It updates the record on success, even on the same line as `rejects`. In `=> with { … }`, put all updates in that clause. A `with` inside an error argument updates only that argument.
 
 **One graph, decorated by a shape**
 
