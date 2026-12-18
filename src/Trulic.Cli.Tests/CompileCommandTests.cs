@@ -22,6 +22,56 @@ namespace Trulic.Cli.Tests;
 public sealed class CompileCommandTests
 {
     [Fact]
+    public void EmptySampleFailsUntilAnExampleReachesTheClaim()
+    {
+        const string desk = """
+            module Audit.Desk
+
+            import Audit.Policy
+
+            pure Quote(n: Integer): Boolean
+              verify "example" { (20) == false }
+              verify "all" forall (n) where n == 8000000 + 1 {
+                (n) == false
+              }
+            {
+              return Approved(n)
+            }
+            """;
+        InTempWorkspace(desk, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "Policy.trulic"), """
+                module Audit.Policy
+
+                pure Approved(n: Integer): Boolean
+                  verify "cutoff" {
+                    (20) == false
+                    (19) == true
+                  }
+                {
+                  return n < 20
+                }
+                """);
+            string Guide() => File.ReadLines(Path.Combine(dir, "docs", "generated", "Audit.Desk.md"))
+                .Single(line => line.StartsWith("- **all**", StringComparison.Ordinal));
+
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Contains("ERR TRULIC3007 Module.trulic(7,3): Forall claim 'all' on `Audit.Desk.Quote` undischarged", output);
+            Assert.Equal("- **all** _[unverified]_ — `forall (n) where n == 8000000 + 1`", Guide());
+
+            File.WriteAllText(Path.Combine(dir, "Module.trulic"), desk.Replace("(20)", "(8000001)", StringComparison.Ordinal));
+            for (var build = 0; build < 2; build++)
+            {
+                (exit, output) = RunVerify(dir);
+                Assert.Equal(0, exit);
+                Assert.Contains("WRN TRULIC3006 Module.trulic(7,3)", output);
+                Assert.Equal("- **all** _[sampled(1)]_ — each assertion held on at least this many samples — `forall (n) where n == 8000000 + 1`", Guide());
+            }
+        });
+    }
+
+    [Fact]
     public void SiblingContainerExpectation_StopsTheBuildBeforeVerification()
     {
         InTempWorkspace("""

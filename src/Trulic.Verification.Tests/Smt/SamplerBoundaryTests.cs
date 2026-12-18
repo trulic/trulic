@@ -58,7 +58,7 @@ public class SamplerBoundaryTests
                 """);
 
             Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
-            Assert.Equal("counter-example at case 13: n = 0.9999999999999999999999999999", result.Detail);
+            Assert.Equal("counter-example at case 14: n = 0.9999999999999999999999999999", result.Detail);
         }
         finally
         {
@@ -617,7 +617,7 @@ pure Add(a: Amount, b: Amount): Rational
         var truncated = Sample(pair, caseCount: ConjectureSampler.DefaultCaseCount);
         Assert.Equal(ConjectureSampler.Outcome.Verified, truncated.Outcome);
         Assert.Contains(
-            "; boundary sweep did not finish — the phase is 401 case(s) and this run "
+            "; boundary sweep did not finish — the phase is 402 case(s) and this run "
             + "reached 200, so some boundary tuples were never drawn",
             truncated.Detail,
             StringComparison.Ordinal);

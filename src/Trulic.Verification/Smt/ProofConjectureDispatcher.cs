@@ -500,7 +500,8 @@ public static class ProofConjectureDispatcher
     {
         var sampleResult = ConjectureSampler.Sample(block, fn, hir, seed);
         var sampled = MapConjectureOutcome(sampleResult.Outcome);
-        var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState()
+        var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState(
+                sampleResult.Declined == ConjectureSampler.Decline.NoSampleReached)
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));
         var (message, reason, solverRefusal) = state switch
         {

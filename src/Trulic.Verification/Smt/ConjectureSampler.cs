@@ -169,18 +169,31 @@ public sealed partial class ConjectureSampler
         var crossedCount = ranked.Count;
         var phaseCases = BoundaryPhaseLength(sweepRadix, crossedCount);
 
+        var limit = Math.Min(50, Math.Max(0, caseCount));
+        var examples = Examples(conjecture, judge, limit).ToList();
+        var comparisons = ComparisonInputs(conjecture, bindings, limit);
+        var comparisonCount = comparisons.Length == 0 ? 0 : comparisons.Max(values => values.Count);
+        var prefix = examples.Count + comparisonCount;
         var casesRun = 0;
         var filterUnevaluated = 0;
         var recordExhausted = 0;
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
         {
-            var assignment = new Dictionary<string, object>(StringComparer.Ordinal);
+            var comparison = caseIdx - examples.Count;
+            var drawIndex = caseIdx - prefix;
+            var assignment = comparison < 0 ? examples[caseIdx] : new Dictionary<string, object>(StringComparer.Ordinal);
             var drawn = true;
             try
             {
-                for (int bindingIdx = 0; bindingIdx < bindings.Count && drawn; bindingIdx++)
+                for (int bindingIdx = 0; comparison >= 0 && bindingIdx < bindings.Count && drawn; bindingIdx++)
                 {
                     var binding = bindings[bindingIdx];
+                    var candidates = comparisons[bindingIdx];
+                    if (drawIndex < 0 && candidates.Count > 0)
+                    {
+                        assignment[binding.Name] = candidates[comparison % candidates.Count];
+                        continue;
+                    }
                     if (binding.Record is { } record)
                     {
                         var budget = RecordDrawBudget;
@@ -192,7 +205,7 @@ public sealed partial class ConjectureSampler
                     }
                     assignment[binding.Name] = Draw(
                         binding.TypeName, boundaries[bindingIdx], rng,
-                        caseIdx, crossedIndex[bindingIdx], crossedCount, sweepRadix);
+                        Math.Max(0, drawIndex), crossedIndex[bindingIdx], crossedCount, sweepRadix);
                 }
             }
             catch (Exception generatorFault)
@@ -246,23 +259,25 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        if (casesRun == 0)
+        var minimum = judge.Accepted.Length == 0 ? 0 : judge.Accepted.Min();
+        var counts = string.Join(", ", judge.Accepted.Select((n, i) => $"{i + 1}: {n}"));
+        var summary = $"samples per assertion ({counts})";
+        if (minimum == 0)
         {
-            var hasFilter = conjecture.Where is not null
-                || enclosingFunction.Checks.Length > 0
-                || bindings.Exists(b => b.AliasChecks.Count > 0 || b.Record is { HasChecks: true });
-            var cause = hasFilter
-                ? $"where clause / check constraints rejected all {caseCount} attempted samples"
-                : $"no samples were drawn (caseCount = {caseCount})";
+            var cause = caseCount == 0 ? "no assertions were evaluated (caseCount = 0)"
+                : casesRun == 0 ? $"no assertions were evaluated in {caseCount} attempted samples"
+                : $"some assertions were not evaluated in {caseCount} attempted samples";
             return new Result(Outcome.Refused,
-                $"{cause}, seed 0x{seed:X8}; no assertions were evaluated{Excluded(filterUnevaluated, recordExhausted)}",
+                $"{cause}, seed 0x{seed:X8}; {summary}{Excluded(filterUnevaluated, recordExhausted)}",
                 seed, 0, Decline.NoSampleReached);
         }
 
         return new Result(Outcome.Verified,
-            $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example"
-            + Excluded(filterUnevaluated, recordExhausted) + Truncated(phaseCases, caseCount),
-            seed, casesRun, Taken: judge.Taken());
+            $"sampled {minimum} cases, seed 0x{seed:X8}, no counter-example"
+            + (judge.Accepted.Length > 1 ? "; " + summary : "")
+            + Excluded(filterUnevaluated, recordExhausted)
+            + Truncated((int)Math.Min(int.MaxValue, (long)phaseCases + prefix), caseCount),
+            seed, minimum, Taken: judge.Taken());
     }
 
     private static (List<DrawnBinding> Bindings, Result? Refusal) ResolveBindings(

@@ -114,12 +114,12 @@ public sealed class ProofClaimKeyTests : IDisposable
     }
 
     [Theory]
-    [InlineData("forall_Measure_a_receiver_call", 2968730437357369212UL)]
-    [InlineData("forall_Measure_a_subject_application_in_a_field_predicate", 3324171165055340377UL)]
-    [InlineData("forall_Measure_a_construction", 13592712147733542488UL)]
-    [InlineData("forall_Measure_applications_under_a_branch", 6097705962399804765UL)]
-    [InlineData("forall_Sum_addition_commutes", 4148996343263656345UL)]
-    [InlineData("forall_Zero_a_bare_subject", 15585726268229950711UL)]
+    [InlineData("forall_Measure_a_receiver_call", 13348904831833124940UL)]
+    [InlineData("forall_Measure_a_subject_application_in_a_field_predicate", 10828185433603586711UL)]
+    [InlineData("forall_Measure_a_construction", 12978236798559524102UL)]
+    [InlineData("forall_Measure_applications_under_a_branch", 2710255205919351618UL)]
+    [InlineData("forall_Sum_addition_commutes", 12882391599802023485UL)]
+    [InlineData("forall_Zero_a_bare_subject", 1908050287835090807UL)]
     public void AFunctionClaim_IsCachedUnderItsPinnedKey(string entryName, ulong key)
     {
         var modules = new[] { TrulicParser.Parse(Source) };

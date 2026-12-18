@@ -16,11 +16,14 @@ public sealed partial class ConjectureSampler
         private readonly CoreForallScope _scope;
         private readonly BoundFunctionDecl _function;
 
+        public int[] Accepted { get; }
+
         private EvaluatedForall(SampleRun run, CoreForallScope scope, BoundFunctionDecl function)
         {
             _run = run;
             _scope = scope;
             _function = function;
+            Accepted = new int[scope.Block.Rows.Length];
         }
 
         public static EvaluatedForall Of(BoundForall conjecture, BoundFunctionDecl function, BoundModule hir)
@@ -37,6 +40,31 @@ public sealed partial class ConjectureSampler
         /// <paramref name="gen"/> draws, at every level.</summary>
         public bool Admits(ValueGen gen, object value) =>
             gen.Type is { } type && _run.Run(() => Converts(_run, value, type, Module, _scope.Block));
+
+        public IEnumerable<Dictionary<string, object>> ExampleInputs(Dictionary<string, string> slots, int limit)
+        {
+            foreach (var row in _scope.Function.Core.Verify.SelectMany(block => block.Rows).Take(limit))
+            {
+                if (row.Inputs.Any(input => input.Slot?.Kind != BoundRowSlotKind.Parameter)) continue;
+                var values = new Dictionary<string, object>(StringComparer.Ordinal);
+                try
+                {
+                    foreach (var (slot, raw) in _run.Run(() => _run.Evaluator.RowInputs(Module.Name, row)))
+                    {
+                        if (slots.TryGetValue(slot.Name, out var name)
+                            && SampleValues.FromEvaluator(raw, _run.Program.Program) is { } value)
+                            values.TryAdd(name, value);
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) when (OperationalReason(ex) is null)
+                {
+                    // A row whose inputs cannot be built supplies no assignment.
+                    continue;
+                }
+                if (values.Count == _scope.Block.Binders.Length) yield return values;
+            }
+        }
 
         public CaseVerdict Judge(Dictionary<string, object> assignment) => _run.Run(() => JudgeCase(assignment));
 
@@ -87,6 +115,7 @@ public sealed partial class ConjectureSampler
                     if (outcome == CoreForallRowOutcome.Rejected)
                         continue;
                     _run.CommitRow();
+                    Accepted[row]++;
                     anyRowEvaluated = true;
                     if (outcome == CoreForallRowOutcome.Failed)
                         return new(CaseKind.Fails, Counted: true);

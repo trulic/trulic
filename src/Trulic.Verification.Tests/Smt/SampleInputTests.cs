@@ -1,0 +1,133 @@
+using System;
+using System.IO;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+public sealed class SampleInputTests
+{
+    private const string Policy = """
+        module Audit.Policy
+        pure Approved(n: Integer): Boolean
+          verify "cutoff" { (20) == false
+            (19) == true }
+        {
+          return n < 20
+        }
+        """;
+
+    private static VerificationResult Quote(string claim, string example = "20", ProofCache? cache = null,
+        string policy = Policy, bool local = false, bool positive = false)
+    {
+        var desk = $$"""
+            {{(local ? policy : "module Audit.Desk\nimport Audit.Policy")}}
+            {{(positive ? "error E { Invalid }" : "")}}
+            pure Quote(n: Integer): Boolean
+              {{(positive ? "rejects E\n  check n > 0 rejects E.Invalid" : "")}}
+              verify "example" { ({{example}}) == false }
+              {{(positive ? "verify \"rejected\" { (0) rejects E.Invalid }" : "")}}
+              {{claim}}
+            {
+              return Approved(n)
+            }
+            """;
+        ParsedModule[] modules = local ? [TrulicParser.Parse(desk)] : [TrulicParser.Parse(policy), TrulicParser.Parse(desk)];
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var output = ProofConjectureDispatcher.Run(modules, [.. modules.Select(m => m.Name + ".trulic")],
+            cache, LogicHasher.ComputeTargetHashes(modules));
+        return Assert.Single(output.Results);
+    }
+
+    [Theory]
+    [InlineData("all", false)]
+    [InlineData("renamed", false)]
+    [InlineData("all", true)]
+    public void CutoffFailsInEitherLayout(string label, bool local)
+    {
+        var result = Quote($$"""verify "{{label}}" forall (n) { (n) == (n <= 20) }""", local: local);
+        Assert.Equal(VerificationState.Failed, result.State);
+        if (local) Assert.Null(result.SampledCases);
+        else
+        {
+            Assert.Equal(1, result.SampledCases);
+            Assert.Equal("counter-example at case 0: n = 20", result.Message);
+        }
+    }
+
+    [Fact]
+    public void WarmClaimUsesTheNewExampleAndItsDependencies()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string claim = """verify "all" forall (x: Integer) { (x) == (x < 20 || x == 7654321 + 1) }""";
+            var cache = ProofCache.ForRoot(root.FullName);
+            Assert.Equal(VerificationState.Verified, Quote(claim, "21", cache).State);
+            Assert.Equal(VerificationState.Failed, Quote(claim, "7654322", cache).State);
+            var policy = Policy + "\npure Input(): Integer verify \"positive\" { () > 0 } { return 21 }";
+            Assert.Equal(VerificationState.Verified, Quote(claim, "Input()", cache, policy).State);
+            var changed = policy.Replace("return 21", "return 7654322", StringComparison.Ordinal);
+            Assert.Equal(VerificationState.Failed, Quote(claim, "Input()", cache, changed).State);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("20 >= n", 20)]
+    [InlineData("n < 21", 20)]
+    [InlineData("n <= 19", 19)]
+    public void DirectBoundaryAndNeighborsRunWithoutAnExampleAtTheCutoff(string comparison, int cutoff)
+    {
+        var result = Quote($$"""verify "all" forall (n) { (n) == ({{comparison}}) }""", "22");
+        Assert.Equal(cutoff == 19 ? VerificationState.Verified : VerificationState.Failed, result.State);
+        if (cutoff == 20) Assert.Contains("n = 20", result.Message);
+    }
+
+    [Theory]
+    [InlineData("(n) == false\n(-n) == true", "1: [1-9][0-9]*, 2: 0")]
+    [InlineData("(-n) == true\n(n) == false", "1: 0, 2: [1-9][0-9]*")]
+    [InlineData("(-n) == true", "1: 0")]
+    public void EachAssertionNeedsAnAcceptedInput(string rows, string counts)
+    {
+        var result = Quote($$"""
+            verify "admitted" forall (n) where n >= 20 {
+                {{rows}}
+            }
+            """, positive: true);
+        Assert.Equal(VerificationState.Unverified, result.State);
+        Assert.Equal(0, result.SampledCases);
+        Assert.Matches(@"samples per assertion \(" + counts + @"\)", result.Message);
+        Assert.Contains("seed 0x", result.Message);
+        Assert.Contains("Approved", result.SolverRefusal);
+    }
+
+    [Theory]
+    [InlineData("n >= 2.0 && n < 10.0", "n < 10.0", ConjectureSampler.Outcome.Verified)]
+    [InlineData("n > 2.0 && n < 2.0000000000000000000000000002", "false", ConjectureSampler.Outcome.Failed)]
+    [InlineData("n > 2.0 && n < 2.0000000000000000000000000001", "false", ConjectureSampler.Outcome.Refused)]
+    public void NarrowDecimalInterval(string where, string expected, ConjectureSampler.Outcome outcome)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Narrow
+            pure Approved(n: Decimal): Boolean
+              verify "cutoff" { (10.0) == false }
+              verify "S" forall (n) where {{where}} { (n) == {{expected}} }
+            {
+              return n < 10.0
+            }
+            """);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var hir = EngineModules.Bind(module);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single();
+        var result = ConjectureSampler.Sample(fn.Forall.Single(), fn, hir, 0xC971BB1D514F0BEE);
+        Assert.Equal(outcome, result.Outcome);
+        if (outcome == ConjectureSampler.Outcome.Failed)
+            Assert.Contains("n = 2.0000000000000000000000000001", result.Detail);
+    }
+}

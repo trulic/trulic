@@ -30,7 +30,7 @@
 - **proven claim** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n)`
   - Assumption evidence: assumptions of the proven claim
   - `n` == n — inferred: `n: Integer`
-- **sampled claim** _[sampled(40)]_ — random samples checked; not a proof — `forall (n) where n > 1`
+- **sampled claim** _[sampled(40)]_ — each assertion held on at least this many samples — `forall (n) where n > 1`
   - `n` == n — inferred: `n: Integer`
 - **skipped claim** _[skipped: rows failed]_ — `forall (n) where n > 0`
   - `n` == n — inferred: `n: Integer`

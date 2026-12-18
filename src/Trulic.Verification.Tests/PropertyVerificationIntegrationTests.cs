@@ -130,8 +130,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
     [Theory]
     [InlineData(0, 1, "", 31, VerificationState.Verified)]
     [InlineData(0, 1, " ", 32, VerificationState.Verified)]
-    [InlineData(1, 0, "", 31, VerificationState.Refused)]
-    [InlineData(1, 0, " ", 32, VerificationState.Refused)]
+    [InlineData(1, 0, "", 31, VerificationState.Unverified)]
+    [InlineData(1, 0, " ", 32, VerificationState.Unverified)]
     public void ForallPredicate_AnImportedRecordCheckReadsItsOwnFields(
         int returned, int constructed, string offset, int column, VerificationState state)
     {
@@ -223,7 +223,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
         41, 25, VerificationState.Verified)]
     [InlineData("First > 0", " where n == 0",
         "(n) is { First == 1 && FirstOf(n) == 7 }",
-        17, 11, VerificationState.Refused)]
+        17, 11, VerificationState.Unverified)]
     [InlineData("First > 0", " where n == 1",
         "(n) is { First == 1 && Guarded(n) == 1 }",
         23, 17, VerificationState.Verified)]
@@ -356,7 +356,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Equal(VerificationFailureReason.RefusedOperator, proof.Reason);
         Assert.Equal(Refusal("Test.ForeignPredicate.Positive", 12, 39), proof.Detail);
         var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Run_update");
-        Assert.Equal(VerificationState.Refused, claim.State);
+        Assert.Equal(VerificationState.Unverified, claim.State);
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
     }
 
