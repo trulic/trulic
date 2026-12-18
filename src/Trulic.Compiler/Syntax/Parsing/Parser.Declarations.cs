@@ -784,6 +784,8 @@ public sealed partial class Parser
         }
 
         SkipNonCode();
+        if (kind == "union" && Kind == TokenKind.TypeIdentifier)
+            throw Error($"Expected a separator before `{Current.Value}` in union `{name}`. Put each case on its own line.", Current);
         if (IsContextual("transitions") && kind == "union")
         {
             ParseTransitionsBlock(unionHost: true);

@@ -88,11 +88,15 @@ internal static class MemberSurfaceAnalyzer
                 continue;
             if (reportedMembers is not null && StandsOn(reportedMembers, node, refusal.Value.Location))
                 continue;
+            var (member, location) = refusal.Value;
+            var listCount = member == "Count" && ReceiverOf(node, scope, member, location, hir)?.Base.Identity is
+                BoundTypeIdentity.BuiltIn { Name: "List" };
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UndeclaredMember,
-                $"Member '{refusal.Value.Member}' is not declared for this value",
-                DiagnosticSeverity.Error,
-                refusal.Value.Location));
+                listCount
+                    ? "A list has no `Count` member. Use `.Length` for the number of items."
+                    : $"Member '{member}' is not declared for this value",
+                DiagnosticSeverity.Error, location) { Length = listCount ? member.Length : 1 });
         }
         return diagnostics;
     }

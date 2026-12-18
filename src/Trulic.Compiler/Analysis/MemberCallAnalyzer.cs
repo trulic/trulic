@@ -108,7 +108,7 @@ internal static class MemberCallAnalyzer
                 {
                     case BoundIndex { Collection: var collection, Index: var indexExpr } index
                         when HirBinder.Unwrap(indexExpr) is BoundLiteral { Kind: Syntax.LiteralKind.Integer, Value: "0" }
-                             && IsCollectionFilterCall(HirBinder.Unwrap(collection), hir):
+                             && IsUnaryCollectionCall(HirBinder.Unwrap(collection), "filter", hir):
                         diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.FirstMatchByIndex,
                             "`[0]` throws if the filtered list is empty; `.Head` returns an `Option` that a `match` handles.",
@@ -117,7 +117,7 @@ internal static class MemberCallAnalyzer
                         break;
                     case BoundMemberAccess { Member: "Length", Object: var obj } length
                         when length.WrittenMemberAccess is not null
-                             && IsCollectionFilterCall(HirBinder.Unwrap(obj), hir):
+                             && IsUnaryCollectionCall(HirBinder.Unwrap(obj), "filter", hir):
                         diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.CountByFilteredLength,
                             "`.filter(p).Length` builds a list only to count it; `.count(p)` counts the matches.",
@@ -129,7 +129,7 @@ internal static class MemberCallAnalyzer
         }
     }
 
-    private static bool IsCollectionFilterCall(BoundExpr expr, BoundModule hir)
+    internal static bool IsUnaryCollectionCall(BoundExpr expr, string operation, BoundModule hir)
     {
         if (expr is not BoundCall { Arguments.Length: 1 } call)
             return false;
@@ -139,17 +139,17 @@ internal static class MemberCallAnalyzer
         var scope = hir.ScopeAt(call);
         if (callee.WrittenMemberAccess is (var obj, var memberName))
         {
-            if (memberName != "filter") return false;
+            if (memberName != operation) return false;
             receiver = call.ReceiverType ?? ReadType(obj, scope, analysis);
         }
         else if (callee is BoundMemberAccess member)
         {
-            if (member.Member != "filter") return false;
+            if (member.Member != operation) return false;
             receiver = call.ReceiverType ?? ReadType(member.Object, scope, analysis);
         }
         else if (callee is BoundPath { Parts.Length: >= 2 } path)
         {
-            if (path.Parts[path.Parts.Length - 1] != "filter") return false;
+            if (path.Parts[path.Parts.Length - 1] != operation) return false;
             var prefixCount = path.Parts.Length - 1;
             receiver = call.ReceiverType
                 ?? hir.PathPrefixTypeOf(path, prefixCount)
@@ -160,9 +160,9 @@ internal static class MemberCallAnalyzer
             return false;
         }
 
-        if (receiver is null || analysis.DeclaresMember(receiver, "filter"))
+        if (receiver is null || analysis.DeclaresMember(receiver, operation))
             return false;
-        var contract = IntrinsicCallSignatures.CollectionOperation("filter");
+        var contract = IntrinsicCallSignatures.CollectionOperation(operation);
         return contract is not null
             && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis) is not null;
     }

@@ -119,6 +119,9 @@ public sealed partial class Parser
 
     private ParseFailureException UnexpectedBlockItemError()
     {
+        if (Kind == TokenKind.Identifier && Peek().Kind == TokenKind.Equals)
+            return Error("A binding cannot change. Use `let` to bind a new name.", Peek());
+
         if (IsContextual("check"))
         {
             return Error(
@@ -252,6 +255,8 @@ public sealed partial class Parser
             SkipNewlines();
             _ = ParseExpr();
             SkipNewlines();
+            if (Kind == TokenKind.Equals)
+                throw Error("Use `==` for equality in an `if` condition.", Current);
             Expect(TokenKind.RParen, "to close the `if` condition");
         }
 

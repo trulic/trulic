@@ -297,8 +297,18 @@ public static class IntrinsicCallAnalyzer
                 if (!IntrinsicCallSignatures.Accepts(collection, arguments.Length))
                 {
                     // A keyed row owns the count of its member (CheckArgumentTypes).
-                    if (node is not BoundCall keyedCall || KeyedRow(keyedCall, scope, hir) is null)
-                        Add($"`{memberName}` takes {collection.Arity} {Arguments(collection.Arity)}, and this call passes {arguments.Length}.");
+                    if (node is BoundCall keyedCall && KeyedRow(keyedCall, scope, hir) is not null) return;
+                    if (memberName == "sum" && arguments.IsEmpty && node is BoundCall { Callee: var callee }
+                        && callee.View is MemberAccessExpressionSyntax access
+                        && callee.WrittenMemberAccess is (var obj, _)
+                        && MemberCallAnalyzer.IsUnaryCollectionCall(HirBinder.Unwrap(obj), "map", hir))
+                    {
+                        diagnostics.Add(new Diagnostic(DiagnosticCodes.IntrinsicCallTypeMismatch,
+                            "Pass the selector from `map` directly to `sum`, as in `xs.sum(x => x + 1)`.",
+                            DiagnosticSeverity.Error, MemberSpellings.NameLocation(access)) { Length = memberName.Length });
+                        return;
+                    }
+                    Add($"`{memberName}` takes {collection.Arity} {Arguments(collection.Arity)}, and this call passes {arguments.Length}.");
                 }
                 else
                     CheckCallbackResult(node, memberName, arguments, resolvedCollection, scope, hir, diagnostics);

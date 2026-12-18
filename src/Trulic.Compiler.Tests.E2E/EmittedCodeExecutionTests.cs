@@ -19,6 +19,24 @@ namespace Trulic.Compiler.Tests.E2E;
 public class EmittedCodeExecutionTests
 {
     [Fact]
+    public void ForeignSpellingsRemainAvailableAsNames()
+    {
+        const string source = """
+            module Test.Names
+            shape Item { Count: Integer }
+            pure Total(xs: List<Item>, null: Integer): Integer
+              verify "sum" { (xs: [Item { Count: 2 }], null: 3) == 6 }
+            {
+              let and = xs.map(x => x.Count).sum(x => x)
+              let or = xs.Length
+              return and + or + null
+            }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(VerifyOutcome.Pass, Assert.Single(VerifyPredicateEmitGridTests.RunVerifyRows(source)).Outcome);
+    }
+
+    [Fact]
     public void TablesWithZeroOneAndTwoColumns_ExecuteTheirRows()
     {
         const string source = """

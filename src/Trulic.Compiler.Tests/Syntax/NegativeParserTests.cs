@@ -7,6 +7,34 @@ namespace Trulic.Compiler.Tests.Syntax;
 public class NegativeParserTests
 {
     [Theory]
+    [InlineData("x = x + 1", 3, "=", "A binding cannot change. Use `let` to bind a new name.")]
+    [InlineData("if (a = b) { return a }", 7, "=", "Use `==` for equality in an `if` condition.")]
+    [InlineData("return a and b", 10, "and", "Use `&&` in place of `and`.")]
+    [InlineData("return a or b", 10, "or", "Use `||` in place of `or`.")]
+    [InlineData("if (a and b) { return a }", 7, "and", "Use `&&` in place of `and`.")]
+    public void ForeignSpellingSuggestsTheTrulicForm(string input, int column, string found, string message)
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.Bad\npure F(x: Integer, a: Boolean, b: Boolean): Boolean {\n" + input + "\n}");
+        Assert.Equal(new Diagnostic("TRULIC1001", message, DiagnosticSeverity.Error, new SourceLocation(3, column))
+        {
+            Length = found.Length, Found = found,
+        }, Assert.Single(diagnostics));
+    }
+
+    [Fact]
+    public void ForeignSpellingSuggestsSeparateLinesForUnionCases()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse("module Test.Bad\nunion Status { Draft Submitted Paid }");
+        Assert.Equal(new Diagnostic("TRULIC1001",
+            "Expected a separator before `Submitted` in union `Status`. Put each case on its own line.",
+            DiagnosticSeverity.Error, new SourceLocation(2, 22))
+        {
+            Length = 9, Found = "Submitted",
+        }, Assert.Single(diagnostics));
+    }
+
+    [Theory]
     [InlineData("tag Home propagates blocks [Away]", 21)]
     [InlineData("tag Home blocks [Mooment]", 10)]
     public void LegacyTagBlocks_RequiresExplicitRedaction(string declaration, int column)
