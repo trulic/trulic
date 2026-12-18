@@ -1,9 +1,11 @@
 using System;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Testing;
 using Trulic.Verification.Coverage;
+using Trulic.Verification.Internal;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -506,6 +508,79 @@ public sealed class OutcomeObligationTests : IDisposable
             owner.Outcomes.Where(o => o.Key.Line == 11).OrderBy(o => o.Key.OutcomeId).Select(o => o.Evidence));
     }
 
+    private static void FallbackEvidence(VerifyRun run, string target, CoverageEvidence last)
+    {
+        var owner = Assert.Single(TrulicCoverage.Compute(run), o => o.Target == target);
+        var outcomes = owner.Outcomes.Where(o => o.Key.Line == 11).OrderBy(o => o.Key.OutcomeId);
+        Assert.Equal([(CoverageEvidence.ByExample, true), (CoverageEvidence.ByExample, true),
+            (last, last == CoverageEvidence.ByExample)], outcomes.Select(o => (o.Evidence, o.CountsInReport)));
+    }
+
+    [Theory]
+    [InlineData("Stat", false)]
+    [InlineData("Stat", true)]
+    [InlineData("Stat, Status", false)]
+    [InlineData("Stat, Status", true)]
+    public void NestedCheck_ExcludesOnlyTheRejectedEnumCase(string imports, bool table)
+    {
+        var lib = Path.Combine(_dir, "Lib.trulic");
+        var app = Path.Combine(_dir, "App.trulic");
+        File.WriteAllText(lib, """
+            module Hf.Lib
+            enum Status { Open, Pending, Closed }
+            type Stat: Status
+            """);
+        var decision = table
+            ? "table (s) { (Stat.Open) => 1, (Stat.Closed) => 3, (_) => 4 }"
+            : "match s { Stat.Open => 1, Stat.Closed => 3, _ => 4 }";
+        VerifyRun Score(string contract, string lastRow)
+        {
+            File.WriteAllText(app, $$"""
+                module Hf.App
+                import Hf.Lib { {{imports}} }
+                error E { Invalid }
+                pure Score(s: Stat): Integer
+                  {{contract}}
+                  verify "scores" {
+                    (Stat.Open) == 1
+                    (Stat.Closed) == 3
+                    {{lastRow}}
+                  }
+                { return {{decision}} }
+                """);
+            return VerifyRunner.RunFiles([lib, app]);
+        }
+
+        var excluded = Score("rejects E check match s { Stat.Pending => false, _ => true } rejects E.Invalid",
+            "(Stat.Pending) rejects E.Invalid");
+        Assert.Empty(Errors(excluded));
+        Assert.All(excluded.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+        Assert.Equal(table ? 1 : 0, excluded.Results.Count(r => r.Claim == ModuleVcClaim.DecisionTableCoverage));
+        var reach = excluded.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability)
+            .OrderBy(r => r.Line).ThenBy(r => r.Column);
+        var column = table ? 60 : 54;
+        Assert.Equal([(5, 29, true), (5, 52, true), (11, table ? 22 : 20, true),
+            (11, table ? 40 : 36, true), (11, column, false)], reach.Select(r => (r.Line, r.Column, r.Witness is not null)));
+        FallbackEvidence(excluded, "Hf.App.Score", CoverageEvidence.Dead);
+        var evaluator = CoreEvaluator.Build(excluded.Modules, excluded.ModulePaths, config: null);
+        var rows = excluded.Results.Where(r => r.Subject is not null).ToArray();
+        var comparison = CoreEvaluatorParity.Compare(rows, excluded.BranchTables, evaluator,
+            CoreEvaluatorParity.Run(evaluator, filter: null, default));
+        Assert.True(comparison.Compared == 3 && comparison.Mismatches.Count == 0, comparison.Report);
+
+        var missing = Score("", "");
+        var fallback = table ? "table row `(_) => 4`" : "arm `_ => 4`";
+        var member = imports == "Stat" ? "Stat.Pending" : "Status.Pending";
+        Assert.Equal([$"TRULIC3005 11:{column} Score: {fallback} (line 11) is reached by no verify row. "
+            + $"The inputs (s = {member}) reach it: `trulic compile fix` adds the row "
+            + $"`({member}) == ___`, and the expected value is yours to state"], Errors(missing));
+        FallbackEvidence(missing, "Hf.App.Score", CoverageEvidence.None);
+
+        var repaired = Score("", "(Stat.Pending) == 4");
+        Assert.Empty(Errors(repaired));
+        FallbackEvidence(repaired, "Hf.App.Score", CoverageEvidence.ByExample);
+    }
+
     [Theory]
     [InlineData("match s { Status.Open => 1, Status.Pending => 2, _ => 4 }", "arm `_ => 4`", 59)]
     [InlineData("table (s) { (Status.Open) => 1, (Status.Pending) => 2, (_) => 4 }", "table row `(_) => 4`", 65)]
@@ -525,31 +600,23 @@ public sealed class OutcomeObligationTests : IDisposable
             { return {{decision}} }
             """);
 
-        static void Evidence(VerifyRun run, CoverageEvidence last)
-        {
-            var owner = Assert.Single(TrulicCoverage.Compute(run), o => o.Target == "Audit.Score.Score");
-            var outcomes = owner.Outcomes.Where(o => o.Key.Line == 11).OrderBy(o => o.Key.OutcomeId);
-            Assert.Equal([(CoverageEvidence.ByExample, true), (CoverageEvidence.ByExample, true),
-                (last, last == CoverageEvidence.ByExample)], outcomes.Select(o => (o.Evidence, o.CountsInReport)));
-        }
-
         var excluded = Score("rejects E check s != Status.Closed rejects E.Invalid", "(Status.Closed) rejects E.Invalid");
         Assert.Empty(Errors(excluded));
-        Evidence(excluded, CoverageEvidence.Dead);
+        FallbackEvidence(excluded, "Audit.Score.Score", CoverageEvidence.Dead);
 
         var message = $"TRULIC3005 11:{column} Score: {fallback} (line 11) is reached by no verify row. ";
         var unknown = Score("rejects E check !s.Text.startsWith(\"C\") rejects E.Invalid", "(Status.Closed) rejects E.Invalid");
         Assert.Equal([message + "The verifier could not name inputs a row can write that reach it, so no row is suggested"], Errors(unknown));
-        Evidence(unknown, CoverageEvidence.None);
+        FallbackEvidence(unknown, "Audit.Score.Score", CoverageEvidence.None);
 
         var missing = Score("", "");
         Assert.Equal([message + "The inputs (s = Status.Closed) reach it: `trulic compile fix` adds the row "
             + "`(Status.Closed) == ___`, and the expected value is yours to state"], Errors(missing));
-        Evidence(missing, CoverageEvidence.None);
+        FallbackEvidence(missing, "Audit.Score.Score", CoverageEvidence.None);
 
         var covered = Score("", "(Status.Closed) == 4");
         Assert.Empty(Errors(covered));
-        Evidence(covered, CoverageEvidence.ByExample);
+        FallbackEvidence(covered, "Audit.Score.Score", CoverageEvidence.ByExample);
     }
 
     [Theory]

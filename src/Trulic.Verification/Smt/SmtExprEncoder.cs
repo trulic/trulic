@@ -1557,7 +1557,7 @@ internal sealed class SmtExprEncoder
         IReadOnlyList<EffectiveVariant>? variants = null;
         if (union is not null)
         {
-            if (_variants?.VariantsOf(union) is not { } resolved)
+            if (_variants?.DecisionVariants(union, match.Subject.Type) is not { } resolved)
             {
                 throw new EncoderUnknownException(
                     $"match over `{union}` is not encoded by the SMT expression encoder: this tier "
@@ -1678,7 +1678,7 @@ internal sealed class SmtExprEncoder
         {
             if (UnionNamedByPatterns(liveRows.Select(live => live.Row.Patterns[column])) is not { } union)
                 continue;
-            if (_variants?.VariantsOf(union) is not { } variants)
+            if (_variants?.DecisionVariants(union, table.Inputs[column].Type) is not { } variants)
             {
                 throw new EncoderUnknownException(
                     $"table column over `{union}` is not encoded by the SMT expression encoder: this tier "

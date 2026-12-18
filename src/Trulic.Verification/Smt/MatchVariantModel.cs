@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 
@@ -25,6 +26,26 @@ internal sealed class MatchVariantModel
 
     public IReadOnlyList<EffectiveVariant>? VariantsOf(string unionName) =>
         _analysis.EffectiveVariantsOf(unionName);
+
+    public IReadOnlyList<EffectiveVariant>? DecisionVariants(string union, BoundType? input) =>
+        input is not null && _analysis.InputReadRefusal(input) is not null
+            ? null
+            : DecisionVariants(_analysis, union, input);
+
+    internal static IReadOnlyList<EffectiveVariant>? DecisionVariants(ModuleAnalysis analysis, string union, BoundType? input)
+    {
+        var visible = analysis.EffectiveVariantsOf(union);
+        if (visible is not null || input?.Identity is not BoundTypeIdentity.Declared) return visible;
+
+        // A selective import can expose an alias while leaving the enum itself out of scope.
+        return analysis.VariantDomainOf(input, analysis.VariantInjectionScope()) is { IsEnum: true } domain
+            && domain.Name == union
+            ? domain.EffectiveVariants.Select(v => new EffectiveVariant(v.Name, [])).ToArray()
+            : null;
+    }
+
+    internal static string WitnessOwner(ModuleAnalysis analysis, string union, string declaredType) =>
+        analysis.EffectiveVariantsOf(union) is null ? declaredType : union;
 
     public string? PayloadBaseType(string unionName, string variantName, string fieldName) =>
         _analysis.VariantNamedFieldTypeRef(unionName, variantName, fieldName) is { } declared

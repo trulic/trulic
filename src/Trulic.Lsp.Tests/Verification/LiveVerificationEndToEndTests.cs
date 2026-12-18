@@ -140,6 +140,49 @@ public class LiveVerificationEndToEndTests
         Assert.Empty(await Errors(source));
     }
 
+    [Theory]
+    [InlineData("match s { Stat.Open => 1, Stat.Closed => 3, _ => 4 }", 54)]
+    [InlineData("table (s) { (Stat.Open) => 1, (Stat.Closed) => 3, (_) => 4 }", 60)]
+    public async Task NestedCheck_FollowsTheAliasAcrossImportAndRowEdits(string decision, int column)
+    {
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        await coordinator.OnDocumentChangedAsync("lib.trulic", Parse("""
+            module Hf.Lib
+            enum Status { Open, Pending, Closed }
+            type Stat: Status
+            """));
+        await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        async Task<(string, int, int)[]> Errors(string imports, string contract, string row)
+        {
+            await coordinator.OnDocumentChangedAsync("app.trulic", Parse($$"""
+                module Hf.App
+                import Hf.Lib { {{imports}} }
+                error E { Invalid }
+                pure Score(s: Stat): Integer
+                  {{contract}}
+                  verify "scores" {
+                    (Stat.Open) == 1
+                    (Stat.Closed) == 3
+                    {{row}}
+                  }
+                { return {{decision}} }
+                """));
+            await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+            return [.. coordinator.ExtraDiagnosticsForFile("app.trulic")
+                .Where(d => d.Code is "TRULIC3005" or "TRULIC3022" or "TRULIC3027")
+                .Select(d => (d.Code, d.Location.Line, d.Location.Column))];
+        }
+
+        const string check = "rejects E check match s { Stat.Pending => false, _ => true } rejects E.Invalid";
+        const string rejection = "(Stat.Pending) rejects E.Invalid";
+        Assert.Empty(await Errors("Stat, Status", check, rejection));
+        Assert.Empty(await Errors("Stat", check, rejection));
+        Assert.Equal([("TRULIC3005", 11, column)], await Errors("Stat", "", ""));
+        Assert.Empty(await Errors("Stat", "", "(Stat.Pending) == 4"));
+        Assert.Empty(await Errors("Stat", check, rejection));
+    }
+
     [Fact]
     public async Task FailingEdit_PropagatesEnd_To_End_Through_All_Layers()
     {
