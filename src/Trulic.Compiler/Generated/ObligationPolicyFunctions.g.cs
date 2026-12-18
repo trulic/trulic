@@ -31,7 +31,7 @@ public static class ObligationPolicyFunctions
     public static long OwnRowsOwed(bool isPublic)
     {
         #line default
-        #line 35 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+        #line 30 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         return (isPublic ? 1 : 0);
         #line default
     }
@@ -43,13 +43,13 @@ public static class ObligationPolicyFunctions
     public static HappyPathObligation JudgeOwnRows(bool isPublic, long ownHappyPaths)
     {
         #line default
-        #line 49 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+        #line 41 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         if ((ownHappyPaths < OwnRowsOwed(isPublic)))
         {
-            #line 50 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            #line 42 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
             return HappyPathObligation.MissingHappyPath;
         }
-        #line 52 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+        #line 44 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         return HappyPathObligation.Satisfied;
         #line default
     }
@@ -61,13 +61,13 @@ public static class ObligationPolicyFunctions
     public static HappyPathObligation JudgeRun(long untakenOutcomes)
     {
         #line default
-        #line 64 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+        #line 58 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         if ((untakenOutcomes > 0))
         {
-            #line 65 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            #line 59 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
             return HappyPathObligation.UntakenOutcomes(untakenOutcomes);
         }
-        #line 67 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+        #line 61 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         return HappyPathObligation.Satisfied;
         #line default
     }
@@ -78,7 +78,7 @@ public static class ObligationPolicyFunctions
     public static bool RefuseForeignOwnedRow(bool isFunction, bool isForeign, bool isOwned)
     {
         #line default
-        #line 83 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+        #line 72 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         return ((isFunction && isForeign) && isOwned);
         #line default
     }
@@ -89,7 +89,7 @@ public static class ObligationPolicyFunctions
     public static bool CarriesRejectionValue(bool isError, bool carriesEveryMember)
     {
         #line default
-        #line 95 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+        #line 88 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         return (isError && carriesEveryMember);
         #line default
     }
@@ -100,7 +100,7 @@ public static class ObligationPolicyFunctions
     public static bool FunctionCheckReadsMemberValue(bool isMemberAccess, bool isBoundValuePath)
     {
         #line default
-        #line 107 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+        #line 100 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         return (isMemberAccess || isBoundValuePath);
         #line default
     }

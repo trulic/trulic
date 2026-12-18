@@ -23,7 +23,7 @@ public static class TemporalRejectionPolicyFunctions
     internal static bool RulesOutRejection__Body(string channel, string constructor, bool zeroMonthCounts)
     {
         #line default
-        #line 20 "src/Trulic.Compiler/TemporalRejectionPolicy.trulic"
+        #line 5 "src/Trulic.Compiler/TemporalRejectionPolicy.trulic"
         string @__trulic_match_column0 = channel;
         string @__trulic_match_column1 = constructor;
         bool @__trulic_match_column2 = zeroMonthCounts;

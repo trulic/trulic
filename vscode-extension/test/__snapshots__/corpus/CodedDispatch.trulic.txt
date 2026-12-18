@@ -12,115 +12,79 @@
    | "}"→punctuation.section.block.end.trulic
  9 | /// Whether a code belongs to the internal Swedish dispatch channel.
    | "/// Whether a code belongs to the internal Swedish dispatch channel."→comment.line.documentation.trulic
-10 | pure IsInternalSwedish(code: String): Boolean
-   | "pure"→storage.type.function.trulic  "IsInternalSwedish"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "code"→variable.parameter.trulic  ": "→meta.function.trulic  "String"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Boolean"→support.type.primitive.trulic
-11 |   verify "accepts the complete marker" {
-   | "verify"→keyword.declaration.verify.trulic  "\"accepts the complete marker\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-12 |     ("INT-482-SE") == true
-   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "INT-482-SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
-13 |   }
-   | "}"→punctuation.section.block.end.trulic
-14 |   verify "requires both markers" {
-   | "verify"→keyword.declaration.verify.trulic  "\"requires both markers\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-15 |     ("INT-482-NO") == false
-   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "INT-482-NO"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
-16 |   }
-   | "}"→punctuation.section.block.end.trulic
-17 | {
-   | "{"→-
-18 |   return code.startsWith("INT-") && code.endsWith("-SE")
+10 | pure IsInternalSwedish(code: String): Boolean {
+   | "pure"→storage.type.function.trulic  "IsInternalSwedish"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "code"→variable.parameter.trulic  ": "→meta.function.trulic  "String"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Boolean"→support.type.primitive.trulic  " {"→-
+11 |   return code.startsWith("INT-") && code.endsWith("-SE")
    | "return"→keyword.control.trulic  " code"→-  "."→punctuation.accessor.trulic  "startsWith"→variable.other.member.trulic  "("→-  "\""→punctuation.definition.string.begin.trulic  "INT-"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→-  "&&"→keyword.operator.logical.trulic  " code"→-  "."→punctuation.accessor.trulic  "endsWith"→variable.other.member.trulic  "("→-  "\""→punctuation.definition.string.begin.trulic  "-SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→-
-19 | }
+13 |   verify "accepts the complete marker" { ("INT-482-SE") == true }
+   | "verify"→keyword.declaration.verify.trulic  "\"accepts the complete marker\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic  " ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "INT-482-SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic  "}"→punctuation.section.block.end.trulic
+14 |   verify "requires both markers" { ("INT-482-NO") == false }
+   | "verify"→keyword.declaration.verify.trulic  "\"requires both markers\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic  " ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "INT-482-NO"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic  "}"→punctuation.section.block.end.trulic
+15 | }
    | "}"→-
-21 | /// The two-code-point country field at the start of a dispatch code.
+17 | /// The two-code-point country field at the start of a dispatch code.
    | "/// The two-code-point country field at the start of a dispatch code."→comment.line.documentation.trulic
-22 | pure CountryField(code: String): String
-   | "pure"→storage.type.function.trulic  "CountryField"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "code"→variable.parameter.trulic  ": "→meta.function.trulic  "String"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
-23 |   verify "reads a fixed-width field" {
-   | "verify"→keyword.declaration.verify.trulic  "\"reads a fixed-width field\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-24 |     ("SE355000") == "SE"
-   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "SE355000"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
-25 |   }
-   | "}"→punctuation.section.block.end.trulic
-26 | {
-   | "{"→-
-27 |   return code.slice(0, 2)
+18 | pure CountryField(code: String): String {
+   | "pure"→storage.type.function.trulic  "CountryField"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "code"→variable.parameter.trulic  ": "→meta.function.trulic  "String"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic  " {"→-
+19 |   return code.slice(0, 2)
    | "return"→keyword.control.trulic  " code"→-  "."→punctuation.accessor.trulic  "slice"→variable.other.member.trulic  "("→-  "0"→constant.numeric.decimal.trulic  ", "→-  "2"→constant.numeric.decimal.trulic  ")"→-
-28 | }
+21 |   verify "reads a fixed-width field" { ("SE355000") == "SE" }
+   | "verify"→keyword.declaration.verify.trulic  "\"reads a fixed-width field\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic  " ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "SE355000"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "}"→punctuation.section.block.end.trulic
+22 | }
    | "}"→-
-30 | /// The final tag, when the route has any tags.
+24 | /// The final tag, when the route has any tags.
    | "/// The final tag, when the route has any tags."→comment.line.documentation.trulic
-31 | pure FinalTag(tags: List<String>): Option<String>
-   | "pure"→storage.type.function.trulic  "FinalTag"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "tags"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Option"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
-32 |   verify "returns the final tag" {
-   | "verify"→keyword.declaration.verify.trulic  "\"returns the final tag\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-33 |     (["bulk", "fragile"]) == Some("fragile")
-   | "    (["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "bulk"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Some"→constant.language.option.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
-34 |   }
-   | "}"→punctuation.section.block.end.trulic
-35 |   verify "keeps absence explicit" {
-   | "verify"→keyword.declaration.verify.trulic  "\"keeps absence explicit\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-36 |     ([]) == None
-   | "    ([]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "None"→constant.language.option.trulic
-37 |   }
-   | "}"→punctuation.section.block.end.trulic
-38 | {
-   | "{"→-
-39 |   return tags.Last
+25 | pure FinalTag(tags: List<String>): Option<String> {
+   | "pure"→storage.type.function.trulic  "FinalTag"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "tags"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Option"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  " {"→-
+26 |   return tags.Last
    | "return"→keyword.control.trulic  " tags"→-  "."→punctuation.accessor.trulic  "Last"→variable.other.member.trulic
-40 | }
+28 |   verify "returns the final tag" { (["bulk", "fragile"]) == Some("fragile") }
+   | "verify"→keyword.declaration.verify.trulic  "\"returns the final tag\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic  " (["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "bulk"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Some"→constant.language.option.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "}"→punctuation.section.block.end.trulic
+29 |   verify "keeps absence explicit" { ([]) == None }
+   | "verify"→keyword.declaration.verify.trulic  "\"keeps absence explicit\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic  " ([]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "None"→constant.language.option.trulic  "}"→punctuation.section.block.end.trulic
+30 | }
    | "}"→-
-42 | /// The first occurrence of each tag, in the author's order.
+32 | /// The first occurrence of each tag, in the author's order.
    | "/// The first occurrence of each tag, in the author's order."→comment.line.documentation.trulic
-43 | pure UniqueTags(tags: List<String>): List<String>
-   | "pure"→storage.type.function.trulic  "UniqueTags"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "tags"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
-44 |   verify "keeps the first occurrence" {
-   | "verify"→keyword.declaration.verify.trulic  "\"keeps the first occurrence\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-45 |     (["fragile", "bulk", "fragile"]) == ["fragile", "bulk"]
-   | "    (["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "bulk"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "bulk"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]"→meta.verify.attached.trulic
-46 |   }
-   | "}"→punctuation.section.block.end.trulic
-47 | {
-   | "{"→-
-48 |   return tags.Distinct
+33 | pure UniqueTags(tags: List<String>): List<String> {
+   | "pure"→storage.type.function.trulic  "UniqueTags"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "tags"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  " {"→-
+34 |   return tags.Distinct
    | "return"→keyword.control.trulic  " tags"→-  "."→punctuation.accessor.trulic  "Distinct"→variable.other.member.trulic
-49 | }
+36 |   verify "keeps the first occurrence" { (["fragile", "bulk", "fragile"]) == ["fragile", "bulk"] }
+   | "verify"→keyword.declaration.verify.trulic  "\"keeps the first occurrence\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic  " (["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "bulk"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "bulk"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "] "→meta.verify.attached.trulic  "}"→punctuation.section.block.end.trulic
+37 | }
    | "}"→-
-51 | /// All tags from ordered batches, with one list level removed.
+39 | /// All tags from ordered batches, with one list level removed.
    | "/// All tags from ordered batches, with one list level removed."→comment.line.documentation.trulic
-52 | pure AllTags(batches: List<List<String>>): List<String>
-   | "pure"→storage.type.function.trulic  "AllTags"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "batches"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
-53 |   verify "keeps batch and tag order" {
-   | "verify"→keyword.declaration.verify.trulic  "\"keeps batch and tag order\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-54 |     ([["bulk"], [], ["fragile", "insured"]]) == ["bulk", "fragile", "insured"]
-   | "    ([["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "bulk"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "], [], ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "insured"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "bulk"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "insured"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]"→meta.verify.attached.trulic
-55 |   }
-   | "}"→punctuation.section.block.end.trulic
-56 | {
-   | "{"→-
-57 |   return batches.Flatten
+40 | pure AllTags(batches: List<List<String>>): List<String> {
+   | "pure"→storage.type.function.trulic  "AllTags"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "batches"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  " {"→-
+41 |   return batches.Flatten
    | "return"→keyword.control.trulic  " batches"→-  "."→punctuation.accessor.trulic  "Flatten"→variable.other.member.trulic
-58 | }
+43 |   verify "keeps batch and tag order" {
+   | "verify"→keyword.declaration.verify.trulic  "\"keeps batch and tag order\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+44 |     ([["bulk"], [], ["fragile", "insured"]]) == ["bulk", "fragile", "insured"]
+   | "    ([["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "bulk"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "], [], ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "insured"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "bulk"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "insured"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]"→meta.verify.attached.trulic
+45 |   }
+   | "}"→punctuation.section.block.end.trulic
+46 | }
    | "}"→-
-60 | /// Routing overrides without one destination.
+48 | /// Routing overrides without one destination.
    | "/// Routing overrides without one destination."→comment.line.documentation.trulic
-61 | pure WithoutDestination(routes: Map<String, Integer>, destination: String): Map<String, Integer>
-   | "pure"→storage.type.function.trulic  "WithoutDestination"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "routes"→variable.parameter.trulic  ": "→meta.function.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ","→punctuation.separator.parameter.trulic  "destination"→variable.parameter.trulic  ": "→meta.function.trulic  "String"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
-62 |   verify "removes a destination immutably" {
-   | "verify"→keyword.declaration.verify.trulic  "\"removes a destination immutably\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-63 |     (Map<String, Integer> { "SE": 1, "US": 2 }, "SE") == Map<String, Integer> { "US": 2 }
-   | "    ("→meta.verify.attached.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "\""→punctuation.definition.string.begin.trulic  "SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "\""→punctuation.definition.string.begin.trulic  "US"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "\""→punctuation.definition.string.begin.trulic  "US"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
-64 |   }
-   | "}"→punctuation.section.block.end.trulic
-65 |   verify "an absent destination is total" {
-   | "verify"→keyword.declaration.verify.trulic  "\"an absent destination is total\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-66 |     (Map<String, Integer> { "SE": 1 }, "NO") == Map<String, Integer> { "SE": 1 }
-   | "    ("→meta.verify.attached.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "\""→punctuation.definition.string.begin.trulic  "SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "NO"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "\""→punctuation.definition.string.begin.trulic  "SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
-67 |   }
-   | "}"→punctuation.section.block.end.trulic
-68 | {
-   | "{"→-
-69 |   return routes.remove(destination)
+49 | pure WithoutDestination(routes: Map<String, Integer>, destination: String): Map<String, Integer> {
+   | "pure"→storage.type.function.trulic  "WithoutDestination"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "routes"→variable.parameter.trulic  ": "→meta.function.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ","→punctuation.separator.parameter.trulic  "destination"→variable.parameter.trulic  ": "→meta.function.trulic  "String"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  " {"→-
+50 |   return routes.remove(destination)
    | "return"→keyword.control.trulic  " routes"→-  "."→punctuation.accessor.trulic  "remove"→variable.other.member.trulic  "(destination)"→-
-70 | }
+52 |   verify "removes a destination immutably" {
+   | "verify"→keyword.declaration.verify.trulic  "\"removes a destination immutably\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+53 |     (Map<String, Integer> { "SE": 1, "US": 2 }, "SE") == Map<String, Integer> { "US": 2 }
+   | "    ("→meta.verify.attached.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "\""→punctuation.definition.string.begin.trulic  "SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "\""→punctuation.definition.string.begin.trulic  "US"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "\""→punctuation.definition.string.begin.trulic  "US"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
+54 |   }
+   | "}"→punctuation.section.block.end.trulic
+55 |   verify "an absent destination is total" {
+   | "verify"→keyword.declaration.verify.trulic  "\"an absent destination is total\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+56 |     (Map<String, Integer> { "SE": 1 }, "NO") == Map<String, Integer> { "SE": 1 }
+   | "    ("→meta.verify.attached.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "\""→punctuation.definition.string.begin.trulic  "SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "NO"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic  "\""→punctuation.definition.string.begin.trulic  "SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
+57 |   }
+   | "}"→punctuation.section.block.end.trulic
+58 | }
    | "}"→-

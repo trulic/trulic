@@ -49,7 +49,7 @@ public static class MatchPatternPolicyFunctions
     internal static ScalarClass ClassOfType__Body(string name)
     {
         #line default
-        #line 98 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 71 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         string @__trulic_match_subject0 = name;
         {
             if (@__trulic_match_subject0 is "Boolean")
@@ -130,7 +130,7 @@ public static class MatchPatternPolicyFunctions
     internal static ScalarClass ClassOfLiteral__Body(string kind)
     {
         #line default
-        #line 131 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 122 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         string @__trulic_match_subject1 = kind;
         {
             if (@__trulic_match_subject1 is "Boolean")
@@ -186,7 +186,7 @@ public static class MatchPatternPolicyFunctions
     internal static LiteralPatternFit ClassifyLiteralPattern__Body(ScalarClass literal, ScalarClass subject)
     {
         #line default
-        #line 197 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 158 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_column2 = literal;
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_column3 = subject;
         {
@@ -247,7 +247,7 @@ public static class MatchPatternPolicyFunctions
     internal static bool ClosableByWildcard__Body(ScalarClass subject)
     {
         #line default
-        #line 231 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 222 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_subject4 = subject;
         {
             if (@__trulic_match_subject4 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool)
@@ -292,7 +292,7 @@ public static class MatchPatternPolicyFunctions
     internal static LiteralRemedy RemediesFor__Body(ScalarClass subject)
     {
         #line default
-        #line 255 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 246 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_subject5 = subject;
         {
             if (@__trulic_match_subject5 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral)
@@ -338,7 +338,7 @@ public static class MatchPatternPolicyFunctions
     internal static bool SpellsCase__Body(string binder, string caseName)
     {
         #line default
-        #line 288 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 280 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return global::Trulic.Runtime.Internal.TrulicString.EqualsIgnoringCase(binder, caseName);
         #line default
     }
@@ -352,7 +352,7 @@ public static class MatchPatternPolicyFunctions
     public static bool IsNearCase(long distance, long length)
     {
         #line default
-        #line 305 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 296 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return ((distance > 0) && ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(distance, 1)) || (global::Trulic.Runtime.Internal.TrulicMath.MultiplyInteger(distance, 3) <= length)));
         #line default
     }
@@ -369,7 +369,7 @@ public static class MatchPatternPolicyFunctions
     internal static string CaseNoun__Body(CaseOwner owner)
     {
         #line default
-        #line 317 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 310 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner @__trulic_match_subject6 = owner;
         {
             if (@__trulic_match_subject6 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Variant)

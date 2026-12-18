@@ -26,7 +26,7 @@ public static class IntrinsicCallPolicyFunctions
     internal static SignatureLookup Lookup__Body(string name)
     {
         #line default
-        #line 200 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 60 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject0 = name;
         {
             if (@__trulic_match_subject0 is "startsWith")
@@ -113,7 +113,7 @@ public static class IntrinsicCallPolicyFunctions
     internal static CollectionOperationLookup CollectionOperationOf__Body(string name)
     {
         #line default
-        #line 564 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 392 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_subject1 = name;
         {
             if (@__trulic_match_subject1 is "add")
@@ -231,7 +231,7 @@ public static class IntrinsicCallPolicyFunctions
     internal static bool IsCollatedSort__Body(string name, long arity)
     {
         #line default
-        #line 745 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 739 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "sort")) && (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(arity, 2)));
         #line default
     }
@@ -251,7 +251,7 @@ public static class IntrinsicCallPolicyFunctions
     internal static ArgumentLookup ArgumentsOf__Body(string kind, string member)
     {
         #line default
-        #line 799 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 757 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column2 = kind;
         string @__trulic_match_column3 = member;
         {
@@ -421,7 +421,7 @@ public static class IntrinsicCallPolicyFunctions
     internal static ResultLookup ResultOf__Body(string kind, string member)
     {
         #line default
-        #line 873 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 849 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column4 = kind;
         string @__trulic_match_column5 = member;
         {
@@ -528,7 +528,7 @@ public static class IntrinsicCallPolicyFunctions
     internal static HostSpellingLookup HostSpelling__Body(string name, string comparison, long arguments, bool onString)
     {
         #line default
-        #line 948 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 919 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         string @__trulic_match_column6 = name;
         string @__trulic_match_column7 = comparison;
         long @__trulic_match_column8 = ((long)(arguments));

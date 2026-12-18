@@ -39,7 +39,7 @@ public static class TypeMappingPolicyFunctions
     internal static string CsType__Body(string name)
     {
         #line default
-        #line 43 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
+        #line 22 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject0 = name;
         {
             if (@__trulic_match_subject0 is "Integer")
@@ -130,7 +130,7 @@ public static class TypeMappingPolicyFunctions
     internal static bool IsOrderable__Body(string name)
     {
         #line default
-        #line 89 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
+        #line 68 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject1 = name;
         {
             if (@__trulic_match_subject1 is "Integer")
@@ -197,7 +197,7 @@ public static class TypeMappingPolicyFunctions
     internal static bool NeedsFieldConverter__Body(string name, bool opaque)
     {
         #line default
-        #line 128 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
+        #line 108 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject2 = name;
         {
             if (@__trulic_match_subject2 is "Map")
@@ -232,7 +232,7 @@ public static class TypeMappingPolicyFunctions
     internal static bool NeedsBoundaryFieldConverter__Body(string name, bool genericCase)
     {
         #line default
-        #line 158 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
+        #line 139 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject3 = name;
         {
             if (@__trulic_match_subject3 is "Option")
@@ -284,7 +284,7 @@ public static class TypeMappingPolicyFunctions
     internal static bool IsTimeScalar__Body(string name)
     {
         #line default
-        #line 185 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
+        #line 174 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject4 = name;
         {
             if (@__trulic_match_subject4 is "Instant")

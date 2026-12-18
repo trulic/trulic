@@ -33,7 +33,7 @@ public static class ConfigSeverityPolicyFunctions
     internal static SeverityParse ParseSeverityToken__Body(string token)
     {
         #line default
-        #line 53 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 45 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         string @__trulic_match_subject0 = token;
         {
             if (@__trulic_match_subject0 is "error")
@@ -73,7 +73,7 @@ public static class ConfigSeverityPolicyFunctions
     internal static RenderedSeverity RenderSeverity__Body(ConfigSeverity o)
     {
         #line default
-        #line 73 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 66 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity @__trulic_match_subject1 = o;
         {
             if (@__trulic_match_subject1 is global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Error)
@@ -103,7 +103,7 @@ public static class ConfigSeverityPolicyFunctions
     internal static OverrideEffect ApplyOverride__Body(ConfigSeverity o)
     {
         #line default
-        #line 89 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 82 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity @__trulic_match_subject2 = o;
         {
             if (@__trulic_match_subject2 is global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Suppressed)
@@ -132,7 +132,7 @@ public static class ConfigSeverityPolicyFunctions
     internal static bool IsOverridable__Body(long band, string code)
     {
         #line default
-        #line 143 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 100 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         long @__trulic_match_column3 = ((long)(band));
         string @__trulic_match_column4 = code;
         {

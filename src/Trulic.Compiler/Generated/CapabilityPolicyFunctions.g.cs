@@ -30,7 +30,7 @@ public static class CapabilityPolicyFunctions
     public static global::Trulic.Runtime.TrulicList<string> DeclaredCapabilities()
     {
         #line default
-        #line 23 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+        #line 19 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         return global::Trulic.Runtime.TrulicList.Of<string>("Moment", "CauseId", "Collation");
         #line default
     }
@@ -47,7 +47,7 @@ public static class CapabilityPolicyFunctions
     internal static string DeclaredCapability__Body(string spelling)
     {
         #line default
-        #line 40 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+        #line 26 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         string @__trulic_match_subject0 = spelling;
         {
             if (@__trulic_match_subject0 is "Moment")
@@ -83,7 +83,7 @@ public static class CapabilityPolicyFunctions
     internal static string SlotType__Body(string spelling)
     {
         #line default
-        #line 60 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+        #line 50 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         string @__trulic_match_subject1 = DeclaredCapability__Body(spelling);
         {
             if (@__trulic_match_subject1 is "Moment")
@@ -117,7 +117,7 @@ public static class CapabilityPolicyFunctions
     internal static bool IsCapabilityOnlyType__Body(string typeName)
     {
         #line default
-        #line 77 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+        #line 68 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         return (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(typeName, "Collation"));
         #line default
     }

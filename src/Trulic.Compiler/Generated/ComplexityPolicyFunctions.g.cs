@@ -18,7 +18,7 @@ public static class ComplexityPolicyFunctions
     public static bool Exceeds(long cc, long maximum)
     {
         #line default
-        #line 18 "src/Trulic.Compiler/Analysis/ComplexityPolicy.trulic"
+        #line 9 "src/Trulic.Compiler/Analysis/ComplexityPolicy.trulic"
         return (cc > maximum);
         #line default
     }
