@@ -27,6 +27,41 @@ public class TypeCheckerTests
     }
 
     [Theory]
+    [InlineData("shape S { X: Integer\n check X > 0 rejects X == 0 ? E.Bad : E.Worse }", "shape 'S'", 4, 22)]
+    [InlineData("shape S { X: Integer\n check X > 0 rejects true ? E.Bad : E.Worse }", "shape 'S'", 4, 22)]
+    [InlineData("shape S { X: Integer\n check X > 0 rejects match X { 0 => E.Bad, _ => E.Worse } }", "shape 'S'", 4, 22)]
+    [InlineData("entity En { Id: Integer\n check Id > 0 rejects Id == 0 ? E.Bad : E.Worse }", "entity 'En'", 4, 23)]
+    [InlineData("type A: Integer\n check value > 0 rejects value == 0 ? E.Bad : E.Worse", "alias 'A'", 4, 26)]
+    public void ConstructionCheck_ReportsAChosenRejection(string declaration, string subject, int line, int column)
+    {
+        var error = Assert.Single(AnalyzeParsed($$"""
+            module Test.Clause
+            error E { Bad, Worse }
+            {{declaration}}
+            """), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("TRULIC2208", line, column), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal($"The check of {subject} chooses between rejections. "
+            + "A check of an alias, a shape or an entity names one rejection.", error.Message);
+        Assert.Equal("Write one check for each rejection, with the condition that selects it: "
+            + "`check … rejects E.Bad`, `check … rejects E.Worse`.", error.Help);
+    }
+
+    [Fact]
+    public void ShapeCheck_RejectsUpdateOfAnErrorValue()
+    {
+        var error = Assert.Single(AnalyzeParsed("""
+            module Test.Clause
+            error E { Bad }
+            shape Amount {
+              Total: Integer
+              check Total > 0 rejects E.Bad with { Total: 1 }
+            }
+            """), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("TRULIC2010", 5, 27), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal("`with` copies a shape or an entity, and `E.Bad` is a `E`, which has no fields to set.", error.Message);
+    }
+
+    [Theory]
     [InlineData("union Box<T, T> { Empty transitions { Create: init => Empty } }")]
     [InlineData("""
         shape Box<T, T> { Item: T }

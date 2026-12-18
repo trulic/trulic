@@ -1463,6 +1463,25 @@ public class EmittedCodeExecutionTests
     }
 
     [Fact]
+    public void ShapeCheck_ChoosesItsMessageFromAField()
+    {
+        const string source = """
+            module Test.Clause
+            shape S {
+              X: Integer
+              N: String
+              check X > 0 rejects X == 0 ? "zero " + N : "negative"
+            }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        var create = LoadAssembly(source).GetType("Test.Clause.S")!
+            .GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal(1L, Get(Get(create.Invoke(null, [1L, "n"])!, "Value"), "X"));
+        Assert.Equal("zero n", Get(create.Invoke(null, [0L, "n"])!, "Error"));
+        Assert.Equal("negative", Get(create.Invoke(null, [-1L, "n"])!, "Error"));
+    }
+
+    [Fact]
     public void FunctionCheck_UpdatesRecordInRejectionArgument()
     {
         const string source = """

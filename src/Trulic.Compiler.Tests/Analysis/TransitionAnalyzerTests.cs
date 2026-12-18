@@ -29,6 +29,43 @@ public class TransitionAnalyzerTests
     }
 
     [Theory]
+    [InlineData("Pick(x)", null, 0, null)]
+    [InlineData("x < -5 ? E.Bad : Pick(x)", null, 0, null)]
+    [InlineData("Count(x)", "TRULIC2103", 0, "Rejection 'Count' in transition 'Go' reads a value of type 'Integer', "
+        + "which is not a declared error; a transition rejects with a declared error.")]
+    [InlineData("Oops(1)", "TRULIC2095", 0, "transition 'Go' rejects 'Oops', which names no error type; "
+        + "a member of a declared error is written with its type")]
+    [InlineData("x == 0 ? Oops(1) : Pick(x)", "TRULIC2095", 9, "transition 'Go' rejects 'Oops', which names no error type; "
+        + "a member of a declared error is written with its type")]
+    public void TransitionRejection_ReadsACallToADeclaredFunctionAsAValue(
+        string rejection, string? code, int offset, string? message)
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.Clause
+            error E { Bad, Worse, Oops(Code: Integer) }
+            pure Pick(x: Integer): E { return x == 0 ? E.Bad : E.Worse }
+            pure Count(x: Integer): Integer { return x }
+            union Light {
+              Off
+              On
+              transitions {
+                Go(x: Integer): Off => On check x > 0 rejects {{rejection}}
+              }
+            }
+            """)]);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification).ToList();
+        if (code is null)
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal((code, 9, 51 + offset), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal(message, error.Message);
+    }
+
+    [Theory]
     [InlineData("Other.Awful", "Other", "TRULIC2056")]
     [InlineData("1", "Integer", "TRULIC2103")]
     public void ConditionalRejection_ReportsIncompatibleBranches(string alternative, string type, string code)

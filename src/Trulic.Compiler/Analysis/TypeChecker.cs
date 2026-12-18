@@ -95,6 +95,7 @@ public sealed partial class TypeChecker
                     CheckBareMembers(transitions, s.Fields);
                     CheckTransitionsCapabilities(s.Name, transitions);
                     CheckWrittenOwners($"shape '{s.Name}'", s.Checks.Select(c => c.Rejects), fields: s.Fields);
+                    CheckChosenRejections($"shape '{s.Name}'", s.Checks);
                     break;
                 }
                 case BoundEntityDecl en:
@@ -105,6 +106,7 @@ public sealed partial class TypeChecker
                     CheckBareMembers(transitions, en.Fields);
                     CheckTransitionsCapabilities(en.Name, transitions);
                     CheckWrittenOwners($"entity '{en.Name}'", en.Checks.Select(c => c.Rejects), fields: en.Fields);
+                    CheckChosenRejections($"entity '{en.Name}'", en.Checks);
                     break;
                 }
                 case BoundUnionDecl u:
@@ -122,6 +124,7 @@ public sealed partial class TypeChecker
                     CheckTypeRef(a.Base);
                     CheckInlineRejectionNames(a);
                     CheckWrittenOwners($"alias '{a.Name}'", a.Checks.Select(c => c.Rejects));
+                    CheckChosenRejections($"alias '{a.Name}'", a.Checks);
                     if (_symbols.ResolveType(a.Base.Head)?.Syntax is TraitDeclarationSyntax
                         && !SymbolTable.IsBuiltInTypeName(a.Base.Head))
                         _diagnostics.Add(new Diagnostic(
@@ -1777,6 +1780,35 @@ public sealed partial class TypeChecker
     }
 
     private HashSet<SourceLocation>? _ownerReported;
+
+    /// <summary>A check of an alias, a shape or an entity raises one rejection into the owner's closed set, so a
+    /// <c>? :</c>, <c>match</c> or <c>table</c> after its <c>rejects</c> may choose only its text.</summary>
+    private void CheckChosenRejections(string subject, ImmutableArray<BoundCheck> checks)
+    {
+        if ((_activeAnalysis ?? _analysis) is not { } analysis)
+            return;
+        foreach (var check in checks)
+        {
+            var rejects = HirBinder.Unwrap(check.Rejects);
+            if (rejects is not (BoundConditional or BoundMatch or BoundTable))
+                continue;
+            var chosen = Binding.ResultFlow.Leaves(rejects)
+                .Where(leaf => !TransitionRejections.ReadsAValue(leaf) && RejectionForms.Resolve(leaf) is not null
+                    || leaf.Type is { } type && TransitionRejections.ValueError(type, analysis) is not null)
+                .ToList();
+            if (chosen.Count == 0)
+                continue;
+            var spellings = chosen.Select(leaf => $"`check … rejects {leaf.Spelling}`").Distinct(StringComparer.Ordinal).ToList();
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ChosenConstructionRejection,
+                $"The check of {subject} chooses between rejections. A check of an alias, a shape or an entity names one rejection.",
+                DiagnosticSeverity.Error,
+                rejects.Location)
+            {
+                Help = $"Write one check for each rejection, with the condition that selects it: {string.Join(", ", spellings)}.",
+            });
+        }
+    }
 
     private static Diagnostic? ValueRejection(string subject, BoundExpr head, ModuleAnalysis analysis, bool transition)
     {

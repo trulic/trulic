@@ -45,6 +45,45 @@ public sealed class CoreEvaluatorTransitionTests(ITestOutputHelper output)
         Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.Result!.State));
     }
 
+    [Theory]
+    [InlineData("Pick(x)")]
+    [InlineData("x < -5 ? E.Worse : Pick(x)")]
+    public void FunctionCallRejection_SelectsTheSameCaseAsEmittedCode(string rejection)
+    {
+        var source = $$"""
+            module Test.Clause
+            error E { Bad, Worse }
+            pure Pick(x: Integer): E
+              verify "errors" {
+                (0) == E.Bad
+                (-1) == E.Worse
+              }
+            { return x == 0 ? E.Bad : E.Worse }
+            union Light { Off, On }
+            shape Lamp {
+              State: Light
+              transitions on State {
+                Go(x: Integer): Off => On check x > 0 rejects {{rejection}}
+                verify "checks" {
+                  Go(Lamp { State: Light.Off }, 1) is { State: Light.On }
+                  Go(Lamp { State: Light.Off }, 0) rejects E.Bad
+                  Go(Lamp { State: Light.Off }, -1) rejects E.Worse
+                  Go(Lamp { State: Light.On }, -1) rejects NotAllowed
+                }
+              }
+            }
+            """;
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("lamp.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran && comparison.Compared == 6, comparison.Report);
+        Assert.Empty(comparison.Mismatches);
+        Assert.Empty(comparison.Refusals);
+        var evaluator = Trulic.Compiler.CoreIr.Evaluation.CoreEvaluator.Build(modules, paths, config: null);
+        var rows = CoreEvaluatorParity.Run(evaluator, filter: null, default);
+        Assert.Equal(6, rows.Count);
+        Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.Result!.State));
+    }
+
     internal const string Fixture = """
         module Probe.Transitions
 

@@ -273,8 +273,11 @@ value. The rule includes a call to an intrinsic the field's type declares,
 such as `Kind.contains("a")` over `Kind: String`.
 A transition may reject with a value: the member of a field, as here, at any
 depth (`Kind.Inner.Bad`), the member of a parameter (`rejects k.Bad` over
-`k: Holder`), a field itself (`rejects Err` over `Err: Fault`), or a
-parameter itself (`rejects why` over `why: Fault`). This holds for a
+`k: Holder`), a field itself (`rejects Err` over `Err: Fault`), a
+parameter itself (`rejects why` over `why: Fault`), or a call to a declared
+function (`rejects Pick(x)` over `pure Pick(x: Integer): Fault`). The name the
+call resolves to decides it: a case of an error is not a function, so a bare
+`rejects Bad(1)` is still `TRULIC2095`. This holds for a
 command's `check` and `otherwise rejects`, and for a fact's `check`, where
 the head may also read the fact's own binding (`rejects e.Bad` under
 `Hit e`) or a payload field the head binds (`rejects w` under `Hit(w)`). The
@@ -2281,6 +2284,14 @@ check, and only that: the text a call spelling passes is not reported again.
 A check may name the alias's own rejection under the alias's name, with or
 without its module (`rejects Zed.Small` or `rejects M.Zed.Small` beside
 `rejects Small` in `Zed`); it names the same rejection, of the same owner.
+
+A check of an alias, a shape or an entity raises one rejection. A `?:`,
+`match` or `table` after its `rejects` may choose the text of an unnamed
+check, and that text may read the record's fields as an alias's reads `value`
+(`rejects X == 0 ? "zero" : "negative"`). A result that names a rejection or
+gives an error value is **`TRULIC2208`** at the expression: write one check
+for each rejection, with the condition that selects it. A `with` on the
+rejection is `TRULIC2010`, as in a function's check.
 
 A `shape`'s or an `entity`'s check names its rejection the same way. In
 `shape Account { Balance: Integer  check Balance >= 0 rejects Negative("a balance is never negative") }`
