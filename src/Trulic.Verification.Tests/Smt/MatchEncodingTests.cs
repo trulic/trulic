@@ -577,6 +577,7 @@ public class MatchEncodingTests
                 (9) == 9
                 (10) rejects Gap.Bad
                 (101) rejects Gap.Bad
+                (-101) rejects Gap.Bad
               }
               verify "one" forall (n) {
                 (n) == G(n + 1000) - 1000
@@ -590,10 +591,11 @@ public class MatchEncodingTests
         const string reason = "a landing at `Box` that rejects is in a position the SMT tier does not encode";
         var input = Assert.Single(run.Results, r => r.EntryName == "forall_F_one");
         Assert.Equal((VerificationState.Verified, true, reason), (input.State, input.SampledCases is > 0, input.SolverRefusal));
-        Assert.Single(run.Diagnostics, d => d.Code == "TRULIC3006" && d.Location.Line == input.Line);
 
         var expected = Assert.Single(run.Results, r => r.EntryName == "forall_H_one");
         Assert.Equal((VerificationState.Refused, reason), (expected.State, expected.SolverRefusal));
+        Assert.Equal([("TRULIC3006", input.Line), ("TRULIC3008", expected.Line)],
+            run.Diagnostics.Select(d => (d.Code, d.Location.Line)).OrderBy(d => d.Line));
     }
 
     [Theory]
