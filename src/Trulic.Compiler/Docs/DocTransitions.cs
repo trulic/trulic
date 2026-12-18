@@ -165,7 +165,11 @@ public sealed record DocCommandArrow(
     [property: Description("The requirements the arrow fulfills. Omitted when it names none.")]
     IReadOnlyList<string> Fulfills,
     [property: Description("The arrow as written.")]
-    string Text);
+    string Text)
+{
+    /// <summary>The arrow's page anchor: the scope of its check anchors, under the command's overload name.</summary>
+    internal string Anchor { get; init; } = "";
+}
 
 public sealed record DocTransitionEdge(
     [property: Description("The source state, or `init`.")]
@@ -270,4 +274,8 @@ public sealed record DocCoverageArrow(
     string? When,
     [property: DocOptional]
     [property: Description("The checks of this arrow, in source order.")]
-    IReadOnlyList<DocCheck> Checks);
+    IReadOnlyList<DocCheck> Checks)
+{
+    /// <summary>The arrow's page anchor: the scope of its check anchors, which tells apart overloads and repeated routes.</summary>
+    internal string Route { get; init; } = "";
+}

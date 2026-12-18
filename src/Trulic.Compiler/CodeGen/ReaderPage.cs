@@ -24,6 +24,20 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
         return $"<a id=\"{Attribute(id + anchor)}\"{attributes}></a>";
     }
 
+    /// <summary>Marks the element that starts at <paramref name="anchor"/> as a passage the guide search reads.
+    /// Only a passage with its own result carries <paramref name="verdict"/>.</summary>
+    public string Passage(string anchor, string kind, ClaimResult? verdict = null)
+    {
+        if (!_attributes.ContainsKey(anchor)) _attributes.Add(anchor, PassageData(kind, verdict));
+        return Anchor(anchor);
+    }
+
+    private static string PassageData(string kind, ClaimResult? verdict) =>
+        $" data-passage=\"{Attribute(kind)}\"" + (verdict is null ? "" : $" data-verdict=\"{Attribute(verdict.Label())}\"");
+
+    private string PassageAt((string Anchor, string Kind)? passage) =>
+        passage is { } p ? $" id=\"{Attribute(id + p.Anchor)}\"{PassageData(p.Kind, null)}" : "";
+
     public string Command(string anchor, string name)
     {
         _attributes.Add(anchor, $" data-command=\"{Attribute(name)}\"");
@@ -40,9 +54,9 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
 
     private void Block(int start, int end, string html) => _blocks.Add((start, end, html));
 
-    public void Wrap(int start, int end, string kind)
+    public void Wrap(int start, int end, string kind, (string Anchor, string Kind)? passage = null)
     {
-        Block(start, start, $"<section class=\"{kind}\">");
+        Block(start, start, $"<section class=\"{kind}\"{PassageAt(passage)}>");
         Block(end, end, "</section>");
     }
 
@@ -64,13 +78,16 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
         renderText(markdown.Substring(offset));
     }
 
-    public void Author(int start, int end, string label) =>
-        Block(start, end, $"<details class=\"fold note\"><summary>{label}</summary><aside class=\"author\">");
+    public void Author(int start, int end, string label, string? anchor = null) =>
+        Block(start, end, $"<details class=\"fold note\"><summary>{label}</summary><aside class=\"author\"{PassageAt(anchor is null ? null : (anchor, label))}>");
 
-    public void Listing(int at, DocDeclarationLinks? links)
+    /// <param name="rule">The anchor of the function's rule when the listing is the only place the page shows it.</param>
+    public void Listing(int at, DocDeclarationLinks? links, string? rule = null)
     {
         if (links is null) return;
-        var html = new StringBuilder("<details class=\"fold listing\"><summary>Read the rule</summary>");
+        var html = new StringBuilder("<details class=\"fold listing\"")
+            .Append(PassageAt(rule is not null && links.Listing is not null ? (rule, "Rule") : null))
+            .Append("><summary>Read the rule</summary>");
         if (links.Listing is { } tokens)
         {
             if (tokens.Any(t => t.Verification))
@@ -145,7 +162,8 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
             {
                 foreach (var arrow in cell.Arrows)
                 {
-                    html.Append("<p data-from=\"").Append(Attribute(cell.State)).Append("\"><strong>").Append(Text(arrow.Pattern ?? cell.State))
+                    html.Append("<p data-from=\"").Append(Attribute(cell.State)).Append('"')
+                        .Append(PassageAt(arrow.Route.Length == 0 ? null : (arrow.Route, "Arrow"))).Append("><strong>").Append(Text(arrow.Pattern ?? cell.State))
                         .Append(arrow.Unchanged ? " keeps " : " → ").Append(Text(arrow.To)).Append("</strong>");
                     if (arrow.When is { } when)
                         html.Append(" when <code>").Append(Text(when)).Append("</code>");
@@ -179,7 +197,9 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
                     html.Append("</p>");
                 }
                 if (cell.Otherwise is { } rejects)
-                    html.Append("<p data-from=\"").Append(Attribute(cell.State)).Append("\">From ").Append(Text(cell.State)).Append(" when no guard holds, rejects <code>")
+                    html.Append("<p data-from=\"").Append(Attribute(cell.State)).Append('"')
+                        .Append(PassageAt(($"{anchorBase}/transitions/{command}/{cell.State}/otherwise", "Rejection")))
+                        .Append(">From ").Append(Text(cell.State)).Append(" when no guard holds, rejects <code>")
                         .Append(Text(rejects)).Append("</code>.</p>");
             }
             Block(at, at, html.Append("</section>").ToString());

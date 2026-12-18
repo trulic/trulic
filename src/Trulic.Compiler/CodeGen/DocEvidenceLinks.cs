@@ -76,7 +76,9 @@ internal sealed class DocEvidenceLinks
 
     internal static string Base(string kind, string declaration) => $"/{kind}/{declaration}";
 
-    internal static string RowAnchor(string declaration, int block, int row) => $"{declaration}/verify/{block + 1}/row/{row + 1}";
+    internal static string BlockAnchor(string declaration, int block) => $"{declaration}/verify/{block + 1}";
+
+    internal static string RowAnchor(string declaration, int block, int row) => $"{BlockAnchor(declaration, block)}/row/{row + 1}";
 
     internal static string ClaimAnchor(string declaration, int claim) => $"{declaration}/forall/{claim + 1}";
 

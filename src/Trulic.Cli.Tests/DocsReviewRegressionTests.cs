@@ -102,7 +102,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.True(exit == (pinned ? 0 : 1), output);
         var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
-        var policy = XElement.Parse(Assert.Single(html.Split('\n'), line => line.StartsWith("<section class=\"policy\">", StringComparison.Ordinal)));
+        var policy = XElement.Parse(Assert.Single(html.Split('\n'), line => line.StartsWith("<section class=\"policy\"", StringComparison.Ordinal)));
         Assert.Equal(new[] { "Unit count", "Result", "Verified examples" }, policy.Descendants("th").Select(el => el.Value));
         Assert.Equal(new[] { "20 or less", "5", pinned ? "10, 20" : "10", "Over 20", "12", "30" },
             policy.Descendants("td").Select(el => el.Value));
@@ -169,7 +169,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.True(exit == 0, output);
         var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
-        var tables = html.Split('\n').Where(line => line.StartsWith("<section class=\"policy\">", StringComparison.Ordinal))
+        var tables = html.Split('\n').Where(line => line.StartsWith("<section class=\"policy\"", StringComparison.Ordinal))
             .Select(line => XElement.Parse(line).Descendants("td").Select(cell => cell.Value).ToArray()).ToArray();
         Assert.Equal(7, tables.Length);
         Assert.Equal(new[]
@@ -178,7 +178,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
             "The example at 20 caught a deliberate change. With “under 20”, the result at 20 would change from 12 to 5.",
             "The example at 20 caught a deliberate change. With “over 20”, the result at 20 would change from 12 to 5.",
             "The example at 20 caught a deliberate change. With “20 or less”, the result at 20 would change from 5 to 12.",
-        }, html.Split('\n').Where(line => line.StartsWith("<section class=\"policy\">", StringComparison.Ordinal))
+        }, html.Split('\n').Where(line => line.StartsWith("<section class=\"policy\"", StringComparison.Ordinal))
             .SelectMany(line => XElement.Parse(line).Elements("p")).Where(el => (string?)el.Attribute("class") == "boundary")
             .Select(el => el.Value));
         foreach (var (_, left, right, low, high, first, second) in cases)
@@ -367,7 +367,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
         Assert.Equal(1, exit);
         var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
         Assert.Single(html.Split('\n'), line => line.Contains("id=\"m-Shop.Fees/functions/Fee/verify/1/row/2\"", StringComparison.Ordinal));
-        var rows = html.Split('\n').Where(line => line.StartsWith("<li><a id=\"m-Shop.Fees/functions/Fee/verify/", StringComparison.Ordinal))
+        var rows = html.Split('\n').Where(line => line.StartsWith("<li><a id=\"m-Shop.Fees/functions/Fee/verify/", StringComparison.Ordinal) && line.Contains("data-input=", StringComparison.Ordinal))
             .Select(line => XElement.Parse(line)).ToList();
         Assert.Equal(new[] { "\"a\"", "\"ab`c\"" }, rows.Select(r => r.Element("a")!.Attribute("data-input")?.Value));
         Assert.Equal(new[] { "verified", "failed" }, rows.Select(r => r.Element("a")!.Attribute("data-result")?.Value));
@@ -407,7 +407,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.True(exit == 0, output);
         var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
-        var rows = html.Split('\n').Where(line => line.StartsWith("<li><a id=\"m-Shop.Orders/unions/Status/verify/", StringComparison.Ordinal))
+        var rows = html.Split('\n').Where(line => line.StartsWith("<li><a id=\"m-Shop.Orders/unions/Status/verify/", StringComparison.Ordinal) && line.Contains("data-input=", StringComparison.Ordinal))
             .Select(line => XElement.Parse(line)).ToList();
         string[] calls = ["Pay(Draft, 1)", "Pay(Done, 12345)", "Pay(Done, 67890)", "Pay(Draft, 1, 2)", "Pay(Pending, 1, 2)", "Start(Draft)"];
         Assert.Equal(calls, rows.Select(row => row.Element("a")!.Attribute("data-input")!.Value));
@@ -448,7 +448,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
         Assert.True(exit == 0, output);
         var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
         var commands = html.Split('\n').Where(line => line.StartsWith("<tr><td><a id=", StringComparison.Ordinal))
-            .Select(line => XElement.Parse(line).Descendants("a").Single()).ToList();
+            .Select(line => XElement.Parse(line).Descendants("a").Single(a => a.Attribute("data-command") is not null)).ToList();
         Assert.Equal(new[] { "Bump/1", "Bump/2" }.Select(s => "m-Shop.Meter/shapes/Counter/command/" + s),
             commands.Select(a => a.Attribute("id")!.Value));
         Assert.Equal(new[] { "Bump", "Bump(n: Integer)" }, commands.Select(a => a.Attribute("data-command")?.Value));
@@ -613,11 +613,11 @@ public sealed class DocsReviewRegressionTests : IDisposable
         {
             "20 == 5 failed — returned 12", "30 == 12 verified — returned 12",
             "20 == 5 verified — returned 5", "30 == 12 verified — returned 12",
-        }, lines.Where(line => line.StartsWith("<li><a id=\"m-Shop.", StringComparison.Ordinal))
+        }, lines.Where(line => line.StartsWith("<li><a id=\"m-Shop.", StringComparison.Ordinal) && line.Contains("data-input=", StringComparison.Ordinal))
             .Select(line => XElement.Parse(line, LoadOptions.PreserveWhitespace).Value));
         Assert.Single(lines, line => line.Contains("Examples · 1 failed · 1 verified"));
-        Assert.Single(lines, line => line.StartsWith("<section class=\"policy\">", StringComparison.Ordinal));
-        Assert.Equal(2, lines.Count(line => line == "<details class=\"fold note\"><summary>Author’s description</summary><aside class=\"author\">"));
+        Assert.Single(lines, line => line.StartsWith("<section class=\"policy\"", StringComparison.Ordinal));
+        Assert.Equal(2, lines.Count(line => line.StartsWith("<details class=\"fold note\"><summary>Author’s description</summary><aside class=\"author\"", StringComparison.Ordinal)));
         foreach (var module in new[] { "East", "West" })
         {
             var id = $"m-Shop.{module}/functions/Fee/verify/1/row/";
@@ -626,7 +626,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
             {
                 var anchor = id + (i + 1);
                 Assert.Single(lines, line => line.Contains($"id=\"{anchor}\"", StringComparison.Ordinal));
-                var prefix = module == "East" ? "<tr>" : "<section class=\"policy\">";
+                var prefix = module == "East" ? "<tr>" : "<section class=\"policy\"";
                 var link = Assert.Single(lines.Where(line => line.StartsWith(prefix, StringComparison.Ordinal))
                     .SelectMany(line => XElement.Parse(line).Descendants("td").Descendants("a"))
                     .Where(a => (string?)a.Attribute("href") == "#" + anchor));
