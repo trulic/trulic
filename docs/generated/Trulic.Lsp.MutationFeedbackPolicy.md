@@ -10,7 +10,14 @@ _Project: `src/Trulic.Lsp`_
 > checks, scheduling priority (edited file first, host C# scopes last), hover
 > display precedence between build and live evidence, and publication freshness.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 36 passed ([ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 19, [DecideAdmission](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/44656369646541646d697373696f6e) 8, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 4, [IsFreshPublish](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/497346726573685075626c697368) 5)
+- **Forall claims:** none
+- **Outcomes:** 30 of 30 with passing evidence (30 by examples: [ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 16, [DecideAdmission](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/44656369646541646d697373696f6e) 8, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 6)
+- **Mutations:** [45 variants](Trulic.Lsp.MutationFeedbackPolicy.md#/evidence) · 42 detected · 3 equivalent
+- **Trust:** none
 
 ## Functions
 
@@ -296,6 +303,8 @@ Scheduling priority lane for admitted live mutation declarations.
 - **`AffectedPure`**
 - **`EditedHost`**
 - **`AffectedHost`**
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

@@ -13,7 +13,14 @@ _Implemented by: `Encoding.impl.cs`_
 > All conversions are pure and deterministic, implemented in
 > Encoding.impl.cs and purity-checked at verify time (ADR-0005).
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 16 passed ([ToHex](Standard.Encoding.md#/declarations/function/546f486578) 2, [FromHex](Standard.Encoding.md#/declarations/function/46726f6d486578) 2, [ToBase64](Standard.Encoding.md#/declarations/function/546f426173653634) 2, [FromBase64](Standard.Encoding.md#/declarations/function/46726f6d426173653634) 5, [ToUtf8](Standard.Encoding.md#/declarations/function/546f55746638) 3, [FromUtf8](Standard.Encoding.md#/declarations/function/46726f6d55746638) 2)
+- **Forall claims:** none
+- **Outcomes:** no decision
+- **Mutations:** no variants
+- **Trust:** none
 
 ## Functions
 
@@ -141,6 +148,8 @@ Errors that can occur during encoding/decoding operations.
 - **`InvalidBase64Padding`(Expected: `Integer`, Actual: `Integer`)** — Base64 padding count does not match the data length
 - **`InvalidUtf8Sequence`(Position: `Integer`)** — Invalid UTF-8 byte sequence
 - **`Unexpected`(Extern: `String`, ExceptionType: `String`, Detail: `String`)** _(injected)_
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

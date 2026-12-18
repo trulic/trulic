@@ -10,7 +10,14 @@ _Project: `examples`_
 > the table for that order. A verify row names the order with a BCP 47
 > collation identifier.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 3 passed ([SortNames](Examples.Collation.md#/declarations/function/536f72744e616d6573) 3)
+- **Forall claims:** none
+- **Outcomes:** no decision
+- **Mutations:** [1 variant](Examples.Collation.md#/evidence) · 1 detected
+- **Trust:** none
 
 ## Functions
 
@@ -38,6 +45,8 @@ Sorts names through the order supplied for this invocation.
 **Mutation:** 1 variants · 1 by rows
 
 - `names.sort(name => name, Collation) -> names.sort(name => name)` (occurrence 1) caught by `Examples.Collation.SortNames` ["English differs from ordinal", row 1](Examples.Collation.md#/functions/SortNames/verify/3/row/1), `Examples.Collation.SortNames` ["Swedish differs from ordinal", row 1](Examples.Collation.md#/functions/SortNames/verify/2/row/1)
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

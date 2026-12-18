@@ -1,0 +1,378 @@
+using System.Net;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Trulic.Cli.Commands;
+using Xunit;
+
+namespace Trulic.Cli.Tests;
+
+/// <summary>
+/// The evidence summary at the start of each module page (#1047, ADR-0076): the build verdict apart from each
+/// claim's result, and each count reconciled with the results the build recorded in Markdown, HTML and JSON.
+/// </summary>
+[Collection("CliConsole")]
+public sealed class ModuleEvidenceSummaryTests : IDisposable
+{
+    private const string RushFee = """
+        module Shipping.Rates
+
+        pure Fee(rush: Boolean): Integer {
+          return rush ? 12 : 5
+
+          verify "standard" {
+            (false) == 5
+          }
+        }
+        """;
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-summary-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+    }
+
+    [Fact]
+    public void RushFee_ShowsTheUnvisitedOutcome_UntilTheRowIsAdded()
+    {
+        Write("Rates.trulic", RushFee);
+        Assert.Equal(1, Compile());
+        Assert.Equal(new[]
+        {
+            "- **Build:** failed in this module (`TRULIC3005`)",
+            "- **Examples:** 1 passed ([Fee] 1)",
+            "- **Forall claims:** none",
+            "- **Outcomes:** 1 of 2 with passing evidence (1 by examples: [Fee] 1) · 1 reached by no example: [Fee] line 4",
+            "- **Mutations:** [1 variant] · 1 detected",
+            "- **Trust:** none",
+        }, Summary("Shipping.Rates"));
+        AssertReconciles("Shipping.Rates", "examples verified 1; outcomes ByExample 1, None 1");
+
+        Write("Rates.trulic", RushFee.Replace("(false) == 5", "(false) == 5\n    (true) == 12", StringComparison.Ordinal));
+        Assert.Equal(0, Compile());
+        Assert.Equal(new[]
+        {
+            "- **Build:** passed",
+            "- **Examples:** 2 passed ([Fee] 2)",
+            "- **Forall claims:** none",
+            "- **Outcomes:** 2 of 2 with passing evidence (2 by examples: [Fee] 2)",
+            "- **Mutations:** [1 variant] · 1 detected",
+            "- **Trust:** none",
+        }, Summary("Shipping.Rates"));
+        AssertReconciles("Shipping.Rates", "examples verified 2; outcomes ByExample 2");
+        Assert.Equal("- **Outcomes:** 2 of 2 with passing evidence (2 by examples: [Fee](Shipping.Rates.md#/declarations/function/466565) 2)",
+            Assert.Single(Page("Shipping.Rates").Split('\n'), line => line.StartsWith("- **Outcomes:**", StringComparison.Ordinal)));
+    }
+
+    /// <summary>An example that reached an arm and failed is not a visit that left the arm without a row (#1875).
+    /// Before the fix the rule credited the failed row as the evidence of the arm.</summary>
+    [Fact]
+    public void AFailedExample_IsKeptApartFromAnUnvisitedOutcome()
+    {
+        Write("Rates.trulic", """
+            module Dx.Rates
+
+            pure Band(n: Integer): Boolean {
+              return match n {
+                < 0 => true
+                _ => false
+              }
+
+              verify "boundary" {
+                (-1) == false
+                (0) == false
+              }
+            }
+            """);
+        Assert.Equal(1, Compile());
+        Assert.Equal(new[]
+        {
+            "- **Build:** failed in this module (`TRULIC3005`)",
+            "- **Examples:** 1 passed ([Band] 1) · 1 failed: [Band “boundary”, row 1]",
+            "- **Forall claims:** none",
+            "- **Outcomes:** 1 of 2 with passing evidence (1 by examples: [Band] 1) · 1 reached only by a failed example: [Band “boundary”, row 1]",
+            "- **Mutations:** not measured: [Band]",
+            "- **Trust:** none",
+        }, Summary("Dx.Rates"));
+        AssertReconciles("Dx.Rates", "examples failed 1, verified 1; outcomes ByExample 1, UnverifiedOnly 1");
+        Assert.Equal("| `< 0` | `true` | [\"boundary\", row 1](Dx.Rates.md#/functions/Band/verify/1/row/1) (failed) |",
+            Assert.Single(Page("Dx.Rates").Split('\n'), line => line.StartsWith("| `< 0` |", StringComparison.Ordinal)));
+
+        var arm = Module("Dx.Rates")["evidence"]!["outcomes"]!.AsArray().Single(o => o!["id"]!["ordinal"]!.GetValue<int>() == 0)!;
+        Assert.Equal("ByExample", arm["evidence"]!.GetValue<string>());
+        Assert.Equal("UnverifiedOnly", arm["obligation"]!.GetValue<string>());
+        Assert.Equal("Band_boundary_Case1", Assert.Single(arm["failedBy"]!.AsArray())!["entry"]!.GetValue<string>());
+        Assert.Single(Regex.Matches(Generated("index.html"), Regex.Escape("<p class=\"gap uncovered\">One outcome lacks verified evidence.</p>")));
+    }
+
+    /// <summary>A failed row in a transition block reached its arrow but is not its evidence, as in the rule table.</summary>
+    [Fact]
+    public void AFailedTransitionRow_IsMarkedInTheStateTable()
+    {
+        Write("Door.trulic", """
+            module Dx.Door
+
+            union Door {
+              Closed
+              Locked
+
+              transitions {
+                Lock(turns: Integer) {
+                  Closed => Locked when turns > 1
+                  Closed => unchanged
+                }
+
+                verify "locking" {
+                  Lock(Closed, 2) == Door.Closed
+                  Lock(Closed, 1) == Door.Closed
+                }
+              }
+            }
+            """);
+        Assert.Equal(1, Compile());
+        Assert.Equal("| `Closed` | → `Locked` when `turns > 1` \\[[\"locking\", row 1](Dx.Door.md#/unions/Door/verify/1/row/1) (failed)\\]; "
+            + "keeps `Closed` (plain arrow; no row owed) \\[[\"locking\", row 2](Dx.Door.md#/unions/Door/verify/1/row/2)\\] |",
+            Assert.Single(Page("Dx.Door").Split('\n'), line => line.StartsWith("| `Closed` |", StringComparison.Ordinal)));
+        Assert.Equal("- **Outcomes:** 2 of 4 with passing evidence (2 by examples: [Door] 2) · 2 reached only by a failed example: [Door “locking”, row 1]",
+            Assert.Single(Summary("Dx.Door"), line => line.StartsWith("- **Outcomes:**", StringComparison.Ordinal)));
+        AssertReconciles("Dx.Door", "examples failed 1, verified 1; outcomes ByExample 2, UnverifiedOnly 2");
+    }
+
+    /// <summary>An outcome that Z3 proves unreachable links to its declaration and line, as a gap does.</summary>
+    [Fact]
+    public void AProvedUnreachableOutcome_LinksToItsLine()
+    {
+        Write("Rates.trulic", """
+            module Shipping.Rates
+
+            pure Fee(kg: Integer): Integer {
+              if (kg > 20) {
+                return 12
+              }
+              if (kg > 30) {
+                return 20
+              }
+              return 5
+
+              verify "rates" {
+                (10) == 5
+                (25) == 12
+              }
+            }
+            """);
+        Assert.Equal(1, Compile());
+        Assert.Equal("- **Outcomes:** 3 of 4 with passing evidence (3 by examples: [Fee](Shipping.Rates.md#/declarations/function/466565) 3) · "
+            + "1 proved unreachable: [Fee](Shipping.Rates.md#/declarations/function/466565) line 7",
+            Assert.Single(Page("Shipping.Rates").Split('\n'), line => line.StartsWith("- **Outcomes:**", StringComparison.Ordinal)));
+        AssertReconciles("Shipping.Rates", "examples verified 2; outcomes ByExample 3, Dead 1");
+    }
+
+    /// <summary>A refactor that turns a proof into samples shows the sample count and scope (#1886).</summary>
+    [Fact]
+    public void APriceLaw_ThatFallsFromProofToSamples_SaysSo()
+    {
+        const string rates = """
+            module Shipping.Rates
+
+            pure Fee(kg: Integer): Integer {
+              return kg > 20 ? 12 : 5
+
+              verify "rates" {
+                (10) == 5
+                (20) == 5
+                (30) == 12
+              }
+              verify "price" forall (kg) {
+                (kg) == (kg <= 20 ? 5 : 12)
+              }
+            }
+            """;
+        Write("Rates.trulic", rates);
+        Assert.Equal(0, Compile());
+        Assert.Equal("- **Forall claims:** 1 proven: [Fee “price”] `forall (kg)`", Summary("Shipping.Rates")[2]);
+        Assert.Equal("- **Trust:** none", Summary("Shipping.Rates")[5]);
+
+        Write("Rates.trulic", rates.Replace("module Shipping.Rates\n", "module Shipping.Rates\n\nimport Shipping.Limits\n", StringComparison.Ordinal)
+            .Replace("kg > 20", "kg > Limit()", StringComparison.Ordinal));
+        Write("Limits.trulic", """
+            module Shipping.Limits
+
+            pure Limit(): Integer {
+              return 20
+
+              verify "shipping limit" {
+                () == 20
+              }
+            }
+            """);
+        Assert.Equal(0, Compile());
+        Assert.Equal(new[]
+        {
+            "- **Build:** passed",
+            "- **Examples:** 3 passed ([Fee] 3)",
+            "- **Forall claims:** 1 sampled: [Fee “price”] `forall (kg)` on 200 cases",
+            "- **Outcomes:** 2 of 2 with passing evidence (2 by examples: [Fee] 2)",
+            "- **Mutations:** [1 variant] · 1 detected",
+            "- **Trust:** [1 sampled]",
+        }, Summary("Shipping.Rates"));
+        AssertReconciles("Shipping.Rates", "examples verified 3; forall sampled 1; outcomes ByExample 2");
+    }
+
+    [Fact]
+    public void AModuleWithoutClaims_SaysItHasNone_AndAModuleTheBuildDidNotVerify_SaysItsClaimsDidNotRun()
+    {
+        Write("Plain.trulic", """
+            module Demo.Plain
+
+            shape Address {
+              Street: String
+            }
+            """);
+        Assert.Equal(0, Compile());
+        Assert.Equal(new[]
+        {
+            "- **Build:** passed",
+            "- **Examples:** none",
+            "- **Forall claims:** none",
+            "- **Outcomes:** no decision",
+            "- **Mutations:** no variants",
+            "- **Trust:** none",
+        }, Summary("Demo.Plain"));
+        AssertReconciles("Demo.Plain", "");
+
+        Write("Broken.trulic", """
+            module Demo.Broken
+            import Demo.Plain
+            shape Holder { Value: Missing }
+            """);
+        Assert.Equal(1, Compile());
+        Assert.Equal(new[]
+        {
+            "- **Build:** failed in another part of this build ([Modules])",
+            "- **Claims:** not run in this build",
+        }, Summary("Demo.Plain"));
+        Assert.Null(Module("Demo.Plain")["summary"]);
+    }
+
+    /// <summary>In a workspace, each member's page keeps its project, its file and its own verdict.</summary>
+    [Fact]
+    public void AFailedWorkspaceMember_KeepsItsIdentity_AndItsNeighbourSaysTheFailureIsElsewhere()
+    {
+        Write("trulic.json", """{"projects":["good","bad"],"docs":{"formats":["markdown","json","html"]}}""");
+        Write("good/trulic.json", "{}");
+        Write("bad/trulic.json", "{}");
+        Write("good/Plain.trulic", """
+            module Demo.Plain
+
+            pure Id(n: Integer): Integer {
+              return n
+
+              verify "same" {
+                (1) == 1
+              }
+            }
+            """);
+        Write("bad/Rates.trulic", RushFee);
+        Assert.Equal(1, CliCommandHarness.RunIn<CompileCommand>(_root, "compile").ExitCode);
+
+        var bad = Page("Shipping.Rates");
+        Assert.Contains("[Source file](../../bad/Rates.trulic)", bad, StringComparison.Ordinal);
+        Assert.Contains("_Project: `bad`_", bad, StringComparison.Ordinal);
+        Assert.Equal("- **Build:** failed in this module (`TRULIC3005`)", Summary("Shipping.Rates")[0]);
+        Assert.Equal("bad", Module("Shipping.Rates")["project"]!.GetValue<string>());
+        Assert.Contains("_Project: `good`_", Page("Demo.Plain"), StringComparison.Ordinal);
+        Assert.Equal("- **Build:** failed in another part of this build ([Modules])", Summary("Demo.Plain")[0]);
+        AssertReconciles("Shipping.Rates", "examples verified 1; outcomes ByExample 1, None 1");
+        AssertReconciles("Demo.Plain", "examples verified 1");
+
+        // Both pages name the one build that produced them.
+        var source = Docs()["revision"]!["sourceDigest"]!.GetValue<string>()[..12];
+        Assert.All(new[] { bad, Page("Demo.Plain") },
+            page => Assert.Contains($"**Evidence in this build** · source `{source}`", page, StringComparison.Ordinal));
+    }
+
+    private void Write(string name, string text)
+    {
+        var path = Path.Combine(_root, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (!File.Exists(Path.Combine(_root, "trulic.json")) && name != "trulic.json")
+            File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["markdown","json","html"]}}""");
+        File.WriteAllText(path, text);
+    }
+
+    private int Compile() => CliCommandHarness.RunIn<CompileCommand>(_root, "compile").ExitCode;
+
+    private string Generated(string name) => File.ReadAllText(Path.Combine(_root, "docs", "generated", name));
+
+    private string Page(string module) => Generated(module + ".md");
+
+    private JsonNode Docs() => JsonNode.Parse(Generated("docs.json"))!;
+
+    private JsonNode Module(string name) => Docs()["modules"]!.AsArray().Single(m => m!["name"]!.GetValue<string>() == name)!;
+
+    /// <summary>The summary's lines, each link reduced to its text.</summary>
+    private string[] Summary(string module) => SummaryLines(Page(module))
+        .Select(line => Regex.Replace(line, @"\]\([^)]*\)", "]")).ToArray();
+
+    private static IEnumerable<string> SummaryLines(string page) => page.Split('\n')
+        .SkipWhile(line => !line.StartsWith("**Evidence in this build**", StringComparison.Ordinal))
+        .Skip(2).TakeWhile(line => line.Length > 0);
+
+    /// <summary>The counts by result, from the results the module's JSON records wherever they sit, agree with
+    /// the expected counts and with the summary's lists. The HTML guide's summary reads as the Markdown one, and
+    /// each summary link reaches one anchor on the page.</summary>
+    private void AssertReconciles(string name, string expected)
+    {
+        var module = Module(name);
+        var tree = module.AsObject().Where(p => p.Key != "summary").Select(p => p.Value).OfType<JsonNode>().ToList();
+        var nodes = tree.SelectMany(Descendants).ToList();
+        string Tally(string label, IEnumerable<string> kinds)
+        {
+            var groups = kinds.GroupBy(kind => kind, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => $"{g.Key} {g.Count()}").ToList();
+            return groups.Count == 0 ? "" : label + " " + string.Join(", ", groups);
+        }
+        string Join(params string[] parts) => string.Join("; ", parts.Where(part => part.Length > 0));
+
+        var examples = nodes.OfType<JsonObject>().Where(o => o["example"] is JsonObject)
+            .Select(o => o["example"]!["result"]!["kind"]!.GetValue<string>());
+        var forall = nodes.OfType<JsonObject>().Where(o => o["forallClaims"] is JsonArray)
+            .SelectMany(o => o["forallClaims"]!.AsArray()).Select(c => c!["result"]!["kind"]!.GetValue<string>());
+        var outcomes = module["evidence"]?["outcomes"]?.AsArray().Select(o => o!["obligation"]!.GetValue<string>()) ?? [];
+        Assert.Equal(expected, Join(Tally("examples", examples), Tally("forall", forall), Tally("outcomes", outcomes)));
+
+        var summary = module["summary"]!;
+        Assert.Equal(Join(Tally("examples", summary["examples"]!.AsArray().Select(e => e!["result"]!["kind"]!.GetValue<string>())),
+                Tally("forall", summary["forallClaims"]!.AsArray().Select(e => e!["result"]!["kind"]!.GetValue<string>()))),
+            Join(Tally("examples", examples), Tally("forall", forall)));
+
+        var page = Page(name);
+        foreach (var fragment in Regex.Matches(string.Join("\n", SummaryLines(page)), Regex.Escape(name + ".md#") + "([^)]+)\\)").Select(m => m.Groups[1].Value))
+            Assert.Equal(1, Regex.Count(page, Regex.Escape($"<a id=\"{fragment}\"></a>")));
+
+        var html = Generated("index.html");
+        var section = html[html.IndexOf($"<section id=\"m-{name}\"", StringComparison.Ordinal)..];
+        var block = section[section.IndexOf("<section class=\"evidence-summary\">", StringComparison.Ordinal)..];
+        block = block[..block.IndexOf("</section>", StringComparison.Ordinal)];
+        var header = page.Split('\n').Single(line => line.StartsWith("**Evidence in this build**", StringComparison.Ordinal));
+        Assert.Equal(Text(Regex.Replace(header + " " + string.Join(" ", SummaryLines(page)), @"\]\([^)]*\)", "]")
+                .Replace("**", "").Replace("`", "").Replace("[", "").Replace("]", "").Replace("- ", "")),
+            Text(WebUtility.HtmlDecode(Regex.Replace(block, "<[^>]+>", ""))));
+    }
+
+    private static string Text(string text) => Regex.Replace(text, @"\s+", " ").Trim();
+
+    private static IEnumerable<JsonNode> Descendants(JsonNode node)
+    {
+        yield return node;
+        var children = node switch
+        {
+            JsonObject o => o.Select(p => p.Value),
+            JsonArray a => a,
+            _ => [],
+        };
+        foreach (var child in children.OfType<JsonNode>())
+            foreach (var descendant in Descendants(child))
+                yield return descendant;
+    }
+}

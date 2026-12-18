@@ -52,7 +52,7 @@ public sealed class LivingDocsAndPerSourceCitationsTests
         Assert.Equal(new[]
         {
             "  - `10` == 5 _[verified]_ — returned `5`",
-            "  - `20` == 5 _[failed]_ — returned `9`",
+            "  - <a id=\"/functions/Fee/verify/1/row/2\"></a>`20` == 5 _[failed]_ — returned `9`",
             "  - `30` == 9 _[verified]_ — returned `9`",
         }, md.Split('\n').Where(l => l.Contains("— returned", StringComparison.Ordinal)));
         var marked = DocumentationMarkdownEmitter.Emit(system, module, "MARK");

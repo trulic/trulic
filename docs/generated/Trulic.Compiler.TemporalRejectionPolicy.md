@@ -4,7 +4,14 @@
 
 _Project: `src/Trulic.Compiler`_
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 10 passed ([RulesOutRejection](Trulic.Compiler.TemporalRejectionPolicy.md#/declarations/function/52756c65734f757452656a656374696f6e) 10)
+- **Forall claims:** none
+- **Outcomes:** 5 of 5 with passing evidence (5 by examples: [RulesOutRejection](Trulic.Compiler.TemporalRejectionPolicy.md#/declarations/function/52756c65734f757452656a656374696f6e) 5)
+- **Mutations:** [6 variants](Trulic.Compiler.TemporalRejectionPolicy.md#/evidence) · 6 detected
+- **Trust:** none
 
 ## Functions
 
@@ -49,6 +56,8 @@ Whether a built-in constructor rules out all kinds of a temporal rejection.
 - `true -> false` (occurrence 3) caught by `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Constructors that rule out rejection", row 3](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/1/row/3)
 - `true -> false` (occurrence 4) caught by `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Constructors that rule out rejection", row 4](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/1/row/4)
 - `false -> true` (occurrence 1) caught by `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Arguments that keep the declared channel", row 1](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/1), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Arguments that keep the declared channel", row 2](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/2), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Arguments that keep the declared channel", row 3](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/3), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Arguments that keep the declared channel", row 4](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/4), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Arguments that keep the declared channel", row 5](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/5), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Arguments that keep the declared channel", row 6](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/6)
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

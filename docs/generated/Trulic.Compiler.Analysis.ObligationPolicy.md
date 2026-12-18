@@ -18,7 +18,14 @@ _Project: `src/Trulic.Compiler`_
 > judgement lives here. This module also judges whether a function's row
 > names an alias or record rejection outside its clause.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 26 passed ([OwnRowsOwed](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4f776e526f77734f776564) 2, [JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773) 5, [JudgeRun](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a7564676552756e) 3, [RefuseForeignOwnedRow](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/526566757365466f726569676e4f776e6564526f77) 8, [CarriesRejectionValue](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4361727269657352656a656374696f6e56616c7565) 4, [FunctionCheckReadsMemberValue](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565) 4)
+- **Forall claims:** none
+- **Outcomes:** 6 of 6 with passing evidence (6 by examples: [OwnRowsOwed](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4f776e526f77734f776564) 2, [JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773) 2, [JudgeRun](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a7564676552756e) 2)
+- **Mutations:** [16 variants](Trulic.Compiler.Analysis.ObligationPolicy.md#/evidence) · 12 detected · 4 equivalent
+- **Trust:** none
 
 ## Functions
 
@@ -195,6 +202,8 @@ What a function's verify rows leave owed.
 - **`Satisfied`** — Nothing is owed.
 - **`MissingHappyPath`** — No row guards the body (TRULIC3001).
 - **`UntakenOutcomes`(Count: `Integer`)** — Outcomes no row, proof or sample takes (one TRULIC3005 each).
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

@@ -114,8 +114,10 @@ public class DocumentationMarkdownEmitterTests
         var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
             proof.Location.Line, proof.Location.Column);
 
-        string Claim(DocClaimRun? claims) => Assert.Single(
-            DocRender.Markdown(module, config: null, out _, claims).Split('\n'), line => line.StartsWith("- **identity**", StringComparison.Ordinal));
+        // The module summary links each claim, so a run gives the claim an anchor before its label.
+        string Claim(DocClaimRun? claims) => System.Text.RegularExpressions.Regex.Replace(Assert.Single(
+            DocRender.Markdown(module, config: null, out _, claims).Split('\n'), line => line.Contains("**identity** _[", StringComparison.Ordinal)),
+            "<a id=\"[^\"]*\"></a>", "");
         DocClaimRun Run(ClaimResult result) => DocRender.Claims(new Dictionary<string, ClaimResult> { [key] = result });
 
         Assert.StartsWith("- **identity** _[not run]_ — ", Claim(null), StringComparison.Ordinal);
@@ -124,7 +126,7 @@ public class DocumentationMarkdownEmitterTests
         Assert.StartsWith("- **identity** _[refused]_ — ", Claim(Run(new ClaimResult.Refused())), StringComparison.Ordinal);
 
         var proven = DocRender.Markdown(module, config: null, out _, Run(new ClaimResult.Proven("obligation at line 3: bounded input at line 2")));
-        Assert.Contains("- **identity** _[proven]_ — ", proven, StringComparison.Ordinal);
+        Assert.Contains("**identity** _[proven]_ — ", proven, StringComparison.Ordinal);
         Assert.Equal(
             "  - Assumption evidence: obligation at line 3: bounded input at line 2",
             Assert.Single(proven.Split('\n'), line => line.Contains("Assumption evidence:")));

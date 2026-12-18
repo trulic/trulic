@@ -20,7 +20,14 @@ _Project: `src/Trulic.Verification`_
 > the mapping (datatype encodings for unions, an element-typed sequence)
 > means changing this file.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 86 passed ([SortFamily](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/536f727446616d696c79) 17, [EqualityEncodingFor](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/457175616c697479456e636f64696e67466f72) 7, [UndeclaredEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/556e6465636c61726564457175616c697479) 21, [PrimitiveEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5072696d6974697665457175616c697479) 5, [CanCarrySlotObligation](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/43616e4361727279536c6f744f626c69676174696f6e) 10, [RefusalOwnershipOf](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5265667573616c4f776e6572736869704f66) 15, [HasDecimalDomain](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/486173446563696d616c446f6d61696e) 3, [SizeHasHostWidth](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/53697a65486173486f73745769647468) 8)
+- **Forall claims:** none
+- **Outcomes:** 52 of 52 with passing evidence (52 by examples: [SortFamily](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/536f727446616d696c79) 10, [EqualityEncodingFor](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/457175616c697479456e636f64696e67466f72) 6, [UndeclaredEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/556e6465636c61726564457175616c697479) 11, [PrimitiveEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5072696d6974697665457175616c697479) 5, [CanCarrySlotObligation](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/43616e4361727279536c6f744f626c69676174696f6e) 5, [RefusalOwnershipOf](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5265667573616c4f776e6572736869704f66) 15)
+- **Mutations:** [62 variants](Trulic.Verification.SmtEncodingPolicy.md#/evidence) · 62 detected
+- **Trust:** none
 
 ## Functions
 
@@ -534,6 +541,8 @@ nothing of that kind rather than that the census cannot see it.
 - **`StringRefinementBeyondEquality`** — A `String` column carries a refinement the string-hybrid solver cannot state. It states equality and membership over string literals, and `.Length` against an integer literal; what remains is format (`matches`), prefix and suffix tests, ordering between strings, a comparison against a non-literal, and any relation between two string columns. The string theory closes those.
 - **`CivilConversion`** — Reading a civil component off a temporal value. Civil conversion reads a table of calendar and zone rules, which is not linear integer arithmetic, so no term over the count the value encodes as gives the component (ADR-0029).
 - **`DefectFreedomUnproven`** — An arithmetic intermediate can leave its runtime width over the quantified domain, so `Verified` cannot promise defect-freedom (ADR-0009). The author bounds the domain with a `where` clause or a `check`.
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

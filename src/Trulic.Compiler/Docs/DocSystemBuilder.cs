@@ -413,6 +413,8 @@ public static partial class DocSystemBuilder
         {
             SourceFile = run.SourceFiles is { } files && files.TryGetValue(module.Name, out var file) && DocModule.IsSourceFile(file) ? file : null,
         };
+        if (run.Claims is not null)
+            built = built with { Summary = Summary(built) };
 
         foreach (var isPrivate in new[] { false, true })
             foreach (var kind in isPrivate ? PageKinds : PublicPageKinds)

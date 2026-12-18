@@ -19,7 +19,14 @@ _Project: `src/Trulic.Verification`_
 > row. Source coverage calls the functions generated from this module; the
 > C# adapter translates vocabulary only.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 44 passed ([EvidenceOf](Trulic.Verification.CoveragePolicy.md#/declarations/function/45766964656e63654f66) 32, [CountsInReport](Trulic.Verification.CoveragePolicy.md#/declarations/function/436f756e7473496e5265706f7274) 6, [MeetsObligation](Trulic.Verification.CoveragePolicy.md#/declarations/function/4d656574734f626c69676174696f6e) 6)
+- **Forall claims:** none
+- **Outcomes:** 17 of 17 with passing evidence (17 by examples: [EvidenceOf](Trulic.Verification.CoveragePolicy.md#/declarations/function/45766964656e63654f66) 10, [CountsInReport](Trulic.Verification.CoveragePolicy.md#/declarations/function/436f756e7473496e5265706f7274) 3, [MeetsObligation](Trulic.Verification.CoveragePolicy.md#/declarations/function/4d656574734f626c69676174696f6e) 4)
+- **Mutations:** [22 variants](Trulic.Verification.CoveragePolicy.md#/evidence) · 22 detected
+- **Trust:** none
 
 ## Functions
 
@@ -194,6 +201,8 @@ first.
 - **`UnverifiedOnly`** — No row, proof or sample establishes it; an Unverified row ran it.
 - **`Dead`** — Z3 proves that no legal input reaches it, and nothing else does.
 - **`Unestablished`** — Nothing establishes it.
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

@@ -55,12 +55,12 @@ public sealed class CompileCommandTests
                 }
                 """);
             string Guide() => File.ReadLines(Path.Combine(dir, "docs", "generated", "Audit.Desk.md"))
-                .Single(line => line.StartsWith("- **all**", StringComparison.Ordinal));
+                .Single(line => line.Contains("**all**", StringComparison.Ordinal));
 
             var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
             Assert.Contains("ERR TRULIC3007 Module.trulic(10,3): Forall claim 'all' on `Audit.Desk.Quote` undischarged", output);
-            Assert.Equal("- **all** _[unverified]_ — `forall (n) where n == 8000000 + 1`", Guide());
+            Assert.Equal("- <a id=\"/functions/Quote/forall/1\"></a>**all** _[unverified]_ — `forall (n) where n == 8000000 + 1`", Guide());
 
             File.WriteAllText(Path.Combine(dir, "Module.trulic"), desk.Replace("(20)", "(8000001)", StringComparison.Ordinal));
             for (var build = 0; build < 2; build++)
@@ -68,7 +68,7 @@ public sealed class CompileCommandTests
                 (exit, output) = RunVerify(dir);
                 Assert.Equal(0, exit);
                 Assert.Contains("WRN TRULIC3006 Module.trulic(10,3)", output);
-                Assert.Equal("- **all** _[sampled(1)]_ — each assertion held on at least this many samples — `forall (n) where n == 8000000 + 1`", Guide());
+                Assert.Equal("- <a id=\"/functions/Quote/forall/1\"></a>**all** _[sampled(1)]_ — each assertion held on at least this many samples — `forall (n) where n == 8000000 + 1`", Guide());
             }
         });
     }

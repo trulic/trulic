@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.58 — Module evidence summary (#1047)
+
+- A module has `summary` when the build ran its claims. `summary.examples` lists each concrete row of the module and `summary.forallClaims` lists each `forall` claim. Each entry gives the declaration, the label, the row position for an example, the reference, the result and, for a claim, its scope. A page counts these lists.
+- An outcome in `evidence.outcomes` has `obligation`: the evidence that meets the outcome obligation (`TRULIC3005`). A failed or unverified row reaches the outcome but meets no obligation. `evidence` keeps the strongest evidence that reached the outcome.
+- An outcome has `failedBy`: the failed rows that reached it. With no other evidence, the outcome was reached and failed, not left unvisited.
+
 ## 0.57 — Notes on laws, tags and transition blocks (#1671)
 
 - A `forall` claim can include `docs`, the `///` note written above the law.

@@ -4,7 +4,14 @@
 
 _Project: `examples`_
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 2 passed ([RadiusKm](Examples.AliasVerification.md#/declarations/alias/5261646975734b6d) 2)
+- **Forall claims:** none
+- **Outcomes:** 2 of 2 with passing evidence (2 by examples: [RadiusKm](Examples.AliasVerification.md#/declarations/alias/5261646975734b6d) 2)
+- **Mutations:** [2 variants](Examples.AliasVerification.md#/evidence) · 2 detected
+- **Trust:** none
 
 ## Types
 
@@ -38,6 +45,8 @@ _Project: `examples`_
 ### `RadiusError`
 
 - **`NotPositive`**
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

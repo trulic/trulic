@@ -17,7 +17,14 @@ _Project: `src/Trulic.Compiler`_
 > collide. Compiled into
 > Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 19 passed ([DeclaredCapabilities](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c6974696573) 1, [DeclaredCapability](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c697479) 9, [SlotType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/536c6f7454797065) 5, [IsCapabilityOnlyType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/49734361706162696c6974794f6e6c7954797065) 4)
+- **Forall claims:** none
+- **Outcomes:** 8 of 8 with passing evidence (8 by examples: [DeclaredCapability](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c697479) 4, [SlotType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/536c6f7454797065) 4)
+- **Mutations:** [1 variant](Trulic.Compiler.Analysis.CapabilityPolicy.md#/evidence) · 1 detected
+- **Trust:** none
 
 ## Functions
 
@@ -126,6 +133,8 @@ Whether a built-in type exists only as a synthesized capability slot.
 **Mutation:** 1 variants · 1 by rows
 
 - `== -> !=` (occurrence 1) caught by `Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType` ["only Collation is capability-only", row 1](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/IsCapabilityOnlyType/verify/1/row/1), `Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType` ["only Collation is capability-only", row 2](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/IsCapabilityOnlyType/verify/1/row/2), `Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType` ["only Collation is capability-only", row 3](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/IsCapabilityOnlyType/verify/1/row/3), `Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType` ["only Collation is capability-only", row 4](Trulic.Compiler.Analysis.CapabilityPolicy.md#/functions/IsCapabilityOnlyType/verify/1/row/4)
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

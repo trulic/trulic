@@ -2,7 +2,13 @@
 
 [Source file](../../States.trulic)
 
-**Claims:** failed
+**Evidence in this build** · source `4dbc0ba9b182`
+
+- **Examples:** 2 passed ([Same](Test.Docs.States.md#/declarations/function/53616d65) 1, [Differs](Test.Docs.States.md#/declarations/function/44696666657273) 1) · 1 failed: [Same “failed rows”, row 1](Test.Docs.States.md#/functions/Same/verify/2/row/1) · 1 unverified: [Same “unverified rows”, row 1](Test.Docs.States.md#/functions/Same/verify/4/row/1) · 1 refused: [Same “refused rows”, row 1](Test.Docs.States.md#/functions/Same/verify/3/row/1) · 1 without a result: [Same “rows with no result”, row 1](Test.Docs.States.md#/functions/Same/verify/5/row/1)
+- **Forall claims:** 1 proven: [Same “proven claim”](Test.Docs.States.md#/functions/Same/forall/1) `forall (n)` · 1 sampled: [Same “sampled claim”](Test.Docs.States.md#/functions/Same/forall/2) `forall (n) where n > 1` on 40 cases · 1 skipped because an example failed: [Same “skipped claim”](Test.Docs.States.md#/functions/Same/forall/3) `forall (n) where n > 0`
+- **Outcomes:** no decision
+- **Mutations:** not measured: [Same](Test.Docs.States.md#/declarations/function/53616d65), [Differs](Test.Docs.States.md#/declarations/function/44696666657273)
+- **Trust:** [1 sampled](Test.Docs.States.md#/trust)
 
 ## Functions
 
@@ -17,22 +23,22 @@
 - **verified rows** _[verified]_ — listed examples checked
   - `1` == 1 _[verified]_ — returned a value
 - **failed rows** _[failed]_
-  - `2` == 2 _[failed]_ — returned a value
+  - <a id="/functions/Same/verify/2/row/1"></a>`2` == 2 _[failed]_ — returned a value
 - **refused rows** _[refused]_
-  - `3` == 3 _[refused]_ — returned a value
+  - <a id="/functions/Same/verify/3/row/1"></a>`3` == 3 _[refused]_ — returned a value
 - **unverified rows** _[unverified]_
-  - `4` == 4 _[unverified]_ — returned a value
+  - <a id="/functions/Same/verify/4/row/1"></a>`4` == 4 _[unverified]_ — returned a value
 - **rows with no result** _[no result]_
-  - `5` == 5 _[no result]_ — execution unknown
+  - <a id="/functions/Same/verify/5/row/1"></a>`5` == 5 _[no result]_ — execution unknown
 
 **Forall claims:**
 
-- **proven claim** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n)`
+- <a id="/functions/Same/forall/1"></a>**proven claim** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n)`
   - Assumption evidence: assumptions of the proven claim
   - `n` == n — inferred: `n: Integer`
-- **sampled claim** _[sampled(40)]_ — each assertion held on at least this many samples — `forall (n) where n > 1`
+- <a id="/functions/Same/forall/2"></a>**sampled claim** _[sampled(40)]_ — each assertion held on at least this many samples — `forall (n) where n > 1`
   - `n` == n — inferred: `n: Integer`
-- **skipped claim** _[skipped: rows failed]_ — `forall (n) where n > 0`
+- <a id="/functions/Same/forall/3"></a>**skipped claim** _[skipped: rows failed]_ — `forall (n) where n > 0`
   - `n` == n — inferred: `n: Integer`
 
 **Evidence:** no decision · CC 1
@@ -60,11 +66,15 @@
 |-----|:---------:|:----------------:|
 | `@Secret` | yes | yes |
 
+<a id="/evidence"></a>
+
 ## Module evidence
 
 **Evidence:** no decision · CC 2
 
 **Mutation:** not measured
+
+<a id="/trust"></a>
 
 ## Trust
 

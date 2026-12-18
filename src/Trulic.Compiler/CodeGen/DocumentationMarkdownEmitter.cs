@@ -7,7 +7,7 @@ using Trulic.Compiler.Docs.ClaimScopePolicy;
 
 namespace Trulic.Compiler.CodeGen;
 
-public static class DocumentationMarkdownEmitter
+public static partial class DocumentationMarkdownEmitter
 {
     public static string? EmitRequirements(DocSystem docs)
     {
@@ -441,26 +441,20 @@ public static class DocumentationMarkdownEmitter
         if (SourceUrl(module) is { } source)
             sb.Append("[Source file](").Append(source).Append(")\n\n");
 
-        if (docs.Build is { Outcome: DocBuildOutcome.Failed } failedBuild)
+        switch (BuildOf(docs, module))
         {
-            var moduleDiagnostics = failedBuild.Diagnostics
-                .Where(d => string.Equals(d.Module, module.Name, StringComparison.Ordinal))
-                .ToList();
-            if (moduleDiagnostics.Count > 0)
-            {
+            case (ModuleBuild.OwnErrors, var diagnostics):
                 sb.Append("> **Build failed:** This module has errors in this `trulic compile` attempt and does not authorize release.\n>\n");
-                foreach (var diag in moduleDiagnostics)
+                foreach (var diag in diagnostics)
                     sb.Append("> - ").Append(FormatDiagnostic(diag)).Append('\n');
                 sb.Append('\n');
-            }
-            else if (module.Badge is DocModuleBadge.Failed or DocModuleBadge.Unverified)
-            {
+                break;
+            case (ModuleBuild.OwnClaims, _):
                 sb.Append("> **Build failed:** This module failed verification in this `trulic compile` attempt and does not authorize release.\n\n");
-            }
-            else
-            {
+                break;
+            case (ModuleBuild.Elsewhere, _):
                 sb.Append("> **Build failed:** Another part of this `trulic compile` attempt failed (see [Modules](README.md)). This build does not authorize release.\n\n");
-            }
+                break;
         }
 
         // ADR-0050: the workspace member that declares the module.
@@ -495,7 +489,9 @@ public static class DocumentationMarkdownEmitter
             page.Reader?.Fold(start, sb.Length, "Author’s rationale", passage: ("/rationale", "Rationale"));
         }
 
-        if (module.Badge is { } badge)
+        if (module.Summary is not null || docs.Build is not null)
+            WriteSummary(page, docs, module);
+        else if (module.Badge is { } badge)
             sb.Append("**Claims:** ").Append(BadgeText(badge)).Append("\n\n");
 
         var publicFunctions = module.Functions.Where(d => DeclarationHeadings.Public.Shows(d.Visibility)).ToList();
@@ -555,13 +551,17 @@ public static class DocumentationMarkdownEmitter
         // The module's figure, once (#1382): the trust report does not repeat it.
         if (module.Evidence is { } total)
         {
+            if (module.Summary is not null) sb.Append(page.Anchor(EvidenceAnchor)).Append("\n\n");
             sb.Append("## Module evidence\n\n");
             var figure = sb.Length;
             WriteFigure(sb, total, page.Reader is not null);
             page.Reader?.Fold(figure, sb.Length, "Coverage and mutations", "evidence");
         }
         if (module.Trust.Count > 0 || page.Reader is null)
+        {
+            if (module.Summary is not null && module.Trust.Count > 0) sb.Append(page.Anchor(TrustAnchor)).Append("\n\n");
             WriteTrustSection(sb, module.Trust);
+        }
 
         return sb.ToString();
     }
@@ -596,6 +596,8 @@ public static class DocumentationMarkdownEmitter
                 ? new(EscapeInline(labels.WhenTrue), EscapeInline(labels.WhenFalse)) : null;
 
         public string Link(string text) => TrackerLinkSubstitution.Apply(text, Trackers);
+
+        public string Anchor(string anchor) => Reader?.Anchor(anchor) ?? $"<a id=\"{anchor}\"></a>";
 
         public string AnchorAt(string anchor) =>
             Reader?.Anchor(anchor) ?? (Links.AnchorAt(Module, anchor) is not null ? $"<a id=\"{anchor}\"></a>" : "");
@@ -1311,7 +1313,7 @@ public static class DocumentationMarkdownEmitter
         var claims = evidence.References.Where(reference => reference.Kind != DocEvidenceReferenceKind.Row)
             .Select(reference => EvidenceReference(page, reference)).ToList();
         var shown = rows.Count > 0
-            ? string.Join(", ", rows) + (evidence.Evidence == DocCoverageKind.UnverifiedOnly ? " (unverified)" : "")
+            ? string.Join(", ", rows)
             : evidence.Evidence == DocCoverageKind.Dead ? "no row; proved unreachable" : "no row";
         return claims.Count == 0 ? shown : shown + "; " + string.Join(", ", claims);
     }
@@ -1377,16 +1379,12 @@ public static class DocumentationMarkdownEmitter
         for (var index = 0; index < claims.Count; index++)
         {
             var claim = claims[index];
-            var bindingList = string.Join(", ", claim.Bindings.Select(b => b.Type is null ? b.Name : $"{b.Name}: {b.Type}"));
             var claimAnchor = DocEvidenceLinks.ClaimAnchor(anchorBase, index);
             sb.Append("- ").Append(page.Reader?.Passage(claimAnchor, "Claim", claim.Result) ?? page.AnchorAt(claimAnchor));
             page.Label(claim.Name);
             AppendDocSummary(sb, claim.Docs);
             AppendResult(page, claim.Result);
-            sb.Append(" — `forall (").Append(bindingList).Append(')');
-            if (claim.Where is not null)
-                sb.Append(" where ").Append(claim.Where);
-            sb.Append('`');
+            sb.Append(" — `").Append(claim.Scope).Append('`');
             if (claim.Fulfills.Count > 0)
                 sb.Append(" — fulfills ").Append(page.References(claim.Fulfills));
             sb.Append('\n');
@@ -1761,9 +1759,12 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
+    /// <summary>A link to the row or claim, with the row's result when it ran and did not pass: a failed row reached
+    /// its outcome but is not its evidence (ADR-0076).</summary>
     private static string EvidenceReference(Page page, DocEvidenceReference reference) =>
         page.Links.Find(reference) is { } destination
             ? $"[{EscapeInline(destination.Text)}]({destination.Module}.md#{destination.Anchor})"
+                + (destination.Row?.Example?.Result is { } result and not (ClaimResult.Verified or ClaimResult.NotRun) ? $" ({result.Label()})" : "")
             : $"{DocJson.NameOf(reference.Kind)} `{reference.Target}.{reference.Entry}`";
 
     private static string EscapeInline(string text)

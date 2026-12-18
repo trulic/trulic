@@ -11,7 +11,14 @@ _Project: `src/Trulic.Compiler`_
 > The HTML page gives each recorded result one badge class, so a sampled
 > claim never takes the colour of a proven one.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 22 passed ([Describe](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4465736372696265) 10, [BadgeClass](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4261646765436c617373) 12)
+- **Forall claims:** none
+- **Outcomes:** 15 of 15 with passing evidence (15 by examples: [Describe](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4465736372696265) 4, [BadgeClass](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4261646765436c617373) 11)
+- **Mutations:** no variants
+- **Trust:** none
 
 ## Functions
 
@@ -86,6 +93,8 @@ _Project: `src/Trulic.Compiler`_
 **Evidence:** 11 outcomes · 11 by rows · CC 11
 
 **Mutation:** no variants
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

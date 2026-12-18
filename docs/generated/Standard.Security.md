@@ -20,7 +20,14 @@ _Implemented by: `Security.impl.cs`_
 > A hash and a tag have a FIXED length, so each one returns the alias
 > Standard.Digests states it in; inputs stay Bytes.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 21 passed ([Sha256](Standard.Security.md#/declarations/function/536861323536) 2, [Sha512](Standard.Security.md#/declarations/function/536861353132) 2, [HmacSha256](Standard.Security.md#/declarations/function/486d6163536861323536) 1, [HmacSha512](Standard.Security.md#/declarations/function/486d6163536861353132) 1, [Pbkdf2](Standard.Security.md#/declarations/function/50626b646632) 4, [Pbkdf2Bytes](Standard.Security.md#/declarations/function/50626b6466324279746573) 4, [VerifyPbkdf2Bytes](Standard.Security.md#/declarations/function/56657269667950626b6466324279746573) 2, [Crc32](Standard.Security.md#/declarations/function/4372633332) 1, [Md5](Standard.Security.md#/declarations/function/4d6435) 2, [Sha1](Standard.Security.md#/declarations/function/53686131) 2)
+- **Forall claims:** none
+- **Outcomes:** no decision
+- **Mutations:** [8 variants](Standard.Security.md#/evidence) · 8 detected
+- **Trust:** none
 
 ## Functions
 
@@ -254,6 +261,8 @@ that prevent silently-broken derivations (#436).
 - **`WeakSalt`(ActualLength: `Integer`, MinimumLength: `Integer`)**
 - **`WeakIterations`(Actual: `Integer`, Minimum: `Integer`)**
 - **`Unexpected`(Extern: `String`, ExceptionType: `String`, Detail: `String`)** _(injected)_
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

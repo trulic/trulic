@@ -25,6 +25,11 @@ Generated Markdown, HTML and JSON show each outcome's strongest evidence kind.
 Checked declarations retain canonical `check:` identities apart from same-named
 functions. A reference identifies the host, entry and kind of a recorded row
 or claim. Coverage credit belongs to the owner of the outcome it reaches.
+Each outcome also records the evidence that meets its obligation and the
+failed rows that reached it, so a module page keeps an outcome that an
+example reached and failed apart from one that no example reached. Where a
+page cites a row as the evidence of an outcome, in a rule table or a state
+table, a row that did not pass shows its result, such as `(failed)`.
 
 An extern with declared checks has an evidence owner and cyclomatic complexity
 of one. Cobertura lists it as an empty class, and JSON omits its measured

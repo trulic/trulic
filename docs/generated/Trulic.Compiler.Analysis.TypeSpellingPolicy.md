@@ -16,7 +16,14 @@ _Project: `src/Trulic.Compiler`_
 > any other name. Compiled into Trulic.Compiler through the checked-in
 > bootstrap snapshot (ADR-0018).
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 46 passed ([ForeignSpellingAdvice](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/466f726569676e5370656c6c696e67416476696365) 20, [ArticleOf](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/41727469636c654f66) 16, [ExactRepresentationMember](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/4578616374526570726573656e746174696f6e4d656d626572) 3, [DefaultLiteralType](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/44656661756c744c69746572616c54797065) 7)
+- **Forall claims:** none
+- **Outcomes:** 42 of 42 with passing evidence (42 by examples: [ForeignSpellingAdvice](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/466f726569676e5370656c6c696e67416476696365) 16, [ArticleOf](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/41727469636c654f66) 16, [ExactRepresentationMember](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/4578616374526570726573656e746174696f6e4d656d626572) 3, [DefaultLiteralType](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/44656661756c744c69746572616c54797065) 7)
+- **Mutations:** no variants
+- **Trust:** none
 
 ## Functions
 
@@ -182,6 +189,8 @@ The type of an uncaptured literal. Empty means the literal needs a slot.
 **Evidence:** 7 outcomes · 7 by rows · CC 7
 
 **Mutation:** no variants
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

@@ -10,7 +10,14 @@ _Project: `examples`_
 > data. The rules keep tag batches ordered while they remove duplicates and
 > expose the final tag as an optional value.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 9 passed ([IsInternalSwedish](Examples.CodedDispatch.md#/declarations/function/4973496e7465726e616c53776564697368) 2, [CountryField](Examples.CodedDispatch.md#/declarations/function/436f756e7472794669656c64) 1, [FinalTag](Examples.CodedDispatch.md#/declarations/function/46696e616c546167) 2, [UniqueTags](Examples.CodedDispatch.md#/declarations/function/556e6971756554616773) 1, [AllTags](Examples.CodedDispatch.md#/declarations/function/416c6c54616773) 1, [WithoutDestination](Examples.CodedDispatch.md#/declarations/function/576974686f757444657374696e6174696f6e) 2)
+- **Forall claims:** none
+- **Outcomes:** no decision
+- **Mutations:** [8 variants](Examples.CodedDispatch.md#/evidence) · 8 detected
+- **Trust:** none
 
 ## Functions
 
@@ -135,6 +142,8 @@ Routing overrides without one destination.
 **Mutation:** 1 variants · 1 by rows
 
 - `routes.remove(destination) -> routes` (occurrence 1) caught by `Examples.CodedDispatch.WithoutDestination` ["removes a destination immutably", row 1](Examples.CodedDispatch.md#/functions/WithoutDestination/verify/1/row/1)
+
+<a id="/evidence"></a>
 
 ## Module evidence
 

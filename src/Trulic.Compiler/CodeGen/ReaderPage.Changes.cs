@@ -90,8 +90,7 @@ internal sealed partial class ReaderPage
 
     public void Mutations(int at, IReadOnlyList<DocOutcomeOwner> owners, DocFunction? function)
     {
-        var gaps = owners.SelectMany(o => o.Evidence!.Outcomes).Count(o => o.RequiresEvidence &&
-            o.Evidence is DocCoverageKind.None or DocCoverageKind.UnverifiedOnly);
+        var gaps = owners.SelectMany(o => o.Evidence!.Outcomes).Count(o => o.Owed);
         if (gaps > 0)
             Block(at, at, $"<p class=\"gap uncovered\">{(gaps == 1 ? "One outcome lacks" : gaps + " outcomes lack")} verified evidence.</p>");
 

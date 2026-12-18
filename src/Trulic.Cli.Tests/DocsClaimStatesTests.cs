@@ -105,7 +105,7 @@ public sealed class DocsClaimStatesTests : IDisposable
 
         var markdown = Read(Module + ".md");
         foreach (var (claim, badge, _) in Expected)
-            Assert.Equal(1, Count(markdown, $"- **{claim}** _[{badge}]_"));
+            Assert.Equal(1, Count(markdown, $"**{claim}** _[{badge}]_"));
         const int concreteRows = 6;
         Assert.Equal(Expected.Length + 1 + concreteRows, Count(markdown, " _["));
         Assert.Equal(1, Count(markdown, "  - Assumption evidence: assumptions of the proven claim"));

@@ -1,0 +1,232 @@
+using System.Globalization;
+using Trulic.Compiler.Docs;
+
+namespace Trulic.Compiler.CodeGen;
+
+public static partial class DocumentationMarkdownEmitter
+{
+    internal const string EvidenceAnchor = "/evidence";
+    internal const string TrustAnchor = "/trust";
+
+    /// <summary>What the build establishes for the module, before its first rule (ADR-0076). Every count is the
+    /// size of a list the model holds, and no line combines two kinds of evidence into one figure.</summary>
+    private static void WriteSummary(Page page, DocSystem docs, DocModule module)
+    {
+        var sb = page.Builder;
+        var start = sb.Length;
+        sb.Append("**Evidence in this build**");
+        if (docs.Revision is { } revision)
+            sb.Append(" · source `").Append(revision.SourceDigest.Length > 12 ? revision.SourceDigest.Substring(0, 12) : revision.SourceDigest).Append('`');
+        sb.Append("\n\n");
+        if (BuildLine(docs, module) is { } build)
+            sb.Append("- **Build:** ").Append(build).Append('\n');
+        if (module.Summary is not { } summary)
+        {
+            sb.Append("- **Claims:** ").Append(docs.Revision?.StaleEvidence == true
+                ? "withheld, because the recorded evidence belongs to another source revision" : "not run in this build").Append("\n\n");
+            page.Part(start, "evidence-summary");
+            return;
+        }
+        sb.Append("- **Examples:** ").Append(Claims(page, module, summary.Examples, forall: false)).Append('\n');
+        sb.Append("- **Forall claims:** ").Append(Claims(page, module, summary.ForallClaims, forall: true)).Append('\n');
+        sb.Append("- **Outcomes:** ").Append(Outcomes(page, module)).Append('\n');
+        sb.Append("- **Mutations:** ").Append(Mutations(module)).Append('\n');
+        sb.Append("- **Trust:** ").Append(Trust(module)).Append("\n\n");
+        page.Part(start, "evidence-summary");
+    }
+
+    private enum ModuleBuild { Unknown, Passed, OwnErrors, OwnClaims, Elsewhere }
+
+    /// <summary>Where the build failed, as this module's page tells it: the banner and the summary both read it.</summary>
+    private static (ModuleBuild Verdict, IReadOnlyList<DocBuildDiagnostic> Diagnostics) BuildOf(DocSystem docs, DocModule module)
+    {
+        if (docs.Build is not { } build) return (ModuleBuild.Unknown, []);
+        if (build.Outcome == DocBuildOutcome.Passed) return (ModuleBuild.Passed, []);
+        var diagnostics = build.Diagnostics.Where(d => string.Equals(d.Module, module.Name, StringComparison.Ordinal)).ToList();
+        if (diagnostics.Count > 0) return (ModuleBuild.OwnErrors, diagnostics);
+        return (module.Badge is DocModuleBadge.Failed or DocModuleBadge.Unverified ? ModuleBuild.OwnClaims : ModuleBuild.Elsewhere, []);
+    }
+
+    private static string? BuildLine(DocSystem docs, DocModule module) => BuildOf(docs, module) switch
+    {
+        (ModuleBuild.Passed, _) => "passed",
+        (ModuleBuild.OwnErrors, var diagnostics) => "failed in this module ("
+            + string.Join(", ", diagnostics.Select(d => d.Code).Distinct(StringComparer.Ordinal).OrderBy(code => code, StringComparer.Ordinal).Select(code => $"`{code}`")) + ")",
+        (ModuleBuild.OwnClaims, _) => "failed: a claim of this module did not hold",
+        (ModuleBuild.Elsewhere, _) => "failed in another part of this build ([Modules](README.md))",
+        _ => null,
+    };
+
+    private static readonly string[] ResultOrder =
+        ["verified", "proven", "sampled", "failed", "unverified", "refused", "skipped", "noResult", "notRun"];
+
+    private static string ResultKey(ClaimResult result) => result switch
+    {
+        ClaimResult.Verified => "verified",
+        ClaimResult.Proven => "proven",
+        ClaimResult.Sampled => "sampled",
+        ClaimResult.Failed => "failed",
+        ClaimResult.Unverified => "unverified",
+        ClaimResult.Refused => "refused",
+        ClaimResult.Skipped => "skipped",
+        ClaimResult.NoResult => "noResult",
+        _ => "notRun",
+    };
+
+    private static string ResultWord(string key, bool forall) => key switch
+    {
+        "verified" => forall ? "verified" : "passed",
+        "skipped" => "skipped because an example failed",
+        "noResult" => "without a result",
+        "notRun" => "not run",
+        _ => key,
+    };
+
+    private static string Claims(Page page, DocModule module, IReadOnlyList<DocSummaryClaim> claims, bool forall)
+    {
+        if (claims.Count == 0) return "none";
+        var groups = claims.GroupBy(claim => ResultKey(claim.Result))
+            .OrderBy(group => Array.IndexOf(ResultOrder, group.Key));
+        return string.Join(" · ", groups.Select(group =>
+        {
+            var count = group.Count().ToString(CultureInfo.InvariantCulture) + " " + ResultWord(group.Key, forall);
+            // A passed example is one of many: its declaration leads to it. Anything less, and every forall claim, is listed.
+            if (!forall && group.Key == "verified")
+                return count + " (" + string.Join(", ", group.GroupBy(claim => claim.Declaration).Select(declaration =>
+                    DeclarationLink(module, declaration.Key) + " " + declaration.Count().ToString(CultureInfo.InvariantCulture))) + ")";
+            return count + ": " + string.Join(", ", group.Select(claim => ClaimLink(page, module, claim)));
+        }));
+    }
+
+    private static string ClaimLink(Page page, DocModule module, DocSummaryClaim claim)
+    {
+        var text = EscapeInline(claim.Declaration.Name) + " “" + EscapeInline(claim.Label) + "”"
+            + (claim.Row is { } row ? ", row " + row.ToString(CultureInfo.InvariantCulture) : "");
+        var link = page.Links.Find(claim.Reference) is { } destination
+            ? $"[{text}]({destination.Module}.md#{destination.Anchor})" : text;
+        if (claim.Scope is { } scope)
+            link += " " + InlineCode(scope);
+        if (claim.Result is ClaimResult.Sampled sampled)
+            link += " on " + sampled.Cases.ToString(CultureInfo.InvariantCulture) + " cases";
+        return link;
+    }
+
+    private static string DeclarationLink(DocModule module, DocDeclarationTarget target) =>
+        module.DeclarationLinks.Any(links => links.Target == target)
+            ? $"[{EscapeInline(target.Name)}]({target.Module}.md#{target.Anchor})"
+            : InlineCode(target.Name);
+
+    private static string Outcomes(Page page, DocModule module)
+    {
+        if (module.Evidence is not { } evidence) return "not measured in this build";
+        if (evidence.Outcomes.Count == 0) return "no decision";
+        var outcomes = evidence.Outcomes;
+        string Count(int count) => count.ToString(CultureInfo.InvariantCulture);
+        // Each established kind names the declarations that hold it, as the examples line does.
+        string ByDeclaration(IEnumerable<DocOutcomeEvidence> held) =>
+            string.Join(", ", held.GroupBy(o => OwnerLink(module, o.Id.Owner), StringComparer.Ordinal).Select(group => group.Key + " " + Count(group.Count())));
+        var established = new[] { (DocCoverageKind.ByExample, "by examples"), (DocCoverageKind.ByProofOnly, "by proof"), (DocCoverageKind.SampledOnly, "sampled") }
+            .Select(kind => (Name: kind.Item2, Outcomes: outcomes.Where(o => o.Obligation == kind.Item1).ToList()))
+            .Where(kind => kind.Outcomes.Count > 0).ToList();
+        var parts = new List<string>
+        {
+            Count(established.Sum(kind => kind.Outcomes.Count)) + " of " + Count(outcomes.Count) + " with passing evidence"
+                + (established.Count == 0 ? "" : " (" + string.Join(" · ", established.Select(kind =>
+                    Count(kind.Outcomes.Count) + " " + kind.Name + ": " + ByDeclaration(kind.Outcomes))) + ")"),
+        };
+        void Gap(IReadOnlyList<DocOutcomeEvidence> gaps, string words, Func<DocOutcomeEvidence, IEnumerable<string>> links)
+        {
+            if (gaps.Count > 0)
+                parts.Add(Count(gaps.Count) + " " + words + ": " + string.Join(", ", gaps.SelectMany(links).Distinct(StringComparer.Ordinal)));
+        }
+        var owed = outcomes.Where(o => o.Owed).ToList();
+        Gap([.. owed.Where(o => o.FailedBy.Count > 0)], "reached only by a failed example",
+            o => o.FailedBy.Select(reference => RowLink(page, module, reference)));
+        Gap([.. owed.Where(o => o.FailedBy.Count == 0 && o.Obligation == DocCoverageKind.UnverifiedOnly)], "reached only by an unverified example",
+            o => o.References.Where(r => r.Kind == DocEvidenceReferenceKind.Row).Select(reference => RowLink(page, module, reference)));
+        Gap([.. owed.Where(o => o.Obligation == DocCoverageKind.None)], "reached by no example", o => [OutcomeLink(module, o.Id)]);
+        Gap([.. outcomes.Where(o => o.Obligation == DocCoverageKind.Dead)], "proved unreachable", o => [OutcomeLink(module, o.Id)]);
+        var plain = outcomes.Where(o => !o.RequiresEvidence && o.Obligation is DocCoverageKind.None or DocCoverageKind.UnverifiedOnly).ToList();
+        if (plain.Count > 0) parts.Add(Count(plain.Count) + " plain, no example owed: " + ByDeclaration(plain));
+        return string.Join(" · ", parts);
+    }
+
+    private static string RowLink(Page page, DocModule module, DocEvidenceReference reference)
+    {
+        if (page.Links.Find(reference) is not { } destination) return $"`{reference.Target}.{reference.Entry}`";
+        var claim = module.Summary?.Examples.FirstOrDefault(example => example.Reference == reference);
+        var text = claim is null ? EscapeInline(reference.Target + " " + destination.Text)
+            : EscapeInline(claim.Declaration.Name) + " “" + EscapeInline(claim.Label) + "”, row " + claim.Row!.Value.ToString(CultureInfo.InvariantCulture);
+        return $"[{text}]({destination.Module}.md#{destination.Anchor})";
+    }
+
+    private static string OutcomeLink(DocModule module, DocOutcomeId outcome) =>
+        OwnerLink(module, outcome.Owner) + " line " + outcome.Line.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>A link to the declaration that owns the outcomes of <paramref name="target"/>.</summary>
+    private static string OwnerLink(DocModule module, string target)
+    {
+        var owner = module.OutcomeOwners.FirstOrDefault(o => o.Target == target);
+        var name = owner?.Declaration is { } declaration && declaration.StartsWith(module.Name + ".", StringComparison.Ordinal)
+            ? declaration.Substring(module.Name.Length + 1) : target;
+        var found = owner is null ? null : module.DeclarationLinks.Select(links => links.Target).FirstOrDefault(t => t.Name == name
+            && (owner.Kind == DocOutcomeOwnerKind.Function ? t.Kind == "function" : t.Kind is not ("function" or "const")));
+        return found is null ? InlineCode(name) : $"[{EscapeInline(name)}]({found.Module}.md#{found.Anchor})";
+    }
+
+    private static string Mutations(DocModule module)
+    {
+        if (module.Evidence is not { } evidence) return "not measured in this build";
+        // An owner the run skipped, for example after a failed row, has no counts. The module counts the rest.
+        var skipped = module.OutcomeOwners.Where(owner => owner.Evidence is { Mutation: null })
+            .Select(owner => owner.Declaration).Distinct(StringComparer.Ordinal)
+            .Select(declaration => DeclarationNamed(module, declaration)).ToList();
+        var counts = evidence.Mutation ?? DocMutationCounts.Of(evidence.Variants ?? []);
+        var parts = new List<string>();
+        if (counts.Variants > 0)
+        {
+            var unresolved = counts.Survivors + counts.NoIndependentOracle + counts.Unassessed;
+            parts.Add($"[{counts.Variants.ToString(CultureInfo.InvariantCulture)} {(counts.Variants == 1 ? "variant" : "variants")}]({module.Name}.md#{EvidenceAnchor})");
+            var settled = DocBuckets.Nonzero((counts.ByRow + counts.ByDefect + counts.ByAnalysis + counts.ByProof, "detected"),
+                (counts.EquivalentZ3 + counts.EquivalentExhaustive, "equivalent"));
+            if (settled.Length > 0) parts.Add(settled);
+            if (unresolved > 0)
+                parts.Add(unresolved.ToString(CultureInfo.InvariantCulture) + " unresolved ("
+                    + DocBuckets.Nonzero((counts.Survivors, counts.Survivors == 1 ? "survivor" : "survivors"),
+                        (counts.NoIndependentOracle, "no independent oracle"), (counts.Unassessed, "unassessed"))
+                    + "): " + string.Join(", ", (evidence.Variants ?? [])
+                        .Where(v => v.Verdict is DocMutationVerdict.Indistinguishable or DocMutationVerdict.NoIndependentOracle or DocMutationVerdict.Unassessed)
+                        .Select(v => v.Subject).Distinct(StringComparer.Ordinal).Select(subject => DeclarationNamed(module, subject))));
+        }
+        if (skipped.Count > 0)
+            parts.Add("not measured: " + string.Join(", ", skipped));
+        return parts.Count == 0 ? "no variants" : string.Join(" · ", parts);
+    }
+
+    /// <summary>A link to the declaration a qualified name gives, preferring a function to a type of one name.</summary>
+    private static string DeclarationNamed(DocModule module, string qualified)
+    {
+        var name = qualified.StartsWith(module.Name + ".", StringComparison.Ordinal) ? qualified.Substring(module.Name.Length + 1) : qualified;
+        return module.DeclarationLinks.Select(links => links.Target).Where(target => target.Name == name)
+            .OrderBy(target => target.Kind == "function" ? 0 : 1).FirstOrDefault() is { } found
+            ? DeclarationLink(module, found) : InlineCode(name);
+    }
+
+    private static string Trust(DocModule module)
+    {
+        if (module.Trust.Count == 0) return "none";
+        return string.Join(" · ", module.Trust.GroupBy(entry => entry.Kind).OrderBy(group => group.Key).Select(group =>
+            $"[{group.Count().ToString(CultureInfo.InvariantCulture)} {group.Key.Label()}]({module.Name}.md#{TrustAnchor})"));
+    }
+
+    /// <summary>The rows and claims the summary links to, which the page must give an anchor.</summary>
+    internal static IEnumerable<DocEvidenceReference> SummaryReferences(DocModule module)
+    {
+        if (module.Summary is not { } summary) return [];
+        var owed = module.Evidence?.Outcomes.Where(o => o.Owed) ?? [];
+        return summary.Examples.Where(claim => claim.Result is not ClaimResult.Verified).Select(claim => claim.Reference)
+            .Concat(summary.ForallClaims.Select(claim => claim.Reference))
+            .Concat(owed.SelectMany(o => o.FailedBy.Count > 0 ? o.FailedBy
+                : o.References.Where(r => r.Kind == DocEvidenceReferenceKind.Row)));
+    }
+}

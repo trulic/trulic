@@ -22,7 +22,14 @@ _Project: `examples`_
 > Together they extend `verify`'s by-row enumeration to whole
 > input domains without leaving the language.
 
-**Claims:** verified
+**Evidence in this build** · source `cfa90f2fac19`
+
+- **Build:** passed
+- **Examples:** 8 passed ([Double](Examples.PropertyVerification.md#/declarations/function/446f75626c65) 1, [Sum](Examples.PropertyVerification.md#/declarations/function/53756d) 1, [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 1, [ApplyDiscount](Examples.PropertyVerification.md#/declarations/function/4170706c79446973636f756e74) 1, [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74) 4)
+- **Forall claims:** 6 proven: [Double “doubling equals self addition”](Examples.PropertyVerification.md#/functions/Double/forall/1) `forall (n) where n >= -1000000000 && n <= 1000000000`, [Sum “addition commutes”](Examples.PropertyVerification.md#/functions/Sum/forall/1) `forall (a, b)`, [Sum “adding zero reaches no defect”](Examples.PropertyVerification.md#/functions/Sum/forall/2) `forall (a)`, [Abs “non-negative input passes through unchanged”](Examples.PropertyVerification.md#/functions/Abs/forall/1) `forall (n: Integer) where n >= 0`, [ApplyDiscount “zero rate is the identity”](Examples.PropertyVerification.md#/functions/ApplyDiscount/forall/1) `forall (amount)`, [ApplyDiscount “non-negative rate never inflates a non-negative amount”](Examples.PropertyVerification.md#/functions/ApplyDiscount/forall/2) `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
+- **Outcomes:** 6 of 6 with passing evidence (5 by examples: [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74) 4, [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 1 · 1 by proof: [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 1)
+- **Mutations:** [12 variants](Examples.PropertyVerification.md#/evidence) · 11 detected · 1 equivalent
+- **Trust:** none
 
 ## Functions
 
@@ -46,7 +53,7 @@ Bounding the domain proves both the identity and that no defect is reachable.
 
 **Forall claims:**
 
-- **doubling equals self addition** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n) where n >= -1000000000 && n <= 1000000000`
+- <a id="/functions/Double/forall/1"></a>**doubling equals self addition** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n) where n >= -1000000000 && n <= 1000000000`
   - `n` == n + n — inferred: `n: Integer`, `n + n: Integer`
 
 **Evidence:** no decision · CC 1
@@ -71,9 +78,9 @@ The result remains Rational until an explicit representation conversion.
 
 **Forall claims:**
 
-- **addition commutes** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (a, b)`
+- <a id="/functions/Sum/forall/1"></a>**addition commutes** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (a, b)`
   - `(a, b)` == it(b, a) — inferred: `a: Amount`, `b: Amount`, `it(b, a): Rational`
-- **adding zero reaches no defect** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (a)`
+- <a id="/functions/Sum/forall/2"></a>**adding zero reaches no defect** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (a)`
   - `(a, 0.0)` == a + 0.0 — inferred: `a: Amount`, `a + 0.0: Rational`
 
 **Evidence:** no decision · CC 1
@@ -133,9 +140,9 @@ surfaces on reruns.
 
 **Forall claims:**
 
-- **zero rate is the identity** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount)`
+- <a id="/functions/ApplyDiscount/forall/1"></a>**zero rate is the identity** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount)`
   - `(amount, 0.0)` == amount — inferred: `amount: Decimal`
-- **non-negative rate never inflates a non-negative amount** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
+- <a id="/functions/ApplyDiscount/forall/2"></a>**non-negative rate never inflates a non-negative amount** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
   - `(amount, rate)` <= amount — inferred: `amount: Decimal`, `rate: Decimal`
 
 **Evidence:** no decision · CC 1
@@ -184,6 +191,8 @@ domain check before it can become another Amount.
 ### `AmountError`
 
 - **`OutOfRange`**
+
+<a id="/evidence"></a>
 
 ## Module evidence
 
