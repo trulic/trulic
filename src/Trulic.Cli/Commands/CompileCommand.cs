@@ -402,6 +402,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         sw.Stop();
         proofs?.AddProject(run);
 
+        var withheld = FailedExample.WithheldClaims(run.Modules, run.Results);
         var attributed = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config)
             .Select(m =>
             {
@@ -411,7 +412,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 else if (m.Diagnostic.SourceFile is { Length: > 0 } diagFile)
                     sourceFile = Path.IsPathRooted(diagFile) ? Path.GetRelativePath(displayRoot, diagFile) : diagFile;
                 var finding = m as VerificationDiagnostic;
-                return new AttributedDiagnostic(m.ModuleName, m.Diagnostic, sourceFile, finding?.Target, finding?.Result);
+                var diagnostic = finding?.Result is { } claim && withheld.TryGetValue(claim, out var shown)
+                    ? FailedExample.WithholdIn(m.Diagnostic, claim, shown) : m.Diagnostic;
+                return new AttributedDiagnostic(m.ModuleName, diagnostic, sourceFile, finding?.Target, finding?.Result);
             })
             .ToList();
         var failures = FailedExample.Describe(run.Modules, run.Results, run.BranchTables);
@@ -488,7 +491,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         {
             if (failures.ContainsKey(result) || !settings.Verbose && !ResultOutput.PrintsByDefault(result))
                 continue;
-            ResultOutput.RenderResult(result, displayRoot);
+            ResultOutput.RenderResult(withheld.GetValueOrDefault(result, result), displayRoot);
         }
         foreach (var claim in run.SkippedClaims)
             ResultOutput.RenderSkipped(claim, displayRoot);

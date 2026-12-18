@@ -3153,8 +3153,8 @@
       ]
     },
     "Examples.Governance.ExtractEmailDomain": {
-      "Logic": "ce3418e457fd6da9",
-      "Rows": "94d2d4fb80a5eb56",
+      "Logic": "c3ce5ae76a28f261",
+      "Rows": "f1b302ec466a009a",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3170,8 +3170,8 @@
       "Variants": []
     },
     "Examples.Governance.PublicProfile": {
-      "Logic": "8e082b9f6ac798a9",
-      "Rows": "1959b2173cf5b136",
+      "Logic": "0383cb2a466a9438",
+      "Rows": "78cb9782705ef249",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3187,8 +3187,8 @@
       "Variants": []
     },
     "Examples.Governance.RedactEmail": {
-      "Logic": "2864f6d145400255",
-      "Rows": "6c810aa55b226d11",
+      "Logic": "00081e76778b9760",
+      "Rows": "c0eeeb1475836017",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3204,8 +3204,8 @@
       "Variants": []
     },
     "Examples.Governance.RedactName": {
-      "Logic": "ee7c7d96d17f58c3",
-      "Rows": "6086f92fd30f5684",
+      "Logic": "6e90c783537fde0b",
+      "Rows": "2cae8b911209e21f",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3221,8 +3221,8 @@
       "Variants": []
     },
     "Examples.Governance.SanitizeForPublic": {
-      "Logic": "7466abd62d41b864",
-      "Rows": "2fb9708dd9a09bad",
+      "Logic": "f32f10fbbfba189b",
+      "Rows": "0ac963f8371db688",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3255,8 +3255,8 @@
       "Variants": []
     },
     "Examples.Governance.User": {
-      "Logic": "d3863f750a03703b",
-      "Rows": "d5446ac79107bdcc",
+      "Logic": "af3545c24fe29280",
+      "Rows": "746ff50cb7ed78e7",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4223,7 +4223,7 @@
     },
     "Examples.Shared.Email": {
       "Logic": "f8c0aa3feeb2bb2c",
-      "Rows": "feea593a74ed2549",
+      "Rows": "f399bd0f031c45c0",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 1,

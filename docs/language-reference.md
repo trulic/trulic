@@ -8252,7 +8252,7 @@ the rule and links to the constant.
 constant that carries `@Secret` or a tag with `redacts`, or whose value reads
 a protected value, shows `[redacted]`. In a definition, a value that a tagged
 field holds shows `[redacted]`, and the computed value is then hidden too. This redaction applies to the guide
-and to the hints of a build (§9.6). The generated C# holds the value, and a host can read a public constant.
+and to the hints and counterexamples of a build (§9.6). The generated C# holds the value, and a host can read a public constant.
 
 ## 5. With Expressions & Immutable Updates
 
@@ -10724,7 +10724,10 @@ non-configurable policy:
   `check` condition. A call
   to such a function protects the inputs of the caller too. An input
   that reaches one of its outcomes states the value, so the `TRULIC3005` hint
-  names no input, and neither `compile fix` nor the editor adds the row. The
+  names no input, and neither `compile fix` nor the editor adds the row. A
+  `forall` claim or a module claim of such a function keeps its verdict, its
+  assertion and the outcome of the replay in the build output, the annotations
+  and the editor, and shows `[redacted]` in place of each input. The
   build output and the reports keep each failure and its location. This is
   non-configurable and pinned by emitter tests, so a credential in an `example`
   block never reaches published docs. The redaction follows the whole module

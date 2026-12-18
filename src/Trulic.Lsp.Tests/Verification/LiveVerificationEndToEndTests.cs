@@ -752,6 +752,56 @@ public class LiveVerificationEndToEndTests
         ], failures.OrderBy(d => d.Location.Line).Select(d => d.Message));
     }
 
+    /// <summary>The Problems panel and the decorations keep a claim's failure and replay outcome, and leave out a
+    /// counterexample that a protected value decides, across edits to the tag (#1944).</summary>
+    [Fact]
+    public async Task AProtectedValueThatDecidesAClaim_StaysOutOfTheProblemsPanelAndTheDecorations()
+    {
+        const string uri = "keys.trulic";
+        static string Source(string tag) => $$"""
+            module Demo.Keys
+            {{tag}}
+            pure Pin(): @Credential Integer {
+                return 917333
+                verify "pin" { () == 917333 }
+            }
+            pure Scale(n: Integer): Integer {
+                return n == Pin() + 5 ? n * 9223372036854775 : 0
+                verify "one" { (1) == 0 }
+                verify "positive" forall (n) where n > 0 { (n) >= 0 }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
+
+        async Task<string[]> Show(string tag, string expected)
+        {
+            workspace.UpdateDocument(uri, Source(tag));
+            await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
+            await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+            await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
+                r.EntryName == "forall_Scale_positive" && r.Message?.EndsWith(expected, StringComparison.Ordinal) == true));
+            var claim = Assert.Single(coordinator.States.SnapshotForFile(uri), r => r.EntryName == "forall_Scale_positive");
+            var decorations = System.Text.Json.JsonSerializer.Serialize(publisher.Notifications);
+            publisher.Notifications.Clear();
+            return [.. TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri)
+                .Where(d => d.Code?.String == "TRULIC3026").Select(d => d.Message),
+                claim.CrossCheck!.Detail, decorations.Contains("917338", StringComparison.Ordinal) ? "decorated" : "undecorated"];
+        }
+
+        workspace.OpenDocument(uri, Source("tag Credential redacts"));
+        const string withheld = "arithmetic overflow is reachable — counter-example: [redacted]";
+        string[] hidden = [withheld, "Z3's counterexample fails when run: [redacted]", "undecorated"];
+        Assert.Equal(hidden, await Show("tag Credential redacts", "[redacted]"));
+        Assert.Equal([
+            "arithmetic overflow is reachable — counter-example: n = 917338",
+            "Z3's counterexample fails when run: defect (arithmetic overflow): the result exceeds the Integer range; n = 917338",
+            "decorated",
+        ], await Show("tag Credential", "n = 917338"));
+        Assert.Equal(hidden, await Show("tag Credential redacts", "[redacted]"));
+    }
+
     private static SourceModule Parse(string source)
     {
         var (module, _) = SourceModule.TryParse(source);

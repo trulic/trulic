@@ -196,6 +196,112 @@ public sealed class GitHubActionsOutputTests : IDisposable
         ], File.ReadAllText(summary).ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("- `Demo.Flag.Flag` `", StringComparison.Ordinal)));
     }
 
+    /// <summary>A protected value decides each function and the transition, so each claim keeps its verdict, its
+    /// assertion and the outcome of the replay, and leaves out its input. The cache and a tag edit do not change that
+    /// (#1944).</summary>
+    [Fact]
+    public void InAWorkflow_AProtectedValueThatDecidesAClaim_KeepsTheFailureAndWithholdsTheCounterexample()
+    {
+        File.WriteAllText(Path.Combine(_dir, "trulic.json"), "{}");
+        const string defect = "arithmetic overflow is reachable — counter-example: ";
+        string[] Shown(string input, string replayed, string fallthrough) =>
+        [
+            "::error file=Keys.trulic,line=28,col=5,title=TRULIC3026::Forall claim 'positive' on `Demo.Keys.Scale`: " + defect + input,
+            "  FAIL Keys.trulic(19,5) forall_IsPin_never",
+            "       assertion row 1 (line 20) is falsifiable — counter-example: " + input,
+            "       cross-checked: Z3's counterexample fails when run: " + input,
+            "  FAIL Keys.trulic(28,5) forall_Scale_positive",
+            "       " + defect + input,
+            "       cross-checked: Z3's counterexample fails when run: " + replayed,
+            "  PASS Keys.trulic(41,13) vc.fallthrough.Stage.Try.Open",
+            "       transition 'Try' in union 'Stage' falls through to `otherwise rejects JobError.GaveUp` from 'Open', for example: " + fallthrough,
+        ];
+        var withheld = Shown("[redacted]", "[redacted]", "[redacted]");
+        var shown = Shown("n = 917338", "defect (arithmetic overflow): the result exceeds the Integer range; n = 917338", "code = 917334");
+
+        var cold = Build("tag Credential redacts");
+        Assert.Equal(withheld, cold.Claims);
+        Assert.Equal([], cold.Disclosing);
+        var cached = Build("tag Credential redacts");
+        Assert.Equal(withheld, cached.Claims);
+        Assert.Equal([], cached.Disclosing);
+        var opened = Build("tag Credential");
+        Assert.Equal(shown, opened.Claims);
+        Assert.Equal(["cases.trx", "cases.xml", "docs/generated/Demo.Keys.md", "docs/generated/README.md", "output"], opened.Disclosing);
+        var closed = Build("tag Credential redacts");
+        Assert.Equal(withheld, closed.Claims);
+        Assert.Equal([], closed.Disclosing);
+
+        // The annotations and the lines of each failed claim and of the fall-through, and each surface that names an input.
+        (string[] Claims, string[] Disclosing) Build(string tag)
+        {
+            File.WriteAllText(Path.Combine(_dir, "Keys.trulic"), $$"""
+                module Demo.Keys
+
+                {{tag}}
+
+                error JobError {
+                    GaveUp
+                }
+
+                pure Pin(): @Credential Integer {
+                    return 917333
+
+                    verify "pin" { () == 917333 }
+                }
+
+                pure IsPin(n: Integer): Boolean {
+                    return n == Pin() + 5
+
+                    verify "is" { (1) == false }
+                    verify "never" forall (n) {
+                        (n) == false
+                    }
+                }
+
+                pure Scale(n: Integer): Integer {
+                    return n == Pin() + 5 ? n * 9223372036854775 : 0
+
+                    verify "one" { (1) == 0 }
+                    verify "positive" forall (n) where n > 0 {
+                        (n) >= 0
+                    }
+                }
+
+                union Stage {
+                    Open
+                    Shut
+
+                    transitions {
+                        init Open
+                        Try(code: Integer) {
+                            Open => Shut when code != Pin() + 1
+                            otherwise rejects JobError.GaveUp
+                        }
+                    }
+                }
+                """);
+            var summary = Path.Combine(_dir, "summary.md");
+            File.Delete(summary);
+            int exit;
+            string output;
+            using (GitHubActions.Simulate(summary))
+                (exit, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(_dir, "compile", "-v",
+                    "--report", "junit=cases.xml", "--report", "trx=cases.trx");
+            Assert.Equal(1, exit);
+            var lines = output.ReplaceLineEndings("\n").Split('\n');
+            bool Claim(string line) => line.StartsWith("  FAIL ", StringComparison.Ordinal) || line.EndsWith(" vc.fallthrough.Stage.Try.Open", StringComparison.Ordinal);
+            var claims = lines.Where((line, i) => line.Contains("TRULIC3026::", StringComparison.Ordinal) || Claim(line)
+                || line.StartsWith("       ", StringComparison.Ordinal) && Claim(lines[..i].Last(l => !l.StartsWith("       ", StringComparison.Ordinal))));
+            bool Names(string text) => text.Contains("917338", StringComparison.Ordinal) || text.Contains("917334", StringComparison.Ordinal);
+            var files = Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories)
+                .Where(file => Path.GetFileName(file) != "Keys.trulic" && !file.Contains(".trulic" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                .Where(file => Names(File.ReadAllText(file)))
+                .Select(file => Path.GetRelativePath(_dir, file).Replace('\\', '/'));
+            return ([.. claims], [.. (Names(output) ? files.Append("output") : files).Order(StringComparer.Ordinal)]);
+        }
+    }
+
     [Fact]
     public void ARootInASubfolder_NamesTheAnnotatedFileFromTheCheckout()
     {

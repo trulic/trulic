@@ -132,6 +132,8 @@ public static partial class LogicHasher
                 case BoundTag tag:
                     _out.Open("tag");
                     _out.Text(tag.Name);
+                    // A tag edit to `redacts` changes the generated code and the evidence a build shows of the code that uses the tag.
+                    _out.Flag(_analysis?.RedactingTags.Contains(tag.Name) == true);
                     Nodes(tag.Arguments);
                     break;
                 case BoundField field:

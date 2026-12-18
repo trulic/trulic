@@ -38,8 +38,8 @@ does not dominate.
 
 ## Consequences
 
-The build output keeps each failure and its location, and says that an input exists. The editor applies the
-decision each time it reads a cached suggestion, because an edit to a tag does not change the hash of the
-function. The local mutation evidence under `.trulic` and `mutation-baseline.json` keep the raw inputs; they sit
+The build output keeps each failure and its location, and says that an input exists. A change to the `redacts`
+of a tag changes the Logic Hash of each declaration that uses the tag, so the editor runs and solves that code
+again. The editor also applies the decision each time it reads a cached suggestion. The local mutation evidence under `.trulic` and `mutation-baseline.json` keep the raw inputs; they sit
 beside the source, which holds the value. See [§9.6](../language-reference.md#96-generated-documentation-governance-406) and
 [ADR-0066](0066-tag-arguments-and-redaction.md).

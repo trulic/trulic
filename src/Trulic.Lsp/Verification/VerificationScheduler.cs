@@ -346,7 +346,7 @@ public sealed class VerificationScheduler : IDisposable
         if (run.StoppedBy is null) _failedTargets.Clear();
         foreach (var raw in run.Results)
         {
-            var result = raw;
+            var result = run.Withheld.GetValueOrDefault(raw, raw);
             if (run.Failures.TryGetValue(raw, out var failure))
             {
                 _failedTargets.Add(raw.TargetFunction);
@@ -525,8 +525,9 @@ public sealed class VerificationScheduler : IDisposable
                     if (token.IsCancellationRequested) return;
 
                     batch = new PublishBatch();
-                    foreach (var result in run.Results)
+                    foreach (var raw in run.Results)
                     {
+                        var result = run.Withheld.GetValueOrDefault(raw, raw);
                         _stoppedProofs.Remove(EntryKeyOf(result.SourceFile, result.EntryName));
                         batch.Decorations.Add(LiveDecoration.FromResult(result));
                         batch.Results.Add(result);

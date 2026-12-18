@@ -150,6 +150,11 @@ internal sealed class ModuleAnalysis
 
     internal IReadOnlyList<ParsedModule> BuiltOver { get; private init; } = [];
 
+    private HashSet<string>? _redactingTags;
+
+    /// <summary>The tags that redact in the modules of this analysis (<see cref="CodeGen.CSharpEmitter.CollectRedactingTags"/>).</summary>
+    internal HashSet<string> RedactingTags => _redactingTags ??= CodeGen.CSharpEmitter.CollectRedactingTags([.. BuiltOver, _module]);
+
     internal TransitionFold TransitionFold { get; private init; } = TransitionFold.Empty;
 
     /// <summary>

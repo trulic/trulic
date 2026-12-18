@@ -133,7 +133,7 @@ public static class OutcomeObligationRule
         {
             if (f.Reached || f.Key is not { } key) return f;
             var row = suggested.GetValueOrDefault((f.Target, key));
-            // A tag edit leaves the solved rows of an editor cache valid, so the rule withholds them on each read.
+            // The rule withholds a row on each read, so a row from a cache follows the protection of the current source.
             if (row is not null && (redaction ??= DocDiagnosticRedaction.ForBoundModules(boundModules))
                     .ProtectsEvidenceAt(modules[f.ModuleIndex].Name, f.Diagnostic.Location))
                 row = row.Withhold();
