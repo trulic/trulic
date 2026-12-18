@@ -242,7 +242,7 @@ internal sealed class DocRedaction
         return ReadsHidden(module, check.Condition, parameters);
     }
 
-    private bool ReadsHidden(BoundModule module, BoundExpr expression, HashSet<string> parameters) =>
+    private bool ReadsHidden(BoundModule module, BoundNode expression, HashSet<string> parameters) =>
         HirWalk.DescendantsAndSelf(expression).Any(node =>
             DocRowDisclosure.ReadsHiddenAt(node, parameters, Results, module, Fields)
             || node is BoundFieldReference field && Fields.Contains(field.Name));
@@ -257,6 +257,34 @@ internal sealed class DocRedaction
                 (hidden ??= []).Add(check.Condition.Syntax);
         return hidden;
     }
+
+    /// <summary>Whether a protected value can be read from the evidence of <paramref name="declaration"/>: its
+    /// inputs, rows and results. A branch that reads a protected value decides which inputs reach an outcome, so an
+    /// input that reaches it states the value.</summary>
+    public bool ProtectsEvidence(BoundModule module, BoundDecl declaration)
+    {
+        if (Protects(declaration) || HiddenValues(module, declaration) is not null)
+            return true;
+        if (Results.IsEmpty)
+            return false;
+        var names = declaration is BoundFunctionDecl function ? DocRowDisclosure.RedactingParameters(function, Tags) : [];
+        var nodes = HirWalk.DescendantsAndSelf(declaration).ToList();
+        // A local that holds a protected value is protected where a branch reads it.
+        foreach (var local in nodes.OfType<BoundLet>())
+            if (ReadsHidden(module, local.Value, names))
+                names.Add(local.Name);
+        return nodes.SelectMany(Decisions).Any(condition => ReadsHidden(module, condition, names));
+    }
+
+    private static IEnumerable<BoundNode> Decisions(BoundNode node) => node switch
+    {
+        BoundIf statement => [statement.Condition],
+        BoundConditional expression => [expression.Condition],
+        BoundMatch match => [match.Subject],
+        BoundMatchArm arm => arm.Guard is null ? [arm.Pattern] : [arm.Pattern, arm.Guard],
+        BoundTable table => [.. table.Inputs, .. table.Rows.SelectMany(row => row.Patterns)],
+        _ => [],
+    };
 
     public bool Protects(BoundDecl declaration) => declaration switch
     {

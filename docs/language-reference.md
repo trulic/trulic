@@ -8169,7 +8169,7 @@ the rule and links to the constant.
 constant that carries `@Secret` or a tag with `redacts`, or whose value reads
 a protected value, shows `[redacted]`. In a definition, a value that a tagged
 field holds shows `[redacted]`, and the computed value is then hidden too. This redaction applies to the guide
-and to mutation hints (§9.6). The generated C# holds the value, and a host can read a public constant.
+and to the hints of a build (§9.6). The generated C# holds the value, and a host can read a public constant.
 
 ## 5. With Expressions & Immutable Updates
 
@@ -9332,6 +9332,10 @@ The build fails if any of the following conditions are not met:
      `table`, a relational match pattern such as `< 0`, or a match with no
      closing arm),
      and for a question Z3 does not decide.
+   - When a decision on the path reads a protected value (§9.6), the message
+     names no input: ``An input reaches it, but the hint leaves it out, because
+     a protected value decides it``. Neither `compile fix` nor the editor adds
+     a row.
    - The [minimum evidence rule](#661-contract-verification-obligations) applies even when the project requests a lower severity.
 
 2. **Dead Contract Member** (TRULIC2002):
@@ -10598,7 +10602,12 @@ non-configurable policy:
   disclose a protected result. Operators, modes and precisions stay visible.
   A `TRULIC3017` hint in the build output, the job summary and the editor hides
   the same text: it says that an input tells the variant apart, but names no
-  input or row, and the editor offers no row. This is
+  input or row, and the editor offers no row. A decision that reads a protected
+  value, directly or through a `let`, protects the inputs of its function: an
+  `if`, a `?:`, a match subject, pattern or guard, or a `table` input. An input
+  that reaches one of its outcomes states the value, so the `TRULIC3005` hint
+  names no input, and neither `compile fix` nor the editor adds the row. The
+  build output and the reports keep each failure and its location. This is
   non-configurable and pinned by emitter tests, so a credential in an `example`
   block never reaches published docs. The redaction follows the whole module
   graph: an imported `@Secret` still redacts.

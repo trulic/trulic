@@ -30,7 +30,7 @@ public sealed class DocDiagnosticRedaction
             var flows = redaction.Results.IsEmpty ? null : redaction.Results.FlowOf(module, []);
             foreach (var declaration in module.Declarations)
             {
-                if (redaction.Protects(declaration) || redaction.HiddenValues(module, declaration) is not null)
+                if (redaction.ProtectsEvidence(module, declaration))
                     list.Add(new ProtectedDecl(declaration.Name, declaration.Location, declaration.End));
                 else if (flows is not null)
                     foreach (var row in declaration.VerificationRows())
@@ -46,11 +46,15 @@ public sealed class DocDiagnosticRedaction
 
     internal bool ProtectsResult(string? module, SourceLocation at, string? message, string? actual, string? expected) =>
         (module is not null && _protectedRows.Contains((module, at)))
-        || (module is not null && _protectedByModule.TryGetValue(module, out var declarations)
-            && declarations.Any(decl => Contains(decl.Start, decl.End, at)))
+        || (module is not null && ProtectsEvidenceAt(module, at))
         || (message is not null && _taggedFields?.Renders(message) == true)
         || (actual is not null && _taggedFields?.Renders(actual) == true)
         || (expected is not null && _taggedFields?.Renders(expected) == true);
+
+    /// <summary>Whether <paramref name="at"/> lies in a declaration whose evidence a protected value decides
+    /// (<see cref="DocRedaction.ProtectsEvidence"/>).</summary>
+    internal bool ProtectsEvidenceAt(string module, SourceLocation at) =>
+        _protectedByModule.TryGetValue(module, out var declarations) && declarations.Any(decl => Contains(decl.Start, decl.End, at));
 
     public DocBuildDiagnostic ToDocDiagnostic(
         Diagnostic diagnostic,

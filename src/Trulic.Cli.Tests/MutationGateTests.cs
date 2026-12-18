@@ -369,6 +369,102 @@ public sealed class MutationGateTests : IDisposable
         }
     }
 
+    /// <summary>The source of #1940: a decision of <c>Gate</c> compares its input with a value of the tag that
+    /// <paramref name="declaration"/> declares, so an input that reaches the branch, or tells a variant apart, states
+    /// that value. The value is a function's result or a constant.</summary>
+    private static string GateSource(string form, string declaration, bool constant)
+    {
+        var pin = constant ? "Pin" : "Pin()";
+        var body = form switch
+        {
+            "if" => $"if (n == {pin} + 5) {{\n        return n + 1\n    }}\n    return 0",
+            "conditional" => $"return n == {pin} + 5 ? n + 1 : 0",
+            "guard" => $"return match n {{\n        _ when n == {pin} + 5 => n + 1\n        _ => 0\n    }}",
+            "table" => $"let k = n - {pin}\n    return table (k) {{\n        (5) => n + 1\n        (_) => 0\n    }}",
+            _ => throw new ArgumentOutOfRangeException(nameof(form)),
+        };
+        var tag = "@" + declaration.Split(' ')[1];
+        var value = constant
+            ? $"{tag}\nconst Pin: Integer = 917333"
+            : $"pure Pin(): {tag} Integer\n    verify \"pin\" {{\n        () == 917333\n    }}\n{{\n    return 917333\n}}";
+        return $"module Demo.Keys\n\n{declaration}\n\n{value}\n\n"
+            + $"pure Gate(n: Integer): Integer\n    verify \"g\" {{\n        (1) == 0\n    }}\n{{\n    {body}\n}}\n";
+    }
+
+    /// <summary>A protected value that decides a branch keeps each failure and its location, but no hint, report, guide
+    /// or <c>compile fix</c> names the input that reaches the branch. The same rule over a tag that does not redact
+    /// keeps its rows.</summary>
+    [Theory]
+    [InlineData("if", false, "tag Credential redacts", "tag Credential")]
+    [InlineData("if", false, "tag Secret", "tag Public")]
+    [InlineData("if", true, "tag Credential redacts", "tag Credential")]
+    [InlineData("if", true, "tag Secret", "tag Public")]
+    [InlineData("conditional", false, "tag Credential redacts", "tag Credential")]
+    [InlineData("guard", false, "tag Credential redacts", "tag Credential")]
+    [InlineData("table", false, "tag Credential redacts", "tag Credential")]
+    public void AProtectedValueThatDecidesABranch_StaysOutOfTheHintsReportsAndFix(string form, bool constant, string protecting, string showing)
+    {
+        Write("trulic.json", """{ "verify": { "failOn": [] } }""");
+        var withheld = Build(GateSource(form, protecting, constant), cold: true);
+        // The second build reuses the outcomes the first one cached.
+        var cached = Build(GateSource(form, protecting, constant), cold: false);
+        var shown = Build(GateSource(form, showing, constant), cold: true);
+
+        Assert.Equal(Withheld(shown.Output), withheld.Output);
+        Assert.Equal(Withheld(shown.Output), cached.Output);
+        Assert.Contains("ERR TRULIC3005", shown.Output, StringComparison.Ordinal);
+        Assert.Contains("ERR TRULIC3017", shown.Output, StringComparison.Ordinal);
+        Assert.NotEqual(shown.Output, Withheld(shown.Output));
+        Assert.Equal([], withheld.Disclosing);
+        Assert.Equal([], cached.Disclosing);
+        Assert.Equal(["cases.trx", "cases.xml", "docs/generated/Demo.Keys.md", "docs/generated/README.md"], shown.Disclosing);
+        // The editor offers a row only where the build hint shows it.
+        Assert.All(withheld.Rows.Concat(cached.Rows), Assert.Null);
+        Assert.NotEmpty(shown.Rows);
+        Assert.All(shown.Rows, row => Assert.Contains("9173", row, StringComparison.Ordinal));
+        // `compile fix` adds the suggested row only where the hint shows it.
+        Assert.Equal(GateSource(form, protecting, constant), withheld.Fixed);
+        Assert.Equal(GateSource(form, showing, constant).Replace("(1) == 0\n", "(1) == 0\n        (917338) == ___\n", StringComparison.Ordinal),
+            shown.Fixed);
+
+        // The hints of a public value, with each input and row withheld as for a protected value.
+        static string Withheld(string output) => System.Text.RegularExpressions.Regex.Replace(
+            System.Text.RegularExpressions.Regex.Replace(output,
+                @"The inputs \([^)]*\) reach it: `trulic compile fix` adds the row `[^`]*`, and the expected value is yours to state",
+                "An input reaches it, but the hint leaves it out, because a protected value decides it"),
+            @"An input tells it apart \([^)]*\): add the row `[^`]*` to a verify block of `Gate`\. Its expected side is read from the code, so check it against the rule first\.",
+            "An input tells it apart, but the hint leaves it out, because a protected value decides it. Add a verify row that pins the intended outcome.");
+    }
+
+    /// <summary>Builds <paramref name="source"/> with reports, then runs <c>compile fix</c> on it. Returns the output
+    /// without the summary table and the lines that name the temp root, each report or page that names an input that
+    /// reaches <c>Gate</c>'s branch or tells a variant apart, the row the editor offers for each survivor, and the
+    /// source that <c>compile fix</c> leaves. The local mutation evidence under <c>.trulic</c> keeps its inputs, as the
+    /// source holds the value.</summary>
+    private (string Output, string[] Disclosing, string?[] Rows, string Fixed) Build(string source, bool cold)
+    {
+        foreach (var generated in new[] { "docs", ".trulic" })
+            if (cold && Directory.Exists(Path.Combine(_dir, generated)))
+                Directory.Delete(Path.Combine(_dir, generated), recursive: true);
+        Write("Keys.trulic", source);
+        var (exit, output) = Compile("--report", "junit=cases.xml", "--report", "trx=cases.trx");
+        Assert.Equal(1, exit);
+        var flat = Flat(output);
+        var docs = flat.IndexOf("Docs: ", StringComparison.Ordinal);
+        Assert.True(docs >= 0 && flat.EndsWith(" Build failed. ", StringComparison.Ordinal), output);
+        var shown = System.Text.RegularExpressions.Regex.Replace(flat[..docs], "╭.*╯ ", "").Trim();
+        var disclosing = Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories)
+            .Where(file => Path.GetFileName(file) != "Keys.trulic" && !file.Contains(".trulic" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Where(file => File.ReadAllText(file) is var text && (text.Contains("917338", StringComparison.Ordinal) || text.Contains("917328", StringComparison.Ordinal)))
+            .Select(file => Path.GetRelativePath(_dir, file).Replace('\\', '/')).Order(StringComparer.Ordinal).ToArray();
+        using var results = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
+        string?[] rows = [.. results.RootElement.GetProperty("Declarations").GetProperty("Demo.Keys.Gate").GetProperty("Survivors")
+            .EnumerateArray().Select(survivor => survivor.GetProperty("Row").GetString())];
+        var (fixExit, fixOutput) = CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix");
+        Assert.True(fixExit == 0, fixOutput);
+        return (shown, disclosing, rows, File.ReadAllText(Path.Combine(_dir, "Keys.trulic")));
+    }
+
     /// <summary>Cancels the build as the step starts to run the variants the evaluator did not run in their
     /// preparation, as Ctrl+C does, and records each Execute phase it sees.</summary>
     internal sealed class CancelAtFirstRun(CancellationTokenSource? cancellation) : IMutationProgress

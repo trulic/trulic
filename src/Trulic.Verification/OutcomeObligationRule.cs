@@ -133,6 +133,10 @@ public static class OutcomeObligationRule
         {
             if (f.Reached || f.Key is not { } key) return f;
             var row = suggested.GetValueOrDefault((f.Target, key));
+            // A tag edit leaves the solved rows of an editor cache valid, so the rule withholds them on each read.
+            if (row is not null && (redaction ??= DocDiagnosticRedaction.ForBoundModules(boundModules))
+                    .ProtectsEvidenceAt(modules[f.ModuleIndex].Name, f.Diagnostic.Location))
+                row = row.Withhold();
             var loss = (suggested as RowSuggestion.RowBatch)?.OperationalLosses.GetValueOrDefault(f.Target);
             return f with
             {
@@ -140,7 +144,7 @@ public static class OutcomeObligationRule
                 Diagnostic = f.Diagnostic with
                 {
                     Message = $"{f.Diagnostic.Message}. {RowSuggestion.Sentence(row)}" + (loss is null ? "" : $"; outcome analysis could not complete: {loss}"),
-                    SuggestedRow = row is null ? null : new SuggestedVerifyRow(CheckOwners.LocalTarget(f.Target), row.Row),
+                    SuggestedRow = row?.Written is { } written ? new SuggestedVerifyRow(CheckOwners.LocalTarget(f.Target), written) : null,
                 },
             };
         })];
