@@ -82,7 +82,7 @@ public class TransitionChainGeneratorTests
         Assert.Equal("vc.fallthrough.Job.Fail.Candidate", fallthrough.EntryName);
         Assert.Matches(
             "^transition 'Fail' in union 'Job' falls through to `otherwise rejects JobError.GaveUp` from "
-            + "'Candidate', e\\.g\\. reason = Transient, attempts = -?[0-9]+$",
+            + "'Candidate', for example: reason = Transient, attempts = -?[0-9]+$",
             fallthrough.Message);
         var witness = Assert.IsType<WitnessModel>(fallthrough.Witness);
         Assert.Equal("Transient", witness.Fields!["reason"].VariantName);
@@ -139,7 +139,7 @@ public class TransitionChainGeneratorTests
 
         var fallthrough = output.Results.Single(r => r.Claim == ModuleVcClaim.TransitionFallthrough);
         Assert.True(fallthrough.State == VerificationState.Verified, $"{fallthrough.State}: {fallthrough.Message}");
-        Assert.Matches(@"e\.g\. delay = After \{ Seconds: -?[0-9]+ \}$", fallthrough.Message);
+        Assert.Matches(@"for example: delay = After \{ Seconds: -?[0-9]+ \}$", fallthrough.Message);
         var delay = Assert.IsType<WitnessModel>(fallthrough.Witness).Fields!["delay"];
         Assert.Equal(WitnessKind.Variant, delay.Kind);
         Assert.Equal("After", delay.VariantName);

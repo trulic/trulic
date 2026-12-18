@@ -141,7 +141,9 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
 
     /// <summary>A claim text names its inputs after its first <c>": "</c>, as in
     /// <c>assertion row 1 (line 18) is falsifiable — counter-example: n = 5</c>. A producer of claim text keeps
-    /// to this form, so that the lead stays readable when <see cref="WithheldClaims"/> drops the inputs.</summary>
+    /// to this form, so that the lead stays readable when <see cref="WithheldClaims"/> drops the inputs. A text
+    /// without <c>": "</c> is withheld whole.</summary>
     internal static string? WithholdInputs(string? text) =>
-        text?.IndexOf(": ", StringComparison.Ordinal) is >= 0 and var at ? text[..(at + 2)] + DocRedaction.Placeholder : text;
+        text?.IndexOf(": ", StringComparison.Ordinal) is >= 0 and var at ? text[..(at + 2)] + DocRedaction.Placeholder
+        : text is null ? null : DocRedaction.Placeholder;
 }

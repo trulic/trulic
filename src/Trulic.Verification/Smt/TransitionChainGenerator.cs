@@ -99,7 +99,7 @@ internal static class TransitionChainGenerator
                             s, hir, chainInputs, hostFacts, chain, current: null, ctx.Diagnostics, uncertified,
                             onSat: (rendered, _) =>
                                 $"{context} falls through to `otherwise rejects {rejects}` from {from}"
-                                + (rendered.Length == 0 ? "" : $", e.g. {rendered}"),
+                                + (rendered.Length == 0 ? "" : $", for example: {rendered}"),
                             onUnsat: () =>
                                 $"the `otherwise` of {context} is never reached from {from}: "
                                 + "for every input one of its arrows' guards holds")));
