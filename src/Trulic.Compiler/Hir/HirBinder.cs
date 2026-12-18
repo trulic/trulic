@@ -147,6 +147,7 @@ internal sealed partial class HirBinder
         ImmutableArray<BoundDecl> declarations = syntax is null
             ? ImmutableArray<BoundDecl>.Empty
             : [.. syntax.Declarations.Select(BindDeclaration)];
+        List<BoundExpr>? tagArguments = null;
         var rootValues = new Dictionary<SourceLocation, BoundExpr>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(_module))
         {
@@ -156,6 +157,8 @@ internal sealed partial class HirBinder
                 FieldExpectationSyntax { Value: { } expected } => expected,
                 _ => root.Node,
             };
+            if (root.DeclarationTagArgument && _bySyntax.TryGetValue(value.Node, out var argument) && argument is BoundExpr bound)
+                (tagArguments ??= []).Add(bound);
             if (rootValues.ContainsKey(value.Location) || TypeOf(value) is null)
                 continue;
             rootValues[value.Location] = _bySyntax.TryGetValue(value.Node, out var known) && known is BoundExpr expression
@@ -164,7 +167,7 @@ internal sealed partial class HirBinder
         }
         return new BoundModule(
             _module, imports, declarations, diagnostics,
-            [.. _facts.ReferencedTypes], _analysis, _bySyntax, _slotted, rootValues);
+            [.. _facts.ReferencedTypes], _analysis, _bySyntax, _slotted, rootValues, tagArguments is null ? [] : [.. tagArguments]);
     }
 
     private T Register<T>(T node) where T : BoundNode

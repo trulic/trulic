@@ -225,7 +225,7 @@ internal sealed partial class TreeDocBuilder
     {
         var sb = new StringBuilder();
         foreach (var tag in f.ChildNodes(SyntaxKind.TagApplication))
-            sb.Append('@').Append(tag.ChildToken(TokenKind.TypeIdentifier)!.Value).Append(' ');
+            sb.Append(SyntaxSpelling.Spell(tag)).Append(' ');
         sb.Append(NameOf(f)).Append(": ").Append(TypeText(f.ChildNode(SyntaxKind.TypeReference)!));
         return T(sb.ToString());
     }
@@ -237,7 +237,7 @@ internal sealed partial class TreeDocBuilder
         return WithDocAndTags(tr, BracedMembers(header, SelfLine(tr), members, Closing(tr)));
     }
 
-    private static Doc BuildTagDecl(SyntaxNode tag)
+    private Doc BuildTagDecl(SyntaxNode tag)
     {
         var sb = new StringBuilder("tag ").Append(NameOf(tag));
         if (tag.ChildToken(TokenKind.Propagates) is not null)
@@ -249,13 +249,12 @@ internal sealed partial class TreeDocBuilder
         }
 
         var fields = tag.ChildNodes(SyntaxKind.FieldDeclaration)
-            .Select(f => (Doc)T(NameOf(f) + ": " + TypeText(f.ChildNode(SyntaxKind.TypeReference)!)))
+            .Select(f => Member(f, () => BuildField(f)))
             .ToList();
         if (fields.Count == 0)
             return T(sb.ToString());
 
-        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, fields)));
-        return Doc.Concat(T(sb.ToString()), T(" {"), body, Doc.Hardline, T("}"));
+        return BracedMembers(T(sb.ToString()), SelfLine(tag), fields, Closing(tag));
     }
 
     private Doc BuildProjection(SyntaxNode p)

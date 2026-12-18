@@ -34,7 +34,8 @@ internal sealed partial class BoundModule
         ModuleAnalysis analysis,
         Dictionary<SyntaxNode, BoundNode> bySyntax,
         Dictionary<SyntaxNode, BoundExpr> slotted,
-        IReadOnlyDictionary<SourceLocation, BoundExpr> rootValues)
+        IReadOnlyDictionary<SourceLocation, BoundExpr> rootValues,
+        ImmutableArray<BoundExpr> declarationTagArguments)
     {
         Syntax = syntax;
         Imports = imports;
@@ -46,10 +47,13 @@ internal sealed partial class BoundModule
         _bySyntax = bySyntax;
         _slotted = slotted;
         _rootValues = rootValues;
+        DeclarationTagArguments = declarationTagArguments;
         _redundantAnnotations = new(() => [.. HirInferredTypes.RedundantAnnotations(this)]);
         _scopes = new(() => BoundScopes.Of(Facts, analysis));
         _bareVariants = new(() => BareVariants.Read(syntax, analysis));
     }
+
+    public ImmutableArray<BoundExpr> DeclarationTagArguments { get; }
 
     public ParsedModule Syntax { get; }
 
