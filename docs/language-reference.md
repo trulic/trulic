@@ -3753,6 +3753,8 @@ entity Order {
 }
 ```
 
+Each transition arrow has at most one `with` clause. It updates the record on success, even on the same line as `rejects`. In `=> with { … }`, put all updates in that clause. A `with` inside an error argument updates only that argument.
+
 **One graph, decorated by a shape**
 
 A union's graph is declared once. When the union declares it in its own block, a shape or an entity that holds the union adds to it rather than declaring it again: its `transitions on Field` block names transitions of the union, each with the shape's own parameters and the clauses it adds, indented below the name.

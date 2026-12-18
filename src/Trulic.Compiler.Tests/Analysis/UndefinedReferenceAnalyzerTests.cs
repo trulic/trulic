@@ -24,6 +24,30 @@ public class UndefinedReferenceAnalyzerTests
         return UndefinedReferenceAnalyzer.Analyze(module, symbols);
     }
 
+    [Theory]
+    [InlineData("null", "TRULIC2002", 10, 4, "Value 'null' is not defined. Use `Option<T>` and `None` for an absent value.")]
+    [InlineData("xs.Count", "TRULIC2123", 13, 5, "A list has no `Count` member. Use `.Length` for the number of items.")]
+    [InlineData("xs.map(x => x + 1).sum()", "TRULIC2120", 29, 3,
+        "Pass the selector from `map` directly to `sum`, as in `xs.sum(x => x + 1)`.")]
+    [InlineData("xs.sum()", "TRULIC2120", 10, 8, "`sum` takes 1 argument, and this call passes 0.")]
+    [InlineData("xs.Length.Count", "TRULIC2123", 20, 1, "Member 'Count' is not declared for this value")]
+    public void ForeignSpellingSuggestsTheTrulicForm(string expression, string code, int column, int length, string message)
+    {
+        var parameter = expression == "null" ? "" : "xs: List<Integer>";
+        var input = expression == "null" ? "" : "[1]";
+        var module = TrulicParser.Parse($$"""
+            module Test.Foreign
+            pure F({{parameter}}): Integer verify "value" { ({{input}}) == 1 } {
+              return {{expression}}
+            }
+            """);
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        Assert.Equal(new Diagnostic(code, message, DiagnosticSeverity.Error, new SourceLocation(3, column))
+        {
+            Length = length,
+        }, Assert.Single(diagnostics));
+    }
+
     // =========================================================================
     // Undefined function references
     // =========================================================================

@@ -228,6 +228,11 @@ public sealed partial class Parser
             left = default;
             roundedToken = null;
         }
+        if (_armPatternDepth == 0 && Kind == TokenKind.Identifier && Current.Value is "and" or "or")
+        {
+            var op = Current.Value == "and" ? "&&" : "||";
+            throw Error($"Use `{op}` in place of `{Current.Value}`.", Current);
+        }
         return left;
     }
 

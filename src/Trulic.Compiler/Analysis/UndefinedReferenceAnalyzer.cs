@@ -1862,6 +1862,15 @@ public static class UndefinedReferenceAnalyzer
         if (RefusePrivate(name, reference.Location, context))
             return;
 
+        if (name == "null")
+        {
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UndefinedSymbol,
+                "Value 'null' is not defined. Use `Option<T>` and `None` for an absent value.",
+                DiagnosticSeverity.Error, reference.Location) { Length = name.Length });
+            return;
+        }
+
         var candidates = new List<string>(scope);
         candidates.AddRange(context.FunctionNames);
         var suggestion = Suggestions.ClosestKeyword(name, candidates);

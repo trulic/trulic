@@ -622,7 +622,7 @@ public sealed partial class Parser
         }
     }
 
-    private void ParseCheckClause()
+    private void ParseCheckClause(bool inTransition = false)
     {
         using var node = Node(SyntaxKind.CheckClause);
         AdvanceContextual(TokenKind.Check); // check
@@ -652,7 +652,7 @@ public sealed partial class Parser
 
         ExpectContextual("rejects", TokenKind.Rejects, "after the check condition",
             help: "check clauses are written `check <condition> rejects <error> [because \"reason\"]`");
-        _ = ParseExpr();
+        _ = ParseTernary(allowWith: !inTransition);
 
         var saved = Mark();
         SkipNewlines();
@@ -784,6 +784,8 @@ public sealed partial class Parser
         }
 
         SkipNonCode();
+        if (kind == "union" && Kind == TokenKind.TypeIdentifier)
+            throw Error($"Expected a separator before `{Current.Value}` in union `{name}`. Put each case on its own line.", Current);
         if (IsContextual("transitions") && kind == "union")
         {
             ParseTransitionsBlock(unionHost: true);
@@ -2331,7 +2333,6 @@ public sealed partial class Parser
         var emptyWith = false;
         void ParseWith()
         {
-            SkipNewlines();
             using var withClause = Node(SyntaxKind.ArrowWithClause);
             AdvanceContextual(TokenKind.With); // with
             Expect(TokenKind.LBrace, "after `with` to open the field updates");
@@ -2388,11 +2389,16 @@ public sealed partial class Parser
         while (NextPastNewlinesIsContextual("check"))
         {
             SkipNewlines();
-            ParseCheckClause();
+            ParseCheckClause(inTransition: true);
         }
 
-        if (!targetOmitted && NextPastNewlinesIsContextual("with"))
+        if (NextPastNewlinesIsContextual("with"))
+        {
+            SkipNewlines();
+            if (targetOmitted)
+                throw Error("Put all field updates in the `with` clause after `=>`.", Current);
             ParseWith();
+        }
 
         if (NextPastNewlinesIsContextual("fulfills"))
         {
