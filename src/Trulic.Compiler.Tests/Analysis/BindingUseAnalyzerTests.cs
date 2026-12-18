@@ -1235,7 +1235,7 @@ public sealed class BindingUseAnalyzerTests
         ]).Diagnostics;
         const string message = "'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
             + "function 'Number' of the module 'Test.Events', which 'Answer' names as an import spelling. Write "
-            + "'Cases.Answer.Number' for the case or 'Events.Number' for the function, or rename the import or the type.";
+            + "'Cases.Answer.Number' for the case or 'Test.Events.Number' for the function, or rename the import or the type.";
         Assert.Equal(
             [$"TRULIC2130 8:12 {message}", $"TRULIC2130 11:10 {message}"],
             diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
@@ -1390,7 +1390,7 @@ public sealed class BindingUseAnalyzerTests
         Assert.Equal(
             ["TRULIC2130 8:24 'Fault.Bad' has two readings: the case 'Bad' of the type 'Fault', and the function 'Bad' "
                 + "of the module 'Test.Functions', which 'Fault' names as an import spelling. Write 'Admitted.Fault.Bad' "
-                + "for the case or 'Functions.Bad' for the function, or rename the import or the type."],
+                + "for the case or 'Test.Functions.Bad' for the function, or rename the import or the type."],
             diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
@@ -1433,7 +1433,7 @@ public sealed class BindingUseAnalyzerTests
         Assert.Equal(
             ["TRULIC2130 10:10 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
                 + "function 'Number' of the module 'Test.Events', which 'Answer' names as an import spelling. Write "
-                + "'Cases.Answer.Number' for the case or 'Events.Number' for the function, or rename the import "
+                + "'Cases.Answer.Number' for the case or 'Test.Events.Number' for the function, or rename the import "
                 + "or the type."],
             diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
@@ -1474,7 +1474,7 @@ public sealed class BindingUseAnalyzerTests
         Assert.Equal(
             ["TRULIC2130 13:10 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
                 + "function 'Number' of the module 'Test.Events', which 'Answer' names as an import spelling. Write "
-                + "'Test.Cases.Answer.Number' for the case or 'Events.Number' for the function, or rename the import "
+                + "'Test.Cases.Answer.Number' for the case or 'Test.Events.Number' for the function, or rename the import "
                 + "or the type."],
             diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
@@ -1633,7 +1633,7 @@ public sealed class BindingUseAnalyzerTests
         Assert.Equal(
             ["TRULIC2130 11:16 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
                 + "function 'Number' of the module 'Test.Events', which 'Answer' names as an import spelling. Write "
-                + "'Events.Number' for the function, or rename the import or the type."],
+                + "'Test.Events.Number' for the function, or rename the import or the type."],
             diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
@@ -1671,7 +1671,7 @@ public sealed class BindingUseAnalyzerTests
         Assert.Equal(
             ["TRULIC2130 11:10 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
                 + "function 'Number' of the module 'Test.Events', which 'Answer' names as an import spelling. Write "
-                + "'Cases.Inner.Number' for the case or 'Events.Number' for the function, or rename the import "
+                + "'Cases.Inner.Number' for the case or 'Test.Events.Number' for the function, or rename the import "
                 + "or the type."],
             diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));

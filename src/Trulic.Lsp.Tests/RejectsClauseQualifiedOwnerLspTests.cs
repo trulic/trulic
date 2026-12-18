@@ -43,7 +43,7 @@ public class RejectsClauseQualifiedOwnerLspTests
         return workspace;
     }
 
-    public static TheoryData<string> Clauses() => ["E.Low", "L.E.Low", "Lib.E.Low", "P.Lib.E.Low"];
+    public static TheoryData<string> Clauses() => ["E.Low", "L.E.Low", "P.Lib.E.Low"];
 
     /// <summary>The column of the member in the clause on line 6.</summary>
     private static int MemberColumn(string clause) => 11 + clause.LastIndexOf('.') + 1;

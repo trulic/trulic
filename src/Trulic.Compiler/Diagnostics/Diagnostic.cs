@@ -19,7 +19,12 @@ public sealed record MissingForallBinding(
     string Parameter,
     SourceLocation BlockLocation);
 
-public sealed record MissingImport(string Module, string Name);
+public sealed record MissingImport(string Module, string Name)
+{
+    /// <summary>The spelling of the import that must list <see cref="Name"/>, when a qualifier is written with it;
+    /// null when any import of <see cref="Module"/> may list it.</summary>
+    public string? Qualifier { get; init; }
+}
 
 internal sealed record SourceChange(SourceLocation Start, SourceLocation End, string Replacement);
 

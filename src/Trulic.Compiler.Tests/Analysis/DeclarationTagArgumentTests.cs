@@ -129,7 +129,7 @@ public sealed class DeclarationTagArgumentTests
     }
 
     [Theory]
-    [InlineData("Events.Number(1)", "TRULIC2115")]
+    [InlineData("Test.Events.Number(1)", "TRULIC2115")]
     [InlineData("TextFor()", "TRULIC2128")]
     [InlineData("TextFor(1 + true)", "TRULIC2117")]
     [InlineData("TextFor(1.mod(0))", "TRULIC2053")]
@@ -166,11 +166,11 @@ public sealed class DeclarationTagArgumentTests
         var wrong = Prefix + declaration.Replace("@Mark", "@Level(N: false)", StringComparison.Ordinal);
         Assert.Equal("TRULIC2115", Assert.Single(Analyze(wrong)).Code);
 
-        var resolved = Source("Events");
+        var resolved = Source("Test.Events");
         if (attribute)
         {
             var diagnostic = Assert.Single(Analyze(resolved));
-            var before = resolved[..resolved.IndexOf("TextFor(Events", StringComparison.Ordinal)].Split('\n');
+            var before = resolved[..resolved.IndexOf("TextFor(Test.Events", StringComparison.Ordinal)].Split('\n');
             Assert.Equal(("TRULIC2207", "argument 'N' of '@Level' requires a constant of type String for a .NET attribute",
                 before.Length, before[^1].Length + 1, "use a literal or an expression whose value fits String. Function calls are not allowed"),
                 (diagnostic.Code, diagnostic.Message, diagnostic.Location.Line, diagnostic.Location.Column, diagnostic.Help));

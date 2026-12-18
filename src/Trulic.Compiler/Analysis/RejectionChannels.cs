@@ -471,7 +471,8 @@ internal sealed record HeadJudgment(
 
 internal static class RejectionHeads
 {
-    internal static Diagnostics.Diagnostic UnknownOwner(RejectionForm form, string subject, SourceLocation at) =>
+    internal static Diagnostics.Diagnostic UnknownOwner(
+        RejectionForm form, string subject, SourceLocation at) =>
         new(
             Diagnostics.DiagnosticCodes.UndefinedType,
             $"Rejection '{form.Spelling}' in {subject} names '{form.Owner}', which is not a declared error type.",
@@ -986,7 +987,7 @@ internal static class RejectionChannels
 
         // A qualifier that binds the type while its import leaves it out.
         foreach (var hidden in unresolved)
-            if (hidden.OwnerPrefix is { } prefix && scope.Bindings.Hides(prefix, hidden.OwnerType!))
+            if (hidden.OwnerPrefix is { } prefix && scope.Bindings.LeftOutBy(prefix, hidden.OwnerType!) is not null)
                 return new ChannelEntry(written, null, null, ChannelProblem.UnknownOwner, []) { Owner = hidden };
 
         if (wholeForm.OwnerPrefix is { } wholePrefix && scope.Bindings.Bind(wholePrefix, wholeForm.OwnerType!) is not null)

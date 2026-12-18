@@ -81,7 +81,7 @@ public static class RejectionRowAnalyzer
                     && RejectionHeads.Judge(qualified, ChannelSet.Empty, names)
                         is { Verdict: HeadVerdict.UnknownOwner })
                 {
-                    yield return new Diagnostic(
+                    yield return QualifierRefusals.OfOwner(analysis, qualified, row.Value.Location) ?? new Diagnostic(
                         DiagnosticCodes.UndefinedType,
                         $"Verify row rejects '{qualified.Spelling}', but "
                         + $"'{qualified.Owner}' is not a declared error type; "
@@ -142,7 +142,7 @@ public static class RejectionRowAnalyzer
                     if (row.TransitionRow && target.Form.OwnerPrefix is null && target.Form.OwnerType is { } owner
                         && VariantDomains.ResolveTypeOwnership(module, owner, analysis.ModuleLookup).HasVisibleContest)
                         break;
-                    yield return new Diagnostic(
+                    yield return QualifierRefusals.OfOwner(analysis, target.Form, row.Value.Location) ?? new Diagnostic(
                         DiagnosticCodes.UndefinedType,
                         $"Verify row rejects '{target.Form.Spelling}', but "
                         + $"'{target.Form.Owner}' is not a declared error type; "

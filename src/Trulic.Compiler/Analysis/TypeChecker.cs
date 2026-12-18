@@ -212,6 +212,10 @@ public sealed partial class TypeChecker
     private bool CheckTypeRefHead(string name, int arity, SourceLocation location, bool includeErrorTypes)
     {
         var resolved = _symbols.ResolveType(name, includeErrorTypes);
+        if (resolved is null && name.IndexOf('.') > 0 && (_activeAnalysis ?? _analysis) is { } analysis
+            && name.Split('.') is var parts
+            && (analysis.LeftOutQualifier(parts) is not null || analysis.AliasesReplacing(parts).Count > 0))
+            return false; // The undefined-reference rule refuses the qualifier, with its fix.
         if (Capabilities.IsCapabilityOnlyType(name))
         {
             _diagnostics.Add(new Diagnostic(
@@ -1288,7 +1292,7 @@ public sealed partial class TypeChecker
             case ChannelProblem.UnknownOwner:
             {
                 var hidden = entry.Owner!.Value;
-                _diagnostics.Add(new Diagnostic(
+                _diagnostics.Add(QualifierRefusals.OfOwner(_activeAnalysis, hidden, channelLocation) ?? new Diagnostic(
                     DiagnosticCodes.UndefinedType,
                     $"Function '{func.Name}' rejects '{channelName}', but '{hidden.OwnerPrefix}' does not bring "
                     + $"'{hidden.OwnerType}' into scope.",
@@ -1301,7 +1305,7 @@ public sealed partial class TypeChecker
             }
 
             case ChannelProblem.UnresolvedOwner:
-                _diagnostics.Add(new Diagnostic(
+                _diagnostics.Add(QualifierRefusals.OfOwner(_activeAnalysis, entry.Owner!.Value, channelLocation) ?? new Diagnostic(
                     DiagnosticCodes.UndefinedType,
                     $"Function '{func.Name}' rejects '{channelName}', but '{entry.Owner!.Value.Owner}' is not a declared error type.",
                     DiagnosticSeverity.Error,
@@ -1760,6 +1764,9 @@ public sealed partial class TypeChecker
             var judged = RejectionHeads.Judge(form, ChannelSet.Empty, _activeAnalysis!.RejectionScope);
             var diagnostic = judged.Verdict switch
             {
+                // A transition's rejection is an expression, and the expression reports the refusal of its qualifier.
+                HeadVerdict.UnknownOwner when QualifierRefusals.OfOwner(analysis, form, unwrapped.Location) is { } refusal =>
+                    ownerNamedElsewhere ? null : refusal,
                 HeadVerdict.UnknownOwner when form.OwnerPrefix is not null || !ownerNamedElsewhere =>
                     RejectionHeads.UnknownOwner(form, subject, unwrapped.Location),
                 HeadVerdict.UnknownMember => new Diagnostic(

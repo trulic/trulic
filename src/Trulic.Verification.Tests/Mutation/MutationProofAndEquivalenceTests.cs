@@ -1917,9 +1917,8 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("import Probe.Lib as Lib { E }", "", "Lib.Point")]
     [InlineData("import Probe.Lib { E, Point }", "", "Point")]
-    [InlineData("import Probe.Lib as Lib { E }", "shape Point { X: Integer }", "Lib.Point")]
+    [InlineData("import Probe.Lib as Lib { E, Point }", "shape Point { X: Integer }", "Lib.Point")]
     public void CheckOperandDrop_ValidatesAndRunsAPayloadRowInItsOwnerScope(
         string import, string localShape, string pointSpelling)
     {

@@ -167,49 +167,53 @@ reported with a "did it move to `…`?" hint.
 
 A dotted name is resolved on its **head** — the first segment. The head may be a
 binding or field in scope, a declared or imported type, a function, a variant, or
-any of the three spellings that name an import: its `as` alias, the module path's
-last segment, or the full dotted path. A module may also name its own
-declarations fully qualified.
+a spelling that names an import: its `as` alias, or the module path's last
+segment when the import has no alias, and the full dotted path. An alias
+replaces the last segment ([ADR-0070](adr/0070-an-import-reaches-only-what-it-lists.md)).
+A module may also name its own declarations fully qualified.
 
 ```trulic ignore
 import Finance.Common.Rates as R
 
 R.Bracket.Low            // as-alias
-Rates.Bracket.Low        // module path's last segment
 Finance.Common.Rates.Bracket.Low   // full module path
 ```
 
-An import list limits the **bare** names an import brings in, not what its
-qualifiers reach. A module qualifier reaches every type its module declares, so
-under `import Hf.Lib as L { Make }` the union `Fig` is not visible as `Fig`, and
-`L.Fig.Circle(n)`, `L.Fig.Circle { R: n }`, `Lib.Fig.Circle(n)` and
-`Hf.Lib.Fig.Circle(n)` all build a `Fig`, which a `match` reads with bare or
-qualified arms (#694). An alias the module declares is reached the
-same way, over a union or an enum: `L.LFig.Circle(n)` and `L.LColor.Red`, over
-the module's `type LFig: Fig` and `type LColor: Color`, build their owner's case. A declaration of this module
-named like the type changes nothing: beside a local `union Fig`, `L.Fig.Circle(n)`
-still builds, matches and compares the library's `Fig`. A local `Fig` beside an
-import that makes the library's `Fig` visible bare is `TRULIC2003` at the import.
+Under that import, `Rates.Bracket.Low` is `TRULIC2002`, or `TRULIC2001` as the
+owner in a rejection position that the next paragraph lists. The message
+names the alias, and `trulic compile fix` writes `R.Bracket.Low`. A field or a type named `Rates` keeps its own meaning.
 
-A case may be written through the `Variants` holder of its union:
-`Status.Variants.Full(n)`, `L.Status.Variants.Full(n)` and
-`LStatus.Variants.Empty`, over `type LStatus: Status`, build and match as
-`Status.Full(n)`, `L.Status.Full(n)` and `LStatus.Empty` do. The path is read
-as written first, and the holder is dropped only where that names no case, so a type named
-`Variants` keeps its own reading: over a library's `type Variants: Status`,
-`L.Variants.Full(v) =>` matches that alias's case. An enum holds no `Variants`
-(§3.5.2).
+An import list limits every spelling of the import. A qualifier reaches only
+the names its import brings in, so under `import Hf.Lib as L { Make }`,
+`L.Fig.Circle(n)`, `L.Fig.Circle { R: n }`, `Hf.Lib.Fig.Circle(n)` and the arm
+`L.Fig.Circle(r) =>` are `TRULIC2002`. `trulic compile fix` adds `Fig` to the
+list. The same holds in a `reject` and in a transition's `check … rejects` and
+`otherwise rejects`, and in a `rejects` clause, a function's or a type's
+`check … rejects`, a fact's check and a `rejects` row, where the refusal is
+`TRULIC2001` (§4.2, §6.1.3). A private type stays `TRULIC2176`, and no fix
+lists it. An arm of the handling form is the one exception:
+it may name a kind of the callee's error through any import of the declaring
+module, so `L.MathError.Bad(why)` and `L.MathError.Bad { Why: why }` match over
+`L.Risky(n)` under `import Hf.Lib as L { Risky }` (§4.2, "The handling form").
 
-A rejection owner is the one exception. In a function's `rejects` clause, a
-`check … rejects`, a `reject`, an `otherwise rejects`, a fact's check and a
-`rejects` row, an owner's qualifier reaches only the names its import brings
-in (§4.2, §6.1.3): under `import Hf.Lib as L { Make }`, `rejects L.MathError.Bad`
-is `TRULIC2001` at the head. Another import of the module that brings the
-owner in does not change this: beside `import Hf.Lib as A { MathError }`,
-`rejects L.MathError.Bad` is still `TRULIC2001`, in either import order and in a
-fact's check too; write `A.MathError.Bad` or `MathError.Bad`. An arm of the handling form still follows the rule above, so
-`L.MathError.Bad(why)` matches under the same import (§4.2, "The handling
-form"). A decision on whether the two should follow one rule is prepared.
+An alias the module declares is reached the same way, when the list brings it
+in: `L.LFig.Circle(n)` and `L.LColor.Red`, over the module's `type LFig: Fig`
+and `type LColor: Color`, build their owner's case.
+
+An alias also reaches a type that a declaration of this module shadows. Beside
+a local `union Fig`, `import Hf.Lib as L { Fig }` leaves the bare `Fig` and its
+cases local, and `L.Fig.Circle(n)` builds, matches and compares the library's
+`Fig`. The two types stay apart: a library `Fig` at a local `Fig` slot is
+`TRULIC2147`. Without an alias, the same import is `TRULIC2003` at the import,
+and two imports that bring a bare name from different modules stay an error.
+
+A case is written after its owner: `Status.Full(n)`, `L.Status.Full(n)` and
+`LStatus.Empty`, and so is a check's rejection: `Code.Low`. Generated C# holds
+them in a nested `Variants` class, but Trulic source does not:
+`Status.Variants.Full(n)` and `Code.Variants.Low` are **`TRULIC2209`**, and
+`trulic compile fix` drops `.Variants`. A type or a member named `Variants` keeps
+its own reading: over a library's `type Variants: Status`, `L.Variants.Full(v) =>`
+matches that alias's case.
 
 The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. A
@@ -219,9 +223,7 @@ alias or record checks declare (`Code.Low`, read further as a case is: a
 member read after it is one of the intrinsics, or the `Message` its check
 states, whose members read as a `String`'s do (`Code.Low.Message.Text`);
 and through an alias, `Acct.Negative` over `type Acct: Account`, it is the
-declaring owner's rejection). As a value, `Code.Variants.Low` is
-`TRULIC2002`, as an enum's holder is; in an arm of the handling form the
-holder names the rejection. Any
+declaring owner's rejection). Any
 other segment names nothing, whatever follows it: `Color.Nope.Red`,
 `Point.Nope.Text` and `Point.Text`, over `shape Point`, are `TRULIC2157`
 (§3.15.2), in a value and in a pattern alike. A segment after a case reads a
@@ -338,12 +340,11 @@ and **`TRULIC2130`** refuses it, whatever the function declares: under
 `Answer.Number(n)` builds the case `Number` of `Answer` or calls the function
 `Number` of `Test.Events`. A head of several parts has two readings the same way:
 `Cases.Answer` spells the type `Answer` of `Test.Cases`, and it also spells a
-module `Cases.Answer` that an import brings, and so does the holder spelling
-`Cases.Answer.Variants`. An enum member, a case with more fields, or a call
+module `Cases.Answer` that an import brings. An enum member, a case with more fields, or a call
 with other arguments cannot be that case call, and type arguments on the head
 (`Answer<Integer>.Number(n)`) name the type, so each has one reading. Write the case after its
 union and a module spelling (`Cases.Answer.Number`, or `Test.Cases.Answer.Number` when
-`Cases.Answer` is also a module), or another spelling of the import (`Events.Number`), or
+`Cases.Answer` is also a module), or another spelling of the import (`Test.Events.Number`), or
 rename the import or the type. The message offers no spelling for a case of a generic
 union, because the case takes its type arguments from the slot. A call to a declared
 function passes the number of arguments the function declares, and a receiver
@@ -356,13 +357,10 @@ only when the head is the built-in. A value named `Bytes` takes the value-headed
 reading, and an import spelled `Bytes` whose module declares `FromHex` owns the
 call.
 
-An `as` alias does not remove the collision. An alias **adds** a spelling; the
-module path's last segment and the full path keep naming the same import. So
-`import Finance.Common.Rates as R` still binds `Rates`, and a field named `Rates`
-makes a `Rates.…` path value-headed. Binding is judged on the head alone. Rename
-the field, or write a spelling whose head is not bound. The alias
-(`R.Bracket.Low`) works, and so does the full path
-(`Finance.Common.Rates.Bracket.Low`).
+An `as` alias removes the collision with the module path's last segment:
+under `import Finance.Common.Rates as R`, a field named `Rates` does not make
+an `R.…` path value-headed. A field named `R` does; rename the field, or write
+the full path (`Finance.Common.Rates.Bracket.Low`).
 
 ### Emit namespace
 
@@ -399,8 +397,8 @@ folder structure instead, use `module_names` (see [Module identity](#module-iden
 The `import` statement has several forms:
 
 - `import Module.Path` — imports all exported types; alias defaults to the last path segment.
-- `import Module.Path as Alias` — imports all exported types with an explicit alias.
-- `import Module.Path { Type1, Type2 }` — selectively imports specific types; the others stay reachable through a qualifier (see "Qualified names").
+- `import Module.Path as Alias` — imports all exported types; the alias replaces the last path segment.
+- `import Module.Path { Type1, Type2 }` — selectively imports specific types; a qualifier reaches no others (see "Qualified names").
 - `import Module.Path as Alias { Type1, Type2 }` — selective import with an explicit alias.
 
 Two imports of one module may name the same declaration. Each adds its own
@@ -5894,7 +5892,7 @@ error TRULIC2157: `Integer` names a type, not a value
 error TRULIC2157: the branches of this `if` share no type
 error TRULIC2157: the state of `Counter` has no type: declare `shape Counter` with its fields
 error TRULIC2157: `E.Neg` carries a payload, so it is no value on its own: write `E.Neg(…)`
-error TRULIC2157: the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `P.Lib.Status`, which the import list of `P.Lib` leaves out; write `Right.Status.Held { … }`
+error TRULIC2157: the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `P.Lib.Status`, which the import list of `P.Lib` leaves out; add `Status` to the list of `P.Lib`
 ```
 
 A variant with fields, written without them, is no value. That holds in a
@@ -6758,7 +6756,8 @@ four kinds:
   A qualified kind can name
   the union through any import of the module that declares it, also an import
   that does not name the union: `L.MathError.Bad(why)` under
-  `import Hf.Lib as L { Risky }`.
+  `import Hf.Lib as L { Risky }`. This is the one place where a qualifier
+  reaches a name its import list leaves out (§2).
 - A **binding**: a lowercase name (`previous =>`). It binds the success value,
   as a lowercase name at the top of any arm binds its subject (§4.7.6). A name
   that spells a kind when case is ignored, `empty =>` beside the kind `Empty`,
@@ -6767,7 +6766,7 @@ four kinds:
   (`Some(x) =>` over an `Option`, `0 =>`, `> 3 =>`), which tests the success
   value as it would over a subject of the success type. A case takes the
   spellings it takes there: bare, qualified by its union or an alias of it,
-  under a module qualifier, through the `Variants` holder, nested in a payload,
+  under a module qualifier, nested in a payload,
   as a record pattern, or a type case. A case in a generic union's payload
   matches the instantiated field type.
   Where the error union declares a kind
@@ -7814,7 +7813,7 @@ return Other.Draft          // TRULIC2099 — the function returns Status
 
 A variant value only fits its own union, so the program cannot build; the mismatch is refused with `TRULIC2099` (error, non-overridable) instead of leaking a raw host conversion error over generated C#. The check covers every position that places a value against a declared type: a `with`-update field, a `return`, an annotated `let`, a construction field, a call argument against a union-typed parameter, a variant payload field (positional or named record), a transition arrow's own `with { … }` update, verification inputs (a function verify row's arguments, a transition verify row's entry arguments, and a row of facts' event list — all spliced into typed calls by the verify manifest), an `example` block's fields, and the fields of a block's `init { … }` record. A value that reaches the position through result flow — a `match` arm's result, a `?:` branch, or a `table` row's result — answers to the same rule as one placed directly, and so does an element of a typed container: the compiler coerces a list literal into its declared `List<T>` element type and `Some(x)` into its `Option<T>`, so `return [Other.Nix]` from a `List<Status>` function is refused exactly as `return Other.Nix` is (nesting unwraps one level at a time). A verify row's *expectation* side (`is` / `==` against the result) is deliberately not covered for a qualified variant: it lowers to equality and pattern helpers that compile regardless, so a foreign qualified variant there is a failing row, not a build break. An error union's variant in a plain-union position is the same refusal. The message names the variant, the union it belongs to, and the required union — and, when the required union declares a same-named variant (as `Status.Active` above), points at re-qualifying as the fix.
 
-Like its pattern twin it fires only where **both sides pin positively**. The target's declared type must resolve to a union — reached through type-alias chains (an alias renames the union, so it accepts exactly its variants), container element types, generic instantiation, and every segment of a field path. That resolution happens in the module that **declared** the type — a callee's parameter type means whatever *its* module's imports say it means — so a name a selective import hides is still read in the vocabulary it was written in, and a same-named declaration elsewhere in the analysis set is never a candidate. Two unions are the same union when they are the same declaration — declaring module **and** name — so a module's own `Status` is not a dependency's `Status` even where both spellings read alike; when a **symbol** is claimed by two visible declarations — a type, a called function, a module alias, a transition entry — the rule declines rather than choosing one, since the first-wins pick would otherwise make the verdict depend on declaration or import order. The value is a union-qualified or alias-qualified variant reference whose qualifier resolves to a union declaring that variant, or a bare variant name, which takes the slot's union (§3.5.1) — so a bare name the slot's union does not declare is refused in the same words, and a bare name in an operand of `==` / `!=` or on a verify row's expected side answers to the union of the other side. A qualifier that names a declaration visible here is that declaration, whatever union the slot asks for: beside a visible `shape Status`, `type Status: Integer` or `union Status { A B }`, `Get(Status.Full(s))` at an imported `Status` slot is `TRULIC2099`, and the message names that declaration and the union the slot takes. A qualifier visible only as the union an imported alias renames names nothing, so `Status.Full(s)` under `import Gq.Lib { LStatus }` is `TRULIC2002`: write `LStatus.Full(s)`. So are its record literal and either spelled with a `Variants` holder, in every value position, verify rows and `example` values included, and neither an unrelated alias nor a field named `Status` of another record admits the owner. What stays undiagnosed, and still reaches the host compiler, is a target whose type is not a union at all; a variant the named union does not declare; an un-annotated `let` (its type is inferred, not written); and a value whose own type would have to be inferred rather than read — a call result, an indexer read, an arbitrary computed expression. The rule never guesses, and a flow leaf rooted at a name an arm binder rebinds is refused judgement rather than typed.
+Like its pattern twin it fires only where **both sides pin positively**. The target's declared type must resolve to a union — reached through type-alias chains (an alias renames the union, so it accepts exactly its variants), container element types, generic instantiation, and every segment of a field path. That resolution happens in the module that **declared** the type — a callee's parameter type means whatever *its* module's imports say it means — so a name a selective import hides is still read in the vocabulary it was written in, and a same-named declaration elsewhere in the analysis set is never a candidate. Two unions are the same union when they are the same declaration — declaring module **and** name — so a module's own `Status` is not a dependency's `Status` even where both spellings read alike; when a **symbol** is claimed by two visible declarations — a type, a called function, a module alias, a transition entry — the rule declines rather than choosing one, since the first-wins pick would otherwise make the verdict depend on declaration or import order. The value is a union-qualified or alias-qualified variant reference whose qualifier resolves to a union declaring that variant, or a bare variant name, which takes the slot's union (§3.5.1) — so a bare name the slot's union does not declare is refused in the same words, and a bare name in an operand of `==` / `!=` or on a verify row's expected side answers to the union of the other side. A qualifier that names a declaration visible here is that declaration, whatever union the slot asks for: beside a visible `shape Status`, `type Status: Integer` or `union Status { A B }`, `Get(Status.Full(s))` at an imported `Status` slot is `TRULIC2099`, and the message names that declaration and the union the slot takes. A qualifier visible only as the union an imported alias renames names nothing, so `Status.Full(s)` under `import Gq.Lib { LStatus }` is `TRULIC2002`: write `LStatus.Full(s)`. So is its record literal, in every value position, verify rows and `example` values included, and neither an unrelated alias nor a field named `Status` of another record admits the owner. What stays undiagnosed, and still reaches the host compiler, is a target whose type is not a union at all; a variant the named union does not declare; an un-annotated `let` (its type is inferred, not written); and a value whose own type would have to be inferred rather than read — a call result, an indexer read, an arbitrary computed expression. The rule never guesses, and a flow leaf rooted at a name an arm binder rebinds is refused judgement rather than typed.
 
 **Duplicate literal patterns.** Two arms whose numeric or `String` literal patterns denote the same value are the *same* pattern, so the later arm can never match. This includes `1.0` and `1.00` (Decimal equality is value-based and scale-insignificant, §3.1.3), `-0` and `0`, and two ordinally-equal strings (§3.1.2). The emitted constant patterns would also collide in the host compiler, so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. Remove the duplicate arm, make the literals distinct, or guard the earlier arm if it was meant to be conditional. Guarded value-equal literals coexist (guards keep both reachable) and are exempt.
 

@@ -466,6 +466,7 @@ public static class DiagnosticCodes
     public const string TagAttributeConstant = "TRULIC2207";
 
     public const string ChosenConstructionRejection = "TRULIC2208";
+    public const string VariantsHolderSpelling = "TRULIC2209";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

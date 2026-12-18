@@ -228,6 +228,7 @@
 | TRULIC2206 | UnreachableStatement |
 | TRULIC2207 | TagAttributeConstant |
 | TRULIC2208 | ChosenConstructionRejection |
+| TRULIC2209 | VariantsHolderSpelling |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

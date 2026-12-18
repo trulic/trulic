@@ -397,7 +397,9 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         // A fix is offered only for a document whose version the client gave.
         if (diagnostics is null || snapshot.Version is null) yield break;
         var candidates = diagnostics.Where(d => d.Code?.String is { } code && (IsRejectionFix(code) || code
-            is DiagnosticCodes.BinderSpellsCase or DiagnosticCodes.UnusedPatternBinder or DiagnosticCodes.UnusedBinding)).ToList();
+            is DiagnosticCodes.BinderSpellsCase or DiagnosticCodes.UnusedPatternBinder or DiagnosticCodes.UnusedBinding
+                or DiagnosticCodes.VariantsHolderSpelling or DiagnosticCodes.UndefinedSymbol
+                or DiagnosticCodes.UndefinedType)).ToList();
         if (candidates.Count == 0) yield break;
         var tree = snapshot.Tree;
         var offered = new HashSet<SourceFix>();

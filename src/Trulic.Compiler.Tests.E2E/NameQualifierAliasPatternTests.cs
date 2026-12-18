@@ -258,18 +258,6 @@ public class NameQualifierAliasPatternTests
                 c => c.Value
               }
             }
-
-            pure HostVariants(n: Integer): Integer
-              verify "v" {
-                (1) == 1
-                (0) == 0
-              }
-            {
-              return match Parse(n) {
-                MyCode.Variants.Low => 0
-                c => c.Value
-              }
-            }
             """);
     }
 
@@ -399,9 +387,9 @@ public class NameQualifierAliasPatternTests
         Assert.Equal("TRULIC2096", error.Code);
     }
 
-    // #1516 Form 12: Status.Variants.Empty.Nope gives one diagnostic in both match arm and table row
+    // #1516 Form 12: Status.Empty.Nope gives one diagnostic in both match arm and table row
     [Fact]
-    public void Form12_BadMemberAfterVariantsPath_SameDiagnosticInMatchAndTable()
+    public void Form12_BadMemberAfterCasePath_SameDiagnosticInMatchAndTable()
     {
         var matchErrors = Errors("""
             module P.App
@@ -413,7 +401,7 @@ public class NameQualifierAliasPatternTests
 
             pure F(s: Status): Integer {
               return match s {
-                Status.Variants.Empty.Nope => 1
+                Status.Empty.Nope => 1
                 _ => 0
               }
             }
@@ -428,7 +416,7 @@ public class NameQualifierAliasPatternTests
 
             pure F(s: Status): Integer {
               return table (s) {
-                (Status.Variants.Empty.Nope) => 1
+                (Status.Empty.Nope) => 1
                 (_) => 0
               }
             }

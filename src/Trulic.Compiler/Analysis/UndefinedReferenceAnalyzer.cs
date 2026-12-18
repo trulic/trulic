@@ -72,6 +72,7 @@ public static class UndefinedReferenceAnalyzer
         RefuseTwoExampleRoots(hir, analysis, context);
         RefuseImportAndTypeHead(hir, analysis, context);
         RefuseEnumHolders(hir, analysis, context);
+        RefuseQualifierSpellings(hir, analysis, context);
 
         context.PreciseValueScope = true;
         foreach (var root in NonExecutableValueRoots(hir))
@@ -839,7 +840,7 @@ public static class UndefinedReferenceAnalyzer
         // A generic union's case takes its type arguments from the slot, which a spelling cannot state.
         var caseSpelling = domain.TypeParameters.Count > 0 ? null : moduleSpellings
             .Where(qualifier => !bound(qualifier) && !moduleSpellings.Contains($"{qualifier}.{domain.Name}")
-                && imports.Bind(qualifier, domain.Name) == declaring && !imports.Hides(qualifier, domain.Name)
+                && imports.Bind(qualifier, domain.Name) == declaring
                 && !(TypeNamedBy(qualifier, analysis) is { } qualifierType
                     && analysis.VariantDomainOf(qualifierType, analysis.VariantInjectionScope())?.Variant(domain.Name) is not null))
             .OrderBy(qualifier => qualifier.Length).ThenBy(qualifier => qualifier, StringComparer.Ordinal)
@@ -871,7 +872,7 @@ public static class UndefinedReferenceAnalyzer
             return analysis.BindTypeNamed(spelling);
         var name = spelling[(dot + 1)..];
         var imports = analysis.ImportBindings;
-        return imports.Bind(spelling[..dot], name) is { } declaring && !imports.Hides(spelling[..dot], name)
+        return imports.Bind(spelling[..dot], name) is { } declaring
             ? analysis.BindTypeNamedIn(name, declaring)
             : null;
     }
@@ -1014,6 +1015,90 @@ public static class UndefinedReferenceAnalyzer
                 RefuseMemberACaseLacks(expr, parts, analysis.Facts.CaseMemberLackOf(expr.Location), context, reported);
             }
         }
+    }
+
+    /// <summary>Refuses a case read through the <c>Variants</c> holder of the generated C#, and a path whose import
+    /// qualifier names a type that the import's list leaves out: a qualifier reaches only the names its import brings
+    /// in. Each carries its fix: drop the holder, or add the type to that import's list.</summary>
+    private static void RefuseQualifierSpellings(BoundModule hir, ModuleAnalysis analysis, Context context)
+    {
+        var reported = new HashSet<SourceLocation>();
+        foreach (var root in AllRoots(hir))
+        foreach (var node in HirWalk.DescendantsAndSelf(root))
+        {
+            var parts = node switch
+            {
+                BoundRecord { Written.Head: var head } when head.IndexOf('.') > 0 => head.Split('.'),
+                BoundRecordPattern { WrittenTypeName: var head } when head.IndexOf('.') > 0 => head.Split('.'),
+                _ => node.WrittenPath,
+            };
+            if (parts is not { Count: >= 2 }
+                || node.Synthesized
+                || hir.ScopeAt(node)?.Binders.Contains(parts[0]) == true
+                || reported.Contains(node.Location))
+                continue;
+            if (analysis.UnionHolderIndex(parts) is { } holder)
+            {
+                if (HolderTokens(node.Syntax, holder) is not var (dot, word))
+                    continue;
+                reported.Add(node.Location);
+                var written = string.Join(".", parts);
+                var remedy = string.Join(".", parts.Where((_, index) => index != holder));
+                context.Diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.VariantsHolderSpelling,
+                    $"`{written}` reads the case through `Variants`, which only the generated C# declares; write `{remedy}`",
+                    DiagnosticSeverity.Error,
+                    node.Location)
+                {
+                    Help = "`trulic compile fix` drops `.Variants`",
+                    Fix = new SourceFix("Drop `.Variants`", [new SourceChange(dot.Location, word.EndLocation, "")]),
+                });
+                continue;
+            }
+            // A handling arm names the callee's error through the module without the import listing it.
+            if (BoundModule.SymbolOf(node) is not null
+                || node is BoundPattern { Slot: var slot } && IsHandlingArm(node.Syntax, analysis)
+                    && analysis.KindOfALeftOutError(parts, slot) is not null)
+                continue;
+            if (QualifierRefusals.Of(analysis, parts, node.Location, DiagnosticCodes.UndefinedSymbol) is not { } refusal
+                || context.Diagnostics.Any(d => d.Code == DiagnosticCodes.UndefinedSymbol && d.Location == node.Location))
+                continue;
+            reported.Add(node.Location);
+            context.Diagnostics.Add(refusal);
+        }
+    }
+
+    /// <summary>Whether <paramref name="pattern"/> is the pattern of an arm of the handling form.</summary>
+    private static bool IsHandlingArm(SyntaxNode pattern, ModuleAnalysis analysis)
+    {
+        if (pattern.Parent is not { } parent || SyntaxView.Of(parent) is not MatchArmSyntax arm
+            || arm.Pattern?.Node != pattern)
+            return false;
+        for (var node = parent.Parent; node is not null; node = node.Parent)
+            if (SyntaxView.Of(node) is MatchExpressionSyntax)
+                return analysis.Facts.HandlingOf(node) is not null;
+        return false;
+    }
+
+    /// <summary>The dot before the <c>Variants</c> segment at <paramref name="holder"/> of the dotted name that
+    /// <paramref name="syntax"/> starts with, and that segment's token.</summary>
+    private static (SyntaxToken Dot, SyntaxToken Word)? HolderTokens(SyntaxNode syntax, int holder)
+    {
+        var segment = 0;
+        SyntaxToken? previous = null;
+        foreach (var token in syntax.DescendantTokens())
+        {
+            if (token.Kind is TokenKind.Identifier or TokenKind.TypeIdentifier)
+            {
+                if (segment == holder)
+                    return previous is { Kind: TokenKind.Dot } dot && token.Text == "Variants" ? (dot, token) : null;
+                segment++;
+            }
+            else if (token.Kind != TokenKind.Dot)
+                return null;
+            previous = token;
+        }
+        return null;
     }
 
     private static void RefuseMemberACaseLacks(
@@ -1906,6 +1991,8 @@ public static class UndefinedReferenceAnalyzer
         var head = parts[0];
         if (scope.Contains(head))
             return;
+        if (RefuseReplacedModuleName(parts, location, context.Analysis, context.Diagnostics))
+            return;
         // A private declaration's name keeps its own refusal (TRULIC2176).
         if (value && context.Symbols.PrivateDeclarationSpelled(head) is null
             && RefuseHiddenBaseCase(parts, location, typed, context, construct))
@@ -1982,6 +2069,18 @@ public static class UndefinedReferenceAnalyzer
                   + "variant, or import visible here",
             DiagnosticSeverity.Error,
             location));
+        return true;
+    }
+
+    /// <summary>Refuses a head that an import alias replaces (<see cref="QualifierRefusals"/>).</summary>
+    private static bool RefuseReplacedModuleName(
+        IReadOnlyList<string> parts, SourceLocation location, ModuleAnalysis? analysis, List<Diagnostic> diagnostics)
+    {
+        if (analysis?.AliasesReplacing(parts) is not { Count: > 0 })
+            return false;
+        if (!diagnostics.Any(d => d.Code == DiagnosticCodes.UndefinedSymbol && d.Location == location)
+            && QualifierRefusals.Of(analysis, parts, location, DiagnosticCodes.UndefinedSymbol) is { } refusal)
+            diagnostics.Add(refusal);
         return true;
     }
 

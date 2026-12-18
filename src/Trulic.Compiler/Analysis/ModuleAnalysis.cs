@@ -533,6 +533,40 @@ internal sealed class ModuleAnalysis
     private ImportBindings? _importBindings;
     private HashSet<string>? _bareVariantCandidateNames;
 
+    /// <summary>The first type that <paramref name="parts"/> names through an import qualifier whose import list
+    /// leaves the type out: the qualifier, the type and the module that declares it. Null when the qualifier reaches
+    /// each name it is written with, or when no import qualifier heads the path.</summary>
+    internal (string Qualifier, string Type, string Module)? LeftOutQualifier(IReadOnlyList<string> parts)
+    {
+        for (var length = 1; length < parts.Count; length++)
+        {
+            var qualifier = string.Join(".", parts.Take(length));
+            if (ImportBindings.Bind(qualifier, parts[length]) is not null)
+                return null;
+            if (ImportBindings.LeftOutBy(qualifier, parts[length]) is { } module)
+                return (qualifier, parts[length], module);
+        }
+        return null;
+    }
+
+    /// <summary>The kind that <paramref name="parts"/> names of the error <paramref name="subject"/>, written through
+    /// an import of the declaring module whose list leaves the error out. Only an arm of the handling form may name
+    /// it so; the caller checks that the pattern is one.</summary>
+    internal string? KindOfALeftOutError(
+        IReadOnlyList<string> parts, BoundType? subject, VariantDomains.InjectionScope? scope = null) =>
+        parts.Count >= 3
+        && subject?.Identity is BoundTypeIdentity.Declared { ModuleName: var module, Name: var name }
+        && string.Equals(parts[^2], name, StringComparison.Ordinal)
+        && string.Equals(ImportBindings.LeftOutBy(string.Join(".", parts.Take(parts.Count - 2)), name), module, StringComparison.Ordinal)
+        && DeclarationOf(subject) is { Kind: TypeDeclarationKind.Error }
+        && VariantDomainOf(subject, scope ?? VariantInjectionScope())?.Declares(parts[^1]) == true
+            ? parts[^1]
+            : null;
+
+    /// <summary>The imports whose <c>as</c> alias replaces the head of <paramref name="parts"/>.</summary>
+    internal IReadOnlyList<(string Alias, string Module)> AliasesReplacing(IReadOnlyList<string> parts) =>
+        parts.Count < 2 ? [] : ImportBindings.ReplacedBy(parts[0]);
+
     internal ImportBindings ImportBindings =>
         Volatile.Read(ref _importBindings)
         ?? Interlocked.CompareExchange(ref _importBindings, ImportBindings.For(_module, _moduleLookup), null)
@@ -2401,6 +2435,26 @@ internal sealed class ModuleAnalysis
         && BindQualifier(parts.Count > 2 ? string.Join(".", parts.Take(parts.Count - 2)) : null, parts[^2])
             is { } owner
         && VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[^1]) == true;
+
+    /// <summary>The index of the <c>Variants</c> segment through which <paramref name="parts"/> reads a case of a
+    /// union or an error, or a rejection that an alias's or a record's checks declare, as the generated C# nests
+    /// them; null when no segment reads one so.</summary>
+    internal int? UnionHolderIndex(IReadOnlyList<string> parts)
+    {
+        for (var index = 1; index + 1 < parts.Count; index++)
+        {
+            if (!string.Equals(parts[index], "Variants", StringComparison.Ordinal)
+                || NamesCaseAsWritten([.. parts.Take(index + 2)]))
+                continue;
+            var prefix = index > 1 ? string.Join(".", parts.Take(index - 1)) : null;
+            if (BindQualifier(prefix, parts[index - 1]) is { } owner
+                && (VariantDomainOf(owner, VariantInjectionScope()) is { IsEnum: false } domain
+                        ? domain.Declares(parts[index + 1])
+                        : DeclaresInlineRejection(owner, parts[index + 1])))
+                return index;
+        }
+        return null;
+    }
 
     public bool ReadsTheHolder(IReadOnlyList<string> parts) =>
         parts.Count >= 2
