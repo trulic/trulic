@@ -369,7 +369,7 @@ internal sealed class IncrementalAnalysis
         SyntaxKind.TypeAliasDeclaration or SyntaxKind.TraitDeclaration or SyntaxKind.UnionDeclaration
         or SyntaxKind.EnumDeclaration or SyntaxKind.ErrorDeclaration or SyntaxKind.ShapeDeclaration
         or SyntaxKind.EntityDeclaration or SyntaxKind.FunctionDeclaration or SyntaxKind.TagDeclaration
-        or SyntaxKind.ProjectionDeclaration;
+        or SyntaxKind.ProjectionDeclaration or SyntaxKind.ConstDeclaration;
 
     private static GreenNode StripDeclarationGreen(GreenNode declaration)
     {

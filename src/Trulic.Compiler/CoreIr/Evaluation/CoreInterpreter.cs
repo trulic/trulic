@@ -461,6 +461,8 @@ internal sealed partial class CoreInterpreter
                     ?? throw Refuse(symbol, $"the function {function.Module}.{function.Name} has no core IR");
                 return new EvaluatedFunction(arguments => InvokeEntry(target, arguments, frame));
             }
+            case (CoreSymbolKind.Constant, BoundDeclarationSymbol constant):
+                return ConstantValue(constant.Module, constant.Name, symbol);
             case (CoreSymbolKind.Example, BoundExampleSymbol example):
                 return ExampleValue(example.Owner, example.Name, symbol, frame);
             case (CoreSymbolKind.Member, BoundMemberSymbol { ExampleOwner: { } exampleOwner } member):

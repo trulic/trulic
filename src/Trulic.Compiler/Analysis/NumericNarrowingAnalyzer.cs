@@ -132,6 +132,11 @@ public static class NumericNarrowingAnalyzer
                     CheckRowInputs(func, ctx);
                     break;
 
+                case BoundConstDecl constant:
+                    if (constant.Type.AsScopeType is { } constantSlot)
+                        CheckValue(constant.Value, constantSlot, ctx, $"constant '{constant.Name}'");
+                    break;
+
                 case BoundTypeAliasDecl alias:
                     foreach (var row in alias.Verify.SelectMany(b => b.Rows))
                     {
@@ -412,6 +417,10 @@ public static class NumericNarrowingAnalyzer
                             yield return new WalkRoot(field.Value, EmptyScope);
                     break;
                 }
+
+                case BoundConstDecl constant:
+                    yield return new WalkRoot(constant.Value, EmptyScope);
+                    break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
                     foreach (var root in TransitionNonClaimRoots(unionTransitions, EmptyScope))

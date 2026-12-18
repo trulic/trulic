@@ -115,6 +115,8 @@ internal sealed partial class CoreLowerer
                         : new CoreUnresolved(origin, type, $"field `{field.Name}` read outside a declaration", []);
             case BoundCapabilityReference capability:
                 return new CoreCapabilityRef(origin, type, capability.Name);
+            case BoundConstReference { Symbol: BoundDeclarationSymbol constant }:
+                return new CoreSymbolRef(origin, type, CoreSymbolKind.Constant, constant.Name, constant);
             case BoundUnresolvedReference unresolved:
                 return ResolveLocal(unresolved) is { } fallback
                     ? new CoreLocalRef(origin, type ?? fallback.Type, fallback)

@@ -74,6 +74,7 @@ internal sealed partial class CoreLowerer
         BoundTraitDecl trait => new CoreTrait(CoreOrigin.Of(trait), trait.Name, trait.Visibility, LowerFields(trait.Fields)),
         BoundTagDecl tag => new CoreTag(CoreOrigin.Of(tag), tag.Name, tag.Propagates, LowerFields(tag.Fields)),
         BoundProjectionDecl projection => LowerProjection(projection),
+        BoundConstDecl constant => LowerConstant(constant),
         _ => throw new InvalidOperationException($"no core form for {declaration.GetType().Name}"),
     };
 
@@ -97,6 +98,14 @@ internal sealed partial class CoreLowerer
     /// answers <c>Result&lt;T, E&gt;</c> is checked as a <c>T</c>.</summary>
     private BoundType? RowSubject(BoundFunctionDecl function) =>
         function.Synthesized ? function.ReturnType.Type : _module.SuccessTypeOf(function);
+
+    private CoreConstant LowerConstant(BoundConstDecl constant)
+    {
+        using var body = Enter(new BodyScope(null, self: null));
+        var value = LowerExpr(constant.Value);
+        return new CoreConstant(
+            CoreOrigin.Of(constant), constant.Name, constant.Visibility, constant.Type.Type, value, _scope.Locals);
+    }
 
     private CoreTypeAlias LowerAlias(BoundTypeAliasDecl alias)
     {

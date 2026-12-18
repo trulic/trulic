@@ -53,7 +53,7 @@ public sealed record SymbolEntry(string Name, DeclarationSyntax? Syntax, string 
     {
         FunctionDeclarationSyntax or ShapeDeclarationSyntax or EntityDeclarationSyntax
             or UnionDeclarationSyntax or EnumDeclarationSyntax or ErrorDeclarationSyntax
-            or TraitDeclarationSyntax or TypeAliasDeclarationSyntax => Syntax.Name,
+            or TraitDeclarationSyntax or TypeAliasDeclarationSyntax or ConstDeclarationSyntax => Syntax.Name,
         _ => null,
     };
 
@@ -208,7 +208,7 @@ public sealed class SymbolTable
             var syntaxDecls = syntaxModule.Declarations;
             for (var i = 0; i < syntaxDecls.Count; i++)
             {
-                if (syntaxDecls[i] is FunctionDeclarationSyntax { Name: { Length: > 0 } name } fn
+                if (syntaxDecls[i] is (FunctionDeclarationSyntax or ConstDeclarationSyntax) and { Name: { Length: > 0 } name } fn
                     && functions.TryGetValue(name, out var existing)
                     && string.Equals(existing.ModuleName, skelModule.Name, StringComparison.Ordinal))
                 {
@@ -311,6 +311,7 @@ public sealed class SymbolTable
                     RegisterType(name, decl, moduleName);
                     break;
                 case FunctionDeclarationSyntax:
+                case ConstDeclarationSyntax:
                     RegisterFunction(name, decl, moduleName);
                     break;
             }
@@ -567,7 +568,8 @@ public sealed class SymbolTable
                 foreach (var qualifier in qualifiers)
                     _contestedFunctionNames.Add($"{qualifier}.{name}");
                 _diagnostics.Add(CollisionDiagnostic(
-                    "function", name, existingFunc.ModuleName, sourceModule.ModuleName, location));
+                    resolved.Syntax is ConstDeclarationSyntax ? "constant" : "function",
+                    name, existingFunc.ModuleName, sourceModule.ModuleName, location));
                 continue;
             }
 
@@ -582,7 +584,7 @@ public sealed class SymbolTable
                     _contestedFunctionNames.Add(qualifiedName);
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.DuplicateDeclaration,
-                        $"Imported function with qualified name '{qualifiedName}' conflicts with an existing declaration",
+                        $"Imported {(resolved.Syntax is ConstDeclarationSyntax ? "constant" : "function")} with qualified name '{qualifiedName}' conflicts with an existing declaration",
                         DiagnosticSeverity.Error,
                         location));
                 }
@@ -720,7 +722,9 @@ public sealed class SymbolTable
             _contestedFunctionNames.Add(name);
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DuplicateDeclaration,
-                $"Duplicate function declaration '{name}'",
+                syntax is ConstDeclarationSyntax || _functions[name].Syntax is ConstDeclarationSyntax
+                    ? $"Duplicate declaration '{name}': a constant and a function share one namespace"
+                    : $"Duplicate function declaration '{name}'",
                 DiagnosticSeverity.Error,
                 location));
             return;

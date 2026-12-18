@@ -224,13 +224,13 @@ internal sealed class ImportBindings
         return qualifiers;
     }
 
-    internal static bool Brings(ImportSyntax import, FunctionDeclarationSyntax function) =>
+    internal static bool Brings(ImportSyntax import, DeclarationSyntax function) =>
         Admits(import, function) && function.Visibility.IsImportable();
 
-    internal static bool Hides(ImportSyntax import, FunctionDeclarationSyntax function) =>
+    internal static bool Hides(ImportSyntax import, DeclarationSyntax function) =>
         Admits(import, function) && !function.Visibility.IsImportable();
 
-    private static bool Admits(ImportSyntax import, FunctionDeclarationSyntax function) =>
+    private static bool Admits(ImportSyntax import, DeclarationSyntax function) =>
         import.TypeList.Count == 0
         || (function.Name is { } name && import.TypeList.Contains(name, StringComparer.Ordinal));
 

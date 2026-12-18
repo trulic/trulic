@@ -14,6 +14,7 @@ union CompletionKind {
   Keyword
   Type
   Function
+  Constant
   Field
   Variable
   EnumMember
@@ -24,6 +25,7 @@ union LspCompletionKind {
   Keyword
   Class
   Function
+  Constant
   Field
   Variable
   EnumMember
@@ -38,6 +40,7 @@ union OutlineDecl {
   Error
   Trait
   Function
+  Constant
   TypeAlias
   Tag
   Field
@@ -52,6 +55,7 @@ union LspSymbolKind {
   Enum
   Interface
   Function
+  Constant
   TypeParameter
   Key
   Field
@@ -65,6 +69,7 @@ pure CompletionRendering(kind: CompletionKind): LspCompletionKind
     (CompletionKind.Keyword) == LspCompletionKind.Keyword
     (CompletionKind.Type) == LspCompletionKind.Class
     (CompletionKind.Function) == LspCompletionKind.Function
+    (CompletionKind.Constant) == LspCompletionKind.Constant
     (CompletionKind.Field) == LspCompletionKind.Field
     (CompletionKind.Variable) == LspCompletionKind.Variable
     (CompletionKind.EnumMember) == LspCompletionKind.EnumMember
@@ -74,6 +79,7 @@ pure CompletionRendering(kind: CompletionKind): LspCompletionKind
     Keyword => LspCompletionKind.Keyword
     Type => LspCompletionKind.Class
     Function => LspCompletionKind.Function
+    Constant => LspCompletionKind.Constant
     Field => LspCompletionKind.Field
     Variable => LspCompletionKind.Variable
     EnumMember => LspCompletionKind.EnumMember
@@ -93,6 +99,7 @@ pure SymbolRendering(decl: OutlineDecl): LspSymbolKind
     (OutlineDecl.Error) == LspSymbolKind.Enum
     (OutlineDecl.Trait) == LspSymbolKind.Interface
     (OutlineDecl.Function) == LspSymbolKind.Function
+    (OutlineDecl.Constant) == LspSymbolKind.Constant
     (OutlineDecl.TypeAlias) == LspSymbolKind.TypeParameter
     (OutlineDecl.Tag) == LspSymbolKind.Key
     (OutlineDecl.Field) == LspSymbolKind.Field
@@ -108,6 +115,7 @@ pure SymbolRendering(decl: OutlineDecl): LspSymbolKind
     Error => LspSymbolKind.Enum
     Trait => LspSymbolKind.Interface
     Function => LspSymbolKind.Function
+    Constant => LspSymbolKind.Constant
     TypeAlias => LspSymbolKind.TypeParameter
     Tag => LspSymbolKind.Key
     Field => LspSymbolKind.Field

@@ -463,6 +463,7 @@ public class FieldNameAnalyzerTests
     private static readonly (string Site, string Source)[] TagSites =
     [
         ("BoundShapeDecl.Tags", "@Level(N: 1, N: 2)\nshape S1 {\n  A: Integer\n}"),
+        ("BoundConstDecl.Tags", "@Level(N: 1, N: 2)\nconst C1: Integer = 1"),
         ("BoundShapeDecl.Fields", "shape S2 {\n  @Level(N: 1, N: 2)\n  A: Integer\n}"),
         ("BoundEntityDecl.Tags", "@Level(N: 1, N: 2)\nentity E1 {\n  Id: Integer\n}"),
         ("BoundEntityDecl.Fields", "entity E2 {\n  @Level(N: 1, N: 2)\n  Id: Integer\n}"),

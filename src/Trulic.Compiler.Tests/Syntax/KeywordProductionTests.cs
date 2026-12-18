@@ -39,6 +39,7 @@ public class KeywordProductionTests
         [TokenKind.Example] = "module M\nshape S {\n  X: Integer\n  example One { X: 1 }\n}",
         [TokenKind.Tag] = "module M\ntag Secret",
         [TokenKind.Projection] = "module M\nprojection P handles E {\n  init { X: 1 }\n}",
+        [TokenKind.Const] = "module M\nconst Limit: Integer = 20",
         [TokenKind.Transitions] = "module M\nunion U {\n  A\n  B\n  transitions {\n    Go: A => B\n  }\n}",
         [TokenKind.Check] = "module M\ntype T: Integer\n  check value > 0 rejects Bad",
         [TokenKind.Rejects] = "module M\ntype T: Integer\n  check value > 0 rejects Bad",

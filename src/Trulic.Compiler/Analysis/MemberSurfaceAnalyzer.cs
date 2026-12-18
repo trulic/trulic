@@ -343,6 +343,13 @@ internal static class MemberSurfaceAnalyzer
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> importedTypesByQualifier)
     {
         var analysis = hir.Analysis;
+        // A path off a constant binds as member reads, so its last hop is refused as a member read is; an inner hop
+        // is its own member read.
+        if (!called && analysis.Facts.PathConstantRootOf(target.Location) is not null)
+            return HirBinder.Unwrap(target) is BoundMemberAccess { Object.Type: not null, Type: null } access
+                && !IntrinsicMemberCalls.IsReserved(access.Member)
+                ? (access.Member, SegmentLocation(target, parts, parts.Count - 1))
+                : null;
         var valueHead = scope is not null && MemberCallAnalyzer.HasInScope(scope, parts[0]);
         var headType = valueHead && scope is not null ? HeadType(scope, parts[0]) : null;
         if (valueHead

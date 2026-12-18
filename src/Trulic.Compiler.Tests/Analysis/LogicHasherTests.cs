@@ -263,6 +263,36 @@ public class LogicHasherTests
         Assert.NotEqual(Hashes("+")["Test.H.Double"], Hashes("-")["Test.H.Double"]);
     }
 
+    /// <summary>A module constant joins the fold of each function that reads it (#1674): editing the limit a
+    /// constant derives from changes the reader's hash through every spelling, and leaves a non-reader alone.</summary>
+    [Theory]
+    [InlineData("ApprovalLimit")]
+    [InlineData("L.ApprovalLimit")]
+    [InlineData("Test.Lib.ApprovalLimit")]
+    [InlineData("Range.High")]
+    public void ComputeTargetHashes_EditingAConstantsSource_ChangesReaderHash(string read)
+    {
+        IReadOnlyDictionary<string, ulong> Hashes(int limit) => LogicHasher.ComputeTargetHashes(Parse($$"""
+            module Test.Lib
+            shape Band {
+              High: Integer
+            }
+            const BaseLimit: Integer = {{limit}}
+            const ApprovalLimit: Integer = BaseLimit * 2
+            const Range: Band = Band { High: ApprovalLimit }
+            """, $$"""
+            module Test.H
+            import Test.Lib as L { ApprovalLimit, Range }
+            pure NeedsApproval(total: Integer): Boolean { return total > {{read}} }
+            pure Unrelated(total: Integer): Boolean { return total > 20 }
+            """));
+
+        var (before, after) = (Hashes(10), Hashes(11));
+
+        Assert.NotEqual(before["Test.H.NeedsApproval"], after["Test.H.NeedsApproval"]);
+        Assert.Equal(before["Test.H.Unrelated"], after["Test.H.Unrelated"]);
+    }
+
     [Fact]
     public void ComputeTargetHashes_UnrelatedFunction_HashUnaffectedByCalleeEdit()
     {

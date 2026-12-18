@@ -38,6 +38,11 @@ internal sealed record CoreFunction(
     public bool ChecksNeedLandingCatch => Checks.Any(check => check.NeedsLandingCatch);
 }
 
+/// <summary>A module constant: the value its initializer gives, once.</summary>
+internal sealed record CoreConstant(
+    CoreOrigin Origin, string Name, Visibility Visibility, BoundType? Type, CoreExpr Value, ImmutableArray<CoreLocal> Locals)
+    : CoreDecl(Origin, Name, Visibility);
+
 /// <summary>A type alias: its base, and the checks a value of the base passes to enter it, which read the value as
 /// <see cref="Value"/>.</summary>
 internal sealed record CoreTypeAlias(

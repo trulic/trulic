@@ -5,7 +5,7 @@ internal static class Suggestions
     internal static readonly string[] DeclarationKeywords =
     [
         "type", "shape", "entity", "union", "enum", "trait", "error",
-        "pure", "contextual", "extern", "public", "private", "tag",
+        "pure", "contextual", "extern", "public", "private", "tag", "const",
     ];
 
     internal static readonly string[] StatementKeywords =

@@ -33,6 +33,7 @@ public enum SyntaxKind
     FunctionDeclaration,
     TagDeclaration,
     ProjectionDeclaration,
+    ConstDeclaration,
 
     // Declaration parts
     TagApplication,

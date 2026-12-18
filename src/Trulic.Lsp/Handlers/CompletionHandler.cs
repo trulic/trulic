@@ -12,7 +12,8 @@ public enum CompletionItemKind
     Function,
     Field,
     Variable,
-    EnumMember
+    EnumMember,
+    Constant,
 }
 
 public static class CompletionProvider
@@ -26,7 +27,7 @@ public static class CompletionProvider
     [
         "module", "import", "type", "shape", "entity", "union", "enum", "trait", "error",
         "pure", "contextual", "extern", "public", "private", "implement", "projection",
-        "tag", "verify", "example", "transitions", "rationale"
+        "tag", "const", "verify", "example", "transitions", "rationale"
     ];
 
     private static readonly string[] BodyKeywords =
@@ -330,7 +331,10 @@ public static class CompletionProvider
             return;
 
         foreach (var entry in symbolTable.AllFunctions)
-            completions.Add(new CompletionItem(entry.Name, CompletionItemKind.Function, entry.ModuleName));
+            completions.Add(new CompletionItem(
+                entry.Name,
+                entry.Syntax is ConstDeclarationSyntax ? CompletionItemKind.Constant : CompletionItemKind.Function,
+                entry.ModuleName));
     }
 
     private static void AddMemberCompletions(

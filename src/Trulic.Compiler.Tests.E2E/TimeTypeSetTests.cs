@@ -681,6 +681,10 @@ public class TimeTypeSetTests
                   check t.Length > 0 rejects {T}.Bad(t)
                 { return t; }
                 """,
+            ["ConstDeclarationSyntax"] = """
+                const {T}: String = "nope"
+                pure F(): String { return {T}; }
+                """,
             ["TraitDeclarationSyntax"] = """
                 trait {T} { Label: String }
                 shape Holder { Label: String }

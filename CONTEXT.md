@@ -20,6 +20,10 @@ _Avoid_: impure function, effectful function.
 A signature-only declaration of a **domain primitive** — conceptually pure but with a body that cannot be expressed in Trulic (e.g. cryptographic hash). Permitted only inside an `extern module`. Marked with `extern`. The body is **host-implemented but not host-callable**: the library that declares the extern bundles a C# implementation (bound by the module's `impl "…"` clause), and the verify pipeline **purity-checks** that implementation (TRULIC3011) so the trusted-pure contract is enforced, not merely assumed. A bare `extern` is library-`internal`; `public extern` exports a host-callable wrapper. See [ADR-0001](docs/adr/0001-extern-restricted-to-extern-modules.md) and [ADR-0005](docs/adr/0005-extern-host-implemented-not-host-callable.md).
 _Avoid_: FFI, intrinsic, native function. _Note_: an extern is host-**implemented**, not host-**invoked** — the host provides the body, the domain calls it.
 
+**Module constant**:
+A named, typed value that a module declares with `const Name: Type = value`. The build computes it once from literals, other constants and pure functions, and refuses a cycle (TRULIC2210) or a value it cannot compute (TRULIC2211). See [§4.9](docs/language-reference.md#49-module-constants).
+_Avoid_: global, static, configuration value.
+
 **Visibility**:
 Who can reach a declaration. Public, library-internal extern and private have
 separate import and host-access rules; see [§2](docs/language-reference.md#2-file-structure--modules).

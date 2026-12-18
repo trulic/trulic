@@ -214,6 +214,11 @@ internal sealed partial class HirBinder
                     BoundFieldReference reference => reference with { PathHead = PathHeadOf(self) },
                     var other => other,
                 };
+            case QualifiedNameExpressionSyntax path when SymbolOf(path) is BoundDeclarationSymbol constant
+                && DeclaresConstant(constant):
+                return new BoundConstReference(syntax, type, constant.Name, constant);
+            case QualifiedNameExpressionSyntax path when _facts.PathConstantRootOf(path.Location) is { } constantRoot:
+                return ConstantPath(path, constantRoot, path.Parts.Count, syntax, type);
             case QualifiedNameExpressionSyntax path:
             {
                 var symbol = SymbolOf(path);
@@ -531,7 +536,9 @@ internal sealed partial class HirBinder
         BoundCapabilitySymbol => new BoundCapabilityReference(node, type, name, symbol),
         BoundDeclarationSymbol declaration => DeclaresFunction(declaration)
             ? new BoundFunctionReference(node, type, name, symbol)
-            : new BoundTypeNameReference(node, type, name, symbol),
+            : DeclaresConstant(declaration)
+                ? new BoundConstReference(node, type, name, symbol)
+                : new BoundTypeNameReference(node, type, name, symbol),
         BoundVariantSymbol variant => _analysis.ResolvedDeclarationOf(variant.Owner)?.Declaration is EnumDeclarationSyntax
             ? new BoundEnumMemberReference(node, type, name, symbol)
             : new BoundVariantReference(node, type, name, symbol),
@@ -541,6 +548,11 @@ internal sealed partial class HirBinder
         BoundIntrinsicSymbol => new BoundIntrinsicReference(node, type, name, symbol),
         _ => new BoundUnresolvedReference(node, type, name),
     };
+
+    private bool DeclaresConstant(BoundDeclarationSymbol declaration) =>
+        (_analysis.ModuleNamed(declaration.Module) ?? (declaration.Module == _module.Name ? _module : null)) is { SyntaxTree: { } tree }
+        && ModuleSyntax.Of(tree) is { } syntax
+        && syntax.Declarations.Any(candidate => candidate is ConstDeclarationSyntax constant && constant.Name == declaration.Name);
 
     private bool DeclaresFunction(BoundDeclarationSymbol declaration) =>
         (_analysis.ModuleNamed(declaration.Module) ?? (declaration.Module == _module.Name ? _module : null)) is { SyntaxTree: { } tree }
@@ -666,6 +678,8 @@ internal sealed partial class HirBinder
             dotted.Location.Line, dotted.Location.Column + string.Join(".", dotted.Parts.Take(count)).Length);
         var start = dotted.PartSpan(0)?.Start ?? dotted.Location;
         var type = _facts.PathPrefixTypeOf(dotted.Location, count) ?? receiverType;
+        if (_facts.PathConstantRootOf(dotted.Location) is { } constantRoot && constantRoot.Parts <= count)
+            return ConstantPath(dotted, constantRoot, count, Synthesis.NoSyntax, type);
         if (head is not (BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol
             or BoundForallBinderSymbol or BoundFieldSymbol or BoundCapabilitySymbol))
         {
@@ -697,6 +711,39 @@ internal sealed partial class HirBinder
             SynthesizedAt = start,
             SynthesizedEnd = end,
         };
+    }
+
+    /// <summary>The first <paramref name="count"/> parts of <paramref name="path"/>, whose leading parts read a module
+    /// constant: a read of the constant, then a member read for each part after it. Every node but the outermost spans
+    /// its parts only; the outermost is <paramref name="syntax"/>, or spans its parts too when that is no node.</summary>
+    private BoundExpr ConstantPath(
+        QualifiedNameExpressionSyntax path, (int Parts, Symbol.Declaration Constant, BoundType? Type) root, int count,
+        SyntaxNode syntax, BoundType? type)
+    {
+        var start = path.PartSpan(0)?.Start ?? path.Location;
+        SourceLocation EndOf(int parts) => path.PartSpan(parts - 1)?.End ?? new SourceLocation(
+            path.Location.Line, path.Location.Column + string.Join(".", path.Parts.Take(parts)).Length);
+        BoundExpr Spanning(BoundExpr node, int parts, bool outermost) =>
+            outermost && !ReferenceEquals(syntax, Synthesis.NoSyntax)
+                ? node
+                : node with { Synthesized = true, SynthesizedAt = start, SynthesizedEnd = EndOf(parts) };
+        var symbol = new BoundDeclarationSymbol(root.Constant.Module, root.Constant.Name);
+        BoundExpr current = Spanning(
+            new BoundConstReference(
+                root.Parts == count ? syntax : Synthesis.NoSyntax,
+                root.Parts == count ? type : root.Type, root.Constant.Name, symbol),
+            root.Parts, root.Parts == count);
+        for (var parts = root.Parts + 1; parts <= count; parts++)
+        {
+            var outermost = parts == count;
+            var memberType = outermost ? type : _facts.PathPrefixTypeOf(path.Location, parts)
+                ?? (current.Type is { } owner ? _analysis.MemberTypeOf(owner, path.Parts[parts - 1]) : null);
+            current = Spanning(
+                new BoundMemberAccess(outermost ? syntax : Synthesis.NoSyntax, memberType, current, path.Parts[parts - 1],
+                    outermost && ReferenceEquals(syntax, path.Node) ? SymbolOf(path) : null),
+                parts, outermost);
+        }
+        return current;
     }
 
     private BoundMatch BindMatch(MatchExpressionSyntax match, BoundType? type)

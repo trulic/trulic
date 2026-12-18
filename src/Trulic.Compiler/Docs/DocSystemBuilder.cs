@@ -405,6 +405,7 @@ public static partial class DocSystemBuilder
             [.. module.DeclarationsOf<BoundEntityDecl>().Select(entity => Entity(scope, entity))],
             [.. module.DeclarationsOf<BoundFunctionDecl>().Select(function => Function(
                 scope, function, obligations.TryGetValue(function.Name, out var owed) ? owed : null))],
+            [.. module.DeclarationsOf<BoundConstDecl>().Select(constant => Constant(scope, constant))],
             TrustReport.For(scope.Hir, context.ExternTaint, run.BuildTrust),
             // #407: a module the rollup leaves out declares no claim.
             run.ModuleBadges is null ? null
@@ -483,6 +484,63 @@ public static partial class DocSystemBuilder
             Checks(scope, alias.Checks, "/types/" + alias.Name, alias.Name),
             [.. alias.Verify.Select(block => Verification(
                 scope, block, new RowHost(target, alias.Name, VerifyEntryNaming.AliasEntryName, TransitionRows: false), function: null, notAllowed: null))]);
+    }
+
+    private static DocConstant Constant(ModuleScope scope, BoundConstDecl constant)
+    {
+        var symbol = new BoundDeclarationSymbol(scope.Name, constant.Name);
+        var hidden = scope.Context.Redaction.Results.Contains(symbol);
+        var fields = scope.Context.Redaction.Fields;
+        var definition = hidden ? null : fields.Disclosed(constant.Value, scope.ProtectedArguments);
+        // A value computed from a hidden part of the definition would disclose it.
+        DocValue? value = hidden || definition is null || fields.Redacts(constant.Value, scope.ProtectedArguments)
+            ? new DocValue.Redacted()
+            : scope.Hir.TryConstantValue(symbol, out var established) && ConstantText(established) is { } text
+                ? new DocValue.Shown(text, constant.Type.Spelling)
+                : null;
+        return new DocConstant(
+            constant.Name,
+            VisibilityOf(constant.Visibility),
+            Docs(constant.Doc),
+            constant.Type.Spelling,
+            definition is null ? new DocValue.Redacted() : new DocValue.Shown(definition, constant.Type.Spelling),
+            value,
+            TagUses(scope, constant.Tags));
+    }
+
+    /// <summary>An established value as Trulic source: a text quoted as a literal, any other scalar as the evaluator
+    /// renders it; null for a value with no literal spelling.</summary>
+    private static string? ConstantText(object? value)
+    {
+        while (value is CoreIr.Evaluation.EvaluatedAlias alias)
+            value = alias.Value;
+        return value switch
+        {
+            null => null,
+            string text => Quoted(text),
+            bool truth => truth ? "true" : "false",
+            long or int or decimal or System.Numerics.BigInteger or Trulic.Runtime.Rational
+                or CoreIr.Evaluation.EvaluatedEnum or CoreIr.Evaluation.EvaluatedCase { Values.Length: 0 } =>
+                CoreIr.Evaluation.EvaluatedObject.Describe(value),
+            _ => null,
+        };
+    }
+
+    private static string Quoted(string text)
+    {
+        var quoted = new System.Text.StringBuilder(text.Length + 2).Append('"');
+        foreach (var c in text)
+            quoted.Append(c switch
+            {
+                '"' => "\\\"",
+                '\\' => "\\\\",
+                '\n' => "\\n",
+                '\r' => "\\r",
+                '\t' => "\\t",
+                _ when char.IsControl(c) => "\\u" + ((int)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture),
+                _ => c.ToString(),
+            });
+        return quoted.Append('"').ToString();
     }
 
     private static DocVariant Variant(ModuleScope scope, BoundVariant variant, bool injected) =>

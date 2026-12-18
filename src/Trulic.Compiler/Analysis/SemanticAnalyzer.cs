@@ -477,6 +477,24 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(inputs[i].Name, TransitionAnalyzer.CheckGovernedCreations(hir[i]));
         }
 
+        // A change keeps its module's other functions as signatures only, so a constant there has no body to run;
+        // the variant's rows evaluate each constant they read.
+        static bool Within(SourceLocation at, SourceLocation from, SourceLocation to) =>
+            (at.Line, at.Column).CompareTo((from.Line, from.Column)) >= 0 && (at.Line, at.Column).CompareTo((to.Line, to.Column)) <= 0;
+        // The slot checks report later in this pass, so their errors are read where they wait.
+        var pendingSlotErrors = TargetIndices()
+            .SelectMany(i => slotOwnerArray[i].Diagnostics.Concat(slotOwnerArray[i].AfterTyping)
+                .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+                .Select(diagnostic => new ModuleDiagnostic(modules[i].Name, diagnostic)))
+            .ToList();
+        if (change is null)
+            foreach (var (moduleName, diagnostic) in ConstantAnalyzer.Analyze(hir, TargetIndices(), (moduleName, from, to) =>
+                moduleDiagnostics.Concat(pendingSlotErrors)
+                    .Any(report => report.Diagnostic.Severity == DiagnosticSeverity.Error
+                        && string.Equals(report.ModuleName, moduleName, StringComparison.Ordinal)
+                        && Within(report.Diagnostic.Location, from, to))))
+                AddModuleDiagnostics(moduleName, [diagnostic]);
+
         // Phase 11: entity identity resolution
         foreach (var i in TargetIndices())
         {

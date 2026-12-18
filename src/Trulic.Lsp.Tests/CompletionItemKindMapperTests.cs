@@ -12,6 +12,7 @@ public class CompletionItemKindMapperTests
     [InlineData(TrulicCompletionKind.Field, LspCompletionKind.Field)]
     [InlineData(TrulicCompletionKind.Variable, LspCompletionKind.Variable)]
     [InlineData(TrulicCompletionKind.EnumMember, LspCompletionKind.EnumMember)]
+    [InlineData(TrulicCompletionKind.Constant, LspCompletionKind.Constant)]
     public void Map_converts_each_kind(TrulicCompletionKind input, LspCompletionKind expected)
     {
         Assert.Equal(expected, CompletionItemKindMapper.Map(input));

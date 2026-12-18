@@ -1,5 +1,5 @@
 {
-  "version": "0.55",
+  "version": "0.56",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -101,6 +101,7 @@
           "verifications": []
         }
       ],
+      "constants": [],
       "trust": [],
       "usedBy": [],
       "declarationLinks": [
@@ -123,7 +124,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -150,7 +152,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -171,7 +174,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -183,7 +187,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     }

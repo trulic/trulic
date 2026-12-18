@@ -18,6 +18,7 @@ internal sealed partial class TreeDocBuilder
         SyntaxKind.TagDeclaration => BuildTagDecl(node),
         SyntaxKind.FunctionDeclaration => BuildFunction(node),
         SyntaxKind.ProjectionDeclaration => BuildProjection(node),
+        SyntaxKind.ConstDeclaration => BuildConst(node),
         _ => T($"/* unsupported declaration: {node.Kind} */"),
     };
 
@@ -101,6 +102,12 @@ internal sealed partial class TreeDocBuilder
             ? header
             : Doc.Concat(header, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, specs))));
         return WithDocAndTags(t, body);
+    }
+
+    private Doc BuildConst(SyntaxNode c)
+    {
+        var header = T(PrivatePrefix(c) + "const " + NameOf(c) + ": " + TypeText(c.ChildNode(SyntaxKind.TypeReference)!) + " = ");
+        return WithDocAndTags(c, Doc.Concat(header, Expr(c.ChildNodes().Last())), tags: true);
     }
 
     private Doc BuildShape(SyntaxNode s)

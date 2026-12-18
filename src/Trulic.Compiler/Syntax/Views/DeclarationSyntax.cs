@@ -425,6 +425,16 @@ public sealed class TagDeclarationSyntax : DeclarationSyntax
     public IReadOnlyList<FieldDeclarationSyntax> Fields => _fields ??= Children<FieldDeclarationSyntax>(SyntaxKind.FieldDeclaration);
 }
 
+/// <summary><c>const Name: Type = value</c>.</summary>
+public sealed class ConstDeclarationSyntax : DeclarationSyntax
+{
+    internal ConstDeclarationSyntax(SyntaxNode node) : base(node) { }
+
+    public TypeReferenceSyntax? Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
+
+    public SyntaxView? Value => ValueAt(0);
+}
+
 /// <summary><c>@Name(Args)</c>.</summary>
 public sealed class TagApplicationSyntax : SyntaxView
 {

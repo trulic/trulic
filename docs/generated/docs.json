@@ -1,10 +1,10 @@
 {
-  "version": "0.55",
+  "version": "0.56",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 914,
+    "cc": 915,
     "coverage": {
-      "byExample": 928,
+      "byExample": 930,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 1058,
-      "byRow": 973,
+      "variants": 1060,
+      "byRow": 975,
       "byDefect": 7,
       "byAnalysis": 45,
       "byProof": 0,
@@ -16489,7 +16489,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-          "line": 73,
+          "line": 78,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -16507,7 +16507,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-          "line": 73,
+          "line": 78,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -16525,7 +16525,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-          "line": 73,
+          "line": 78,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -16543,7 +16543,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-          "line": 73,
+          "line": 78,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
@@ -16561,7 +16561,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-          "line": 73,
+          "line": 78,
           "column": 10,
           "kind": "Match",
           "ordinal": 4
@@ -16579,7 +16579,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-          "line": 73,
+          "line": 78,
           "column": 10,
           "kind": "Match",
           "ordinal": 5
@@ -16596,8 +16596,26 @@
       },
       {
         "id": {
+          "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
+          "line": 78,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 6
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
+            "entry": "CompletionRendering_Completion_kind_rendering_Case7",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
           "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "line": 103,
+          "line": 110,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -16615,7 +16633,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "line": 103,
+          "line": 110,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -16633,7 +16651,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "line": 103,
+          "line": 110,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -16651,7 +16669,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "line": 103,
+          "line": 110,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
@@ -16669,7 +16687,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "line": 103,
+          "line": 110,
           "column": 10,
           "kind": "Match",
           "ordinal": 4
@@ -16687,7 +16705,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "line": 103,
+          "line": 110,
           "column": 10,
           "kind": "Match",
           "ordinal": 5
@@ -16705,7 +16723,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "line": 103,
+          "line": 110,
           "column": 10,
           "kind": "Match",
           "ordinal": 6
@@ -16723,7 +16741,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "line": 103,
+          "line": 110,
           "column": 10,
           "kind": "Match",
           "ordinal": 7
@@ -16741,7 +16759,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "line": 103,
+          "line": 110,
           "column": 10,
           "kind": "Match",
           "ordinal": 8
@@ -16759,7 +16777,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "line": 103,
+          "line": 110,
           "column": 10,
           "kind": "Match",
           "ordinal": 9
@@ -16777,7 +16795,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "line": 103,
+          "line": 110,
           "column": 10,
           "kind": "Match",
           "ordinal": 10
@@ -16795,7 +16813,7 @@
       {
         "id": {
           "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "line": 103,
+          "line": 110,
           "column": 10,
           "kind": "Match",
           "ordinal": 11
@@ -16806,6 +16824,24 @@
           {
             "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
             "entry": "SymbolRendering_Outline_symbol_rendering_Case12",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
+          "line": 110,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 12
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
+            "entry": "SymbolRendering_Outline_symbol_rendering_Case13",
             "kind": "row"
           }
         ]
@@ -20126,7 +20162,7 @@
       {
         "id": {
           "owner": "Examples.GroupAndRank.TotalFor",
-          "line": 86,
+          "line": 80,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -20159,7 +20195,7 @@
       {
         "id": {
           "owner": "Examples.GroupAndRank.TotalFor",
-          "line": 86,
+          "line": 80,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -46555,7 +46591,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 6,
+        "oracleRows": 7,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46583,7 +46619,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 6,
+        "oracleRows": 7,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46602,7 +46638,7 @@
           "Trulic.Lsp.LspPolicy.CompletionRendering"
         ],
         "op": "MatchArmResultStep",
-        "edit": "LspCompletionKind.Function -> LspCompletionKind.Field",
+        "edit": "LspCompletionKind.Function -> LspCompletionKind.Constant",
         "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
@@ -46611,7 +46647,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 6,
+        "oracleRows": 7,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46620,6 +46656,34 @@
           {
             "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
             "entry": "CompletionRendering_Completion_kind_rendering_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Lsp.LspPolicy.CompletionRendering",
+        "owners": [
+          "Trulic.Lsp.LspPolicy.CompletionRendering"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "LspCompletionKind.Constant -> LspCompletionKind.Field",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 7,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
+            "entry": "CompletionRendering_Completion_kind_rendering_Case4",
             "kind": "row"
           }
         ]
@@ -46639,7 +46703,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 6,
+        "oracleRows": 7,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46647,7 +46711,7 @@
         "caughtBy": [
           {
             "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
-            "entry": "CompletionRendering_Completion_kind_rendering_Case4",
+            "entry": "CompletionRendering_Completion_kind_rendering_Case5",
             "kind": "row"
           }
         ]
@@ -46667,7 +46731,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 6,
+        "oracleRows": 7,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46675,7 +46739,7 @@
         "caughtBy": [
           {
             "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
-            "entry": "CompletionRendering_Completion_kind_rendering_Case5",
+            "entry": "CompletionRendering_Completion_kind_rendering_Case6",
             "kind": "row"
           }
         ]
@@ -46695,7 +46759,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 6,
+        "oracleRows": 7,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46703,7 +46767,7 @@
         "caughtBy": [
           {
             "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
-            "entry": "CompletionRendering_Completion_kind_rendering_Case6",
+            "entry": "CompletionRendering_Completion_kind_rendering_Case7",
             "kind": "row"
           }
         ]
@@ -46723,7 +46787,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 12,
+        "oracleRows": 13,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46751,7 +46815,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 12,
+        "oracleRows": 13,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46779,7 +46843,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 12,
+        "oracleRows": 13,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46807,7 +46871,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 12,
+        "oracleRows": 13,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46835,7 +46899,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 12,
+        "oracleRows": 13,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46863,7 +46927,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 12,
+        "oracleRows": 13,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46882,7 +46946,7 @@
           "Trulic.Lsp.LspPolicy.SymbolRendering"
         ],
         "op": "MatchArmResultStep",
-        "edit": "LspSymbolKind.Function -> LspSymbolKind.TypeParameter",
+        "edit": "LspSymbolKind.Function -> LspSymbolKind.Constant",
         "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
@@ -46891,7 +46955,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 12,
+        "oracleRows": 13,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46900,6 +46964,34 @@
           {
             "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
             "entry": "SymbolRendering_Outline_symbol_rendering_Case7",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Lsp.LspPolicy.SymbolRendering",
+        "owners": [
+          "Trulic.Lsp.LspPolicy.SymbolRendering"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "LspSymbolKind.Constant -> LspSymbolKind.TypeParameter",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 13,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
+            "entry": "SymbolRendering_Outline_symbol_rendering_Case8",
             "kind": "row"
           }
         ]
@@ -46919,7 +47011,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 12,
+        "oracleRows": 13,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46927,7 +47019,7 @@
         "caughtBy": [
           {
             "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-            "entry": "SymbolRendering_Outline_symbol_rendering_Case8",
+            "entry": "SymbolRendering_Outline_symbol_rendering_Case9",
             "kind": "row"
           }
         ]
@@ -46947,7 +47039,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 12,
+        "oracleRows": 13,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -46955,7 +47047,7 @@
         "caughtBy": [
           {
             "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-            "entry": "SymbolRendering_Outline_symbol_rendering_Case9",
+            "entry": "SymbolRendering_Outline_symbol_rendering_Case10",
             "kind": "row"
           }
         ]
@@ -46975,35 +47067,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 12,
-        "disqualifiedRows": 0,
-        "executedRows": 1,
-        "siteReached": true,
-        "inDenominator": true,
-        "caughtBy": [
-          {
-            "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-            "entry": "SymbolRendering_Outline_symbol_rendering_Case10",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "subject": "Trulic.Lsp.LspPolicy.SymbolRendering",
-        "owners": [
-          "Trulic.Lsp.LspPolicy.SymbolRendering"
-        ],
-        "op": "MatchArmResultStep",
-        "edit": "LspSymbolKind.EnumMember -> LspSymbolKind.Module",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 12,
+        "oracleRows": 13,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -47023,7 +47087,7 @@
         ],
         "op": "MatchArmResultStep",
         "edit": "LspSymbolKind.EnumMember -> LspSymbolKind.Module",
-        "occurrence": 2,
+        "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
         "diagnosticCode": null,
@@ -47031,7 +47095,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 12,
+        "oracleRows": 13,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -47040,6 +47104,34 @@
           {
             "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
             "entry": "SymbolRendering_Outline_symbol_rendering_Case12",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Lsp.LspPolicy.SymbolRendering",
+        "owners": [
+          "Trulic.Lsp.LspPolicy.SymbolRendering"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "LspSymbolKind.EnumMember -> LspSymbolKind.Module",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 13,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
+            "entry": "SymbolRendering_Outline_symbol_rendering_Case13",
             "kind": "row"
           }
         ]
@@ -63693,6 +63785,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -63709,7 +63802,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -63744,7 +63838,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -63779,7 +63874,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -63814,7 +63910,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -63849,7 +63946,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -63884,7 +63982,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -65730,6 +65829,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -65764,7 +65864,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -65792,7 +65893,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -65821,7 +65923,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -65849,7 +65952,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -66404,6 +66508,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -66437,7 +66542,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -81056,6 +81162,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -81095,7 +81202,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81124,7 +81232,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81159,7 +81268,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81195,7 +81305,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81230,7 +81341,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81265,7 +81377,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81293,7 +81406,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81341,7 +81455,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81390,7 +81505,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81438,7 +81554,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81467,7 +81584,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81502,7 +81620,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81514,7 +81633,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -81526,7 +81646,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -81547,7 +81668,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -81559,7 +81681,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -82372,6 +82495,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -82411,7 +82535,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -82423,7 +82548,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -108258,6 +108384,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -108297,7 +108424,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108332,7 +108460,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108383,7 +108512,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108420,7 +108550,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108455,7 +108586,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108490,7 +108622,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108561,7 +108694,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108647,7 +108781,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108668,7 +108803,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108704,7 +108840,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108725,7 +108862,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108752,7 +108890,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108764,7 +108903,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -108785,7 +108925,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108806,7 +108947,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108827,7 +108969,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108848,7 +108991,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108869,7 +109013,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108896,7 +109041,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -108923,7 +109069,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -120311,6 +120458,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -120350,7 +120498,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -120385,7 +120534,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -120420,7 +120570,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -120461,7 +120612,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -120496,7 +120648,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -120525,7 +120678,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -120566,7 +120720,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -120595,7 +120750,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -120607,7 +120763,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -120619,7 +120776,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -120631,7 +120789,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -120643,7 +120802,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -124132,6 +124292,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -124157,7 +124318,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -124178,7 +124340,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -124228,7 +124391,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -124263,7 +124427,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -124299,7 +124464,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -124320,7 +124486,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -124341,7 +124508,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -139575,6 +139743,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -139616,7 +139785,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -139637,7 +139807,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -139673,7 +139844,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -139715,7 +139887,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -139736,7 +139909,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -139798,7 +139972,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -139853,7 +140028,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -139889,7 +140065,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -139938,7 +140115,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -139986,7 +140164,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -140034,7 +140213,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -140076,7 +140256,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -140131,7 +140312,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -140179,7 +140361,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -140200,7 +140383,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -140212,7 +140396,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -140224,7 +140409,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -145097,6 +145283,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -145122,7 +145309,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -145143,7 +145331,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -145164,7 +145353,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -145185,7 +145375,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -146728,6 +146919,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -146744,7 +146936,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -146786,7 +146979,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -146821,7 +147015,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -146863,7 +147058,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -146898,7 +147094,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -154472,6 +154669,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -154524,7 +154722,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -154561,7 +154760,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -154596,7 +154796,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -154644,7 +154845,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -154656,7 +154858,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -154683,7 +154886,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -154695,7 +154899,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -154722,7 +154927,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -156864,6 +157070,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -156889,7 +157096,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -156910,7 +157118,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -166280,6 +166489,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -166305,7 +166515,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -166334,7 +166545,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -166370,7 +166582,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -166399,7 +166612,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -166435,7 +166649,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -168043,6 +168258,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -168076,7 +168292,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -192556,6 +192773,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -192601,7 +192819,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -192636,7 +192855,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -192671,7 +192891,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -192706,7 +192927,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -192783,7 +193005,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -192831,7 +193054,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -192867,7 +193091,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -192909,7 +193134,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -192965,7 +193191,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193000,7 +193227,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193035,7 +193263,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193076,7 +193305,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193117,7 +193347,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193158,7 +193389,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193207,7 +193439,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193242,7 +193475,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193284,7 +193518,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193319,7 +193554,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193354,7 +193590,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193389,7 +193626,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193425,7 +193663,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193466,7 +193705,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193487,7 +193727,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193499,7 +193740,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -193511,7 +193753,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -193523,7 +193766,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -193535,7 +193779,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -193547,7 +193792,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -193582,7 +193828,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -193594,7 +193841,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -193606,7 +193854,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -193618,7 +193867,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -193630,7 +193880,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -193642,7 +193893,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -193654,7 +193906,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -201087,6 +201340,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -201126,7 +201380,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -201161,7 +201416,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -201196,7 +201452,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -201208,7 +201465,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -204750,6 +205008,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -204803,7 +205062,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -204852,7 +205112,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -204864,7 +205125,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -204876,7 +205138,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -204888,7 +205151,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -221120,6 +221384,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -221136,7 +221401,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -221177,7 +221443,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221212,7 +221479,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221254,7 +221522,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221303,7 +221572,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221330,7 +221600,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221372,7 +221643,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221407,7 +221679,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221470,7 +221743,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221505,7 +221779,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221546,7 +221821,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221581,7 +221857,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221602,7 +221879,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221657,7 +221935,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221692,7 +221971,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221704,7 +221984,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -221716,7 +221997,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -221728,7 +222010,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -221740,7 +222023,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -221752,7 +222036,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -221793,7 +222078,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221805,7 +222091,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -221817,7 +222104,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -221829,7 +222117,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -221856,7 +222145,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -221868,7 +222158,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -221880,7 +222171,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -223677,6 +223969,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -223702,7 +223995,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -223731,7 +224025,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -223752,7 +224047,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -236364,6 +236660,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -236403,7 +236700,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -236459,7 +236757,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -236488,7 +236787,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -236536,7 +236836,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -236577,7 +236878,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -236606,7 +236908,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -236648,7 +236951,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -236703,7 +237007,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -236715,7 +237020,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -236727,7 +237033,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -236739,7 +237046,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -236751,7 +237059,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -236763,7 +237072,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -236771,9 +237081,9 @@
       "name": "Trulic.Lsp.LspPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 18,
+        "cc": 20,
         "coverage": {
-          "byExample": 18,
+          "byExample": 20,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -236781,8 +237091,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 18,
-          "byRow": 18,
+          "variants": 20,
+          "byRow": 20,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -236796,7 +237106,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-              "line": 73,
+              "line": 78,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -236814,7 +237124,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-              "line": 73,
+              "line": 78,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -236832,7 +237142,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-              "line": 73,
+              "line": 78,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -236850,7 +237160,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-              "line": 73,
+              "line": 78,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
@@ -236868,7 +237178,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-              "line": 73,
+              "line": 78,
               "column": 10,
               "kind": "Match",
               "ordinal": 4
@@ -236886,7 +237196,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-              "line": 73,
+              "line": 78,
               "column": 10,
               "kind": "Match",
               "ordinal": 5
@@ -236903,8 +237213,26 @@
           },
           {
             "id": {
+              "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
+              "line": 78,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 6
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
+                "entry": "CompletionRendering_Completion_kind_rendering_Case7",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
               "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-              "line": 103,
+              "line": 110,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -236922,7 +237250,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-              "line": 103,
+              "line": 110,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -236940,7 +237268,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-              "line": 103,
+              "line": 110,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -236958,7 +237286,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-              "line": 103,
+              "line": 110,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
@@ -236976,7 +237304,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-              "line": 103,
+              "line": 110,
               "column": 10,
               "kind": "Match",
               "ordinal": 4
@@ -236994,7 +237322,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-              "line": 103,
+              "line": 110,
               "column": 10,
               "kind": "Match",
               "ordinal": 5
@@ -237012,7 +237340,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-              "line": 103,
+              "line": 110,
               "column": 10,
               "kind": "Match",
               "ordinal": 6
@@ -237030,7 +237358,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-              "line": 103,
+              "line": 110,
               "column": 10,
               "kind": "Match",
               "ordinal": 7
@@ -237048,7 +237376,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-              "line": 103,
+              "line": 110,
               "column": 10,
               "kind": "Match",
               "ordinal": 8
@@ -237066,7 +237394,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-              "line": 103,
+              "line": 110,
               "column": 10,
               "kind": "Match",
               "ordinal": 9
@@ -237084,7 +237412,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-              "line": 103,
+              "line": 110,
               "column": 10,
               "kind": "Match",
               "ordinal": 10
@@ -237102,7 +237430,7 @@
           {
             "id": {
               "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-              "line": 103,
+              "line": 110,
               "column": 10,
               "kind": "Match",
               "ordinal": 11
@@ -237113,6 +237441,24 @@
               {
                 "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
                 "entry": "SymbolRendering_Outline_symbol_rendering_Case12",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
+              "line": 110,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 12
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
+                "entry": "SymbolRendering_Outline_symbol_rendering_Case13",
                 "kind": "row"
               }
             ]
@@ -237134,7 +237480,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 6,
+            "oracleRows": 7,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237162,7 +237508,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 6,
+            "oracleRows": 7,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237181,7 +237527,7 @@
               "Trulic.Lsp.LspPolicy.CompletionRendering"
             ],
             "op": "MatchArmResultStep",
-            "edit": "LspCompletionKind.Function -> LspCompletionKind.Field",
+            "edit": "LspCompletionKind.Function -> LspCompletionKind.Constant",
             "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
@@ -237190,7 +237536,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 6,
+            "oracleRows": 7,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237199,6 +237545,34 @@
               {
                 "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
                 "entry": "CompletionRendering_Completion_kind_rendering_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Lsp.LspPolicy.CompletionRendering",
+            "owners": [
+              "Trulic.Lsp.LspPolicy.CompletionRendering"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "LspCompletionKind.Constant -> LspCompletionKind.Field",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 7,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
+                "entry": "CompletionRendering_Completion_kind_rendering_Case4",
                 "kind": "row"
               }
             ]
@@ -237218,7 +237592,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 6,
+            "oracleRows": 7,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237226,7 +237600,7 @@
             "caughtBy": [
               {
                 "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                "entry": "CompletionRendering_Completion_kind_rendering_Case4",
+                "entry": "CompletionRendering_Completion_kind_rendering_Case5",
                 "kind": "row"
               }
             ]
@@ -237246,7 +237620,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 6,
+            "oracleRows": 7,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237254,7 +237628,7 @@
             "caughtBy": [
               {
                 "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                "entry": "CompletionRendering_Completion_kind_rendering_Case5",
+                "entry": "CompletionRendering_Completion_kind_rendering_Case6",
                 "kind": "row"
               }
             ]
@@ -237274,7 +237648,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 6,
+            "oracleRows": 7,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237282,7 +237656,7 @@
             "caughtBy": [
               {
                 "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                "entry": "CompletionRendering_Completion_kind_rendering_Case6",
+                "entry": "CompletionRendering_Completion_kind_rendering_Case7",
                 "kind": "row"
               }
             ]
@@ -237302,7 +237676,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 12,
+            "oracleRows": 13,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237330,7 +237704,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 12,
+            "oracleRows": 13,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237358,7 +237732,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 12,
+            "oracleRows": 13,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237386,7 +237760,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 12,
+            "oracleRows": 13,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237414,7 +237788,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 12,
+            "oracleRows": 13,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237442,7 +237816,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 12,
+            "oracleRows": 13,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237461,7 +237835,7 @@
               "Trulic.Lsp.LspPolicy.SymbolRendering"
             ],
             "op": "MatchArmResultStep",
-            "edit": "LspSymbolKind.Function -> LspSymbolKind.TypeParameter",
+            "edit": "LspSymbolKind.Function -> LspSymbolKind.Constant",
             "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
@@ -237470,7 +237844,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 12,
+            "oracleRows": 13,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237479,6 +237853,34 @@
               {
                 "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
                 "entry": "SymbolRendering_Outline_symbol_rendering_Case7",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Lsp.LspPolicy.SymbolRendering",
+            "owners": [
+              "Trulic.Lsp.LspPolicy.SymbolRendering"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "LspSymbolKind.Constant -> LspSymbolKind.TypeParameter",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 13,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
+                "entry": "SymbolRendering_Outline_symbol_rendering_Case8",
                 "kind": "row"
               }
             ]
@@ -237498,7 +237900,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 12,
+            "oracleRows": 13,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237506,7 +237908,7 @@
             "caughtBy": [
               {
                 "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                "entry": "SymbolRendering_Outline_symbol_rendering_Case8",
+                "entry": "SymbolRendering_Outline_symbol_rendering_Case9",
                 "kind": "row"
               }
             ]
@@ -237526,7 +237928,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 12,
+            "oracleRows": 13,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237534,7 +237936,7 @@
             "caughtBy": [
               {
                 "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                "entry": "SymbolRendering_Outline_symbol_rendering_Case9",
+                "entry": "SymbolRendering_Outline_symbol_rendering_Case10",
                 "kind": "row"
               }
             ]
@@ -237554,35 +237956,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 12,
-            "disqualifiedRows": 0,
-            "executedRows": 1,
-            "siteReached": true,
-            "inDenominator": true,
-            "caughtBy": [
-              {
-                "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                "entry": "SymbolRendering_Outline_symbol_rendering_Case10",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "subject": "Trulic.Lsp.LspPolicy.SymbolRendering",
-            "owners": [
-              "Trulic.Lsp.LspPolicy.SymbolRendering"
-            ],
-            "op": "MatchArmResultStep",
-            "edit": "LspSymbolKind.EnumMember -> LspSymbolKind.Module",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 12,
+            "oracleRows": 13,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237602,7 +237976,7 @@
             ],
             "op": "MatchArmResultStep",
             "edit": "LspSymbolKind.EnumMember -> LspSymbolKind.Module",
-            "occurrence": 2,
+            "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
             "diagnosticCode": null,
@@ -237610,7 +237984,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 12,
+            "oracleRows": 13,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -237622,6 +237996,34 @@
                 "kind": "row"
               }
             ]
+          },
+          {
+            "subject": "Trulic.Lsp.LspPolicy.SymbolRendering",
+            "owners": [
+              "Trulic.Lsp.LspPolicy.SymbolRendering"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "LspSymbolKind.EnumMember -> LspSymbolKind.Module",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 13,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
+                "entry": "SymbolRendering_Outline_symbol_rendering_Case13",
+                "kind": "row"
+              }
+            ]
           }
         ]
       },
@@ -237630,11 +238032,11 @@
           "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
           "kind": "function",
           "declaration": "Trulic.Lsp.LspPolicy.CompletionRendering",
-          "cc": 6,
+          "cc": 7,
           "evidence": {
-            "cc": 6,
+            "cc": 7,
             "coverage": {
-              "byExample": 6,
+              "byExample": 7,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -237642,8 +238044,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 6,
-              "byRow": 6,
+              "variants": 7,
+              "byRow": 7,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -237657,7 +238059,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                  "line": 73,
+                  "line": 78,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -237675,7 +238077,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                  "line": 73,
+                  "line": 78,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -237693,7 +238095,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                  "line": 73,
+                  "line": 78,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -237711,7 +238113,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                  "line": 73,
+                  "line": 78,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -237729,7 +238131,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                  "line": 73,
+                  "line": 78,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -237747,7 +238149,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                  "line": 73,
+                  "line": 78,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -237758,6 +238160,24 @@
                   {
                     "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
                     "entry": "CompletionRendering_Completion_kind_rendering_Case6",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
+                  "line": 78,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 6
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
+                    "entry": "CompletionRendering_Completion_kind_rendering_Case7",
                     "kind": "row"
                   }
                 ]
@@ -237779,7 +238199,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 6,
+                "oracleRows": 7,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -237807,7 +238227,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 6,
+                "oracleRows": 7,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -237826,7 +238246,7 @@
                   "Trulic.Lsp.LspPolicy.CompletionRendering"
                 ],
                 "op": "MatchArmResultStep",
-                "edit": "LspCompletionKind.Function -> LspCompletionKind.Field",
+                "edit": "LspCompletionKind.Function -> LspCompletionKind.Constant",
                 "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
@@ -237835,7 +238255,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 6,
+                "oracleRows": 7,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -237844,6 +238264,34 @@
                   {
                     "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
                     "entry": "CompletionRendering_Completion_kind_rendering_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Lsp.LspPolicy.CompletionRendering",
+                "owners": [
+                  "Trulic.Lsp.LspPolicy.CompletionRendering"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "LspCompletionKind.Constant -> LspCompletionKind.Field",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 7,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
+                    "entry": "CompletionRendering_Completion_kind_rendering_Case4",
                     "kind": "row"
                   }
                 ]
@@ -237863,7 +238311,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 6,
+                "oracleRows": 7,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -237871,7 +238319,7 @@
                 "caughtBy": [
                   {
                     "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                    "entry": "CompletionRendering_Completion_kind_rendering_Case4",
+                    "entry": "CompletionRendering_Completion_kind_rendering_Case5",
                     "kind": "row"
                   }
                 ]
@@ -237891,7 +238339,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 6,
+                "oracleRows": 7,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -237899,7 +238347,7 @@
                 "caughtBy": [
                   {
                     "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                    "entry": "CompletionRendering_Completion_kind_rendering_Case5",
+                    "entry": "CompletionRendering_Completion_kind_rendering_Case6",
                     "kind": "row"
                   }
                 ]
@@ -237919,7 +238367,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 6,
+                "oracleRows": 7,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -237927,25 +238375,25 @@
                 "caughtBy": [
                   {
                     "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                    "entry": "CompletionRendering_Completion_kind_rendering_Case6",
+                    "entry": "CompletionRendering_Completion_kind_rendering_Case7",
                     "kind": "row"
                   }
                 ]
               }
             ]
           },
-          "lines": 7,
-          "outcomes": 6
+          "lines": 8,
+          "outcomes": 7
         },
         {
           "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
           "kind": "function",
           "declaration": "Trulic.Lsp.LspPolicy.SymbolRendering",
-          "cc": 12,
+          "cc": 13,
           "evidence": {
-            "cc": 12,
+            "cc": 13,
             "coverage": {
-              "byExample": 12,
+              "byExample": 13,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -237953,8 +238401,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 12,
-              "byRow": 12,
+              "variants": 13,
+              "byRow": 13,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -237968,7 +238416,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -237986,7 +238434,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -238004,7 +238452,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -238022,7 +238470,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -238040,7 +238488,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -238058,7 +238506,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -238076,7 +238524,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -238094,7 +238542,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 7
@@ -238112,7 +238560,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 8
@@ -238130,7 +238578,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 9
@@ -238148,7 +238596,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 10
@@ -238166,7 +238614,7 @@
               {
                 "id": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 11
@@ -238177,6 +238625,24 @@
                   {
                     "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
                     "entry": "SymbolRendering_Outline_symbol_rendering_Case12",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
+                  "line": 110,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 12
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
+                    "entry": "SymbolRendering_Outline_symbol_rendering_Case13",
                     "kind": "row"
                   }
                 ]
@@ -238198,7 +238664,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 12,
+                "oracleRows": 13,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -238226,7 +238692,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 12,
+                "oracleRows": 13,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -238254,7 +238720,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 12,
+                "oracleRows": 13,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -238282,7 +238748,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 12,
+                "oracleRows": 13,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -238310,7 +238776,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 12,
+                "oracleRows": 13,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -238338,7 +238804,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 12,
+                "oracleRows": 13,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -238357,7 +238823,7 @@
                   "Trulic.Lsp.LspPolicy.SymbolRendering"
                 ],
                 "op": "MatchArmResultStep",
-                "edit": "LspSymbolKind.Function -> LspSymbolKind.TypeParameter",
+                "edit": "LspSymbolKind.Function -> LspSymbolKind.Constant",
                 "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
@@ -238366,7 +238832,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 12,
+                "oracleRows": 13,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -238375,6 +238841,34 @@
                   {
                     "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
                     "entry": "SymbolRendering_Outline_symbol_rendering_Case7",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Lsp.LspPolicy.SymbolRendering",
+                "owners": [
+                  "Trulic.Lsp.LspPolicy.SymbolRendering"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "LspSymbolKind.Constant -> LspSymbolKind.TypeParameter",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 13,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
+                    "entry": "SymbolRendering_Outline_symbol_rendering_Case8",
                     "kind": "row"
                   }
                 ]
@@ -238394,7 +238888,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 12,
+                "oracleRows": 13,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -238402,7 +238896,7 @@
                 "caughtBy": [
                   {
                     "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                    "entry": "SymbolRendering_Outline_symbol_rendering_Case8",
+                    "entry": "SymbolRendering_Outline_symbol_rendering_Case9",
                     "kind": "row"
                   }
                 ]
@@ -238422,7 +238916,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 12,
+                "oracleRows": 13,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -238430,7 +238924,7 @@
                 "caughtBy": [
                   {
                     "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                    "entry": "SymbolRendering_Outline_symbol_rendering_Case9",
+                    "entry": "SymbolRendering_Outline_symbol_rendering_Case10",
                     "kind": "row"
                   }
                 ]
@@ -238450,35 +238944,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 12,
-                "disqualifiedRows": 0,
-                "executedRows": 1,
-                "siteReached": true,
-                "inDenominator": true,
-                "caughtBy": [
-                  {
-                    "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                    "entry": "SymbolRendering_Outline_symbol_rendering_Case10",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "subject": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                "owners": [
-                  "Trulic.Lsp.LspPolicy.SymbolRendering"
-                ],
-                "op": "MatchArmResultStep",
-                "edit": "LspSymbolKind.EnumMember -> LspSymbolKind.Module",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 12,
+                "oracleRows": 13,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -238498,7 +238964,7 @@
                 ],
                 "op": "MatchArmResultStep",
                 "edit": "LspSymbolKind.EnumMember -> LspSymbolKind.Module",
-                "occurrence": 2,
+                "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
                 "diagnosticCode": null,
@@ -238506,7 +238972,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 12,
+                "oracleRows": 13,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -238518,11 +238984,39 @@
                     "kind": "row"
                   }
                 ]
+              },
+              {
+                "subject": "Trulic.Lsp.LspPolicy.SymbolRendering",
+                "owners": [
+                  "Trulic.Lsp.LspPolicy.SymbolRendering"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "LspSymbolKind.EnumMember -> LspSymbolKind.Module",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 13,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
+                    "entry": "SymbolRendering_Outline_symbol_rendering_Case13",
+                    "kind": "row"
+                  }
+                ]
               }
             ]
           },
-          "lines": 13,
-          "outcomes": 12
+          "lines": 14,
+          "outcomes": 13
         }
       ],
       "rationale": "Single source of truth for how Trulic's symbol vocabulary renders in\nthe Language Server Protocol: which LSP completion-item kind each\ncompletion suggestion carries, and which LSP symbol kind each\ndeclaration gets in the document outline. The handlers call the\nfunctions generated from this module instead of keeping their own\nswitch — the toolchain is its own first adopter.",
@@ -238546,6 +239040,9 @@
               "name": "Function"
             },
             {
+              "name": "Constant"
+            },
+            {
               "name": "Field"
             },
             {
@@ -238566,6 +239063,10 @@
             },
             {
               "name": "Function",
+              "kind": "inline"
+            },
+            {
+              "name": "Constant",
               "kind": "inline"
             },
             {
@@ -238597,6 +239098,9 @@
               "name": "Function"
             },
             {
+              "name": "Constant"
+            },
+            {
               "name": "Field"
             },
             {
@@ -238617,6 +239121,10 @@
             },
             {
               "name": "Function",
+              "kind": "inline"
+            },
+            {
+              "name": "Constant",
               "kind": "inline"
             },
             {
@@ -238658,6 +239166,9 @@
             },
             {
               "name": "Function"
+            },
+            {
+              "name": "Constant"
             },
             {
               "name": "TypeAlias"
@@ -238705,6 +239216,10 @@
               "kind": "inline"
             },
             {
+              "name": "Constant",
+              "kind": "inline"
+            },
+            {
               "name": "TypeAlias",
               "kind": "inline"
             },
@@ -238747,6 +239262,9 @@
               "name": "Function"
             },
             {
+              "name": "Constant"
+            },
+            {
               "name": "TypeParameter"
             },
             {
@@ -238778,6 +239296,10 @@
             },
             {
               "name": "Function",
+              "kind": "inline"
+            },
+            {
+              "name": "Constant",
               "kind": "inline"
             },
             {
@@ -238841,7 +239363,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                  "line": 73,
+                  "line": 78,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -238858,7 +239380,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                  "line": 73,
+                  "line": 78,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -238875,10 +239397,27 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                  "line": 73,
+                  "line": 78,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Constant"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "LspCompletionKind.Constant"
+                },
+                "outcome": {
+                  "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
+                  "line": 78,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 3
                 }
               },
               {
@@ -238892,10 +239431,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                  "line": 73,
+                  "line": 78,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 3
+                  "ordinal": 4
                 }
               },
               {
@@ -238909,10 +239448,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                  "line": 73,
+                  "line": 78,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 4
+                  "ordinal": 5
                 }
               },
               {
@@ -238926,10 +239465,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                  "line": 73,
+                  "line": 78,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 5
+                  "ordinal": 6
                 }
               }
             ]
@@ -238966,7 +239505,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                      "line": 73,
+                      "line": 78,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -238978,7 +239517,7 @@
                       "entry": "CompletionRendering_Completion_kind_rendering_Case1",
                       "kind": "row"
                     },
-                    "line": 65,
+                    "line": 69,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239011,7 +239550,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                      "line": 73,
+                      "line": 78,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -239023,7 +239562,7 @@
                       "entry": "CompletionRendering_Completion_kind_rendering_Case2",
                       "kind": "row"
                     },
-                    "line": 66,
+                    "line": 70,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239056,7 +239595,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                      "line": 73,
+                      "line": 78,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -239068,7 +239607,52 @@
                       "entry": "CompletionRendering_Completion_kind_rendering_Case3",
                       "kind": "row"
                     },
-                    "line": 67,
+                    "line": 71,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "CompletionKind.Constant",
+                        "type": "CompletionKind"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "CompletionKind"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "LspCompletionKind.Constant",
+                      "type": "LspCompletionKind"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
+                      "line": 78,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
+                      "entry": "CompletionRendering_Completion_kind_rendering_Case4",
+                      "kind": "row"
+                    },
+                    "line": 72,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239101,19 +239685,19 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                      "line": 73,
+                      "line": 78,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 3
+                      "ordinal": 4
                     }
                   ],
                   "example": {
                     "reference": {
                       "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                      "entry": "CompletionRendering_Completion_kind_rendering_Case4",
+                      "entry": "CompletionRendering_Completion_kind_rendering_Case5",
                       "kind": "row"
                     },
-                    "line": 68,
+                    "line": 73,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239146,19 +239730,19 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                      "line": 73,
+                      "line": 78,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 4
+                      "ordinal": 5
                     }
                   ],
                   "example": {
                     "reference": {
                       "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                      "entry": "CompletionRendering_Completion_kind_rendering_Case5",
+                      "entry": "CompletionRendering_Completion_kind_rendering_Case6",
                       "kind": "row"
                     },
-                    "line": 69,
+                    "line": 74,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239191,19 +239775,19 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                      "line": 73,
+                      "line": 78,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 5
+                      "ordinal": 6
                     }
                   ],
                   "example": {
                     "reference": {
                       "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
-                      "entry": "CompletionRendering_Completion_kind_rendering_Case6",
+                      "entry": "CompletionRendering_Completion_kind_rendering_Case7",
                       "kind": "row"
                     },
-                    "line": 70,
+                    "line": 75,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239252,7 +239836,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -239269,7 +239853,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -239286,7 +239870,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -239303,7 +239887,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -239320,7 +239904,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -239337,7 +239921,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -239354,10 +239938,27 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Constant"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "LspSymbolKind.Constant"
+                },
+                "outcome": {
+                  "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
+                  "line": 110,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 7
                 }
               },
               {
@@ -239371,10 +239972,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 7
+                  "ordinal": 8
                 }
               },
               {
@@ -239388,10 +239989,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 8
+                  "ordinal": 9
                 }
               },
               {
@@ -239405,10 +240006,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 9
+                  "ordinal": 10
                 }
               },
               {
@@ -239422,10 +240023,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 10
+                  "ordinal": 11
                 }
               },
               {
@@ -239439,10 +240040,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                  "line": 103,
+                  "line": 110,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 11
+                  "ordinal": 12
                 }
               }
             ]
@@ -239479,7 +240080,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "line": 103,
+                      "line": 110,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -239491,7 +240092,7 @@
                       "entry": "SymbolRendering_Outline_symbol_rendering_Case1",
                       "kind": "row"
                     },
-                    "line": 89,
+                    "line": 95,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239524,7 +240125,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "line": 103,
+                      "line": 110,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -239536,7 +240137,7 @@
                       "entry": "SymbolRendering_Outline_symbol_rendering_Case2",
                       "kind": "row"
                     },
-                    "line": 90,
+                    "line": 96,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239569,7 +240170,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "line": 103,
+                      "line": 110,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -239581,7 +240182,7 @@
                       "entry": "SymbolRendering_Outline_symbol_rendering_Case3",
                       "kind": "row"
                     },
-                    "line": 91,
+                    "line": 97,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239614,7 +240215,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "line": 103,
+                      "line": 110,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 3
@@ -239626,7 +240227,7 @@
                       "entry": "SymbolRendering_Outline_symbol_rendering_Case4",
                       "kind": "row"
                     },
-                    "line": 92,
+                    "line": 98,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239659,7 +240260,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "line": 103,
+                      "line": 110,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 4
@@ -239671,7 +240272,7 @@
                       "entry": "SymbolRendering_Outline_symbol_rendering_Case5",
                       "kind": "row"
                     },
-                    "line": 93,
+                    "line": 99,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239704,7 +240305,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "line": 103,
+                      "line": 110,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 5
@@ -239716,7 +240317,7 @@
                       "entry": "SymbolRendering_Outline_symbol_rendering_Case6",
                       "kind": "row"
                     },
-                    "line": 94,
+                    "line": 100,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239749,7 +240350,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "line": 103,
+                      "line": 110,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 6
@@ -239761,7 +240362,52 @@
                       "entry": "SymbolRendering_Outline_symbol_rendering_Case7",
                       "kind": "row"
                     },
-                    "line": 95,
+                    "line": 101,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "OutlineDecl.Constant",
+                        "type": "OutlineDecl"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "OutlineDecl"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "LspSymbolKind.Constant",
+                      "type": "LspSymbolKind"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
+                      "line": 110,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 7
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
+                      "entry": "SymbolRendering_Outline_symbol_rendering_Case8",
+                      "kind": "row"
+                    },
+                    "line": 102,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239794,19 +240440,19 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "line": 103,
+                      "line": 110,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 7
+                      "ordinal": 8
                     }
                   ],
                   "example": {
                     "reference": {
                       "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "entry": "SymbolRendering_Outline_symbol_rendering_Case8",
+                      "entry": "SymbolRendering_Outline_symbol_rendering_Case9",
                       "kind": "row"
                     },
-                    "line": 96,
+                    "line": 103,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239839,19 +240485,19 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "line": 103,
+                      "line": 110,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 8
+                      "ordinal": 9
                     }
                   ],
                   "example": {
                     "reference": {
                       "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "entry": "SymbolRendering_Outline_symbol_rendering_Case9",
+                      "entry": "SymbolRendering_Outline_symbol_rendering_Case10",
                       "kind": "row"
                     },
-                    "line": 97,
+                    "line": 104,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239884,19 +240530,19 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "line": 103,
+                      "line": 110,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 9
+                      "ordinal": 10
                     }
                   ],
                   "example": {
                     "reference": {
                       "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "entry": "SymbolRendering_Outline_symbol_rendering_Case10",
+                      "entry": "SymbolRendering_Outline_symbol_rendering_Case11",
                       "kind": "row"
                     },
-                    "line": 98,
+                    "line": 105,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239929,19 +240575,19 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "line": 103,
+                      "line": 110,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 10
+                      "ordinal": 11
                     }
                   ],
                   "example": {
                     "reference": {
                       "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "entry": "SymbolRendering_Outline_symbol_rendering_Case11",
+                      "entry": "SymbolRendering_Outline_symbol_rendering_Case12",
                       "kind": "row"
                     },
-                    "line": 99,
+                    "line": 106,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239974,19 +240620,19 @@
                   "taken": [
                     {
                       "owner": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "line": 103,
+                      "line": 110,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 11
+                      "ordinal": 12
                     }
                   ],
                   "example": {
                     "reference": {
                       "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
-                      "entry": "SymbolRendering_Outline_symbol_rendering_Case12",
+                      "entry": "SymbolRendering_Outline_symbol_rendering_Case13",
                       "kind": "row"
                     },
-                    "line": 100,
+                    "line": 107,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -239999,6 +240645,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -240044,7 +240691,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -240085,7 +240733,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -240097,7 +240746,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -240109,7 +240759,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -240121,7 +240772,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -240133,7 +240785,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -248319,6 +248972,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -248358,7 +249012,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -248379,7 +249034,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -248428,7 +249084,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -248463,7 +249120,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -248475,7 +249133,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -248487,7 +249146,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -248499,7 +249159,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -248511,7 +249172,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -248943,6 +249605,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -248976,7 +249639,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -251582,6 +252246,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -251615,7 +252280,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -251650,7 +252316,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -251685,7 +252352,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -251697,7 +252365,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -251709,7 +252378,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -254151,6 +254821,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -254190,7 +254861,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -254219,7 +254891,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -254254,7 +254927,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -254266,7 +254940,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -254278,7 +254953,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -256460,6 +257136,7 @@
       "shapes": [],
       "entities": [],
       "functions": [],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [
@@ -256489,7 +257166,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -256512,7 +257190,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -256535,7 +257214,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -256558,7 +257238,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -256581,7 +257262,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -256604,7 +257286,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -257505,6 +258188,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -257538,7 +258222,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -257602,7 +258287,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -257666,7 +258352,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -257730,7 +258417,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -257767,7 +258455,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -257804,7 +258493,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -257841,7 +258531,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -259970,6 +260661,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -260003,7 +260695,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -260040,7 +260733,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -260083,7 +260777,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -260126,7 +260821,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -260169,7 +260865,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -260263,7 +260960,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -260357,7 +261055,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -260400,7 +261099,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -260443,7 +261143,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -260486,7 +261187,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -260553,7 +261255,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -260565,7 +261268,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -269510,6 +270214,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -269535,7 +270240,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -269556,7 +270262,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -269597,7 +270304,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -269691,7 +270399,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -269770,7 +270479,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -269843,7 +270553,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -269892,7 +270603,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -269941,7 +270653,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -269976,7 +270689,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -270017,7 +270731,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -270054,7 +270769,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -270083,7 +270799,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -271499,6 +272216,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -271524,7 +272242,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -271559,7 +272278,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -271597,7 +272317,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -271626,7 +272347,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -271661,7 +272383,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -271696,7 +272419,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -271731,7 +272455,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -271796,7 +272521,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -271834,7 +272560,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -271863,7 +272590,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -271901,7 +272629,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -272292,6 +273021,7 @@
       "shapes": [],
       "entities": [],
       "functions": [],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -272317,7 +273047,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -272329,7 +273060,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -273643,6 +274375,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -273703,7 +274436,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -273724,7 +274458,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -273771,7 +274506,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -273800,7 +274536,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -273830,7 +274567,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -273874,7 +274612,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -274212,6 +274951,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -274246,7 +274986,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -282610,6 +283351,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [
@@ -282744,7 +283486,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -282756,7 +283499,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -282768,7 +283512,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -282780,7 +283525,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -282823,7 +283569,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -282887,7 +283634,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -282922,7 +283670,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -282979,7 +283728,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -283028,7 +283778,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -283069,7 +283820,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -283110,7 +283862,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -283151,7 +283904,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -283189,7 +283943,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -283210,7 +283965,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -283265,7 +284021,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -283294,7 +284051,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -283306,7 +284064,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -283318,7 +284077,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -283339,7 +284099,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -285922,6 +286683,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -285979,7 +286741,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -286030,7 +286793,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -286080,7 +286844,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -286124,7 +286889,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -286182,7 +286948,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -286220,7 +286987,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -286272,7 +287040,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -286309,7 +287078,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -286330,7 +287100,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -288411,6 +289182,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -288436,7 +289208,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -288457,7 +289230,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -288519,7 +289293,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -288560,7 +289335,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -288620,7 +289396,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -288683,7 +289460,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -288718,7 +289496,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -288783,7 +289562,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -288795,7 +289575,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         }
       ]
     },
@@ -290263,6 +291044,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -290309,7 +291091,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -290351,7 +291134,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -291070,6 +291854,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -291095,7 +291880,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -291130,7 +291916,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -291172,7 +291959,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -291200,7 +291988,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -291254,7 +292043,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -291283,7 +292073,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -291326,7 +292117,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -291334,7 +292126,7 @@
       "name": "Examples.GroupAndRank",
       "isExtern": false,
       "evidence": {
-        "cc": 9,
+        "cc": 8,
         "coverage": {
           "byExample": 2,
           "byProofOnly": 0,
@@ -291359,7 +292151,7 @@
           {
             "id": {
               "owner": "Examples.GroupAndRank.TotalFor",
-              "line": 86,
+              "line": 80,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -291392,7 +292184,7 @@
           {
             "id": {
               "owner": "Examples.GroupAndRank.TotalFor",
-              "line": 86,
+              "line": 80,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -291594,39 +292386,6 @@
         ]
       },
       "outcomeOwners": [
-        {
-          "target": "Examples.GroupAndRank.Placeholder",
-          "kind": "function",
-          "declaration": "Examples.GroupAndRank.Placeholder",
-          "cc": 1,
-          "evidence": {
-            "cc": 1,
-            "coverage": {
-              "byExample": 0,
-              "byProofOnly": 0,
-              "sampledOnly": 0,
-              "unverifiedOnly": 0,
-              "dead": 0,
-              "none": 0
-            },
-            "mutation": {
-              "variants": 0,
-              "byRow": 0,
-              "byDefect": 0,
-              "byAnalysis": 0,
-              "byProof": 0,
-              "equivalentZ3": 0,
-              "equivalentExhaustive": 0,
-              "survivors": 0,
-              "noIndependentOracle": 0,
-              "unassessed": 0
-            },
-            "outcomes": [],
-            "variants": []
-          },
-          "lines": 1,
-          "outcomes": 0
-        },
         {
           "target": "Examples.GroupAndRank.Row",
           "kind": "function",
@@ -291882,7 +292641,7 @@
               {
                 "id": {
                   "owner": "Examples.GroupAndRank.TotalFor",
-                  "line": 86,
+                  "line": 80,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -291915,7 +292674,7 @@
               {
                 "id": {
                   "owner": "Examples.GroupAndRank.TotalFor",
-                  "line": 86,
+                  "line": 80,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -292129,69 +292888,6 @@
       "entities": [],
       "functions": [
         {
-          "name": "Placeholder",
-          "docs": "The placeholder row a reporting feed uses for everything it could not\nattribute. It is not a media channel, so it never ranks.",
-          "kind": "pure",
-          "visibility": "public",
-          "returns": "String",
-          "obligations": {
-            "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
-            "rejections": [],
-            "missing": []
-          },
-          "params": [],
-          "rule": {
-            "kind": "formula",
-            "text": {
-              "kind": "shown",
-              "text": "\"long tail\""
-            }
-          },
-          "verifications": [
-            {
-              "name": "the placeholder key",
-              "result": {
-                "kind": "verified"
-              },
-              "assertions": [
-                {
-                  "inputs": [],
-                  "inputTypes": [],
-                  "expected": {
-                    "kind": "compares",
-                    "op": "==",
-                    "value": {
-                      "kind": "shown",
-                      "text": "\"long tail\"",
-                      "type": "String"
-                    }
-                  },
-                  "taken": [],
-                  "example": {
-                    "reference": {
-                      "target": "Examples.GroupAndRank.Placeholder",
-                      "entry": "Placeholder_the_placeholder_key",
-                      "kind": "row"
-                    },
-                    "line": 29,
-                    "column": 5,
-                    "result": {
-                      "kind": "verified"
-                    },
-                    "execution": "returned",
-                    "observed": {
-                      "kind": "shown",
-                      "text": "\"long tail\""
-                    }
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
           "name": "Row",
           "docs": "A row, built from the two fields the ranking reads. Keeps the verify rows\nbelow short enough to read as claims rather than as construction.",
           "kind": "pure",
@@ -292265,7 +292961,7 @@
                       "entry": "Row_carries_its_media_and_impressions",
                       "kind": "row"
                     },
-                    "line": 39,
+                    "line": 33,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -292345,7 +293041,7 @@
                       "entry": "GroupingKey_two_spellings_of_one_channel_share_a_key_Case1",
                       "kind": "row"
                     },
-                    "line": 52,
+                    "line": 46,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -292388,7 +293084,7 @@
                       "entry": "GroupingKey_two_spellings_of_one_channel_share_a_key_Case2",
                       "kind": "row"
                     },
-                    "line": 53,
+                    "line": 47,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -292423,7 +293119,7 @@
             "kind": "formula",
             "text": {
               "kind": "shown",
-              "text": "row.Impressions > 0 && GroupingKey(row) != Placeholder()"
+              "text": "row.Impressions > 0 && GroupingKey(row) != Placeholder"
             }
           },
           "verifications": [
@@ -292468,7 +293164,7 @@
                       "entry": "Counts_a_zeroimpression_row_does_not_count",
                       "kind": "row"
                     },
-                    "line": 63,
+                    "line": 57,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -292519,7 +293215,7 @@
                       "entry": "Counts_the_placeholder_does_not_count_whatever_its_case",
                       "kind": "row"
                     },
-                    "line": 66,
+                    "line": 60,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -292570,7 +293266,7 @@
                       "entry": "Counts_an_ordinary_row_counts",
                       "kind": "row"
                     },
-                    "line": 69,
+                    "line": 63,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -292623,7 +293319,7 @@
                 },
                 "outcome": {
                   "owner": "Examples.GroupAndRank.TotalFor",
-                  "line": 86,
+                  "line": 80,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -292640,7 +293336,7 @@
                 },
                 "outcome": {
                   "owner": "Examples.GroupAndRank.TotalFor",
-                  "line": 86,
+                  "line": 80,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -292688,7 +293384,7 @@
                   "taken": [
                     {
                       "owner": "Examples.GroupAndRank.TotalFor",
-                      "line": 86,
+                      "line": 80,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -292700,7 +293396,7 @@
                       "entry": "TotalFor_an_absent_key_totals_zero",
                       "kind": "row"
                     },
-                    "line": 80,
+                    "line": 74,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -292753,7 +293449,7 @@
                   "taken": [
                     {
                       "owner": "Examples.GroupAndRank.TotalFor",
-                      "line": 86,
+                      "line": 80,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -292765,7 +293461,7 @@
                       "entry": "TotalFor_a_present_key_reads_its_total",
                       "kind": "row"
                     },
-                    "line": 83,
+                    "line": 77,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -292853,7 +293549,7 @@
                   "taken": [
                     {
                       "owner": "Examples.GroupAndRank.TotalFor",
-                      "line": 86,
+                      "line": 80,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -292865,7 +293561,7 @@
                       "entry": "Accumulate_adds_to_the_keys_running_total",
                       "kind": "row"
                     },
-                    "line": 95,
+                    "line": 89,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -292941,14 +293637,14 @@
                   "taken": [
                     {
                       "owner": "Examples.GroupAndRank.TotalFor",
-                      "line": 86,
+                      "line": 80,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
                     },
                     {
                       "owner": "Examples.GroupAndRank.TotalFor",
-                      "line": 86,
+                      "line": 80,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -292960,7 +293656,7 @@
                       "entry": "Totals_sums_the_two_spellings_into_one_entry",
                       "kind": "row"
                     },
-                    "line": 109,
+                    "line": 103,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -293011,7 +293707,7 @@
                       "entry": "Totals_drops_the_rows_that_do_not_count",
                       "kind": "row"
                     },
-                    "line": 114,
+                    "line": 108,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -293099,14 +293795,14 @@
                   "taken": [
                     {
                       "owner": "Examples.GroupAndRank.TotalFor",
-                      "line": 86,
+                      "line": 80,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
                     },
                     {
                       "owner": "Examples.GroupAndRank.TotalFor",
-                      "line": 86,
+                      "line": 80,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -293118,7 +293814,7 @@
                       "entry": "TopMedia_ranks_descending_and_cuts_to_the_top_n",
                       "kind": "row"
                     },
-                    "line": 131,
+                    "line": 125,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -293173,7 +293869,7 @@
                   "taken": [
                     {
                       "owner": "Examples.GroupAndRank.TotalFor",
-                      "line": 86,
+                      "line": 80,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -293185,7 +293881,7 @@
                       "entry": "TopMedia_a_cut_past_the_end_keeps_everything",
                       "kind": "row"
                     },
-                    "line": 134,
+                    "line": 128,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -293244,7 +293940,7 @@
                   "taken": [
                     {
                       "owner": "Examples.GroupAndRank.TotalFor",
-                      "line": 86,
+                      "line": 80,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -293256,7 +293952,7 @@
                       "entry": "TopMedia_a_cut_at_zero_keeps_nothing",
                       "kind": "row"
                     },
-                    "line": 137,
+                    "line": 131,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -293269,12 +293965,52 @@
           ]
         }
       ],
+      "constants": [
+        {
+          "name": "Placeholder",
+          "visibility": "public",
+          "docs": "The key a reporting feed gives every row it could not attribute. It is\nnot a media channel, so it never ranks.",
+          "type": "String",
+          "definition": {
+            "kind": "shown",
+            "text": "\"long tail\"",
+            "type": "String"
+          },
+          "value": {
+            "kind": "shown",
+            "text": "\"long tail\"",
+            "type": "String"
+          }
+        }
+      ],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
       "project": "examples",
       "sourceFile": "GroupAndRank.trulic",
       "declarationLinks": [
+        {
+          "target": {
+            "module": "Examples.GroupAndRank",
+            "kind": "const",
+            "name": "Placeholder",
+            "anchor": "/declarations/const/506c616365686f6c646572"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
         {
           "target": {
             "module": "Examples.GroupAndRank",
@@ -293343,7 +294079,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -293359,12 +294096,6 @@
               "kind": "function",
               "name": "GroupingKey",
               "anchor": "/declarations/function/47726f7570696e674b6579"
-            },
-            {
-              "module": "Examples.GroupAndRank",
-              "kind": "function",
-              "name": "Placeholder",
-              "anchor": "/declarations/function/506c616365686f6c646572"
             }
           ],
           "calledBy": [
@@ -293397,6 +294128,14 @@
                   }
                 }
               ]
+            }
+          ],
+          "reads": [
+            {
+              "module": "Examples.GroupAndRank",
+              "kind": "const",
+              "name": "Placeholder",
+              "anchor": "/declarations/const/506c616365686f6c646572"
             }
           ]
         },
@@ -293446,35 +294185,8 @@
                 }
               ]
             }
-          ]
-        },
-        {
-          "target": {
-            "module": "Examples.GroupAndRank",
-            "kind": "function",
-            "name": "Placeholder",
-            "anchor": "/declarations/function/506c616365686f6c646572"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [
-            {
-              "module": "Examples.GroupAndRank",
-              "kind": "function",
-              "name": "Counts",
-              "anchor": "/declarations/function/436f756e7473"
-            }
           ],
-          "types": [
-            {
-              "text": "String",
-              "parts": [
-                {
-                  "text": "String"
-                }
-              ]
-            }
-          ]
+          "reads": []
         },
         {
           "target": {
@@ -293517,7 +294229,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -293591,7 +294304,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -293656,7 +294370,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -293735,7 +294450,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -293764,7 +294480,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -294196,6 +294913,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -294221,7 +294939,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -297346,6 +298065,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -297371,7 +298091,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -297392,7 +298113,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -297449,7 +298171,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -297476,7 +298199,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -297531,7 +298255,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -297566,7 +298291,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -297587,7 +298313,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -299646,6 +300373,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -299671,7 +300399,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -299683,7 +300412,8 @@
           "usedBy": [],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -299704,7 +300434,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -299733,7 +300464,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -299754,7 +300486,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -299789,7 +300522,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -303980,6 +304714,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [
@@ -304015,7 +304750,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -304040,7 +304776,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -304064,7 +304801,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -304088,7 +304826,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -304111,7 +304850,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -304134,7 +304874,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -304148,7 +304889,8 @@
           ],
           "calls": [],
           "calledBy": [],
-          "types": []
+          "types": [],
+          "reads": []
         },
         {
           "target": {
@@ -304198,7 +304940,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -304466,6 +305209,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [
         {
           "kind": "contextualDefault",
@@ -304506,7 +305250,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     },
@@ -309957,6 +310702,7 @@
           ]
         }
       ],
+      "constants": [],
       "trust": [],
       "badge": "verified",
       "usedBy": [],
@@ -309982,7 +310728,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -310003,7 +310750,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -310080,7 +310828,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -310148,7 +310897,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -310204,7 +310954,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -310246,7 +310997,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -310281,7 +311033,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -310316,7 +311069,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         },
         {
           "target": {
@@ -310345,7 +311099,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "reads": []
         }
       ]
     }
@@ -310699,9 +311454,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "693a3a2c442d7ff753f0c6be4637cfd6644f3175fc5ce52039fd637a9de0a796",
-    "logicDigest": "e153ccc9c54b0121f160b082b580a1bba965d758e3ce9a2ed7c28467dbe8e9bd",
+    "sourceDigest": "a5b388c0aeacfd3451b0fa3450aa7764b44ca2216d769125e2df24444089d531",
+    "logicDigest": "2e9a3f43cb656b1c6cd5dbcfafea0ef7c8d727e624a1f8b041f43aa2f34dc4b2",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "693a3a2c442d7ff753f0c6be4637cfd6644f3175fc5ce52039fd637a9de0a796"
+    "evidenceRevision": "a5b388c0aeacfd3451b0fa3450aa7764b44ca2216d769125e2df24444089d531"
   }
 }

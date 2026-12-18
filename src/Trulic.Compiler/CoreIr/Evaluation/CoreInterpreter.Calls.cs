@@ -954,6 +954,38 @@ internal sealed partial class CoreInterpreter
 
     // ── Examples ────────────────────────────────────────────────────────────────────────────────────────────────
 
+    private readonly Dictionary<string, object?> _constants = new(StringComparer.Ordinal);
+
+    private readonly HashSet<string> _evaluatingConstants = new(StringComparer.Ordinal);
+
+    /// <summary>The value of the module constant <paramref name="module"/>.<paramref name="name"/>: its initializer
+    /// runs on the first read and records into no row, and every later read of this interpreter gets that value. A
+    /// refusal points at <paramref name="at"/>, or at the initializer when no read site is given.</summary>
+    internal object? ConstantValue(string module, string name, CoreNode? at = null)
+    {
+        var key = $"{module}.{name}";
+        if (_constants.TryGetValue(key, out var known))
+            return known;
+        if (_program.Declaration(module, name) is not ({ } owner, CoreConstant constant))
+            throw at is null
+                ? new InvalidOperationException($"the constant {key} has no core IR")
+                : Refuse(at, $"the constant {key} has no core IR");
+        at ??= constant.Value;
+        if (!_evaluatingConstants.Add(key))
+            throw Refuse(at, $"the constant {key} reads itself");
+        try
+        {
+            var frame = new Frame(owner, CoreProgram.FrameSizeOf(constant.Locals));
+            var value = VerificationContext.Unrecorded(() => Settle(Eval(constant.Value, frame), constant.Type, owner.Analysis));
+            _constants[key] = value;
+            return value;
+        }
+        finally
+        {
+            _evaluatingConstants.Remove(key);
+        }
+    }
+
     private readonly Dictionary<string, object?> _examples = new(StringComparer.Ordinal);
 
     private object? ExampleValue(BoundType? owner, string name, CoreNode at, Frame frame)

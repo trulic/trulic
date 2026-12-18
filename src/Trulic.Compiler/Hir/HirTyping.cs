@@ -240,6 +240,10 @@ internal sealed partial class HirTyping
                     // A union's own block (#744): the state is the union value.
                     Aggregate(union, unionName, [], [], unionTransitions, union.TypeParams);
                     break;
+                case ConstDeclarationSyntax { Value: { } value, Type: { } constType } constant:
+                    Slot(value, _analysis.BindType(constType));
+                    Source(value, $"constant '{constant.Name}'");
+                    break;
             }
         }
     }
@@ -4352,6 +4356,12 @@ internal sealed partial class HirTyping
 
         private void PathPrefixes(QualifiedNameExpressionSyntax path, ImmutableDictionary<string, Symbol> env)
         {
+            if (!ValueHead(path.Parts, env, _current) && typer.ConstantRoot(path.Parts) is { } constant)
+            {
+                _typed.RecordPathConstantRoot(path.Location, constant);
+                if (constant.Type is { } constantType)
+                    _typed.RecordPathPrefix(path.Location, constant.Parts, constantType);
+            }
             for (var count = path.Parts.Count - 1; count >= 2; count--)
             {
                 IReadOnlyList<string> prefixParts = [.. path.Parts.Take(count)];
@@ -4418,6 +4428,8 @@ internal sealed partial class HirTyping
                 node.Location),
             Symbol.Capability capability when Capabilities.DeclaredType(capability.Name) is { } slot =>
                 _analysis.BindType(slot),
+            Symbol.Declaration declaration when typer.ConstantNamed(declaration.Module, declaration.Name) is { Type: { } constType } =>
+                _analysis.BindTypeIn(constType, declaration.Module),
             _ => null,
         };
 
@@ -7094,7 +7106,7 @@ internal sealed partial class HirTyping
                     : bound;
             if (site is { } here && here.Binders.Contains(idName)) return new Symbol.Parameter(idName);
             if (VariantOf(idName, expected) is { } variant) return variant;
-            return DeclarationNamed(idName);
+            return ConstantSymbol(idName) ?? DeclarationNamed(idName);
         }
 
         return name switch
@@ -7433,6 +7445,15 @@ internal sealed partial class HirTyping
                 read = _analysis.MemberTypeOf(read, parts[i]);
             return new Symbol.Member(read, last) { ExampleOwner = rooted };
         }
+        if (ConstantRoot(parts) is { } constantRoot)
+        {
+            var read = constantRoot.Type;
+            for (var i = constantRoot.Parts; i < parts.Count - 1 && read is not null; i++)
+                read = ConstantHop(read, parts[i]);
+            return new Symbol.Member(read, last);
+        }
+        if (QualifiedConstants.TryGetValue(string.Join(".", parts), out var qualifiedConstant))
+            return qualifiedConstant is null ? null : new Symbol.Declaration(qualifiedConstant, last);
         if (QualifiedFunctions.TryGetValue(string.Join(".", parts), out var qualifiedFunction))
             return qualifiedFunction is null ? null : new Symbol.Declaration(qualifiedFunction, last);
         if ((_analysis.ConstructType(prefix) ?? _analysis.ImportQualifiedType(prefix)) is { } ownerType
@@ -7454,6 +7475,113 @@ internal sealed partial class HirTyping
         if (parts.Count >= 2 && ResolvePath([.. parts.Take(parts.Count - 1)], env, site) is not null)
             return new Symbol.Member(null, last);
         return null;
+    }
+
+    private Dictionary<string, List<(string Module, ConstDeclarationSyntax Constant)>>? _constants;
+
+    private Dictionary<string, List<(string Module, ConstDeclarationSyntax Constant)>> Constants
+    {
+        get
+        {
+            if (_constants is not null) return _constants;
+            _constants = new Dictionary<string, List<(string, ConstDeclarationSyntax)>>(StringComparer.Ordinal);
+            foreach (var visible in _analysis.VisibleModules)
+                foreach (var constant in DeclarationsOf(visible).OfType<ConstDeclarationSyntax>())
+                {
+                    if (constant.Name is not { } name) continue;
+                    if (!_constants.TryGetValue(name, out var list))
+                        _constants[name] = list = [];
+                    list.Add((visible.Name, constant));
+                }
+            return _constants;
+        }
+    }
+
+    /// <summary>The constant a bare name reads: this module's, else the one constant of that name an import brings.</summary>
+    private Symbol.Declaration? ConstantSymbol(string name)
+    {
+        if (!Constants.TryGetValue(name, out var candidates)) return null;
+        var own = candidates.FirstOrDefault(c => string.Equals(c.Module, _module.Name, StringComparison.Ordinal));
+        if (own.Constant is not null) return new Symbol.Declaration(own.Module, name);
+        var imports = ImportsOf(_module);
+        var imported = candidates.Where(c => imports.Any(import =>
+            string.Equals(import.ModulePath, c.Module, StringComparison.Ordinal)
+            && ImportBindings.Brings(import, c.Constant))).ToList();
+        return imported.Count == 1 ? new Symbol.Declaration(imported[0].Module, name) : null;
+    }
+
+    /// <summary>The type of one hop of a path off a constant, typed as <c>MemberSymbolType</c> types a hop off a
+    /// value. A constant's members depend on its type alone, so the hop reads no scope.</summary>
+    private BoundType? ConstantHop(BoundType owner, string member) =>
+        _analysis.MemberTypeOf(owner, member)
+        ?? _reader.SynthesizeMember(owner, member, NoLocation, NoSiteScope, EmptyTypes, null, _analysis, null)
+        ?? HirReader.AliasValue(owner, member, _analysis);
+
+    // A typed scope with no names: member typing opens type-gated members, such as those of `Bytes`, only for one.
+    // Every use shares it, so its collections refuse a write.
+    private static readonly TypedScope NoSiteScope = new(
+        ImmutableDictionary<string, string>.Empty, ImmutableDictionary<string, WrittenType>.Empty,
+        ImmutableDictionary<string, BoundType>.Empty, ImmutableHashSet<string>.Empty);
+
+    /// <summary>The module constant that a proper prefix of <paramref name="parts"/> reads, the shortest first, and
+    /// its declared type. A type name keeps its reading as a type.</summary>
+    internal (int Parts, Symbol.Declaration Constant, BoundType? Type)? ConstantRoot(IReadOnlyList<string> parts)
+    {
+        for (var count = 1; count < parts.Count; count++)
+        {
+            var constant = count == 1
+                ? _analysis.ConstructType(parts[0]) is null ? ConstantSymbol(parts[0]) : null
+                : QualifiedConstants.TryGetValue(string.Join(".", parts.Take(count)), out var module) && module is not null
+                    ? new Symbol.Declaration(module, parts[count - 1])
+                    : null;
+            if (constant is not null)
+                return (count, constant, ConstantNamed(constant.Module, constant.Name) is { Type: { } written }
+                    ? _analysis.BindTypeIn(written, constant.Module)
+                    : null);
+        }
+        return null;
+    }
+
+    internal ConstDeclarationSyntax? ConstantNamed(string module, string name) =>
+        Constants.TryGetValue(name, out var candidates)
+            ? candidates.FirstOrDefault(c => string.Equals(c.Module, module, StringComparison.Ordinal)).Constant
+            : null;
+
+    private Dictionary<string, string?>? _qualifiedConstants;
+
+    /// <summary>Each qualified spelling of a constant (<c>Module.Name</c>, an import's alias or last segment) and the
+    /// module that declares it; null where two modules answer one spelling.</summary>
+    private Dictionary<string, string?> QualifiedConstants
+    {
+        get
+        {
+            if (_qualifiedConstants is not null) return _qualifiedConstants;
+            var index = new Dictionary<string, string?>(StringComparer.Ordinal);
+            void Offer(string key, string module)
+            {
+                if (index.TryGetValue(key, out var seen))
+                {
+                    if (!string.Equals(seen, module, StringComparison.Ordinal)) index[key] = null;
+                    return;
+                }
+                index[key] = module;
+            }
+            foreach (var constant in DeclarationsOf(_module).OfType<ConstDeclarationSyntax>())
+                if (constant.Name is { } name)
+                    Offer(_module.Name + "." + name, _module.Name);
+            foreach (var import in ImportsOf(_module))
+            {
+                if (import.ModulePath is not { } modulePath
+                    || _analysis.ModuleNamed(modulePath) is not { } source
+                    || ReferenceEquals(source, _module))
+                    continue;
+                foreach (var constant in DeclarationsOf(source).OfType<ConstDeclarationSyntax>())
+                    if (constant.Name is { } name && ImportBindings.Brings(import, constant))
+                        foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                            Offer(qualifier + "." + name, source.Name);
+            }
+            return _qualifiedConstants = index;
+        }
     }
 
     private Dictionary<string, List<(string Module, FunctionDeclarationSyntax Function)>>? _functions;

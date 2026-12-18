@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.56 — Module constants (#1674)
+
+- Each module has a `constants` list. An entry gives the name, the visibility, the declared type, the initializer as `definition`, the computed `value`, and the tags.
+- `value` is absent when the value has no literal spelling, such as a record, or when the build cannot compute it. `value` and `definition` are redacted when the constant carries a protected tag or reads a protected value. In `definition`, a value that a field with a redacting tag holds is redacted, and `value` is then redacted too.
+- Each entry of `declarationLinks` has `reads`: the constants that the declaration reads. A target of kind `const` points into `constants`.
+
 ## 0.55 — Tag redaction (#1859)
 
 - On tag declarations and in `tagGovernance[].declaredIn[]`, the Boolean `redacts` replaces the `blocks` list.

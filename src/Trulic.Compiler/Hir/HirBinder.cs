@@ -229,6 +229,11 @@ internal sealed partial class HirBinder
             tag.Node, tag.Name ?? "", tag.Propagates, tag.Redacts, BindFields(tag.Fields)),
         FunctionDeclarationSyntax function => BindFunction(function),
         ProjectionDeclarationSyntax projection => BindProjection(projection),
+        ConstDeclarationSyntax constant => new BoundConstDecl(
+            constant.Node, constant.Name ?? "", constant.Visibility, DocOf(constant.Doc),
+            constant.Type is { } constType ? BindDeclaredType(constType) : MissingTypeRef(constant.Location),
+            BindTags(constant.Tags),
+            constant.Value is { } value ? BindExpr(value) : MissingExpr(constant.Location)),
         _ => new BoundUnknownDecl(declaration.Node),
     });
 

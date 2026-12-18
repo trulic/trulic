@@ -28,8 +28,11 @@ public static partial class DocSystemBuilder
             Add("shape", module.Shapes.Select(d => d.Name));
             Add("entity", module.Entities.Select(d => d.Name));
             Add("function", module.Functions.Select(d => d.Name));
+            Add("const", module.Constants.Select(d => d.Name));
         }
-        var targets = candidates.GroupBy(t => (t.Module, Function: t.Kind == "function", t.Name))
+        // Constants share the function namespace (TRULIC2003 refuses a clash), and types have their own, so a type
+        // and a constant of one name are two targets; two declarations in one namespace link to neither.
+        var targets = candidates.GroupBy(t => (t.Module, Value: t.Kind is "function" or "const", t.Name))
             .Where(group => group.Count() == 1 && uniqueModules.Contains(group.Key.Module)).Select(group => group.Single()).Where(t => t.Kind != "tag")
             .ToDictionary(t => (t.Module, t.Kind, t.Name));
         // The call graph still reads the written modules (#1651).
@@ -44,6 +47,11 @@ public static partial class DocSystemBuilder
                 && (from.Module == to.Module || importableFunctions.Contains((to.Module, to.Name))))
             .Distinct().ToList();
         var references = CrossModuleGraph.Build(modules, context.HirOfDeclaring);
+        var constantReaders = modules
+            .SelectMany(module => module.Declarations.SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundConstReference>()
+                .Select(read => (Constant: read.Symbol as BoundDeclarationSymbol, Reader: module.Name)))
+            .Where(read => read.Constant is not null && read.Constant.Module != read.Reader)
+            .ToLookup(read => (read.Constant!.Module, read.Constant.Name), read => read.Reader);
         var results = new List<DocModule>();
         for (var moduleIndex = 0; moduleIndex < built.Count; moduleIndex++)
         {
@@ -55,18 +63,26 @@ public static partial class DocSystemBuilder
                          .OrderBy(t => t.Kind, StringComparer.Ordinal).ThenBy(t => t.Name, StringComparer.Ordinal))
             {
                 var declaration = source.Declarations.Single(d => d is not (BoundProjectionDecl or BoundUnknownDecl)
-                    && (d is BoundFunctionDecl) == (target.Kind == "function") && d.Name == target.Name);
+                    && (d is BoundFunctionDecl) == (target.Kind == "function") && (d is BoundConstDecl) == (target.Kind == "const")
+                    && d.Name == target.Name);
                 var types = DisplayedTypes(source, declaration).GroupBy(t => t.Spelling, StringComparer.Ordinal)
                     .OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => TypeText(g.First())).ToList();
-                var users = target.Kind == "function"
-                    ? calls.Where(e => e.To == target && e.From!.Module != target.Module).Select(e => e.From!.Module)
-                    : references.Where(e => e.Module == target.Module && e.Name == target.Name).SelectMany(e => e.ReferencedBy);
+                var users = target.Kind switch
+                {
+                    "function" => calls.Where(e => e.To == target && e.From!.Module != target.Module).Select(e => e.From!.Module),
+                    "const" => constantReaders[(target.Module, target.Name)],
+                    _ => references.Where(e => e.Module == target.Module && e.Name == target.Name).SelectMany(e => e.ReferencedBy),
+                };
                 links.Add(new(target, users.Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList(),
                     Ordered(calls.Where(e => e.From == target).Select(e => e.To!)),
                     Ordered(calls.Where(e => e.To == target).Select(e => e.From!)), types)
                 {
                     Listing = withheld.Contains(module.Name) || documented?.Contains(module.Name) == false
                         ? null : DocListing.Of(declaration),
+                    Reads = Ordered(HirWalk.DescendantsAndSelf(declaration).OfType<BoundConstReference>()
+                        .Select(read => read.Symbol is BoundDeclarationSymbol constant
+                            && targets.TryGetValue((constant.Module, "const", constant.Name), out var found) ? found : null)
+                        .OfType<DocDeclarationTarget>()),
                 });
             }
             results.Add(module with
@@ -113,6 +129,7 @@ public static partial class DocSystemBuilder
     private static IEnumerable<BoundTypeRef> DisplayedTypes(BoundModule module, BoundDecl declaration) => declaration switch
     {
         BoundTypeAliasDecl d => [d.Base],
+        BoundConstDecl d => [d.Type],
         BoundTraitDecl d => d.Fields.Select(f => f.Type),
         BoundUnionDecl d => d.TypeCases.Concat(d.Variants.SelectMany(v => v.Fields.Select(f => f.Type))),
         BoundErrorDecl d => module.EffectiveVariantsOf(d).SelectMany(v => v.Fields.Select(f => f.Type)),

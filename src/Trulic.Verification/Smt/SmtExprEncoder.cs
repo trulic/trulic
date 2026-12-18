@@ -684,6 +684,8 @@ internal sealed class SmtExprEncoder
                 Condition: HeldExactly(value), Kind: DefectKind.NonRepresentableConversion));
             return value;
         }
+        if (node is BoundConstReference { Symbol: BoundDeclarationSymbol constant })
+            return EncodeConstant(constant, expectedBaseType);
         if (node.WrittenName is { } name)
         {
             if (env.TryGetValue(name, out var bound))
@@ -842,6 +844,27 @@ internal sealed class SmtExprEncoder
             current = EncodeProjection(current, path[i]);
         }
         return current;
+    }
+
+    /// <summary>A constant read as the scalar the build established for it, local or imported alike, so a proof
+    /// over a threshold does not depend on where the threshold is declared.</summary>
+    private Expr EncodeConstant(BoundDeclarationSymbol constant, string? expectedBaseType)
+    {
+        if (Hir is null || !Hir.TryConstantValue(constant, out var value))
+            throw new EncoderUnknownException($"the constant `{constant.Name}` has no value the build established");
+        while (value is Trulic.Compiler.CoreIr.Evaluation.EvaluatedAlias alias)
+            value = alias.Value;
+        var real = expectedBaseType is "Rational" or "Decimal";
+        return value switch
+        {
+            bool truth => _ctx.MkBool(truth),
+            long or int or System.Numerics.BigInteger => _ctx.MkNumeral(
+                Convert.ToString(value, CultureInfo.InvariantCulture)!, real ? _ctx.RealSort : _ctx.IntSort),
+            decimal number => _ctx.MkReal(number.ToString(CultureInfo.InvariantCulture)),
+            Trulic.Runtime.Rational number => _ctx.MkReal(number.ToString()),
+            _ => throw new EncoderUnknownException(
+                $"the constant `{constant.Name}` holds a value this encoder does not state as a term"),
+        };
     }
 
     private Expr EncodeLiteral(BoundLiteral lit, string? expectedBaseType) => lit.Kind switch

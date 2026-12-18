@@ -238,6 +238,16 @@ internal sealed record BoundProjectionDecl(
 
 internal sealed record BoundWhenHandler(SyntaxNode Syntax, string Variant, string Binding, BoundBlock Body) : BoundNode(Syntax);
 
+/// <summary>A module constant: <c>const Name: Type = value</c>. <see cref="Tags"/> are the tags written before it.</summary>
+internal sealed record BoundConstDecl(
+    SyntaxNode Syntax,
+    string Name,
+    Visibility Visibility,
+    string? Doc,
+    BoundTypeRef Type,
+    ImmutableArray<BoundTag> Tags,
+    BoundExpr Value) : BoundDecl(Syntax, Name, Visibility, Doc);
+
 /// <summary>A declaration kind this binder does not model.</summary>
 internal sealed record BoundUnknownDecl(SyntaxNode Syntax) : BoundDecl(Syntax, "", Visibility.Public, null);
 

@@ -23,26 +23,6 @@ _Project: `examples`_
 
 ## Functions
 
-<a id="/declarations/function/506c616365686f6c646572"></a>
-
-### `pure Placeholder`(): `String`
-
-The placeholder row a reporting feed uses for everything it could not
-attribute. It is not a media channel, so it never ranks.
-
-**Rule:** `"long tail"`
-
-**Called by Trulic functions:** [Examples.GroupAndRank.Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473)
-
-**Verified behaviors:**
-
-- **the placeholder key** _[verified]_ — listed examples checked
-  - `()` == "long tail" _[verified]_ — returned `"long tail"`
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** no variants
-
 <a id="/declarations/function/526f77"></a>
 
 ### `pure Row`(media: `String`, impressions: `Integer`): [MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)
@@ -92,11 +72,13 @@ it without already knowing how the rule groups.
 Whether a row counts toward the ranking: it must carry impressions, and it
 must not be the placeholder.
 
-**Rule:** `row.Impressions > 0 && GroupingKey(row) != Placeholder()`
+**Rule:** `row.Impressions > 0 && GroupingKey(row) != Placeholder`
 
-**Calls:** [Examples.GroupAndRank.GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579), [Examples.GroupAndRank.Placeholder](Examples.GroupAndRank.md#/declarations/function/506c616365686f6c646572)
+**Calls:** [Examples.GroupAndRank.GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579)
 
 **Called by Trulic functions:** [Examples.GroupAndRank.Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73)
+
+**Reads constants:** [Examples.GroupAndRank.Placeholder](Examples.GroupAndRank.md#/declarations/const/506c616365686f6c646572) = `"long tail"`
 
 **Verified behaviors:**
 
@@ -246,6 +228,19 @@ than there are yields everything rather than a defect.
 
 **Mutation:** no variants
 
+## Constants
+
+<a id="/declarations/const/506c616365686f6c646572"></a>
+
+### `Placeholder`
+
+The key a reporting feed gives every row it could not attribute. It is
+not a media channel, so it never ranks.
+
+**Type:** `String`
+
+**Value:** `"long tail"`
+
 ## Shapes
 
 <a id="/declarations/shape/4d65646961496d7072657373696f6e"></a>
@@ -262,7 +257,7 @@ One media channel's measured traffic.
 
 ## Module evidence
 
-**Evidence:** 2 outcomes · 2 by rows · CC 9
+**Evidence:** 2 outcomes · 2 by rows · CC 8
 
 **Mutation:** 4 variants · 4 by rows
 

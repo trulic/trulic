@@ -7,7 +7,7 @@ namespace Trulic.Lsp.Handlers;
 
 public static class DocumentSymbolExtractor
 {
-    // Internal so LspPolicyAdapterTests can pin the full 12-construct mapping.
+    // Internal so LspPolicyAdapterTests can pin the full 13-construct mapping.
     internal static SymbolKind KindFor(OutlineDecl decl) => decl.SymbolRendering() switch
     {
         LspSymbolKind.Variants.Module => SymbolKind.Module,
@@ -15,6 +15,7 @@ public static class DocumentSymbolExtractor
         LspSymbolKind.Variants.Enum => SymbolKind.Enum,
         LspSymbolKind.Variants.Interface => SymbolKind.Interface,
         LspSymbolKind.Variants.Function => SymbolKind.Function,
+        LspSymbolKind.Variants.Constant => SymbolKind.Constant,
         LspSymbolKind.Variants.TypeParameter => SymbolKind.TypeParameter,
         LspSymbolKind.Variants.Key => SymbolKind.Key,
         LspSymbolKind.Variants.Field => SymbolKind.Field,
@@ -54,6 +55,7 @@ public static class DocumentSymbolExtractor
         ErrorDeclarationSyntax e => Symbol(e, OutlineDecl.Error, e.Variants.Select(v => Symbol(v, OutlineDecl.Variant))),
         TraitDeclarationSyntax t => Symbol(t, OutlineDecl.Trait, t.Fields.Select(f => Symbol(f, OutlineDecl.Field))),
         FunctionDeclarationSyntax f => Symbol(f, OutlineDecl.Function),
+        ConstDeclarationSyntax c => Symbol(c, OutlineDecl.Constant),
         TypeAliasDeclarationSyntax a => Symbol(a, OutlineDecl.TypeAlias),
         TagDeclarationSyntax tag => Symbol(tag, OutlineDecl.Tag),
         _ => null,

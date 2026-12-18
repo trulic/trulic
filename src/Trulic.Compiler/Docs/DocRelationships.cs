@@ -3,7 +3,7 @@ using System.ComponentModel;
 namespace Trulic.Compiler.Docs;
 
 public sealed record DocDeclarationTarget(string Module,
-    [property: Description("Declaration kind; `alias` names an entry in the module's `types` section.")]
+    [property: Description("Declaration kind; `alias` names an entry in the module's `types` section, and `const` an entry in its `constants` section.")]
     string Kind, string Name, string Anchor);
 
 public sealed record DocTypePart(string Text, [property: DocOptional] DocDeclarationTarget? Target);
@@ -22,4 +22,7 @@ public sealed record DocDeclarationLinks(
     IReadOnlyList<DocTypeText> Types)
 {
     internal IReadOnlyList<DocLexeme>? Listing { get; init; }
+
+    [Description("The module constants the declaration reads, its checks, rules and verify blocks included. Sorted by module, then name. Empty when it reads none.")]
+    public IReadOnlyList<DocDeclarationTarget> Reads { get; init; } = [];
 }

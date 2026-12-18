@@ -202,6 +202,7 @@ public static class HoverProvider
             TraitDeclarationSyntax t => FormatTrait(t),
             TypeAliasDeclarationSyntax a => FormatTypeAlias(a),
             FunctionDeclarationSyntax f => FormatFunction(f),
+            ConstDeclarationSyntax c => FormatConstant(c),
             TagDeclarationSyntax tag => FormatTag(tag),
             _ => null,
         };
@@ -491,6 +492,19 @@ public static class HoverProvider
             if (f.Doc is null) sb.Append('\n');
             sb.Append("\n**Trusted because:** ").Append(because).Append('\n');
         }
+        return sb.ToString();
+    }
+
+    private static string FormatConstant(ConstDeclarationSyntax c)
+    {
+        var sb = new StringBuilder();
+        sb.Append("```trulic\n");
+        if (c.Visibility == Visibility.Private) sb.Append("private ");
+        sb.Append("const ").Append(c.Name).Append(": ").Append(c.Type?.Name)
+          .Append(" = ").Append(c.Value is { } value ? Trulic.Compiler.Formatting.Formatter.FormatExpressionNode(value.Node) : "");
+        sb.AppendLine();
+        sb.Append("```");
+        AppendDocComment(sb, c.Doc);
         return sb.ToString();
     }
 

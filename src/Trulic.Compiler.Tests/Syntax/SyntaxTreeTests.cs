@@ -388,6 +388,7 @@ public class SyntaxTreeTests
         FunctionDeclarationSyntax => SyntaxKind.FunctionDeclaration,
         TagDeclarationSyntax => SyntaxKind.TagDeclaration,
         ProjectionDeclarationSyntax => SyntaxKind.ProjectionDeclaration,
+        ConstDeclarationSyntax => SyntaxKind.ConstDeclaration,
         _ => throw new InvalidOperationException(declaration.GetType().Name),
     };
 

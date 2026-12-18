@@ -25,6 +25,7 @@ internal sealed class BoundFacts
     private readonly NodeTable<ImmutableArray<BoundType?>> _lambdaParameters = new();
     private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
     private readonly Dictionary<SourceLocation, (int Parts, Symbol.Variant Case)> _pathPrefixCases = new();
+    private readonly Dictionary<SourceLocation, (int Parts, Symbol.Declaration Constant, BoundType? Type)> _pathConstantRoots = new();
     private readonly Dictionary<SourceLocation, int> _caseMemberLacks = new();
     private readonly HashSet<SourceLocation> _rejectionHeads = new();
     private readonly Dictionary<SourceLocation, (int Parts, BoundTypeIdentity.Declared Owner)> _pathPrefixRejections = new();
@@ -769,6 +770,14 @@ internal sealed class BoundFacts
 
     internal void RecordPathPrefixCase(SourceLocation at, int parts, Symbol.Variant variant) =>
         _pathPrefixCases[at] = (parts, variant);
+
+    /// <summary>The module constant the first parts of a dotted name read, such as <c>Limits</c> in
+    /// <c>Limits.Upper</c> or <c>L.Limits</c> in <c>L.Limits.Upper</c>, when the rest reads its members.</summary>
+    internal (int Parts, Symbol.Declaration Constant, BoundType? Type)? PathConstantRootOf(SourceLocation at) =>
+        _pathConstantRoots.TryGetValue(at, out var root) ? root : null;
+
+    internal void RecordPathConstantRoot(SourceLocation at, (int Parts, Symbol.Declaration Constant, BoundType? Type) root) =>
+        _pathConstantRoots[at] = root;
 
     internal int? CaseMemberLackOf(SourceLocation at) =>
         _caseMemberLacks.TryGetValue(at, out var member) ? member : null;

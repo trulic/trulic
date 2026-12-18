@@ -1,0 +1,441 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>Module constants (#1674): the value the build computes, the refusals at the constant, and how an import
+/// reaches a constant.</summary>
+public sealed class ModuleConstantTests
+{
+    private static IReadOnlyList<Diagnostic> Errors(params string[] sources)
+    {
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+        return SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+    }
+
+    private static string Show(Diagnostic d) => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}";
+
+    private const string Limits = """
+        module Demo.Limits
+
+        /// The limit that the thresholds derive from.
+        const BaseLimit: Integer = 10
+
+        const ApprovalLimit: Integer = Doubled(BaseLimit)
+
+        private const Hidden: Integer = 5
+
+        const Other: Integer = 1
+
+        const Fig: Integer = 7
+
+        pure Doubled(n: Integer): Integer
+          verify "doubles" {
+            (3) == 6
+          }
+        {
+          return n * 2
+        }
+        """;
+
+    [Fact]
+    public void A_constant_computed_through_a_helper_and_another_constant_has_one_value()
+    {
+        var modules = new[] { TrulicParser.Parse(Limits) };
+        Assert.Empty(Errors(Limits));
+        var bound = HirBinder.Bind(modules)[0];
+
+        Assert.True(bound.TryConstantValue(new BoundDeclarationSymbol("Demo.Limits", "ApprovalLimit"), out var value));
+        Assert.Equal(20L, value);
+    }
+
+    [Fact]
+    public void A_cycle_through_constants_or_a_helper_is_TRULIC2210_at_each_constant()
+    {
+        var errors = Errors("""
+            module Demo.Cycles
+
+            const A: Integer = B + 1
+
+            const B: Integer = A + 1
+
+            const ViaHelper: Integer = Helper()
+
+            pure Helper(): Integer
+              verify "helper" {
+                () == 1
+              }
+            {
+              return ViaHelper + 1
+            }
+
+            shape Band {
+              Low: Integer
+              High: Integer
+            }
+
+            const Wide: Band = Band { Low: 1, High: Wide.Low + 1 }
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC2210 3:1 Constant 'A' reads itself: A → B → A",
+                "TRULIC2210 5:1 Constant 'B' reads itself: B → A → B",
+                "TRULIC2210 7:1 Constant 'ViaHelper' reads itself: ViaHelper → Helper → ViaHelper",
+                "TRULIC2210 22:1 Constant 'Wide' reads itself: Wide → Wide",
+            ],
+            errors.Where(d => d.Code is DiagnosticCodes.ConstantCycle or DiagnosticCodes.ConstantWithoutValue).Select(Show));
+    }
+
+    [Fact]
+    public void A_value_the_build_cannot_compute_is_TRULIC2211_and_names_no_value()
+    {
+        var errors = Errors("""
+            module Demo.Refused
+
+            type Small: Integer
+              check value < 100 rejects TooBig
+
+            error Problem { Fail }
+
+            @Secret
+            const Pin: Small = 4711
+
+            const Zero: Integer = 0
+
+            const Ratio: Rational = 7 / Zero
+
+            const Escapes: Integer = MayFail(1)
+
+            const Handled: Integer = match MayFail(1) {
+              Problem.Fail => 0
+              n => n
+            }
+
+            const WhenBuilt: Instant = Stamp()
+
+            pure MayFail(n: Integer): Integer
+              rejects Problem
+              check n > 0 rejects Problem.Fail
+              verify "may fail" {
+                (1) == 1
+                (0) rejects Problem.Fail
+              }
+            {
+              return n
+            }
+
+            contextual Stamp(): Instant
+              using [Moment]
+              verify "stamp" {
+                () == "2026-01-01T00:00:00Z"
+              }
+            {
+              return Moment
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC2211 9:20 Constant 'Pin' has no value: a value fails a check of its type and rejects Demo.Refused.Small.TooBig",
+                "TRULIC2211 13:25 Constant 'Ratio' has no value: it divides by zero",
+                "TRULIC2211 15:26 Constant 'Escapes' has no value: a rejection of 'MayFail' (Problem) escapes it; handle it with `match`",
+                "TRULIC2211 22:28 Constant 'WhenBuilt' has no value: it calls the contextual function 'Stamp', which reads a capability",
+            ],
+            errors.Select(Show));
+        Assert.DoesNotContain(errors, d => d.Message.Contains("4711", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_example_value_or_a_bypassed_transitions_block_is_refused_in_a_constant()
+    {
+        var errors = Errors("""
+            module Demo.Governed
+
+            union Status {
+              Draft
+              Paid
+            }
+
+            shape Card {
+              Number: Integer
+
+              example Sample {
+                Number: 4
+              }
+            }
+
+            shape Order {
+              Status: Status
+
+              transitions on Status {
+                Pay: Draft => Paid
+              }
+            }
+
+            union Deletion {
+              NotAttempted
+              Deleted
+
+              transitions {
+                init NotAttempted
+                Complete: NotAttempted => Deleted
+              }
+            }
+
+            const FromExample: Card = Card.Sample
+
+            const ThroughAnother: Integer = FromExample.Number
+
+            const Forged: Order = Order { Status: Status.Paid }
+
+            const Done: Deletion = Deletion.Deleted
+
+            const Start: Deletion = Deletion.NotAttempted
+            """);
+
+        Assert.Equal(
+            [
+                (DiagnosticCodes.ExampleReferencedInProduction, 34),
+                (DiagnosticCodes.GovernedCreationNotAllowed, 38),
+                (DiagnosticCodes.GovernedCreationStateNotInitial, 40),
+            ],
+            errors.Select(d => (d.Code, d.Location.Line)).OrderBy(e => e.Line));
+    }
+
+    [Fact]
+    public void An_import_reaches_a_constant_through_each_spelling_it_declares()
+    {
+        var errors = Errors(Limits, """
+            module Demo.Policy
+
+            import Demo.Limits as L { ApprovalLimit, Fig }
+
+            const Fig: Integer = 3
+
+            pure Sum(): Integer
+              verify "sum" {
+                () == 20 + 20 + 20 + 3 + 7
+              }
+            {
+              return ApprovalLimit + L.ApprovalLimit + Demo.Limits.ApprovalLimit + Fig + L.Fig
+            }
+            """);
+
+        Assert.Empty(errors);
+    }
+
+    /// <summary>Each hop of a member path off a constant is typed as a hop off a value is, `.Value` of an alias and a
+    /// member of `Bytes` included, also inside another constant's value.</summary>
+    [Fact]
+    public void A_member_path_off_a_constant_reads_through_an_alias_value()
+    {
+        var errors = Errors("""
+            module Demo.Codes
+
+            type Code: String
+
+            const C: Code = "abc"
+
+            const K: Bytes = Bytes.FromHex("0102ff")
+
+            const Width: Integer = K.Reverse.Length
+
+            pure Local(n: Integer): Boolean
+              verify "local" {
+                (3) == true
+              }
+            {
+              return n == C.Value.Length && n == K.Reverse.Length && n == Width
+            }
+            """, """
+            module Demo.Reads
+
+            import Demo.Codes as K { C }
+
+            pure Imported(n: Integer): Boolean
+              verify "imported" {
+                (3) == true
+              }
+            {
+              return n == K.C.Value.Length && n == Demo.Codes.C.Value.Length && n == C.Value.Length
+            }
+            """);
+
+        Assert.Empty(errors.Select(Show));
+    }
+
+    [Fact]
+    public void A_left_out_or_private_constant_is_refused_on_every_spelling()
+    {
+        var errors = Errors(Limits, """
+            module Demo.Bad
+
+            import Demo.Limits as L { ApprovalLimit }
+
+            pure LeftOut(): Integer
+              verify "left out" {
+                () == 3
+              }
+            {
+              return L.Other + Other + Demo.Limits.Other
+            }
+
+            pure Private(): Integer
+              verify "private" {
+                () == 15
+              }
+            {
+              return L.Hidden + Hidden + Demo.Limits.Hidden
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC2002 10:10 'L.Other' names no constant: 'L' is a module qualifier, and the module it names declares no constant 'Other' this module can see, or the import's list does not name it.",
+                "TRULIC2002 10:20 Value 'Other' is not defined",
+                "TRULIC2002 10:28 'Demo.Limits.Other' names no constant: 'Demo.Limits' is a module qualifier, and the module it names declares no constant 'Other' this module can see, or the import's list does not name it.",
+                "TRULIC2002 18:10 'L.Hidden' names no constant: 'L' is a module qualifier, and the module it names declares no constant 'Hidden' this module can see, or the import's list does not name it.",
+                "TRULIC2002 18:21 Value 'Hidden' is not defined",
+                "TRULIC2002 18:30 'Demo.Limits.Hidden' names no constant: 'Demo.Limits' is a module qualifier, and the module it names declares no constant 'Hidden' this module can see, or the import's list does not name it.",
+            ],
+            errors.Select(Show).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_listed_private_constant_is_TRULIC2176()
+    {
+        var errors = Errors(Limits, """
+            module Demo.Lists
+
+            import Demo.Limits { Hidden }
+            """);
+
+        Assert.Equal(
+            ["TRULIC2176 3:1 'Hidden' is private to module 'Demo.Limits': another module cannot import it"],
+            errors.Select(Show));
+    }
+
+    /// <summary>A local name keeps its meaning over an import spelling (ADR-0070), so a constant named like the alias
+    /// reads its own members, and the refusal names the member the constant lacks, not the module.</summary>
+    [Fact]
+    public void A_constant_named_like_an_import_alias_reads_its_own_members()
+    {
+        var errors = Errors(Limits, """
+            module Demo.Shadow
+
+            import Demo.Limits as L
+
+            shape Pair {
+              Other: Integer
+            }
+
+            const L: Pair = Pair { Other: 100 }
+
+            pure Reads(n: Integer): Boolean
+              verify "reads" {
+                (1) == true
+              }
+            {
+              return n < L.Other || n < L.BaseLimit
+            }
+            """);
+
+        Assert.Equal(
+            ["TRULIC2123 16:31 Member 'BaseLimit' is not declared for this value"],
+            errors.Select(Show));
+    }
+
+    [Fact]
+    public void A_constant_and_a_function_cannot_share_a_name()
+    {
+        var errors = Errors("""
+            module Demo.Clash
+
+            const Limit: Integer = 1
+
+            pure Limit(): Integer
+              verify "limit" {
+                () == 1
+              }
+            {
+              return 1
+            }
+            """);
+
+        Assert.Equal(
+            ["TRULIC2003 5:1 Duplicate declaration 'Limit': a constant and a function share one namespace"],
+            errors.Select(Show));
+    }
+
+    [Fact]
+    public void A_value_of_the_wrong_type_is_refused()
+    {
+        var errors = Errors("""
+            module Demo.Typed
+
+            const Limit: Integer = "twenty"
+
+            const Key: Bytes = Bytes.FromHex("01")
+
+            const Raw: Integer = Bytes.FromHex("01")
+
+            const Copy: Boolean = Key
+
+            const Width: Integer = PlusOne(Key)
+
+            const Zero: Integer = 0
+
+            const Ratio: Rational = 7 / Zero
+
+            pure PlusOne(n: Integer): Integer
+              verify "adds one" {
+                (2) == 3
+              }
+            {
+              return n + 1
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC2211 15:25 Constant 'Ratio' has no value: it divides by zero",
+                "TRULIC2115 3:24 a `String` cannot fill the `Integer` slot required here by constant 'Limit': a `String` is not an `Integer`, and this language defines no conversion between them.",
+                "TRULIC2115 7:22 a `Bytes` cannot fill the `Integer` slot required here by constant 'Raw': a `Bytes` is not an `Integer`, and this language defines no conversion between them.",
+                "TRULIC2115 9:23 a `Bytes` cannot fill the `Boolean` slot required here by constant 'Copy': a `Bytes` is not a `Boolean`, and this language defines no conversion between them.",
+                "TRULIC2115 11:32 a `Bytes` cannot fill the `Integer` slot required here by parameter 'n' of function 'PlusOne': a `Bytes` is not an `Integer`, and this language defines no conversion between them.",
+            ],
+            errors.Select(Show));
+    }
+
+    [Fact]
+    public void A_constant_without_its_type_or_its_value_is_a_parse_error_that_shows_the_form()
+    {
+        var (module, diagnostics) = TrulicParser.TryParse("module Demo.Bad\n\nconst NoType = 1\n\nconst NoValue: Integer\n");
+        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+
+        Assert.Null(module);
+
+        Assert.Equal(
+            [
+                "TRULIC1001 3:14 expected `:` after the constant name `NoType`, found `=`",
+                "TRULIC1001 5:23 expected `=` to give the constant `NoValue` its value, found end of line",
+            ],
+            errors.Select(Show));
+        Assert.All(errors, d => Assert.Equal("constants are written `const Name: Type = value`", d.Help));
+    }
+
+    [Fact]
+    public void The_formatter_writes_a_constant_in_canonical_form()
+    {
+        const string written = "module Demo.Format\n\n/// The limit.\nprivate   const Limit :Integer=   10*2\n@PII\nconst  Contact: String =\"a\"\n";
+
+        Assert.Equal(
+            "module Demo.Format\n\n/// The limit.\nprivate const Limit: Integer = 10 * 2\n\n@PII\nconst Contact: String = \"a\"\n",
+            Trulic.Compiler.Formatting.Formatter.Format(written).Output);
+    }
+}

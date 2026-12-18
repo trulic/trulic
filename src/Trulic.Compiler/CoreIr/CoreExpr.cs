@@ -36,10 +36,11 @@ internal enum CoreSymbolKind
     Member,
     Transition,
     Intrinsic,
+    Constant,
 }
 
 /// <summary>A name of a declaration-level thing used as a value: a function, a nullary case, an enum member, an
-/// example, or a built-in.</summary>
+/// example, a module constant, or a built-in.</summary>
 internal sealed record CoreSymbolRef(CoreOrigin Origin, BoundType? Type, CoreSymbolKind Kind, string Name, BoundSymbol Symbol)
     : CoreExpr(Origin, Type);
 

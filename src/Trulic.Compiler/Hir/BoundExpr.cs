@@ -66,6 +66,11 @@ internal sealed record BoundCapabilityReference(SyntaxNode Syntax, BoundType? Ty
 internal sealed record BoundFunctionReference(SyntaxNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
     : BoundReference(Syntax, Type, Name, Symbol);
 
+/// <summary>A read of a module constant, bare (<c>Limit</c>) or qualified (<c>Policy.Limit</c>). Its symbol is the
+/// <see cref="BoundDeclarationSymbol"/> of the constant.</summary>
+internal sealed record BoundConstReference(SyntaxNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
 /// <summary>A name of a type declaration, such as the head of a construction.</summary>
 internal sealed record BoundTypeNameReference(SyntaxNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
     : BoundReference(Syntax, Type, Name, Symbol);

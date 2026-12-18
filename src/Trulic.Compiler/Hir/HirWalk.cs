@@ -64,6 +64,11 @@ internal static class HirWalk
             case BoundTagDecl tag:
                 AddAll(tag.Fields, destination);
                 break;
+            case BoundConstDecl constant:
+                destination.Add(constant.Type);
+                AddAll(constant.Tags, destination);
+                destination.Add(constant.Value);
+                break;
             case BoundFunctionDecl function:
                 AddAll(function.Parameters, destination);
                 destination.Add(function.ReturnType);

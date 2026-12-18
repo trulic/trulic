@@ -230,6 +230,7 @@ public static class CSharpEmitter
         var shapes = hir.DeclarationsOf<Hir.BoundShapeDecl>().ToList();
         var entities = hir.DeclarationsOf<Hir.BoundEntityDecl>().ToList();
         var functions = hir.DeclarationsOf<Hir.BoundFunctionDecl>().ToList();
+        var constants = hir.DeclarationsOf<Hir.BoundConstDecl>().ToList();
 
         var moduleLookup = lookupForNamespaces
             ?? BuildModuleLookup([module]);
@@ -366,8 +367,8 @@ public static class CSharpEmitter
 
         var rejectingFunctions = ExternContracts.RejectingFunctions(traitSource);
 
-        // Emit functions as a static class per module
-        if (functions.Count > 0)
+        // Emit functions and constants as a static class per module
+        if (functions.Count > 0 || constants.Count > 0)
         {
             // Infer emit types from function bodies and transitive calls
             var inferredEmits = IntentInferrer.InferEmits(module, allModules, lookupForNamespaces);
@@ -380,6 +381,11 @@ public static class CSharpEmitter
             writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
             using (writer.Block($"public {classModifiers} class {className}"))
             {
+                foreach (var decl in constants)
+                {
+                    writer.WriteRendered(ConstantEmitter.Emit(decl, emitContext, docCrefs, session));
+                    writer.WriteLine();
+                }
                 foreach (var decl in functions)
                 {
                     if (FunctionEmitter.ChannelsOf(session, decl) is { Groups.Count: > 1 } channels)
@@ -460,6 +466,7 @@ public static class CSharpEmitter
             names.UnionWith(declaration switch
             {
                 Hir.BoundFunctionDecl function => FunctionEmitter.EmittedMemberNames(function),
+                Hir.BoundConstDecl constant => [constant.Name, ConstantEmitter.HolderName(constant.Name)],
                 Hir.BoundTypeAliasDecl alias => TypeEmitter.EmittedMemberNames(alias),
                 Hir.BoundShapeDecl shape => ShapeEmitter.EmittedMemberNames(shape),
                 Hir.BoundEntityDecl entity => EntityEmitter.EmittedMemberNames(entity),
