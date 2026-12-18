@@ -34,7 +34,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [4.2 Signature & Return Types](#42-signature--return-types)
   - [4.3 Operators See Plain Values](#43-operators-see-plain-values)
   - [4.4 Capability Access](#44-capability-access-in-contextual-functions)
-  - [4.6 Implicit Input Binding (The Facade)](#46-implicit-input-binding-the-facade)
+  - [4.6 Typed .NET calls](#46-typed-net-calls)
   - [4.7 Decision Tables](#47-decision-tables-combinatorial-logic)
   - [4.8 Arithmetic Division and Rounding](#48-arithmetic-division-and-rounding)
 - [5. With Expressions & Immutable Updates](#5-with-expressions--immutable-updates)
@@ -64,9 +64,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
 - **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per `contextual` function, not globally available.
 - **Valid by Construction**: Domain types are valid by construction. If a value exists inside Trulic, it is guaranteed to be valid. Invalid data may only exist outside Trulic at the host boundary.
-- **Implicit Input Binding**: The language model assumes an implicit input-binding phase at the host boundary. Host code may pass primitives (strings, numbers) that map to simple aliases or DTOs. Complex shapes must be explicitly constructed or mapped by the host. Inputs are parsed and validated before function execution.
-- **Boundary Enforcement (Input Guards)**: Tooling is expected to validate every Trulic Alias or Shape parameter via deep recursive validation before core execution. Invalid inputs are rejected immediately with the standard validation error result.
-- **Output Guards**: Type invariants are enforced at the return boundary of functions via deep recursive validation.
+- **Typed .NET calls**: The host builds domain values before it calls a rule ([§4.6](#46-typed-net-calls)). See §3.3 and §3.6 for the checks at entry.
 
 ## 2. File Structure & Modules
 
@@ -83,7 +81,7 @@ namesake in the same or another imported module. Intrinsic members keep their
 name beside a private namesake. A public declaration
 cannot expose a private type in its signature, fields, cases or rejection
 contract (`TRULIC2177`). A public shape may fulfil a private trait. Private
-declarations emit as internal C# declarations and have no host facade.
+declarations emit as internal C# declarations.
 
 A bare `extern` remains library-internal and importable by other Trulic modules;
 `public extern` also exposes a host wrapper (ADR-0005). `private extern` is
@@ -2186,9 +2184,7 @@ Aliases impart semantic meaning to primitives and enforce validation logic. All 
 
 - **Syntax**: `type <Name>: <BaseType> check <Condition> rejects <Error>`
 - **Condition**: a `Boolean`, or an alias of one. A condition of another type is `TRULIC2004` at the condition, here and in a function's or an arrow's `check`, and so is an `if` condition (`if (n)` over an `Integer`) or an operand of `&&`, `||` or `!` (`n && true`), at that operand.
-- **Host Mapping (Proposed)**: Map to a host-language value type that wraps the validated value.
-  - **Host Boundary**: At the boundary between host code and Trulic, tooling can provide an implicit input-binding phase that validates primitives before the Trulic function executes.
-  - **Internal Invariant**: Once created, a constrained alias always holds a valid value. The type system guarantees validity.
+- **Host type**: The generated .NET value type wraps the base value. Use `Create` to handle a failed check before a call ([§4.6](#46-typed-net-calls)).
 
 ```trulic
 type ZipCode: String
@@ -4369,8 +4365,8 @@ operand.
 - **Generic envelopes.** `Option`, `Result`, and user-defined envelopes
   (§3.9.5) derive equality from their type arguments' declared equality:
   `Some(a) == Some(b)` exactly when `a == b` under `a`'s declared equality;
-  `None == None`; `Ok`/`Error` compare payloads the same way and never equal
-  each other. `Some(e)` of a value has the type `Option<T>`, where `T` is the
+  `None == None`. Two stored results compare their payloads the same way
+  when both hold successes or both hold errors. A success never equals an error. `Some(e)` of a value has the type `Option<T>`, where `T` is the
   type of `e`, so `let o = Some(xs.Last)` over a `List<Option<Integer>>` is an
   `Option<Option<Integer>>`, and `o == Some(Some(4))` compiles (#1131). A
   constant payload, as in `Some(4)`, takes its type from the other operand,
@@ -4672,7 +4668,7 @@ shape Customer {
 }
 
 // ✅ Valid: Generic types in function signatures
-pure ProcessOrders(orders: List<Order>): Result<Receipt, OrderError>
+pure ProcessOrders(orders: List<Order>): Receipt rejects OrderError
 
 // ✅ Valid: Concrete usage of user-defined generic envelopes
 pure GetOrders(userId: Uuid): Page<Order>
@@ -4688,7 +4684,7 @@ The following generic types are provided as **language intrinsics**:
 | Generic Type   | Purpose                                | Variants/Methods                         |
 | :------------- | :------------------------------------- | :--------------------------------------- |
 | `Option<T>`    | Represents optional values (no `null`) | `Some(T)`, `None`                        |
-| `Result<T, E>` | Represents operations that may fail    | `Ok(T)`, `Error(E)`                      |
+| `Result<T, E>` | A stored success or error | See [§4.1](#extern-functions) for extern returns |
 | `List<T>`      | Immutable sequence of values           | `.get()`, `.map()`, `.filter()`, `.fold()`, etc. |
 | `Map<K, V>`    | Immutable key-value dictionary         | `.get()`, `.containsKey()`, `.set()`, `.Keys`, `.Values` |
 
@@ -4723,14 +4719,6 @@ shape ShoppingCart {
 **In Functions:**
 
 ```trulic ignore
-/// Validates a list of orders and returns successful validations.
-/// Failed validations are logged but don't stop processing.
-pure ValidateOrders(
-  orders: List<Order>
-): List<Result<Order, OrderError>> {
-  return orders.map(order => ValidateOrder(order))
-}
-
 /// Finds a product by SKU in the catalog.
 /// Returns None if product doesn't exist.
 pure FindProduct(
@@ -4750,11 +4738,6 @@ shape OrderBatch {
   Orders: List<Order>
   Results: List<Result<Receipt, OrderError>>
   Metadata: Option<Map<String, String>>
-}
-
-// ✅ Valid: Using in verifications
-verify "Order Validation" {
-  ([Order.Draft, Order.Confirmed]) is { length: 2 }
 }
 ```
 
@@ -4944,25 +4927,16 @@ match maybeEmail {
 }
 ```
 
-**Result<T, E> (Error Handling):**
+**Stored results and rejections.** A field, parameter or alias can hold an
+existing `Result<T, E>`. A container such as `List<Result<T, E>>` can carry
+those values, including as a function return. A stored result passes on
+whole (§3.10). A Trulic body has no `Ok` or `Error` constructor.
 
-```trulic ignore
-pure ProcessOrder(order: Order): Receipt
-  rejects OrderError
-{
-  // Function returns receipt or rejects OrderError
-  if (order.Items.Length == 0) {
-    reject OrderError.EmptyOrder
-  }
-  return generateReceipt(order)
-}
-
-// Implicit unwrapping in verifications
-verify "Process Order" {
-  (Order.Valid) == Receipt.Standard  // Implicitly unwraps success
-  (Order.Empty) rejects OrderError.EmptyOrder  // Matches that rejection member (§6.1.3)
-}
-```
+A function with a body declares its success type and names its rejections
+with `rejects`. Its `return` gives the success value. Use `reject` or a
+`check … rejects` clause for a rejection. A call in a `map` callback must
+handle a rejection there (§4.2). It does not collect results automatically.
+See [§4.6](#46-typed-net-calls) for a rule and its .NET caller.
 
 **List<T> (Collections):** the operations are the intrinsic members of §3.12.
 `sum`, `count`, `min` and `max` are the aggregates; `fold` is the general form
@@ -5085,10 +5059,7 @@ not by method-style factories:
   `xs.fold([bill], (acc, x) => acc.add(card))` at a `List<Totalled>` runs
   when both shapes declare `Totalled`. A `verify … forall` row never reaches the host,
   so the same `[]` in one is not refused.
-- `Result<T, E>` — bodied functions never construct `Result` directly; a `rejects`
-  clause and a plain success return produce it (an explicit `Result<...>` return is
-  extern-only, `TRULIC2044`). Only an `extern`'s host implementation builds the
-  `Result` value.
+- `Result<T, E>` — see [§3.9.6](#396-working-with-generic-types) for stored results and [§4.1](#extern-functions) for extern returns.
 - `Map<K, V>` — the `Map<K, V> { key: value }` literal. The empty form seeds a
   `fold` (§3.9.6). The type arguments may be left to the typing pass, as in
   `Map { "a": 1 }` (§3.15.7).
@@ -6537,17 +6508,9 @@ contextual RecordTransfer(
 }
 ```
 
-**Host Mapping (Illustrative)**: Contextual functions can be emitted as static methods with capability parameters last as optional parameters. If not provided, the host runtime can supply them.
-
-```csharp
-public static Result<AuditLog, LogError> RecordTransfer(
-    Money amount,                   // User parameter
-    AccountId from,                 // User parameter
-    AccountId to,                   // User parameter
-    DateTimeOffset? moment = null,  // Moment capability
-    Guid? causeId = null            // CauseId capability
-)
-```
+The generated static method takes each capability after the domain parameters.
+The host supplies both `DateTimeOffset moment` and `Guid causeId` for this
+call ([ADR-0011](adr/0011-capabilities-required-host-supplied.md)).
 
 ### Extern Functions
 
@@ -6583,7 +6546,23 @@ The compiler emits the wrapper as a `public static partial class` with a renamed
 
 `ExternFault` is a built-in error union, available everywhere without an import, with the single variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`. Callers must handle or propagate that implicit rejection exactly like any other `rejects` flow, and exhaustiveness analysis includes the injected `Unexpected` variant. Externs *may* carry `verify` blocks without `forall` (executable test vectors against the bundled implementation), but not `verify … forall`: the SMT encoder cannot see through the host body, so a `forall` block on an extern is rejected with `TRULIC2043`. `pure` and `contextual` functions always require a body.
 
-The `Result<T,E>` return form is **extern-only**: the host implementation is what constructs the `Result` value. A non-extern function declaring a `Result<...>` return is rejected with **`TRULIC2044`** — Trulic bodies have no `Ok`/`Error` constructor syntax, so such a function could never produce its own return value. Non-extern functions express failure with a `rejects` clause, and the compiler wraps the declared (success) return type in `Result` automatically. Externs follow the same runtime shape even when the source signature is bare: the generated wrapper lifts success into `Result.Ok(...)` and converts caught exceptions into `Unexpected(...)`.
+Only an `extern` can declare `Result<T, E>` directly as its return type.
+Its C# implementation supplies the result. A bare-return extern's wrapper
+wraps success and converts a caught exception into `Unexpected`.
+For a function with a body, a direct `Result<…>` return type is **`TRULIC2044`**.
+Write `: T rejects E` (§4.2). The rule for [stored results](#396-working-with-generic-types)
+also permits a container of results as the success type.
+
+Even a function that already has a result cannot declare it as a direct
+return. This example fails with `TRULIC2044`.
+
+```trulic fails TRULIC2044
+module Docs.DirectResult
+
+private pure Copy(item: Result<Integer, String>): Result<Integer, String> {
+    return item
+}
+```
 
 **An extern result is re-checked.** The host can return an unchecked record or alias. The generated wrapper runs the [entry walk](#36-shapes-domain-records) inside its `try`. A failed check becomes the extern's `Unexpected` fault, with the type of the validation exception in `ExceptionType`, before Trulic reads the result.
 
@@ -6625,7 +6604,7 @@ public extern Sha256(data: Bytes): Sha256Digest
 
 ## 4.2 Signature & Return Types
 
-Functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability. A body is inferred against the signature ([§3.15](#315-type-inference)): each `return` is checked against the return type, and each argument against its parameter.
+A function with a body declares its success type and each rejection channel separately. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability. A body is inferred against the signature ([§3.15](#315-type-inference)): each `return` is checked against the return type, and each argument against its parameter.
 
 A function is a static method of its module's functions class, so a function
 without parameters (and, if it is `contextual`, without capabilities, each of
@@ -6972,7 +6951,7 @@ pure ValueSign(n: Integer): Integer
 ## 4.3 Operators See Plain Values
 
 Arithmetic and comparison operators always operate on **plain values**, never on
-`Result<T>`. There is no ambient operator lifting: `a + b`'s type and rejection
+`Result<T, E>`. There is no ambient operator lifting: `a + b`'s type and rejection
 behavior never depend on invisible context, in keeping with the language's
 explicitness stance.
 
@@ -7138,54 +7117,77 @@ A `forall` row is outside the rule. It never becomes host code,
 so a `contextual` call in one runs on the frozen capability values §6.5
 describes.
 
-## 4.6 Implicit Input Binding (The Facade)
+## 4.6 Typed .NET calls
 
-Trulic keeps function signatures clean by emitting a **facade** — a generated
-`<FunctionsClass>Facade` static class that binds host primitives to validated
-Trulic values before the core function runs. This section is the normative
-contract of what the facade emits.
+Call the static method on `<ModuleLeaf>Functions` with domain values.
+For a [constrained alias](#33-constrained-aliases-validated-types), call
+`Create` first so the host can handle an invalid input separately.
 
-**When a facade method exists.** One facade method is emitted per function that
-has at least one parameter whose declared type is a **constrained alias**. A
-function with no alias parameter gets no facade method (the core is already
-callable with host-native values); an `extern` is never wrapped.
+Here, zero fails the quantity check. Eleven is a valid quantity, but the
+rule refuses the order. Ten succeeds.
 
-**Signature.** Each alias parameter is flattened to the alias's **base host
-type** (`Quantity: Integer` becomes `long`); non-alias parameters keep their
-resolved type. For a `contextual` function the capability parameters are appended
-after the domain parameters as **required, non-nullable** arguments — `Moment` as
-`DateTimeOffset`, `CauseId` as `Guid`. The facade never manufactures a default
-capability (ADR-0011); omitting one is a host compile error.
+```trulic emit
+module Shop.Shipping
 
-**Validation is shallow and fail-fast.** For each alias parameter that carries
-`check` clauses the facade calls the alias's own `Validate` and returns on the
-**first** failure; it does not accumulate. The failure payload is a plain string
-(`"Invalid Quantity for parameter 'qty'"`). An alias with no checks is
-constructed directly with no guard. The facade validates alias scalars only — it
-does **not** deep-recurse into shape/entity parameters, and it does not call the
-accumulating parsers.
+type Quantity: Integer
+    check value > 0 rejects InvalidQuantity
+    verify "positive quantities" {
+        (0) rejects InvalidQuantity
+        (1) == 1
+    }
 
-**Return type.** Always `Result<TSuccess, TError>`:
+error OrderError {
+    LimitExceeded
+}
 
-- `TSuccess` is the bare return type `T`, or `DomainOutcome<T>` when the function
-  `emits` (the whole outcome — result plus intents — is the success payload).
-- `TError` is the declared rejection union `E` when the function `rejects` and has
-  no validated alias parameter; `object` when it both `rejects` and has a
-  validated alias (the string validation error and the domain rejection are two
-  channels); and `string` when the function has no `rejects` (validation errors
-  only).
+shape Receipt {
+    Units: Integer
+}
 
-```trulic ignore
-// Clean Trulic signature
-pure ShipOrder(order: Order, qty: Quantity): Receipt rejects OrderError
-// Emits a facade method roughly:
-//   Result<Receipt, object> ShipOrder(Order order, long qty)
-// qty is validated (Quantity.Validate) fail-fast; a failure returns
-// Result.Error("Invalid Quantity for parameter 'qty'"), never a throw.
+pure Ship(qty: Quantity): Receipt
+    rejects OrderError
+    check qty <= 10 rejects OrderError.LimitExceeded
+    verify "per order limit" {
+        (11) rejects OrderError.LimitExceeded
+        (10) is { Units: 10 }
+    }
+{
+    return Receipt { Units: qty }
+}
 ```
 
-**When you need all errors at once** — API responses, form rendering, batch
-imports — use the **accumulating parsers** (`Parse` / `ParseInput`). `Parse`
+The host chooses how to combine the two errors. This adapter keeps the
+specific reason in each case.
+
+```csharp
+using Shop.Shipping;
+using Trulic.Runtime;
+
+public abstract record Shipment
+{
+    public sealed record Invalid(Quantity.Rejection Reason) : Shipment;
+    public sealed record Refused(OrderError Reason) : Shipment;
+    public sealed record Sent(Receipt Receipt) : Shipment;
+
+    public static Shipment Submit(long raw)
+    {
+        Result<Quantity, Quantity.Rejection> qty = Quantity.Create(raw);
+        if (qty.IsError) return new Invalid(qty.Error);
+
+        Result<Receipt, OrderError> order = ShippingFunctions.Ship(qty.Value);
+        return order.IsError ? new Refused(order.Error) : new Sent(order.Value);
+    }
+}
+```
+
+For a rule with success type `T`, the generated method returns `T` or,
+when the rule can reject, `Result<T, E>`. In this example, `E` is `OrderError`.
+When rejections have several owners, `E` is the generated
+`<Function>Rejection` union ([§4.2](#42-signature--return-types)).
+When the rule emits, the success type in either signature becomes
+`DomainOutcome<T>` (§7.4). A rejection carries no events.
+
+**For raw input**, use the [boundary parsers](usage-guide.md#153-accumulating-boundary-validation). `Parse`
 returns `ParseResult<T>` and accepts raw input or an `Input<T>`. `ParseInput`
 (and `Input.From<T>` / `JsonSerializer.Deserialize<Input<T>>`) returns
 `Input<T>`, deferring required-field and cross-field checks until `input.Parse()`
@@ -8486,8 +8488,8 @@ The `verify` block states concrete success and rejection cases. The following
 function forms use the function's return and rejection contract; alias
 construction follows [§6.1.4](#614-alias-construction-verification).
 
-- **Default Behavior**: Implicitly asserts `Ok(Value)` and unwraps the value
-- **`rejects` Operator**: Asserts `Error(E)` with the member the row names, and the payload the row writes (§6.1.3)
+- A success row checks the returned value.
+- A `rejects` row checks the rejection member and any payload the row specifies (§6.1.3).
 - **Optional Description**: Provide a descriptive name for the verification block
 
 ```trulic ignore
@@ -8498,7 +8500,6 @@ pure Transfer(
 ): Accounts rejects TransferError
 
   verify "Account Transfers" {
-    // Success assertion - implicit Ok() unwrapping
     (100.00, "A", "B") == Accounts { Ledger: { "A": 900.00, "B": 600.00 } }
 
     // Error assertion - using rejects operator
@@ -8822,14 +8823,10 @@ Each block needs at least one assertion. An alias has no per-check row-count
 obligation; mutation analysis measures whether its rows distinguish changes to
 its checks. Specification rows do not change the alias's production Logic Hash.
 
-## 6.2 Implicit Unwrapping
+## 6.2 Success Rows
 
-Function success rows implicitly unwrap `Ok(Value)`, eliminating explicit `Result` handling:
-
-```trulic
-// Before (verbose): (input) is Ok(5)
-// After (concise): (input) == 5
-```
+Write the success value directly in the row. For example, `(10) is { Units: 10 }`
+checks the receipt in [§4.6](#46-typed-net-calls). A rejection fails that row.
 
 ## 6.3 Pattern Matching in Verifications
 
@@ -9310,17 +9307,15 @@ pure ProcessOrder(
 // Total: 5 rows, because no row takes two arms
 ```
 
-## 6.7 Replay Tokens (Logic Identity)
+## 6.7 Logic Hash
 
-To facilitate "Zero-Repro" debugging in production environments, the runtime supports generating Replay Tokens. To verify that the token matches the current code version, the token includes a Logic Hash.
+The [Logic Hash](../CONTEXT.md#verification) identifies the executable logic
+of a declaration, including the logic it calls. Changes to comments or
+`verify` rows leave that hash unchanged. The proof cache uses it to check
+whether a proof still applies. Mutation evidence also depends on the rows
+(§6.12).
 
-- **Trigger**: On any runtime defect or explicit failure logging in production.
-- **Format**: `TRULIC-v1::{ModuleHash}::{CommitSha}::{Base64ContextAndInputs}`.
-  - **ModuleHash**: SHA-256 of the compiled Trulic logic (host artifacts). Ensures the rules haven't changed.
-  - **CommitSha**: Git hash (if available) for source linking.
-  - **Payload**: The Context and Inputs.
-- **Usage**: Developers can paste this token into a test runner or IDE tool. If the Hash matches, a test instantiates with the captured inputs. If it mismatches, the tool warns that behavior may differ from production.
-- **Integration**: Replay tokens can be used to generate new test cases or reproduce failures locally using the standard test suite and debugging tools.
+For event replay, see [read models](#314-read-models).
 
 ## 6.8 The `fulfills` Keyword (Requirement Traceability)
 

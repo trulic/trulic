@@ -65,6 +65,53 @@ public sealed class BoundaryInputCasingJsonTests
         """;
 
     [Fact]
+    public void HostAdapter_SeparatesAliasRejectionFromRuleRejection()
+    {
+        var assembly = Compile("""
+            module Shop.Shipping
+
+            type Quantity: Integer
+              check value > 0 rejects InvalidQuantity
+
+            error OrderError { LimitExceeded }
+
+            shape Receipt { Units: Integer }
+
+            pure Ship(qty: Quantity): Receipt rejects OrderError
+              check qty <= 10 rejects OrderError.LimitExceeded
+              verify "per order limit" {
+                (11) rejects OrderError.LimitExceeded
+                (3) is { Units: 3 }
+              }
+            {
+              return Receipt { Units: qty }
+            }
+            """, config: null, extraHostSources: """
+            using Trulic.Runtime;
+
+            namespace Shop.Shipping;
+
+            // A host adapter can take the name the compiler used to reserve.
+            public static class ShippingFunctionsFacade
+            {
+                public static string Submit(long raw)
+                {
+                    Result<Quantity, Quantity.Rejection> qty = Quantity.Create(raw);
+                    if (qty.IsError && qty.Error == Quantity.InvalidQuantity) return "invalid";
+
+                    Result<Receipt, OrderError> order = ShippingFunctions.Ship(qty.Value);
+                    if (order.IsError && order.Error == OrderError.LimitExceeded) return "refused";
+                    return $"sent {order.Value.Units}";
+                }
+            }
+            """);
+
+        var submit = assembly.GetType("Shop.Shipping.ShippingFunctionsFacade")!.GetMethod("Submit")!;
+        Assert.Equal(["invalid", "refused", "sent 3"],
+            new long[] { 0, 11, 3 }.Select(raw => (string)submit.Invoke(null, [raw])!));
+    }
+
+    [Fact]
     public void InputT_IncompleteForm_TwoErrors_NestedSecret_CrossField_AndCorrection()
     {
         var assembly = Compile(FormModule, config: null, extraHostSources:

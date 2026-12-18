@@ -42,7 +42,7 @@ In Trulic, **tests are not separate from domain logic**. Verification blocks are
 Trulic focuses on making _domain-level_ failures explicit and visible in the type system.
 
 - **Null-Free Core**: Missing data is modeled using `Option<T>`.
-- **Business Errors as Data**: Expected domain failures are modeled using `Result<T, E>`.
+- **Business Errors as Data**: A rule declares its rejections with `rejects`. See [the .NET result](language-reference.md#46-typed-net-calls).
 
 Trulic does not attempt to universally mask low-level runtime defects (such as arithmetic overflow or invalid indexing). These remain programmer responsibilities and are treated as defects, not domain outcomes.
 
@@ -67,10 +67,8 @@ This prevents under-specified or "happy-path-only" domain logic from evolving un
 
 Trulic's fail-fast validation is correct for the domain core but problematic at boundaries where UX forms, APIs, and batch imports need accumulated error reporting.
 
-The language model distinguishes two validation artifacts for each type:
-
-- **Core Validator (`Validate`)**: Fail-fast validation used by Trulic constructors, function boundaries, and the domain core. It stops at the first failure to keep the domain model pure and efficient.
-- **Accumulating Parser (`Parse` / `ParseInput`)**: Gathers *all* validation errors across an object graph and returns a full error list anchored to structural paths. Intended for host-layer UX, API, and batch-import needs; it never changes the core execution model.
+- A constrained alias's `Create` method returns the alias or the first rejection.
+- The [boundary parser](../CONTEXT.md#architecture-vocabulary) collects errors at their input paths.
 
 Both surfaces are generated from the same Trulic source. The accumulating shape — `ParseError` (`Path`, `Code`, `Message`, `Meta`) and `ParseResult` (`Value`, `Errors`, `IsSuccess`) — is a binding contract:
 
@@ -118,7 +116,7 @@ Examples of prevented bugs:
 Trulic does not allow `null`.
 
 - Optional data is modeled with `Option<T>`
-- Business failures are modeled with `Result<T, E>`
+- A function names its domain errors in a `rejects` clause
 
 This makes all _domain-level_ failure paths visible in the type system and forces callers to handle them explicitly.
 
@@ -153,7 +151,7 @@ Trulic makes a clear distinction between:
 Domain errors:
 
 - Are part of the function contract
-- Are modeled using `Result` or `Option`
+- Reach the .NET caller through `Result` when a rule rejects
 - Must be handled explicitly
 
 Runtime defects:

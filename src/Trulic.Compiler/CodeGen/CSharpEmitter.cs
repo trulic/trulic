@@ -403,11 +403,6 @@ public static class CSharpEmitter
                 }
             }
             yield return ($"{className}.g.cs", Wrap(writer.ToString()));
-
-            var facadeBody = FacadeEmitter.Emit(
-                functions, types, className, emitContext, inferredEmits, emittedNamespace: ns, session);
-            if (facadeBody is not null)
-                yield return ($"{EmittedTypeNames.FacadeClass(className)}.g.cs", Wrap(facadeBody));
         }
 
         // Emit tags as attribute classes

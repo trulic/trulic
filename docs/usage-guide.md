@@ -252,7 +252,7 @@ pure Scale(xs: List<Integer>): List<Rational>
 }
 ```
 
-A .NET caller sees the same contract: the generated `SafeDiv` returns a `Result` that carries `MathError`, and `Scale` returns the list. A restriction that belongs to the input itself, such as a positive quantity, fits better as a constrained type on the parameter (§2), because the caller then cannot build an invalid value.
+A .NET caller gets a `Result` with `MathError` from `SafeDiv` and a list from `Scale`. A restriction on the input itself belongs on a constrained alias (§2). See [the .NET adapter](language-reference.md#46-typed-net-calls) for a quantity check and a separate order rejection.
 
 ### Built-in error types
 

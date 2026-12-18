@@ -242,13 +242,6 @@ public static class EmitNamespaceCollisionAnalyzer
         {
             var functionsClass = EmittedTypeNames.FunctionsClass(moduleName);
             emitted.Add(new SyntaxEmittedType(functionsClass, module, moduleName, module.Location, "the module's functions class"));
-
-            if (EmitsFunctionsFacade(module))
-            {
-                emitted.Add(new SyntaxEmittedType(
-                    EmittedTypeNames.FacadeClass(functionsClass), module, moduleName, module.Location,
-                    "the module's functions facade"));
-            }
         }
 
         if (emitsManifest)
@@ -264,20 +257,6 @@ public static class EmitNamespaceCollisionAnalyzer
         IReadOnlyList<string> typeParams, IReadOnlyList<ExampleBlockSyntax> examples, SourceLocation location)
     {
         emitted.Add(new SyntaxEmittedType(name, module, moduleName, location, $"the {kind} '{name}'", true, typeParams.Count));
-    }
-
-    private static bool EmitsFunctionsFacade(ModuleSyntax module)
-    {
-        var aliasNames = new HashSet<string>(
-            module.Declarations.OfType<TypeAliasDeclarationSyntax>().Select(a => a.Name).OfType<string>(),
-            StringComparer.Ordinal);
-        if (aliasNames.Count == 0)
-            return false;
-
-        return module.Declarations
-            .OfType<FunctionDeclarationSyntax>()
-            .Where(f => f.FunctionKind != FunctionKind.Extern)
-            .Any(f => f.Params.Any(p => p.Type?.Name is { } name && aliasNames.Contains(name)));
     }
 
     private static bool HasVerifyOrClaim(ModuleSyntax module)

@@ -117,9 +117,6 @@ public static class EmittedTypeNames
     public static string FunctionsClass(string moduleName) =>
         moduleName.Split('.')[^1] + "Functions";
 
-    public static string FacadeClass(string functionsClassName) =>
-        functionsClassName + "Facade";
-
     public const string ManifestClass = "__TrulicVerificationManifest";
 
     public const string ManifestSubNamespace = "Verification";

@@ -1425,13 +1425,10 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
-    public void Facade_RejectingFunction_NoValidatedAlias_TypedChannel_Compiles()
+    public void RejectingFunction_WithUncheckedAlias_Compiles()
     {
-        // A facade over a rejecting function whose alias param has no checks
-        // rides the function's typed `Result<T, U>` channel (not `object`).
-        // The emitted facade must compile under NRT-strict.
         AssertEmittedCodeCompiles("""
-            module Test.Facade
+            module Test.Labels
 
             type Label: String
 
@@ -2722,15 +2719,10 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
-    public void GovernanceTaggedFacadeParameter_Compiles()
+    public void GovernanceTaggedAliasParameter_Compiles()
     {
-        // #417: a `@PII`-tagged parameter whose type is a validated alias
-        // triggers a facade. Both the underlying `…Functions.Redact(Email)` and
-        // the public `…FunctionsFacade.Redact(string email)` boundary method must
-        // carry `[param: …]` — and the facade's primitive-bound parameter must
-        // still compile with the attribute attached.
         AssertEmittedCodeCompiles("""
-            module Test.FacadeParamTags
+            module Test.AliasParamTags
 
             tag PII propagates
 

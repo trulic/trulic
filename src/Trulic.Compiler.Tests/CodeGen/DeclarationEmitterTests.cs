@@ -30,17 +30,6 @@ public sealed class DeclarationEmitterTests
           Store = 5
           Phone as "call_center"
         }
-
-        type Code: String
-          check value.Length > 0 rejects Empty
-
-        pure Lookup(code: Code, count: Integer): Integer
-          verify "one" {
-            ("a", 1) == 1
-          }
-        {
-          return count
-        }
         """;
 
     private static readonly ParsedModule Module = TrulicParser.Parse(Source);
@@ -168,35 +157,6 @@ public sealed class DeclarationEmitterTests
 
             """),
             Normalized(emitted));
-    }
-
-    [Fact]
-    public void Facade_TakesTheAliasesBaseValue_ChecksIt_AndCallsTheFunction()
-    {
-        var emitted = FacadeEmitter.Emit(
-            [Declaration<BoundFunctionDecl>()], [Declaration<BoundTypeAliasDecl>()],
-            functionsClassName: "DeclarationsFunctions", context: null, inferredEmits: null, emittedNamespace: null, Session);
-
-        Assert.Equal(
-            Normalized("""
-            /// <summary>
-            /// Input binding facades — accept host primitives, validate, and call Trulic functions.
-            /// </summary>
-            [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-            [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-            public static class DeclarationsFunctionsFacade
-            {
-                public static global::Trulic.Runtime.Result<long, string> Lookup(string code, long count)
-                {
-                    if (!Code.Validate(code))
-                        return global::Trulic.Runtime.Result.Error<long, string>("Invalid Code for parameter 'code'");
-                    return global::Trulic.Runtime.Result.Ok<long, string>(DeclarationsFunctions.Lookup(new Code(code), count));
-                }
-
-            }
-
-            """),
-            Normalized(emitted!));
     }
 
     [Fact]
