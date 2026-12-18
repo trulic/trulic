@@ -36,6 +36,8 @@ public abstract record DocRule
         [DocOptional]
         [Description("A disclosed comparison with a numeric or Boolean literal, with the parameter on the left. The condition retains the exact expression.")]
         public DocParameterTest? Test { get; init; }
+
+        internal bool HasLiteralBranches { get; init; }
     }
 
     [Description("A body that returns a decision table: its columns and its rows, in source order.")]

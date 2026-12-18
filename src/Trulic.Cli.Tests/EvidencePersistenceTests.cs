@@ -199,10 +199,10 @@ public sealed class EvidencePersistenceTests : IDisposable
             variant.GetProperty("caughtBy").EnumerateArray().Select(r => (r.GetProperty("target").GetString()!,
                 r.GetProperty("entry").GetString()!, r.GetProperty("kind").GetString()!)));
         var html = File.ReadAllText(Path.Combine(_root, "docs/generated/index.html"));
-        var line = Assert.Single(html.Split('\n'), text => text.Contains("caught by", StringComparison.Ordinal));
+        var examples = Assert.Single(html.Split("<ul class=\"caught-examples\">").Skip(1)).Split("</ul>")[0];
         Assert.Equal("""
-            <li><code>&gt; -&gt; &gt;=</code> (occurrence 1) caught by <code>Shop.Prices.ParcelFee</code> <a href="#m-Shop.Prices/functions/ParcelFee/verify/1/row/2">20 · verified</a>, <code>Shop.Prices.Quote</code> <a href="#m-Shop.Prices/functions/Quote/verify/1/row/1">20 · verified</a></li>
-            """, line);
+            <li>Input <a href="#m-Shop.Prices/functions/ParcelFee/verify/1/row/2">20</a> · expected <strong>5</strong></li><li>Input <a href="#m-Shop.Prices/functions/Quote/verify/1/row/1">Shop.Prices.Quote · 20</a> · expected <strong>5</strong></li>
+            """, examples);
         Assert.Equal(0, Compile().ExitCode);
         Assert.Equal(variant.GetRawText(), Boundary().GetRawText());
     }
@@ -500,15 +500,15 @@ public sealed class EvidencePersistenceTests : IDisposable
 
             """.Replace("\r\n", "\n", StringComparison.Ordinal), markdown[typeStart..markdown.IndexOf("\n## ", typeStart, StringComparison.Ordinal)]);
         var html = File.ReadAllText(Path.Combine(_root, "docs/generated/index.html"));
-        const string one = "1 variants · 1 by rows";
-        const string two = "2 variants · 2 by rows";
-        const string three = "3 variants · 3 by rows";
+        const string one = "1 change · 1 caught by examples";
+        const string two = "2 changes · 2 caught by examples";
+        const string three = "3 changes · 3 caught by examples";
         var renderedMutations = System.Text.RegularExpressions.Regex.Matches(html, "<strong>Mutation:</strong>(.*?)</p>",
             System.Text.RegularExpressions.RegexOptions.Singleline).Select(match => System.Net.WebUtility.HtmlDecode(
                 System.Text.RegularExpressions.Regex.Replace(match.Groups[1].Value, "<[^>]+>", "")).Trim());
         // The function's and the module's figures are paragraphs; the checked type's two variants close its list.
         Assert.Equal(new[] { one, three }, renderedMutations);
-        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(html, "<li>checks: 2 outcomes · 2 by rows · CC 2; mutation: " + two + "</li>"));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(html, "<li>checks: 2 outcomes · 2 by rows · CC 2 · " + two + "</li>"));
         var before = File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json"));
         var repeat = Compile();
         Assert.True(repeat.ExitCode == 0, repeat.Output);

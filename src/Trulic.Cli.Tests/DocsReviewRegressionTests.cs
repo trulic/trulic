@@ -81,6 +81,270 @@ public sealed class DocsReviewRegressionTests : IDisposable
         Assert.Equal(new[] { 1, 2 }.Select(i => $"#m-{module}/unions/State/verify/1/row/{i}"), row.Descendants("a").Select(a => a.Attribute("href")!.Value));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BusinessShowsTheBoundaryAndOnlyCreditsAnActualRun(bool pinned)
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "Fees.trulic"), $$"""
+            module Depot
+            /// Always charge 99.
+            pure DailyRate(unitCount: Integer): Integer
+              verify "rates" {
+                (10) == 5
+                {{(pinned ? "(20) == 5" : "")}}
+                (30) == 12
+              }
+            { return unitCount > 20 ? 12 : 5 }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(exit == (pinned ? 0 : 1), output);
+        var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        var policy = XElement.Parse(Assert.Single(html.Split('\n'), line => line.StartsWith("<section class=\"policy\">", StringComparison.Ordinal)));
+        Assert.Equal(new[] { "Unit count", "Result", "Verified examples" }, policy.Descendants("th").Select(el => el.Value));
+        Assert.Equal(new[] { "20 or less", "5", pinned ? "10, 20" : "10", "Over 20", "12", "30" },
+            policy.Descendants("td").Select(el => el.Value));
+        var root = "#m-Depot/functions/DailyRate/verify/1/row/";
+        Assert.Equal(Enumerable.Range(1, pinned ? 3 : 2).Select(i => root + i),
+            policy.Descendants("table").Descendants("a").Select(a => a.Attribute("href")!.Value));
+        Assert.Equal(pinned ? new[] { root + 2 } : Array.Empty<string>(),
+            policy.Elements("p").Descendants("a").Select(a => a.Attribute("href")!.Value));
+        Assert.Equal(pinned ? "3 examples passed. Both outcomes ran." : "2 examples passed. Both outcomes ran.",
+            policy.Element("p")!.Value);
+        Assert.DoesNotContain("99", policy.Value);
+        Assert.Equal(pinned ? "The example at 20 caught a deliberate change. With “20 or more”, the result at 20 would change from 5 to 12." : null,
+            policy.Elements("p").SingleOrDefault(p => p.Attribute("class")?.Value == "boundary")?.Value);
+        Assert.Equal(!pinned, html.Contains("The checks missed a deliberate change", StringComparison.Ordinal));
+        Assert.Contains("With “20 or more”, the result at 20 would change from <strong>5</strong> to <strong>12</strong>.", html);
+        var change = XElement.Parse(Assert.Single(html.Split('\n'), line => line.StartsWith("<section class=\"catches\">", StringComparison.Ordinal)));
+        Assert.Equal("Which changes did the checks catch?", change.Element("h4")!.Value);
+        Assert.Equal("Trulic tests one deliberate change at a time on a copy of the rule.", change.Element("p")!.Value);
+        Assert.Equal("Include the boundary > -> >=", change.Descendants("strong").First().Value);
+        Assert.Equal(pinned ? new[] { root + 2 } : Array.Empty<string>(), change.Descendants("a").Select(a => a.Attribute("href")!.Value));
+        Assert.Equal(pinned ? "An example passed on the original rule and caught this change." : "No independent example caught the change.",
+            change.Descendants("p").Single(p => p.Attribute("class")?.Value == "change-result").Value);
+        Assert.Equal(!pinned, html.Contains("Proposed example · <code>(20) == 5</code>", StringComparison.Ordinal));
+        Assert.Contains("<summary>Author’s description</summary>", html);
+        Assert.Contains("<summary>Example details</summary>", html);
+    }
+
+    [Fact]
+    public void BusinessShowsTheWholeRangeForEitherOperandOrder()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        var cases = new[]
+        {
+            ("n > 20", "20 or less", "Over 20", "5", "12", "19, 20", "21"),
+            ("20 >= n", "20 or less", "Over 20", "12", "5", "19, 20", "21"),
+            ("n >= 20", "Under 20", "20 or more", "5", "12", "19", "20, 21"),
+            ("20 > n", "Under 20", "20 or more", "12", "5", "19", "20, 21"),
+            ("n == 20", "Exactly 20", "Except 20", "12", "5", "20", "19, 21"),
+            ("20 != n", "Exactly 20", "Except 20", "5", "12", "20", "19, 21"),
+        };
+        var functions = cases.Select((c, i) =>
+        {
+            var rows = string.Join("\n", new[] { "19", "20", "21" }
+                .Select(n => $"    ({n}) == {(c.Item6.Split(", ").Contains(n) ? c.Item4 : c.Item5)}"));
+            return $$"""
+                pure Rate{{i}}(n: Integer): Integer
+                  verify "bands" {
+                {{rows}}
+                  }
+                { return {{c.Item1}} ? 12 : 5 }
+                """;
+        });
+        File.WriteAllText(Path.Combine(_root, "Rates.trulic"),
+            "module Depot\n" + string.Join("\n", functions) + """
+
+            pure Cost(active: Boolean): Integer
+              verify "flags" {
+                (false) == 1
+                (true) == 2
+              }
+            { return !active ? 1 : 2 }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(exit == 0, output);
+        var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        var tables = html.Split('\n').Where(line => line.StartsWith("<section class=\"policy\">", StringComparison.Ordinal))
+            .Select(line => XElement.Parse(line).Descendants("td").Select(cell => cell.Value).ToArray()).ToArray();
+        Assert.Equal(7, tables.Length);
+        Assert.Equal(new[]
+        {
+            "The example at 20 caught a deliberate change. With “20 or more”, the result at 20 would change from 5 to 12.",
+            "The example at 20 caught a deliberate change. With “under 20”, the result at 20 would change from 12 to 5.",
+            "The example at 20 caught a deliberate change. With “over 20”, the result at 20 would change from 12 to 5.",
+            "The example at 20 caught a deliberate change. With “20 or less”, the result at 20 would change from 5 to 12.",
+        }, html.Split('\n').Where(line => line.StartsWith("<section class=\"policy\">", StringComparison.Ordinal))
+            .SelectMany(line => XElement.Parse(line).Elements("p")).Where(el => (string?)el.Attribute("class") == "boundary")
+            .Select(el => el.Value));
+        foreach (var (_, left, right, low, high, first, second) in cases)
+            Assert.Contains(tables, cells => cells.SequenceEqual(new[] { left, low, first, right, high, second }));
+        Assert.Contains(tables, cells => cells.SequenceEqual(new[] { "True", "2", "true", "False", "1", "false" }));
+    }
+
+    [Fact]
+    public void LongExampleListsKeepFailuresVisibleAndPreviewsLocalToTheirModule()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        foreach (var name in new[] { "East", "West" })
+        {
+            var rows = Enumerable.Range(1, 10).Select(n =>
+                $"    ({n}, extraDays: 2) == {(name == "East" && n is 4 or 10 ? 99 : n + 2)}");
+            File.WriteAllText(Path.Combine(_root, name + ".trulic"), $$"""
+                module Rentals.{{name}}
+                pure Duration(days: Integer, extraDays: Integer): Integer
+                  verify "duration" {
+                {{string.Join("\n", rows)}}
+                  }
+                { return days + extraDays }
+                """);
+        }
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(exit == 1, output);
+        var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        var lines = html.Split('\n');
+        var failures = Assert.Single(lines, line => line.StartsWith("<p class=\"business gap\">", StringComparison.Ordinal));
+        var issues = XElement.Parse(failures.Replace("<br>", "<br/>", StringComparison.Ordinal));
+        Assert.Equal(new[] { 4, 10 }.Select(n => $"#m-Rentals.East/functions/Duration/verify/1/row/{n}"),
+            issues.Descendants("a").Select(a => a.Attribute("href")!.Value));
+        Assert.Equal(new[] { "Days 4 · Extra days 2 · expected 99 · failed", "Days 10 · Extra days 2 · expected 99 · failed" },
+            issues.Descendants("a").Select(a => a.Value));
+        Assert.Equal(2, lines.Count(line => line.Contains("<summary>All 10 examples</summary>", StringComparison.Ordinal)));
+        var preview = Assert.Single(lines, line => line.StartsWith("<table class=\"business checked\">", StringComparison.Ordinal));
+        var table = XElement.Parse(preview.Replace("<br>", "<br/>", StringComparison.Ordinal), LoadOptions.PreserveWhitespace);
+        Assert.Equal(Enumerable.Range(1, 3).Select(n => $"#m-Rentals.West/functions/Duration/verify/1/row/{n}"),
+            table.Descendants("a").Select(a => a.Attribute("href")!.Value));
+        Assert.Equal(new[] { "Days 1Extra days 2", "3", "Days 2Extra days 2", "4", "Days 3Extra days 2", "5" },
+            table.Descendants("td").Select(cell => cell.Value));
+    }
+
+    [Fact]
+    public void TypeHintsKeepDomainNamesAndSourceSpellings()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html","markdown"]}}""");
+        File.WriteAllText(Path.Combine(_root, "Rates.trulic"), """
+            module Billing
+            type Rate: Rational
+            shape Quote {
+              UnitCount: Integer
+              Title: String
+              Prices: List<Decimal>
+              Charge: Rate
+            }
+            pure Count(items: List<String>): Integer
+              verify "count" { (["a", "b"]) == 2 }
+            { return items.Length }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(exit == 0, output);
+        var folder = Path.Combine(_root, "docs", "generated");
+        var html = File.ReadAllText(Path.Combine(folder, "index.html"));
+        Assert.Contains("An exact number that can include fractions such as 1/3", html);
+        var fields = Assert.Single(html.Split("<table>").Skip(1), part => part.Contains("<th>Field</th>", StringComparison.Ordinal));
+        var parsed = XElement.Parse("<table>" + fields.Split("</table>")[0] + "</table>");
+        Assert.Equal(new[] { "Whole number (Integer)", "Text (String)", "List of decimal numbers (List<Decimal>)", "Rate" },
+            parsed.Descendants("tr").Skip(1).Select(tr => tr.Elements("td").ElementAt(1).Value));
+        Assert.Single(parsed.Descendants("a"));
+        Assert.Contains("Items · list of text values → whole number", html);
+        Assert.Contains("**Base type:** `Rational`", File.ReadAllText(Path.Combine(folder, "Billing.md")));
+    }
+
+    [Fact]
+    public void ContextualExamplesSeparateHostInputsFromVerificationDefaults()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "Deadlines.trulic"), """
+            module Orders.Deadlines
+            contextual Late(deadline: Instant): Boolean
+              using [Moment]
+              verify "time" {
+                ("2000-01-01T00:00:00Z") == true
+                ("2026-03-01T00:00:00Z", "2026-03-01T00:00:00Z") == false
+                ("2026-03-02T00:00:00Z", Moment: "2026-03-03T00:00:00Z") == true
+              }
+            {
+              return Moment > deadline
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(exit == 0, output);
+        var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        Assert.Contains("The host supplies <strong>Moment</strong> (a fixed instant)", html);
+        var table = Assert.Single(html.Split("<table class=\"business checked contextual\">").Skip(1));
+        var parsed = XElement.Parse("<table>" + table.Split("</table>")[0] + "</table>");
+        Assert.Equal(new[] { "Deadline", "Moment", "Verified expectation" },
+            parsed.Descendants("th").Select(cell => cell.Value));
+        Assert.Equal(new[] {
+            "\"2000-01-01T00:00:00Z\"", "2026-01-01T00:00:00Z · verification default", "true",
+            "\"2026-03-01T00:00:00Z\"", "\"2026-03-01T00:00:00Z\"", "false",
+            "\"2026-03-02T00:00:00Z\"", "\"2026-03-03T00:00:00Z\"", "true",
+        }, parsed.Descendants("td").Select(cell => cell.Value));
+    }
+
+    [Fact]
+    public void OneGuideQuotesDeclarationsWithoutCommentsOrProtectedDependencies()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html","json"]}}""");
+        const string rule = """
+            pure Charge(days: Integer): Integer
+              verify "rates" {
+                (1) == 1
+                (2) == 2
+              }
+              verify "identity" forall (days) {
+                (days) == days
+              }
+            {
+              return days
+            }
+            """;
+        File.WriteAllText(Path.Combine(_root, "Public.trulic"), "module Rental.Public\n" +
+            rule.Replace("return days", "return days // INTERNAL_NOTE", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(_root, "Vault.trulic"), """
+            module Rental.Vault
+            tag Restricted propagates redacts
+            pure Keep(n: @Restricted Integer): Integer
+              verify "vault" { (7845123) == 3 }
+            { return 3 }
+            """);
+        File.WriteAllText(Path.Combine(_root, "Caller.trulic"), """
+            module Rental.Caller
+            import Rental.Vault
+            pure Fee(n: Integer): Integer
+              verify "fee" { (1) == 3 }
+            { return Rental.Vault.Keep(9614723) }
+            """);
+        var (_, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        Assert.DoesNotContain("compilation errors", output);
+        var code = Assert.Single(html.Split("<pre class=\"trulic\">").Skip(1));
+        var listing = XElement.Parse("<pre>" + code.Split("</pre>")[0] + "</pre>", LoadOptions.PreserveWhitespace);
+        Assert.Equal(rule.ReplaceLineEndings("\n"), listing.Value);
+        Assert.NotEmpty(listing.Descendants("b"));
+        Assert.Single(html.Split("<label class=\"show-verify\"><input type=\"checkbox\"> Show verification blocks</label>").Skip(1));
+        listing.Descendants("span").Where(span => span.Attribute("class")?.Value == "verify-block").Remove();
+        Assert.Equal("""
+            pure Charge(days: Integer): Integer
+            {
+              return days
+            }
+            """.ReplaceLineEndings("\n"), listing.Value);
+        Assert.DoesNotContain("INTERNAL_NOTE", html);
+        Assert.DoesNotContain("7845123", html);
+        Assert.DoesNotContain("9614723", html);
+        Assert.DoesNotContain("id=\"views\"", html);
+        Assert.Contains("Expand all evidence", html);
+    }
+
     [Fact]
     public void OnlyTheRecordedExampleCanSupplyASearchResult()
     {
@@ -191,6 +455,140 @@ public sealed class DocsReviewRegressionTests : IDisposable
     }
 
     [Fact]
+    public void ShownByKeepsLocalExamplesAndFailedCallersVisible()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "Prices.trulic"), """
+            module Shop.Prices
+
+            pure Rate(n: Integer): Integer
+              verify "rate" {
+                (0) == 0
+                (1) == 5
+              }
+            { return n > 0 ? 5 : 0 }
+
+            pure Quote(n: Integer): Integer
+              verify "rate" {
+                (1) == 5
+                (2) == 6
+                (3) == 5
+              }
+            { return Rate(n) }
+
+            pure Estimate(n: Integer): Integer
+              verify "rate" { (4) == 5 }
+            { return Rate(n) }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(exit == 1, output);
+        var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        var cells = html.Split('\n').Where(line => line.StartsWith("<tr><td>", StringComparison.Ordinal))
+            .Select(line => XElement.Parse(line).Elements("td").Last())
+            .Where(cell => cell.Element("div")?.Attribute("class")?.Value == "shown-by").ToArray();
+        Assert.Equal(2, cells.Length);
+        var more = Assert.Single(cells[0].Descendants("details"));
+        Assert.Null(more.Attribute("open"));
+        Assert.Equal("3 verified examples from other rules", more.Element("summary")!.Value);
+        Assert.Equal(new[] { "Estimate", "Quote" }, more.Elements("div").Elements("strong").Select(name => name.Value));
+        const string prefix = "#m-Shop.Prices/functions/";
+        Assert.Equal(new[]
+        {
+            (prefix + "Rate/verify/1/row/2", "1 → 5", "1", false),
+            (prefix + "Quote/verify/1/row/2", "2 · expected 6 · failed", "2", false),
+            (prefix + "Estimate/verify/1/row/1", "4 → 5", "4", true),
+            (prefix + "Quote/verify/1/row/1", "1 → 5", "1", true),
+            (prefix + "Quote/verify/1/row/3", "3 → 5", "3", true),
+            (prefix + "Rate/verify/1/row/1", "0 → 0", "0", false),
+        }, cells.SelectMany(cell => cell.Descendants("a")).Select(a =>
+            (a.Attribute("href")!.Value, a.Value, a.Attribute("title")!.Value, a.Ancestors("details").Any())));
+    }
+
+    [Fact]
+    public void ExampleLinksShowTheMapLookupAndRespectWithheldInputs()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "Ledger.trulic"), """
+            module Shop.Ledger
+
+            tag Restricted redacts
+
+            pure Lookup(totals: Map<String, Integer>, key: String): Integer
+              verify "always 99" {
+                (Map<String, Integer> {}, "a") == 0
+                (Map<String, Integer> { "a": 7 }, "a") == 7
+              }
+            {
+              return match totals.get(key) {
+                Some(total) => total
+                None => 0
+              }
+            }
+
+            pure Discount(pin: @Restricted Integer, member: Boolean): Integer
+              verify "members" {
+                (7845123, true) == 1
+                (7845124, false) == 0
+              }
+            { return member ? 1 : 0 }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(exit == 0, output);
+        var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        Assert.DoesNotContain("7845123", html);
+        Assert.DoesNotContain("7845124", html);
+        var links = html.Split('\n').Where(line => line.StartsWith("<tr><td>", StringComparison.Ordinal))
+            .SelectMany(line => XElement.Parse(line).Descendants("a"))
+            .Where(a => (string?)a.Attribute("class") == "example-link verified");
+        Assert.Equal(new[]
+        {
+            "Totals { \"a\": 7 } · Key \"a\" → 7", "Totals {} · Key \"a\" → 0",
+            "Pin [redacted] · Member true → 1 · Example 1.1", "Pin [redacted] · Member false → 0 · Example 1.2",
+        }, links.Select(a => a.Value));
+    }
+
+    [Fact]
+    public void MultilineDecisionsKeepTheExactInputsAndGroupOnlyExtraVerifiedExamples()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "Rates.trulic"), """
+            module Shop.Fees
+            pure Rate(active: Boolean, tier: String): Integer
+              verify "rates" {
+                (true, "basic") == 5
+                (true, "plus") == 12
+                (true, "A") == 12
+                (true, "B") == 12
+                (true, "a|b<high>") == 12
+                (false, "basic") == 0
+              }
+            {
+              return active ? match tier {
+                "basic" => 5
+                _ => 12
+              } : 0
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(exit == 0, output);
+        var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        var blocks = html.Split('\n').Where(line => line.StartsWith("<div class=\"shown-by\">", StringComparison.Ordinal))
+            .Select(line => XElement.Parse(line)).ToArray();
+        Assert.Equal(new[] { "Shown by", "Shown by" }, blocks.Select(b => b.Element("span")!.Value));
+        Assert.Equal(new[] { "Active true · Tier \"basic\" → 5", "Active true · Tier \"plus\" → 12", "Active true · Tier \"A\" → 12" }, blocks[0].Elements("a").Select(a => a.Value));
+        var more = Assert.Single(blocks[0].Elements("details"));
+        Assert.Equal("2 more verified examples", more.Element("summary")!.Value);
+        Assert.Equal(new[] { "Active true · Tier \"B\" → 12", "Active true · Tier \"a|b<high>\" → 12" }, more.Elements("a").Select(a => a.Value));
+        Assert.Equal("(true, \"a|b<high>\")", more.Elements("a").Last().Attribute("title")!.Value);
+        Assert.Equal("Active false · Tier \"basic\" → 0", Assert.Single(blocks[1].Elements("a")).Value);
+        Assert.Equal(Enumerable.Range(1, 6).Select(n => $"#m-Shop.Fees/functions/Rate/verify/1/row/{n}"),
+            blocks.Descendants("a").Select(a => a.Attribute("href")!.Value));
+    }
+
+    [Fact]
     public void SameNameAndLabelKeepSeparateExamplesOnAFailedBuild()
     {
         Directory.CreateDirectory(_root);
@@ -217,17 +615,22 @@ public sealed class DocsReviewRegressionTests : IDisposable
             "20 == 5 verified — returned 5", "30 == 12 verified — returned 12",
         }, lines.Where(line => line.StartsWith("<li><a id=\"m-Shop.", StringComparison.Ordinal))
             .Select(line => XElement.Parse(line, LoadOptions.PreserveWhitespace).Value));
-        Assert.Equal(2, lines.Count(line => line == "<aside class=\"author\"><strong>Author’s description</strong>"));
+        Assert.Single(lines, line => line.Contains("Examples · 1 failed · 1 verified"));
+        Assert.Single(lines, line => line.StartsWith("<section class=\"policy\">", StringComparison.Ordinal));
+        Assert.Equal(2, lines.Count(line => line == "<details class=\"fold note\"><summary>Author’s description</summary><aside class=\"author\">"));
         foreach (var module in new[] { "East", "West" })
         {
             var id = $"m-Shop.{module}/functions/Fee/verify/1/row/";
-            var expected = new[] { module == "East" ? "20 · failed" : "20 · verified", "30 · verified" };
+            var expected = module == "East" ? new[] { "20 · expected 5 · failed", "30 → 12" } : ["20", "30"];
             for (var i = 0; i < expected.Length; i++)
             {
                 var anchor = id + (i + 1);
                 Assert.Single(lines, line => line.Contains($"id=\"{anchor}\"", StringComparison.Ordinal));
-                Assert.Single(lines, line => line.StartsWith("<tr>", StringComparison.Ordinal)
-                    && line.Contains($"href=\"#{anchor}\">{expected[i]}</a>", StringComparison.Ordinal));
+                var prefix = module == "East" ? "<tr>" : "<section class=\"policy\">";
+                var link = Assert.Single(lines.Where(line => line.StartsWith(prefix, StringComparison.Ordinal))
+                    .SelectMany(line => XElement.Parse(line).Descendants("td").Descendants("a"))
+                    .Where(a => (string?)a.Attribute("href") == "#" + anchor));
+                Assert.Equal(expected[i], link.Value);
             }
         }
     }
@@ -238,6 +641,9 @@ public sealed class DocsReviewRegressionTests : IDisposable
         var html = File.ReadAllText(Path.Combine(Build("Checks"), "index.html"));
         var routes = html.Split('\n').Where(line => line.StartsWith("<section class=\"route\">", StringComparison.Ordinal))
             .Select(line => XElement.Parse(line.Replace("<br>", "<br/>", StringComparison.Ordinal), LoadOptions.PreserveWhitespace)).ToArray();
+        Assert.Contains("<option>Draft</option>", html);
+        Assert.Equal(new[] { "Draft", "Draft", "Draft" },
+            routes.SelectMany(route => route.Elements("p")).Select(p => p.Attribute("data-from")?.Value));
         Assert.Equal(new[] { "Pay", "Close" }, routes.Select(route => route.Element("h4")!.Value));
         Assert.Equal(new[] { "Pay(n: Integer, s: String)", "Close" },
             routes.Select(route => route.Element("pre")!.Value));
@@ -248,6 +654,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
             routes[0].Descendants("code").Select(e => e.Value));
         Assert.Equal(Enumerable.Range(1, 4).Select(n => $"#m-Demo.Checks/unions/State/verify/1/row/{n}"),
             routes[0].Descendants("a").Select(a => a.Attribute("href")!.Value));
+        Assert.Equal(2, routes[0].Value.Split("verified · rejected with Fault.Bad").Length - 1);
         Assert.Equal("Draft → ClosedAllowed by the rule · no verified example", routes[1].Element("p")!.Value);
         Assert.Empty(routes[1].Descendants("a"));
     }
@@ -267,6 +674,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
                 $"  - <a id=\"/functions/{name}/verify/1/row/2\"></a>`-1` rejects Fault.Negative _[verified]_ — rejected"),
             md.Split('\n').Where(line => line.Contains("`-1` rejects", StringComparison.Ordinal)));
         var html = File.ReadAllText(Path.Combine(output, "index.html"));
+        Assert.Contains("<summary>Proofs and their scope</summary>", html);
         var claim = html.Split('\n').Single(l => l.Contains("<strong>result</strong>", StringComparison.Ordinal));
         Assert.Equal("Author label · result proven — " + scope + " — forall (n)", XElement.Parse(claim + "</li>", LoadOptions.PreserveWhitespace).Value);
     }

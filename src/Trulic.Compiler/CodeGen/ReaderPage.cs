@@ -1,12 +1,13 @@
 using System.Text;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax;
 using static Trulic.Compiler.CodeGen.MarkdownHtml;
 
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>Offsets in generated Markdown keep reader controls out of the author's text.
 /// Only the emitter can introduce a block of HTML.</summary>
-internal sealed class ReaderPage(string id, DocEvidenceLinks links, string mark)
+internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, string mark)
 {
     private readonly List<(int Start, int End, string Html)> _blocks = [];
     private readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal);
@@ -56,7 +57,7 @@ internal sealed class ReaderPage(string id, DocEvidenceLinks links, string mark)
             if (end > start)
             {
                 renderAuthor(markdown.Substring(start, end - start));
-                renderHtml("</aside>");
+                renderHtml("</aside></details>");
             }
             offset = end;
         }
@@ -64,18 +65,50 @@ internal sealed class ReaderPage(string id, DocEvidenceLinks links, string mark)
     }
 
     public void Author(int start, int end, string label) =>
-        Block(start, end, $"<aside class=\"author\"><strong>{label}</strong>");
+        Block(start, end, $"<details class=\"fold note\"><summary>{label}</summary><aside class=\"author\">");
+
+    public void Listing(int at, DocDeclarationLinks? links)
+    {
+        if (links is null) return;
+        var html = new StringBuilder("<details class=\"fold listing\"><summary>Read the rule</summary>");
+        if (links.Listing is { } tokens)
+        {
+            if (tokens.Any(t => t.Verification))
+                html.Append("<label class=\"show-verify\"><input type=\"checkbox\"> Show verification blocks</label>");
+            html.Append("<pre class=\"trulic\"><code>");
+            var verification = false;
+            foreach (var token in tokens)
+            {
+                if (verification != token.Verification)
+                {
+                    verification = token.Verification;
+                    html.Append(verification ? "<span class=\"verify-block\">" : "</span>");
+                }
+                html.Append('\n', token.Lines).Append(' ', token.Spaces);
+                var tag = token.Kind switch
+                {
+                    TokenKind.StringLiteral => "i",
+                    TokenKind.IntegerLiteral or TokenKind.DecimalLiteral or TokenKind.HexLiteral => "span",
+                    TokenKind.TypeIdentifier => "em",
+                    >= TokenKind.Module and <= TokenKind.Away => "b",
+                    _ => null,
+                };
+                if (tag is not null) html.Append('<').Append(tag).Append('>');
+                html.Append(Text(token.Text));
+                if (tag is not null) html.Append("</").Append(tag).Append('>');
+            }
+            if (verification) html.Append("</span>");
+            html.Append("</code></pre>");
+        }
+        else
+            html.Append("<p class=\"summary\">Full code withheld. This declaration or its dependencies may contain protected values.</p>");
+        Block(at, at, html.Append("</details>").ToString());
+    }
 
     public void Function(int at, DocFunction function)
     {
-        Block(at, at, $"<h4 class=\"rule-name\"><small>{Text(id.Substring(2))}</small>{Text(function.Name)}</h4>");
-        var rows = function.Verifications.SelectMany(v => v.Assertions).ToList();
-        if (rows.Count > 0)
-        {
-            var summary = string.Join(" · ", rows.GroupBy(row => row.Example?.Result.Label() ?? "no result")
-                .Select(group => $"{group.Count()} {group.Key}"));
-            Block(at, at, $"<p class=\"summary\">Examples · {Text(summary)}</p>");
-        }
+        Title(at, function.Name);
+        HostInputs(at, function.Capabilities);
         if (function.Kind == DocFunctionKind.Extern)
             Block(at, at, "<p class=\"host\">The host supplies this implementation.</p>");
         if (function.Obligations is { IsMet: false } obligations)
@@ -84,6 +117,7 @@ internal sealed class ReaderPage(string id, DocEvidenceLinks links, string mark)
 
     public void Commands(int at, string anchorBase, DocTransitionGraph graph, DocTransitionCoverage? coverage)
     {
+        HostInputs(at, graph.Capabilities);
         if (graph.WholeRecord) return;
         var signatures = graph.StateCommands.ToLookup(command => command.Name,
             command => DocumentationMarkdownEmitter.Signature(command.Name, command.Params), StringComparer.Ordinal);
@@ -92,6 +126,13 @@ internal sealed class ReaderPage(string id, DocEvidenceLinks links, string mark)
             foreach (var group in signatures)
                 Block(at, at, Heading(anchorBase, group.Key) + Contract(group));
             return;
+        }
+        if (coverage.Rows.Count > 1)
+        {
+            var states = new StringBuilder("<label class=\"states\" hidden>From state <select><option value=\"\">All states</option>");
+            foreach (var state in coverage.Rows)
+                states.Append("<option>").Append(Text(state)).Append("</option>");
+            Block(at, at, states.Append("</select><span role=\"status\"></span></label>").ToString());
         }
         var cells = coverage.Cells.Where(c => c.Allowed).ToLookup(c => c.Command, StringComparer.Ordinal);
         foreach (var command in coverage.Commands)
@@ -104,7 +145,7 @@ internal sealed class ReaderPage(string id, DocEvidenceLinks links, string mark)
             {
                 foreach (var arrow in cell.Arrows)
                 {
-                    html.Append("<p><strong>").Append(Text(arrow.Pattern ?? cell.State))
+                    html.Append("<p data-from=\"").Append(Attribute(cell.State)).Append("\"><strong>").Append(Text(arrow.Pattern ?? cell.State))
                         .Append(arrow.Unchanged ? " keeps " : " → ").Append(Text(arrow.To)).Append("</strong>");
                     if (arrow.When is { } when)
                         html.Append(" when <code>").Append(Text(when)).Append("</code>");
@@ -129,28 +170,19 @@ internal sealed class ReaderPage(string id, DocEvidenceLinks links, string mark)
                         html.Append("<br><a href=\"#").Append(Attribute("m-" + row.Module + row.Anchor))
                             .Append("\">").Append(Text(input)).Append("</a> · ").Append(Text(row.Row!.Example!.Result.Label()));
                         if (row.Row.Example.Execution == DocExecution.Rejected)
+                        {
                             html.Append(" · rejected");
+                            if (row.Row is { Example.Result: ClaimResult.Verified, Expected: DocExpected.Rejects { Value: DocValue.Shown reason } })
+                                html.Append(" with ").Append(Text(reason.Text));
+                        }
                     }
                     html.Append("</p>");
                 }
                 if (cell.Otherwise is { } rejects)
-                    html.Append("<p>From ").Append(Text(cell.State)).Append(" when no guard holds, rejects <code>")
+                    html.Append("<p data-from=\"").Append(Attribute(cell.State)).Append("\">From ").Append(Text(cell.State)).Append(" when no guard holds, rejects <code>")
                         .Append(Text(rejects)).Append("</code>.</p>");
             }
             Block(at, at, html.Append("</section>").ToString());
-        }
-    }
-
-    public void Mutations(int at, IEnumerable<DocOutcomeOwner> owners)
-    {
-        foreach (var variant in owners.SelectMany(o => o.Evidence!.Variants ?? []).Distinct())
-        {
-            if (variant.Verdict == DocMutationVerdict.Indistinguishable)
-            {
-                Block(at, at, $"<p class=\"gap\">Change not caught · <code>{Text(variant.Edit)}</code> (occurrence {variant.Occurrence})</p>");
-                if (variant.Row is { } suggestion)
-                    Block(at, at, $"<p class=\"assurance\">Proposed example · <code>{Text(suggestion)}</code></p>");
-            }
         }
     }
 

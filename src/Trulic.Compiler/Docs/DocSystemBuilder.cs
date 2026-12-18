@@ -16,6 +16,8 @@ public sealed record DocRunFacts
 {
     public IReadOnlyDictionary<string, string>? SourceFiles { get; init; }
 
+    internal IReadOnlyDictionary<string, string>? VerificationDefaults { get; init; }
+
     public DocClaimRun? Claims { get; init; }
 
     public IReadOnlyDictionary<string, DocModuleBadge>? ModuleBadges { get; init; }
@@ -100,7 +102,7 @@ public static partial class DocSystemBuilder
         foreach (var module in context.Hir)
             built.Add(BuildModule(context, module, diagnostics));
 
-        built = Relationships(context.Hir, built, context.HirOfDeclaring);
+        built = Relationships(context, built, documented);
         var compiled = context.Hir;
         var pages = context.Hir;
         List<DocModule> linked = [];
@@ -824,6 +826,7 @@ public static partial class DocSystemBuilder
 
         var rule = Rule(scope, function, target);
         var host = new RowHost(target, function.Name, VerifyEntryNaming.EntryName, TransitionRows: false,
+            Capabilities: function.Capabilities,
             Literals: run.Claims is not null && !function.Verify.IsEmpty && function.Kind == FunctionKind.Pure
                 && !scope.Context.Redaction.Results.Contains(function) && !scope.Context.ExternTaint.ReachesExtern(target)
                 ? DisclosedLiterals(rule, function.ReturnType.Spelling) : null);

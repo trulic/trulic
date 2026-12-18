@@ -5,11 +5,10 @@ namespace Trulic.Compiler.Docs;
 
 public static partial class DocSystemBuilder
 {
-    /// <param name="hir">The typed IR of each module of <paramref name="built"/>, in its order.</param>
-    private static List<DocModule> Relationships(
-        IReadOnlyList<BoundModule> hir, List<DocModule> built, Func<BoundTypeDeclaration, BoundModule> declaringHir)
+    private static List<DocModule> Relationships(Context context, List<DocModule> built, ISet<string>? documented)
     {
-        var modules = hir;
+        var modules = context.Hir;
+        var withheld = DocListing.Withheld(modules, context.Redaction.Tags);
         var candidates = new List<DocDeclarationTarget>();
         var uniqueModules = new HashSet<string>(modules.GroupBy(m => m.Name, StringComparer.Ordinal)
             .Where(group => group.Count() == 1).Select(group => group.Key), StringComparer.Ordinal);
@@ -44,7 +43,7 @@ public static partial class DocSystemBuilder
             .Where(edge => edge.From is { } from && edge.To is { } to
                 && (from.Module == to.Module || importableFunctions.Contains((to.Module, to.Name))))
             .Distinct().ToList();
-        var references = CrossModuleGraph.Build(modules, declaringHir);
+        var references = CrossModuleGraph.Build(modules, context.HirOfDeclaring);
         var results = new List<DocModule>();
         for (var moduleIndex = 0; moduleIndex < built.Count; moduleIndex++)
         {
@@ -64,7 +63,11 @@ public static partial class DocSystemBuilder
                     : references.Where(e => e.Module == target.Module && e.Name == target.Name).SelectMany(e => e.ReferencedBy);
                 links.Add(new(target, users.Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList(),
                     Ordered(calls.Where(e => e.From == target).Select(e => e.To!)),
-                    Ordered(calls.Where(e => e.To == target).Select(e => e.From!)), types));
+                    Ordered(calls.Where(e => e.To == target).Select(e => e.From!)), types)
+                {
+                    Listing = withheld.Contains(module.Name) || documented?.Contains(module.Name) == false
+                        ? null : DocListing.Of(declaration),
+                });
             }
             results.Add(module with
             {

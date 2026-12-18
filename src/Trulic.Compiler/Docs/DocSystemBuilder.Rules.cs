@@ -34,6 +34,7 @@ public static partial class DocSystemBuilder
                 Outcome(target, site, BranchSiteKind.If, 0))
             {
                 Test = shown is DocValue.Shown ? ParameterTest(condition) : null,
+                HasLiteralBranches = HirBinder.Unwrap(yes) is BoundLiteral && HirBinder.Unwrap(no) is BoundLiteral,
             };
         }
 

@@ -37,7 +37,8 @@ public static partial class DocSystemBuilder
         bool TransitionRows,
         BoundDecl? TransitionHost = null,
         BoundTransitions? Transitions = null,
-        Dictionary<string, DocValue.Shown>? Literals = null);
+        Dictionary<string, DocValue.Shown>? Literals = null,
+        IReadOnlyList<string>? Capabilities = null);
 
     private static DocVerification Verification(
         ModuleScope scope,
@@ -61,11 +62,26 @@ public static partial class DocSystemBuilder
                 ClaimResult result = run?.Result ?? (claims is null ? new ClaimResult.NotRun() : new ClaimResult.NoResult());
                 return assertion with
                 {
+                    Capabilities = ExampleCapabilities(row, host, run is null ? null : scope.Context.Run.VerificationDefaults),
                     Example = new DocExampleEvidence(reference, location.Line, location.Column, result,
                         run?.Execution ?? DocExecution.Unknown, Observed(host, assertion, run)),
                 };
             })],
             block.Fulfills.ToList());
+
+    private static DocExampleCapability[] ExampleCapabilities(
+        BoundVerifyRow row, RowHost host, IReadOnlyDictionary<string, string>? defaults)
+    {
+        if (host.Capabilities is not { Count: > 0 } names || row.Inputs.Any(input => input.Slot is null)) return [];
+        return names.Select(name =>
+        {
+            for (var i = 0; i < row.Inputs.Length; i++)
+                if (row.Inputs[i].Slot is { Kind: BoundRowSlotKind.Capability } slot && slot.Name == name)
+                    return new DocExampleCapability(name, i, null);
+            return new DocExampleCapability(name, null,
+                defaults?.TryGetValue(name, out var value) == true ? value : null);
+        }).ToArray();
+    }
 
     // A trace can contain protected values. Only publish a scalar literal already disclosed by the rule.
     private static DocValue.Shown? Observed(RowHost host, DocAssertion assertion, DocRowRun? run)
@@ -130,7 +146,11 @@ public static partial class DocSystemBuilder
             scope.Hir, scope.Context.Redaction.Tags, scope.Context.Redaction.Fields);
 
         var inputs = shown.From is null ? shown.Inputs : [shown.Inputs[0]];
-        var written = inputs.Select(input => new DocRowInput(input.Label, Value(scope, input.Shown))).ToList();
+        var written = inputs.Select((input, index) => new DocRowInput(input.Label, Value(scope, input.Shown))
+        {
+            Parameter = function is not null && row.Inputs[index].Slot is { Kind: BoundRowSlotKind.Parameter or BoundRowSlotKind.Capability } slot
+                ? slot.Name : null,
+        }).ToList();
         var inputTypes = inputs.Select(input => scope.TypeOf(input.Shown.Bound)).ToList();
 
         var inferred = shown.Inputs.Select(input => input.Value)

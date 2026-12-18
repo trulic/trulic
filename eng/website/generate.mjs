@@ -60,19 +60,14 @@ function preview(file, moduleName, name, transitions = false) {
   const start = documentation.indexOf(`<div class="decl" id="${id}"`);
   const end = documentation.indexOf("\n</div>", start);
   assert.ok(start >= 0 && end > start, "Missing generated HTML for " + id);
-  let declaration = documentation.slice(start, end + "\n</div>".length);
-  let script = "";
-  if (transitions) {
-    // Start at the graph, after the entity fields and command matrix. Preserve the emitted Mermaid runtime and options.
-    const heading = declaration.indexOf("<p><strong>State transitions:</strong></p>");
-    assert.ok(heading > 0 && declaration.includes('<pre class="mermaid">'), "Missing transition diagram");
-    declaration = declaration.slice(0, declaration.indexOf("\n") + 1) + declaration.slice(heading);
-    const runtime = documentation.indexOf("<script>");
-    const init = documentation.lastIndexOf("\nmermaid.initialize({");
-    const close = documentation.indexOf("\n});", init);
-    assert.ok(runtime >= 0 && init > runtime && close > init, "Missing compiler diagram renderer");
-    script = documentation.slice(runtime, close + 4) + "\n</script>";
-  }
+  const declaration = documentation.slice(start, end + "\n</div>".length);
+  if (transitions) assert.ok(declaration.includes('<pre class="mermaid">'), "Missing transition diagram");
+  const runtime = documentation.indexOf("<script>");
+  const controls = documentation.lastIndexOf("\n(function ruleDetails() {");
+  const close = documentation.indexOf("\n})();", controls);
+  assert.ok(runtime >= 0 && controls > runtime && close > controls, "Missing generated controls");
+  const startScript = transitions ? runtime + "<script>".length : controls;
+  const script = "<script>" + documentation.slice(startScript, close + 6) + "\n</script>";
   // References outside a declaration need the complete document as their destination.
   let crossLinks = false;
   for (const [, anchor] of declaration.matchAll(/href="#([^"]+)"/g)) {
@@ -83,12 +78,12 @@ function preview(file, moduleName, name, transitions = false) {
   previews.set(file, `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${name} · Generated HTML excerpt</title>
 ${base}${styles}
-</head><body data-view="business"><main>${declaration}</main>${script}</body></html>
+</head><body><main>${declaration}</main>${script}</body></html>
 `);
-  const sandbox = script ? "allow-scripts" : "allow-same-origin allow-top-navigation-by-user-activation";
+  const sandbox = "allow-scripts allow-top-navigation-by-user-activation";
   return `<div class="docs">
               <a class="toolbar" href="docs/index.html#${id}"><svg aria-hidden="true"><use href="#book"/></svg>Generated HTML excerpt <svg aria-hidden="true"><use href="#external"/></svg></a>
-              <iframe title="${name} from the generated HTML documentation" ${script ? "data-diagram" : "src"}="${file}" sandbox="${sandbox}" loading="lazy"></iframe>
+              <iframe title="${name} from the generated HTML documentation" ${transitions ? "data-diagram" : "src"}="${file}" sandbox="${sandbox}" loading="lazy"></iframe>
             </div>`;
 }
 

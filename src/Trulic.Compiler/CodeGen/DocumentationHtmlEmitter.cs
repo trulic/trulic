@@ -15,6 +15,7 @@ public static class DocumentationHtmlEmitter
         "Search by module, declaration, command, example input, result or requirement id. "
         + "@Tag matches declarations that carry the tag. "
         + "trust: matches declarations with trust entries; trust:sampled names one kind. "
+        + "cap: matches declarations that require host inputs; cap:Moment names one. "
         + "missing: matches functions with an unmet obligation; missing:Variant names one. "
         + "Several terms must all match.";
 
@@ -105,14 +106,17 @@ public static class DocumentationHtmlEmitter
         Line("</nav>");
         Line("<main>");
         Line("<header id=\"reader\" hidden>");
-        Line("<div id=\"views\" role=\"group\" aria-label=\"Reader view\">");
-        foreach (var view in new[] { "Business", "Developer", "Assurance" })
-            Line($"<button type=\"button\" value=\"{view.ToLowerInvariant()}\">{view}</button>");
-        Line("</div>");
+        Line("<a class=\"home\" href=\"#index\">Rules</a>");
+        Line("<select id=\"review\" aria-label=\"Filter by evidence\">");
+        Line("<option value=\"\">All</option><option value=\"failed\">Failed checks</option>");
+        Line("<option value=\"gap\">Coverage gaps</option><option value=\"unproven\">Unproven claims</option>");
+        Line("<option value=\"change\">Missed changes</option><option value=\"trust\">Trust entries</option></select>");
+        Line("<button type=\"button\" id=\"expand\">Expand all evidence</button>");
         if (failed is not null) Line("<strong>Build failed</strong>");
         if (docs.Revision is { StaleEvidence: true }) Line("<strong>Stale evidence</strong>");
         Line("<a id=\"failures\" hidden></a><a class=\"find\" href=\"#filter\">Find</a>");
         Line("</header>");
+        Line("<p id=\"review-empty\" role=\"status\" hidden>No declarations match these filters.</p>");
         if (failed is not null)
         {
             Line("<div class=\"build-alert\" role=\"alert\">");
@@ -563,33 +567,191 @@ public static class DocumentationHtmlEmitter
         .build-alert p { margin: 0; }
         .build-alert ul { margin: 8px 0 0; padding-left: 20px; }
         .hidden { display: none !important; }
-        [hidden], .rule-name { display: none; }
+        [hidden] { display: none !important; }
         main { overflow-wrap: anywhere; }
         main [id], main .case { scroll-margin-top: 8rem; }
         #reader { position: sticky; top: 0; z-index: 3; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
-        #reader:not([hidden]), #views { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-        #views { padding: 3px; border-radius: 9px; background: var(--code); gap: 0; }
-        #views button { font: 600 14px/1.5 system-ui; padding: 7px 12px; color: var(--muted); background: transparent; border: 0; border-radius: 7px; cursor: pointer; }
-        #views button[aria-pressed=true] { color: var(--on-solid); background: var(--link); }
+        #reader:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+        #reader :is(button,select,.home) { font: 550 14px/1.5 system-ui; color: var(--link); cursor: pointer; }
+        #reader :is(button,select) { background: var(--panel); border: 1px solid var(--line); padding: 6px 9px; border-radius: 7px; }
+        #reader :is(button,select):hover { border-color: var(--link); }
+        #reader .home { margin-right: 4px; }
+        .decl > details.fold:is(.listing,.evidence,.note) { border-top: 1px solid var(--line); margin: 0; }
+        .decl > details.fold:is(.listing,.evidence,.note) > summary { padding: 10px 0; font-weight: 550; }
+        .decl .fold summary small { margin-left: 8px; color: var(--muted); font-size: 13px; font-weight: 400; }
+        .listing pre.trulic { background: var(--panel); padding: 14px; border-radius: 8px; line-height: 1.65; }
+        .listing .trulic code { font-size: 14px; }
+        .trulic b { color: var(--link); }
+        .trulic span:not(.verify-block) { color: var(--trust); }
+        .listing > a, .listing .show-verify { font-size: 14px; }
+        .listing > a { margin-right: 14px; }
+        .show-verify { display: inline-flex; cursor: pointer; gap: 5px; align-items: center; }
+        .show-verify input { accent-color: var(--link); margin: 0; }
+        .show-verify:has(input:not(:checked)) + pre .verify-block { display: none; }
+        .trulic em { color: var(--info); font-style: normal; }
+        .trulic i { color: var(--ok); font-style: normal; }
+        .listing h3 { font: 14px/1.5 system-ui; }
+        .listing .contract, .listing .integration, .coverage, .catches { font-size: 14px; }
+        .decl .kinds { margin: -6px 0 14px; }
+        .decl .kinds summary { color: var(--muted); }
+        .decl .kinds table { display: table; width: 100%; font-size: 14px; }
+        .kinds td:first-child { width: 32%; font-weight: 550; }
+        .catches h4 { margin: 18px 0 4px; font-size: 17px; }
+        .catches .summary { margin: 0 0 10px; }
+        .change { border-left: 2px solid var(--info); padding: 4px 12px; margin: 12px 0; }
+        .change p { margin: 4px 0; }
+        .change strong code, .missed code { font-weight: 400; color: var(--muted); }
+        .change ul { margin: 6px 0; padding-left: 17px; }
+        .suggestion { border-left: 2px solid var(--risk); padding: 0 12px; font-size: 14px; }
+        .change .caught-examples li { padding: 2px 0; }
+        .evidence > h3 { font-size: 17px; }
+        .report { padding: 14px; background: var(--panel); margin-bottom: 16px; border-radius: 8px; }
+        .report summary { cursor: pointer; color: var(--link); }
+        .report button { border: 0; background: none; font: inherit; margin-right: 14px; padding: 4px 0; color: var(--link); cursor: pointer; }
+        .report button:hover { text-decoration: underline; }
+        .report button:disabled { color: var(--muted); cursor: default; text-decoration: none; }
+        .report a { display: inline-block; margin-right: 16px; }
+        #review-empty { padding-block: 20px; }
         #reader strong, #failures { color: var(--bad); padding: 0 6px; font-size: 14px; }
         #reader .find { margin-left: auto; font-size: 14px; }
         #sidebar #matches a { display: block; padding: 8px; color: var(--link); }
         #matches small { display: block; font-size: 13px; color: var(--muted); }
         #matches li { border-bottom: 1px solid var(--line); }
         #count { color: var(--muted); font-size: 13px; }
-        .rule-name { font-size: 1.2rem; font-weight: 650; margin: 4px 0 12px; }
-        [data-view=business] .rule-name { display: block; }
-        .rule-name small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
+        .filter input[type=search] { flex-basis: 100%; }
+        #sidebar li a { padding-block: 5px; }
+        #sidebar .revision-meta { margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+        #index.browse > :not(.directory, .artifact) { display: none; }
+        #index.browse .artifact { font-size: 13px; margin-top: 20px; }
+        .directory h1 { font-family: Georgia, serif; font-size: 32px; }
+        .directory p { color: var(--muted); }
+        .directory details:not(.report) { border-top: 1px solid var(--line); padding-block: 10px; }
+        .directory details:not(.report)[open] { background: var(--panel); padding-inline: 12px; border-radius: 8px; }
+        .directory summary { cursor: pointer; color: var(--link); font-weight: 550; overflow-wrap: anywhere; }
+        .directory small { color: var(--muted); font-weight: 400; margin-left: 8px; }
+        .directory ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(240px,100%),1fr)); gap: 8px; }
+        .directory a { overflow-wrap: anywhere; }
+        .directory li a { display: block; font-size: 14px; padding: 4px; }
+        .directory a small { display: block; margin: 0; }
+        @media (max-width: 760px) {
+          .directory summary small { display: block; margin-left: 1.15em; }
+        }
+        .directory details > a { font-size: 14px; }
+        .decision .tail { display: none; }
+        .decision.expanded .tail { display: table-row; }
+        .more { display: none; cursor: pointer; background: transparent; color: var(--link); border: 0; font: inherit; padding: 6px 0; }
+        button.more { display: block; }
+        .checked td span { color: var(--muted); margin-right: 4px; }
+        .decl table { width: 100%; font-variant-numeric: tabular-nums; }
+        .decl table:not(.checked) td code { font-size: 13px; }
+        .shown-by, .shown-by .via, .via-links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; font-size: 13px; }
+        .shown-by details, .shown-by .via { width: 100%; }
+        .shown-by summary { cursor: pointer; color: var(--link); padding: 3px 0; list-style-position: outside; margin-left: 1.1em; text-wrap: balance; }
+        .shown-by summary:hover { text-decoration: underline; }
+        .shown-by .via { padding: 3px 0 3px 9px; border-left: 2px solid var(--line); align-items: baseline; }
+        .shown-by .via > strong { font-weight: 550; min-width: min(6em, 100%); }
+        .via-links { flex: 1 1 14em; }
+        .via .example-link { text-wrap: pretty; }
+        .shown-by details > .example-link { margin: 3px 4px 0 0; }
+        .example-link { display: inline-block; max-width: 100%; padding: 3px 8px; border-radius: 6px; color: var(--risk); background: var(--risk-bg); text-decoration: none; }
+        .example-link.verified { color: var(--link); background: var(--wash); }
+        .example-link.verified span { color: var(--muted); }
+        .example-link.verified strong { color: var(--fg); }
+        .business.gap .example-link { margin: 3px 0; }
+        .example-link.verified::before { content: "\2713"; color: var(--ok); margin-right: 5px; font-weight: bold; }
+        .example-link.failed { color: var(--bad); background: var(--bad-bg); font-weight: 600; }
+        .example-link:hover { text-decoration: underline; }
+        .decl .decision table { display: table; }
+        .decision td { max-width: 24em; }
+        .decl .decision td:last-child { min-width: 6em; }
+        .decision table code { white-space: pre-wrap; }
+        @media (max-width: 760px) {
+          #sidebar > ul:last-child { display: none; }
+          #sidebar:focus-within > ul:last-child { display: block; }
+          #sidebar .revision-meta { display: none; }
+          .filter input[type=search] { flex-basis: 11em; }
+          .decl .decision.ready table, .decision.ready tbody,
+          .decision.ready tr:not(.tail),
+          .decision.ready.expanded tr.tail { display: block; }
+          .decision.ready thead { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden; }
+          .decision.ready tr { padding: 8px 0; border-top: 1px solid var(--line); }
+          .decl .decision.ready td { display: grid; grid-template-columns: 29% minmax(0,1fr); align-items: baseline; gap: 8px; max-width: none; padding: 3px 0; border: 0; }
+          .decision.ready td::before { content: attr(data-column); font-size: 13px; color: var(--muted); }
+          .shown-by summary { padding-block: 5px; }
+          .example-link { padding-block: 5px; }
+        }
+        .fold { margin: 12px 0; }
+        .fold summary { cursor: pointer; color: var(--link); font-size: 14px; }
+        .fold.note summary { color: var(--muted); }
+        .fold summary:hover { text-decoration: underline; }
+        .decl { padding: 14px 22px; margin: 18px 0; overflow-wrap: anywhere; }
+        .decl > p:first-child:has(> a:only-child[id]) { margin: 0; }
+        .rule-name { display: block; margin: 0 0 16px; font: 600 28px/1.2 Georgia, serif; letter-spacing: -.025em; }
+        .rule-name small { margin-bottom: 6px; font: 13px/1.5 system-ui, sans-serif; letter-spacing: 0; }
+        .decl :is(th,td) { background: transparent; padding: 10px 12px 10px 0; border: 0; border-bottom: 1px solid var(--line); }
+        .decl th { color: var(--muted); font-weight: 500; }
+        .policy table, .checked { display: table; width: 100%; }
+        .policy td:nth-child(2) { font-weight: 650; }
+        .policy td:last-child, .checked td:first-child { width: 38%; }
+        .policy p { margin: 10px 0; }
+        .policy p:first-of-type::before { content: "✓ "; color: var(--ok); }
+        .policy .boundary { font-size: 14px; color: var(--muted); }
+        .policy .boundary { border-left: 2px solid var(--ok); padding-left: 10px; }
+        .policy a, .checked a { font-weight: 550; }
+        .checked td:first-child { width: 43%; }
+        .checked a { display: block; text-decoration: none; }
+        .checked a:hover { text-decoration: underline; }
+        .checked td { vertical-align: top; }
+        .context { border-left: 2px solid var(--cap); padding-left: 10px; }
+        .context strong { color: var(--cap); }
+        .checked.contextual td:first-child { width: auto; }
+        .checked.contextual td:nth-child(2) { width: 40%; font-variant-numeric: tabular-nums; }
+        .checked.contextual td:last-child { width: 24%; }
+        .checked td span { font-size: 13px; font-weight: 400; }
+        .states { display: none; }
+        .states:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+        .states select { font: inherit; padding: 5px 10px; max-width: 100%; color: var(--link); background: var(--wash); border: 1px solid var(--line); border-radius: 6px; }
+        .route.excluded, .route p.excluded { display: none; }
+        .route p { margin: 10px 0; }
+        .route br + a { font-size: 14px; }
+        .decl pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+        .decl pre.mermaid { white-space: pre; }
+        .decl .listing pre.trulic { white-space: pre-wrap; tab-size: 4; }
+        .decl code { background: transparent; padding: 0; }
+        .decl :is(p,td,li) { line-height: 1.55; }
+        .decl .fold[open] > summary { margin-bottom: 10px; }
+        @media (max-width: 520px) {
+          .decl { padding: 10px 12px; }
+          .decision.ready td > .shown-by:has(details) { display: contents; }
+          .decision.ready td .shown-by > :is(details,.via) { grid-column: 1 / -1; }
+          .decision.ready td .shown-by > a { grid-column: 2; justify-self: start; }
+          .shown-by .via { padding: 4px 0 4px 10px; }
+          .shown-by .via > strong { min-width: 100%; }
+          .via-links { flex-basis: auto; }
+          .decl :is(th,td) { padding: 8px 6px 8px 0; }
+          .decl th { overflow-wrap: anywhere; }
+          .rule-name { font-size: 24px; }
+          .decl .checked.contextual.ready, .contextual.ready :is(tbody,tr) { display: block; }
+          .contextual.ready thead { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden; }
+          .contextual.ready tr { padding: 8px 0; border-top: 1px solid var(--line); }
+          .decl .contextual.ready td:nth-child(n) { display: grid; grid-template-columns: 35% minmax(0,1fr); width: auto; gap: 5px; padding: 3px 0; border: 0; }
+          .contextual.ready td::before { content: attr(data-column); font-size: 13px; font-weight: normal; color: var(--muted); }
+        }
+        .rule-name small { display: block; color: var(--muted); }
         .summary { color: var(--muted); font-size: 14px; }
-        .decl th { overflow-wrap: normal; }
         .decl td a { text-decoration-thickness: 1px; }
         .decl li:has(> .badge) > strong { color: var(--muted); font-weight: 500; }
-        [data-view=business] h3:has(+ .rule-name), [data-view=business] :is(.contract, .integration, .matrix),
-        [data-view=business] .assurance, [data-view=developer] .assurance { display: none; }
         .author { padding: 8px 12px; border-left: 2px solid var(--line); color: var(--muted); font-size: 14px; margin: 12px 0; }
         aside.author strong { display: block; font-size: 12px; }
-        .assurance { padding: 1px 14px; background: var(--panel); border-left: 3px solid var(--link); margin-bottom: 14px; }
         .gap { color: var(--risk); }
+        @media print {
+          #sidebar, #reader, button.more { display: none !important; }
+          body { display: block; }
+          main { padding: 0; }
+          .decision .tail { display: table-row; }
+          .decl { break-inside: auto; }
+          .case, tr { break-inside: avoid; }
+        }
         .route { border-top: 1px solid var(--line); margin: 12px 0; }
         .route h4 { margin: 12px 0 6px; font-size: 17px; }
         .route p { margin: 6px 0 12px; }
@@ -604,7 +766,11 @@ public static class DocumentationHtmlEmitter
           #sidebar { position: static; width: auto; height: auto; }
           #sidebar ul { max-height: 28vh; overflow-y: auto; }
           main { padding: 0 12px; }
-          #views button { padding: 7px 8px; font-size: 13px; }
+          #reader :is(button,select,.home) { font-size: 13px; }
+          #reader :is(button,select) { padding: 6px 5px; max-width: 100%; }
+          #reader:not([hidden]) { gap: 6px; }
+          #reader #review { field-sizing: content; }
+          .listing .trulic code { font-size: 12px; }
           .decl { padding-inline: 10px; }
           .decl li ul { padding: 0; }
           .decl table { font-size: 14px; }
@@ -623,6 +789,115 @@ public static class DocumentationHtmlEmitter
             ? { darkMode: true, background: "#100d1b", primaryColor: "#221630", primaryBorderColor: "#ab63f9", primaryTextColor: "#f4f2f8", lineColor: "#a5a2b1", edgeLabelBackground: "#100d1b" }
             : { background: "#ffffff", primaryColor: "#f8f5fe", primaryBorderColor: "#9040dc", primaryTextColor: "#1b1627", lineColor: "#7b7889", edgeLabelBackground: "#ffffff" }
         });
+        (function ruleDetails() {
+          document.querySelectorAll(".decl").forEach(function (decl) {
+            var exampleTable = decl.querySelector(".checked.contextual");
+            if (exampleTable) {
+              var columns = exampleTable.querySelectorAll("th");
+              exampleTable.querySelectorAll("td").forEach(function (cell) {
+                cell.dataset.column = columns[cell.cellIndex].textContent;
+                var value = document.createElement("div");
+                value.append(...cell.childNodes);
+                cell.append(value);
+              });
+              exampleTable.classList.add("ready");
+            }
+            var listing = decl.querySelector(".listing");
+            if (listing) {
+              var signature = decl.querySelector("h3");
+              if (signature) {
+                signature.hidden = !!listing.querySelector("pre.trulic") && !signature.querySelector("a");
+                listing.append(signature);
+              }
+              decl.querySelectorAll(".contract, .integration").forEach(function (part) { listing.append(part); });
+              var page = decl.closest(".module");
+              var source = page && page.querySelector(":scope > h1 + p > a");
+              if (source) listing.querySelector("summary").after(source.cloneNode(true));
+            }
+            var parts = decl.querySelectorAll(":scope > :is(.examples,.proofs,.coverage,.catches,.matrix,.callers)");
+            if (!parts.length) return;
+            var evidence = document.createElement("details");
+            evidence.className = "fold evidence";
+            var summary = document.createElement("summary");
+            summary.textContent = "How this is verified";
+            var count = decl.querySelectorAll("a[data-result]").length;
+            var proofs = decl.querySelectorAll(".proofs .badge.proven").length;
+            var counts = [];
+            if (count) counts.push(count + (count === 1 ? " example" : " examples"));
+            if (proofs) counts.push(proofs + (proofs === 1 ? " proof" : " proofs"));
+            if (counts.length && !decl.querySelector(".policy")) {
+              var totals = document.createElement("small");
+              totals.textContent = counts.join(" · ");
+              summary.append(totals);
+            }
+            evidence.append(summary);
+            decl.insertBefore(evidence, listing || null);
+            parts.forEach(function (part) {
+              if (part.matches(".examples") && count <= 8) {
+                part.querySelector("summary").remove();
+                evidence.append(...part.childNodes);
+                part.remove();
+              } else evidence.append(part);
+            });
+            var figures = evidence.querySelector(".coverage");
+            if (figures) evidence.append(figures);
+          });
+          document.querySelectorAll(".decision table").forEach(function (table) {
+            var headers = Array.from(table.querySelectorAll("th"), function (cell) { return cell.textContent; });
+            var rows = table.querySelectorAll("tbody tr");
+            var section = table.closest(".decision");
+            section.classList.add("ready");
+            var visible = 5;
+            rows.forEach(function (row, index) {
+              row.querySelectorAll("td").forEach(function (cell, column) {
+                cell.dataset.column = headers[column];
+                if (cell.childNodes.length > 1) {
+                  var value = document.createElement("div");
+                  value.append(...cell.childNodes);
+                  cell.append(value);
+                }
+              });
+              if (index < 5 || rows.length <= 8) return;
+              var examples = row.lastElementChild.querySelectorAll("a");
+              if (!examples.length || row.querySelector(".shown-by .gap") || !Array.from(examples).every(function (link) {
+                var anchor = document.getElementById(link.getAttribute("href").slice(1));
+                return anchor && anchor.dataset.result === "verified";
+              })) visible = index + 1;
+            });
+            if (rows.length <= 8 || visible >= rows.length) return;
+            for (var i = visible; i < rows.length; i++) rows[i].classList.add("tail");
+            var button = document.createElement("button");
+            button.type = "button";
+            button.className = "more";
+            function expand(open) {
+              section.classList.toggle("expanded", open);
+              button.setAttribute("aria-expanded", open);
+              button.textContent = open ? "Show first " + visible + " rows" : "Show all " + rows.length + " rows";
+            }
+            expand(false);
+            button.addEventListener("click", function () { expand(!section.classList.contains("expanded")); });
+            section.append(button);
+          });
+          document.querySelectorAll(".states").forEach(function (label) {
+            var select = label.querySelector("select");
+            var routes = label.closest(".decl").querySelectorAll(".route");
+            label.hidden = false;
+            select.addEventListener("change", function () {
+              var visible = 0;
+              routes.forEach(function (route) {
+                var any = false;
+                route.querySelectorAll("[data-from]").forEach(function (row) {
+                  var show = !select.value || row.dataset.from === select.value;
+                  row.classList.toggle("excluded", !show);
+                  if (show) any = true;
+                });
+                route.classList.toggle("excluded", !any);
+                if (any) visible++;
+              });
+              label.querySelector("span").textContent = visible ? "" : "No command starts in this state.";
+            });
+          });
+        })();
         (function () {
           var input = document.getElementById("filter");
           var trustOnly = document.getElementById("trust-only");
@@ -637,42 +912,110 @@ public static class DocumentationHtmlEmitter
               var kinds = decl.getAttribute("data-trust");
               return !!kinds && (term.length === 6 || words(kinds).indexOf(" " + term.slice(6) + " ") >= 0);
             }
+            if (term.indexOf("cap:") === 0) {
+              var capabilities = decl.dataset.capabilities;
+              return !!capabilities && (term.length === 4 || words(capabilities).includes(" " + term.slice(4) + " "));
+            }
             if (term.indexOf("missing:") === 0) {
               var missing = decl.getAttribute("data-missing");
               return !!missing && (term.length === 8 || words(missing).indexOf(" " + term.slice(8) + " ") >= 0);
             }
             return (decl.getAttribute("data-name") || "").indexOf(term) >= 0
+              || (decl.dataset.caption || "").includes(term)
               || words(decl.getAttribute("data-reqs")).indexOf(" " + term + " ") >= 0;
           }
           var reader = document.getElementById("reader");
-          var buttons = reader.querySelectorAll("button");
+          var review = document.getElementById("review");
+          var expand = document.getElementById("expand");
+          var empty = document.getElementById("review-empty");
           var results = document.getElementById("matches");
           var count = document.getElementById("count");
           var directory = document.querySelectorAll(".decl");
           var choices = [];
           var failed = [];
+          function addText(parent, tag, text) {
+            var node = document.createElement(tag);
+            node.textContent = text;
+            parent.append(node);
+            return node;
+          }
+          var indexPage = document.getElementById("index");
+          if (indexPage && directory.length && !document.querySelector(".build-alert")) {
+            var browse = document.createElement("section");
+            browse.className = "directory";
+            var modules = document.querySelectorAll(".page.module");
+            addText(browse, "h1", "Rules by module");
+            addText(browse, "p", modules.length + (modules.length === 1 ? " module" : " modules") +
+              " · " + directory.length + (directory.length === 1 ? " declaration" : " declarations"));
+
+            modules.forEach(function (page) {
+              var entries = page.querySelectorAll(".decl");
+              var group = document.createElement("details");
+              var name = page.id.slice(2);
+              var split = name.lastIndexOf(".");
+              var heading = addText(group, "summary", name.slice(split + 1));
+              var scope = split === -1 ? "" : name.slice(0, split) + " · ";
+              addText(heading, "small", scope + entries.length + (entries.length === 1 ? " declaration" : " declarations"));
+              group.addEventListener("toggle", function () {
+                if (!group.open || group.querySelector("ul")) return;
+                var list = document.createElement("ul");
+                entries.forEach(function (decl) {
+                  var title = decl.querySelector(".rule-name");
+                  var item = document.createElement("li");
+                  var link = addText(item, "a", title ? title.lastChild.textContent : decl.id.slice(page.id.length + 1));
+                  link.href = "#" + decl.id;
+                  var identity = decl.querySelector("h3 code");
+                  if (identity && identity.textContent !== link.textContent) addText(link, "small", identity.textContent);
+                  list.append(item);
+                });
+                group.append(list);
+                addText(group, "a", "Open module").href = "#" + page.id;
+              });
+              browse.append(group);
+            });
+            var artifact = indexPage.querySelector('a[href$=".json"]');
+            if (artifact) artifact.parentElement.classList.add("artifact");
+            indexPage.prepend(browse);
+            indexPage.classList.add("browse");
+          }
           history.scrollRestoration = "manual";
-          var view = history.state && history.state.view;
           function target() {
             try { return document.getElementById(decodeURIComponent(location.hash.slice(1))); }
             catch (_) { return null; }
           }
-          function remember() {
-            history.replaceState({view: view}, "");
-          }
-          function show(next) {
-            view = next === "developer" || next === "assurance" ? next : "business";
-            document.body.dataset.view = view;
-            buttons.forEach(function (b) { b.setAttribute("aria-pressed", b.value === view); });
-            remember();
-          }
+          var evidence = document.querySelectorAll("details.evidence, details.examples, details.proofs, details.more-changes, details.more-catches, details.coverage, .shown-by details");
+          var expanded = false;
+          expand.hidden = !evidence.length;
+          expand.addEventListener("click", function () {
+            var current = target();
+            var line = reader.getBoundingClientRect().bottom + 12;
+            if (!current || current.getBoundingClientRect().top < line || current.getBoundingClientRect().top >= innerHeight) {
+              var here = document.elementFromPoint(reader.getBoundingClientRect().left + 24, line);
+              current = here && here.closest(".case, .route, .decl");
+            }
+            var reading = current && current.getBoundingClientRect();
+            expanded = !expanded;
+            evidence.forEach(function (panel) { panel.open = expanded; });
+            expand.textContent = expanded ? "Collapse evidence" : "Expand all evidence";
+            if (reading) {
+              var anchor = expanded ? current : current.closest("details.evidence") || current;
+              window.scrollBy(0, anchor.getBoundingClientRect().top - reading.top);
+            }
+          });
           function follow(item, focus) {
             item = item || target();
             if (!item) return;
             if (item.closest(".hidden")) {
+              review.value = "";
               input.value = "";
               trustOnly.checked = false;
               apply();
+            }
+            for (var fold = item.closest("details"); fold; fold = fold.parentElement.closest("details")) fold.open = true;
+            if (item.closest(".route") && item.closest(".route").querySelector(".excluded")) {
+              var states = item.closest(".decl").querySelector(".states select");
+              states.value = "";
+              states.dispatchEvent(new Event("change"));
             }
             var destination = item.closest(".case") || item;
             if (focus && destination.closest("main")) {
@@ -681,26 +1024,28 @@ public static class DocumentationHtmlEmitter
             }
             destination.scrollIntoView({block: "start"});
           }
-          buttons.forEach(function (b) {
-            b.addEventListener("click", function () {
-              var item = target();
-              var rect = item && item.getBoundingClientRect();
-              if (!rect || rect.bottom < reader.offsetHeight || rect.top >= innerHeight) {
-                var main = reader.parentElement.getBoundingClientRect();
-                var readingLine = Math.max(reader.offsetHeight, parseFloat(getComputedStyle(reader).scrollMarginTop));
-                var here = document.elementFromPoint(main.left + main.width / 2, readingLine + 8);
-                var local = here && here.closest(".case, .route, .decl li:has(> a[id]), .decl tr:has([data-command]), .decl");
-                if (local) item = local.id ? local : local.querySelector("[id]");
-              }
-              show(b.value);
-              if (item && item.id !== "filter") follow(item);
-            });
-          });
           function add(decl, item, name, detail) {
             choices.push({decl: decl, item: item, name: name, detail: detail, key: (name + " " + detail).toLowerCase()});
           }
+          var byCapability = new Map();
           directory.forEach(function (decl) {
+            var flags = [];
+            var host = decl.querySelector("[data-capabilities]");
+            if (host) {
+              decl.dataset.capabilities = host.dataset.capabilities.toLowerCase();
+              host.dataset.capabilities.split(" ").forEach(function (name) {
+                byCapability.set(name, (byCapability.get(name) || 0) + 1);
+              });
+            }
+            if (decl.querySelector(".badge.failed, [data-result=failed]")) flags.push("failed");
+            if (decl.matches("[data-missing]") || decl.querySelector(".uncovered, .route [data-from] .gap")) flags.push("gap");
+            if (decl.querySelector(".open-claims")) flags.push("unproven");
+            if (decl.querySelector(".missed")) flags.push("change");
+            if (decl.hasAttribute("data-trust")) flags.push("trust");
+            decl.dataset.review = flags.join(" ");
             var qualified = decl.id.slice(2);
+            var title = decl.querySelector(".rule-name");
+            if (title) decl.dataset.caption = title.lastChild.textContent.toLowerCase();
             add(decl, decl, qualified, "");
             decl.querySelectorAll("[data-command]").forEach(function (command) {
               add(decl, command, qualified + "." + command.dataset.command, "Command");
@@ -726,6 +1071,59 @@ public static class DocumentationHtmlEmitter
             if (link.closest(".matrix")) link.append(" · " + status);
             if (status === "failed") link.classList.add("row-failed");
           });
+          var options = Array.from(review.options);
+          options.forEach(function (option) {
+            var total = option.value ? document.querySelectorAll('.decl[data-review~="' + option.value + '"]').length : directory.length;
+            option.textContent += " · " + total;
+          });
+          if (directory.length) {
+            var report = document.createElement("details");
+            report.className = "report";
+            var heading = document.createElement("summary");
+            heading.textContent = "System evidence";
+            report.append(heading);
+            var counts = new Map();
+            document.querySelectorAll(".decl a[data-result]").forEach(function (row) {
+              var result = row.dataset.result;
+              counts.set(result, (counts.get(result) || 0) + 1);
+            });
+            if (counts.size) addText(report, "p", "Examples · " + Array.from(counts, function (entry) {
+              return entry[1].toLocaleString("en-US") + " " + entry[0];
+            }).join(" · "));
+            var totals = addText(report, "p", "Declarations by result");
+            totals.append(document.createElement("br"));
+            options.slice(1).forEach(function (option) {
+              var button = addText(totals, "button", option.textContent);
+              button.disabled = !document.querySelector('.decl[data-review~="' + option.value + '"]');
+              button.addEventListener("click", function () {
+                input.value = "";
+                trustOnly.checked = false;
+                review.value = option.value;
+                review.dispatchEvent(new Event("change"));
+              });
+            });
+            if (byCapability.size) {
+              var hosts = addText(report, "p", "Declarations by host input");
+              hosts.append(document.createElement("br"));
+              Array.from(byCapability.keys()).sort().forEach(function (name) {
+                var button = addText(hosts, "button", name + " · " + byCapability.get(name));
+                button.addEventListener("click", function () {
+                  review.value = "";
+                  trustOnly.checked = false;
+                  input.value = "cap:" + name;
+                  apply();
+                  document.querySelector(".decl:not(.hidden)").scrollIntoView();
+                });
+              });
+            }
+            document.querySelectorAll("#sidebar > ul:last-child a").forEach(function (link) {
+              if (["#trust-report", "#unresolved-comparisons", "#extern-justifications", "#obligation-map"].includes(link.hash))
+                report.append(link.cloneNode(true));
+            });
+            var directoryTitle = document.querySelector(".directory > p");
+            if (directoryTitle) directoryTitle.after(report);
+            else if (indexPage) indexPage.prepend(report);
+          }
           if (failed.length) {
             var shortcut = document.getElementById("failures");
             shortcut.hidden = false;
@@ -739,13 +1137,15 @@ public static class DocumentationHtmlEmitter
           function apply() {
             var terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
             if (trustOnly.checked) terms.push("trust:");
-            var active = terms.length > 0;
+            var active = terms.length > 0 || !!review.value;
             results.replaceChildren();
             var hits = new Set();
             var total = 0;
             if (active) choices.forEach(function (choice) {
+              if (review.value && !choice.decl.dataset.review.split(" ").includes(review.value)) return;
+              if (choice.item !== choice.decl && terms.every(function (t) { return t.startsWith("cap:"); })) return;
               if (!terms.every(function (t) {
-                return matches(choice.decl, t) || (!/^(@|trust:|missing:)/.test(t) && choice.key.includes(t));
+                return matches(choice.decl, t) || (!/^(@|trust:|missing:|cap:)/.test(t) && choice.key.includes(t));
               })) return;
               hits.add(choice.decl);
               var li = document.createElement("li");
@@ -761,6 +1161,7 @@ public static class DocumentationHtmlEmitter
               results.append(li);
               total++;
             });
+            empty.hidden = !active || total > 0;
             count.textContent = active ? total + (total === 1 ? " result" : " results") : "";
             document.querySelectorAll("section.page").forEach(function (page) {
               var shown = 0;
@@ -780,21 +1181,33 @@ public static class DocumentationHtmlEmitter
             if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
             event.preventDefault();
             var hash = link.hash;
+            review.value = "";
             input.value = "";
             trustOnly.checked = false;
             apply();
             if (location.hash === hash) follow(null, true);
             else location.hash = hash;
           });
+          reader.querySelector(".home").addEventListener("click", function () {
+            review.value = "";
+            input.value = "";
+            trustOnly.checked = false;
+            apply();
+          });
           input.addEventListener("input", apply);
           input.addEventListener("keydown", function (event) {
             if (event.key === "Enter" && results.firstChild) results.firstChild.firstChild.click();
           });
           trustOnly.addEventListener("change", apply);
-          window.addEventListener("hashchange", function () { remember(); follow(null, true); });
+          review.addEventListener("change", function () {
+            apply();
+            var first = document.querySelector("section.page:not(.hidden) .decl:not(.hidden)");
+            if (review.value && first) first.scrollIntoView();
+            else reader.scrollIntoView();
+          });
+          window.addEventListener("hashchange", function () { follow(null, true); });
           window.addEventListener("pageshow", function () { follow(); });
           reader.hidden = false;
-          show(view);
           apply();
           follow();
         })();

@@ -674,7 +674,11 @@ public sealed record DocAssertion(
     [DocOptional]
     [Description("Evidence for this concrete row only. A forall assertion has no individual run.")]
     public DocExampleEvidence? Example { get; init; }
+
+    internal IReadOnlyList<DocExampleCapability> Capabilities { get; init; } = [];
 }
+
+internal sealed record DocExampleCapability(string Name, int? Input, string? VerificationDefault);
 
 public sealed record DocExampleEvidence(
     DocEvidenceReference Reference,
@@ -694,7 +698,10 @@ public sealed record DocRowInput(
     [property: DocOptional]
     [property: Description("The dotted name a named input writes before its value (`secret: …`).")]
     string? Path,
-    DocValue Value);
+    DocValue Value)
+{
+    internal string? Parameter { get; init; }
+}
 
 [Description("The expected outcome of a row.")]
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
