@@ -1044,7 +1044,7 @@ public static class DocumentationHtmlEmitter
             while (evidence && evidence.previousSibling && evidence.previousSibling.nodeName === "BR") evidence.previousSibling.remove();
             while (evidence) { var next = evidence.nextSibling; evidence.remove(); evidence = next; }
             copy.querySelectorAll((box.tagName === "LI" ? "ul, ol, " : "") +
-              "summary, h2, h3, .badge, .verify-block, .contract, .integration, .show-verify, [hidden], .listing > a[href]")
+              "summary, h2, h3, .badge, .verify-block, .contract, .integration, .show-verify, [hidden], .listing > a[href], .shown-by details, button")
               .forEach(function (part) { part.remove(); });
             copy.querySelectorAll("br").forEach(function (line) { line.replaceWith(" "); });
             copy.querySelectorAll("td").forEach(function (cell) { cell.append(" "); });
@@ -1061,7 +1061,7 @@ public static class DocumentationHtmlEmitter
             var who = owner(item);
             var qualified = (who.scope ? who.scope + "." : "") + who.title + (name ? "." + name : "");
             choices.push({decl: who.decl, item: item, title: who.title + (name ? "." + name : ""), scope: who.scope, detail: detail,
-              text: text, lower: text === undefined ? undefined : text.toLowerCase(),
+              text: text, lower: text === undefined ? undefined : text.toLowerCase(), name: qualified.toLowerCase(),
               key: (qualified + " " + detail + " " + (text || "")).toLowerCase()});
           }
           var byCapability = new Map();
@@ -1182,7 +1182,7 @@ public static class DocumentationHtmlEmitter
             var lower = text.toLowerCase();
             words = words.filter(function (w) { return lower.includes(w); });
             var at = words.length ? lower.indexOf(words[0]) : 0;
-            var start = at > 50 ? text.indexOf(" ", at - 50) + 1 : 0;
+            var start = at > 50 ? Math.min(text.indexOf(" ", at - 50) + 1, at) : 0;
             var end = Math.min(text.length, Math.max(at, start) + 140);
             var part = text.slice(start, end);
             var lowerPart = lower.slice(start, end);
@@ -1207,7 +1207,9 @@ public static class DocumentationHtmlEmitter
             var plain = terms.filter(function (t) { return !special.test(t); });
             results.replaceChildren();
             var hits = new Set();
-            var total = 0;
+            // The declaration of that exact name first, then names, then modules that hold every word, then other text.
+            var phrase = plain.join(" ");
+            var ranked = [[], [], [], [], []];
             if (active) choices.forEach(function (choice) {
               if (!choice.decl && (review.value || plain.length < terms.length)) return;
               if (review.value && !choice.decl.dataset.review.split(" ").includes(review.value)) return;
@@ -1218,7 +1220,15 @@ public static class DocumentationHtmlEmitter
                 return (choice.decl && matches(choice.decl, t)) || (!special.test(t) && choice.key.includes(t));
               })) return;
               if (choice.decl) hits.add(choice.decl);
-              if (++total > shownResults) return;
+              var title = choice.title.toLowerCase();
+              var rank = !plain.length || !plain.every(function (t) { return choice.name.includes(t); }) ? 4
+                : !plain.every(function (t) { return title.includes(t); }) ? 3
+                : choice.item !== choice.decl ? 2 : title === phrase ? 0 : 1;
+              ranked[rank].push(choice);
+            });
+            var matched = [].concat.apply([], ranked);
+            var total = matched.length;
+            matched.slice(0, shownResults).forEach(function (choice) {
               var li = document.createElement("li");
               var link = addText(li, "a", "");
               link.href = "#" + choice.item.id;
