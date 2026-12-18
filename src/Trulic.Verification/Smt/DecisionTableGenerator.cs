@@ -91,9 +91,10 @@ internal static class DecisionTableGenerator
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeCoverage(s, hir, site, context, table, lets, ctx.Diagnostics));
 
-        var columns = PlanColumns(table, site.Scope, hir);
-        if (!table.Closed || columns is not null && !table.IsMatch
-            && (!root.SyntacticExhaustiveness || columns.Any(c => c.Kind != ColKind.Bool)))
+        var columns = PlanColumns(table, site.Scope, hir, out var refusal);
+        var checkClosedTable = !table.IsMatch && (refusal is not null || columns is not null
+            && (!root.SyntacticExhaustiveness || columns.Any(c => c.Kind != ColKind.Bool)));
+        if (!table.Closed || checkClosedTable)
             subjects.Add(Coverage());
 
         for (var i = 0; i < table.Rows.Length; i++)
@@ -107,7 +108,7 @@ internal static class DecisionTableGenerator
                     VcTier.Fast, (s, _) => PostWildcardUnreachable(s, context, index)));
                 continue;
             }
-            if (columns is null) continue;
+            if (columns is null && refusal is null) continue;
             var rowIndex = i;
             var row = table.Rows[i];
             subjects.Add(new ModuleVcSubject(
@@ -136,13 +137,13 @@ internal static class DecisionTableGenerator
             if (table.Closed)
                 return Verified(subject, ModuleVcClaim.DecisionTableCoverage);
 
-            var columns = PlanColumns(table, site.Scope, hir);
+            var columns = PlanColumns(table, site.Scope, hir, out var refusal);
             if (columns is null)
             {
                 if (table.Expression.View is TableExpressionSyntax syntax
                     && MatchArmSubsumption.CoversResolvedInputs(syntax, hir.Analysis))
                     return Verified(subject, ModuleVcClaim.DecisionTableCoverage);
-                throw new EncoderUnknownException("table columns could not be resolved to encodable types");
+                throw new EncoderUnknownException(refusal ?? "table columns could not be resolved to encodable types");
             }
 
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
@@ -215,10 +216,9 @@ internal static class DecisionTableGenerator
     {
         try
         {
+            var columns = PlanColumns(table, site.Scope, hir, out var refusal)
+                ?? throw new EncoderUnknownException(refusal ?? "table columns could not be resolved to encodable types");
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
-            var columns = PlanColumns(table, site.Scope, hir)
-                ?? throw new EncoderUnknownException(
-                    "table columns could not be resolved to encodable types");
             var enc = new Encoding(ctx, hir, site);
             enc.Bind(columns, lets);
 
@@ -337,8 +337,9 @@ internal static class DecisionTableGenerator
     }
 
     private static List<Column>? PlanColumns(
-        Decision table, IReadOnlyDictionary<string, string> scope, BoundModule hir)
+        Decision table, IReadOnlyDictionary<string, string> scope, BoundModule hir, out string? refusal)
     {
+        refusal = null;
         // A row with the wrong arity is malformed AST — refuse the table.
         foreach (var row in table.Rows)
         {
@@ -353,6 +354,11 @@ internal static class DecisionTableGenerator
             if (table.IsMatch && input.WrittenName is null) return null;
             var (declaredType, label) = ResolveColumn(input, scope, hir);
             if (declaredType is null) return null;
+            if (input.Type is { } type && hir.Analysis.InputReadRefusal(type) is { } reason)
+            {
+                refusal = reason;
+                return null;
+            }
             if (byInput.TryGetValue(label, out var prior))
             {
                 columns.Add(prior);

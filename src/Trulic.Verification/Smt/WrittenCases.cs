@@ -9,8 +9,7 @@ namespace Trulic.Verification.Smt;
 /// <summary>
 /// The union case a written pattern tests or a written name spells, read from the typed IR: a bare <c>Active</c>, a
 /// qualified <c>Status.Active</c>, a payload case <c>Rejected(reason)</c>, a record-shaped case <c>Rect { W: w }</c>, or
-/// a type case <c>Card { Number: n }</c>. A case the engine builds itself is spelled <c>Union.Variants.Case</c> and is
-/// read from that spelling.
+/// a type case <c>Card { Number: n }</c>.
 /// </summary>
 internal static class WrittenCases
 {

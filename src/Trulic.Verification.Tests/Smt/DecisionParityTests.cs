@@ -278,6 +278,58 @@ public class DecisionParityTests
     }
 
     [Theory]
+    [InlineData("match s { L.Stat.Open => 1, L.Stat.Closed => 3, L.Stat.Pending => 4 }", true)]
+    [InlineData("table (s) { (L.Stat.Open) => 1, (L.Stat.Closed) => 3, (L.Stat.Pending) => 4 }", true)]
+    [InlineData("match s { Open => 1, Closed => 3, _ => 4 }", true)]
+    [InlineData("table (s) { (Open) => 1, (Closed) => 3, (_) => 4 }", true)]
+    [InlineData("table (s) { (Open) => 1, (Closed) => 3 }", false)]
+    [InlineData("table (s) { (L.Stat.Open) => 1, (L.Stat.Closed) => 3 }", false)]
+    public void ALocalEnumCannotCloseAnImportedAlias(string decision, bool complete)
+    {
+        var lib = TrulicParser.Parse("""
+            module Hf.Lib
+            enum Status { Open, Pending, Closed }
+            type Stat: Status
+            """);
+        var app = TrulicParser.Parse($$"""
+            module Hf.App
+            import Hf.Lib as L { Stat }
+            enum Status { Open, Closed }
+            pure Score(s: Stat): Integer
+              verify "scores" {
+                (L.Stat.Open) == 1
+                (L.Stat.Closed) == 3
+                {{(complete ? "(L.Stat.Pending) == 4" : "")}}
+              }
+            { return {{decision}} }
+            """);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([lib, app]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var run = ModuleVcGenerator.Run([lib, app], ["lib.trulic", "app.trulic"]);
+        var reach = run.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability).ToList();
+        Assert.Equal(complete ? 3 : 2, reach.Count);
+        Assert.All(reach, r =>
+        {
+            Assert.Equal(VerificationState.Refused, r.State);
+            Assert.Equal("refused by decision-table encoder: `Stat` is `Hf.Lib`'s `Status`, and `Status` here names `Hf.App`'s", r.Message);
+            Assert.Null(r.Witness);
+        });
+        if (complete)
+        {
+            Assert.Empty(run.Diagnostics);
+            if (decision.StartsWith("table", StringComparison.Ordinal))
+                Assert.Equal(VerificationState.Verified, Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.DecisionTableCoverage).State);
+        }
+        else
+        {
+            var gap = Assert.Single(run.Diagnostics);
+            Assert.Equal(("TRULIC3027", 10, 10), (gap.Code, gap.Location.Line, gap.Location.Column));
+            var coverage = Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.DecisionTableCoverage);
+            Assert.Equal(VerificationState.Refused, coverage.State);
+            Assert.Null(coverage.Witness);
+        }
+    }
+
+    [Theory]
     [InlineData("kg")]
     [InlineData("weight")]
     public void ARepeatedInputCanShadowTheFallback(string column)
