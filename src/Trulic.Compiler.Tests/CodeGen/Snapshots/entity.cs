@@ -186,8 +186,12 @@ using Trulic.Runtime.Internal;
 namespace Test.EntitySnapshot;
 
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public interface IBillable
+public interface IBillable : global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Total, parameter);
+    }
     Money Total { get; }
 }
 
@@ -496,8 +500,14 @@ namespace Test.EntitySnapshot;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5OrderWireForm))]
-public sealed class Order : IBillable, global::System.IEquatable<Order>, global::Trulic.Runtime.Internal.IRechecked
+public sealed class Order : IBillable, global::System.IEquatable<Order>, global::Trulic.Runtime.Internal.IHostInput, global::Trulic.Runtime.Internal.IRechecked
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Status, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Total, parameter);
+    }
+
     public global::System.Guid Id { get; }
     public OrderStatus Status { get; }
     public Money Total { get; }
@@ -676,8 +686,6 @@ public sealed class Order : IBillable, global::System.IEquatable<Order>, global:
             { throw; }
         }
 
-        public static bool CanConfirm(Order self) => Confirm(self).IsOk;
-
         public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay(Order self)
         {
             global::Test.EntitySnapshot.Order.__Verify(self);
@@ -705,8 +713,6 @@ public sealed class Order : IBillable, global::System.IEquatable<Order>, global:
             catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
             { throw; }
         }
-
-        public static bool CanPay(Order self) => Pay(self).IsOk;
 
         public static bool IsTerminal(Order self)
         {
@@ -852,16 +858,35 @@ internal sealed class __Trulic5OrderWireForm : global::System.Text.Json.Serializ
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class OrderTransitions
 {
-    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm(Order self) => Order.__Transitions.Confirm(self);
-    public static bool CanConfirm(Order self) => Order.__Transitions.CanConfirm(self);
+    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm(Order self)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        return Order.__Transitions.Confirm(self);
+    }
+    public static bool CanConfirm(Order self) => Confirm(self).IsOk;
 
-    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay(Order self) => Order.__Transitions.Pay(self);
-    public static bool CanPay(Order self) => Order.__Transitions.CanPay(self);
 
-    public static bool IsTerminal(Order self) => Order.__Transitions.IsTerminal(self);
+    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay(Order self)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        return Order.__Transitions.Pay(self);
+    }
+    public static bool CanPay(Order self) => Pay(self).IsOk;
+
+
+    public static bool IsTerminal(Order self)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        return Order.__Transitions.IsTerminal(self);
+    }
 
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply(Order self, Order.Command command) => Order.__Transitions.Apply(self, command);
+    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply(Order self, Order.Command command)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        global::Trulic.Runtime.Internal.HostInput.Require(command, nameof(command));
+        return Order.__Transitions.Apply(self, command);
+    }
 
 }
 

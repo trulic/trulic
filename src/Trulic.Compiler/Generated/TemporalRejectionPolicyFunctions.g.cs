@@ -15,6 +15,13 @@ public static class TemporalRejectionPolicyFunctions
     /// </summary>
     public static bool RulesOutRejection(string channel, string constructor, bool zeroMonthCounts)
     {
+        if (channel is null) throw new global::System.ArgumentNullException(nameof(channel));
+        if (constructor is null) throw new global::System.ArgumentNullException(nameof(constructor));
+        return RulesOutRejection__Body(channel, constructor, zeroMonthCounts);
+    }
+
+    internal static bool RulesOutRejection__Body(string channel, string constructor, bool zeroMonthCounts)
+    {
         #line default
         #line 20 "src/Trulic.Compiler/TemporalRejectionPolicy.trulic"
         string @__trulic_match_column0 = channel;

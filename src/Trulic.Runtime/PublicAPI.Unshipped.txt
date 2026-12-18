@@ -581,3 +581,7 @@ static Trulic.Runtime.Internal.TrulicJson.TryGetRestorationToken(System.Text.Jso
 *REMOVED*Trulic.Runtime.TrulicTagAttribute.Blocks.set -> void
 Trulic.Runtime.TrulicTagAttribute.Redacts.get -> bool
 Trulic.Runtime.TrulicTagAttribute.Redacts.set -> void
+Trulic.Runtime.Internal.IHostInput
+Trulic.Runtime.Internal.IHostInput.ValidateInput(string! parameter) -> void
+Trulic.Runtime.Internal.HostInput
+static Trulic.Runtime.Internal.HostInput.Require<T>(T value, string! parameter) -> void

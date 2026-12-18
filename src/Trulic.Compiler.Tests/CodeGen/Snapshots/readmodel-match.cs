@@ -470,7 +470,7 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ReviewEvent6ScoredCaseWireForm))]
-        public sealed record Scored(Grade G) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Scored(Grade G) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Scored? other)
             {
@@ -493,10 +493,14 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.G, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ReviewEvent8WeightedCaseWireForm))]
-        public sealed record Weighted(Grade G, long Weight) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Weighted(Grade G, long Weight) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Weighted? other)
             {
@@ -522,10 +526,15 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.G, parameter);
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Weight, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G), new global::System.Collections.Generic.KeyValuePair<string, object?>("Weight", this.Weight) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ReviewEvent6TabledCaseWireForm))]
-        public sealed record Tabled(Grade G) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Tabled(Grade G) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Tabled? other)
             {
@@ -548,10 +557,14 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.G, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ReviewEvent5BoundCaseWireForm))]
-        public sealed record Bound(Grade G) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Bound(Grade G) : ReviewEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Bound? other)
             {
@@ -574,6 +587,10 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.G, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ReviewEvent6ClosedCaseWireForm))]
@@ -1327,8 +1344,13 @@ namespace Test.ReadModelMatch;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5TallyWireForm))]
-public sealed class Tally : global::System.IEquatable<Tally>, global::System.IComparable<Tally>
+public sealed class Tally : global::System.IEquatable<Tally>, global::System.IComparable<Tally>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Stage, parameter);
+    }
+
     public long Passed { get; }
     public long Failed { get; }
     public Phase Stage { get; }
@@ -1595,7 +1617,7 @@ public sealed class Tally : global::System.IEquatable<Tally>, global::System.ICo
                         {
                             return self switch
                             {
-                                _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled __m2 && __m2 is var evt) => (((__line = 72) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(8, 0)) ? self.__TransitionCopy(Passed: ((__line = 73) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, global::Test.ReadModelMatch.ReadModelMatchFunctions.TablePassed(evt.G, self.Stage)) : throw new global::System.InvalidOperationException()), Failed: ((__line = 74) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Failed, global::Test.ReadModelMatch.ReadModelMatchFunctions.TableFailed(evt.G, self.Stage)) : throw new global::System.InvalidOperationException())) : throw new global::System.InvalidOperationException()),
+                                _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled __m2 && __m2 is var evt) => (((__line = 72) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(8, 0)) ? self.__TransitionCopy(Passed: ((__line = 73) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, global::Test.ReadModelMatch.ReadModelMatchFunctions.TablePassed__Body(evt.G, self.Stage)) : throw new global::System.InvalidOperationException()), Failed: ((__line = 74) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Failed, global::Test.ReadModelMatch.ReadModelMatchFunctions.TableFailed__Body(evt.G, self.Stage)) : throw new global::System.InvalidOperationException())) : throw new global::System.InvalidOperationException()),
                                 _ => throw new global::System.InvalidOperationException("the fact 'Tabled' has no arrow from this state"),
                             };
                         }
@@ -1680,6 +1702,7 @@ public sealed class Tally : global::System.IEquatable<Tally>, global::System.ICo
             Tally __state = state;
             foreach (global::Test.ReadModelMatch.ReviewEvent __event in events)
             {
+                global::Trulic.Runtime.Internal.HostInput.Require(__event, nameof(events));
                 __state = Apply(__state, __event);
             }
             return __state;
@@ -1808,8 +1831,17 @@ public static class TallyTransitions
     public static Tally Initial => Tally.__Transitions.Initial;
 
     /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
-    public static Tally Apply(Tally self, global::Test.ReadModelMatch.ReviewEvent @event) => Tally.__Transitions.Apply(self, @event);
-    public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events) => Tally.__Transitions.Replay(state, events);
+    public static Tally Apply(Tally self, global::Test.ReadModelMatch.ReviewEvent @event)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        global::Trulic.Runtime.Internal.HostInput.Require(@event, nameof(@event));
+        return Tally.__Transitions.Apply(self, @event);
+    }
+    public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(state, nameof(state));
+        return Tally.__Transitions.Replay(state, events);
+    }
     public static Tally Replay(global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events) => Tally.__Transitions.Replay(events);
 
 }
@@ -1833,6 +1865,13 @@ public static class ReadModelMatchFunctions
     /// The passing step a tabled grade takes in a phase.
     /// </summary>
     public static long TablePassed(this Grade g, Phase phase)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(g, nameof(g));
+        global::Trulic.Runtime.Internal.HostInput.Require(phase, nameof(phase));
+        return TablePassed__Body(g, phase);
+    }
+
+    internal static long TablePassed__Body(Grade g, Phase phase)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.ReadModelMatch.TablePassed", 0, new object?[] { g, phase }) : -1;
         long __stage = 0;
@@ -1864,6 +1903,13 @@ public static class ReadModelMatchFunctions
     /// The failing step a tabled grade takes in a phase.
     /// </summary>
     public static long TableFailed(this Grade g, Phase phase)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(g, nameof(g));
+        global::Trulic.Runtime.Internal.HostInput.Require(phase, nameof(phase));
+        return TableFailed__Body(g, phase);
+    }
+
+    internal static long TableFailed__Body(Grade g, Phase phase)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.ReadModelMatch.TableFailed", 0, new object?[] { g, phase }) : -1;
         long __stage = 0;

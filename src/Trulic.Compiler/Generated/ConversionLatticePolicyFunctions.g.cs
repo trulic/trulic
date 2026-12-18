@@ -26,6 +26,12 @@ public static class ConversionLatticePolicyFunctions
     /// </summary>
     public static long RankOf(string name)
     {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return RankOf__Body(name);
+    }
+
+    internal static long RankOf__Body(string name)
+    {
         #line default
         #line 64 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         string @__trulic_match_subject0 = name;
@@ -55,6 +61,13 @@ public static class ConversionLatticePolicyFunctions
     /// </summary>
     public static Step ScalarStep(string value, string slot)
     {
+        if (value is null) throw new global::System.ArgumentNullException(nameof(value));
+        if (slot is null) throw new global::System.ArgumentNullException(nameof(slot));
+        return ScalarStep__Body(value, slot);
+    }
+
+    internal static Step ScalarStep__Body(string value, string slot)
+    {
         #line default
         #line 86 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(value, slot)))
@@ -63,9 +76,9 @@ public static class ConversionLatticePolicyFunctions
             return Step.Identity;
         }
         #line 89 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        long valueRank = RankOf(value);
+        long valueRank = RankOf__Body(value);
         #line 90 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        long slotRank = RankOf(slot);
+        long slotRank = RankOf__Body(slot);
         #line 91 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         if (((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(valueRank, 0)) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(slotRank, 0))))
         {
@@ -88,6 +101,12 @@ public static class ConversionLatticePolicyFunctions
     /// </summary>
     public static Step StepOf(this Relation relation)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(relation, nameof(relation));
+        return StepOf__Body(relation);
+    }
+
+    internal static Step StepOf__Body(Relation relation)
+    {
         #line default
         #line 113 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation @__trulic_match_subject1 = relation;
@@ -97,7 +116,7 @@ public static class ConversionLatticePolicyFunctions
         }
         {
             if (@__trulic_match_subject1 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars __m0 && __m0.Value is var value && __m0.Slot is var slot)
-                return ScalarStep(value, slot);
+                return ScalarStep__Body(value, slot);
         }
         {
             if (@__trulic_match_subject1 is global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.AlongAliasChain)
@@ -128,6 +147,12 @@ public static class ConversionLatticePolicyFunctions
     /// </summary>
     public static bool Fills(this Step step)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(step, nameof(step));
+        return Fills__Body(step);
+    }
+
+    internal static bool Fills__Body(Step step)
+    {
         #line default
         #line 136 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step @__trulic_match_subject2 = step;
@@ -149,6 +174,13 @@ public static class ConversionLatticePolicyFunctions
     /// </summary>
     public static string NumericJoin(string left, string right)
     {
+        if (left is null) throw new global::System.ArgumentNullException(nameof(left));
+        if (right is null) throw new global::System.ArgumentNullException(nameof(right));
+        return NumericJoin__Body(left, right);
+    }
+
+    internal static string NumericJoin__Body(string left, string right)
+    {
         #line default
         #line 154 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(left, right)))
@@ -157,9 +189,9 @@ public static class ConversionLatticePolicyFunctions
             return left;
         }
         #line 157 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        long leftRank = RankOf(left);
+        long leftRank = RankOf__Body(left);
         #line 158 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        long rightRank = RankOf(right);
+        long rightRank = RankOf__Body(right);
         #line 159 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         if (((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(leftRank, 0)) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(rightRank, 0))))
         {
@@ -245,6 +277,12 @@ public static class ConversionLatticePolicyFunctions
     /// </summary>
     public static bool EntersACaseAsAnElement(this Step step)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(step, nameof(step));
+        return EntersACaseAsAnElement__Body(step);
+    }
+
+    internal static bool EntersACaseAsAnElement__Body(Step step)
+    {
         #line default
         #line 244 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step @__trulic_match_subject3 = step;
@@ -271,6 +309,12 @@ public static class ConversionLatticePolicyFunctions
     /// narrows, so it enters no alias and no trait.
     /// </summary>
     public static bool WidensAsATypeArgument(this Step step)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(step, nameof(step));
+        return WidensAsATypeArgument__Body(step);
+    }
+
+    internal static bool WidensAsATypeArgument__Body(Step step)
     {
         #line default
         #line 266 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
@@ -305,6 +349,12 @@ public static class ConversionLatticePolicyFunctions
     /// </summary>
     public static bool ComparisonCarrier(string name)
     {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return ComparisonCarrier__Body(name);
+    }
+
+    internal static bool ComparisonCarrier__Body(string name)
+    {
         #line default
         #line 290 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         return ((((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "List")) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "Option"))) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "Map"))) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "Result")));
@@ -316,9 +366,16 @@ public static class ConversionLatticePolicyFunctions
     /// </summary>
     public static bool EqualityAccepts(string left, string right)
     {
+        if (left is null) throw new global::System.ArgumentNullException(nameof(left));
+        if (right is null) throw new global::System.ArgumentNullException(nameof(right));
+        return EqualityAccepts__Body(left, right);
+    }
+
+    internal static bool EqualityAccepts__Body(string left, string right)
+    {
         #line default
         #line 309 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        return ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(left, right)) || ((RankOf(left) > 0) && (RankOf(right) > 0)));
+        return ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(left, right)) || ((RankOf__Body(left) > 0) && (RankOf__Body(right) > 0)));
         #line default
     }
 
@@ -327,6 +384,12 @@ public static class ConversionLatticePolicyFunctions
     /// the List/Option/Map boundary; existing consumers also walk Result arms.
     /// </summary>
     public static bool StoredCarrier(string name, bool resultArms)
+    {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return StoredCarrier__Body(name, resultArms);
+    }
+
+    internal static bool StoredCarrier__Body(string name, bool resultArms)
     {
         #line default
         #line 328 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"

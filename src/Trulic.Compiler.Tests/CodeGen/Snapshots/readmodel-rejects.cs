@@ -24,7 +24,7 @@ public closed record LedgerEvent : global::System.IComparable<LedgerEvent>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11LedgerEvent9DepositedCaseWireForm))]
-        public sealed record Deposited(long Amount) : LedgerEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Deposited(long Amount) : LedgerEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Deposited? other)
             {
@@ -47,10 +47,14 @@ public closed record LedgerEvent : global::System.IComparable<LedgerEvent>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Amount, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Amount", this.Amount) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11LedgerEvent9WithdrawnCaseWireForm))]
-        public sealed record Withdrawn(long Amount) : LedgerEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Withdrawn(long Amount) : LedgerEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Withdrawn? other)
             {
@@ -73,6 +77,10 @@ public closed record LedgerEvent : global::System.IComparable<LedgerEvent>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Amount, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Amount", this.Amount) };
         }
     }
@@ -399,7 +407,7 @@ public closed record LedgerError : global::System.IComparable<LedgerError>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11LedgerError9OverdrawnCaseWireForm))]
-        public sealed record Overdrawn(long Attempted) : LedgerError, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Overdrawn(long Attempted) : LedgerError, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Overdrawn? other)
             {
@@ -422,6 +430,10 @@ public closed record LedgerError : global::System.IComparable<LedgerError>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Attempted, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Attempted", this.Attempted) };
         }
     }
@@ -705,6 +717,7 @@ public sealed class Ledger : global::System.IEquatable<Ledger>, global::System.I
             Ledger __state = state;
             foreach (global::Snapshot.RejectingReadModels.LedgerEvent __event in events)
             {
+                global::Trulic.Runtime.Internal.HostInput.Require(__event, nameof(events));
                 global::Trulic.Runtime.Result<Ledger, LedgerError> __step = Apply(__state, __event);
                 if (!__step.IsOk) return __step;
                 __state = __step.Value;
@@ -795,8 +808,17 @@ public static class LedgerTransitions
     public static Ledger Initial => Ledger.__Transitions.Initial;
 
     /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Apply(Ledger self, global::Snapshot.RejectingReadModels.LedgerEvent @event) => Ledger.__Transitions.Apply(self, @event);
-    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(Ledger state, global::System.Collections.Generic.IEnumerable<global::Snapshot.RejectingReadModels.LedgerEvent> events) => Ledger.__Transitions.Replay(state, events);
+    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Apply(Ledger self, global::Snapshot.RejectingReadModels.LedgerEvent @event)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        global::Trulic.Runtime.Internal.HostInput.Require(@event, nameof(@event));
+        return Ledger.__Transitions.Apply(self, @event);
+    }
+    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(Ledger state, global::System.Collections.Generic.IEnumerable<global::Snapshot.RejectingReadModels.LedgerEvent> events)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(state, nameof(state));
+        return Ledger.__Transitions.Replay(state, events);
+    }
     public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(global::System.Collections.Generic.IEnumerable<global::Snapshot.RejectingReadModels.LedgerEvent> events) => Ledger.__Transitions.Replay(events);
 
 }

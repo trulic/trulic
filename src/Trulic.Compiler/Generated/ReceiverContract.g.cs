@@ -30,7 +30,7 @@ public closed record ReceiverContract : global::System.IComparable<ReceiverContr
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16ReceiverContract5ExactCaseWireForm))]
-        public sealed record Exact(string TypeName) : ReceiverContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Exact(string TypeName) : ReceiverContract, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Exact? other)
             {
@@ -53,6 +53,10 @@ public closed record ReceiverContract : global::System.IComparable<ReceiverContr
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.TypeName, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("TypeName", this.TypeName) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16ReceiverContract12ListReceiverCaseWireForm))]

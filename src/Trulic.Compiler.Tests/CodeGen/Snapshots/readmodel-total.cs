@@ -24,7 +24,7 @@ public closed record CounterEvent : global::System.IComparable<CounterEvent>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12CounterEvent11IncrementedCaseWireForm))]
-        public sealed record Incremented(long By) : CounterEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Incremented(long By) : CounterEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Incremented? other)
             {
@@ -47,6 +47,10 @@ public closed record CounterEvent : global::System.IComparable<CounterEvent>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.By, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("By", this.By) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12CounterEvent5ResetCaseWireForm))]
@@ -462,6 +466,7 @@ public sealed class Counter : global::System.IEquatable<Counter>, global::System
             Counter __state = state;
             foreach (global::Snapshot.ReadModels.CounterEvent __event in events)
             {
+                global::Trulic.Runtime.Internal.HostInput.Require(__event, nameof(events));
                 __state = Apply(__state, __event);
             }
             return __state;
@@ -550,8 +555,17 @@ public static class CounterTransitions
     public static Counter Initial => Counter.__Transitions.Initial;
 
     /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
-    public static Counter Apply(Counter self, global::Snapshot.ReadModels.CounterEvent @event) => Counter.__Transitions.Apply(self, @event);
-    public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<global::Snapshot.ReadModels.CounterEvent> events) => Counter.__Transitions.Replay(state, events);
+    public static Counter Apply(Counter self, global::Snapshot.ReadModels.CounterEvent @event)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        global::Trulic.Runtime.Internal.HostInput.Require(@event, nameof(@event));
+        return Counter.__Transitions.Apply(self, @event);
+    }
+    public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<global::Snapshot.ReadModels.CounterEvent> events)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(state, nameof(state));
+        return Counter.__Transitions.Replay(state, events);
+    }
     public static Counter Replay(global::System.Collections.Generic.IEnumerable<global::Snapshot.ReadModels.CounterEvent> events) => Counter.__Transitions.Replay(events);
 
 }

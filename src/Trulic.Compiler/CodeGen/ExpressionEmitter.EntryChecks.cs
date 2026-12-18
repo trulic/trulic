@@ -276,5 +276,54 @@ internal sealed partial class ExpressionEmitSession
         return checkedParams;
     }
 
+    internal static bool WrapEntry(IEnumerable<BoundType?> parameters, IEnumerable<string> capabilities) =>
+        parameters.Any(NeedsHostCheck) || capabilities.Contains("Collation");
+
+    internal static bool NeedsHostCheck(BoundType? type) => type?.Identity switch
+    {
+        null => false,
+        BoundTypeIdentity.BuiltIn { Name: "Boolean" or "Integer" or "Decimal" or "Rational"
+            or "Bytes" or "Uuid" or "Instant" or "Date" or "Time" or "LocalDateTime"
+            or "Duration" or "CalendarDuration" } => false,
+        BoundTypeIdentity.BuiltIn { Name: "Option" or "List" or "Map" } => type.TypeArguments.Any(NeedsHostCheck),
+        _ => true,
+    };
+
+    internal void WriteHostCheck(IndentedCodeWriter writer, BoundType? type, string value, string parameter)
+    {
+        if (!NeedsHostCheck(type)) return;
+        if (type?.Identity is BoundTypeIdentity.BuiltIn { Name: "String" })
+        {
+            writer.WriteLine($"if ({value} is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}({parameter});");
+            return;
+        }
+        if (type is not null && _typeAnalysis?.DeclarationOf(type)?.Declaration is Syntax.Views.EnumDeclarationSyntax { Members.Count: > 0 } declared)
+        {
+            var members = string.Join(" or ", declared.Members.Select(m => $"{Spell(type)}.{m.Name}"));
+            writer.WriteLine($"if ({value} is not ({members})) throw new global::System.ArgumentOutOfRangeException({parameter});");
+            return;
+        }
+        writer.WriteLine($"{EmittedTypeNames.HostInput}.Require({value}, {parameter});");
+    }
+
+    internal void WriteHostArguments(IndentedCodeWriter writer, IEnumerable<Hir.BoundParameter> parameters, IEnumerable<string> capabilities)
+    {
+        foreach (var p in parameters)
+        {
+            var name = CSharpSpelling.EscapeCSharpIdentifier(p.Name);
+            WriteHostCheck(writer, p.Type.Type, name, $"nameof({name})");
+        }
+        WriteHostCapabilities(writer, capabilities);
+    }
+
+    internal static void WriteHostCapabilities(IndentedCodeWriter writer, IEnumerable<string> capabilities)
+    {
+        foreach (var capability in capabilities.Where(c => c == "Collation"))
+        {
+            var name = CSharpSpelling.CapabilityReference(capability);
+            writer.WriteLine($"{EmittedTypeNames.HostInput}.Require({name}, nameof({name}));");
+        }
+    }
+
     internal static string EntryBodyName(string function) => function + "__Body";
 }

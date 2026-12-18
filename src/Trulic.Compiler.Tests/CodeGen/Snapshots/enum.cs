@@ -114,8 +114,13 @@ namespace Snapshot.Enums;
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5OrderWireForm))]
 public sealed record Order(
-    Channel Channel) : global::System.IComparable<Order>
+    Channel Channel) : global::System.IComparable<Order>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        if (this.Channel is not (global::Snapshot.Enums.Channel.Web or global::Snapshot.Enums.Channel.Store or global::Snapshot.Enums.Channel.Phone)) throw new global::System.ArgumentOutOfRangeException(parameter);
+    }
+
     public bool Equals(Order? other)
     {
         if (other is null) return false;
@@ -267,6 +272,12 @@ namespace Snapshot.Enums;
 public static class EnumsFunctions
 {
     public static string Label(this Order order)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(order, nameof(order));
+        return Label__Body(order);
+    }
+
+    internal static string Label__Body(Order order)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.Enums.Label", 0, new object?[] { order }) : -1;
         long __stage = 0;

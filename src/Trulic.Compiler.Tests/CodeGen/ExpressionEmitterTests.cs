@@ -441,7 +441,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Order>(__call, __stage, __line, Submit(order, user));", code);
+        Assert.Contains("return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Order>(__call, __stage, __line, Submit__Body(order, user));", code);
         Assert.DoesNotContain("order.Submit(user)", code);
     }
 
@@ -469,7 +469,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("GetTotal(o)", code);
+        Assert.Contains("GetTotal__Body(o)", code);
         Assert.DoesNotContain("o.GetTotal()", code);
     }
 

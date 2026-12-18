@@ -21,7 +21,7 @@ public closed record ArgumentContract : global::System.IComparable<ArgumentContr
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16ArgumentContract5ExactCaseWireForm))]
-        public sealed record Exact(string TypeName) : ArgumentContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Exact(string TypeName) : ArgumentContract, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Exact? other)
             {
@@ -44,6 +44,10 @@ public closed record ArgumentContract : global::System.IComparable<ArgumentContr
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.TypeName, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("TypeName", this.TypeName) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16ArgumentContract6MapKeyCaseWireForm))]

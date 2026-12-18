@@ -30,7 +30,7 @@ public closed record OverrideEffect : global::System.IComparable<OverrideEffect>
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic14OverrideEffect8AdjustedCaseWireForm))]
-        public sealed record Adjusted(RenderedSeverity Severity) : OverrideEffect, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Adjusted(RenderedSeverity Severity) : OverrideEffect, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Adjusted? other)
             {
@@ -53,6 +53,10 @@ public closed record OverrideEffect : global::System.IComparable<OverrideEffect>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Severity, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Severity", this.Severity) };
         }
     }

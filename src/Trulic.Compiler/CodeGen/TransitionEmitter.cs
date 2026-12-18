@@ -154,8 +154,14 @@ internal sealed class TransitionEmitSession
             var result = $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
             var access = decorated ? "internal" : "public";
             var target = $"{OwnerSpelling(selfType)}.__Transitions";
-            writer.WriteLine($"{access} static {result} {entry.Name}{typeParamList}({paramStr}) => {target}.{entry.Name}({callArgStr});");
-            writer.WriteLine($"public static bool {CanName(entry.Name)}{typeParamList}({paramStr}) => {target}.{CanName(entry.Name)}({callArgStr});");
+            using (writer.Block($"{access} static {result} {entry.Name}{typeParamList}({paramStr})"))
+            {
+                if (!entry.IsCreation)
+                    writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(self, nameof(self));");
+                Expressions.WriteHostArguments(writer, entry.Parameters, capabilities);
+                writer.WriteLine($"return {target}.{entry.Name}({callArgStr});");
+            }
+            EmitCan(writer, entry, typeParamList, paramStr, capabilities);
             writer.WriteLine();
         }
 
@@ -164,7 +170,11 @@ internal sealed class TransitionEmitSession
         {
             var typeParamList = GenericParameterEmission.TypeParameterList(typeParams, declarationTypeParameterNames);
             var selfType = declName + typeParamList;
-            writer.WriteLine($"public static bool IsTerminal{typeParamList}({selfType} self) => {OwnerSpelling(selfType)}.__Transitions.IsTerminal(self);");
+            using (writer.Block($"public static bool IsTerminal{typeParamList}({selfType} self)"))
+            {
+                writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(self, nameof(self));");
+                writer.WriteLine($"return {OwnerSpelling(selfType)}.__Transitions.IsTerminal(self);");
+            }
             writer.WriteLine();
         }
 
@@ -192,7 +202,13 @@ internal sealed class TransitionEmitSession
             applyArgs.AddRange(capabilities.Select(CSharpSpelling.CapabilityReference));
             var target = $"{OwnerSpelling(declName)}.__Transitions";
             writer.WriteLine("/// <summary>Runs the transition <paramref name=\"command\"/> names on <paramref name=\"self\"/>.</summary>");
-            writer.WriteLine($"public static {EmittedTypeNames.Result}<{declName}, {channel}> Apply({string.Join(", ", applyParams)}) => {target}.Apply({string.Join(", ", applyArgs)});");
+            using (writer.Block($"public static {EmittedTypeNames.Result}<{declName}, {channel}> Apply({string.Join(", ", applyParams)})"))
+            {
+                writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(self, nameof(self));");
+                writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(command, nameof(command));");
+                ExpressionEmitSession.WriteHostCapabilities(writer, capabilities);
+                writer.WriteLine($"return {target}.Apply({string.Join(", ", applyArgs)});");
+            }
             writer.WriteLine();
             if (seed is not null || plan.CommandReplay)
             {
@@ -214,8 +230,17 @@ internal sealed class TransitionEmitSession
                 var errorType = FactErrorOf(group);
                 var stepType = errorType is null ? declName : $"{EmittedTypeNames.Result}<{declName}, {errorType}>";
                 writer.WriteLine("/// <summary>Takes the fact <paramref name=\"event\"/> into <paramref name=\"self\"/>.</summary>");
-                writer.WriteLine($"public static {stepType} Apply({declName} self, {eventType} @event) => {target}.Apply(self, @event);");
-                writer.WriteLine($"public static {stepType} Replay({declName} state, {EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events) => {target}.Replay(state, events);");
+                using (writer.Block($"public static {stepType} Apply({declName} self, {eventType} @event)"))
+                {
+                    writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(self, nameof(self));");
+                    writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(@event, nameof(@event));");
+                    writer.WriteLine($"return {target}.Apply(self, @event);");
+                }
+                using (writer.Block($"public static {stepType} Replay({declName} state, {EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events)"))
+                {
+                    writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(state, nameof(state));");
+                    writer.WriteLine($"return {target}.Replay(state, events);");
+                }
                 if (seed is not null)
                     writer.WriteLine($"public static {stepType} Replay({EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events) => {target}.Replay(events);");
                 writer.WriteLine();
@@ -712,6 +737,7 @@ internal sealed class TransitionEmitSession
             var step = checks is null ? "Apply" : "Apply__Body";
             using (writer.Block($"foreach ({eventType} __event in events)"))
             {
+                writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(__event, nameof(events));");
                 if (checks is not null)
                     WriteEventCheck("__event");
                 if (errorType is null)
@@ -938,13 +964,17 @@ internal sealed class TransitionEmitSession
                     $"{(hiding.Contains(p) ? "" : attributes(entry, TransitionSurface.CommandField(entry.Name, p.Name)))}{Common.ResolveType(p.Type, context)} {TransitionSurface.CommandField(entry.Name, p.Name)}"));
                 writer.WriteLine();
                 writer.WriteLine($"/// <summary>The <c>{entry.Name}</c> transition.</summary>");
-                if (hiding.Count == 0)
+                var inputs = entry.Parameters.Where(p => ExpressionEmitSession.NeedsHostCheck(p.Type.Type)).ToList();
+                if (hiding.Count == 0 && inputs.Count == 0)
                 {
                     writer.WriteLine($"public sealed record {entry.Name}({fields}) : {CommandUnion};");
                     continue;
                 }
-                using (writer.Block($"public sealed record {entry.Name}({fields}) : {CommandUnion}"))
+                using (writer.Block($"public sealed record {entry.Name}({fields}) : {CommandUnion}, {EmittedTypeNames.IHostInput}"))
                 {
+                    using (writer.Block($"void {EmittedTypeNames.IHostInput}.ValidateInput(string parameter)"))
+                        foreach (var input in inputs)
+                            Expressions.WriteHostCheck(writer, input.Type.Type, $"this.{TransitionSurface.CommandField(entry.Name, input.Name)}", "parameter");
                     foreach (var parameter in hiding)
                     {
                         var field = TransitionSurface.CommandField(entry.Name, parameter.Name);
@@ -1036,10 +1066,13 @@ internal sealed class TransitionEmitSession
         writer.WriteLine("/// <summary>Applies <paramref name=\"commands\"/> in order from the block's <c>init</c>; the first rejection is the result.</summary>");
         using (writer.Block($"public static {result} Replay({string.Join(", ", parameters)})"))
         {
+            writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(commands, nameof(commands));");
+            ExpressionEmitSession.WriteHostCapabilities(writer, capabilities);
             EmitSubjectMark(writer, replay: true);
             writer.WriteLine($"{selfType} __state = {seed};");
             using (writer.Block($"foreach ({commandType} __command in commands)"))
             {
+                writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(__command, nameof(commands));");
                 if (_entryChecks is { Commands: true })
                     writer.WriteLine("__VerifyCommand(__command);");
                 var apply = _entryChecks is null ? "Apply" : "Apply__Body";
@@ -1067,11 +1100,14 @@ internal sealed class TransitionEmitSession
         writer.WriteLine("/// <summary>Applies <paramref name=\"commands\"/> in order, the first a creation command; the first rejection is the result.</summary>");
         using (writer.Block($"public static {result} Replay({string.Join(", ", parameters)})"))
         {
+            writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(commands, nameof(commands));");
+            ExpressionEmitSession.WriteHostCapabilities(writer, capabilities);
             EmitSubjectMark(writer, replay: true);
             writer.WriteLine($"{selfType} __state = default!;");
             writer.WriteLine("bool __created = false;");
             using (writer.Block($"foreach ({commandType} __command in commands)"))
             {
+                writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(__command, nameof(commands));");
                 if (_entryChecks is { Commands: true })
                     writer.WriteLine("__VerifyCommand(__command);");
                 var apply = _entryChecks is null ? "Apply" : "Apply__Body";
@@ -1300,7 +1336,8 @@ internal sealed class TransitionEmitSession
             });
         }
         writer.WriteLine();
-        EmitCan(writer, entry, typeParamList, paramStr, capabilities);
+        if (!_emittingInsideOwner)
+            EmitCan(writer, entry, typeParamList, paramStr, capabilities);
     }
 
     /// <summary>Writes the switch over the state that takes the operation's arms in order, then the sources its

@@ -257,7 +257,7 @@ public closed record Inner : global::System.IComparable<Inner>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Inner3BoxCaseWireForm))]
-        public sealed record Box(long V) : Inner, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Box(long V) : Inner, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Box? other)
             {
@@ -280,6 +280,10 @@ public closed record Inner : global::System.IComparable<Inner>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.V, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("V", this.V) };
         }
     }
@@ -499,7 +503,7 @@ public closed record Payload : global::System.IComparable<Payload>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Payload4WrapCaseWireForm))]
-        public sealed record Wrap(Inner I) : Payload, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Wrap(Inner I) : Payload, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Wrap? other)
             {
@@ -522,6 +526,10 @@ public closed record Payload : global::System.IComparable<Payload>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.I, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("I", this.I) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Payload5EmptyCaseWireForm))]
@@ -840,7 +848,7 @@ public closed record ShadowError : global::System.IComparable<ShadowError>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ShadowError8TooSmallCaseWireForm))]
-        public sealed record TooSmall(string Reason) : ShadowError, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record TooSmall(string Reason) : ShadowError, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(TooSmall? other)
             {
@@ -863,6 +871,10 @@ public closed record ShadowError : global::System.IComparable<ShadowError>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Reason, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Reason", this.Reason) };
         }
     }
@@ -991,8 +1003,14 @@ namespace Test.TransitionNestedPatternShadow;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5CrateWireForm))]
-public sealed class Crate : global::System.IEquatable<Crate>, global::System.IComparable<Crate>
+public sealed class Crate : global::System.IEquatable<Crate>, global::System.IComparable<Crate>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Stage, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Body, parameter);
+    }
+
     public Phase Stage { get; }
     public long V { get; }
     public Payload Body { get; }
@@ -1196,8 +1214,6 @@ public sealed class Crate : global::System.IEquatable<Crate>, global::System.ICo
             { throw; }
         }
 
-        public static bool CanSeal(Crate self) => Seal(self).IsOk;
-
         public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Crate self)
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
@@ -1246,8 +1262,6 @@ public sealed class Crate : global::System.IEquatable<Crate>, global::System.ICo
             catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
             { throw; }
         }
-
-        public static bool CanGuarded(Crate self) => Guarded(self).IsOk;
 
         public static bool IsTerminal(Crate self) => self.Stage is Phase.Variants.Closed;
 
@@ -1412,16 +1426,35 @@ internal sealed class __Trulic5CrateWireForm : global::System.Text.Json.Serializ
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class CrateTransitions
 {
-    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Seal(Crate self) => Crate.__Transitions.Seal(self);
-    public static bool CanSeal(Crate self) => Crate.__Transitions.CanSeal(self);
+    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Seal(Crate self)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        return Crate.__Transitions.Seal(self);
+    }
+    public static bool CanSeal(Crate self) => Seal(self).IsOk;
 
-    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Crate self) => Crate.__Transitions.Guarded(self);
-    public static bool CanGuarded(Crate self) => Crate.__Transitions.CanGuarded(self);
 
-    public static bool IsTerminal(Crate self) => Crate.__Transitions.IsTerminal(self);
+    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Crate self)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        return Crate.__Transitions.Guarded(self);
+    }
+    public static bool CanGuarded(Crate self) => Guarded(self).IsOk;
+
+
+    public static bool IsTerminal(Crate self)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        return Crate.__Transitions.IsTerminal(self);
+    }
 
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Apply(Crate self, Crate.Command command) => Crate.__Transitions.Apply(self, command);
+    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Apply(Crate self, Crate.Command command)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        global::Trulic.Runtime.Internal.HostInput.Require(command, nameof(command));
+        return Crate.__Transitions.Apply(self, command);
+    }
 
 }
 

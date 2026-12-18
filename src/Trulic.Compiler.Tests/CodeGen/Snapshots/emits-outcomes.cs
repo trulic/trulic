@@ -230,7 +230,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10OrderEvent9SubmittedCaseWireForm))]
-        public sealed record Submitted(string OrderId, long Total) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Submitted(string OrderId, long Total) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Submitted? other)
             {
@@ -256,10 +256,15 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.OrderId, parameter);
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Total, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("OrderId", this.OrderId), new global::System.Collections.Generic.KeyValuePair<string, object?>("Total", this.Total) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10OrderEvent8ReservedCaseWireForm))]
-        public sealed record Reserved(string OrderId) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Reserved(string OrderId) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Reserved? other)
             {
@@ -282,6 +287,10 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.OrderId, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("OrderId", this.OrderId) };
         }
     }
@@ -722,8 +731,13 @@ namespace Snapshot.EmitOutcomes;
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7ReceiptWireForm))]
 public sealed record Receipt(
     string OrderId,
-    long Total) : global::System.IComparable<Receipt>
+    long Total) : global::System.IComparable<Receipt>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        if (this.OrderId is null) throw new global::System.ArgumentNullException(parameter);
+    }
+
     public bool Equals(Receipt? other)
     {
         if (other is null) return false;
@@ -913,6 +927,12 @@ public static class EmitOutcomesFunctions
 
     public static global::Trulic.Runtime.DomainOutcome<string> Submit(string orderId, long total)
     {
+        if (orderId is null) throw new global::System.ArgumentNullException(nameof(orderId));
+        return Submit__Body(orderId, total);
+    }
+
+    internal static global::Trulic.Runtime.DomainOutcome<string> Submit__Body(string orderId, long total)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Submit", 0, new object?[] { orderId, total }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -940,6 +960,12 @@ public static class EmitOutcomesFunctions
 
     public static global::Trulic.Runtime.DomainOutcome<Receipt> BuildReceipt(string orderId, long total)
     {
+        if (orderId is null) throw new global::System.ArgumentNullException(nameof(orderId));
+        return BuildReceipt__Body(orderId, total);
+    }
+
+    internal static global::Trulic.Runtime.DomainOutcome<Receipt> BuildReceipt__Body(string orderId, long total)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.BuildReceipt", 0, new object?[] { orderId, total }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -966,6 +992,12 @@ public static class EmitOutcomesFunctions
     }
 
     public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
+    {
+        if (orderId is null) throw new global::System.ArgumentNullException(nameof(orderId));
+        return Confirm__Body(orderId, isDraft);
+    }
+
+    internal static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm__Body(string orderId, bool isDraft)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Confirm", 1, new object?[] { orderId, isDraft }) : -1;
         long __stage = 0;
@@ -1001,6 +1033,8 @@ public static class EmitOutcomesFunctions
 
     public static global::Trulic.Runtime.DomainOutcome<string> Reserve(string orderId, Quantity qty)
     {
+        if (orderId is null) throw new global::System.ArgumentNullException(nameof(orderId));
+        global::Trulic.Runtime.Internal.HostInput.Require(qty, nameof(qty));
         global::Snapshot.EmitOutcomes.Quantity.__Verify(qty);
         return Reserve__Body(orderId, qty);
     }

@@ -12,7 +12,7 @@ namespace Snapshot.Types;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid)]
-public readonly record struct Currency : global::System.IComparable<Currency>, global::Trulic.Runtime.Internal.IStringAlias
+public readonly record struct Currency : global::System.IComparable<Currency>, global::Trulic.Runtime.Internal.IHostInput, global::Trulic.Runtime.Internal.IStringAlias
 {
     private readonly string __value;
 
@@ -30,14 +30,17 @@ public readonly record struct Currency : global::System.IComparable<Currency>, g
 
     string global::Trulic.Runtime.Internal.IStringAlias.Text => this.Value;
 
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter) => global::Trulic.Runtime.Internal.HostInput.Require(Value, parameter);
     public static Currency Create(string value)
     {
+        if (value is null) throw new global::System.ArgumentNullException(nameof(value));
         return new Currency(value, __checked: true);
     }
 
     [global::Trulic.Runtime.Internal.TrulicAliasValidatorAttribute]
     public static bool Validate(string value)
     {
+        if (value is null) throw new global::System.ArgumentNullException(nameof(value));
         return true;
     }
 

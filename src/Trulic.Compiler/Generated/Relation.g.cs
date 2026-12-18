@@ -35,7 +35,7 @@ public closed record Relation : global::System.IComparable<Relation>
         /// Two built-in scalars, by name.
         /// </summary>
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic8Relation7ScalarsCaseWireForm))]
-        public sealed record Scalars(string Value, string Slot) : Relation, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Scalars(string Value, string Slot) : Relation, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Scalars? other)
             {
@@ -61,6 +61,11 @@ public closed record Relation : global::System.IComparable<Relation>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Value, parameter);
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Slot, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value), new global::System.Collections.Generic.KeyValuePair<string, object?>("Slot", this.Slot) };
         }
         /// <summary>

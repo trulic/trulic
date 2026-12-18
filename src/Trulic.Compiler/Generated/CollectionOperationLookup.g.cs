@@ -21,7 +21,7 @@ public closed record CollectionOperationLookup : global::System.IComparable<Coll
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic25CollectionOperationLookup5FoundCaseWireForm))]
-        public sealed record Found(CollectionOperationContract Value) : CollectionOperationLookup, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Found(CollectionOperationContract Value) : CollectionOperationLookup, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Found? other)
             {
@@ -44,6 +44,10 @@ public closed record CollectionOperationLookup : global::System.IComparable<Coll
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Value, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic25CollectionOperationLookup7UnknownCaseWireForm))]

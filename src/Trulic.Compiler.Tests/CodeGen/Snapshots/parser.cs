@@ -14,7 +14,7 @@ namespace Snapshot.Parsers;
 [global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Invalid)]
 [global::System.Diagnostics.DebuggerDisplayAttribute("{__DebugDisplay,nq}")]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4CodeWireForm))]
-public readonly record struct Code : global::System.IComparable<Code>, global::Trulic.Runtime.Internal.IRechecked, global::Trulic.Runtime.Internal.IStringAlias
+public readonly record struct Code : global::System.IComparable<Code>, global::Trulic.Runtime.Internal.IHostInput, global::Trulic.Runtime.Internal.IRechecked, global::Trulic.Runtime.Internal.IStringAlias
 {
     private static bool __Check0(string value)
     {
@@ -50,6 +50,7 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
 
     string global::Trulic.Runtime.Internal.IStringAlias.Text => this.Value;
 
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter) => global::Trulic.Runtime.Internal.HostInput.Require(Value, parameter);
     internal static void __Verify(Code alias)
     {
         _ = __Check(alias.Value);
@@ -91,6 +92,7 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
     public static global::Trulic.Runtime.Result<Code, Rejection> Create(string value)
     {
         if (value is null) throw __NullBase();
+        if (value is null) throw new global::System.ArgumentNullException(nameof(value));
         if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<Code, Rejection>(Code.InvalidCode);
         return global::Trulic.Runtime.Result.Ok<Code, Rejection>(new Code(value, __checked: true));
@@ -101,6 +103,7 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
     private static string __Check(string value)
     {
         if (value is null) throw __NullBase();
+        if (value is null) throw new global::System.ArgumentNullException(nameof(value));
         if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidCode", "Code must be 3 characters"),
@@ -114,6 +117,7 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
     public static bool Validate(string value)
     {
         if (value is null) return false;
+        if (value is null) throw new global::System.ArgumentNullException(nameof(value));
         if (!(__Check0(value))) return false;
         return true;
     }
@@ -225,7 +229,7 @@ public closed record Method : global::System.IComparable<Method>
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6Method4CardCaseWireForm))]
-        public sealed record Card(string Last4) : Method, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Card(string Last4) : Method, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Card? other)
             {
@@ -248,6 +252,10 @@ public closed record Method : global::System.IComparable<Method>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Last4, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Last4", this.Last4) };
         }
     }
@@ -508,8 +516,13 @@ namespace Snapshot.Parsers;
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4LineWireForm))]
 public sealed record Line(
     Code Code,
-    long Qty) : global::System.IComparable<Line>, global::Trulic.Runtime.Internal.IRechecked
+    long Qty) : global::System.IComparable<Line>, global::Trulic.Runtime.Internal.IHostInput, global::Trulic.Runtime.Internal.IRechecked
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Code, parameter);
+    }
+
     public bool Equals(Line? other)
     {
         if (other is null) return false;
@@ -695,8 +708,17 @@ namespace Snapshot.Parsers;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6BasketWireForm))]
-public sealed class Basket : global::System.IEquatable<Basket>, global::System.IComparable<Basket>, global::Trulic.Runtime.Internal.IRechecked
+public sealed class Basket : global::System.IEquatable<Basket>, global::System.IComparable<Basket>, global::Trulic.Runtime.Internal.IHostInput, global::Trulic.Runtime.Internal.IRechecked
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        if (this.Owner is null) throw new global::System.ArgumentNullException(parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Lines, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Labels, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Note, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Pay, parameter);
+    }
+
     [property: global::Trulic.Runtime.TrulicTagAttribute("PII")] [property: PIIAttribute]
     public string Owner { get; }
     public global::Trulic.Runtime.TrulicList<Line> Lines { get; }
@@ -882,6 +904,14 @@ public sealed class Basket : global::System.IEquatable<Basket>, global::System.I
     /// <summary>The record, or the rejection of the first check its fields fail.</summary>
     public static global::Trulic.Runtime.Result<Basket, Rejection> Create(string Owner, global::Trulic.Runtime.TrulicList<Line> Lines, global::Trulic.Runtime.TrulicMap<string, string> Labels, global::Trulic.Runtime.Option<string> Note, Method Pay, global::System.DateTimeOffset PlacedAt, long Count, long Capacity)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(Owner, nameof(Owner));
+        global::Trulic.Runtime.Internal.HostInput.Require(Lines, nameof(Lines));
+        global::Trulic.Runtime.Internal.HostInput.Require(Labels, nameof(Labels));
+        global::Trulic.Runtime.Internal.HostInput.Require(Note, nameof(Note));
+        global::Trulic.Runtime.Internal.HostInput.Require(Pay, nameof(Pay));
+        global::Trulic.Runtime.Internal.HostInput.Require(PlacedAt, nameof(PlacedAt));
+        global::Trulic.Runtime.Internal.HostInput.Require(Count, nameof(Count));
+        global::Trulic.Runtime.Internal.HostInput.Require(Capacity, nameof(Capacity));
         if (!(__Check0(Count)))
             return global::Trulic.Runtime.Result.Error<Basket, Rejection>(Basket.NegativeCount);
         if (!(__Check1(Count, Capacity)))

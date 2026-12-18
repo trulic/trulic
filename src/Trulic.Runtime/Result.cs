@@ -33,6 +33,13 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable, IH
             throw new InvalidOperationException("The result is uninitialized.");
     }
 
+    void IHeldValues.ValidateInput(string parameter)
+    {
+        RequireResult();
+        if (IsOk) HostInput.Require(_value, parameter);
+        else HostInput.Require(_error, parameter);
+    }
+
     void IHeldValues.RecheckHeld()
     {
         RequireResult();

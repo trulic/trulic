@@ -12,7 +12,7 @@ namespace Snapshot.AliasChainLocal;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid)]
-public readonly record struct Mid : global::System.IComparable<Mid>
+public readonly record struct Mid : global::System.IComparable<Mid>, global::Trulic.Runtime.Internal.IHostInput
 {
     private readonly Status __value;
 
@@ -28,14 +28,17 @@ public readonly record struct Mid : global::System.IComparable<Mid>
 
     public void Deconstruct(out Status Value) => Value = __value;
 
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter) => global::Trulic.Runtime.Internal.HostInput.Require(Value, parameter);
     public static Mid Create(Status value)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         return new Mid(value, __checked: true);
     }
 
     [global::Trulic.Runtime.Internal.TrulicAliasValidatorAttribute]
     public static bool Validate(Status value)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         return true;
     }
 
@@ -95,7 +98,7 @@ namespace Snapshot.AliasChainLocal;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid)]
-public readonly record struct Public : global::System.IComparable<Public>
+public readonly record struct Public : global::System.IComparable<Public>, global::Trulic.Runtime.Internal.IHostInput
 {
     private readonly Mid __value;
 
@@ -111,14 +114,17 @@ public readonly record struct Public : global::System.IComparable<Public>
 
     public void Deconstruct(out Mid Value) => Value = __value;
 
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter) => global::Trulic.Runtime.Internal.HostInput.Require(Value, parameter);
     public static Public Create(Mid value)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         return new Public(value, __checked: true);
     }
 
     [global::Trulic.Runtime.Internal.TrulicAliasValidatorAttribute]
     public static bool Validate(Mid value)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         return true;
     }
 
@@ -196,7 +202,7 @@ public closed record Status : global::System.IComparable<Status>
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6Status6ActiveCaseWireForm))]
-        public sealed record Active(long Level) : Status, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Active(long Level) : Status, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Active? other)
             {
@@ -219,6 +225,10 @@ public closed record Status : global::System.IComparable<Status>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Level, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Level", this.Level) };
         }
     }

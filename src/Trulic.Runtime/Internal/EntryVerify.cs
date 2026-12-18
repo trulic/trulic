@@ -22,6 +22,7 @@ public interface IRechecked
 /// <summary>A runtime container whose items a re-check walks.</summary>
 internal interface IHeldValues
 {
+    void ValidateInput(string parameter);
     void RecheckHeld();
 }
 
@@ -45,6 +46,7 @@ public static class EntryVerify
     /// map, an option's value and a result's either side.</summary>
     public static void Value(object? value)
     {
+        if (value is not null) HostInput.Require(value, nameof(value));
         switch (value)
         {
             case null:

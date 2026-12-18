@@ -70,6 +70,9 @@ internal static class ShapeEmitter
             baseTypes.Add($"{EmittedFrameworkTypeNames.IEquatable}<{selfType}>");
         if (!isEntity)
             baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{selfType}>");
+        var hostFields = fields.Where(f => ExpressionEmitSession.NeedsHostCheck(f.Type.Type)).ToList();
+        if (hostFields.Count > 0)
+            baseTypes.Add(EmittedTypeNames.IHostInput);
         if (session.Expressions.DeclarationVerifies(decl))
             baseTypes.Add(ExpressionEmitSession.RecheckedInterface);
         var baseClause = baseTypes.Count > 0 ? $" : {string.Join(", ", baseTypes)}" : "";
@@ -112,6 +115,13 @@ internal static class ShapeEmitter
         }
         using (writer.Block())
         {
+            if (hostFields.Count > 0)
+            {
+                using (writer.Block($"void {EmittedTypeNames.IHostInput}.ValidateInput(string parameter)"))
+                    foreach (var field in hostFields)
+                        session.Expressions.WriteHostCheck(writer, field.Type.Type, $"this.{field.Name}", "parameter");
+                writer.WriteLine();
+            }
             var fieldNames = fields.Select(f => f.Name).ToList();
             if (!isClosedClass)
             {
@@ -187,7 +197,12 @@ internal static class ShapeEmitter
                             : CSharpSpelling.EscapeCSharpIdentifier(m.Name)));
                     writer.WriteLine();
                     writer.WriteLine("/// <summary>Creates a new value in its declared initial state (#1765).</summary>");
-                    writer.WriteLine($"public static {selfType} Create({nonTargetParams}) => new {selfType}({allArgsWithInit});");
+                    using (writer.Block($"public static {selfType} Create({nonTargetParams})"))
+                    {
+                        foreach (var field in hostFields.Where(f => f.Name != initTargetField))
+                            session.Expressions.WriteHostCheck(writer, field.Type.Type, field.Name, $"nameof({field.Name})");
+                        writer.WriteLine($"return new {selfType}({allArgsWithInit});");
+                    }
                 }
 
                 var withParams = string.Join(", ", members.Select(m =>

@@ -33,7 +33,7 @@ public closed record Shape : global::System.IComparable<Shape>
         /// A circle with a radius.
         /// </summary>
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Shape6CircleCaseWireForm))]
-        public sealed record Circle(long Radius) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Circle(long Radius) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Circle? other)
             {
@@ -56,13 +56,17 @@ public closed record Shape : global::System.IComparable<Shape>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Radius, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Radius", this.Radius) };
         }
         /// <summary>
         /// A rectangle with two sides — destructured by name (ADR-0013).
         /// </summary>
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Shape4RectCaseWireForm))]
-        public sealed record Rect(long Width, long Height) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Rect(long Width, long Height) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Rect? other)
             {
@@ -88,6 +92,11 @@ public closed record Shape : global::System.IComparable<Shape>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Width, parameter);
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Height, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Width", this.Width), new global::System.Collections.Generic.KeyValuePair<string, object?>("Height", this.Height) };
         }
         /// <summary>
@@ -514,7 +523,7 @@ public closed record Blob : global::System.IComparable<Blob>
         /// Same name and payload as <c>Shape.Circle</c>, different owner.
         /// </summary>
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4Blob6CircleCaseWireForm))]
-        public sealed record Circle(long Radius) : Blob, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Circle(long Radius) : Blob, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Circle? other)
             {
@@ -537,6 +546,10 @@ public closed record Blob : global::System.IComparable<Blob>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Radius, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Radius", this.Radius) };
         }
         /// <summary>
@@ -807,8 +820,13 @@ namespace Test.MatchDestructure;
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic3BoxWireForm))]
 public sealed record Box(
-    Shape Content) : global::System.IComparable<Box>
+    Shape Content) : global::System.IComparable<Box>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Content, parameter);
+    }
+
     public bool Equals(Box? other)
     {
         if (other is null) return false;
@@ -993,6 +1011,12 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static long Area(this Shape s)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(s, nameof(s));
+        return Area__Body(s);
+    }
+
+    internal static long Area__Body(Shape s)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Area", 0, new object?[] { s }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -1029,6 +1053,12 @@ public static class MatchDestructureFunctions
     /// by TRULIC2067).
     /// </summary>
     public static string Label(this Shape s)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(s, nameof(s));
+        return Label__Body(s);
+    }
+
+    internal static string Label__Body(Shape s)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Label", 0, new object?[] { s }) : -1;
         long __stage = 0;
@@ -1071,6 +1101,12 @@ public static class MatchDestructureFunctions
     /// and unguarded, with a literal sub-pattern in payload position.
     /// </summary>
     public static string Describe(this Shape s)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(s, nameof(s));
+        return Describe__Body(s);
+    }
+
+    internal static string Describe__Body(Shape s)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Describe", 0, new object?[] { s }) : -1;
         long __stage = 0;
@@ -1149,6 +1185,12 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static string BlobKind(this Blob b)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(b, nameof(b));
+        return BlobKind__Body(b);
+    }
+
+    internal static string BlobKind__Body(Blob b)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchDestructure.BlobKind", 0, new object?[] { b }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -1184,6 +1226,12 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static Box Wrap(this Shape s)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(s, nameof(s));
+        return Wrap__Body(s);
+    }
+
+    internal static Box Wrap__Body(Shape s)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Wrap", 0, new object?[] { s }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -1207,6 +1255,12 @@ public static class MatchDestructureFunctions
     /// pattern but not the binding, which is what let the row-scope defect hide.
     /// </summary>
     public static long Score(this Shape s, bool urgent)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(s, nameof(s));
+        return Score__Body(s, urgent);
+    }
+
+    internal static long Score__Body(Shape s, bool urgent)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Score", 0, new object?[] { s, urgent }) : -1;
         long __stage = 0;

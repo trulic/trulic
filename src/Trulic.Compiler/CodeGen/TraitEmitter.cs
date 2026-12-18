@@ -17,8 +17,16 @@ public static class TraitEmitter
         var writer = new IndentedCodeWriter();
         writer.WriteRendered(CommonEmitter.EmitDocText(decl.Doc, crefs: docCrefs));
         writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
-        using (writer.Block($"{decl.Visibility.CSharpAccessibility()} interface {EmittedTypeNames.ForTrait(decl.Name)}"))
+        var inputs = decl.Fields.Where(f => ExpressionEmitSession.NeedsHostCheck(f.Type.Type)).ToList();
+        var contract = inputs.Count == 0 ? "" : $" : {EmittedTypeNames.IHostInput}";
+        using (writer.Block($"{decl.Visibility.CSharpAccessibility()} interface {EmittedTypeNames.ForTrait(decl.Name)}{contract}"))
         {
+            if (inputs.Count > 0)
+            {
+                using (writer.Block($"void {EmittedTypeNames.IHostInput}.ValidateInput(string parameter)"))
+                    foreach (var field in inputs)
+                        session.Expressions.WriteHostCheck(writer, field.Type.Type, $"this.{field.Name}", "parameter");
+            }
             foreach (var field in decl.Fields)
             {
                 writer.WriteRendered(CommonEmitter.EmitDocText(field.Doc, writer.CurrentIndent, docCrefs));

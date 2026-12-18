@@ -30,6 +30,8 @@ public static class EmittedTypeNames
     public const string IRejectionUnion = RuntimeInternalNamespace + "IRejectionUnion";
     public const string IStringAlias = RuntimeInternalNamespace + "IStringAlias";
     public const string IRechecked = RuntimeInternalNamespace + "IRechecked";
+    public const string HostInput = RuntimeInternalNamespace + "HostInput";
+    public const string IHostInput = RuntimeInternalNamespace + "IHostInput";
     public const string EntryVerify = RuntimeInternalNamespace + "EntryVerify";
     public const string Landing = RuntimeInternalNamespace + "Landing";
     public const string LandingRejectionException = RuntimeNamespace + "LandingRejectionException";

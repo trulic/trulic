@@ -32,6 +32,12 @@ public static class TypeMappingPolicyFunctions
     /// </summary>
     public static string CsType(string name)
     {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return CsType__Body(name);
+    }
+
+    internal static string CsType__Body(string name)
+    {
         #line default
         #line 43 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject0 = name;
@@ -117,6 +123,12 @@ public static class TypeMappingPolicyFunctions
     /// </summary>
     public static bool IsOrderable(string name)
     {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return IsOrderable__Body(name);
+    }
+
+    internal static bool IsOrderable__Body(string name)
+    {
         #line default
         #line 89 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject1 = name;
@@ -178,6 +190,12 @@ public static class TypeMappingPolicyFunctions
     /// </summary>
     public static bool NeedsFieldConverter(string name, bool opaque)
     {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return NeedsFieldConverter__Body(name, opaque);
+    }
+
+    internal static bool NeedsFieldConverter__Body(string name, bool opaque)
+    {
         #line default
         #line 128 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject2 = name;
@@ -195,7 +213,7 @@ public static class TypeMappingPolicyFunctions
         }
         {
             if (true)
-                return (opaque || IsTimeScalar(name));
+                return (opaque || IsTimeScalar__Body(name));
         }
         throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
@@ -206,6 +224,12 @@ public static class TypeMappingPolicyFunctions
     /// or in a generic union case.
     /// </summary>
     public static bool NeedsBoundaryFieldConverter(string name, bool genericCase)
+    {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return NeedsBoundaryFieldConverter__Body(name, genericCase);
+    }
+
+    internal static bool NeedsBoundaryFieldConverter__Body(string name, bool genericCase)
     {
         #line default
         #line 158 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
@@ -252,6 +276,12 @@ public static class TypeMappingPolicyFunctions
     /// host&apos;s own JSON converter does not follow.
     /// </summary>
     public static bool IsTimeScalar(string name)
+    {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return IsTimeScalar__Body(name);
+    }
+
+    internal static bool IsTimeScalar__Body(string name)
     {
         #line default
         #line 185 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"

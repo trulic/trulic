@@ -29,7 +29,7 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13PaymentMethod4CardCaseWireForm))]
-        public sealed record Card(string Last4) : PaymentMethod, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Card(string Last4) : PaymentMethod, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Card? other)
             {
@@ -52,10 +52,14 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Last4, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Last4", this.Last4) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13PaymentMethod12BankTransferCaseWireForm))]
-        public sealed record BankTransfer(string Iban, string Reference) : PaymentMethod, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record BankTransfer(string Iban, string Reference) : PaymentMethod, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(BankTransfer? other)
             {
@@ -81,6 +85,11 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Iban, parameter);
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Reference, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Iban", this.Iban), new global::System.Collections.Generic.KeyValuePair<string, object?>("Reference", this.Reference) };
         }
     }

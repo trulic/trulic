@@ -26,7 +26,7 @@ public closed record CallbackContract : global::System.IComparable<CallbackContr
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16CallbackContract7ElementCaseWireForm))]
-        public sealed record Element(long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Element(long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Element? other)
             {
@@ -49,10 +49,14 @@ public closed record CallbackContract : global::System.IComparable<CallbackContr
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.ArgumentIndex, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16CallbackContract4FoldCaseWireForm))]
-        public sealed record Fold(long SeedIndex, long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Fold(long SeedIndex, long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Fold? other)
             {
@@ -78,10 +82,15 @@ public closed record CallbackContract : global::System.IComparable<CallbackContr
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.SeedIndex, parameter);
+                global::Trulic.Runtime.Internal.HostInput.Require(this.ArgumentIndex, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("SeedIndex", this.SeedIndex), new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16CallbackContract6ReduceCaseWireForm))]
-        public sealed record Reduce(long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Reduce(long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Reduce? other)
             {
@@ -104,6 +113,10 @@ public closed record CallbackContract : global::System.IComparable<CallbackContr
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.ArgumentIndex, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
     }

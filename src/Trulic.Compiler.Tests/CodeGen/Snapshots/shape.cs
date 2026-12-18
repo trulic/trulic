@@ -17,8 +17,15 @@ public sealed record Product(
     decimal Price,
     global::Trulic.Runtime.Option<decimal> Discount,
     global::Trulic.Runtime.TrulicList<string> Tags,
-    global::Trulic.Runtime.TrulicMap<string, string> Attributes) : global::System.IComparable<Product>
+    global::Trulic.Runtime.TrulicMap<string, string> Attributes) : global::System.IComparable<Product>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        if (this.Name is null) throw new global::System.ArgumentNullException(parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Tags, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Attributes, parameter);
+    }
+
     public bool Equals(Product? other)
     {
         if (other is null) return false;

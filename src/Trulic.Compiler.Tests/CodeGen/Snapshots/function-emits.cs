@@ -24,7 +24,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10OrderEvent9ItemAddedCaseWireForm))]
-        public sealed record ItemAdded(string Sku, long Quantity) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record ItemAdded(string Sku, long Quantity) : OrderEvent, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(ItemAdded? other)
             {
@@ -50,6 +50,11 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Sku, parameter);
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Quantity, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Sku", this.Sku), new global::System.Collections.Generic.KeyValuePair<string, object?>("Quantity", this.Quantity) };
         }
     }
@@ -289,6 +294,12 @@ namespace Snapshot.Events;
 public static class EventsFunctions
 {
     public static global::Trulic.Runtime.DomainOutcome<string> AddItem(string sku, long quantity)
+    {
+        if (sku is null) throw new global::System.ArgumentNullException(nameof(sku));
+        return AddItem__Body(sku, quantity);
+    }
+
+    internal static global::Trulic.Runtime.DomainOutcome<string> AddItem__Body(string sku, long quantity)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.Events.AddItem", 0, new object?[] { sku, quantity }) : -1;
         long __stage = 0;

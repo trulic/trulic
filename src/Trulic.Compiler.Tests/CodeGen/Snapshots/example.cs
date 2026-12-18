@@ -14,8 +14,13 @@ namespace Snapshot.Examples;
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic8LineItemWireForm))]
 public sealed record LineItem(
     string Sku,
-    long Quantity) : global::System.IComparable<LineItem>
+    long Quantity) : global::System.IComparable<LineItem>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        if (this.Sku is null) throw new global::System.ArgumentNullException(parameter);
+    }
+
     public bool Equals(LineItem? other)
     {
         if (other is null) return false;

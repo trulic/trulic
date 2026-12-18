@@ -21,7 +21,7 @@ namespace Test.AliasUnionCheck;
 [global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Invalid)]
 [global::System.Diagnostics.DebuggerDisplayAttribute("{__DebugDisplay,nq}")]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic8AcceptedWireForm))]
-public readonly record struct Accepted : global::System.IComparable<Accepted>, global::Trulic.Runtime.Internal.IRechecked
+public readonly record struct Accepted : global::System.IComparable<Accepted>, global::Trulic.Runtime.Internal.IHostInput, global::Trulic.Runtime.Internal.IRechecked
 {
     private static bool __Check0(Grade value)
     {
@@ -77,6 +77,7 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
 
     public void Deconstruct(out Grade Value) => Value = __Read();
 
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter) => global::Trulic.Runtime.Internal.HostInput.Require(Value, parameter);
     internal static void __Verify(Accepted alias)
     {
         _ = __Check(alias.Value);
@@ -88,6 +89,7 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
     public static global::Trulic.Runtime.Result<Accepted, global::Test.AliasUnionCheck.GradeError> Create(Grade value)
     {
         if (value is null) throw __NullBase();
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<Accepted, global::Test.AliasUnionCheck.GradeError>(GradeError.NotAccepted("a failing grade is not accepted"));
         return global::Trulic.Runtime.Result.Ok<Accepted, global::Test.AliasUnionCheck.GradeError>(new Accepted(value, __checked: true));
@@ -98,6 +100,7 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
     private static Grade __Check(Grade value)
     {
         if (value is null) throw __NullBase();
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:NotAccepted", "a failing grade is not accepted"),
@@ -111,6 +114,7 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
     public static bool Validate(Grade value)
     {
         if (value is null) return false;
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         if (!(__Check0(value))) return false;
         return true;
     }
@@ -517,7 +521,7 @@ public closed record GradeError : global::System.IComparable<GradeError>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10GradeError11NotAcceptedCaseWireForm))]
-        public sealed record NotAccepted(string Reason) : GradeError, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record NotAccepted(string Reason) : GradeError, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(NotAccepted? other)
             {
@@ -540,6 +544,10 @@ public closed record GradeError : global::System.IComparable<GradeError>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Reason, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Reason", this.Reason) };
         }
     }

@@ -18,14 +18,14 @@ namespace Test.UfcsEmitTarget;
 [global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Invalid)]
 [global::System.Diagnostics.DebuggerDisplayAttribute("{__DebugDisplay,nq}")]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13PositivePointWireForm))]
-public readonly record struct PositivePoint : global::System.IComparable<PositivePoint>, global::Trulic.Runtime.Internal.IRechecked
+public readonly record struct PositivePoint : global::System.IComparable<PositivePoint>, global::Trulic.Runtime.Internal.IHostInput, global::Trulic.Runtime.Internal.IRechecked
 {
     private static bool __Check0(Point value)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCheckCall("check:Test.UfcsEmitTarget.PositivePoint", 0) : -1;
         try
         {
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, 0, 93, global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(0, 0, 1, global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.Validate(value)));
+            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, 0, 93, global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(0, 0, 1, global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.Validate__Body(value)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, 93, __thrown))
         { throw; }
@@ -52,6 +52,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
 
     public void Deconstruct(out Point Value) => Value = __Read();
 
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter) => global::Trulic.Runtime.Internal.HostInput.Require(Value, parameter);
     internal static void __Verify(PositivePoint alias)
     {
         _ = __Check(alias.Value);
@@ -63,6 +64,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
     public static global::Trulic.Runtime.Result<PositivePoint, global::Test.UfcsEmitTarget.CrateError> Create(Point value)
     {
         if (value is null) throw __NullBase();
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<PositivePoint, global::Test.UfcsEmitTarget.CrateError>(CrateError.Invalid("not in the positive quadrant"));
         return global::Trulic.Runtime.Result.Ok<PositivePoint, global::Test.UfcsEmitTarget.CrateError>(new PositivePoint(value, __checked: true));
@@ -73,6 +75,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
     private static Point __Check(Point value)
     {
         if (value is null) throw __NullBase();
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:Invalid", "not in the positive quadrant"),
@@ -86,6 +89,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
     public static bool Validate(Point value)
     {
         if (value is null) return false;
+        global::Trulic.Runtime.Internal.HostInput.Require(value, nameof(value));
         if (!(__Check0(value))) return false;
         return true;
     }
@@ -441,7 +445,7 @@ public closed record Ev : global::System.IComparable<Ev>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic2Ev4TickCaseWireForm))]
-        public sealed record Tick(long G) : Ev, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Tick(long G) : Ev, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Tick? other)
             {
@@ -464,6 +468,10 @@ public closed record Ev : global::System.IComparable<Ev>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.G, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G) };
         }
     }
@@ -682,7 +690,7 @@ public closed record CrateError : global::System.IComparable<CrateError>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10CrateError7InvalidCaseWireForm))]
-        public sealed record Invalid(string Reason) : CrateError, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Invalid(string Reason) : CrateError, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Invalid? other)
             {
@@ -705,6 +713,10 @@ public closed record CrateError : global::System.IComparable<CrateError>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Reason, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Reason", this.Reason) };
         }
     }
@@ -1086,6 +1098,7 @@ public sealed class Amount : global::System.IEquatable<Amount>, global::System.I
     /// <summary>The record, or the rejection of the first check its fields fail.</summary>
     public static global::Trulic.Runtime.Result<Amount, global::Test.UfcsEmitTarget.CrateError> Create(long V)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(V, nameof(V));
         if (!(__Check0(V)))
             return global::Trulic.Runtime.Result.Error<Amount, global::Test.UfcsEmitTarget.CrateError>(CrateError.Invalid("must be positive"));
         return global::Trulic.Runtime.Result.Ok<Amount, global::Test.UfcsEmitTarget.CrateError>(new Amount(V));
@@ -1263,8 +1276,13 @@ namespace Test.UfcsEmitTarget;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5CrateWireForm))]
-public sealed class Crate : global::System.IEquatable<Crate>, global::System.IComparable<Crate>
+public sealed class Crate : global::System.IEquatable<Crate>, global::System.IComparable<Crate>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Stage, parameter);
+    }
+
     public Phase Stage { get; }
     public long V { get; }
 
@@ -1425,8 +1443,6 @@ public sealed class Crate : global::System.IEquatable<Crate>, global::System.ICo
             { throw; }
         }
 
-        public static bool CanSeal(Crate self) => Seal(self).IsOk;
-
         public static bool IsTerminal(Crate self) => self.Stage is Phase.Variants.Closed;
 
         /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
@@ -1542,13 +1558,27 @@ internal sealed class __Trulic5CrateWireForm : global::System.Text.Json.Serializ
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class CrateTransitions
 {
-    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>> Seal(Crate self) => Crate.__Transitions.Seal(self);
-    public static bool CanSeal(Crate self) => Crate.__Transitions.CanSeal(self);
+    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>> Seal(Crate self)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        return Crate.__Transitions.Seal(self);
+    }
+    public static bool CanSeal(Crate self) => Seal(self).IsOk;
 
-    public static bool IsTerminal(Crate self) => Crate.__Transitions.IsTerminal(self);
+
+    public static bool IsTerminal(Crate self)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        return Crate.__Transitions.IsTerminal(self);
+    }
 
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>> Apply(Crate self, Crate.Command command) => Crate.__Transitions.Apply(self, command);
+    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>> Apply(Crate self, Crate.Command command)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        global::Trulic.Runtime.Internal.HostInput.Require(command, nameof(command));
+        return Crate.__Transitions.Apply(self, command);
+    }
 
 }
 
@@ -1710,6 +1740,7 @@ public sealed class Counter : global::System.IEquatable<Counter>, global::System
             Counter __state = state;
             foreach (global::Test.UfcsEmitTarget.Ev __event in events)
             {
+                global::Trulic.Runtime.Internal.HostInput.Require(__event, nameof(events));
                 __state = Apply(__state, __event);
             }
             return __state;
@@ -1798,8 +1829,17 @@ public static class CounterTransitions
     public static Counter Initial => Counter.__Transitions.Initial;
 
     /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
-    public static Counter Apply(Counter self, global::Test.UfcsEmitTarget.Ev @event) => Counter.__Transitions.Apply(self, @event);
-    public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<global::Test.UfcsEmitTarget.Ev> events) => Counter.__Transitions.Replay(state, events);
+    public static Counter Apply(Counter self, global::Test.UfcsEmitTarget.Ev @event)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(self, nameof(self));
+        global::Trulic.Runtime.Internal.HostInput.Require(@event, nameof(@event));
+        return Counter.__Transitions.Apply(self, @event);
+    }
+    public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<global::Test.UfcsEmitTarget.Ev> events)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(state, nameof(state));
+        return Counter.__Transitions.Replay(state, events);
+    }
     public static Counter Replay(global::System.Collections.Generic.IEnumerable<global::Test.UfcsEmitTarget.Ev> events) => Counter.__Transitions.Replay(events);
 
 }
@@ -1828,6 +1868,12 @@ public static class UfcsEmitTargetFunctions
     /// </summary>
     public static bool Validate(this Point p)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(p, nameof(p));
+        return Validate__Body(p);
+    }
+
+    internal static bool Validate__Body(Point p)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Validate", 0, new object?[] { p }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -1849,6 +1895,12 @@ public static class UfcsEmitTargetFunctions
     /// </summary>
     public static bool StrictlyPositive(this Point p)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(p, nameof(p));
+        return StrictlyPositive__Body(p);
+    }
+
+    internal static bool StrictlyPositive__Body(Point p)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.StrictlyPositive", 0, new object?[] { p }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -1856,7 +1908,7 @@ public static class UfcsEmitTargetFunctions
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Point>(0, "p", p);
             __line = 57;
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (Validate(p) && (p.X > 1)));
+            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (Validate__Body(p) && (p.X > 1)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

@@ -15,6 +15,12 @@ public static class VisibilityPolicyFunctions
     /// </summary>
     public static bool IsImportable(this DeclarationVisibility value)
     {
+        if (value is not (global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Public or global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Internal or global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Private)) throw new global::System.ArgumentOutOfRangeException(nameof(value));
+        return IsImportable__Body(value);
+    }
+
+    internal static bool IsImportable__Body(DeclarationVisibility value)
+    {
         #line default
         #line 18 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
         return (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<DeclarationVisibility>(value, DeclarationVisibility.Private));
@@ -25,6 +31,12 @@ public static class VisibilityPolicyFunctions
     /// Whether the host can name the emitted declaration.
     /// </summary>
     public static bool EmitsPublic(this DeclarationVisibility value)
+    {
+        if (value is not (global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Public or global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Internal or global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Private)) throw new global::System.ArgumentOutOfRangeException(nameof(value));
+        return EmitsPublic__Body(value);
+    }
+
+    internal static bool EmitsPublic__Body(DeclarationVisibility value)
     {
         #line default
         #line 29 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
@@ -37,9 +49,15 @@ public static class VisibilityPolicyFunctions
     /// </summary>
     public static string CSharpAccessibility(this DeclarationVisibility value)
     {
+        if (value is not (global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Public or global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Internal or global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Private)) throw new global::System.ArgumentOutOfRangeException(nameof(value));
+        return CSharpAccessibility__Body(value);
+    }
+
+    internal static string CSharpAccessibility__Body(DeclarationVisibility value)
+    {
         #line default
         #line 40 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
-        return (EmitsPublic(value) ? "public" : "internal");
+        return (EmitsPublic__Body(value) ? "public" : "internal");
         #line default
     }
 
@@ -47,6 +65,12 @@ public static class VisibilityPolicyFunctions
     /// The visibility recorded in documentation.
     /// </summary>
     public static string DocName(this DeclarationVisibility value)
+    {
+        if (value is not (global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Public or global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Internal or global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Private)) throw new global::System.ArgumentOutOfRangeException(nameof(value));
+        return DocName__Body(value);
+    }
+
+    internal static string DocName__Body(DeclarationVisibility value)
     {
         #line default
         #line 51 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"

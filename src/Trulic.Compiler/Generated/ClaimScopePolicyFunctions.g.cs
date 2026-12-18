@@ -19,6 +19,12 @@ public static class ClaimScopePolicyFunctions
 {
     public static string Describe(string result)
     {
+        if (result is null) throw new global::System.ArgumentNullException(nameof(result));
+        return Describe__Body(result);
+    }
+
+    internal static string Describe__Body(string result)
+    {
         #line default
         #line 24 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
         string @__trulic_match_subject0 = result;
@@ -43,6 +49,12 @@ public static class ClaimScopePolicyFunctions
     }
 
     public static string BadgeClass(string result)
+    {
+        if (result is null) throw new global::System.ArgumentNullException(nameof(result));
+        return BadgeClass__Body(result);
+    }
+
+    internal static string BadgeClass__Body(string result)
     {
         #line default
         #line 50 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"

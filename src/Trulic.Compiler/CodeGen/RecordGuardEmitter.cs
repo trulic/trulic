@@ -29,6 +29,15 @@ internal static class RecordGuardEmitter
         var arguments = string.Join(", ", owner.Parameters.Select(f => CSharpSpelling.EscapeCSharpIdentifier(f.Name)));
         var own = string.Join(", ", owner.Parameters.Select(f => $"this.{f.Name}"));
 
+        void CheckInputs()
+        {
+            foreach (var field in owner.Parameters)
+            {
+                var argument = CSharpSpelling.EscapeCSharpIdentifier(field.Name);
+                writer.WriteLine($"{EmittedTypeNames.HostInput}.Require({argument}, nameof({argument}));");
+            }
+        }
+
         writer.WriteLine();
         using (writer.Block($"private static bool __Guard({parameters})"))
         {
@@ -75,6 +84,7 @@ internal static class RecordGuardEmitter
             writer.WriteLine("/// <summary>The record, or the rejection of the first check its fields fail.</summary>");
             using (writer.Block($"public static {result} Create({parameters})"))
             {
+                CheckInputs();
                 foreach (var check in owner.Checks)
                 {
                     writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");
@@ -135,6 +145,7 @@ internal static class RecordGuardEmitter
             {
                 var targetParam = owner.Parameters.First(f => string.Equals(f.Name, initTargetField, StringComparison.Ordinal));
                 writer.WriteLine($"{targetParam.Type} {CSharpSpelling.EscapeCSharpIdentifier(initTargetField)} = {initStateExpr};");
+                CheckInputs();
                 foreach (var check in owner.Checks)
                 {
                     writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");

@@ -21,7 +21,7 @@ public closed record MutationContract : global::System.IComparable<MutationContr
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16MutationContract13ReplaceMemberCaseWireForm))]
-        public sealed record ReplaceMember(string Name) : MutationContract, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record ReplaceMember(string Name) : MutationContract, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(ReplaceMember? other)
             {
@@ -44,6 +44,10 @@ public closed record MutationContract : global::System.IComparable<MutationContr
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Name, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Name", this.Name) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16MutationContract19ReplaceWithReceiverCaseWireForm))]

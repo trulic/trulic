@@ -40,6 +40,12 @@ public static class CapabilityPolicyFunctions
     /// </summary>
     public static string DeclaredCapability(string spelling)
     {
+        if (spelling is null) throw new global::System.ArgumentNullException(nameof(spelling));
+        return DeclaredCapability__Body(spelling);
+    }
+
+    internal static string DeclaredCapability__Body(string spelling)
+    {
         #line default
         #line 40 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         string @__trulic_match_subject0 = spelling;
@@ -70,9 +76,15 @@ public static class CapabilityPolicyFunctions
     /// </summary>
     public static string SlotType(string spelling)
     {
+        if (spelling is null) throw new global::System.ArgumentNullException(nameof(spelling));
+        return SlotType__Body(spelling);
+    }
+
+    internal static string SlotType__Body(string spelling)
+    {
         #line default
         #line 60 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
-        string @__trulic_match_subject1 = DeclaredCapability(spelling);
+        string @__trulic_match_subject1 = DeclaredCapability__Body(spelling);
         {
             if (@__trulic_match_subject1 is "Moment")
                 return "Instant";
@@ -97,6 +109,12 @@ public static class CapabilityPolicyFunctions
     /// Whether a built-in type exists only as a synthesized capability slot.
     /// </summary>
     public static bool IsCapabilityOnlyType(string typeName)
+    {
+        if (typeName is null) throw new global::System.ArgumentNullException(nameof(typeName));
+        return IsCapabilityOnlyType__Body(typeName);
+    }
+
+    internal static bool IsCapabilityOnlyType__Body(string typeName)
     {
         #line default
         #line 77 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"

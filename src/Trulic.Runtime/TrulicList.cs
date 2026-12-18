@@ -125,6 +125,12 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     public IEnumerator<T> GetEnumerator() => Items.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
+    void IHeldValues.ValidateInput(string parameter)
+    {
+        foreach (var item in Items)
+            HostInput.Require(item, parameter);
+    }
+
     void IHeldValues.RecheckHeld()
     {
         var walk = EntryVerify.For<T>();

@@ -155,6 +155,7 @@ public static class UnionEmitter
         if (isDomainEvent) baseTypes.Add(EmittedTypeNames.IDomainEvent);
         baseTypes.Add($"{EmittedFrameworkTypeNames.IEquatable}<{self}>");
         baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{self}>");
+        baseTypes.Add(EmittedTypeNames.IHostInput);
         if (session.Expressions.DeclarationVerifies(decl))
             baseTypes.Add(ExpressionEmitSession.RecheckedInterface);
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
@@ -179,6 +180,7 @@ public static class UnionEmitter
             writer.WriteLine();
             writer.WriteLine("/// <summary>The value of the case this union holds.</summary>");
             writer.WriteLine("public object? Value => _value;");
+            writer.WriteLine($"void {EmittedTypeNames.IHostInput}.ValidateInput(string parameter) => {EmittedTypeNames.HostInput}.Require(_value, parameter);");
             writer.WriteLine();
             writer.WriteLine("/// <summary>The case this union holds, as its declaration writes it.</summary>");
             writer.WriteLine("public string Case => _case switch");
@@ -295,7 +297,7 @@ public static class UnionEmitter
                         }
                         var fields = string.Join(", ", variant.Fields.Select(f =>
                             $"{session.Common.ResolveType(f.Type)} {f.Name}"));
-                        using (writer.Block($"public sealed record {variant.Name}({fields}) : {EmittedTypeNames.IDeclaredVariant}"))
+                        using (writer.Block($"public sealed record {variant.Name}({fields}) : {EmittedTypeNames.IDeclaredVariant}, {EmittedTypeNames.IHostInput}"))
                         {
                             WriteRendered(writer, (sb, indent) =>
                                 CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: indent));
@@ -535,6 +537,8 @@ public static class UnionEmitter
                     if (caseAttributes?.Invoke(variant.Name) is { } caseAttr)
                         writer.WriteLine(caseAttr);
                     var marker = declaredVariants ? $", {EmittedTypeNames.IDeclaredVariant}" : "";
+                    if (declaredVariants && variant.Fields.Length > 0)
+                        marker += $", {EmittedTypeNames.IHostInput}";
                     if (!governed)
                     {
                         if (variant.Fields.Length > 0)

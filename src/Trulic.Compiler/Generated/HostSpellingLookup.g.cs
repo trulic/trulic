@@ -25,7 +25,7 @@ public closed record HostSpellingLookup : global::System.IComparable<HostSpellin
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18HostSpellingLookup5FoundCaseWireForm))]
-        public sealed record Found(string Member) : HostSpellingLookup, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Found(string Member) : HostSpellingLookup, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Found? other)
             {
@@ -48,6 +48,10 @@ public closed record HostSpellingLookup : global::System.IComparable<HostSpellin
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Member, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Member", this.Member) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18HostSpellingLookup14NoTrulicMemberCaseWireForm))]

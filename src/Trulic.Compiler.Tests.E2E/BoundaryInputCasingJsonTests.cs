@@ -1064,7 +1064,110 @@ public sealed class BoundaryInputCasingJsonTests
         }
     }
 
-    private static Assembly Compile(string trulicSource, TrulicProjectConfig? config, string extraHostSources)
+    [Theory]
+    [InlineData(EmitMode.Production)]
+    [InlineData(EmitMode.Verification)]
+    public void TypedCalls_ValidateEveryInputBeforeChecks(EmitMode mode)
+    {
+        var assembly = Compile("""
+            module Audit.Pay
+
+            enum State {
+              Paid = 1
+              Cancelled = 3
+            }
+            trait Labelled { Label: String }
+            shape Ticket : Labelled {
+              State: State
+              Label: String
+            }
+            shape Box<T> { Item: T }
+            union Request { Ship(Ticket: Ticket) }
+            error Refusal { Closed }
+            shape Order {
+              Ticket: Ticket
+              Count: Integer
+              check Count > 0 rejects Refusal.Closed
+            }
+
+            pure HasLabel(t: Labelled): Boolean
+              verify "label" { (Ticket { State: State.Paid, Label: "a" }) == true }
+            {
+              return t.Label != ""
+            }
+            pure CanShip(s: State): Boolean
+              verify "paid" { (State.Paid) == true }
+            {
+              return s != State.Cancelled
+            }
+            pure Coupon(code: String): Boolean
+              verify "code" { ("abc") == true }
+            {
+              return code != ""
+            }
+            pure Decide(t: Ticket): Boolean rejects Refusal
+              check CanShip(t.State) rejects Refusal.Closed
+              verify "decision" {
+                (Ticket { State: State.Paid, Label: "a" }) == true
+                (Ticket { State: State.Cancelled, Label: "a" }) rejects Refusal.Closed
+              }
+            {
+              return Coupon(t.Label)
+            }
+            pure Submit(n: Integer, input: Box<List<Request>>): Integer rejects Refusal
+              check n > 0 rejects Refusal.Closed
+              verify "submit" {
+                (1, Box { Item: [Request.Ship(Ticket { State: State.Paid, Label: "a" })] }) == 1
+                (0, Box { Item: [Request.Ship(Ticket { State: State.Paid, Label: "a" })] }) rejects Refusal.Closed
+              }
+            {
+              return n
+            }
+            """, null, """
+            using System;
+            using Audit.Pay;
+            using Trulic.Runtime;
+
+            public sealed record Labelled(string Label) : ILabelled;
+            public static class Caller
+            {
+                public static string[] Run()
+                {
+                    var ticket = new Ticket(State.Paid, "a");
+                    var closed = ticket with { State = State.Cancelled };
+                    var gap = ticket with { State = (State)2 };
+                    Box<TrulicList<Request>> Wrap(Ticket t) => new(TrulicList.Of(Request.Ship(t)));
+                    static string Outcome(Func<object> call)
+                    {
+                        try { return call().ToString()!; }
+                        catch (ArgumentException e) { return e.GetType().Name; }
+                    }
+                    return [
+                        Outcome(() => PayFunctions.CanShip(default)),
+                        Outcome(() => PayFunctions.Coupon(null!)),
+                        Outcome(() => PayFunctions.Decide(null!)),
+                        Outcome(() => PayFunctions.Decide(gap)),
+                        Outcome(() => PayFunctions.Decide(closed with { Label = null! })),
+                        Outcome(() => PayFunctions.Submit(0, Wrap(gap))),
+                        Outcome(() => PayFunctions.Submit(0, Wrap(null!))),
+                        Outcome(() => Order.Create(gap, 0)),
+                        Outcome(() => PayFunctions.HasLabel(new Labelled(null!))),
+                        PayFunctions.Decide(closed).Error == Refusal.Closed ? "closed" : "wrong error",
+                        PayFunctions.Decide(ticket).Value.ToString(),
+                        PayFunctions.Submit(1, Wrap(ticket)).Value.ToString(),
+                        Order.Create(ticket, 0).Error == Refusal.Closed ? "closed" : "wrong error"
+                    ];
+                }
+            }
+            """, mode);
+
+        var results = (string[])assembly.GetType("Caller")!.GetMethod("Run")!.Invoke(null, null)!;
+        Assert.Equal(["ArgumentOutOfRangeException", "ArgumentNullException", "ArgumentNullException",
+            "ArgumentOutOfRangeException", "ArgumentNullException", "ArgumentOutOfRangeException",
+            "ArgumentNullException", "ArgumentOutOfRangeException", "ArgumentNullException", "closed", "True", "1", "closed"], results);
+    }
+
+    private static Assembly Compile(string trulicSource, TrulicProjectConfig? config, string extraHostSources, EmitMode mode = EmitMode.Verification)
     {
         var module = TrulicParser.Parse(trulicSource);
         var analysis = SemanticAnalyzer.Analyze([module], config);
@@ -1073,7 +1176,7 @@ public sealed class BoundaryInputCasingJsonTests
             .ToList();
         Assert.True(errors.Count == 0, "Trulic analysis failed:\n" + string.Join("\n", errors.Select(e => $"{e.Code}: {e.Message}")));
 
-        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, [module.Name + ".trulic"], config).ToList();
+        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, [module.Name + ".trulic"], config, mode).ToList();
         var trees = emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
             .Append(CSharpSyntaxTree.ParseText(extraHostSources, path: "HostHarness.cs"))
             .ToList();

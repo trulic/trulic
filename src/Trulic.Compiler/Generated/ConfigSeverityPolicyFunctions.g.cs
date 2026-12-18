@@ -26,6 +26,12 @@ public static class ConfigSeverityPolicyFunctions
     /// </summary>
     public static SeverityParse ParseSeverityToken(string token)
     {
+        if (token is null) throw new global::System.ArgumentNullException(nameof(token));
+        return ParseSeverityToken__Body(token);
+    }
+
+    internal static SeverityParse ParseSeverityToken__Body(string token)
+    {
         #line default
         #line 53 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         string @__trulic_match_subject0 = token;
@@ -60,6 +66,12 @@ public static class ConfigSeverityPolicyFunctions
     /// </summary>
     public static RenderedSeverity RenderSeverity(this ConfigSeverity o)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(o, nameof(o));
+        return RenderSeverity__Body(o);
+    }
+
+    internal static RenderedSeverity RenderSeverity__Body(ConfigSeverity o)
+    {
         #line default
         #line 73 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity @__trulic_match_subject1 = o;
@@ -84,6 +96,12 @@ public static class ConfigSeverityPolicyFunctions
     /// </summary>
     public static OverrideEffect ApplyOverride(this ConfigSeverity o)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(o, nameof(o));
+        return ApplyOverride__Body(o);
+    }
+
+    internal static OverrideEffect ApplyOverride__Body(ConfigSeverity o)
+    {
         #line default
         #line 89 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity @__trulic_match_subject2 = o;
@@ -93,7 +111,7 @@ public static class ConfigSeverityPolicyFunctions
         }
         {
             if (true)
-                return OverrideEffect.Adjusted(RenderSeverity(o));
+                return OverrideEffect.Adjusted(RenderSeverity__Body(o));
         }
         throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
@@ -106,6 +124,12 @@ public static class ConfigSeverityPolicyFunctions
     /// evidence, a failed proof gate or a failure to build the program.
     /// </summary>
     public static bool IsOverridable(long band, string code)
+    {
+        if (code is null) throw new global::System.ArgumentNullException(nameof(code));
+        return IsOverridable__Body(band, code);
+    }
+
+    internal static bool IsOverridable__Body(long band, string code)
     {
         #line default
         #line 143 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"

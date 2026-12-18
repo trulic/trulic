@@ -17,6 +17,12 @@ public static class CapabilitiesFunctions
     /// <param name="causeId"><c>CauseId</c> capability: the correlation id linking any emitted events back to their cause. A required host-supplied value — the domain never generates identity itself (ADR-0011).</param>
     public static string Stamp(string label, global::System.DateTimeOffset moment, global::System.Guid causeId)
     {
+        if (label is null) throw new global::System.ArgumentNullException(nameof(label));
+        return Stamp__Body(label, moment, causeId);
+    }
+
+    internal static string Stamp__Body(string label, global::System.DateTimeOffset moment, global::System.Guid causeId)
+    {
         moment = moment.ToUniversalTime();
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.Capabilities.Stamp", 0, new object?[] { label }, new string[] { "Moment", "CauseId" }, new object?[] { moment, causeId }) : -1;
         long __stage = 0;

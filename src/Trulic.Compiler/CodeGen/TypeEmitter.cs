@@ -65,8 +65,10 @@ public static class TypeEmitter
         if (converter is { } wireForm)
             writer.WriteLine(wireForm.Attribute);
         var recheck = session.Expressions.EmitAliasRecheck(decl);
+        var hostCheck = ExpressionEmitSession.NeedsHostCheck(decl.Base.Type);
         var stringHops = session.Expressions.StringAliasHops(decl.Base);
         writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
+            + (hostCheck ? $", {EmittedTypeNames.IHostInput}" : "")
             + (recheck.Length > 0 ? $", {ExpressionEmitSession.RecheckedInterface}" : "")
             + (stringHops is not null ? $", {EmittedTypeNames.IStringAlias}" : ""));
         using (writer.Block())
@@ -78,12 +80,14 @@ public static class TypeEmitter
                 writer.WriteLine($"string {EmittedTypeNames.IStringAlias}.Text => this.Value{string.Concat(Enumerable.Repeat(".Value", hops))};");
                 writer.WriteLine();
             }
+            if (hostCheck)
+                writer.WriteLine($"void {EmittedTypeNames.IHostInput}.ValidateInput(string parameter) => {EmittedTypeNames.HostInput}.Require(Value, parameter);");
             writer.WriteRendered(recheck);
 
             var createError = WriteRejectionTypes(session, writer, owner);
             WriteCreateMethod(session, writer, decl, owner, baseType, createError, nullBaseSuffix, structuralInvalidExpr, baseNeedsGuard);
             WriteCheckedMethod(session, writer, decl, owner, baseType, rejectionIdentity, nullBaseSuffix, structuralInvalidExpr, baseNeedsGuard, isRedacted);
-            WriteValidateMethod(writer, decl, owner, baseType, nullBaseSuffix, structuralInvalidExpr, baseNeedsGuard);
+            WriteValidateMethod(session, writer, decl, owner, baseType, nullBaseSuffix, structuralInvalidExpr, baseNeedsGuard);
             if (guardNullBase)
                 WriteNullBaseHelper(writer, name);
             if (needsInvalidDefaultHelper)
@@ -279,6 +283,7 @@ public static class TypeEmitter
                     writer.WriteLine("_ = value.Value;");
                 if (structuralInvalidExpr is not null)
                     writer.WriteLine($"if ({structuralInvalidExpr}) throw __InvalidDefault();");
+                session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)");
                 WriteValueNormalization(writer, decl);
                 writer.WriteLine($"return new {name}(value, __checked: true);");
             }
@@ -296,6 +301,7 @@ public static class TypeEmitter
                 writer.WriteLine("_ = value.Value;");
             if (structuralInvalidExpr is not null)
                 writer.WriteLine($"if ({structuralInvalidExpr}) throw __InvalidDefault();");
+            session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)");
             WriteValueNormalization(writer, decl);
             foreach (var check in owner.Checks)
             {
@@ -333,6 +339,7 @@ public static class TypeEmitter
                 writer.WriteLine("_ = value.Value;");
             if (structuralInvalidExpr is not null)
                 writer.WriteLine($"if ({structuralInvalidExpr}) throw __InvalidDefault();");
+            session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)");
             WriteValueNormalization(writer, decl);
             foreach (var check in owner.Checks)
             {
@@ -582,6 +589,7 @@ public static class TypeEmitter
     }
 
     private static void WriteValidateMethod(
+        CodeGenSession session,
         IndentedCodeWriter writer,
         BoundTypeAliasDecl decl,
         CheckOwnerEmitter owner,
@@ -601,6 +609,7 @@ public static class TypeEmitter
             }
             if (structuralInvalidExpr is not null)
                 writer.WriteLine($"if ({structuralInvalidExpr}) return false;");
+            session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)");
             WriteValueNormalization(writer, decl);
             foreach (var check in owner.Checks)
                 writer.WriteRenderedLine($"if (!({owner.Condition(check)})) return false;");

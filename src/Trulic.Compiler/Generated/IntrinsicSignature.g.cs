@@ -15,8 +15,16 @@ public sealed record IntrinsicSignature(
     ResultContract Returns,
     bool AllowsProperty,
     bool RequiresDeclaredEquality,
-    MutationContract Mutation) : global::System.IComparable<IntrinsicSignature>
+    MutationContract Mutation) : global::System.IComparable<IntrinsicSignature>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Receiver, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Arguments, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Returns, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Mutation, parameter);
+    }
+
     public bool Equals(IntrinsicSignature? other)
     {
         if (other is null) return false;

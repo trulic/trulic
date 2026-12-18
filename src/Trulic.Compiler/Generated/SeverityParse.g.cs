@@ -25,7 +25,7 @@ public closed record SeverityParse : global::System.IComparable<SeverityParse>
     public static class Variants
     {
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13SeverityParse10RecognizedCaseWireForm))]
-        public sealed record Recognized(ConfigSeverity Value) : SeverityParse, global::Trulic.Runtime.Internal.IDeclaredVariant
+        public sealed record Recognized(ConfigSeverity Value) : SeverityParse, global::Trulic.Runtime.Internal.IDeclaredVariant, global::Trulic.Runtime.Internal.IHostInput
         {
             public bool Equals(Recognized? other)
             {
@@ -48,6 +48,10 @@ public closed record SeverityParse : global::System.IComparable<SeverityParse>
                 return true;
             }
 
+            void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+            {
+                global::Trulic.Runtime.Internal.HostInput.Require(this.Value, parameter);
+            }
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
         [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13SeverityParse12UnrecognizedCaseWireForm))]

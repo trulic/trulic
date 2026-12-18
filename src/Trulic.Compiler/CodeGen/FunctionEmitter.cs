@@ -33,15 +33,18 @@ public static class FunctionEmitter
             decl.Doc, indent: writer.CurrentIndent, capabilities: capabilityDocs, crefs: docCrefs));
 
         var entryChecked = session.Expressions.EntryCheckedParams(decl.Parameters);
-        var bodyName = entryChecked.Count > 0 ? ExpressionEmitSession.EntryBodyName(decl.Name) : decl.Name;
-        var bodyParamStr = entryChecked.Count > 0
+        var wrap = ExpressionEmitSession.WrapEntry(decl.Parameters.Select(p => p.Type.Type), decl.Capabilities);
+        var bodyName = wrap ? ExpressionEmitSession.EntryBodyName(decl.Name) : decl.Name;
+        var bodyParamStr = wrap
             ? string.Join(", ", BuildParameterList(session, decl, context, receiver: false))
             : paramStr;
-        if (entryChecked.Count > 0)
+        if (wrap)
         {
             using (writer.Block($"{decl.Visibility.CSharpAccessibility()} static {returnType} {decl.Name}({paramStr})"))
             {
-                EmitEntryCheck(session, writer, decl, entryChecked, emitsType is not null, context);
+                session.Expressions.WriteHostArguments(writer, decl.Parameters, decl.Capabilities);
+                if (entryChecked.Count > 0)
+                    EmitEntryCheck(session, writer, decl, entryChecked, emitsType is not null, context);
                 var args = FunctionSurface.FunctionArguments(decl).Select(argument => argument.Kind == FunctionSurface.FunctionArgumentKind.Parameter
                     ? CSharpSpelling.EscapeCSharpIdentifier(decl.Parameters[argument.Index].Name)
                     : CSharpSpelling.CapabilityReference(decl.Capabilities[argument.Index]));
@@ -52,7 +55,7 @@ public static class FunctionEmitter
 
         if (decl.Kind == FunctionKind.Extern)
         {
-            var access = entryChecked.Count > 0 ? "internal" : decl.Visibility.CSharpAccessibility();
+            var access = wrap ? "internal" : decl.Visibility.CSharpAccessibility();
             var implReturnType = session.Common.ResolveType(decl.ReturnType, context);
             var implName = ImplName(decl.Name);
             writer.WriteLine($"private static partial {implReturnType} {implName}({paramStr});");
@@ -74,7 +77,7 @@ public static class FunctionEmitter
         }
 
         var core = CoreFunctionOf(session, decl);
-        using (writer.Block(entryChecked.Count > 0
+        using (writer.Block(wrap
             ? $"internal static {returnType} {bodyName}({bodyParamStr})"
             : $"{decl.Visibility.CSharpAccessibility()} static {returnType} {decl.Name}({paramStr})"))
         {
@@ -249,12 +252,13 @@ public static class FunctionEmitter
         {
             using var body = writer.Block("try");
             var resultWalk = resultType is null ? string.Empty : session.Expressions.EntryWalk(resultType, "__result", writer.CurrentIndent);
-            if (resultWalk.Length == 0)
+            if (resultWalk.Length == 0 && !ExpressionEmitSession.NeedsHostCheck(resultType))
             {
                 writer.WriteLine($"return {directReturn};");
                 return;
             }
             writer.WriteLine($"{implReturnType} __result = {implName}({args});");
+            session.Expressions.WriteHostCheck(writer, resultType, "__result", "nameof(__result)");
             writer.WriteRendered(resultWalk);
             writer.WriteLine($"return {resultWalkReturn};");
         }

@@ -50,6 +50,15 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
 
     public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => Items.GetEnumerator();
 
+    void IHeldValues.ValidateInput(string parameter)
+    {
+        foreach (var entry in Items)
+        {
+            HostInput.Require(entry.Key, parameter);
+            HostInput.Require(entry.Value, parameter);
+        }
+    }
+
     void IHeldValues.RecheckHeld()
     {
         var keyWalk = EntryVerify.For<TKey>();

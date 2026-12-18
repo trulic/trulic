@@ -288,6 +288,12 @@ public static class TableUnionFunctions
 {
     public static string Advice(this Signal signal, bool urgent)
     {
+        global::Trulic.Runtime.Internal.HostInput.Require(signal, nameof(signal));
+        return Advice__Body(signal, urgent);
+    }
+
+    internal static string Advice__Body(Signal signal, bool urgent)
+    {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.TableUnion.Advice", 0, new object?[] { signal, urgent }) : -1;
         long __stage = 0;
         long __line = 0;

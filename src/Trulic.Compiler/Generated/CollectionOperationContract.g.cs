@@ -14,8 +14,15 @@ public sealed record CollectionOperationContract(
     long Arity,
     CallbackContract Callback,
     CollectionResultContract Returns,
-    bool AllowsProperty) : global::System.IComparable<CollectionOperationContract>
+    bool AllowsProperty) : global::System.IComparable<CollectionOperationContract>, global::Trulic.Runtime.Internal.IHostInput
 {
+    void global::Trulic.Runtime.Internal.IHostInput.ValidateInput(string parameter)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Receiver, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Callback, parameter);
+        global::Trulic.Runtime.Internal.HostInput.Require(this.Returns, parameter);
+    }
+
     public bool Equals(CollectionOperationContract? other)
     {
         if (other is null) return false;

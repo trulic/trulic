@@ -27,6 +27,12 @@ public static class ScalarArithmeticPolicyFunctions
     /// </summary>
     public static NumericWidth WidthOf(string name)
     {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return WidthOf__Body(name);
+    }
+
+    internal static NumericWidth WidthOf__Body(string name)
+    {
         #line default
         #line 48 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         string @__trulic_match_subject0 = name;
@@ -55,9 +61,15 @@ public static class ScalarArithmeticPolicyFunctions
     /// </summary>
     public static bool IsNumeric(string name)
     {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return IsNumeric__Body(name);
+    }
+
+    internal static bool IsNumeric__Body(string name)
+    {
         #line default
         #line 64 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-        global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth @__trulic_match_subject1 = WidthOf(name);
+        global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth @__trulic_match_subject1 = WidthOf__Body(name);
         {
             if (@__trulic_match_subject1 is global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric)
                 return false;
@@ -75,6 +87,12 @@ public static class ScalarArithmeticPolicyFunctions
     /// analyzers that read them and the row rule ask one set (#908).
     /// </summary>
     public static bool IsOrderingOperator(string op)
+    {
+        if (op is null) throw new global::System.ArgumentNullException(nameof(op));
+        return IsOrderingOperator__Body(op);
+    }
+
+    internal static bool IsOrderingOperator__Body(string op)
     {
         #line default
         #line 82 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
@@ -110,6 +128,14 @@ public static class ScalarArithmeticPolicyFunctions
     /// </summary>
     public static ArithmeticResult NumericResult(string op, NumericKind left, NumericKind right)
     {
+        if (op is null) throw new global::System.ArgumentNullException(nameof(op));
+        global::Trulic.Runtime.Internal.HostInput.Require(left, nameof(left));
+        global::Trulic.Runtime.Internal.HostInput.Require(right, nameof(right));
+        return NumericResult__Body(op, left, right);
+    }
+
+    internal static ArithmeticResult NumericResult__Body(string op, NumericKind left, NumericKind right)
+    {
         #line default
         #line 108 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         string @__trulic_match_subject3 = op;
@@ -119,19 +145,19 @@ public static class ScalarArithmeticPolicyFunctions
         }
         {
             if (@__trulic_match_subject3 is "+")
-                return SumResult(left, right);
+                return SumResult__Body(left, right);
         }
         {
             if (@__trulic_match_subject3 is "-")
-                return SumResult(left, right);
+                return SumResult__Body(left, right);
         }
         {
             if (@__trulic_match_subject3 is "*")
-                return SumResult(left, right);
+                return SumResult__Body(left, right);
         }
         {
             if (true)
-                return OrderingResult(op);
+                return OrderingResult__Body(op);
         }
         throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
@@ -141,6 +167,13 @@ public static class ScalarArithmeticPolicyFunctions
     /// The type a sum, difference or product over two numbers denotes.
     /// </summary>
     public static ArithmeticResult SumResult(this NumericKind left, NumericKind right)
+    {
+        global::Trulic.Runtime.Internal.HostInput.Require(left, nameof(left));
+        global::Trulic.Runtime.Internal.HostInput.Require(right, nameof(right));
+        return SumResult__Body(left, right);
+    }
+
+    internal static ArithmeticResult SumResult__Body(NumericKind left, NumericKind right)
     {
         #line default
         #line 125 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
@@ -159,9 +192,15 @@ public static class ScalarArithmeticPolicyFunctions
     /// </summary>
     public static ArithmeticResult OrderingResult(string op)
     {
+        if (op is null) throw new global::System.ArgumentNullException(nameof(op));
+        return OrderingResult__Body(op);
+    }
+
+    internal static ArithmeticResult OrderingResult__Body(string op)
+    {
         #line default
         #line 138 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-        if (IsOrderingOperator(op))
+        if (IsOrderingOperator__Body(op))
         {
             #line 139 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
             return ArithmeticResult.Denotes("Boolean");
@@ -177,6 +216,12 @@ public static class ScalarArithmeticPolicyFunctions
     /// </summary>
     public static ArithmeticResult TextResult(string op)
     {
+        if (op is null) throw new global::System.ArgumentNullException(nameof(op));
+        return TextResult__Body(op);
+    }
+
+    internal static ArithmeticResult TextResult__Body(string op)
+    {
         #line default
         #line 155 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(op, "+")))
@@ -185,7 +230,7 @@ public static class ScalarArithmeticPolicyFunctions
             return ArithmeticResult.Denotes("String");
         }
         #line 158 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-        return OrderingResult(op);
+        return OrderingResult__Body(op);
         #line default
     }
 
@@ -196,6 +241,12 @@ public static class ScalarArithmeticPolicyFunctions
     /// no date (#798).
     /// </summary>
     public static bool OrdersOnTimeline(string name)
+    {
+        if (name is null) throw new global::System.ArgumentNullException(nameof(name));
+        return OrdersOnTimeline__Body(name);
+    }
+
+    internal static bool OrdersOnTimeline__Body(string name)
     {
         #line default
         #line 176 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
@@ -238,6 +289,14 @@ public static class ScalarArithmeticPolicyFunctions
     /// </summary>
     public static ArithmeticResult TemporalResult(string op, string left, string right)
     {
+        if (op is null) throw new global::System.ArgumentNullException(nameof(op));
+        if (left is null) throw new global::System.ArgumentNullException(nameof(left));
+        if (right is null) throw new global::System.ArgumentNullException(nameof(right));
+        return TemporalResult__Body(op, left, right);
+    }
+
+    internal static ArithmeticResult TemporalResult__Body(string op, string left, string right)
+    {
         #line default
         #line 215 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
         string @__trulic_match_column5 = op;
@@ -265,15 +324,15 @@ public static class ScalarArithmeticPolicyFunctions
         }
         {
             if (@__trulic_match_column5 is "*" && @__trulic_match_column6 is "Duration")
-                return ScaledDuration(right);
+                return ScaledDuration__Body(right);
         }
         {
             if (@__trulic_match_column5 is "*" && @__trulic_match_column7 is "Duration")
-                return ScaledDuration(left);
+                return ScaledDuration__Body(left);
         }
         {
             if (true)
-                return TimelineOrderResult(op, left, right);
+                return TimelineOrderResult__Body(op, left, right);
         }
         throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default
@@ -288,15 +347,23 @@ public static class ScalarArithmeticPolicyFunctions
     /// </summary>
     public static ArithmeticResult TimelineOrderResult(string op, string left, string right)
     {
+        if (op is null) throw new global::System.ArgumentNullException(nameof(op));
+        if (left is null) throw new global::System.ArgumentNullException(nameof(left));
+        if (right is null) throw new global::System.ArgumentNullException(nameof(right));
+        return TimelineOrderResult__Body(op, left, right);
+    }
+
+    internal static ArithmeticResult TimelineOrderResult__Body(string op, string left, string right)
+    {
         #line default
         #line 240 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-        if (IsOrderingOperator(op))
+        if (IsOrderingOperator__Body(op))
         {
             #line 241 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
             if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(left, right)))
             {
                 #line 242 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-                if (OrdersOnTimeline(left))
+                if (OrdersOnTimeline__Body(left))
                 {
                     #line 243 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
                     return ArithmeticResult.Denotes("Boolean");
@@ -314,9 +381,15 @@ public static class ScalarArithmeticPolicyFunctions
     /// </summary>
     public static ArithmeticResult ScaledDuration(string factor)
     {
+        if (factor is null) throw new global::System.ArgumentNullException(nameof(factor));
+        return ScaledDuration__Body(factor);
+    }
+
+    internal static ArithmeticResult ScaledDuration__Body(string factor)
+    {
         #line default
         #line 259 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-        global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth @__trulic_match_subject8 = WidthOf(factor);
+        global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth @__trulic_match_subject8 = WidthOf__Body(factor);
         {
             if (@__trulic_match_subject8 is global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole)
                 return ArithmeticResult.Denotes("Duration");
@@ -333,6 +406,12 @@ public static class ScalarArithmeticPolicyFunctions
     /// The checked runtime operation for Integer arithmetic.
     /// </summary>
     public static string IntegerMethod(string op)
+    {
+        if (op is null) throw new global::System.ArgumentNullException(nameof(op));
+        return IntegerMethod__Body(op);
+    }
+
+    internal static string IntegerMethod__Body(string op)
     {
         #line default
         #line 274 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
@@ -361,6 +440,12 @@ public static class ScalarArithmeticPolicyFunctions
     /// Whether a comparison against the bound&apos;s exact sign excludes zero.
     /// </summary>
     public static bool GuardExcludesZero(string op, long boundSign)
+    {
+        if (op is null) throw new global::System.ArgumentNullException(nameof(op));
+        return GuardExcludesZero__Body(op, boundSign);
+    }
+
+    internal static bool GuardExcludesZero__Body(string op, long boundSign)
     {
         #line default
         #line 306 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
@@ -401,6 +486,12 @@ public static class ScalarArithmeticPolicyFunctions
     /// The comparison with its operands exchanged.
     /// </summary>
     public static string MirrorComparison(string op)
+    {
+        if (op is null) throw new global::System.ArgumentNullException(nameof(op));
+        return MirrorComparison__Body(op);
+    }
+
+    internal static string MirrorComparison__Body(string op)
     {
         #line default
         #line 328 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
