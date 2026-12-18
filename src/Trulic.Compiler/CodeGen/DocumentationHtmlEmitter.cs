@@ -12,7 +12,8 @@ public sealed record HtmlDocPage(string Id, string Title, string Markdown, strin
 public static class DocumentationHtmlEmitter
 {
     internal const string FilterHelp =
-        "Search by module, declaration, command, example input, result or requirement id. "
+        "Search by module, declaration, command, example input, result or requirement id, "
+        + "or by the words of a description, rationale, reason, rule, check, arrow or verification title. "
         + "@Tag matches declarations that carry the tag. "
         + "trust: matches declarations with trust entries; trust:sampled names one kind. "
         + "cap: matches declarations that require host inputs; cap:Moment names one. "
@@ -569,7 +570,7 @@ public static class DocumentationHtmlEmitter
         .hidden { display: none !important; }
         [hidden] { display: none !important; }
         main { overflow-wrap: anywhere; }
-        main [id], main .case { scroll-margin-top: 8rem; }
+        main [id], main .case, main :is(li,p,tr):has(> [data-passage]), main tr:has(> td > [data-passage]) { scroll-margin-top: 8rem; }
         #reader { position: sticky; top: 0; z-index: 3; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
         #reader:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
         #reader :is(button,select,.home) { font: 550 14px/1.5 system-ui; color: var(--link); cursor: pointer; }
@@ -616,6 +617,10 @@ public static class DocumentationHtmlEmitter
         #reader .find { margin-left: auto; font-size: 14px; }
         #sidebar #matches a { display: block; padding: 8px; color: var(--link); }
         #matches small { display: block; font-size: 13px; color: var(--muted); }
+        #matches a { overflow-wrap: anywhere; }
+        #matches .owner strong { font-weight: 600; color: var(--fg); }
+        #matches .snippet { display: block; margin-top: 2px; font-size: 13px; color: var(--fg); }
+        #matches mark { background: transparent; color: var(--link); font-weight: 600; }
         #matches li { border-bottom: 1px solid var(--line); }
         #count { color: var(--muted); font-size: 13px; }
         .filter input[type=search] { flex-basis: 100%; }
@@ -760,7 +765,8 @@ public static class DocumentationHtmlEmitter
         .case > a:first-child { font-size: 13px; margin-right: 8px; }
         .decl li.case:has(> .failed) { border-color: var(--bad); background: var(--bad-bg); }
         a.row-failed { color: var(--bad); font-weight: bold; }
-        .decl:target, .decl:has(> p > :target), h4:target, .case:has(> :target) { outline: 2px solid var(--link); outline-offset: 2px; }
+        .decl:target, .decl:has(> p > :target), h4:target, .case:has(> :target), [data-passage]:target,
+        :is(li,p,tr):has(> [data-passage]:target), tr:has(> td > [data-passage]:target) { outline: 2px solid var(--link); outline-offset: 2px; }
         @media (max-width: 760px) {
           body { display: block; }
           #sidebar { position: static; width: auto; height: auto; }
@@ -1017,15 +1023,46 @@ public static class DocumentationHtmlEmitter
               states.value = "";
               states.dispatchEvent(new Event("change"));
             }
-            var destination = item.closest(".case") || item;
+            var destination = item.closest(".case") || (item.matches("[data-passage]") ? passageBox(item) : item);
             if (focus && destination.closest("main")) {
               destination.tabIndex = -1;
               destination.focus({preventScroll: true});
             }
             destination.scrollIntoView({block: "start"});
           }
-          function add(decl, item, name, detail) {
-            choices.push({decl: decl, item: item, name: name, detail: detail, key: (name + " " + detail).toLowerCase()});
+          var special = /^(@|trust:|missing:|cap:)/;
+          function passageBox(item) {
+            if (item.firstChild) return item;
+            var box = item.parentElement;
+            return box.tagName === "TD" ? box.parentElement : box;
+          }
+          // The text a reader sees in the passage, without its nested examples, controls or result badges.
+          function passageText(box) {
+            var copy = box.cloneNode(true);
+            // An arrow's own text ends where the links to its examples begin.
+            var evidence = copy.matches("[data-from]") && copy.querySelector(":scope > a[href]");
+            while (evidence && evidence.previousSibling && evidence.previousSibling.nodeName === "BR") evidence.previousSibling.remove();
+            while (evidence) { var next = evidence.nextSibling; evidence.remove(); evidence = next; }
+            copy.querySelectorAll((box.tagName === "LI" ? "ul, ol, " : "") +
+              "summary, h2, h3, .badge, .verify-block, .contract, .integration, .show-verify, [hidden], .listing > a[href], .shown-by details, button")
+              .forEach(function (part) { part.remove(); });
+            copy.querySelectorAll("br").forEach(function (line) { line.replaceWith(" "); });
+            copy.querySelectorAll("td").forEach(function (cell) { cell.append(" "); });
+            return copy.textContent.replace(/\s+/g, " ").trim();
+          }
+          function owner(item) {
+            var decl = item.closest(".decl");
+            var page = item.closest(".page.module");
+            var module = page ? page.id.slice(2) : "";
+            var name = decl ? decl.id.slice(page ? page.id.length + 1 : 2).replace(/-function$/, "") : "";
+            return {decl: decl, title: name || module.slice(module.lastIndexOf(".") + 1), scope: name ? module : module.slice(0, Math.max(module.lastIndexOf("."), 0))};
+          }
+          function add(item, name, detail, text) {
+            var who = owner(item);
+            var qualified = (who.scope ? who.scope + "." : "") + who.title + (name ? "." + name : "");
+            choices.push({decl: who.decl, item: item, title: who.title + (name ? "." + name : ""), scope: who.scope, detail: detail,
+              own: name.toLowerCase(), text: text, lower: text === undefined ? undefined : text.toLowerCase(), name: qualified.toLowerCase(),
+              key: (qualified + " " + detail + " " + (text || "")).toLowerCase()});
           }
           var byCapability = new Map();
           directory.forEach(function (decl) {
@@ -1046,22 +1083,26 @@ public static class DocumentationHtmlEmitter
             var qualified = decl.id.slice(2);
             var title = decl.querySelector(".rule-name");
             if (title) decl.dataset.caption = title.lastChild.textContent.toLowerCase();
-            add(decl, decl, qualified, "");
-            decl.querySelectorAll("[data-command]").forEach(function (command) {
-              add(decl, command, qualified + "." + command.dataset.command, "Command");
-            });
-            decl.querySelectorAll("a[data-result]").forEach(function (anchor) {
-              var row = anchor.parentElement;
-              var parts = anchor.id.split("/");
-              var position = parts[parts.length - 3] + "." + parts[parts.length - 1];
-              var detail = "Example " + position + " · " + anchor.dataset.result + " · " + anchor.dataset.input;
-              add(decl, anchor, qualified, detail);
-              if (anchor.dataset.result === "failed") failed.push(anchor);
-              anchor.href = "#" + anchor.id;
-              anchor.textContent = position;
-              anchor.setAttribute("aria-label", qualified + " · " + detail);
-              row.classList.add("case");
-            });
+          });
+          document.querySelectorAll(".decl, .decl [data-command], .decl a[data-result], [data-passage]").forEach(function (item) {
+            if (item.matches(".decl")) return add(item, "", "");
+            if (item.matches("[data-command]")) return add(item, item.dataset.command, "Command");
+            if (item.matches("[data-passage]")) {
+              var text = passageText(passageBox(item));
+              if (text) add(item, "", item.dataset.passage + (item.dataset.verdict ? " · " + item.dataset.verdict : ""), text);
+              return;
+            }
+            var row = item.parentElement;
+            var parts = item.id.split("/");
+            var position = parts[parts.length - 3] + "." + parts[parts.length - 1];
+            var detail = "Example " + position + " · " + item.dataset.result + " · " + item.dataset.input;
+            add(item, "", detail);
+            choices[choices.length - 1].key += " " + passageText(row).toLowerCase();
+            if (item.dataset.result === "failed") failed.push(item);
+            item.href = "#" + item.id;
+            item.textContent = position;
+            item.setAttribute("aria-label", item.closest(".decl").id.slice(2) + " · " + detail);
+            row.classList.add("case");
           });
           document.querySelectorAll('.decl a[href*="/row/"]:not([id])').forEach(function (link) {
             var anchor = document.getElementById(link.getAttribute("href").slice(1));
@@ -1134,35 +1175,74 @@ public static class DocumentationHtmlEmitter
             nextFailure();
             window.addEventListener("hashchange", nextFailure);
           }
+          var shownResults = 100;
+          // Shows the part of the passage that holds the first matching word, with each match marked.
+          function mark(node, text, words) {
+            node.className = "snippet";
+            var lower = text.toLowerCase();
+            words = words.filter(function (w) { return lower.includes(w); });
+            var at = words.length ? lower.indexOf(words[0]) : 0;
+            var start = at > 50 ? Math.min(text.indexOf(" ", at - 50) + 1, at) : 0;
+            var end = Math.min(text.length, Math.max(at, start) + 140);
+            var part = text.slice(start, end);
+            var lowerPart = lower.slice(start, end);
+            if (start > 0) node.append("… ");
+            for (var i = 0; i < part.length;) {
+              var next = -1, length = 0;
+              words.forEach(function (w) {
+                var k = lowerPart.indexOf(w, i);
+                if (k >= 0 && (next < 0 || k < next || k === next && w.length > length)) { next = k; length = w.length; }
+              });
+              if (next < 0) { node.append(part.slice(i)); break; }
+              if (next > i) node.append(part.slice(i, next));
+              addText(node, "mark", part.slice(next, next + length));
+              i = next + length;
+            }
+            if (end < text.length) node.append(" …");
+          }
           function apply() {
             var terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
             if (trustOnly.checked) terms.push("trust:");
             var active = terms.length > 0 || !!review.value;
+            var plain = terms.filter(function (t) { return !special.test(t); });
             results.replaceChildren();
             var hits = new Set();
-            var total = 0;
+            // The declaration or command of that exact name first, then names, then modules that hold every word, then other text.
+            var phrase = plain.join(" ");
+            var ranked = [[], [], [], [], []];
             if (active) choices.forEach(function (choice) {
+              if (!choice.decl && (review.value || plain.length < terms.length)) return;
               if (review.value && !choice.decl.dataset.review.split(" ").includes(review.value)) return;
               if (choice.item !== choice.decl && terms.every(function (t) { return t.startsWith("cap:"); })) return;
+              // A passage is a hit for its own words, not only for its owner's name.
+              if (choice.lower !== undefined && !plain.some(function (t) { return choice.lower.includes(t); })) return;
               if (!terms.every(function (t) {
-                return matches(choice.decl, t) || (!/^(@|trust:|missing:|cap:)/.test(t) && choice.key.includes(t));
+                return (choice.decl && matches(choice.decl, t)) || (!special.test(t) && choice.key.includes(t));
               })) return;
-              hits.add(choice.decl);
+              if (choice.decl) hits.add(choice.decl);
+              var title = choice.title.toLowerCase();
+              var rank = !plain.length || !plain.every(function (t) { return choice.name.includes(t); }) ? 4
+                : !plain.every(function (t) { return title.includes(t); }) ? 3
+                : choice.own === phrase || choice.item === choice.decl && title === phrase ? 0 : choice.item !== choice.decl ? 2 : 1;
+              ranked[rank].push(choice);
+            });
+            var matched = [].concat.apply([], ranked);
+            var total = matched.length;
+            matched.slice(0, shownResults).forEach(function (choice) {
               var li = document.createElement("li");
-              var link = document.createElement("a");
+              var link = addText(li, "a", "");
               link.href = "#" + choice.item.id;
-              link.textContent = choice.name;
-              if (choice.detail) {
-                var detail = document.createElement("small");
-                detail.textContent = choice.detail;
-                link.append(detail);
-              }
-              li.append(link);
+              var who = addText(link, "span", "");
+              who.className = "owner";
+              addText(who, "strong", choice.title);
+              if (choice.scope) addText(who, "small", choice.scope);
+              if (choice.detail) addText(link, "small", choice.detail);
+              if (choice.text !== undefined) mark(addText(link, "span", ""), choice.text, plain);
               results.append(li);
-              total++;
             });
             empty.hidden = !active || total > 0;
-            count.textContent = active ? total + (total === 1 ? " result" : " results") : "";
+            count.textContent = !active ? "" : total > shownResults ? shownResults + " of " + total + " results. Add a word to narrow them."
+              : total + (total === 1 ? " result" : " results");
             document.querySelectorAll("section.page").forEach(function (page) {
               var shown = 0;
               page.querySelectorAll(".decl").forEach(function (decl) {

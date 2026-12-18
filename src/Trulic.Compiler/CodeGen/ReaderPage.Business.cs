@@ -11,11 +11,11 @@ internal sealed partial class ReaderPage
 {
     private const int PreviewRows = 3;
 
-    public void Fold(int start, int end, string label, string kind = "")
+    public void Fold(int start, int end, string label, string kind = "", (string Anchor, string Kind)? passage = null)
     {
         if (start == end) return;
         var css = kind.Length == 0 ? "fold" : "fold " + kind;
-        Block(start, start, $"<details class=\"{css}\"><summary>{Text(label)}</summary>");
+        Block(start, start, $"<details class=\"{css}\"{PassageAt(passage)}><summary>{Text(label)}</summary>");
         Block(end, end, "</details>");
     }
 
@@ -36,7 +36,7 @@ internal sealed partial class ReaderPage
     public void Title(int at, string name) =>
         Block(at, at, $"<h4 class=\"rule-name\"><small>{Text(id.Substring(2))} · {Text(name)}</small>{Text(Caption(name))}</h4>");
 
-    public bool Decision(int at, DocRule.Conditional rule, DocFunction function, IEnumerable<DocOutcomeOwner> owners)
+    public bool Decision(int at, DocRule.Conditional rule, DocFunction function, IEnumerable<DocOutcomeOwner> owners, string anchor)
     {
         // Keep the full evidence table for indirect, mixed or incomplete evidence.
         if (rule is not { Test: { } test, Then: DocValue.Shown yes, Else: DocValue.Shown no }
@@ -47,7 +47,7 @@ internal sealed partial class ReaderPage
             || rows.Any(row => row.Example is not { Result: ClaimResult.Verified, Execution: DocExecution.Returned }
             || row.Inputs.Count == 0 || row.Inputs.Any(input => input.Value is not DocValue.Shown))) return false;
 
-        var table = new StringBuilder("<section class=\"policy\"><table><thead><tr><th>")
+        var table = new StringBuilder("<section class=\"policy\"").Append(PassageAt((anchor, "Rule"))).Append("><table><thead><tr><th>")
             .Append(Text(Caption(test.Parameter))).Append("</th><th>Result</th><th>Verified examples</th></tr></thead><tbody>");
         var credited = new HashSet<DocEvidenceReference>();
         bool Branch(DocOutcomeId outcome, string title, string result)

@@ -1103,7 +1103,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         Assert.Equal("\"open\"", Result("Display")["text"]!.GetValue<string>());
         Assert.Equal("\"public\"", Result("Replace")["text"]!.GetValue<string>());
         var html = ReadGenerated(root, "index.html");
-        var echo = Assert.Single(html.Split('\n'), line => line.StartsWith("<li><a id=\"m-Audit.Contact/functions/Echo/verify/", StringComparison.Ordinal));
+        var echo = Assert.Single(html.Split('\n'), line => line.StartsWith("<li><a id=\"m-Audit.Contact/functions/Echo/verify/", StringComparison.Ordinal) && line.Contains("data-input=", StringComparison.Ordinal));
         Assert.Equal("[redacted]", System.Xml.Linq.XElement.Parse(echo).Element("a")!.Attribute("data-input")!.Value);
     }
 
@@ -1163,7 +1163,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         var arrow = vault["commands"]![0]!["arrows"]![0]!;
         Assert.Equal(new[] { "[redacted]", "\"second\"" }, arrow["with"]!.AsArray().Select(field => field!["value"]!.GetValue<string>()));
         Assert.Equal("_ => with { Code: [redacted], Label: \"second\" }", arrow["text"]!.GetValue<string>());
-        var search = pages["index.html"].Split('\n').Where(line => line.StartsWith("<li><a id=\"m-Audit.Transitions/unions/Gate/verify/", StringComparison.Ordinal));
+        var search = pages["index.html"].Split('\n').Where(line => line.StartsWith("<li><a id=\"m-Audit.Transitions/unions/Gate/verify/", StringComparison.Ordinal) && line.Contains("data-input=", StringComparison.Ordinal));
         Assert.Equal(new[]
         {
             "Unlock(Shut, [redacted], \"visitor\")", "Unlock(Shut, [redacted], \"guest\")",

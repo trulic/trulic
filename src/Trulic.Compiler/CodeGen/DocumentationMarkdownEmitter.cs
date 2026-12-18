@@ -491,7 +491,7 @@ public static class DocumentationMarkdownEmitter
             var start = sb.Length;
             sb.Append("## Rationale\n\n");
             sb.Append("> ").Append(page.Link(rationale).Replace("\n", "\n> ")).Append("\n\n");
-            page.Reader?.Fold(start, sb.Length, "Author’s rationale");
+            page.Reader?.Fold(start, sb.Length, "Author’s rationale", passage: ("/rationale", "Rationale"));
         }
 
         if (module.Badge is { } badge)
@@ -581,11 +581,14 @@ public static class DocumentationMarkdownEmitter
 
         public DocEvidenceLinks Links { get; } = evidenceLinks;
         public ReaderPage? Reader { get; } = reader;
-        public void Part(int start, string kind)
+        public void Part(int start, string kind, (string Anchor, string Kind)? passage = null)
         {
             if (Builder.Length > start)
-                Reader?.Wrap(start, Builder.Length, kind);
+                Reader?.Wrap(start, Builder.Length, kind, passage);
         }
+
+        /// <summary>The anchor of a passage that belongs to the current declaration, under <paramref name="leaf"/>.</summary>
+        public string? DeclarationPassage(string leaf) => Current is { } links ? links.Target.Anchor + "/" + leaf : null;
 
         public DocBranchLabels? Labels(string owner) =>
             docs.Explanations is { Language: "en" } layer && layer.Items.TryGetValue(owner, out var labels)
@@ -620,7 +623,7 @@ public static class DocumentationMarkdownEmitter
 
         public bool HasListing => Reader is not null && Current?.Listing is not null;
 
-        public void Listing() => Reader?.Listing(Builder.Length, Current);
+        public void Listing(string? rule = null) => Reader?.Listing(Builder.Length, Current, rule);
 
         public void Relationships()
         {
@@ -778,12 +781,14 @@ public static class DocumentationMarkdownEmitter
     {
         var sb = page.Builder;
         sb.Append("- ");
+        var id = check.Anchor.Substring(1);
+        if (page.Reader is { } reader)
+            sb.Append(reader.Passage(id, "Check"));
         if (check.Label is not null)
         {
             if (page.Reader is not null) sb.Append("Author label · ");
-            var id = check.Anchor.Substring(1);
-            sb.Append(page.Reader?.Anchor(id) ?? $"<a id=\"{id}\"></a>")
-              .Append('`').Append(check.Label).Append("` ");
+            else sb.Append($"<a id=\"{id}\"></a>");
+            sb.Append('`').Append(check.Label).Append("` ");
         }
         sb.Append('`').Append(check.Condition).Append("` rejects `").Append(check.Rejects).Append('`');
         if (check.Because is not null)
@@ -1085,7 +1090,7 @@ public static class DocumentationMarkdownEmitter
             {
                 var start = sb.Length;
                 sb.Append("**Trusted because:** ").Append(because.Replace("\r", "").Replace("\n", " ")).Append("\n\n");
-                page.Reader?.Author(start, sb.Length, "Author’s reason for trust");
+                page.Reader?.Author(start, sb.Length, "Author’s reason for trust", page.DeclarationPassage("because"));
             }
 
             if (f.Rejects is { } rejects)
@@ -1108,19 +1113,24 @@ public static class DocumentationMarkdownEmitter
             if (f.Fulfills.Count > 0)
                 sb.Append("**Fulfills:** ").Append(page.References(f.Fulfills)).Append("\n\n");
 
+            var ruleAnchor = DocEvidenceLinks.Base("functions", f.Name) + "/rule";
+            var listedRule = false;
             if (f.Rule is { } rule)
             {
                 var owner = page.Module + "." + f.Name;
                 var compact = f.Capabilities.Count == 0 && rule is DocRule.Conditional { Test: not null } decision && page.Labels(owner) is not null
-                    && page.Reader?.Decision(sb.Length, decision, f, page.Owners[(true, owner)]) == true;
-                if (!compact && !(page.HasListing && rule is DocRule.Source))
+                    && page.Reader?.Decision(sb.Length, decision, f, page.Owners[(true, owner)], ruleAnchor) == true;
+                listedRule = page.HasListing && rule is DocRule.Source;
+                if (!compact && !listedRule)
                 {
                     var start = sb.Length;
                     WriteRule(page, rule, owner);
                     if (rule is DocRule.Table or DocRule.Cases or DocRule.Conditional)
-                        page.Part(start, "decision");
+                        page.Part(start, "decision", (ruleAnchor, "Rule"));
                     else if (rule is DocRule.Formula && f.Verifications.Count > 0 && !page.HasListing)
-                        page.Reader?.Fold(start, sb.Length, "Exact formula");
+                        page.Reader?.Fold(start, sb.Length, "Exact formula", passage: (ruleAnchor, "Rule"));
+                    else
+                        page.Part(start, "rule", (ruleAnchor, "Rule"));
                 }
             }
 
@@ -1150,7 +1160,7 @@ public static class DocumentationMarkdownEmitter
                 WriteForallSection(page, f.ForallClaims, DocEvidenceLinks.Base("functions", f.Name));
 
             WriteEvidence(page, f.Name, f);
-            page.Listing();
+            page.Listing(listedRule ? ruleAnchor : null);
             if (page.Reader is not null) WriteDoc(page, f.Docs);
         }
     }
@@ -1312,6 +1322,8 @@ public static class DocumentationMarkdownEmitter
         {
             var v = verifications[block];
             sb.Append("- ");
+            if (page.Reader is { } reader)
+                sb.Append(reader.Passage(DocEvidenceLinks.BlockAnchor(anchorBase, block), "Examples", v.Result));
             page.Label(v.Name);
             AppendDocSummary(sb, v.Docs);
             if (v.Result is ClaimResult.Verified && v.Assertions.Any(a => a.Example?.Result is not ClaimResult.Verified))
@@ -1365,7 +1377,8 @@ public static class DocumentationMarkdownEmitter
         {
             var claim = claims[index];
             var bindingList = string.Join(", ", claim.Bindings.Select(b => b.Type is null ? b.Name : $"{b.Name}: {b.Type}"));
-            sb.Append("- ").Append(page.AnchorAt(DocEvidenceLinks.ClaimAnchor(anchorBase, index)));
+            var claimAnchor = DocEvidenceLinks.ClaimAnchor(anchorBase, index);
+            sb.Append("- ").Append(page.Reader?.Passage(claimAnchor, "Claim", claim.Result) ?? page.AnchorAt(claimAnchor));
             page.Label(claim.Name);
             AppendResult(page, claim.Result);
             sb.Append(" — `forall (").Append(bindingList).Append(')');
@@ -1414,7 +1427,7 @@ public static class DocumentationMarkdownEmitter
         if (docs is null) return;
         var start = page.Builder.Length;
         page.Builder.Append(docs).Append("\n\n");
-        page.Reader?.Author(start, page.Builder.Length, "Author’s description");
+        page.Reader?.Author(start, page.Builder.Length, "Author’s description", page.DeclarationPassage("description"));
     }
 
     private static void WriteTypeGuide(Page page, DocFunction function)
@@ -1600,7 +1613,7 @@ public static class DocumentationMarkdownEmitter
                 WriteCoverageMatrix(page, coverage);
                 page.Part(start, "matrix");
             }
-            WriteTransitionStateDiagram(page, graph);
+            WriteTransitionStateDiagram(page, graph, anchorBase);
         }
 
         if (graph.Requirements.Count > 0)
@@ -1620,7 +1633,7 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("- **").Append(line.Arrow is null ? line.Command : $"{line.Command}: {line.Arrow}")
                   .Append("** — ").Append(FlattenWhitespace(line.Because)).Append('\n');
             sb.Append('\n');
-            page.Reader?.Fold(start, sb.Length, "Author’s transition notes");
+            page.Reader?.Fold(start, sb.Length, "Author’s transition notes", passage: ($"{anchorBase}/rationale", "Transition rationale"));
         }
 
         if (graph.Verifications.Count > 0)
@@ -1694,6 +1707,8 @@ public static class DocumentationMarkdownEmitter
                 if (first && page.Reader is not null)
                     sb.Append(page.Reader.Command($"{anchorBase}/command/{command.Name}/{index + 1}", name));
                 first = false;
+                if (page.Reader is not null && arrow.Anchor.Length > 0)
+                    sb.Append(page.Reader.Passage(arrow.Anchor, "Arrow"));
                 sb.Append('`').Append(EscapePipe(name)).Append("` | `").Append(EscapePipe(arrow.Text)).Append('`')
                   .Append(CheckSpans(arrow.Checks)).Append(" |\n");
             }
@@ -1766,7 +1781,7 @@ public static class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-    private static void WriteTransitionStateDiagram(Page page, DocTransitionGraph graph)
+    private static void WriteTransitionStateDiagram(Page page, DocTransitionGraph graph, string anchorBase)
     {
         var sb = page.Builder;
         var mermaid = MermaidEmitter.Emit(graph);
@@ -1789,7 +1804,7 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("- **").Append(note.Command).Append("** — ")
                   .Append(EscapePipe(FlattenWhitespace(note.Docs))).Append('\n');
             sb.Append('\n');
-            page.Reader?.Fold(start, sb.Length, "Author’s transition notes");
+            page.Reader?.Fold(start, sb.Length, "Author’s transition notes", passage: ($"{anchorBase}/notes", "Transition notes"));
         }
 
         sb.Append("```mermaid\n").Append(mermaid).Append("```\n\n");
@@ -1802,9 +1817,11 @@ public static class DocumentationMarkdownEmitter
         if (graph.Never.Count > 0)
         {
             sb.Append("**Never:**\n\n");
-            foreach (var claim in graph.Never)
+            for (var index = 0; index < graph.Never.Count; index++)
             {
-                sb.Append("- `").Append(string.Join("`, `", claim.From)).Append("` never reaches `")
+                var claim = graph.Never[index];
+                sb.Append("- ").Append(page.Reader?.Passage(
+                    $"{anchorBase}/never/{(index + 1).ToString(CultureInfo.InvariantCulture)}", "Never") ?? "").Append('`').Append(string.Join("`, `", claim.From)).Append("` never reaches `")
                   .Append(claim.To).Append('`')
                   .Append(claim.Ever ? ", by any route" : " by one arrow");
                 if (claim.Reason is not null)

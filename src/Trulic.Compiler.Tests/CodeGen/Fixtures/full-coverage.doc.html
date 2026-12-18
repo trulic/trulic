@@ -99,7 +99,7 @@ blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); borde
 .hidden { display: none !important; }
 [hidden] { display: none !important; }
 main { overflow-wrap: anywhere; }
-main [id], main .case { scroll-margin-top: 8rem; }
+main [id], main .case, main :is(li,p,tr):has(> [data-passage]), main tr:has(> td > [data-passage]) { scroll-margin-top: 8rem; }
 #reader { position: sticky; top: 0; z-index: 3; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
 #reader:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 #reader :is(button,select,.home) { font: 550 14px/1.5 system-ui; color: var(--link); cursor: pointer; }
@@ -146,6 +146,10 @@ main [id], main .case { scroll-margin-top: 8rem; }
 #reader .find { margin-left: auto; font-size: 14px; }
 #sidebar #matches a { display: block; padding: 8px; color: var(--link); }
 #matches small { display: block; font-size: 13px; color: var(--muted); }
+#matches a { overflow-wrap: anywhere; }
+#matches .owner strong { font-weight: 600; color: var(--fg); }
+#matches .snippet { display: block; margin-top: 2px; font-size: 13px; color: var(--fg); }
+#matches mark { background: transparent; color: var(--link); font-weight: 600; }
 #matches li { border-bottom: 1px solid var(--line); }
 #count { color: var(--muted); font-size: 13px; }
 .filter input[type=search] { flex-basis: 100%; }
@@ -290,7 +294,8 @@ aside.author strong { display: block; font-size: 12px; }
 .case > a:first-child { font-size: 13px; margin-right: 8px; }
 .decl li.case:has(> .failed) { border-color: var(--bad); background: var(--bad-bg); }
 a.row-failed { color: var(--bad); font-weight: bold; }
-.decl:target, .decl:has(> p > :target), h4:target, .case:has(> :target) { outline: 2px solid var(--link); outline-offset: 2px; }
+.decl:target, .decl:has(> p > :target), h4:target, .case:has(> :target), [data-passage]:target,
+:is(li,p,tr):has(> [data-passage]:target), tr:has(> td > [data-passage]:target) { outline: 2px solid var(--link); outline-offset: 2px; }
 @media (max-width: 760px) {
   body { display: block; }
   #sidebar { position: static; width: auto; height: auto; }
@@ -314,7 +319,7 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <div class="revision-meta" data-source-digest="e6e61629a2a21b6ba3827829eb3872cd3b27f6e6471de52c818014d13c21e8ae" data-logic-digest="351adce1ba15e29ea287abeb81fca3ffc1d4983be199819097c498df10aed176">Revision <code>e6e61629a2a2</code></div>
 <div class="filter">
 <input id="filter" type="search" placeholder="Find a rule or example" aria-label="Filter declarations" autocomplete="off">
-<span class="help" tabindex="0" title="Search by module, declaration, command, example input, result or requirement id. @Tag matches declarations that carry the tag. trust: matches declarations with trust entries; trust:sampled names one kind. cap: matches declarations that require host inputs; cap:Moment names one. missing: matches functions with an unmet obligation; missing:Variant names one. Several terms must all match.">?</span>
+<span class="help" tabindex="0" title="Search by module, declaration, command, example input, result or requirement id, or by the words of a description, rationale, reason, rule, check, arrow or verification title. @Tag matches declarations that carry the tag. trust: matches declarations with trust entries; trust:sampled names one kind. cap: matches declarations that require host inputs; cap:Moment names one. missing: matches functions with an unmet obligation; missing:Variant names one. Several terms must all match.">?</span>
 <label><input id="trust-only" type="checkbox"> has trust entries</label>
 </div>
 <span id="count" role="status"></span><ul id="matches"></ul>
@@ -339,7 +344,7 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <p id="review-empty" role="status" hidden>No declarations match these filters.</p>
 <section id="m-Test.FullCoverage" class="page module">
 <h1>Module: Test.FullCoverage</h1>
-<details class="fold"><summary>Author’s rationale</summary>
+<details class="fold" id="m-Test.FullCoverage/rationale" data-passage="Rationale"><summary>Author’s rationale</summary>
 <h2>Rationale</h2>
 <blockquote>
 <p>Full-coverage fixture for the documentation pipeline.
@@ -364,7 +369,7 @@ with its docs, fields, and verify assertions intact.</p>
 </table>
 </details>
 <p><strong>Fulfills:</strong> <code>SPEC-CANCEL-001</code>, <code>SPEC-CANCEL-002</code></p>
-<section class="decision">
+<section class="decision" id="m-Test.FullCoverage/functions/CanCancel/rule" data-passage="Rule">
 <p><strong>Rule:</strong> cases of <code>status</code></p>
 <table>
 <thead>
@@ -381,7 +386,7 @@ with its docs, fields, and verify assertions intact.</p>
 <p class="summary">Examples · 2 not run</p>
 <p><strong>Examples</strong></p>
 <ul>
-<li>Author label · <strong>Draft and Confirmed are cancellable</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-CANCEL-002</code>
+<li><a id="m-Test.FullCoverage/functions/CanCancel/verify/1" data-passage="Examples" data-verdict="not run"></a>Author label · <strong>Draft and Confirmed are cancellable</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-CANCEL-002</code>
 <ul>
 <li><a id="m-Test.FullCoverage/functions/CanCancel/verify/1/row/1" data-input="OrderStatus.Draft" data-result="not run"></a><code>OrderStatus.Draft</code> == true</li>
 <li><a id="m-Test.FullCoverage/functions/CanCancel/verify/1/row/2" data-input="OrderStatus.Paid" data-result="not run"></a><code>OrderStatus.Paid</code> == false</li>
@@ -389,7 +394,7 @@ with its docs, fields, and verify assertions intact.</p>
 </li>
 </ul>
 <details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
-<details class="fold note"><summary>Author’s description</summary><aside class="author">
+<details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Test.FullCoverage/declarations/function/43616e43616e63656c/description" data-passage="Author’s description">
 <p>Returns whether an order can still be cancelled.</p>
 </aside></details>
 </div>
@@ -400,7 +405,7 @@ with its docs, fields, and verify assertions intact.</p>
 <p class="context" data-capabilities="Moment">The host supplies <strong>Moment</strong> (a fixed instant).</p>
 <p class="gap">Happy paths 0/1 · Rejections 0/1 (missing: InvalidStateTransition)</p>
 <p><strong>Rejects:</strong> <a href="#m-Test.FullCoverage/declarations/error/4f726465724572726f72">OrderError</a></p>
-<section class="decision">
+<section class="decision" id="m-Test.FullCoverage/functions/SubmitOrder/rule" data-passage="Rule">
 <p><strong>Rule:</strong> cases of <code>order.Status</code></p>
 <table>
 <thead>
@@ -414,7 +419,7 @@ with its docs, fields, and verify assertions intact.</p>
 <p><em>No run joined these cases to examples.</em></p>
 </section>
 <details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
-<details class="fold note"><summary>Author’s description</summary><aside class="author">
+<details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Test.FullCoverage/declarations/function/5375626d69744f72646572/description" data-passage="Author’s description">
 <p>Records the submission of a draft order by emitting a tracking event.
 The Status change itself goes through the Confirm transition — a direct
 <code>with { Status: … }</code> write is rejected (TRULIC2092) because Status is
@@ -435,20 +440,20 @@ governed by the transitions block.</p>
 </tbody>
 </table>
 </details>
-<details class="fold"><summary>Exact formula</summary>
+<details class="fold" id="m-Test.FullCoverage/functions/AnonymizeEmail/rule" data-passage="Rule"><summary>Exact formula</summary>
 <p><strong>Rule:</strong> <code>"REDACTED"</code></p>
 </details>
 <p class="summary">Examples · 1 not run</p>
 <p><strong>Examples</strong></p>
 <ul>
-<li>Author label · <strong>declassified output</strong> <span class="badge not-run">not run</span>
+<li><a id="m-Test.FullCoverage/functions/AnonymizeEmail/verify/1" data-passage="Examples" data-verdict="not run"></a>Author label · <strong>declassified output</strong> <span class="badge not-run">not run</span>
 <ul>
 <li><a id="m-Test.FullCoverage/functions/AnonymizeEmail/verify/1/row/1" data-input="[redacted]" data-result="not run"></a><code>[redacted]</code> is "REDACTED" not tagged [@PII]</li>
 </ul>
 </li>
 </ul>
 <details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
-<details class="fold note"><summary>Author’s description</summary><aside class="author">
+<details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Test.FullCoverage/declarations/function/416e6f6e796d697a65456d61696c/description" data-passage="Author’s description">
 <p>Strips personal data; the return contract proves the output is clean.</p>
 </aside></details>
 </div>
@@ -469,13 +474,13 @@ governed by the transitions block.</p>
 <p><a id="m-Test.FullCoverage/declarations/alias/4d6f6e6579"></a></p>
 <h3><code>Money</code></h3>
 <h4 class="rule-name"><small>Test.FullCoverage · Money</small>Money</h4>
-<details class="fold note"><summary>Author’s description</summary><aside class="author">
+<details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Test.FullCoverage/declarations/alias/4d6f6e6579/description" data-passage="Author’s description">
 <p>Non-negative monetary amount.</p>
 </aside></details>
 <p>A number with up to 28 decimal places and a limited range (<code>Decimal</code>)</p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><code>value &gt;= 0.0</code> rejects <code>InvalidMoney("must be non-negative")</code> · Author’s reason — orders can't be negative</li>
+<li><a id="m-Test.FullCoverage/types/Money/check/0" data-passage="Check"></a><code>value &gt;= 0.0</code> rejects <code>InvalidMoney("must be non-negative")</code> · Author’s reason — orders can't be negative</li>
 </ul>
 <details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
@@ -486,12 +491,12 @@ governed by the transitions block.</p>
 <p>A whole number with no fractional part (<code>Integer</code>)</p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li>Author label · <a id="m-Test.FullCoverage/types/Quantity/check/positive"></a><code>positive</code> <code>value &gt; 0</code> rejects <code>InvalidQuantity("must be positive")</code></li>
+<li><a id="m-Test.FullCoverage/types/Quantity/check/positive" data-passage="Check"></a>Author label · <code>positive</code> <code>value &gt; 0</code> rejects <code>InvalidQuantity("must be positive")</code></li>
 </ul>
 <p class="summary">Examples · 2 not run</p>
 <p><strong>Construction examples</strong></p>
 <ul>
-<li>Author label · <strong>positive quantity</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-QTY-001</code>
+<li><a id="m-Test.FullCoverage/types/Quantity/verify/1" data-passage="Examples" data-verdict="not run"></a>Author label · <strong>positive quantity</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-QTY-001</code>
 <ul>
 <li><a id="m-Test.FullCoverage/types/Quantity/verify/1/row/1" data-input="0" data-result="not run"></a><code>0</code> rejects InvalidQuantity — inferred: <code>InvalidQuantity: ValidationError</code></li>
 <li><a id="m-Test.FullCoverage/types/Quantity/verify/1/row/2" data-input="1" data-result="not run"></a><code>1</code> == 1</li>
@@ -505,7 +510,7 @@ governed by the transitions block.</p>
 <p><a id="m-Test.FullCoverage/declarations/trait/42696c6c61626c65"></a></p>
 <h3><code>Billable</code></h3>
 <h4 class="rule-name"><small>Test.FullCoverage · Billable</small>Billable</h4>
-<details class="fold note"><summary>Author’s description</summary><aside class="author">
+<details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Test.FullCoverage/declarations/trait/42696c6c61626c65/description" data-passage="Author’s description">
 <p>Anything priceable carries a monetary total.</p>
 </aside></details>
 <table>
@@ -523,7 +528,7 @@ governed by the transitions block.</p>
 <p><a id="m-Test.FullCoverage/declarations/union/4f72646572537461747573"></a></p>
 <h3><code>OrderStatus</code></h3>
 <h4 class="rule-name"><small>Test.FullCoverage · OrderStatus</small>Order status</h4>
-<details class="fold note"><summary>Author’s description</summary><aside class="author">
+<details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Test.FullCoverage/declarations/union/4f72646572537461747573/description" data-passage="Author’s description">
 <p>Possible lifecycle states of an order.</p>
 </aside></details>
 <ul>
@@ -568,7 +573,7 @@ governed by the transitions block.</p>
 <p><a id="m-Test.FullCoverage/declarations/shape/4c696e654974656d"></a></p>
 <h3><code>LineItem</code></h3>
 <h4 class="rule-name"><small>Test.FullCoverage · LineItem</small>Line item</h4>
-<details class="fold note"><summary>Author’s description</summary><aside class="author">
+<details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Test.FullCoverage/declarations/shape/4c696e654974656d/description" data-passage="Author’s description">
 <p>A line item in a cart.</p>
 </aside></details>
 <p><strong>Tags:</strong> <code>@Owner(Team: "Checkout")</code></p>
@@ -596,7 +601,7 @@ ReservationToken: [redacted]
 <p><a id="m-Test.FullCoverage/declarations/shape/496e766f696365"></a></p>
 <h3><code>Invoice</code></h3>
 <h4 class="rule-name"><small>Test.FullCoverage · Invoice</small>Invoice</h4>
-<details class="fold note"><summary>Author’s description</summary><aside class="author">
+<details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Test.FullCoverage/declarations/shape/496e766f696365/description" data-passage="Author’s description">
 <p>Satisfies Billable through a field alias.</p>
 </aside></details>
 <p><strong>Implements:</strong> <a href="#m-Test.FullCoverage/declarations/trait/42696c6c61626c65">Billable</a></p>
@@ -662,7 +667,7 @@ ReservationToken: [redacted]
 <p class="summary">Examples · 1 not run</p>
 <p><strong>Transition examples</strong></p>
 <ul>
-<li>Author label · <strong>counts placements</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-COUNT-001</code>
+<li><a id="m-Test.FullCoverage/shapes/OrderCount/verify/1" data-passage="Examples" data-verdict="not run"></a>Author label · <strong>counts placements</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-COUNT-001</code>
 <ul>
 <li><a id="m-Test.FullCoverage/shapes/OrderCount/verify/1/row/1" data-input="[OrderEvent.OrderPlaced { OrderId: &quot;aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&quot; }]" data-result="not run"></a><code>[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]</code> is { Total: 1 } <em>(demonstrated sequence)</em></li>
 </ul>
@@ -727,8 +732,8 @@ Items: [LineItem.Standard]
 </details>
 <p class="context" data-capabilities="Moment">The host supplies <strong>Moment</strong> (a fixed instant).</p>
 <label class="states" hidden>From state <select><option value="">All states</option><option>Draft</option><option>Confirmed</option><option>Paid</option><option>Cancelled</option></select><span role="status"></span></label>
-<section class="route"><h4 id="m-Test.FullCoverage/entities/Order/command/Confirm" data-command="Confirm">Confirm</h4><pre class="contract">Confirm</pre><p data-from="Draft"><strong>Draft → Confirmed</strong><br><span class="gap">Allowed by the rule · no verified example</span></p></section>
-<section class="route"><h4 id="m-Test.FullCoverage/entities/Order/command/Pay" data-command="Pay">Pay</h4><pre class="contract">Pay</pre><p data-from="Confirmed"><strong>Confirmed → Paid</strong><br><span class="gap">Allowed by the rule · no verified example</span></p></section>
+<section class="route"><h4 id="m-Test.FullCoverage/entities/Order/command/Confirm" data-command="Confirm">Confirm</h4><pre class="contract">Confirm</pre><p data-from="Draft" id="m-Test.FullCoverage/entities/Order/transitions/Confirm/Draft-Confirmed" data-passage="Arrow"><strong>Draft → Confirmed</strong><br><span class="gap">Allowed by the rule · no verified example</span></p></section>
+<section class="route"><h4 id="m-Test.FullCoverage/entities/Order/command/Pay" data-command="Pay">Pay</h4><pre class="contract">Pay</pre><p data-from="Confirmed" id="m-Test.FullCoverage/entities/Order/transitions/Pay/Confirmed-Paid" data-passage="Arrow"><strong>Confirmed → Paid</strong><br><span class="gap">Allowed by the rule · no verified example</span></p></section>
 <section class="matrix">
 <p><strong>Commands by state:</strong></p>
 <table>
@@ -758,12 +763,12 @@ flowchart LR
 <p><strong>Final states:</strong> <code>Paid</code></p>
 <p><strong>Never:</strong></p>
 <ul>
-<li><code>Paid</code> never reaches <code>Draft</code> by one arrow · Author’s reason — Payment cannot be undone</li>
+<li><a id="m-Test.FullCoverage/entities/Order/never/1" data-passage="Never"></a><code>Paid</code> never reaches <code>Draft</code> by one arrow · Author’s reason — Payment cannot be undone</li>
 </ul>
 <p class="summary">Examples · 1 not run</p>
 <p><strong>Transition examples</strong></p>
 <ul>
-<li>Author label · <strong>lifecycle</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-LIFE-001</code>
+<li><a id="m-Test.FullCoverage/entities/Order/verify/1" data-passage="Examples" data-verdict="not run"></a>Author label · <strong>lifecycle</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-LIFE-001</code>
 <ul>
 <li><a id="m-Test.FullCoverage/entities/Order/verify/1/row/1" data-input="Confirm(Order.Draft)" data-result="not run"></a><code>Confirm(Order.Draft)</code> is { Status: OrderStatus.Confirmed } — inferred: <code>Confirm(Order.Draft): Order</code> <em>(assumed start)</em></li>
 </ul>
@@ -1038,15 +1043,46 @@ mermaid.initialize({
       states.value = "";
       states.dispatchEvent(new Event("change"));
     }
-    var destination = item.closest(".case") || item;
+    var destination = item.closest(".case") || (item.matches("[data-passage]") ? passageBox(item) : item);
     if (focus && destination.closest("main")) {
       destination.tabIndex = -1;
       destination.focus({preventScroll: true});
     }
     destination.scrollIntoView({block: "start"});
   }
-  function add(decl, item, name, detail) {
-    choices.push({decl: decl, item: item, name: name, detail: detail, key: (name + " " + detail).toLowerCase()});
+  var special = /^(@|trust:|missing:|cap:)/;
+  function passageBox(item) {
+    if (item.firstChild) return item;
+    var box = item.parentElement;
+    return box.tagName === "TD" ? box.parentElement : box;
+  }
+  // The text a reader sees in the passage, without its nested examples, controls or result badges.
+  function passageText(box) {
+    var copy = box.cloneNode(true);
+    // An arrow's own text ends where the links to its examples begin.
+    var evidence = copy.matches("[data-from]") && copy.querySelector(":scope > a[href]");
+    while (evidence && evidence.previousSibling && evidence.previousSibling.nodeName === "BR") evidence.previousSibling.remove();
+    while (evidence) { var next = evidence.nextSibling; evidence.remove(); evidence = next; }
+    copy.querySelectorAll((box.tagName === "LI" ? "ul, ol, " : "") +
+      "summary, h2, h3, .badge, .verify-block, .contract, .integration, .show-verify, [hidden], .listing > a[href], .shown-by details, button")
+      .forEach(function (part) { part.remove(); });
+    copy.querySelectorAll("br").forEach(function (line) { line.replaceWith(" "); });
+    copy.querySelectorAll("td").forEach(function (cell) { cell.append(" "); });
+    return copy.textContent.replace(/\s+/g, " ").trim();
+  }
+  function owner(item) {
+    var decl = item.closest(".decl");
+    var page = item.closest(".page.module");
+    var module = page ? page.id.slice(2) : "";
+    var name = decl ? decl.id.slice(page ? page.id.length + 1 : 2).replace(/-function$/, "") : "";
+    return {decl: decl, title: name || module.slice(module.lastIndexOf(".") + 1), scope: name ? module : module.slice(0, Math.max(module.lastIndexOf("."), 0))};
+  }
+  function add(item, name, detail, text) {
+    var who = owner(item);
+    var qualified = (who.scope ? who.scope + "." : "") + who.title + (name ? "." + name : "");
+    choices.push({decl: who.decl, item: item, title: who.title + (name ? "." + name : ""), scope: who.scope, detail: detail,
+      own: name.toLowerCase(), text: text, lower: text === undefined ? undefined : text.toLowerCase(), name: qualified.toLowerCase(),
+      key: (qualified + " " + detail + " " + (text || "")).toLowerCase()});
   }
   var byCapability = new Map();
   directory.forEach(function (decl) {
@@ -1067,22 +1103,26 @@ mermaid.initialize({
     var qualified = decl.id.slice(2);
     var title = decl.querySelector(".rule-name");
     if (title) decl.dataset.caption = title.lastChild.textContent.toLowerCase();
-    add(decl, decl, qualified, "");
-    decl.querySelectorAll("[data-command]").forEach(function (command) {
-      add(decl, command, qualified + "." + command.dataset.command, "Command");
-    });
-    decl.querySelectorAll("a[data-result]").forEach(function (anchor) {
-      var row = anchor.parentElement;
-      var parts = anchor.id.split("/");
-      var position = parts[parts.length - 3] + "." + parts[parts.length - 1];
-      var detail = "Example " + position + " · " + anchor.dataset.result + " · " + anchor.dataset.input;
-      add(decl, anchor, qualified, detail);
-      if (anchor.dataset.result === "failed") failed.push(anchor);
-      anchor.href = "#" + anchor.id;
-      anchor.textContent = position;
-      anchor.setAttribute("aria-label", qualified + " · " + detail);
-      row.classList.add("case");
-    });
+  });
+  document.querySelectorAll(".decl, .decl [data-command], .decl a[data-result], [data-passage]").forEach(function (item) {
+    if (item.matches(".decl")) return add(item, "", "");
+    if (item.matches("[data-command]")) return add(item, item.dataset.command, "Command");
+    if (item.matches("[data-passage]")) {
+      var text = passageText(passageBox(item));
+      if (text) add(item, "", item.dataset.passage + (item.dataset.verdict ? " · " + item.dataset.verdict : ""), text);
+      return;
+    }
+    var row = item.parentElement;
+    var parts = item.id.split("/");
+    var position = parts[parts.length - 3] + "." + parts[parts.length - 1];
+    var detail = "Example " + position + " · " + item.dataset.result + " · " + item.dataset.input;
+    add(item, "", detail);
+    choices[choices.length - 1].key += " " + passageText(row).toLowerCase();
+    if (item.dataset.result === "failed") failed.push(item);
+    item.href = "#" + item.id;
+    item.textContent = position;
+    item.setAttribute("aria-label", item.closest(".decl").id.slice(2) + " · " + detail);
+    row.classList.add("case");
   });
   document.querySelectorAll('.decl a[href*="/row/"]:not([id])').forEach(function (link) {
     var anchor = document.getElementById(link.getAttribute("href").slice(1));
@@ -1155,35 +1195,74 @@ mermaid.initialize({
     nextFailure();
     window.addEventListener("hashchange", nextFailure);
   }
+  var shownResults = 100;
+  // Shows the part of the passage that holds the first matching word, with each match marked.
+  function mark(node, text, words) {
+    node.className = "snippet";
+    var lower = text.toLowerCase();
+    words = words.filter(function (w) { return lower.includes(w); });
+    var at = words.length ? lower.indexOf(words[0]) : 0;
+    var start = at > 50 ? Math.min(text.indexOf(" ", at - 50) + 1, at) : 0;
+    var end = Math.min(text.length, Math.max(at, start) + 140);
+    var part = text.slice(start, end);
+    var lowerPart = lower.slice(start, end);
+    if (start > 0) node.append("… ");
+    for (var i = 0; i < part.length;) {
+      var next = -1, length = 0;
+      words.forEach(function (w) {
+        var k = lowerPart.indexOf(w, i);
+        if (k >= 0 && (next < 0 || k < next || k === next && w.length > length)) { next = k; length = w.length; }
+      });
+      if (next < 0) { node.append(part.slice(i)); break; }
+      if (next > i) node.append(part.slice(i, next));
+      addText(node, "mark", part.slice(next, next + length));
+      i = next + length;
+    }
+    if (end < text.length) node.append(" …");
+  }
   function apply() {
     var terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
     if (trustOnly.checked) terms.push("trust:");
     var active = terms.length > 0 || !!review.value;
+    var plain = terms.filter(function (t) { return !special.test(t); });
     results.replaceChildren();
     var hits = new Set();
-    var total = 0;
+    // The declaration or command of that exact name first, then names, then modules that hold every word, then other text.
+    var phrase = plain.join(" ");
+    var ranked = [[], [], [], [], []];
     if (active) choices.forEach(function (choice) {
+      if (!choice.decl && (review.value || plain.length < terms.length)) return;
       if (review.value && !choice.decl.dataset.review.split(" ").includes(review.value)) return;
       if (choice.item !== choice.decl && terms.every(function (t) { return t.startsWith("cap:"); })) return;
+      // A passage is a hit for its own words, not only for its owner's name.
+      if (choice.lower !== undefined && !plain.some(function (t) { return choice.lower.includes(t); })) return;
       if (!terms.every(function (t) {
-        return matches(choice.decl, t) || (!/^(@|trust:|missing:|cap:)/.test(t) && choice.key.includes(t));
+        return (choice.decl && matches(choice.decl, t)) || (!special.test(t) && choice.key.includes(t));
       })) return;
-      hits.add(choice.decl);
+      if (choice.decl) hits.add(choice.decl);
+      var title = choice.title.toLowerCase();
+      var rank = !plain.length || !plain.every(function (t) { return choice.name.includes(t); }) ? 4
+        : !plain.every(function (t) { return title.includes(t); }) ? 3
+        : choice.own === phrase || choice.item === choice.decl && title === phrase ? 0 : choice.item !== choice.decl ? 2 : 1;
+      ranked[rank].push(choice);
+    });
+    var matched = [].concat.apply([], ranked);
+    var total = matched.length;
+    matched.slice(0, shownResults).forEach(function (choice) {
       var li = document.createElement("li");
-      var link = document.createElement("a");
+      var link = addText(li, "a", "");
       link.href = "#" + choice.item.id;
-      link.textContent = choice.name;
-      if (choice.detail) {
-        var detail = document.createElement("small");
-        detail.textContent = choice.detail;
-        link.append(detail);
-      }
-      li.append(link);
+      var who = addText(link, "span", "");
+      who.className = "owner";
+      addText(who, "strong", choice.title);
+      if (choice.scope) addText(who, "small", choice.scope);
+      if (choice.detail) addText(link, "small", choice.detail);
+      if (choice.text !== undefined) mark(addText(link, "span", ""), choice.text, plain);
       results.append(li);
-      total++;
     });
     empty.hidden = !active || total > 0;
-    count.textContent = active ? total + (total === 1 ? " result" : " results") : "";
+    count.textContent = !active ? "" : total > shownResults ? shownResults + " of " + total + " results. Add a word to narrow them."
+      : total + (total === 1 ? " result" : " results");
     document.querySelectorAll("section.page").forEach(function (page) {
       var shown = 0;
       page.querySelectorAll(".decl").forEach(function (decl) {

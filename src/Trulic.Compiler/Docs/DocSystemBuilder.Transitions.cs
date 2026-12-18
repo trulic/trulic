@@ -242,7 +242,10 @@ public static partial class DocSystemBuilder
                     arrow.Rationale,
                     Checks(scope, arrow.Checks, $"{anchor}/{index}", aliasName: null),
                     arrow.Fulfills.ToList(),
-                    ArrowText(scope, arrow, null)));
+                    ArrowText(scope, arrow, null))
+                {
+                    Anchor = $"{anchor}/{index}",
+                });
             }
             return new DocCommand(
                 entry.Name,
@@ -286,7 +289,10 @@ public static partial class DocSystemBuilder
                 cell.Allowed,
                 [.. cell.Steps.Select(step => new DocCoverageArrow(
                     step.Target, !step.Plain, step.References, step.Unchanged, step.Pattern, step.When,
-                    Checks(scope, step.Checks, $"{anchorBase}/{step.CheckScope}", aliasName: null)))],
+                    Checks(scope, step.Checks, $"{anchorBase}/{step.CheckScope}", aliasName: null))
+                {
+                    Route = $"{anchorBase}/{step.CheckScope}",
+                })],
                 cell.Otherwise,
                 cell.Uncertified))
             .ToList();
