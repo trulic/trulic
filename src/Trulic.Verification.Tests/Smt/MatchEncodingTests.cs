@@ -464,7 +464,7 @@ public class MatchEncodingTests
     [InlineData("match n {\n    7 => reject Fault.Bad([0][n])\n    -1 => reject Fault.Bad(n)\n    _ => return 1\n  }", VerificationState.Verified, true)]
     [InlineData("if (n == 7) {\n    reject Fault.Bad([0][n])\n  }\n  if (n == -1) {\n    reject Fault.Bad(n)\n  }\n  return 1", VerificationState.Verified, true)]
     [InlineData("if (n == 7 || n == -1) {\n    reject n == 7 ? Fault.Bad([0][n]) : Fault.Bad(n)\n  }\n  return 1", VerificationState.Verified, true)]
-    [InlineData("if (n == 7 || n == -1) {\n    reject Make(n)\n  }\n  return 1", VerificationState.Refused, true)]
+    [InlineData("if (n == 7 || n == -1) {\n    reject Make(n)\n  }\n  return 1", VerificationState.Failed, true)]
     public void ARejectionPayload_IsReadOnItsPath(string body, VerificationState expected, bool sampled)
     {
         var run = Verify($$"""
@@ -497,17 +497,172 @@ public class MatchEncodingTests
         Assert.Equal((expected, sampled), (result.State, result.SampledCases is not null));
     }
 
+    [Theory]
+    [InlineData(true, "N >= 9", "(N == 7 ? 9223372036854775807 : 0) + N", "", VerificationState.Failed, false)]
+    [InlineData(false, "value >= 9", "(value == 7 ? 9223372036854775807 : 0) + value", "", VerificationState.Failed, false)]
+    [InlineData(false, "value >= 9", "(value == 7 ? 9223372036854775807 : 0) + value", "", VerificationState.Failed, false, true)]
+    [InlineData(true, "N >= 9", "[0][8 - N]", "", VerificationState.Failed, true)]
+    [InlineData(false, "value >= 9", "[0][8 - value]", "where n >= 9", VerificationState.Verified, false)]
+    [InlineData(true, "N != 7 rejects Gap.Bad(0)\n  check N >= 9", "N == 7 ? [0][N] : 0", "", VerificationState.Verified, false)]
+    [InlineData(true, "N >= 9", "[0][0]", "", VerificationState.Verified, true)]
+    [InlineData(false, "value >= 9", "value + 1", "", VerificationState.Verified, false)]
+    public void ALandingReadsOnlyTheFailedChecksPayload(
+        bool record, string condition, string payload, string where, VerificationState expected, bool sampled,
+        bool implicitAlias = false)
+    {
+        var check = $"check {condition} rejects Gap.Bad({payload})";
+        var declaration = record ? $"shape Box {{\n  N: Integer\n  {check}\n}}" : $"type Box: Integer\n  {check}";
+        var binding = record ? "_b = Box { N: n }" : implicitAlias ? "_b: Box = n" : "_b = Box(n)";
+        var run = Verify($$"""
+            module Check.Landing
+            error Gap { Bad(Value: Integer) }
+            {{declaration}}
+
+            pure F(n: Integer): Integer rejects Gap
+              verify "rows" {
+                (9) == 1
+                (8) rejects Gap.Bad
+              }
+              verify "one" forall (n) {{where}} {
+                (n) == 1
+              }
+            {
+              let {{binding}}
+              return 1
+            }
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_F_one");
+        Assert.Equal((expected, sampled), (claim.State, claim.SampledCases is not null));
+        if (expected == VerificationState.Failed)
+        {
+            if (sampled)
+                Assert.Contains("out-of-bounds indexing", claim.Message, StringComparison.Ordinal);
+            else
+                Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+        }
+    }
+
+    [Fact]
+    public void ACarriedLandingInARowInputOrExpectationRefusesTheProof()
+    {
+        var run = Verify("""
+            module Check.Input
+            error Gap { Bad(Value: Integer) }
+            type Box: Integer
+              check value <= 9 rejects Gap.Bad((value == 123456 ? 9223372036854775807 : 0) + value)
+
+            pure G(n: Integer): Integer rejects Gap
+              verify "rows" {
+                (9) == 9
+                (10) rejects Gap.Bad
+              }
+            {
+              let _b: Box = n
+              return n
+            }
+
+            pure F(n: Integer): Integer
+              verify "row" { (9) == 9 }
+              verify "one" forall (n) {
+                (G(n)) == n
+              }
+            {
+              return n
+            }
+
+            pure H(n: Integer): Integer rejects Gap
+              check n <= 100 && n >= -100 rejects Gap.Bad(n)
+              verify "rows" {
+                (9) == 9
+                (10) rejects Gap.Bad
+                (101) rejects Gap.Bad
+                (-101) rejects Gap.Bad
+              }
+              verify "one" forall (n) {
+                (n) == G(n + 1000) - 1000
+              }
+            {
+              let _c = G(n)
+              return n
+            }
+            """);
+
+        const string reason = "a landing at `Box` that rejects is in a position the SMT tier does not encode";
+        var input = Assert.Single(run.Results, r => r.EntryName == "forall_F_one");
+        Assert.Equal((VerificationState.Verified, true, reason), (input.State, input.SampledCases is > 0, input.SolverRefusal));
+
+        var expected = Assert.Single(run.Results, r => r.EntryName == "forall_H_one");
+        Assert.Equal((VerificationState.Refused, reason), (expected.State, expected.SolverRefusal));
+        Assert.Equal([("TRULIC3006", input.Line), ("TRULIC3008", expected.Line)],
+            run.Diagnostics.Select(d => (d.Code, d.Location.Line)).OrderBy(d => d.Line));
+    }
+
+    [Theory]
+    [InlineData("Quiet(n) - Loud(n)")]
+    [InlineData("Quiet(n) - Loud(n)", true)]
+    [InlineData("Quiet(n) - Loud(n)", false, true)]
+    [InlineData("0 - Loud(n) + Quiet(n)")]
+    [InlineData("Quiet(n) - Quiet(Loud(n))")]
+    public void ACheckCannotHideAnEarlierCall(string expression, bool inPayload = false, bool rejectsFirst = false)
+    {
+        var guard = rejectsFirst || inPayload ? "n < 7" : "n != 8";
+        const string overflow = "n == 7 ? 9223372036854775807 + n : 0";
+        var run = Verify($$"""
+            module Check.Order
+            error Fault { Halt(Value: Integer) }
+            pure Quiet(n: Integer): Integer
+              check n != 7 && n != 1 rejects Fault.Halt({{(rejectsFirst ? overflow : "0")}})
+              verify "quiet" {
+                (6) == 0
+                (1) rejects Fault.Halt
+              }
+            {
+              return 0
+            }
+            pure Loud(n: Integer): Integer rejects Fault.Halt
+              check {{guard}} rejects Fault.Halt({{(inPayload ? overflow : "0")}})
+              verify "loud" {
+                (6) == {{(inPayload ? "6" : "9223372036854775807")}}
+                (8) rejects Fault.Halt
+              }
+            {
+              return {{(inPayload ? "n" : "n + 9223372036854775801")}}
+            }
+            pure Pick(n: Integer): Integer rejects Fault
+              verify "pick" {
+                (2) <= 0
+                (8) rejects Fault.Halt
+              }
+              verify "claim" forall (n) where n >= 2 && n <= 7 {
+                (n) <= 0
+              }
+            {
+              return {{expression}}
+            }
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Pick_claim");
+        if (rejectsFirst)
+        {
+            Assert.Equal((VerificationState.Verified, false), (claim.State, claim.SampledCases is not null));
+            return;
+        }
+        Assert.Equal((VerificationState.Failed, CrossCheckKind.Confirmed, 1),
+            (claim.State, claim.CrossCheck?.Kind, claim.CrossCheck?.Cases));
+        Assert.Contains("n = 7", claim.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>A failed check rejects with its payload, so Z3 reads the payload on the path where the earlier checks
     /// pass and that check fails, for the function's own checks and for the checks of a function it calls, also from
-    /// a payload. A callee's obligations there assume the callee's checks. A payload it cannot read, or one that can
-    /// overflow, refuses the claim where an input of the claim reaches it, and the sampler answers.</summary>
+    /// a payload. A defect that the run confirms fails the claim.</summary>
     [Theory]
-    [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5][n])", "Bad(n)", "", "1", VerificationState.Verified, true)]
+    [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5][n])", "Bad(n)", "", "1", VerificationState.Failed, true)]
     [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5][n])", "Bad(n)", "where n < 5", "1", VerificationState.Verified, false)]
-    [InlineData("n < 5", "Bad(n * 4000000000000)", "Bad(n)", "", "1", VerificationState.Verified, true)]
-    [InlineData("n < 9", "Bad(n)", "Bad([0, 1, 2, 3, 4, 5][n])", "", "Help(n)", VerificationState.Refused, true)]
+    [InlineData("n < 5", "Bad(n * 4000000000000)", "Bad(n)", "", "1", VerificationState.Failed, false)]
+    [InlineData("n < 9", "Bad(n)", "Bad([0, 1, 2, 3, 4, 5][n])", "", "Help(n)", VerificationState.Failed, true)]
     [InlineData("n < 5", "Bad(n)", "Bad([0, 1, 2, 3, 4, 5][n])", "", "Help(n)", VerificationState.Verified, false)]
-    [InlineData("n < 5", "Bad(Help(n - 5))", "Bad([0, 1, 2, 3, 4, 5][n])", "", "1", VerificationState.Verified, true)]
+    [InlineData("n < 5", "Bad(Help(n - 5))", "Bad([0, 1, 2, 3, 4, 5][n])", "", "1", VerificationState.Failed, true)]
     [InlineData("n < 5", "Bad(Scale(n))", "Bad(n)", "", "1", VerificationState.Verified, false)]
     public void ACheckPayload_IsReadOnItsPath(
         string condition, string payload, string helpPayload, string where, string result, VerificationState expected,
@@ -559,8 +714,8 @@ public class MatchEncodingTests
     /// <summary>A callee in a check's condition or in a claim's input rejects with its own payload where its check
     /// fails, so Z3 reads that payload too. A later payload is read where the callee's check holds.</summary>
     [Theory]
-    [InlineData("Guard(n)", "[0][n + 1]", "0", "0", "n", VerificationState.Verified, true)]
-    [InlineData("n < 9", "[0][n + 1]", "0", "9", "Guard(n) ? 1 : n", VerificationState.Verified, true)]
+    [InlineData("Guard(n)", "[0][n + 1]", "0", "0", "n", VerificationState.Failed, true)]
+    [InlineData("n < 9", "[0][n + 1]", "0", "9", "Guard(n) ? 1 : n", VerificationState.Failed, true)]
     [InlineData("Guard(n)", "0", "n < 0 ? [1][n] : 0", "0", "n", VerificationState.Verified, false)]
     public void ACalleeInAConditionOrAnInput_HasItsPayloadRead(
         string condition, string guardPayload, string payload, string rejected, string input,
@@ -704,12 +859,12 @@ public class MatchEncodingTests
     /// so no call may assume the checks of a callee that is not its argument. Calls of callees with no checks keep
     /// the proof in any order.</summary>
     [Theory]
-    [InlineData("pure F(_a: Nonnegative, b: Integer): Integer\n  verify \"rows\" { (0, 1) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (n, Guard(n)) == 1\n  }\n{\n  return b\n}", false)]
-    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n != 1 rejects Fault.Halt\n  check n >= 0 rejects Fault.Pair { Second: Quiet(n), First: n * 9223372036854775807 }\n  verify \"rows\" {\n    (0) == 1\n    (1) rejects Fault.Halt\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
-    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n < 3 rejects Fault.Pair { Second: Boom(n), First: Below(n) }\n  verify \"rows\" {\n    (0) == 1\n    (3) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
-    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Pair { First: 0, Second: Quiet(n) - Grow(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
-    [InlineData("pure F(n: Integer): Integer rejects Fault.Pair\n  check n >= 0 rejects Fault.Pair { First: Same(n), Second: Same(n) + Same(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) where n > -1000 {\n    (n) == 1\n  }\n{\n  return 1\n}", false)]
-    public void AStepIsReadInTheOrderItRuns(string function, bool sampled)
+    [InlineData("pure F(_a: Nonnegative, b: Integer): Integer\n  verify \"rows\" { (0, 1) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (n, Guard(n)) == 1\n  }\n{\n  return b\n}", VerificationState.Verified, false)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n != 1 rejects Fault.Halt\n  check n >= 0 rejects Fault.Pair { Second: Quiet(n), First: n * 9223372036854775807 }\n  verify \"rows\" {\n    (0) == 1\n    (1) rejects Fault.Halt\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Failed, false)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n < 3 rejects Fault.Pair { Second: Boom(n), First: Below(n) }\n  verify \"rows\" {\n    (0) == 1\n    (3) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Failed, false)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Pair { First: 0, Second: Quiet(n) - Grow(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Failed, true)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault.Pair\n  check n >= 0 rejects Fault.Pair { First: Same(n), Second: Same(n) + Same(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) where n > -1000 {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Verified, false)]
+    public void AStepIsReadInTheOrderItRuns(string function, VerificationState expected, bool sampled)
     {
         var run = Verify($$"""
             module Check.Order
@@ -798,7 +953,7 @@ public class MatchEncodingTests
             """);
 
         var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
-        Assert.Equal((VerificationState.Verified, sampled), (claim.State, claim.SampledCases is not null));
+        Assert.Equal((expected, sampled), (claim.State, claim.SampledCases is not null));
     }
 
     /// <summary>A payload part that cannot fail, such as a message, keeps the proof, and so does a payload the tier

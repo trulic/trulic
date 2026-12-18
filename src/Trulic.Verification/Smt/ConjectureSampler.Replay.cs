@@ -70,7 +70,7 @@ public sealed partial class ConjectureSampler
         CaseKind.Excluded or CaseKind.FilterUnevaluated => new(ReplayKind.OutsideDomain, shown),
         CaseKind.Unreached => new(ReplayKind.Unreached, shown),
         _ => DefectOf(verdict.Escape!) is { } defect
-            ? new(ReplayKind.Falsified, $"defect ({defect.Label()}): {SampleDefects.Text(verdict.Escape!, defect)}; {shown}")
+            ? new(ReplayKind.Falsified, $"defect ({defect.Label()}): {RuntimeDefects.Text(verdict.Escape!, defect)}; {shown}")
             : new(ReplayKind.Unknown,
                 $"interpreter could not evaluate: {verdict.Escape!.GetType().Name}: {verdict.Escape.Message}; {shown}",
                 OperationalReason(verdict.Escape)),

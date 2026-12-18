@@ -1510,21 +1510,15 @@ pure Or(a: Boolean, b: Boolean): Boolean
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
     }
 
-    /// <summary>
-    /// Every defect site the interpreter owns raises the LANGUAGE's own signal,
-    /// not a host exception, and this is the observable that says so: the row
-    /// carries the sentence the site writes. Left unwrapped, the row would
-    /// carry the host's text instead — "Value was either too large or too small
-    /// for a Decimal." — and this reddens.
-    /// <para>
-    /// That matters because <c>RuntimeDefects.KindOf</c> classifies by exception
-    /// TYPE, and a type is a coarser question than the site's. The map is kept
-    /// as a backstop for a host raise no site claimed, and this test is what
-    /// keeps it a backstop rather than the classification (#979 review, panel
-    /// conflict A). It is also why the map carries no arm for out-of-bounds
-    /// indexing: a coarse type with no site behind it can only misfire.
-    /// </para>
-    /// </summary>
+    [Fact]
+    public void AHostIndexErrorIsUnavailableEvidence()
+    {
+        var raised = Assert.Throws<System.ArgumentOutOfRangeException>(() => new System.Collections.Generic.List<int>()[0]);
+        Assert.Null(RuntimeDefects.KindOf(raised));
+        var result = ConjectureSampler.EscapedSample(raised, 0, 0, false, "in host code");
+        Assert.Equal((ConjectureSampler.Outcome.Unverified, 0), (result.Outcome, result.CasesRun));
+    }
+
     [Theory]
     // Decimal `+`, `-`, `*` and `/` all reach GuardDecimal.
     [InlineData("Decimal", "a + a", "a >= 0.0", "0.0", "non-representable conversion")]

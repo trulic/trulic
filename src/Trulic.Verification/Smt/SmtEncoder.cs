@@ -67,6 +67,7 @@ internal sealed partial class SmtEncoder : IDisposable
     private readonly List<BoolExpr> _representableInputBounds = new();
 
     private int _bodyDepth;
+    private Dictionary<BoundCall, Expr>? _earlyCalls;
 
     internal bool ResolveRecordWitnesses { get; init; }
 
@@ -1607,9 +1608,13 @@ internal sealed partial class SmtEncoder : IDisposable
                 + "body to inline");
         }
         var framed = _rejectionArms is not null;
-        var channels = framed ? ChannelsOf(fn) : null;
+        var channels = framed || (_function is not null && Rejecting(fn)) ? ChannelsOf(fn) : null;
         if (framed)
             _channelFrames.Add((channels!, ScopeOf(fn)));
+        var outerCalls = _earlyCalls;
+        _earlyCalls = Rejecting(fn) || _analysis.FunctionEmits(_hir.Name, fn.Name)
+            ? new(ReferenceEqualityComparer.Instance)
+            : null;
         _bodyDepth++;
         try
         {
@@ -1623,6 +1628,7 @@ internal sealed partial class SmtEncoder : IDisposable
         finally
         {
             _bodyDepth--;
+            _earlyCalls = outerCalls;
             if (framed)
                 _channelFrames.RemoveAt(_channelFrames.Count - 1);
         }
@@ -1633,10 +1639,11 @@ internal sealed partial class SmtEncoder : IDisposable
         if (fn.Synthesized) return;
         foreach (var landing in fn.Checks.SelectMany(check => LandingSites.In(check.Condition.Syntax, _analysis))
             .Concat(LandingSites.In(fn.Body?.Syntax, _analysis)))
-            if (!_modelledLandings.Contains(landing.Node)
+            if ((_rejectionArms is null || !_modelledLandings.Contains(landing.Node))
                 && RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, _analysis).Count > 0)
-                throw new EncoderUnknownException(
-                    $"a landing at `{landing.Type.Name}` that rejects is in a position the SMT tier does not encode");
+                throw new EncoderRefusalException(
+                    $"a landing at `{landing.Type.Name}` that rejects is in a position the SMT tier does not encode",
+                    VerificationFailureReason.RefusedOperator);
     }
 
     private Expr? EncodeBlock(BoundBlock block, Environment env, string? resultBaseType = null)
@@ -1695,9 +1702,11 @@ internal sealed partial class SmtEncoder : IDisposable
             _modelledLandings.Add(value.Syntax);
             var checkEnv = new Environment();
             if (type.IsRecord)
+            {
                 foreach (var field in type.Fields)
                     if (field.Name is { } fieldName)
                         checkEnv.Bind(fieldName, _exprEncoder.Project(encoded, fieldName));
+            }
             else
                 checkEnv.Bind("value", encoded);
             BoolExpr passed = _ctx.MkTrue();
@@ -1708,8 +1717,16 @@ internal sealed partial class SmtEncoder : IDisposable
                 : declaringHir.Declaration<BoundTypeAliasDecl>(type.Name)?.Checks ?? [];
             foreach (var check in boundChecks)
             {
-                if (Encode(check.Condition, checkEnv) is not BoolExpr holds)
-                    throw new EncoderUnknownException("a check at a landing did not encode as Boolean");
+                _exprEncoder.PushPathGuard(passed);
+                BoolExpr holds;
+                try
+                {
+                    holds = Encode(check.Condition, checkEnv) as BoolExpr
+                        ?? throw new EncoderUnknownException("a check at a landing did not encode as Boolean");
+                    if (check.RejectionForm is not null && check.InlineVariant is null)
+                        ReadCheckPayload(check, checkEnv, holds, [.. _rowPassedChecks ?? [], .. _calleeCheckAssumptions]);
+                }
+                finally { _exprEncoder.PopPathGuard(); }
                 var kind = AliasRejectionKinds.KindOf(check, declaring.Name, type, scope);
                 var carried = kind is null ? null : accepted.FirstOrDefault(k => k.SameAs(kind));
                 if (carried is not null)
@@ -1721,6 +1738,35 @@ internal sealed partial class SmtEncoder : IDisposable
                 passed = _ctx.MkAnd(passed, holds);
             }
         }
+    }
+
+    // §4.3 runs unconditional calls that propagate a rejection or emit events before the remaining operands.
+    // Keep only the call result here. Its conversion to the surrounding slot still runs at the use.
+    private void EncodeEarlyCalls(BoundNode node, Environment env)
+    {
+        if (_earlyCalls is null)
+            return;
+        switch (node)
+        {
+            case BoundConditional conditional:
+                EncodeEarlyCalls(conditional.Condition, env);
+                return;
+            case BoundBinary { Operator: "&&" or "||" } chain:
+                EncodeEarlyCalls(chain.Left, env);
+                return;
+            case BoundMatch match:
+                if (match.Handled is null)
+                    EncodeEarlyCalls(match.Subject, env);
+                return;
+            case BoundLambda or BoundBlock or BoundTable:
+                return;
+        }
+        foreach (var child in HirWalk.EvaluatedChildren(node))
+            EncodeEarlyCalls(child, env);
+        if (node is BoundCall { Target: BoundDeclarationSymbol target } call
+            && TryGetCallee(target.Name, out var callee)
+            && (Rejecting(callee) || _analysis.FunctionEmits(target.Module, target.Name)))
+            _earlyCalls[call] = EncodeCall(call, env);
     }
 
     private Expr? EncodeBlock(
@@ -1735,6 +1781,7 @@ internal sealed partial class SmtEncoder : IDisposable
             switch (stmt)
             {
                 case BoundLet let:
+                    EncodeEarlyCalls(let.Value, localEnv);
                     var bound = Encode(
                         let.Value,
                         localEnv,
@@ -1745,6 +1792,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     break;
                 case BoundReturn ret:
                 {
+                    EncodeEarlyCalls(ret.Value, localEnv);
                     return Encode(ret.Value, localEnv, resultBaseType);
                 }
                 case BoundReject reject when _rejectionArms is not null && _channelFrames.Count > 0:
@@ -1755,6 +1803,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     _rejectionArmLines?.Add((_inlinedCallees.Count == 0 ? null : _inlinedCallees[^1], reject.Location.Line));
                     return null;
                 case BoundIf ifs:
+                    EncodeEarlyCalls(ifs.Condition, localEnv);
                     var cond = _exprEncoder.EncodeCondition(ifs.Condition, localEnv.Table);
                     if (cond is not BoolExpr bcond)
                     {
@@ -1789,6 +1838,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 // A statement `match` that ends the block leaves through its arms.
                 case BoundExpressionStatement { Expression: var statement }
                     when index == block.Statements.Length - 1 && HirBinder.Unwrap(statement) is BoundMatch match:
+                    EncodeEarlyCalls(match, localEnv);
                     return _exprEncoder.EncodeStatementMatch(match, localEnv.Table);
                 default:
                     throw new EncoderUnknownException($"statement form `{stmt.FormName}` is not encoded");
@@ -1799,6 +1849,7 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             throw new EncoderUnknownException("block ends without a return");
         }
+        EncodeEarlyCalls(block.Result, localEnv);
         return Encode(block.Result, localEnv, resultBaseType);
     }
 
@@ -2010,6 +2061,8 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private Expr EncodeCall(BoundCall call, Environment env)
     {
+        if (_earlyCalls is not null && _earlyCalls.TryGetValue(call, out var held))
+            return held;
         if (BoundModule.ReceiverFunctionCall(call) is var (function, receiverArguments))
             return EncodeFunctionCall(call, function.Name, receiverArguments, env);
 
