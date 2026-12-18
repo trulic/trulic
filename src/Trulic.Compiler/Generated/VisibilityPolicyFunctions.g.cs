@@ -22,7 +22,7 @@ public static class VisibilityPolicyFunctions
     internal static bool IsImportable__Body(DeclarationVisibility value)
     {
         #line default
-        #line 18 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
+        #line 12 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
         return (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<DeclarationVisibility>(value, DeclarationVisibility.Private));
         #line default
     }
@@ -39,7 +39,7 @@ public static class VisibilityPolicyFunctions
     internal static bool EmitsPublic__Body(DeclarationVisibility value)
     {
         #line default
-        #line 29 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
+        #line 23 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
         return (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<DeclarationVisibility>(value, DeclarationVisibility.Public));
         #line default
     }
@@ -56,7 +56,7 @@ public static class VisibilityPolicyFunctions
     internal static string CSharpAccessibility__Body(DeclarationVisibility value)
     {
         #line default
-        #line 40 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
+        #line 34 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
         return (EmitsPublic__Body(value) ? "public" : "internal");
         #line default
     }
@@ -73,7 +73,7 @@ public static class VisibilityPolicyFunctions
     internal static string DocName__Body(DeclarationVisibility value)
     {
         #line default
-        #line 51 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
+        #line 45 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
         global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility @__trulic_match_subject0 = value;
         {
             if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility.Public)

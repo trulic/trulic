@@ -26,22 +26,24 @@ public class ImportSpellingE2ETests
         }
 
         pure Make(n: Integer): Fig
+        {
+          return Fig.Circle(n)
+
           verify "make" {
             (1) == Fig.Circle(1)
           }
-        {
-          return Fig.Circle(n)
         }
 
         pure Risky(n: Integer): Integer
           rejects MathError
           check n != 0 rejects MathError.Bad(n)
+        {
+          return n
+
           verify "risky" {
             (1) == 1
             (0) rejects MathError.Bad(0)
           }
-        {
-          return n
         }
 
         shape Box {
@@ -53,11 +55,12 @@ public class ImportSpellingE2ETests
         }
 
         pure Pick(n: Integer): MathError
+        {
+          return MathError.Bad(n)
+
           verify "pick" {
             (1) == MathError.Bad(1)
           }
-        {
-          return MathError.Bad(n)
         }
         """;
 
@@ -67,11 +70,12 @@ public class ImportSpellingE2ETests
         {{imports}}
 
         pure Area(n: Integer): Integer
+        {
+          {{body}}
+
           verify "area" {
             {{rows}}
           }
-        {
-          {{body}}
         }
         """;
 
@@ -111,12 +115,12 @@ public class ImportSpellingE2ETests
 
         Assert.Equal(
             [
-                Replaced("(11,14) Qualified name 'Lib.Fig.Circle' is not defined"),
-                Replaced("(11,35) Qualified name 'Lib.Make' is not defined"),
-                Replaced("(12,19) Qualified name 'Lib.Fig.Circle' is not defined"),
-                Replaced("(12,39) Qualified name 'Lib.Fig.Square' is not defined"),
-                Replaced("(14,5) Qualified name 'Lib.Fig.Circle' is not defined"),
-                Replaced("(15,5) Qualified name 'Lib.Fig.Square' is not defined"),
+                Replaced("(10,5) Qualified name 'Lib.Fig.Circle' is not defined"),
+                Replaced("(11,5) Qualified name 'Lib.Fig.Square' is not defined"),
+                Replaced("(7,14) Qualified name 'Lib.Fig.Circle' is not defined"),
+                Replaced("(7,35) Qualified name 'Lib.Make' is not defined"),
+                Replaced("(8,19) Qualified name 'Lib.Fig.Circle' is not defined"),
+                Replaced("(8,39) Qualified name 'Lib.Fig.Square' is not defined"),
             ],
             Errors(Library, app).Order(StringComparer.Ordinal));
 
@@ -171,10 +175,10 @@ public class ImportSpellingE2ETests
         var errors = Analyze(Library, app);
         Assert.Equal(
             [
-                "(12,19) 'L.Fig.Circle' `import Hf.Lib as L { Make }` L",
-                "(12,37) 'A.Fig.Square' `import Hf.Lib as A { Risky }` A",
-                "(14,5) 'L.Fig.Circle' `import Hf.Lib as L { Make }` L",
-                "(15,5) 'A.Fig.Square' `import Hf.Lib as A { Risky }` A",
+                "(10,5) 'L.Fig.Circle' `import Hf.Lib as L { Make }` L",
+                "(11,5) 'A.Fig.Square' `import Hf.Lib as A { Risky }` A",
+                "(8,19) 'L.Fig.Circle' `import Hf.Lib as L { Make }` L",
+                "(8,37) 'A.Fig.Square' `import Hf.Lib as A { Risky }` A",
             ],
             errors.Select(d =>
             {
@@ -198,12 +202,12 @@ public class ImportSpellingE2ETests
     /// <summary>A case is written after its owner. Each position that read one through <c>Variants</c> is
     /// <c>TRULIC2209</c>, and the fix drops the holder.</summary>
     [Theory]
-    [InlineData("return Fig.Variants.Circle(n) == Make(n) ? 1 : 0", "(1) == 1", "Fig.Variants.Circle", 10, 10)]
-    [InlineData("return Fig.Variants.Square { S: n } == Make(n) ? 1 : 0", "(1) == 0", "Fig.Variants.Square", 10, 10)]
-    [InlineData("return L.Fig.Variants.Circle(n) == Make(n) ? 1 : 0", "(1) == 1", "L.Fig.Variants.Circle", 10, 10)]
-    [InlineData("return match Make(n) {\n    Fig.Variants.Circle(r) => r\n    Fig.Square(s) => s\n  }", "(1) == 1", "Fig.Variants.Circle", 11, 5)]
-    [InlineData("return match Make(n) {\n    Fig.Variants.Square { S: s } => s\n    Fig.Circle(r) => r\n  }", "(1) == 1", "Fig.Variants.Square", 11, 5)]
-    [InlineData("return match Risky(n) {\n    MathError.Variants.Bad(w) => w\n    v => v\n  }", "(1) == 1\n    (0) == 0", "MathError.Variants.Bad", 12, 5)]
+    [InlineData("return Fig.Variants.Circle(n) == Make(n) ? 1 : 0", "(1) == 1", "Fig.Variants.Circle", 7, 10)]
+    [InlineData("return Fig.Variants.Square { S: n } == Make(n) ? 1 : 0", "(1) == 0", "Fig.Variants.Square", 7, 10)]
+    [InlineData("return L.Fig.Variants.Circle(n) == Make(n) ? 1 : 0", "(1) == 1", "L.Fig.Variants.Circle", 7, 10)]
+    [InlineData("return match Make(n) {\n    Fig.Variants.Circle(r) => r\n    Fig.Square(s) => s\n  }", "(1) == 1", "Fig.Variants.Circle", 8, 5)]
+    [InlineData("return match Make(n) {\n    Fig.Variants.Square { S: s } => s\n    Fig.Circle(r) => r\n  }", "(1) == 1", "Fig.Variants.Square", 8, 5)]
+    [InlineData("return match Risky(n) {\n    MathError.Variants.Bad(w) => w\n    v => v\n  }", "(1) == 1\n    (0) == 0", "MathError.Variants.Bad", 8, 5)]
     public void ACaseReadThroughVariants_IsRefused_AndTheFixDropsTheHolder(
         string body, string rows, string written, int line, int column)
     {
@@ -238,18 +242,24 @@ public class ImportSpellingE2ETests
             """;
         var decisions = $$"""
             pure Size(fig: Fig): Integer
+            {
+              return match fig { {{owner}}.Circle(r) => r, Fig.Square(s) => s }
+
               verify "size" {
                 (Fig.Circle(1)) == 1
                 (Fig.Square(2)) == 2
               }
-            { return match fig { {{owner}}.Circle(r) => r, Fig.Square(s) => s } }
+            }
 
             pure Area(fig: Fig): Integer
+            {
+              return table (fig) { ({{owner}}.Circle(r)) => r, (Fig.Square(s)) => s }
+
               verify "area" {
                 (Fig.Circle(3)) == 3
                 (Fig.Square(4)) == 4
               }
-            { return table (fig) { ({{owner}}.Circle(r)) => r, (Fig.Square(s)) => s } }
+            }
             """;
         string[] sources = local ? [library + "\n" + decisions]
             : [library, "module Hf.App\nimport Hf.Lib as L { Fig, Drawing, Variants }\n" + decisions];
@@ -322,13 +332,14 @@ public class ImportSpellingE2ETests
         pure Guard(n: Integer): Integer
           rejects {{clause}}.MathError
           check n != 0 rejects {{check}}.MathError.Bad(n)
+        {
+          if (n < 0) { reject {{body}}.MathError.Bad(n) }
+          return n
+
           verify "guard" {
             (1) == 1
             (0) rejects {{row}}.MathError.Bad(0)
           }
-        {
-          if (n < 0) { reject {{body}}.MathError.Bad(n) }
-          return n
         }
         """;
 
@@ -337,8 +348,8 @@ public class ImportSpellingE2ETests
     [Theory]
     [InlineData("Lib", "L", "L", "L", "TRULIC2001 (6,11)", "Lib.MathError")]
     [InlineData("L", "Lib", "L", "L", "TRULIC2001 (7,24)", "Lib.MathError.Bad")]
-    [InlineData("L", "L", "Lib", "L", "TRULIC2001 (10,17)", "Lib.MathError.Bad")]
-    [InlineData("L", "L", "L", "Lib", "TRULIC2002 (13,23)", "Lib.MathError.Bad")]
+    [InlineData("L", "L", "Lib", "L", "TRULIC2001 (14,17)", "Lib.MathError.Bad")]
+    [InlineData("L", "L", "L", "Lib", "TRULIC2002 (9,23)", "Lib.MathError.Bad")]
     public void ARejectionOwner_ThroughAReplacedSegment_IsRefused_AndTheFixWritesTheAlias(
         string clause, string check, string row, string body, string at, string written)
     {
@@ -360,8 +371,8 @@ public class ImportSpellingE2ETests
     [Theory]
     [InlineData("L", "K", "K", "K", "TRULIC2001 (7,11)", "L.MathError")]
     [InlineData("K", "L", "K", "K", "TRULIC2001 (8,24)", "L.MathError.Bad")]
-    [InlineData("K", "K", "L", "K", "TRULIC2001 (11,17)", "L.MathError.Bad")]
-    [InlineData("K", "K", "K", "L", "TRULIC2002 (14,23)", "L.MathError.Bad")]
+    [InlineData("K", "K", "L", "K", "TRULIC2001 (15,17)", "L.MathError.Bad")]
+    [InlineData("K", "K", "K", "L", "TRULIC2002 (10,23)", "L.MathError.Bad")]
     public void ARejectionOwner_ThatTheListLeavesOut_IsRefused_AndTheFixListsIt(
         string clause, string check, string row, string body, string at, string written)
     {
@@ -412,8 +423,8 @@ public class ImportSpellingE2ETests
     public void AFunctionNamedLikeAReplacedSegment_LeavesItRefused()
     {
         var app = App("import Hf.Lib as L", "return Lib.Make(n) == L.Make(n) ? Lib(n) : 0", "(1) == 1")
-            + "\n\npure Lib(n: Integer): Integer\n  verify \"l\" {\n    (1) == 1\n  }\n{\n  return n\n}\n";
-        Assert.Equal([Replaced("(10,10) Qualified name 'Lib.Make' is not defined")], Errors(Library, app));
+            + "\n\npure Lib(n: Integer): Integer\n{\n  return n\n\n  verify \"l\" {\n    (1) == 1\n  }\n}\n";
+        Assert.Equal([Replaced("(7,10) Qualified name 'Lib.Make' is not defined")], Errors(Library, app));
         Assert.Equal(1, QualifierSpellingRewriter.Rewrite([Library, app])[1].Applied);
     }
 
@@ -436,12 +447,13 @@ public class ImportSpellingE2ETests
             import Hf.Other { Lib }
 
             pure Pick(n: Integer): Lib
+            {
+              return n == 0 ? Lib.Empty : Lib.Box(n)
+
               verify "p" {
                 (1) == Lib.Box(1)
                 (0) == Lib.Empty
               }
-            {
-              return n == 0 ? Lib.Empty : Lib.Box(n)
             }
             """;
         Assert.Equal(0, QualifierSpellingRewriter.Rewrite([Library, other, app])[2].Applied);
@@ -465,7 +477,7 @@ public class ImportSpellingE2ETests
             "(1) == 1");
         var refusal = Assert.Single(Analyze(Library, valued));
         Assert.Equal(
-            (DiagnosticCodes.UndefinedSymbol, 11, 5, "L"),
+            (DiagnosticCodes.UndefinedSymbol, 8, 5, "L"),
             (refusal.Code, refusal.Location.Line, refusal.Location.Column, refusal.MissingImport?.Qualifier));
     }
 
@@ -476,8 +488,8 @@ public class ImportSpellingE2ETests
         var app = App("import Hf.Lib as L { Make }", "return L.Secret { K: n } == L.Secret { K: 1 } ? 1 : 0", "(1) == 1");
         Assert.Equal(
             [
-                "TRULIC2176 (10,10) 'Secret' is private to module 'Hf.Lib': another module cannot use it",
-                "TRULIC2176 (10,31) 'Secret' is private to module 'Hf.Lib': another module cannot use it",
+                "TRULIC2176 (7,10) 'Secret' is private to module 'Hf.Lib': another module cannot use it",
+                "TRULIC2176 (7,31) 'Secret' is private to module 'Hf.Lib': another module cannot use it",
             ],
             Errors(Library, app));
         Assert.All(Analyze(Library, app), refusal => Assert.Null(refusal.MissingImport));
@@ -490,7 +502,7 @@ public class ImportSpellingE2ETests
     {
         var app = App("import Hf.Lib as L", "return Lib.Box { W: n } == L.Box { W: 1 } ? 1 : 0", "(1) == 1");
         Assert.Equal(
-            [Replaced("(10,10) Qualified name 'Lib.Box' is not defined")],
+            [Replaced("(7,10) Qualified name 'Lib.Box' is not defined")],
             Errors(Library, app));
         AssertRuns(Library, QualifierSpellingRewriter.Rewrite([Library, app])[1].Output);
     }
@@ -510,28 +522,30 @@ public class ImportSpellingE2ETests
 
             pure Parse(n: Integer): Code
               rejects Code.Low
+            {
+              return Code(n)
+
               verify "p" {
                 (1) == Code(1)
                 (0) rejects Code.Low
               }
-            {
-              return Code(n)
             }
 
             pure Host(n: Integer): Integer
-              verify "h" {
-                (1) == 1
-                (0) == 0
-              }
             {
               return match Parse(n) {
                 MyCode.Variants.Low => 0
                 c => c.Value
               }
+
+              verify "h" {
+                (1) == 1
+                (0) == 0
+              }
             }
             """;
         Assert.Equal(
-            ["TRULIC2209 (25,5) `MyCode.Variants.Low` reads the case through `Variants`, which only the generated C# declares; write `MyCode.Low`"],
+            ["TRULIC2209 (22,5) `MyCode.Variants.Low` reads the case through `Variants`, which only the generated C# declares; write `MyCode.Low`"],
             Errors(module));
         var rewritten = QualifierSpellingRewriter.Rewrite([module])[0];
         Assert.Equal((module.Replace("MyCode.Variants.Low", "MyCode.Low", StringComparison.Ordinal), 1), (rewritten.Output, rewritten.Applied));

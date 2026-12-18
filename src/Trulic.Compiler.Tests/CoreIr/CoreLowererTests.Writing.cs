@@ -62,62 +62,68 @@ public sealed partial class CoreLowererTests
         }
 
         pure Starts(s: Option<String>): Boolean
-          verify "some" { (Some("ab")) == true }
-          verify "none" { (None) == false }
         {
           if (s != None) {
             return s.startsWith("a")
           }
           return false
+
+          verify "some" { (Some("ab")) == true }
+          verify "none" { (None) == false }
         }
 
         pure FieldStarts(b: Holder): Boolean
-          verify "some" { (Holder { N: Some("ab") }) == true }
         {
           if (b.N != None) {
             return b.N.startsWith("a")
           }
           return false
+
+          verify "some" { (Holder { N: Some("ab") }) == true }
         }
 
         pure Braced(n: Integer): Choice
-          verify "emit" { (1) == Choice.Emit { Code: "x" } }
-          verify "nothing" { (0) == Choice.Nothing }
         {
           return table (n) {
             (1) => Choice.Emit { Code: "x" }
             (_) => Choice.Nothing
           }
+
+          verify "emit" { (1) == Choice.Emit { Code: "x" } }
+          verify "nothing" { (0) == Choice.Nothing }
         }
 
         pure Describe(c: Color): String
-          verify "red" { (Color.Red) == "red" }
-          verify "blue" { (Color.Blue) == "blue" }
         {
           return match c {
             Color.Red => "red"
             Color.Blue => "blue"
           }
+
+          verify "red" { (Color.Red) == "red" }
+          verify "blue" { (Color.Blue) == "blue" }
         }
 
         pure Positive(n: Integer): Integer
           rejects Code.Low
-          verify "ok" { (1) == 1 }
-          verify "low" { (0) rejects Code.Low }
         {
           if (n <= 0) {
             reject Code.Low
           }
           return n
+
+          verify "ok" { (1) == 1 }
+          verify "low" { (0) rejects Code.Low }
         }
 
         pure Small(n: Integer): Integer
           rejects Bad.Worse
           check n < 10 rejects Bad.Worse
-          verify "ok" { (1) == 1 }
-          verify "big" { (10) rejects Bad.Worse }
         {
           return n
+
+          verify "ok" { (1) == 1 }
+          verify "big" { (10) rejects Bad.Worse }
         }
 
         shape LastView {
@@ -126,16 +132,18 @@ public sealed partial class CoreLowererTests
         }
 
         pure LowMessage(): String
-          verify "m" { () == "low" }
         {
           let m = Code.Low.Message
           return m
+
+          verify "m" { () == "low" }
         }
 
         pure DescribeRed(): String
-          verify "red" { () == "red" }
         {
           return Color.Red.Describe()
+
+          verify "red" { () == "red" }
         }
         """;
 
@@ -220,17 +228,33 @@ public sealed partial class CoreLowererTests
         var right = """
             module Links.Right
             shape Item { V: String }
-            pure Item(n: Integer): Integer verify "one" { (1) == 1 } { return n }
-            pure Leaf(n: Integer): Integer verify "one" { (1) == 1 } { return n }
+            pure Item(n: Integer): Integer {
+              return n
+
+              verify "one" { (1) == 1 }
+            }
+            pure Leaf(n: Integer): Integer {
+              return n
+
+              verify "one" { (1) == 1 }
+            }
             """;
         var use = """
             module Links.Use
             import Links.Right as R { Item, Leaf }
-            pure Run(n: Integer): Integer verify "two" { (1) == 2 } { return R.Item(R.Leaf(n)) }
+            pure Run(n: Integer): Integer {
+              return R.Item(R.Leaf(n))
+
+              verify "two" { (1) == 2 }
+            }
             """;
         var unrelated = """
             module R
-            pure Other(n: Integer): Integer verify "one" { (1) == 1 } { return n }
+            pure Other(n: Integer): Integer {
+              return n
+
+              verify "one" { (1) == 1 }
+            }
             """;
         string[] sources = unrelatedModuleNamedAsTheAlias ? [unrelated, right, use] : [right, use];
         var result = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);

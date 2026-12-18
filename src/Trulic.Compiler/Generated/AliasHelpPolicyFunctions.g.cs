@@ -29,19 +29,19 @@ public static class AliasHelpPolicyFunctions
     public static AliasAdvice SiblingAdvice(bool inside, bool elements, bool comparable)
     {
         #line default
-        #line 46 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+        #line 37 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
         if (!(comparable))
         {
-            #line 47 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            #line 38 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             return AliasAdvice.NoEquality;
         }
-        #line 49 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+        #line 40 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
         if (inside)
         {
-            #line 50 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            #line 41 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             return (elements ? AliasAdvice.UnwrapContainedAndElements : AliasAdvice.UnwrapContained);
         }
-        #line 52 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+        #line 43 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
         return (elements ? AliasAdvice.UnwrapOperandsAndElements : AliasAdvice.UnwrapOperands);
         #line default
     }
@@ -53,13 +53,13 @@ public static class AliasHelpPolicyFunctions
     public static AliasAdvice BaseAdvice(bool inside, bool container)
     {
         #line default
-        #line 65 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+        #line 58 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
         if (inside)
         {
-            #line 66 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            #line 59 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             return AliasAdvice.UnwrapContainedBase;
         }
-        #line 68 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+        #line 61 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
         return (container ? AliasAdvice.UnwrapContainerAlias : AliasAdvice.UnwrapBase);
         #line default
     }
@@ -72,13 +72,13 @@ public static class AliasHelpPolicyFunctions
     public static AliasAdvice BuilderAdvice(bool sourceAlias, bool converts)
     {
         #line default
-        #line 82 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+        #line 75 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
         if (!(converts))
         {
-            #line 83 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            #line 76 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             return AliasAdvice.UseExpected;
         }
-        #line 85 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+        #line 78 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
         return (sourceAlias ? AliasAdvice.UseOrRevalidate : AliasAdvice.UseOrValidate);
         #line default
     }
@@ -91,13 +91,13 @@ public static class AliasHelpPolicyFunctions
     public static AliasAdvice ArgumentAdvice(bool elements, bool converts)
     {
         #line default
-        #line 99 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+        #line 92 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
         if (!(converts))
         {
-            #line 100 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            #line 93 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             return AliasAdvice.PassExpected;
         }
-        #line 102 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+        #line 95 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
         return (elements ? AliasAdvice.PassOrRevalidateElements : AliasAdvice.PassOrRevalidate);
         #line default
     }
@@ -117,7 +117,7 @@ public static class AliasHelpPolicyFunctions
     internal static string Text__Body(AliasAdvice advice, string reason)
     {
         #line default
-        #line 127 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+        #line 109 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
         global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice @__trulic_match_subject0 = advice;
         {
             if (@__trulic_match_subject0 is global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.UnwrapOperands)

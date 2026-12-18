@@ -47,13 +47,15 @@ public class DiagnosticsPublishBenchmarks : IDisposable
         + $"type Flag{index}: Boolean\n\n"
         + $"union Event{index} {{\n  Raised\n}}\n\n"
         + $"pure Classify{index}(n: Flag{index}, k: Integer): Integer\n"
-        + "  verify \"row 1\" {\n    (true, 10) == 1\n  }\n"
-        + "  verify \"row 2\" {\n    (true, 10) == 1\n  }\n"
         + "{\n"
         + "  if (k > 100) { return 4; }\n"
         + "  if (k > 50)  { return 3; }\n"
         + "  if (k > 25)  { return 2; }\n"
         + "  return match n {\n    true => 1\n    false => 0\n  };\n"
+        + "\n"
+        + "  verify \"row 1\" {\n    (true, 10) == 1\n  }\n"
+        + "\n"
+        + "  verify \"row 2\" {\n    (true, 10) == 1\n  }\n"
         + "}\n";
 
     [GlobalSetup]

@@ -41,11 +41,12 @@ public class SmtDefectFreedomTests
 module T
 
 pure Square(n: Integer): Integer
+{
+  return n * n
+
   verify ""a square is never negative"" forall (n) {
     (n) >= 0
   }
-{
-  return n * n
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -58,11 +59,12 @@ pure Square(n: Integer): Integer
 module T
 
 pure Square(n: Integer): Integer
+{
+  return n * n
+
   verify ""a square is never negative"" forall (n) {
     (n) >= 0
   }
-{
-  return n * n
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -76,11 +78,12 @@ pure Square(n: Integer): Integer
 module T
 
 pure Bump(n: Integer): Integer
+{
+  return n + 1
+
   verify ""successor is greater"" forall (n) {
     (n) > n
   }
-{
-  return n + 1
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -96,11 +99,12 @@ pure Bump(n: Integer): Integer
 module T
 
 pure Square(n: Integer): Integer
+{
+  return n * n
+
   verify ""a square is never negative"" forall (n) where n >= -1000 && n <= 1000 {
     (n) >= 0
   }
-{
-  return n * n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -119,11 +123,12 @@ pure Square(n: Integer): Integer
 module T
 
 pure Id(n: Integer): Integer
+{
+  return n
+
   verify ""identity"" forall (n) {
     (n) == n
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -138,11 +143,12 @@ pure Id(n: Integer): Integer
 module T
 
 pure Same(n: Integer): Integer
+{
+  return n - 0
+
   verify ""minus zero is identity"" forall (n) {
     (n) == n - 0
   }
-{
-  return n - 0
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -160,11 +166,12 @@ module T
 pure Inc(n: Integer): Integer
   check n >= -100 rejects E.Small
   check n <= 100 rejects E.Big
+{
+  return n + 1
+
   verify ""successor is greater"" forall (n) {
     (n) > n
   }
-{
-  return n + 1
 }
 
 error E { Small, Big }
@@ -189,12 +196,13 @@ error E { Small, Big }
 module T
 
 pure Id(n: Integer): Integer
+{
+  return n
+
   verify ""mixed rows"" forall (n) {
     (n) == n
     (n) <= n * n
   }
-{
-  return n
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -207,11 +215,12 @@ pure Id(n: Integer): Integer
 module T
 
 pure Id(n: Integer): Integer
+{
+  return n
+
   verify ""clean row only"" forall (n) {
     (n) == n
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -226,11 +235,12 @@ pure Id(n: Integer): Integer
 module T
 
 pure Id(n: Integer): Integer
+{
+  return n
+
   verify ""false"" forall (n) where n >= 0 && n <= 10 {
     (n) == 5
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -257,11 +267,12 @@ pure Id(n: Integer): Integer
 module T
 
 pure Safe(n: Integer): Integer
+{
+  return true ? n : n + 1
+
   verify ""identity"" forall (n) {
     (n) == n
   }
-{
-  return true ? n : n + 1
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -276,11 +287,12 @@ pure Safe(n: Integer): Integer
 module T
 
 pure Grow(n: Integer): Integer
+{
+  return n > 0 ? n + 1 : 0
+
   verify ""grows"" forall (n) where n > 0 {
     (n) >= 0
   }
-{
-  return n > 0 ? n + 1 : 0
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -309,11 +321,12 @@ pure Guarded(n: Integer): Integer
 }
 
 pure Outer(n: Integer): Integer
+{
+  return Guarded(n)
+
   verify ""delegates"" forall (n) {
     (n) == n
   }
-{
-  return Guarded(n)
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -330,11 +343,12 @@ error E { Bad }
 pure F(n: Integer): Integer
   rejects E
   check n + 1 < n rejects E.Bad
+{
+  return n
+
   verify ""p"" forall (n) {
     (n) == n
   }
-{
-  return n
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -355,12 +369,13 @@ pure F(n: Integer): Integer
 module T
 
 pure Double(a: Decimal): Decimal
+{
+  return (a * 2).toDecimalExact()
+
   verify ""zero"" { (0.0) == 0.0 }
   verify ""a double is never negative"" forall (a) where a >= 0.0 {
     (a) >= 0.0
   }
-{
-  return (a * 2).toDecimalExact()
 }
 ";
         DecimalConversionProofTests.AssertResult(Discharge(source), source);
@@ -374,11 +389,12 @@ pure Double(a: Decimal): Decimal
 module T
 
 pure Double(a: Decimal): Rational
+{
+  return a * 2
+
   verify ""a double is never negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
     (a) >= 0.0
   }
-{
-  return a * 2
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -393,11 +409,12 @@ pure Double(a: Decimal): Rational
 module T
 
 pure Add(a: Decimal, b: Decimal): Decimal
+{
+  return (a + b).toDecimalExact()
+
   verify ""adding a non-negative does not decrease"" forall (a, b) where b >= 0.0 {
     (a, b) >= a
   }
-{
-  return (a + b).toDecimalExact()
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.NonRepresentableConversion);
@@ -416,11 +433,12 @@ pure Add(a: Decimal, b: Decimal): Decimal
 module T
 
 pure StepDown(a: Decimal): Decimal
+{
+  return a - 1.0
+
   verify ""a step down from a non-negative stays above minus one"" forall (a) where a >= 0.0 {
     (a) >= -1.0
   }
-{
-  return a - 1.0
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -437,12 +455,13 @@ module T
 type Money: Decimal
 
 pure Total(m: Money): Money
+{
+  return (m * 2).toDecimalExact()
+
   verify ""zero"" { (0.0) == 0.0 }
   verify ""a total is never negative"" forall (m) where m >= 0.0 {
     (m) >= 0.0
   }
-{
-  return (m * 2).toDecimalExact()
 }
 ";
         DecimalConversionProofTests.AssertResult(Discharge(source), source);
@@ -457,11 +476,12 @@ pure Total(m: Money): Money
 module T
 
 pure Scale(n: Integer): Rational
+{
+  return n * 2.0
+
   verify ""scaling a non-negative stays non-negative"" forall (n) where n >= 0 {
     (n) >= 0.0
   }
-{
-  return n * 2.0
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -479,11 +499,12 @@ pure Scale(n: Integer): Rational
 module T
 
 pure Small(a: Decimal): Boolean
+{
+  return a < 1000.0 && a * 2 < 2000.0
+
   verify ""a bounded double stays under the cap"" forall (a) where a >= 0.0 {
     (a) == a < 1000.0 && a * 2 < 2000.0
   }
-{
-  return a < 1000.0 && a * 2 < 2000.0
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -501,11 +522,12 @@ pure Small(a: Decimal): Boolean
 module T
 
 pure Folded(n: Integer): {result}
+{{
+  return {body};
+
   verify ""folded"" forall (n) {{
     {claim}
   }}
-{{
-  return {body};
 }}
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -531,11 +553,12 @@ shape Counter {
     {
         var r = Discharge(CounterShape + @"
 pure Bump(s: Counter): Counter
+{
+  return s with { Count: s.Count + 1 }
+
   verify ""bump moves the count"" forall (s) {
     (s) != s
   }
-{
-  return s with { Count: s.Count + 1 }
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -549,14 +572,15 @@ pure Bump(s: Counter): Counter
         // was assumed unconditionally hid that witness.
         var r = Discharge(CounterShape + @"
 pure Maybe(s: Counter, go: Boolean): Counter
-  verify ""the count is never the top"" forall (s, go) where !go {
-    (s, go) != s with { Count: 9223372036854775807 }
-  }
 {
   if (go) {
     return s with { Count: s.Count + 1 }
   }
   return s
+
+  verify ""the count is never the top"" forall (s, go) where !go {
+    (s, go) != s with { Count: 9223372036854775807 }
+  }
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -569,14 +593,15 @@ pure Maybe(s: Counter, go: Boolean): Counter
         // its field: that read must not assume the field fits either.
         var r = Discharge(CounterShape + @"
 pure Maybe(s: Counter, go: Boolean): Counter
-  verify ""a taken update moves the count"" forall (s, go) where go {
-    (s, go) != s
-  }
 {
   if (go) {
     return s with { Count: s.Count + 1 }
   }
   return s
+
+  verify ""a taken update moves the count"" forall (s, go) where go {
+    (s, go) != s
+  }
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -609,11 +634,12 @@ shape Outer {
         // a record the body computed.
         var r = Discharge(OuterShape + @"
 pure Bump(s: Outer): Outer
+{
+  return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } }
+
   verify ""bump moves the count"" forall (s) {
     (s) != s
   }
-{
-  return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } }
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -630,11 +656,12 @@ pure InnerOf(o: Outer): Counter {
 }
 
 pure Bump(s: Outer): Counter
+{
+  return InnerOf(s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } })
+
   verify ""bump moves the count"" forall (s) {
     (s) != s.Inner
   }
-{
-  return InnerOf(s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } })
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -647,14 +674,15 @@ pure Bump(s: Outer): Counter
         // computed field and an input's field.
         var r = Discharge(OuterShape + @"
 pure Maybe(s: Outer, go: Boolean): Outer
-  verify ""a taken bump moves the count"" forall (s, go) where go {
-    (s, go) != s
-  }
 {
   if (go) {
     return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } }
   }
   return s
+
+  verify ""a taken bump moves the count"" forall (s, go) where go {
+    (s, go) != s
+  }
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -667,11 +695,12 @@ pure Maybe(s: Outer, go: Boolean): Outer
         // owes one, and the `where` bounds it.
         var r = Discharge(OuterShape + @"
 pure Bump(s: Outer): Outer
+{
+  return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } }
+
   verify ""bump moves the count"" forall (s) where s.Inner.Count < 1000 {
     (s) != s
   }
-{
-  return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } }
 }
 ");
         Assert.True(r.Outcome == ProofDischargeEngine.Outcome.Verified, $"{r.Outcome}: {r.Detail}");
@@ -684,11 +713,12 @@ pure Bump(s: Outer): Outer
         // its range is assumed, so a claim only the range makes true holds.
         var r = Discharge(OuterShape + @"
 pure Top(s: Outer): Integer
+{
+  return s.Inner.Count
+
   verify ""the count is at most the top"" forall (s) {
     (s) <= 9223372036854775807
   }
-{
-  return s.Inner.Count
 }
 ");
         Assert.True(r.Outcome == ProofDischargeEngine.Outcome.Verified, $"{r.Outcome}: {r.Detail}");
@@ -699,11 +729,12 @@ pure Top(s: Outer): Integer
     {
         var r = Discharge(CounterShape + @"
 pure Bump(s: Counter): Counter
+{
+  return s with { Count: s.Count + 1 }
+
   verify ""bump moves the count"" forall (s) where s.Count < 1000 {
     (s) != s
   }
-{
-  return s with { Count: s.Count + 1 }
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);

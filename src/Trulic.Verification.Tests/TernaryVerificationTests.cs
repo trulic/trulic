@@ -40,6 +40,9 @@ public sealed class TernaryVerificationTests : IDisposable
             module Probe.TernaryForall
 
             pure Abs(n: Integer): Integer
+            {
+              return n >= 0 ? n : -n
+
               verify "examples" {
                 (5) == 5
                 (-3) == 3
@@ -47,8 +50,6 @@ public sealed class TernaryVerificationTests : IDisposable
               verify "bound" forall (n: Integer) where n > -1000000 {
                 {{claimBody}}
               }
-            {
-              return n >= 0 ? n : -n
             }
             """);
 
@@ -65,11 +66,12 @@ public sealed class TernaryVerificationTests : IDisposable
             module Probe.TernaryObligation
 
             pure Sign(n: Integer): Integer
+            {
+              return n > 0 ? 1 : -1
+
               verify "positive only" {
                 (5) == 1
               }
-            {
-              return n > 0 ? 1 : -1
             }
             """);
 
@@ -80,12 +82,13 @@ public sealed class TernaryVerificationTests : IDisposable
             module Probe.TernaryObligationCovered
 
             pure Sign(n: Integer): Integer
+            {
+              return n > 0 ? 1 : -1
+
               verify "both sides" {
                 (5) == 1
                 (-2) == -1
               }
-            {
-              return n > 0 ? 1 : -1
             }
             """);
 
@@ -100,12 +103,13 @@ public sealed class TernaryVerificationTests : IDisposable
             module Probe.TernaryMutationWeak
 
             pure SignShift(n: Integer): Integer
+            {
+              return n < 0 ? -1 : n
+
               verify "misses zero boundary" {
                 (-1) == -1
                 (5) == 5
               }
-            {
-              return n < 0 ? -1 : n
             }
             """);
 
@@ -120,13 +124,14 @@ public sealed class TernaryVerificationTests : IDisposable
             module Probe.TernaryMutationStrong
 
             pure SignShift(n: Integer): Integer
+            {
+              return n < 0 ? -1 : n
+
               verify "covers zero boundary" {
                 (-1) == -1
                 (0) == 0
                 (5) == 5
               }
-            {
-              return n < 0 ? -1 : n
             }
             """);
 
@@ -147,12 +152,13 @@ public sealed class TernaryVerificationTests : IDisposable
             module Probe.TernaryKeyCollision
 
             pure Decide(n: Integer): Integer
+            {
+              return (n > 0 ? true : n == 0) ? 1 : 0
+
               verify "takes both inner-if branches but never the outer else" {
                 (1) == 1
                 (0) == 1
               }
-            {
-              return (n > 0 ? true : n == 0) ? 1 : 0
             }
             """);
 
@@ -163,13 +169,14 @@ public sealed class TernaryVerificationTests : IDisposable
             module Probe.TernaryKeyCollisionCovered
 
             pure Decide(n: Integer): Integer
+            {
+              return (n > 0 ? true : n == 0) ? 1 : 0
+
               verify "covers all branches" {
                 (1) == 1
                 (0) == 1
                 (-1) == 0
               }
-            {
-              return (n > 0 ? true : n == 0) ? 1 : 0
             }
             """);
 
@@ -184,6 +191,9 @@ public sealed class TernaryVerificationTests : IDisposable
             module Probe.TernaryIntrinsicMut
 
             pure MatchesPrefix(flag: Boolean, s: String): Boolean
+            {
+              return s.startsWith(flag ? "a" : "b")
+
               verify "covers prefix and equality distinction" {
                 (true, "alpha") == true
                 (true, "a") == true
@@ -192,8 +202,6 @@ public sealed class TernaryVerificationTests : IDisposable
                 (false, "b") == true
                 (false, "alpha") == false
               }
-            {
-              return s.startsWith(flag ? "a" : "b")
             }
             """);
 

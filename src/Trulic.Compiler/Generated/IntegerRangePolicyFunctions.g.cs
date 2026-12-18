@@ -24,7 +24,7 @@ public static class IntegerRangePolicyFunctions
     public static RangeJudgment Judge(bool outsideHostRange, bool deadBoundary)
     {
         #line default
-        #line 26 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"
+        #line 19 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"
         bool @__trulic_match_column0 = outsideHostRange;
         bool @__trulic_match_column1 = deadBoundary;
         {

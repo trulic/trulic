@@ -28,7 +28,7 @@ public class TransitionExpressionLspTests
     public void FixtureBlock_StopsAtItsOwnBrace_WithEitherNewline(string newline)
     {
         var fixture = new TransitionLspFixture(Uri, Module.ReplaceLineEndings(newline));
-        Assert.Equal((53, 79), fixture.Block("shape Desk {"));
+        Assert.Equal((54, 80), fixture.Block("shape Desk {"));
         Assert.Equal(22, fixture.In("Seen", "shape Desk {").Count());
         Assert.Equal(12, fixture.In("Marks", "shape Desk {").Count());
     }
@@ -47,11 +47,12 @@ public class TransitionExpressionLspTests
         }
 
         pure Twice(k: Integer): Integer
+        {
+          return k * 2
+
           verify "t" {
             (2) == 4
           }
-        {
-          return k * 2
         }
 
         union Ev {

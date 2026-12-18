@@ -38,19 +38,21 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         type Amount: Integer
 
         pure Add(a: Amount, b: Amount): Amount
+        {
+          return Amount(a.Value + b.Value)
+
           verify "adds" {
             (Amount(1), Amount(2)) == Amount(3)
           }
-        {
-          return Amount(a.Value + b.Value)
         }
 
         pure Double(a: Amount): Amount
+        {
+          return Add(a, a)
+
           verify "doubles" {
             (Amount(2)) == Amount(4)
           }
-        {
-          return Add(a, a)
         }
         """;
 
@@ -60,11 +62,12 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         import Lib.Money
 
         pure Total(a: Amount, b: Amount): Amount
+        {
+          return Amount(Add(a, a).Value + b.Value)
+
           verify "adds" {
             (Amount(1), Amount(2)) == Amount(4)
           }
-        {
-          return Amount(Add(a, a).Value + b.Value)
         }
         """;
 
@@ -107,11 +110,12 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             import Lib.Tags
 
             pure Mask(card: @Card String): String
+            {
+              return "****"
+
               verify "masks" {
                 ("4111222233334444") == "****"
               }
-            {
-              return "****"
             }
             """);
 
@@ -144,11 +148,12 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             module Lib.Money
 
             pure Limit(n: Integer): Integer
+            {
+              return n
+
               verify "keeps" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
         Write("Lib/Host.trulic", """
@@ -173,11 +178,12 @@ public sealed class ProjectReferenceCompileTests : IDisposable
 
             pure Use(n: Integer): Integer
               rejects ExternFault
+            {
+              return Cap(n)
+
               verify "uses" {
                 (1) == 1
               }
-            {
-              return Cap(n)
             }
             """);
 
@@ -195,15 +201,16 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             module Lib.Math
 
             pure Diff(a: Integer, b: Integer): Integer
-              verify "diffs" {
-                (5, 2) == 3
-                (2, 5) == 3
-              }
             {
               if (a > b) {
                 return a - b
               }
               return b - a
+
+              verify "diffs" {
+                (5, 2) == 3
+                (2, 5) == 3
+              }
             }
             """);
         Write("App/trulic.json", """{ "references": ["../Lib"], "complexity": { "max": 1 }, "diagnostics": { "TRULIC3023": "error" } }""");
@@ -213,11 +220,12 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             import Lib.Math
 
             pure Gap(a: Integer, b: Integer): Integer
+            {
+              return Diff(a, b) + a - a
+
               verify "gaps" {
                 (2, 2) == 0
               }
-            {
-              return Diff(a, b) + a - a
             }
             """);
 
@@ -257,11 +265,12 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         module App.Orders
 
         pure Total(a: Amount, b: Amount): Amount
+        {
+          return Amount(Add(a, a).Value + b.Value)
+
           verify "adds" {
             (Amount(1), Amount(2)) == Amount(4)
           }
-        {
-          return Amount(Add(a, a).Value + b.Value)
         }
         """;
 
@@ -312,9 +321,10 @@ public sealed class ProjectReferenceCompileTests : IDisposable
 
             pure Seal(data: Bytes): Bytes
               rejects ExternFault
-              verify "empty" { (Bytes.Empty) == Bytes.Empty }
             {
               return Mix(data)
+
+              verify "empty" { (Bytes.Empty) == Bytes.Empty }
             }
             """);
 
@@ -349,23 +359,24 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var reported = Assert.Single(lines, line => line.Contains(" ERR ", StringComparison.Ordinal));
         Assert.Equal(
-            "  ERR TRULIC4018: The referenced project 'Lib' does not analyze clean (1 error(s)); the first is Money.trulic:18:17: TRULIC2002: Value 'missing' is not defined",
+            "  ERR TRULIC4018: The referenced project 'Lib' does not analyze clean (1 error(s)); the first is Money.trulic:16:17: TRULIC2002: Value 'missing' is not defined",
             reported.TrimEnd());
     }
 
     private const string Bigger = """
 
         pure Bigger(a: Amount, b: Amount): Amount
-          verify "picks" {
-            (Amount(1), Amount(2)) == Amount(0)
-            (Amount(2), Amount(2)) == Amount(0)
-            (Amount(3), Amount(2)) == Amount(3)
-          }
         {
           if (a.Value > b.Value) {
             return a
           }
           return Amount(0)
+
+          verify "picks" {
+            (Amount(1), Amount(2)) == Amount(0)
+            (Amount(2), Amount(2)) == Amount(0)
+            (Amount(3), Amount(2)) == Amount(3)
+          }
         }
         """;
 
@@ -378,14 +389,15 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         LibAndApp(Money.Replace("(Amount(2)) == Amount(4)", "(Amount(2)) == Amount(5)", StringComparison.Ordinal) + """
 
             pure Same(a: Amount): Amount
+            {
+              return a
+
               verify "keeps one" {
                 (Amount(1)) == Amount(1)
               }
               verify "is itself" forall (a) {
                 (a) == a
               }
-            {
-              return a
             }
             """);
 
@@ -393,14 +405,15 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             module App.Keep
 
             pure Keep(n: Integer): Integer
+            {
+              return n
+
               verify "keeps one" {
                 (1) == 1
               }
               verify "is itself" forall (n) {
                 (n) == n
               }
-            {
-              return n
             }
             """);
         var proofs = Path.Combine(_root, "proofs");
@@ -518,7 +531,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.StartsWith(
-            "ERR TRULIC4018: The referenced project 'Lib' does not analyze clean (1 error(s)); the first is Money.trulic:20:1: TRULIC3023: Function 'Lib.Money.Bigger' has cyclomatic complexity 2",
+            "ERR TRULIC4018: The referenced project 'Lib' does not analyze clean (1 error(s)); the first is Money.trulic:22:1: TRULIC3023: Function 'Lib.Money.Bigger' has cyclomatic complexity 2",
             ErrorLines(output), StringComparison.Ordinal);
     }
 
@@ -698,12 +711,13 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         }
 
         pure Use(n: Integer): Integer rejects Fault
+        {
+          return Guard(n)
+
           verify "uses" {
             (1) == 1
             (2) rejects Fault.Bad
           }
-        {
-          return Guard(n)
         }
         """;
 
@@ -711,15 +725,16 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         module Other.Pick
 
         pure Bigger(a: Integer, b: Integer): Integer
-          verify "picks" {
-            (1, 2) == 2
-            (3, 2) == 3
-          }
         {
           if (a > b) {
             return a
           }
           return b
+
+          verify "picks" {
+            (1, 2) == 2
+            (3, 2) == 3
+          }
         }
         """;
 
@@ -848,11 +863,12 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             import Lib.Tags
 
             pure Mask(card: @Card String): String
+            {
+              return "****"
+
               verify "masks" {
                 ("4111222233334444") == "****"
               }
-            {
-              return "****"
             }
             """);
 
@@ -880,13 +896,14 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             error Fault { Negative }
             pure Fee(n: Integer): Integer
               rejects Fault
+            {
+              if (n < 0) { reject Fault.Negative }
+              return 5
+
               verify "rates" {
                 (0) == 5
                 (-1) rejects Fault.Negative
               }
-            {
-              if (n < 0) { reject Fault.Negative }
-              return 5
             }
             """;
         Write("App/Fee.trulic", source);

@@ -114,13 +114,14 @@ public class SyntaxViewTests
     {
         var function = Function("""
             pure F(a: Integer, b: Integer): Integer
+            {
+              return a + b
+
               verify "rows" {
                 (1, b: 2) == 3
                 it(a: 1, b: 2) is not 4
                 (0, 0) >= 0
               }
-            {
-              return a + b
             }
             """);
         var rows = Assert.Single(function.VerifyBlocks).Assertions;
@@ -202,11 +203,12 @@ public class SyntaxViewTests
     {
         var function = Function("""
             pure F(o: Order): Order
+            {
+              return o
+
               verify "forms" {
                 (o) is { Lines: [], Total: > 0 && < 9, Home: { City: "Oslo" }, (Lines == []) }
               }
-            {
-              return o
             }
             """);
         var items = Assert.Single(Assert.Single(function.VerifyBlocks).Assertions).Expected!.PatternItems!;
@@ -221,7 +223,7 @@ public class SyntaxViewTests
         Assert.Equal(["City"], city.Path);
         Assert.Equal(("\"Oslo\"", null), (city.Value?.ToString(), city.Predicate));
         Assert.Equal((null, null, "Lines == []"), (bare.Path, bare.Value, bare.Predicate?.ToString()));
-        Assert.Equal(new SourceLocation(5, 68), bare.Location);
+        Assert.Equal(new SourceLocation(8, 68), bare.Location);
     }
 
     [Fact]
@@ -496,14 +498,15 @@ public class SyntaxViewTests
             }
 
             pure Add(a: Integer, b: Integer): Integer
+            {
+              return a + b
+
               verify "inputs" {
                 ((1), b: 2) == 3
               }
               verify "all" forall (x: Integer) {
                 (x, 0) == x
               }
-            {
-              return a + b
             }
 
             projection Counter handles Ev rejects E {
@@ -548,7 +551,7 @@ public class SyntaxViewTests
         Assert.True(Assert.IsType<FieldAssignmentSyntax>(row.Inputs[1]).IsLabeledInput);
 
         var forall = Assert.Single(fn.ForallBlocks);
-        Assert.Equal(new SourceLocation(35, 36), forall.OpeningBraceLocation);
+        Assert.Equal(new SourceLocation(38, 36), forall.OpeningBraceLocation);
         Assert.Equal(forall.Bindings[0].NameToken!.EndLocation, forall.Bindings[0].NameEnd);
 
         var proj = Assert.IsType<ProjectionDeclarationSyntax>(syntax.Declarations[4]);
@@ -564,11 +567,12 @@ public class SyntaxViewTests
     {
         var function = Function("""
             pure F(o: Order): Order
+            {
+              return o
+
               verify "forms" {
                 (o) is { Lines: > 0 && < 9, Home: { City: "Oslo", } }
               }
-            {
-              return o
             }
             """);
         var items = Assert.Single(Assert.Single(function.VerifyBlocks).Assertions).Expected!.PatternItems!;
@@ -699,7 +703,7 @@ public class SyntaxViewTests
             "pure Many(xs: List<Integer>): Integer {\n  return match xs {\n    [a, b] => a,\n    _ => 0,\n  }\n}\n",
             "pure Unbox(b: Box<Integer>): Integer {\n  return match b {\n    Box<Integer> x => 1,\n    Box<Integer> whole { Value: v } => v,\n    _ => 0,\n  }\n}\n",
             "pure City(o: Order): String {\n  return match o {\n    Order { Home.City: c, Home.Zip: z } => c,\n  }\n}\n",
-            "pure Same(o: Order): Order\n  verify \"nested\" {\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is { Home: { City: \"Oslo\", Zip: > \"0\" && < \"9\" } }\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is not Order { Items: [], Home: Address { City: \"Rome\", Zip: \"1\" } }\n  }\n{\n  return o\n}\n",
+            "pure Same(o: Order): Order\n{\n  return o\n\n  verify \"nested\" {\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is { Home: { City: \"Oslo\", Zip: > \"0\" && < \"9\" } }\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is not Order { Items: [], Home: Address { City: \"Rome\", Zip: \"1\" } }\n  }\n}\n",
             "union S {\n  A\n  B\n\n  transitions {\n    init A\n    Ev {\n      Ping: A => B when true\n      Ping: _ => unchanged\n    }\n\n    verify \"rows\" {\n      [Ev.Ping] from B is B\n    }\n  }\n}\n",
             "union T {\n  A\n  B\n\n  transitions {\n    Go: A => B\n    forbidden {\n      B => A because \"one way\"\n    }\n  }\n}\n",
 
@@ -708,8 +712,8 @@ public class SyntaxViewTests
             "pure Band(n: Integer, s: Shape): Integer {\n  let a = match n {\n    (> 0) && (< 5) => 1,\n    ((> 5)) || (< 0) => 2,\n    (m).Abs => 3,\n    _ => 0,\n  }\n  return match s {\n    (Circle)(r) => r,\n    _ => a,\n  }\n}\n",
             "pure Paren(x: Integer, o: Order, f: Integer): Integer {\n  let a = x > 0 ? (x) + 1 : (x)\n  let b = (x).Abs + (o.Items)[0].Qty + (f)(1)\n  let c = (o) with { Home: o.Home }\n  (o).Home\n  return (a) * b\n}\n",
             "pure Keys(): Map<String, Integer> {\n  return Map<String, Integer> { (\"a\"): 1, (\"b\") + \"c\": 2 }\n}\n",
-            "pure Same(o: Order): Order\n  verify \"items\" {\n    (o) is { (Items == []), Home: { City: \"Oslo\" }, Home.Zip: > \"0\" && < \"9\", Home.City: \"Oslo\" }\n    (o) is { ((Items == [])) }\n  }\n{\n  return o\n}\n",
-            "pure Quiet(x: Integer): Integer\n  verify \"no events\" {\n    (1) == 1 emits []\n  }\n{\n  return x\n}\n",
+            "pure Same(o: Order): Order\n{\n  return o\n\n  verify \"items\" {\n    (o) is { (Items == []), Home: { City: \"Oslo\" }, Home.Zip: > \"0\" && < \"9\", Home.City: \"Oslo\" }\n    (o) is { ((Items == [])) }\n  }\n}\n",
+            "pure Quiet(x: Integer): Integer\n{\n  return x\n\n  verify \"no events\" {\n    (1) == 1 emits []\n  }\n}\n",
         ];
 
         for (var i = 0; i < bodies.Length; i++)

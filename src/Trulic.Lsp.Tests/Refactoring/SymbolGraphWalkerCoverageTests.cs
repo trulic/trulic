@@ -457,14 +457,15 @@ public class SymbolGraphWalkerCoverageTests
         pure Add(a: Integer, b: Integer): Integer
           rejects CalcError
           check a < 1000 rejects CalcError.Overflow(1000)
+        {
+          return a + b
+
           verify "happy path" {
             (1, 2) == 3
           }
           verify "rejection" {
             (2000, 1) rejects CalcError.Overflow
           }
-        {
-          return a + b
         }
         """;
 

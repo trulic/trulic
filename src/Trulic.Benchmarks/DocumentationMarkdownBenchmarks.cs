@@ -187,11 +187,12 @@ public class DocumentationMarkdownBenchmarks
 
                 pure Handle{{i}}(n: Integer): Integer
                   fulfills("REQ-{{i}}", "SPEC-100")
+                {
+                  return n + n
+
                   verify "basic" {
                     (1) == 2
                   }
-                {
-                  return n + n
                 }
                 """;
             modules.Add(TrulicParser.Parse(source));

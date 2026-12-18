@@ -40,6 +40,8 @@ public sealed class ForallBlockSyntax : SyntaxView
     public IReadOnlyList<string> Fulfills => _fulfills ??= FunctionDeclarationSyntax.FulfillsReferences(Child(SyntaxKind.FulfillsClause));
 
     public SourceLocation? OpeningBraceLocation => Token(TokenKind.LBrace)?.Location;
+
+    public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 }
 
 /// <summary><c>n: Type</c> in <c>forall (…)</c>.</summary>

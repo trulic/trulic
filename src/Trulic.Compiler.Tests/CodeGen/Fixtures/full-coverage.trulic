@@ -139,15 +139,16 @@ entity Order : Billable {
 /// Returns whether an order can still be cancelled.
 pure CanCancel(status: OrderStatus): Boolean
   fulfills("SPEC-CANCEL-001")
-  verify "Draft and Confirmed are cancellable" fulfills("SPEC-CANCEL-002") {
-    (OrderStatus.Draft) == true
-    (OrderStatus.Paid) == false
-  }
 {
   match status {
     Draft => return true
     Confirmed => return true
     _ => return false
+  }
+
+  verify "Draft and Confirmed are cancellable" fulfills("SPEC-CANCEL-002") {
+    (OrderStatus.Draft) == true
+    (OrderStatus.Paid) == false
   }
 }
 
@@ -184,11 +185,12 @@ union AuditEvent {
 
 /// Strips personal data; the return contract proves the output is clean.
 pure AnonymizeEmail(_email: @PII String): @Public String
+{
+  return "REDACTED"
+
   verify "declassified output" {
     ("alice@example.com") is "REDACTED" not tagged [@PII]
   }
-{
-  return "REDACTED"
 }
 
 // -----------------------------------------------------------------------------

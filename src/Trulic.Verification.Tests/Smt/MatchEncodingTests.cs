@@ -60,14 +60,15 @@ public class MatchEncodingTests
             module Match.NegativeLiteral
 
             pure Pick(n: Integer): Integer
-              verify "the negative arm" { (-1) == 5 }
-              verify "the literal pattern" forall (n) {
-                {{claim}}
-              }
             {
               return match n {
                 -1 => 5
                 _ => 7
+              }
+
+              verify "the negative arm" { (-1) == 5 }
+              verify "the literal pattern" forall (n) {
+                {{claim}}
               }
             }
             """);
@@ -83,20 +84,21 @@ public class MatchEncodingTests
         var run = Verify("""
             module Match.DoubleNegative
             pure Pick(n: Integer): Integer
-              verify "one" { (1) == 1 }
-              verify "all" forall (n) { (n) == 1 }
             {
               return match n {
                 -(-1) => 1
                 _ => 0
               };
+
+              verify "one" { (1) == 1 }
+              verify "all" forall (n) { (n) == 1 }
             }
             """);
 
         var diagnostic = Assert.Single(run.Diagnostics);
         Assert.Equal(DiagnosticCodes.UnexpectedToken, diagnostic.Code);
         Assert.Contains("signed numeric literal pattern", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Equal(new SourceLocation(7, 5), diagnostic.Location);
+        Assert.Equal(new SourceLocation(5, 5), diagnostic.Location);
         Assert.Empty(run.Results);
     }
 
@@ -106,17 +108,18 @@ public class MatchEncodingTests
         var run = Verify("""
             module Match.ParenthesizedSignedLiteral
             pure Pick(n: Integer): Integer
+            {
+              return match n {
+                -(1) => 5
+                _ => 7
+              }
+
               verify "both arms" {
                 (-1) == 5
                 (0) == 7
               }
               verify "the literal pattern" forall (n) {
                 (n) == (n == -1 ? 5 : 7)
-              }
-            {
-              return match n {
-                -(1) => 5
-                _ => 7
               }
             }
             """);
@@ -301,25 +304,27 @@ public class MatchEncodingTests
     {
         var run = Verify("module Match.CaseSlot\n\n" + Pay
             + "pure Amount(p: Pay): Integer\n"
-            + "  verify \"a card\" {\n"
-            + "    (Card { Number: 2 }) == 2\n"
-            + "    (Invoice { Total: 7 }) == 7\n"
-            + "  }\n"
             + "{\n"
             + "  return match p {\n"
             + "    Card c => c.Number\n"
             + "    Invoice i => i.Total\n"
             + "  };\n"
+            + "\n"
+            + "  verify \"a card\" {\n"
+            + "    (Card { Number: 2 }) == 2\n"
+            + "    (Invoice { Total: 7 }) == 7\n"
+            + "  }\n"
             + "}\n\n"
             + "pure CardAmount(card: Card): Integer\n"
+            + "{\n"
+            + "  return Amount(card);\n"
+            + "\n"
             + "  verify \"one card\" {\n"
             + "    (Card { Number: 3 }) == 3\n"
             + "  }\n"
             + "  verify \"every card\" forall (card) {\n"
             + $"    (card) == {expected}\n"
             + "  }\n"
-            + "{\n"
-            + "  return Amount(card);\n"
             + "}\n");
 
         var claim = run.Results.Where(r => r.EntryName.Contains("CardAmount", StringComparison.Ordinal)
@@ -355,12 +360,13 @@ public class MatchEncodingTests
     {
         var run = Verify("module Match.CaseEquality\n\n" + declarations
             + $"pure Same(a: {union}, b: {union}): Boolean\n"
+            + "{\n"
+            + "  return a == b;\n"
+            + "\n"
             + $"  verify \"one value\" {{\n    ({value}, {value}) == true\n  }}\n"
             + "  verify \"every pair\" forall (a, b) {\n"
             + $"    {claim}\n"
             + "  }\n"
-            + "{\n"
-            + "  return a == b;\n"
             + "}\n");
 
         var result = Assert.Single(run.Results, r => r.EntryName.Contains("every", StringComparison.OrdinalIgnoreCase));
@@ -377,17 +383,19 @@ public class MatchEncodingTests
         var run = Verify("module Match.CaseEqualityBuilt\n\n"
             + "union Held(Integer, String)\n\n"
             + "pure Same(a: Held, b: Held): Boolean\n"
-            + "  verify \"one value\" {\n    (1, 1) == true\n  }\n"
             + "{\n"
             + "  return a == b;\n"
+            + "\n"
+            + "  verify \"one value\" {\n    (1, 1) == true\n  }\n"
             + "}\n\n"
             + "pure SameNumber(x: Integer, y: Integer): Boolean\n"
+            + "{\n"
+            + "  return Same(x, y);\n"
+            + "\n"
             + "  verify \"one pair\" {\n    (1, 2) == false\n  }\n"
             + "  verify \"every pair\" forall (x, y) {\n"
             + "    (x, y) == (x == y)\n"
             + "  }\n"
-            + "{\n"
-            + "  return Same(x, y);\n"
             + "}\n");
 
         var result = Assert.Single(run.Results, r => r.EntryName.Contains("SameNumber", StringComparison.Ordinal)
@@ -414,12 +422,13 @@ public class MatchEncodingTests
     {
         var run = Verify("module Match.CaseEqualityOpaque\n\n" + declarations
             + "pure Same(a: Outer, b: Outer): Boolean\n"
+            + "{\n"
+            + "  return a == b;\n"
+            + "\n"
             + $"  verify \"one value\" {{\n    ({value}, {value}) == true\n  }}\n"
             + "  verify \"every pair\" forall (a, b) {\n"
             + "    (a, b) == true\n"
             + "  }\n"
-            + "{\n"
-            + "  return a == b;\n"
             + "}\n");
 
         var result = Assert.Single(run.Results, r => r.EntryName.Contains("every", StringComparison.OrdinalIgnoreCase));
@@ -439,17 +448,18 @@ public class MatchEncodingTests
             error Fault { Neg }
 
             pure Pick(n: Integer): Integer rejects Fault
+            {
+              match n > 0 {
+                true => return 1
+                false => reject Fault.Neg
+              }
+
               verify "rows" {
                 (1) == 1
                 (-1) rejects Fault.Neg
               }
               verify "claim" forall (n) {
                 {{claim}}
-              }
-            {
-              match n > 0 {
-                true => return 1
-                false => reject Fault.Neg
               }
             }
             """);
@@ -473,14 +483,18 @@ public class MatchEncodingTests
             error Fault { Bad(Value: Integer) }
 
             pure Make(n: Integer): Fault
+            {
+              return n == 7 ? Fault.Bad([0][n]) : Fault.Bad(n)
+
               verify "made" {
                 (-1) == Fault.Bad(-1)
               }
-            {
-              return n == 7 ? Fault.Bad([0][n]) : Fault.Bad(n)
             }
 
             pure Pick(n: Integer): Integer rejects Fault
+            {
+              {{body}}
+
               verify "rows" {
                 (1) == 1
                 (-1) rejects Fault.Bad
@@ -488,8 +502,6 @@ public class MatchEncodingTests
               verify "claim" forall (n) {
                 (n) == 1
               }
-            {
-              {{body}}
             }
             """);
 
@@ -519,6 +531,10 @@ public class MatchEncodingTests
             {{declaration}}
 
             pure F(n: Integer): Integer rejects Gap
+            {
+              let {{binding}}
+              return 1
+
               verify "rows" {
                 (9) == 1
                 (8) rejects Gap.Bad
@@ -526,9 +542,6 @@ public class MatchEncodingTests
               verify "one" forall (n) {{where}} {
                 (n) == 1
               }
-            {
-              let {{binding}}
-              return 1
             }
             """);
 
@@ -553,26 +566,32 @@ public class MatchEncodingTests
               check value <= 9 rejects Gap.Bad((value == 123456 ? 9223372036854775807 : 0) + value)
 
             pure G(n: Integer): Integer rejects Gap
+            {
+              let _b: Box = n
+              return n
+
               verify "rows" {
                 (9) == 9
                 (10) rejects Gap.Bad
               }
-            {
-              let _b: Box = n
-              return n
             }
 
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "row" { (9) == 9 }
               verify "one" forall (n) {
                 (G(n)) == n
               }
-            {
-              return n
             }
 
             pure H(n: Integer): Integer rejects Gap
               check n <= 100 && n >= -100 rejects Gap.Bad(n)
+            {
+              let _c = G(n)
+              return n
+
               verify "rows" {
                 (9) == 9
                 (10) rejects Gap.Bad
@@ -582,9 +601,6 @@ public class MatchEncodingTests
               verify "one" forall (n) {
                 (n) == G(n + 1000) - 1000
               }
-            {
-              let _c = G(n)
-              return n
             }
             """);
 
@@ -613,23 +629,28 @@ public class MatchEncodingTests
             error Fault { Halt(Value: Integer) }
             pure Quiet(n: Integer): Integer rejects Fault.Halt
               check n != 7 && n != 1 rejects Fault.Halt({{(rejectsFirst ? overflow : "0")}})
+            {
+              return 0
+
               verify "quiet" {
                 (6) == 0
                 (1) rejects Fault.Halt
               }
-            {
-              return 0
             }
             pure Loud(n: Integer): Integer rejects Fault.Halt
               check {{guard}} rejects Fault.Halt({{(inPayload ? overflow : "0")}})
+            {
+              return {{(inPayload ? "n" : "n + 9223372036854775801")}}
+
               verify "loud" {
                 (6) == {{(inPayload ? "6" : "9223372036854775807")}}
                 (8) rejects Fault.Halt
               }
-            {
-              return {{(inPayload ? "n" : "n + 9223372036854775801")}}
             }
             pure Pick(n: Integer): Integer rejects Fault
+            {
+              return {{expression}}
+
               verify "pick" {
                 (2) <= 0
                 (8) rejects Fault.Halt
@@ -637,8 +658,6 @@ public class MatchEncodingTests
               verify "claim" forall (n) where n >= 2 && n <= 7 {
                 (n) <= 0
               }
-            {
-              return {{expression}}
             }
             """);
 
@@ -665,14 +684,18 @@ public class MatchEncodingTests
             error E { Invalid }
             pure Check(n: Integer): Integer rejects E
               check n > 0 rejects E.Invalid
+            {
+              return n
+
               verify "valid" {
                 (1) == 1
                 (0) rejects E.Invalid
               }
-            {
-              return n
             }
             pure Caller(n: Integer): Integer rejects E
+            {
+              return Check(n)
+
               verify "ok" {
                 (1) == 1
                 {{zero}}
@@ -680,8 +703,6 @@ public class MatchEncodingTests
               verify "all" forall (n) {
                 (n) == n
               }
-            {
-              return Check(n)
             }
             """);
 
@@ -720,26 +741,31 @@ public class MatchEncodingTests
 
             pure Help(n: Integer): Integer rejects Fault
               check n < 5 rejects Fault.{{helpPayload}}
+            {
+              return 1
+
               verify "help" {
                 (1) == 1
                 (5) rejects Fault.Bad
               }
-            {
-              return 1
             }
 
             pure Scale(n: Integer): Integer rejects Fault
               check n < 1000 rejects Fault.Bad(0)
+            {
+              return n * 4000000000000
+
               verify "scale" {
                 (1) == 4000000000000
                 (1000) rejects Fault.Bad
               }
-            {
-              return n * 4000000000000
             }
 
             pure Pick(n: Integer): Integer rejects Fault
               check {{condition}} rejects Fault.{{payload}}
+            {
+              return {{result}}
+
               verify "rows" {
                 (1) == 1
                 (9) rejects Fault.Bad
@@ -747,8 +773,6 @@ public class MatchEncodingTests
               verify "claim" forall (n) {{where}} {
                 (n) == 1
               }
-            {
-              return {{result}}
             }
             """);
 
@@ -771,17 +795,21 @@ public class MatchEncodingTests
 
             pure Guard(n: Integer): Boolean rejects Fault
               check n >= 0 rejects Fault.Bad({{guardPayload}})
+            {
+              return n == 2
+
               verify "guard" {
                 (0) == false
                 (2) == true
                 (-1) rejects Fault.Bad
               }
-            {
-              return n == 2
             }
 
             pure Pick(n: Integer): Integer rejects Fault
               check {{condition}} rejects Fault.Bad({{payload}})
+            {
+              return 1
+
               verify "rows" {
                 (2) == 1
                 ({{rejected}}) rejects Fault.Bad
@@ -789,8 +817,6 @@ public class MatchEncodingTests
               verify "claim" forall (n) {
                 ({{input}}) == 1
               }
-            {
-              return 1
             }
             """);
 
@@ -813,23 +839,25 @@ public class MatchEncodingTests
             pure Steep(n: Integer): Integer rejects Fault
               check n > -100 rejects Fault.Bad(0)
               check n > 0 rejects Fault.Bad(n * n * n * n * n * n * n * n)
+            {
+              return n
+
               verify "steep" {
                 (1) == 1
                 (0) rejects Fault.Bad
               }
-            {
-              return n
             }
 
             pure Same(n: Integer): Integer
+            {
+              return n
+
               verify "rows" {
                 (1) == 1
               }
               verify "claim" forall (n) {
                 {{row}}
               }
-            {
-              return n
             }
             """);
 
@@ -840,10 +868,10 @@ public class MatchEncodingTests
     /// <summary>A row runs its inputs in order, and its expected value only on an input where the function returns. A
     /// payload that an earlier step keeps from running keeps the proof.</summary>
     [Theory]
-    [InlineData("pure Pick(a: Integer, b: Integer): Integer\n  verify \"rows\" { (a: 1, b: 0) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (a: First(n), b: Second(n)) == n\n  }\n{\n  return a\n}")]
-    [InlineData("pure Pick(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Bad(0)\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Bad\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == Index(n)\n  }\n{\n  return 1\n}")]
-    [InlineData("pure Pick(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Bad(0)\n  verify \"rows\" {\n    (0) == 0\n    (-1) rejects Fault.Bad\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == Second(n)\n  }\n{\n  return n\n}")]
-    [InlineData("pure Pick(n: Integer): Integer rejects Fault\n  verify \"rows\" {\n    (0) == 0\n    (-1) rejects Fault.Bad\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == Second(n)\n  }\n{\n  return Guard(n)\n}")]
+    [InlineData("pure Pick(a: Integer, b: Integer): Integer\n{\n  return a\n\n  verify \"rows\" { (a: 1, b: 0) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (a: First(n), b: Second(n)) == n\n  }\n}")]
+    [InlineData("pure Pick(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Bad(0)\n{\n  return 1\n\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Bad\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == Index(n)\n  }\n}")]
+    [InlineData("pure Pick(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Bad(0)\n{\n  return n\n\n  verify \"rows\" {\n    (0) == 0\n    (-1) rejects Fault.Bad\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == Second(n)\n  }\n}")]
+    [InlineData("pure Pick(n: Integer): Integer rejects Fault\n{\n  return Guard(n)\n\n  verify \"rows\" {\n    (0) == 0\n    (-1) rejects Fault.Bad\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == Second(n)\n  }\n}")]
     public void AStepThatAnEarlierStepSkips_KeepsTheProof(string pick)
     {
         var run = Verify($$"""
@@ -853,42 +881,46 @@ public class MatchEncodingTests
 
             pure First(n: Integer): Integer rejects Fault
               check n > -2 rejects Fault.Bad(0)
+            {
+              return n
+
               verify "first" {
                 (-1) == -1
                 (-2) rejects Fault.Bad
               }
-            {
-              return n
             }
 
             pure Second(n: Integer): Integer rejects Fault
               check n >= 0 rejects Fault.Bad(n * 9223372036854775807)
+            {
+              return n
+
               verify "second" {
                 (0) == 0
                 (-1) rejects Fault.Bad
               }
-            {
-              return n
             }
 
             pure Guard(n: Integer): Integer rejects Fault
               check n >= 0 rejects Fault.Bad(0)
+            {
+              return n
+
               verify "guard" {
                 (0) == 0
                 (-1) rejects Fault.Bad
               }
-            {
-              return n
             }
 
             pure Index(n: Integer): Integer rejects Fault
               check n >= 0 rejects Fault.Bad([31][n + 1])
+            {
+              return 1
+
               verify "index" {
                 (0) == 1
                 (-1) rejects Fault.Bad
               }
-            {
-              return 1
             }
 
             {{pick}}
@@ -902,11 +934,11 @@ public class MatchEncodingTests
     /// parts in written order (ADR-0072), so a call's rejection keeps each later part from running, and a part assumes
     /// only the checks of the calls written before it.</summary>
     [Theory]
-    [InlineData("pure F(_a: Nonnegative, b: Integer): Integer\n  verify \"rows\" { (0, 1) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (n, Guard(n)) == 1\n  }\n{\n  return b\n}", VerificationState.Verified, false)]
-    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n != 1 rejects Fault.Halt\n  check n >= 0 rejects Fault.Pair { Second: Stop(n), First: n * 9223372036854775807 }\n  verify \"rows\" {\n    (0) == 1\n    (1) rejects Fault.Halt\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Verified, false)]
-    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n < 3 rejects Fault.Pair { Second: Boom(n), First: Below(n) }\n  verify \"rows\" {\n    (0) == 1\n    (3) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Failed, false)]
-    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Pair { First: 0, Second: Grow(n) - Stop(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Failed, false)]
-    [InlineData("pure F(n: Integer): Integer rejects Fault.Pair\n  check n >= 0 rejects Fault.Pair { First: Same(n), Second: Same(n) + Same(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) where n > -1000 {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Verified, false)]
+    [InlineData("pure F(_a: Nonnegative, b: Integer): Integer\n{\n  return b\n\n  verify \"rows\" { (0, 1) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (n, Guard(n)) == 1\n  }\n}", VerificationState.Verified, false)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n != 1 rejects Fault.Halt\n  check n >= 0 rejects Fault.Pair { Second: Stop(n), First: n * 9223372036854775807 }\n{\n  return 1\n\n  verify \"rows\" {\n    (0) == 1\n    (1) rejects Fault.Halt\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n}", VerificationState.Verified, false)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n < 3 rejects Fault.Pair { Second: Boom(n), First: Below(n) }\n{\n  return 1\n\n  verify \"rows\" {\n    (0) == 1\n    (3) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n}", VerificationState.Failed, false)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Pair { First: 0, Second: Grow(n) - Stop(n) }\n{\n  return 1\n\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n}", VerificationState.Failed, false)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault.Pair\n  check n >= 0 rejects Fault.Pair { First: Same(n), Second: Same(n) + Same(n) }\n{\n  return 1\n\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) where n > -1000 {\n    (n) == 1\n  }\n}", VerificationState.Verified, false)]
     public void AStepIsReadInTheOrderItRuns(string function, VerificationState expected, bool sampled)
     {
         var run = Verify($$"""
@@ -928,58 +960,64 @@ public class MatchEncodingTests
 
             pure Guard(n: Integer): Integer rejects Gap
               check n >= 0 rejects Gap.Bad([0][n + 1])
+            {
+              return 1
+
               verify "guard" {
                 (0) == 1
                 (-1) rejects Gap.Bad
               }
-            {
-              return 1
             }
 
             pure Stop(n: Integer): Integer rejects Fault.Halt
               check n >= -1 rejects Fault.Halt
+            {
+              return n
+
               verify "stop" {
                 (-1) == -1
                 (-2) rejects Fault.Halt
               }
-            {
-              return n
             }
 
             pure Same(n: Integer): Integer
-              verify "same" { (1) == 1 }
             {
               return n
+
+              verify "same" { (1) == 1 }
             }
 
             pure Grow(n: Integer): Integer rejects Fault.Halt
               check n != 100 rejects Fault.Halt
+            {
+              return n - 9223372036854775801
+
               verify "grow" {
                 (0) == -9223372036854775801
                 (100) rejects Fault.Halt
               }
-            {
-              return n - 9223372036854775801
             }
 
             pure Below(n: Integer): Integer rejects Fault.Halt
               check n < 5 rejects Fault.Halt
+            {
+              return n
+
               verify "below" {
                 (4) == 4
                 (5) rejects Fault.Halt
               }
-            {
-              return n
             }
 
             pure Boom(n: Integer): Integer rejects Fault.Pair
               check n < 5 rejects Fault.Pair { First: n * 1000000000000000000, Second: 0 }
+            {
+              return n
+
               verify "boom" {
                 (4) == 4
                 (5) rejects Fault.Pair
               }
-            {
-              return n
             }
 
             {{function}}
@@ -1004,6 +1042,9 @@ public class MatchEncodingTests
             error Fault { Low(Text: String) }
 
             pure Pick(n: Integer): Integer rejects Fault
+            {
+              {{body}}
+
               verify "rows" {
                 (1) == 1
                 (-1) rejects Fault.Low
@@ -1011,8 +1052,6 @@ public class MatchEncodingTests
               verify "claim" forall (n) where n != 7 {
                 (n) == 1
               }
-            {
-              {{body}}
             }
             """);
 
@@ -1031,6 +1070,12 @@ public class MatchEncodingTests
             error Fault { Low(Text: String) }
 
             pure Pick(n: Integer): Integer rejects Fault
+            {
+              if (n < 0) {
+                reject Fault.Low(["a"][n])
+              }
+              return n * 4000000000000
+
               verify "rows" {
                 (1) == 4000000000000
                 (-1) rejects Fault.Low
@@ -1038,11 +1083,6 @@ public class MatchEncodingTests
               verify "claim" forall (n) {
                 (n) >= 0
               }
-            {
-              if (n < 0) {
-                reject Fault.Low(["a"][n])
-              }
-              return n * 4000000000000
             }
             """);
 
@@ -1063,17 +1103,18 @@ public class MatchEncodingTests
             error Fault { Neg }
 
             pure Pick(b: Boolean, c: Boolean): Integer rejects Fault
+            {
+              match b {
+                true => return 1
+                false => {{arm}}
+              }
+
               verify "rows" {
                 (b: true, c: true) == 1
                 (b: false, c: true) rejects Fault.Neg
               }
               verify "claim" forall (b, c) {
                 (b, c) == 1
-              }
-            {
-              match b {
-                true => return 1
-                false => {{arm}}
               }
             }
             """);
@@ -1092,13 +1133,6 @@ public class MatchEncodingTests
             module Match.BlockArm
 
             pure Next(n: Integer): Integer
-              verify "rows" {
-                (1) == 2
-                (0) == 0
-              }
-              verify "claim" forall (n) where n > 0 && n < 100 {
-                {{claim}}
-              }
             {
               match n > 0 {
                 true => {
@@ -1106,6 +1140,14 @@ public class MatchEncodingTests
                   return m
                 }
                 false => return 0
+              }
+
+              verify "rows" {
+                (1) == 2
+                (0) == 0
+              }
+              verify "claim" forall (n) where n > 0 && n < 100 {
+                {{claim}}
               }
             }
             """);
@@ -1632,20 +1674,22 @@ public class MatchEncodingTests
             module Match.DeadBody
 
             pure Sink(k: Integer): Integer
-              verify "identity" { (1) == 1 }
             {
               return k
+
+              verify "identity" { (1) == 1 }
             }
 
             pure Grade(n: Integer, limit: Integer): Integer
-              verify "any" { (3, 1) == 7 }
-              verify "every input" forall (n, limit) {
-                (n, limit) == {{value}}
-              }
             {
               return match n {
                 _ => 7
                 {{arm}}
+              }
+
+              verify "any" { (3, 1) == 7 }
+              verify "every input" forall (n, limit) {
+                (n, limit) == {{value}}
               }
             }
             """);
@@ -1666,12 +1710,13 @@ public class MatchEncodingTests
             module Match.DeadClaim
 
             pure Seed(): Integer
+            {
+              return 7
+
               verify "rows" { () == 7 }
               verify "claim" forall (k: Integer) where k >= 0 && k <= 1000 {
                 () == match 7 { _ => 7, it => 7 } {{tail}}
               }
-            {
-              return 7
             }
             """);
 
@@ -1703,20 +1748,22 @@ public class MatchEncodingTests
             }
 
             pure Sink(k: Integer): Integer
-              verify "identity" { (1) == 1 }
             {
               return k;
+
+              verify "identity" { (1) == 1 }
             }
 
             pure Pick({{parameter}}): Integer
-              verify "row" { {{row}} }
-              verify "every input" forall ({{input}}) {
-                ({{input}}) == {{value}}
-              }
             {
               return match {{input}} {
                 {{arms.Replace("|", Environment.NewLine + "    ", StringComparison.Ordinal)}}
               };
+
+              verify "row" { {{row}} }
+              verify "every input" forall ({{input}}) {
+                ({{input}}) == {{value}}
+              }
             }
             """);
 

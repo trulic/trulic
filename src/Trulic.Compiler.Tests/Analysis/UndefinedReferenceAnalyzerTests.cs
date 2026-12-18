@@ -37,8 +37,10 @@ public class UndefinedReferenceAnalyzerTests
         var input = expression == "null" ? "" : "[1]";
         var module = TrulicParser.Parse($$"""
             module Test.Foreign
-            pure F({{parameter}}): Integer verify "value" { ({{input}}) == 1 } {
+            pure F({{parameter}}): Integer {
               return {{expression}}
+
+              verify "value" { ({{input}}) == 1 }
             }
             """);
         var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
@@ -183,10 +185,13 @@ public class UndefinedReferenceAnalyzerTests
         var source = $$"""
             module Test.Undef
             pure Identity({{parameter}}: {{type}}): {{type}}
+            {
+              return {{parameter}}
+
               verify "claim call" forall ({{parameter}}){{where}} {
                 ({{input}}) == {{expected}}
               }
-            { return {{parameter}} }
+            }
             """;
 
         var errors = Analyze(source)
@@ -222,10 +227,13 @@ public class UndefinedReferenceAnalyzerTests
         var errors = Analyze($$"""
             module Test.Undef
             pure Use(Integer: Integer, n: Integer): Integer
+            {
+              return n
+
               verify "claim scope" {{bindings}} {
                 (n) == Integer()
               }
-            { return n }
+            }
             """)
             .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol
                 && d.Message.Contains("built-in type", StringComparison.Ordinal))
@@ -242,8 +250,11 @@ public class UndefinedReferenceAnalyzerTests
         var source = $$"""
             module Test.Undef
             pure Use(omitted: Integer, listed: Integer): Integer
+            {
+              return listed;
+
               verify "scope" forall (listed) {{claimTail}}
-            { return listed; }
+            }
             """;
         var errors = Analyze(source);
 
@@ -262,8 +273,11 @@ public class UndefinedReferenceAnalyzerTests
         var source = """
             module Test.Undef
             pure Use(listed: Integer): Integer
+            {
+              return listed
+
               verify "scope" forall (listed) { (listed) == typo }
-            { return listed }
+            }
             """;
         var errors = Analyze(source);
 
@@ -283,15 +297,21 @@ public class UndefinedReferenceAnalyzerTests
             union Choice { Value(Number: Integer) }
             shape Holder { V: Integer }
             pure Use(k: Integer, xs: List<Integer>, c: Choice): Integer
+            {
+              return k
+
               verify "lambda" forall (xs) { (xs.map(k => k * 0), 0) == 0 }
               verify "match" forall (c) { (c) == match c {
                 Value(k) => k
                 _ => 0
               } }
-            { return k }
+            }
             pure Keep(V: Integer, h: Holder): Holder
+            {
+              return h
+
               verify "field" forall (h) { (h) is { V: 0 } }
-            { return h }
+            }
             """);
 
         Assert.DoesNotContain(errors, d => d.Code == "TRULIC2184");
@@ -311,8 +331,11 @@ public class UndefinedReferenceAnalyzerTests
               Amount: Integer
             }
             pure Keep(V: Integer, Amount: Integer, amount: Integer, h: Holder): Holder
+            {
+              return h
+
               verify "field" forall (h, amount) { {{row}} }
-            { return h }
+            }
             """);
 
         Assert.DoesNotContain(diagnostics,
@@ -345,8 +368,11 @@ public class UndefinedReferenceAnalyzerTests
             type Name: String
             shape Holder { V: Integer }
             pure Keep(v: {{type}}): {{type}}
+            {
+              return v
+
               verify "member" forall (v) { (v) is { {{item}} } }
-            { return v }
+            }
             """)]).Diagnostics;
 
         // A claim alone leaves the happy path unverified; that is all it may report.
@@ -366,8 +392,11 @@ public class UndefinedReferenceAnalyzerTests
             type Name: String
             shape Holder { V: Integer }
             pure Keep(v: {{type}}): {{type}}
+            {
+              return v
+
               verify "member" forall (v) { (v) is { {{item}} } }
-            { return v }
+            }
             """)]).Diagnostics;
 
         var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -388,8 +417,11 @@ public class UndefinedReferenceAnalyzerTests
             module Test.BuiltInSubject
             shape Holder { V: Integer }
             pure Keep(v: Holder): Holder
+            {
+              return v
+
               verify "member" forall (v) { (v) is { {{item}} } }
-            { return v }
+            }
             """)]).Diagnostics;
 
         var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -421,8 +453,11 @@ public class UndefinedReferenceAnalyzerTests
             shape Titled { Kind: Markup, Text: String }
             shape Tagged { Kind: Markup, Text: Markup }
             pure Keep(d: {{type}}): {{type}}
+            {
+              return d
+
               verify "member" forall (d) { (d) is { {{item}} } }
-            { return d }
+            }
             """;
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
@@ -457,8 +492,11 @@ public class UndefinedReferenceAnalyzerTests
             }
             shape Titled { Kind: Markup, Text: String }
             pure Keep(d: {{type}}): {{type}}
+            {
+              return d
+
               verify "member" forall (d) { (d) is { {{item}} } }
-            { return d }
+            }
             """;
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
@@ -475,8 +513,11 @@ public class UndefinedReferenceAnalyzerTests
             tag Flag { V: Integer }
             shape Holder { V: Integer }
             pure Keep(amount: Integer, h: Holder): Holder
+            {
+              return h
+
               verify "tag" {{bindings}} { (h) is h tagged [@Flag(V: amount)] }
-            { return h }
+            }
             """);
 
         Assert.Equal(expected, diagnostics.Count(d => d.Code == DiagnosticCodes.ForallParameterNotBound));
@@ -490,8 +531,11 @@ public class UndefinedReferenceAnalyzerTests
             module Test.Cascade
             shape Holder { V: Integer }
             pure Keep(omitted: Holder, listed: Holder): Holder
+            {
+              return listed
+
               verify "scope" forall (listed) { (listed) == omitted.V }
-            { return listed }
+            }
             """;
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
@@ -509,8 +553,11 @@ public class UndefinedReferenceAnalyzerTests
             module Test.QualifiedRead
             shape Holder { V: Integer }
             pure Keep(Omitted: Holder, listed: Holder): Holder
+            {
+              return listed;
+
               verify "scope" forall (listed) {{claim}}
-            { return listed; }
+            }
             """;
         var module = TrulicParser.Parse(source);
         var block = module.Declarations.OfType<FunctionDeclarationSyntax>().Single().ForallBlocks.Single();
@@ -561,8 +608,11 @@ public class UndefinedReferenceAnalyzerTests
             union Evt { Done(V: Integer) }
             shape Holder { V: Integer }
             pure Keep(omitted: Holder, listed: Holder): Holder
+            {
+              return listed;
+
               verify "scope" forall (listed) {{claim}}
-            { return listed; }
+            }
             """;
 
         var diagnostic = Assert.Single(Analyze(source), d => d.Code == DiagnosticCodes.ForallParameterNotBound);
@@ -580,8 +630,11 @@ public class UndefinedReferenceAnalyzerTests
         var diagnostics = Analyze($$"""
             module Test.MapKey
             pure Use(omitted: Integer, listed: Integer, values: Map<Integer, Integer>): Boolean
+            {
+              return true;
+
               verify "scope" forall (listed, values) {{claim}}
-            { return true; }
+            }
             """);
 
         Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ForallParameterNotBound);
@@ -595,8 +648,11 @@ public class UndefinedReferenceAnalyzerTests
         var errors = Analyze($$"""
             module Test.Undef
             pure Use(k: Integer): Integer
+            {
+              return k
+
               verify "scope" {{bindings}} { (k) == k }
-            { return k }
+            }
             """);
 
         Assert.DoesNotContain(errors, d => d.Code is "TRULIC2184" or DiagnosticCodes.UndefinedSymbol);
@@ -615,13 +671,16 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze("""
             module Test.Undef
             pure Use(n: Integer): Integer
+            {
+              return n
+
               verify "claim pattern" forall (n) {
                 (n) == match n {
                   Integer(value) => value
                   _ => 0
                 }
               }
-            { return n }
+            }
             """);
 
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol
@@ -1762,10 +1821,13 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze("""
             module Test.Undef
             pure Double(n: Integer): Integer
+            {
+              return n + n
+
               verify "doubles" {
                 (2) == 4
               }
-            { return n + n }
+            }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
     }
@@ -1782,16 +1844,19 @@ public class UndefinedReferenceAnalyzerTests
               V: Integer
             }
             pure Make(n: Integer): Holder
+            {
+              return Holder { V: n }
+
               verify "row" { (1) == Holder { V: {{value}} } }
-            { return Holder { V: n } }
+            }
             """;
         var diagnostics = Analyze(source);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.UndefinedSymbol, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal("Value 'n' is not defined", diagnostic.Message);
-        Assert.Equal(6, diagnostic.Location.Line);
-        Assert.Equal(source.Split('\n')[5].IndexOf(value, StringComparison.Ordinal)
+        Assert.Equal(9, diagnostic.Location.Line);
+        Assert.Equal(source.Split('\n')[8].IndexOf(value, StringComparison.Ordinal)
             + value.IndexOf('n', StringComparison.Ordinal) + 1, diagnostic.Location.Column);
     }
 
@@ -1799,11 +1864,11 @@ public class UndefinedReferenceAnalyzerTests
     {
         var roots = new Dictionary<string, string>
         {
-            ["verify input"] = "pure F(n: Integer): Integer verify \"row\" { ({v}) == 1 } { return n }",
-            ["equality expectation"] = "pure F(n: Integer): Integer verify \"row\" { (1) == {v} } { return n }",
-            ["construct expectation"] = "pure F(n: Integer): Holder verify \"row\" { (1) == Holder { V: {v} } } { return Holder { V: n } }",
-            ["field expectation"] = "pure F(n: Integer): Holder verify \"row\" { (1) is { V: {v} } } { return Holder { V: n } }",
-            ["subject predicate"] = "pure F(n: Integer): Holder verify \"row\" { (1) is { V > {v} && V < 10 } } { return Holder { V: n } }",
+            ["verify input"] = "pure F(n: Integer): Integer { return n\n  verify \"row\" { ({v}) == 1 }\n}",
+            ["equality expectation"] = "pure F(n: Integer): Integer { return n\n  verify \"row\" { (1) == {v} }\n}",
+            ["construct expectation"] = "pure F(n: Integer): Holder { return Holder { V: n }\n  verify \"row\" { (1) == Holder { V: {v} } }\n}",
+            ["field expectation"] = "pure F(n: Integer): Holder { return Holder { V: n }\n  verify \"row\" { (1) is { V: {v} } }\n}",
+            ["subject predicate"] = "pure F(n: Integer): Holder { return Holder { V: n }\n  verify \"row\" { (1) is { V > {v} && V < 10 } }\n}",
             ["example value"] = "shape Other {\n  V: Integer\n  example E {\n    V: {v}\n  }\n}",
             ["tag argument"] = "shape Tagged { @Flag(V: {v}) V: Integer }",
         };
@@ -1849,15 +1914,18 @@ public class UndefinedReferenceAnalyzerTests
             module Test.Scope
             shape Holder { V: Integer }
             pure Make(EnclosingParameter: Holder): Holder
+            {
+              return EnclosingParameter
+
               verify "row" { (Holder { V: 1 }) == Holder { V: EnclosingParameter.V } }
-            { return EnclosingParameter }
+            }
             """;
         var diagnostic = Assert.Single(Analyze(source));
         Assert.Equal(DiagnosticCodes.UndefinedSymbol, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal("Qualified name 'EnclosingParameter.V' is not defined: 'EnclosingParameter' names no binding, field, type, function, variant, or import", diagnostic.Message);
-        Assert.Equal(4, diagnostic.Location.Line);
-        Assert.Equal(source.Split('\n')[3].IndexOf("EnclosingParameter.V", StringComparison.Ordinal) + 1, diagnostic.Location.Column);
+        Assert.Equal(7, diagnostic.Location.Line);
+        Assert.Equal(source.Split('\n')[6].IndexOf("EnclosingParameter.V", StringComparison.Ordinal) + 1, diagnostic.Location.Column);
     }
 
     [Fact]
@@ -1869,8 +1937,11 @@ public class UndefinedReferenceAnalyzerTests
             type Marked: Label
             shape Holder { V: Marked }
             pure Make(V: String): Holder
+            {
+              return Holder { V: Marked(V) }
+
               verify "field" { ("a") is { V.contains("a") } }
-            { return Holder { V: Marked(V) } }
+            }
             """);
         var root = Assert.Single(Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(module),
             candidate => candidate.PredicateSubject is not null);
@@ -1891,8 +1962,11 @@ public class UndefinedReferenceAnalyzerTests
               V: Integer
             }
             pure Make(): Holder
+            {
+              return Holder { V: "a" }
+
               verify "field" { () is { V.contains("a") } }
-            { return Holder { V: "a" } }
+            }
             """);
 
         var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;

@@ -101,7 +101,7 @@ public class FormatterFacadeTests
         Assert.Equal("(1) is { opaque }", Formatter.FormatVerifyRow("(1) is { opaque }", VerifyRowOwner.Function), StringComparer.Ordinal);
         Assert.Equal("(1) is { Total: opaque }", Formatter.FormatVerifyRow("(1) is { Total: opaque }", VerifyRowOwner.Function), StringComparer.Ordinal);
 
-        var bareSource = "module M\n\npure F(): Integer\n  verify \"v\" {\n    (1) is { opaque }\n  }\n{ return 1 }\n";
+        var bareSource = "module M\n\npure F(): Integer\n{\n  return 1\n\n  verify \"v\" {\n    (1) is { opaque }\n  }\n}\n";
         var (_, _, bareTree) = TrulicParser.TryParseWithTree(bareSource);
         var bareRow = Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(bareTree)!.Declarations
             .OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single()
@@ -117,8 +117,8 @@ public class FormatterFacadeTests
 
     private static FieldExpectationSyntax ItemOf(string patternItem)
     {
-        var source = "module M\n\npure F(): Integer\n  verify \"v\" {\n    (1) is { "
-            + patternItem + " }\n  }\n{ return 1; }\n";
+        var source = "module M\n\npure F(): Integer {\n  return 1;\n\n  verify \"v\" {\n    (1) is { "
+            + patternItem + " }\n  }\n}\n";
         var module = FormatterCorpus.Parse(source, $"`is {{ {patternItem} }}`");
         return FormatterCorpus.Walk(module).OfType<FieldExpectationSyntax>().Single();
     }

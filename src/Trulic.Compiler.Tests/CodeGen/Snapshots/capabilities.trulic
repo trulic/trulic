@@ -15,12 +15,13 @@ module Snapshot.Capabilities
 
 contextual Stamp(label: String): String
   using [Moment, CauseId]
+{
+  return label
+
   verify "stamps a label" {
     ("ready") == "ready"
     ("supplied", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001") == "supplied"
     ("relabelled", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000002") == "relabelled"
     ("positional", "2026-02-01T10:00:00Z", "10000000-0000-0000-0000-000000000003") == "positional"
   }
-{
-  return label
 }

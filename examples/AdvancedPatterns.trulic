@@ -65,12 +65,10 @@ shape Attachment {
   }
 }
 
-pure AttachmentSize(a: Attachment): Integer
-  verify "Attachment size" {
-    (Attachment.Tiny) == 2
-  }
-{
+pure AttachmentSize(a: Attachment): Integer {
   return a.Content.Length
+
+  verify "Attachment size" { (Attachment.Tiny) == 2 }
 }
 
 // -----------------------------------------------------------------------------
@@ -83,17 +81,17 @@ pure AttachmentSize(a: Attachment): Integer
 // most-specific first.
 // -----------------------------------------------------------------------------
 
-pure DiscountTier(amount: Money): String
-  verify "Discount tiers" {
-    (1000.00) == "platinum"
-    (100.00) == "gold"
-    (0.00) == "standard"
-  }
-{
+pure DiscountTier(amount: Money): String {
   return match amount {
     >= 1000.00 => "platinum"
     >= 100.00 => "gold"
     _ => "standard"
+  }
+
+  verify "Discount tiers" {
+    (1000.00) == "platinum"
+    (100.00) == "gold"
+    (0.00) == "standard"
   }
 }
 
@@ -110,26 +108,27 @@ type UserId: String
 
 contextual CreateAuditStamp(userId: UserId): String
   using [Moment, CauseId]
+{
+  return userId
+
   verify "Audit stamp" {
     ("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001") == "user-1"
   }
-{
-  return userId
 }
 
-pure FirstPage(products: List<Product>): Page<Product>
+pure FirstPage(products: List<Product>): Page<Product> {
+  return Page<Product> {
+    Items: products
+    PageNumber: 1
+    PageSize: 50
+    TotalCount: products.Length
+  }
+
   verify "First page envelope" {
     ([Product.Widget]) is {
       PageNumber: 1
       PageSize: 50
       TotalCount: 1
     }
-  }
-{
-  return Page<Product> {
-    Items: products
-    PageNumber: 1
-    PageSize: 50
-    TotalCount: products.Length
   }
 }

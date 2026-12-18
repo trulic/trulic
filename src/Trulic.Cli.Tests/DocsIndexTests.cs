@@ -51,11 +51,12 @@ public sealed class DocsIndexTests : IDisposable
         }
 
         pure Twice(n: Integer): Integer
+        {
+          return n * 2
+
           verify "doubles its input" {
             (3) == 6
           }
-        {
-          return n * 2
         }
         """;
 
@@ -72,11 +73,12 @@ public sealed class DocsIndexTests : IDisposable
         }
 
         pure Identity(n: Integer): Integer
+        {
+          return n
+
           verify "returns its input" {
             (1) == 1
           }
-        {
-          return n
         }
         """;
 
@@ -86,14 +88,15 @@ public sealed class DocsIndexTests : IDisposable
         module Test.Index.Refused
 
         pure Half(n: Decimal, note: String): Rational
+        {
+          return n / 2.0 rounded HalfUp to 2
+
           verify "concrete case" {
             (11.23, "a") == 5.62
           }
           verify "halving rounds" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
             (n, note) == n / 2.0 rounded HalfUp to 2
           }
-        {
-          return n / 2.0 rounded HalfUp to 2
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -137,13 +140,14 @@ public sealed class DocsIndexTests : IDisposable
         module Test.Index.Mixed
 
         pure Twice(n: Integer): Integer
+        {
+          return n * 2
+
           verify "pending" {
           }
           verify "doubles" {
             (3) == 6
           }
-        {
-          return n * 2
         }
         """;
 
@@ -177,8 +181,8 @@ public sealed class DocsIndexTests : IDisposable
         var imports = reverse ? "import Links.Right as R { Item, Leaf }\nimport Links.Left" : "import Links.Left\nimport Links.Right as R { Item, Leaf }";
         var (input, output) = WorkspaceWith("""{ "docs": { "formats": ["markdown", "json", "html"] } }""",
             "module Links.Left\nprivate shape Item { V: Integer }",
-            "module Links.Right\nshape Item { V: String }\npure Item(n: Integer): Integer verify \"one\" { (1) == 1 } { return n }\npure Leaf(n: Integer): Integer verify \"one\" { (1) == 1 } { return n }",
-            $"module Links.Use\n{imports}\nshape Box {{ Value: List<Option<Item>> }}\nunion Event {{ Added(Value: Item) }}\ntype Local: Item\npure Run(n: Integer): Integer verify \"two\" {{ (1) == 2 }} {{ return R.Item(R.Leaf(n)) + R.Leaf(n) }}");
+            "module Links.Right\nshape Item { V: String }\npure Item(n: Integer): Integer {\n  return n\n\n  verify \"one\" { (1) == 1 }\n}\npure Leaf(n: Integer): Integer {\n  return n\n\n  verify \"one\" { (1) == 1 }\n}",
+            $"module Links.Use\n{imports}\nshape Box {{ Value: List<Option<Item>> }}\nunion Event {{ Added(Value: Item) }}\ntype Local: Item\npure Run(n: Integer): Integer {{\n  return R.Item(R.Leaf(n)) + R.Leaf(n)\n\n  verify \"two\" {{ (1) == 2 }}\n}}");
         Assert.Equal(0, Build(input));
         var first = Directory.GetFiles(output).Order(StringComparer.Ordinal).ToDictionary(p => Path.GetFileName(p)!, File.ReadAllText);
         using var json = JsonDocument.Parse(first["docs.json"]);
@@ -208,7 +212,7 @@ public sealed class DocsIndexTests : IDisposable
         var (input, output) = WorkspaceWith("""{ "docs": { "formats": ["markdown", "json", "html"] } }""",
             "module Links.Library\nshape Item { V: Integer\nexample One { V: 1 } }\nenum Flag { On\nOff }",
             "module Links.Unused\nshape Spare { V: Integer }",
-            $"module Links.Use\nimport Links.Library\nimport Links.Unused\npure Run(n: Integer): Integer verify \"one\" {{ (1) == 1 }} {{ {body} }}");
+            $"module Links.Use\nimport Links.Library\nimport Links.Unused\npure Run(n: Integer): Integer {{\n  {body}\n\n  verify \"one\" {{ (1) == 1 }}\n}}");
         var (exit, transcript) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
         Assert.True(exit == 0, transcript);
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));

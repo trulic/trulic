@@ -20,8 +20,11 @@ public sealed class OptionPresenceTests
           Xs: List<Integer>
         }
         pure Id(o: Option<Integer>): Option<Integer>
+        {
+          return o
+
           verify "same" { (None) == None }
-        { return o }
+        }
 
         """;
 
@@ -50,15 +53,15 @@ public sealed class OptionPresenceTests
     /// <summary>Each body in which no guard proves the read holds a value:
     /// TRULIC2186 at the member.</summary>
     [Theory]
-    [InlineData("return o.Value", 11, 12)]
-    [InlineData("if (o != None) { return 0 }\n  return o.Value", 12, 12)]
-    [InlineData("if (o == None) { return o.Value }\n  return 0", 11, 29)]
-    [InlineData("if (p != None) { return o.Value }\n  return 0", 11, 29)]
-    [InlineData("return o != None || p != None ? o.Value : 0", 11, 37)]
-    [InlineData("if (o == Some(3) || o == None) { return o.Value }\n  return 0", 11, 45)]
-    [InlineData("return b.O.Value", 11, 14)]
-    [InlineData("return b.Xs.Head.Value", 11, 20)]
-    [InlineData("return Id(o).Value", 11, 16)]
+    [InlineData("return o.Value", 14, 12)]
+    [InlineData("if (o != None) { return 0 }\n  return o.Value", 15, 12)]
+    [InlineData("if (o == None) { return o.Value }\n  return 0", 14, 29)]
+    [InlineData("if (p != None) { return o.Value }\n  return 0", 14, 29)]
+    [InlineData("return o != None || p != None ? o.Value : 0", 14, 37)]
+    [InlineData("if (o == Some(3) || o == None) { return o.Value }\n  return 0", 14, 45)]
+    [InlineData("return b.O.Value", 14, 14)]
+    [InlineData("return b.Xs.Head.Value", 14, 20)]
+    [InlineData("return Id(o).Value", 14, 16)]
     public void AnUnguardedValue_IsRefusedAtTheMember(string body, int line, int column)
     {
         var diagnostic = Assert.Single(Errors(Prelude + $$"""
@@ -82,18 +85,19 @@ public sealed class OptionPresenceTests
               rejects E
               check o != None rejects E.Bad
               check o.Value > 0 rejects E.Bad
+            {
+              return o.Value
+
               verify "law" forall (o: Option<Integer>) where o != None { (o) == o.Value }
               verify "open" forall (o: Option<Integer>) { (o) == o.Value }
               verify "row" {
                 (Some(2)) == Some(2).Value
                 (None) rejects Bad
               }
-            {
-              return o.Value
             }
             """);
         Assert.Equal(
-            ["TRULIC2186 15:56"],
+            ["TRULIC2186 21:56"],
             errors.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}"));
     }
 
@@ -192,12 +196,13 @@ public sealed class OptionPresenceTests
             pure Deep(i: Option<Inner>): Integer
               rejects E
               check i == None || i.Value.L > 2 rejects E.Bad
-              verify "rows" {
-                (Some(Inner { L: 1 })) rejects Bad
-              }
             {
               if (i == None) { return 0 }
               return i.Value.L + i.L
+
+              verify "rows" {
+                (Some(Inner { L: 1 })) rejects Bad
+              }
             }
             """));
     }
@@ -296,8 +301,8 @@ public sealed class OptionPresenceTests
             """).Where(d => d.Code == DiagnosticCodes.UnwrapRefused);
         Assert.Equal(
             [
-                "11:12 `r.Value` throws when `r` holds an error. A `Result` has no `.Value`; pass it on whole.",
-                "14:12 `o.Value` throws when `o` is `None`, and no guard rules that out here. Rule it out first, "
+                "14:12 `r.Value` throws when `r` holds an error. A `Result` has no `.Value`; pass it on whole.",
+                "17:12 `o.Value` throws when `o` is `None`, and no guard rules that out here. Rule it out first, "
                 + "as `if (o == None) { return … }`, then read `o` itself as its value, or match `Some(x)`.",
             ],
             errors.Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Message}"));

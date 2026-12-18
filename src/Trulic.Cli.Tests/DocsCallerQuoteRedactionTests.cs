@@ -42,24 +42,26 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
         }
 
         pure Token(n: Integer): @Secret Integer
+        {
+          return Step(n) + 7919000
+
           verify "token" {
             (1) == 7919002
             (2) is 7919003
             (3) is not 4
           }
-        {
-          return Step(n) + 7919000
         }
 
         pure Clamp(n: Integer): Integer
-          verify "clamp" {
-            (50) == 50
-          }
         {
           if (n > 100) {
             return 100
           }
           return n
+
+          verify "clamp" {
+            (50) == 50
+          }
         }
 
         private pure Guard(n: Integer): Integer
@@ -71,13 +73,14 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
 
         pure Vaulted(n: Integer): @Vault Integer
           rejects GateError
+        {
+          return Clamp(Guard(n)) + 555000
+
           verify "vaulted" {
             (500) == 555100
             (1000) == 555100
             (9000) rejects GateError.TooBig(4242)
           }
-        {
-          return Clamp(Guard(n)) + 555000
         }
 
         private pure Pad(n: Integer): Integer {
@@ -85,11 +88,12 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
         }
 
         pure Sealed(n: Integer): @Secret Card
+        {
+          return Card { N: Pad(n) + 6006000, M: 6006007 }
+
           verify "sealed" {
             (1) is { N: 6006005, M: > 6006000 }
           }
-        {
-          return Card { N: Pad(n) + 6006000, M: 6006007 }
         }
 
         private pure Bump(n: Integer): Integer {
@@ -97,11 +101,12 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
         }
 
         pure Mailed(n: Integer): @PII Integer
+        {
+          return Bump(n) + 777000
+
           verify "mailed" {
             (1) == 777003
           }
-        {
-          return Bump(n) + 777000
         }
 
         private pure Nudge(n: Integer): Integer {
@@ -109,11 +114,12 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
         }
 
         pure Plain(n: Integer): Integer
+        {
+          return Nudge(n) + 333000
+
           verify "plain" {
             (1) == 333004
           }
-        {
-          return Nudge(n) + 333000
         }
         """;
 

@@ -25,7 +25,11 @@ public class DocArtifactSchemaTests
     {
         var module = TrulicParser.Parse("""
             module ExactDocs
-            pure Third(): Rational verify "third" { () == 1 / 3 } { return 1 / 3 }
+            pure Third(): Rational {
+              return 1 / 3
+
+              verify "third" { () == 1 / 3 }
+            }
             """);
         var analysis = SemanticAnalyzer.Analyze([module]);
         using var json = JsonDocument.Parse(DocRender.Json([module], analysis));
@@ -136,14 +140,15 @@ public class DocArtifactSchemaTests
             module Test.PropertyBlocks
 
             pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
+            {
+              return item * (1.0 - rate)
+
               verify "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
                 (item, rate) <= item
               }
               verify "fresh binding samples a domain" forall (x: Integer) {
                 (item, rate) == item
               }
-            {
-              return item * (1.0 - rate)
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
@@ -279,11 +284,12 @@ public class DocArtifactSchemaTests
             }
 
             pure Anonymize(input: @PII String): @Public String
+            {
+              return "REDACTED"
+
               verify "Declassification" {
                 ("sensitive") is "REDACTED" not tagged [@PII]
               }
-            {
-              return "REDACTED"
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
@@ -314,6 +320,9 @@ public class DocArtifactSchemaTests
             }
 
             pure Build(o: Order): Order
+            {
+              return o
+
               verify "constraints" {
                 (Order.Sample) is {
                   Total > 50.00,
@@ -321,8 +330,6 @@ public class DocArtifactSchemaTests
                   Items.contains("widget"),
                 }
               }
-            {
-              return o
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);

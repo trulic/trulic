@@ -515,6 +515,9 @@ module Docs.ContextualVerification
 
 contextual Process(label: String): Instant
   using [Moment]
+{
+  return Moment
+
   verify "time-dependent processing" {
     // No capability input: the canonical default.
     ("standard") == "2026-01-01T00:00:00Z"
@@ -525,8 +528,6 @@ contextual Process(label: String): Instant
     // Positionally, past the declared parameters, in `using` order.
     ("standard", "2025-01-01T00:00:00Z") == "2025-01-01T00:00:00Z"
   }
-{
-  return Moment
 }
 ```
 
@@ -579,7 +580,10 @@ pure CalculateDiscount(amount: Money, tier: CustomerTier): Money {
 - Error variants
 - Named `example` blocks
 - Named transition entries
+- A `transitions` block, as one note on the whole transition graph
 - Named `verify` blocks on functions, aliases, and transitions
+- `verify … forall` blocks
+- Tag declarations
 
 **Host Mapping:**
 
@@ -628,13 +632,13 @@ rationale {
 }
 
 /// Calculates discount rate for guest users
-pure CalculateDiscount(amount: MoneyValue, tier: Tier): MoneyValue
+pure CalculateDiscount(amount: MoneyValue, tier: Tier): MoneyValue {
+  // ...
+
   verify {
     (MoneyValue { Amount: 100.00, Currency: "USD" }, Tier.Guest)
       is { Amount: 5.00, Currency: "USD" }
   }
-{
-  // ...
 }
 ```
 
@@ -1142,6 +1146,9 @@ module Billing.Windows
 /// The instant a billing day starts at, in the customer's zone.
 pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
   rejects DaylightSavingFault
+{
+  return local.at(zone)
+
   verify "a label the zone names one instant for" {
     (LocalDateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm"))
       == Instant("2026-06-11T00:30:00Z")
@@ -1150,8 +1157,6 @@ pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
     (LocalDateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
       rejects DaylightSavingFault.AmbiguousByDaylightSaving
   }
-{
-  return local.at(zone)
 }
 ```
 
@@ -1348,12 +1353,13 @@ kinds. `TRULIC2115` points at the value, including at a slot of
 module Docs.OptionPayload
 
 pure Widen(n: Integer): Option<Decimal>
-  verify "a whole number is a number" {
-    (7) == Some(7)
-  }
 {
   let o: Option<Decimal> = Some(n)
   return o
+
+  verify "a whole number is a number" {
+    (7) == Some(7)
+  }
 }
 ```
 
@@ -1701,23 +1707,25 @@ module Billing.Anniversary
 /// The next anniversary of a start date, taking a missing day back to the
 /// last day the month has.
 pure NextAnniversary(start: Date, years: Integer): Date
+{
+  return start.plusClamping(CalendarDuration.Of(years, 0, 0))
+
   verify "a leap day falls back to 28 February in a common year" {
     (Date("2024-02-29"), 1) == Date("2025-02-28")
     (Date("2024-02-29"), 4) == Date("2028-02-29")
   }
-{
-  return start.plusClamping(CalendarDuration.Of(years, 0, 0))
 }
 
 /// The same shift, refusing rather than choosing.
 pure ExactAnniversary(start: Date, years: Integer): Date
   rejects CalendarShiftFault
+{
+  return start.plus(CalendarDuration.Of(years, 0, 0))
+
   verify "a leap day has no anniversary in a common year" {
     (Date("2024-02-29"), 1) rejects CalendarShiftFault.NoSuchDayInMonth
     (Date("2024-02-29"), 4) == Date("2028-02-29")
   }
-{
-  return start.plus(CalendarDuration.Of(years, 0, 0))
 }
 ```
 
@@ -2152,19 +2160,21 @@ An exact third survives subsequent arithmetic:
 module Docs.DecimalDivision
 
 pure Third(a: Decimal): Rational
+{
+  return a / 3.0
+
   verify "a third remains exact" {
     (1.0) == 1.0 / 3.0
   }
-{
-  return a / 3.0
 }
 
 pure ThreeThirds(a: Decimal): Rational
+{
+  return (a / 3.0) * 3.0
+
   verify "three thirds is one" {
     (1.0) == 1.0
   }
-{
-  return (a / 3.0) * 3.0
 }
 ```
 
@@ -2369,25 +2379,27 @@ type WireId: Integer
 /// Lands an Integer at a WireId. A negative one rejects the call.
 pure Wire(i: Integer): WireId
   rejects WireId.OutOfRange
+{
+  let wire: WireId = i
+  return wire
+
   verify "lands or rejects" {
     (7) == 7
     (-1) rejects WireId.OutOfRange
   }
-{
-  let wire: WireId = i
-  return wire
 }
 
 /// Handles the rejection in place.
 pure WireOrZero(i: Integer): Integer
-  verify "each outcome reaches its own arm" {
-    (7) == 7
-    (-1) == 0
-  }
 {
   return match WireId(i) {
     WireId.OutOfRange => 0
     w => w.Value
+  }
+
+  verify "each outcome reaches its own arm" {
+    (7) == 7
+    (-1) == 0
   }
 }
 ```
@@ -3119,24 +3131,26 @@ union Holder {
 }
 
 pure Clear(h: Holder): Holder
-  verify "a holding value is cleared" {
-    (Holder.Holds(3)) == Nothing
-    (Nothing) == Nothing
-  }
 {
   return match h {
     Holds(_) => Nothing
     _ => h
   }
+
+  verify "a holding value is cleared" {
+    (Holder.Holds(3)) == Nothing
+    (Nothing) == Nothing
+  }
 }
 
 pure IsEmpty(h: Holder): Boolean
+{
+  return h == Nothing
+
   verify "only Nothing is empty" {
     (Nothing) == true
     (Holds(3)) == false
   }
-{
-  return h == Nothing
 }
 ```
 
@@ -3161,12 +3175,13 @@ shape Rect { W: Integer, H: Integer }
 union Fig { Rect(W: Integer, H: Integer), Dot }
 
 pure Square(n: Integer): Fig
-  verify "a square" {
-    (1) == Fig.Rect { W: 1, H: 1 }
-  }
 {
   // error TRULIC2067: Variant 'Fig.Rect' has 2 payload fields
   return Rect(n, n)
+
+  verify "a square" {
+    (1) == Fig.Rect { W: 1, H: 1 }
+  }
 }
 ```
 
@@ -3180,11 +3195,12 @@ shape Rect { W: Integer, H: Integer }
 union Fig { Rect(W: Integer, H: Integer), Dot }
 
 pure Square(n: Integer): Fig
+{
+  return Fig.Rect { W: n, H: n }
+
   verify "a square" {
     (1) == Fig.Rect { W: 1, H: 1 }
   }
-{
-  return Fig.Rect { W: n, H: n }
 }
 ```
 
@@ -3325,22 +3341,24 @@ type Email: String
 union Mail(Email, String)
 
 pure Kind(m: Mail): Integer
-  verify "a literal is the String case" {
-    ("a@b") == 2
-  }
 {
   return match m {
     Email => 1
     String => 2
   }
+
+  verify "a literal is the String case" {
+    ("a@b") == 2
+  }
 }
 
 pure FromEmail(e: Email): Integer
+{
+  return Kind(e) + Kind(Mail.Email(e)) - 1
+
   verify "an Email value is the Email case" {
     ("a@b") == 1
   }
-{
-  return Kind(e) + Kind(Mail.Email(e)) - 1
 }
 ```
 
@@ -3358,13 +3376,14 @@ type Age: Integer
 union Tally(Count, Age)
 
 pure F(): Integer
-  verify "one" {
-    () == 1
-  }
 {
   // error TRULIC2168: `5` converts to both `Count` and `Age`
   let t: Tally = 5
   return 1
+
+  verify "one" {
+    () == 1
+  }
 }
 ```
 
@@ -3418,24 +3437,26 @@ type UserId: Integer
 union Choice(UserId, Integer)
 
 pure Kind(c: Choice): Integer
-  verify "each case" {
-    (UserId(2)) == 1
-    (2) == 2
-  }
 {
   return match c {
     UserId => 1
     Integer => 2
   }
+
+  verify "each case" {
+    (UserId(2)) == 1
+    (2) == 2
+  }
 }
 
 pure Kinds(ids: List<UserId>): Integer
-  verify "each element enters the UserId case" {
-    ([2, 3]) == 2
-  }
 {
   let choices: List<Choice> = ids
   return choices.fold(0, (acc, c) => acc + Kind(c))
+
+  verify "each element enters the UserId case" {
+    ([2, 3]) == 2
+  }
 }
 ```
 
@@ -3483,16 +3504,17 @@ union Tender(Card, Invoice) {
 }
 
 pure Amount(t: Tender): Integer
-  verify "each case" {
-    (Card { Number: 3 }) == 3
-    (Invoice { Total: 40 }) == 40
-    (Cash(5)) == 5
-  }
 {
   return match t {
     Card c => c.Number
     Invoice { Total: total } => total
     Cash(amount) => amount
+  }
+
+  verify "each case" {
+    (Card { Number: 3 }) == 3
+    (Invoice { Total: 40 }) == 40
+    (Cash(5)) == 5
   }
 }
 ```
@@ -4124,10 +4146,6 @@ line, and it joins a wrapped expression onto one line.
 module Docs.Wrapping
 
 pure Eligible(age: Integer, scores: List<Integer>): Boolean
-  verify "eligible" {
-    (21, [90]) == true
-    (17, [90]) == false
-  }
 {
   let adult = age >= 18
     && age < 120
@@ -4135,6 +4153,11 @@ pure Eligible(age: Integer, scores: List<Integer>): Boolean
     .take(1)
     .sum(s => s)
   return adult && best > 50
+
+  verify "eligible" {
+    (21, [90]) == true
+    (17, [90]) == false
+  }
 }
 ```
 
@@ -5139,13 +5162,14 @@ claim (§6.9.2). A map key and a `sort` key are a different rule, and an
 module Docs.OptionOrder
 
 pure EarlierDeadline(a: Option<Date>, b: Option<Date>): Boolean
+{
+  return a < b
+
   verify "no deadline comes first" {
     (None, Some("2026-01-01")) == true
     (Some("2026-01-02"), Some("2026-01-01")) == false
     (None, None) == false
   }
-{
-  return a < b
 }
 ```
 
@@ -5189,15 +5213,16 @@ passes on whole. `.Value` on an alias reads its base (§3.3.1): over
 module Docs.OptionGuard
 
 pure NextOrZero(o: Option<Integer>): Integer
-  verify "the payload, one up" {
-    (Some(3)) == 4
-    (None) == 0
-  }
 {
   if (o == None) {
     return 0
   }
   return o + 1
+
+  verify "the payload, one up" {
+    (Some(3)) == 4
+    (None) == 0
+  }
 }
 ```
 
@@ -5433,16 +5458,17 @@ module Docs.MapEntries
 
 /// The key of the largest value, or "" for an empty map.
 pure Largest(m: Map<String, Integer>): String
+{
+  return match m.max(kv => kv.Value) {
+    Some(kv) => kv.Key
+    None => ""
+  }
+
   verify "the key of the largest value" {
     (Map<String, Integer> { "a": 3, "b": 7 }) == "b"
   }
   verify "an empty map" {
     (Map<String, Integer> { }) == ""
-  }
-{
-  return match m.max(kv => kv.Value) {
-    Some(kv) => kv.Key
-    None => ""
   }
 }
 ```
@@ -5570,9 +5596,6 @@ so it has no channel for the effect. A landing inside a body throws (§3.3).
 module Docs.Callbacks
 
 pure Labels(sizes: List<Integer>, cut: Integer): List<String>
-  verify "labels" {
-    ([1, 9], 5) == ["small", "large"]
-  }
 {
   return sizes.map(s => {
     if (s < cut) {
@@ -5580,14 +5603,19 @@ pure Labels(sizes: List<Integer>, cut: Integer): List<String>
     }
     return "large"
   })
+
+  verify "labels" {
+    ([1, 9], 5) == ["small", "large"]
+  }
 }
 
 pure Spare(loads: List<Integer>, room: Integer): Integer
+{
+  return loads.fold(room, (left, load) => load <= left ? left - load : left)
+
   verify "spare" {
     ([3, 9, 2], 10) == 5
   }
-{
-  return loads.fold(room, (left, load) => load <= left ? left - load : left)
 }
 ```
 
@@ -5763,22 +5791,24 @@ module Docs.Inference
 
 // `[]` takes `List<Integer>` from the return.
 pure Empty(): List<Integer>
+{
+  return []
+
   verify "empty" {
     () == []
   }
-{
-  return []
 }
 
 // `None` takes `Option<Integer>` from the other branch.
 pure Pick(c: Boolean, n: Integer): Option<Integer>
+{
+  let picked = c ? Some(n) : None
+  return picked
+
   verify "picks" {
     (true, 3) == Some(3)
     (false, 3) == None
   }
-{
-  let picked = c ? Some(n) : None
-  return picked
 }
 ```
 
@@ -5892,15 +5922,16 @@ cannot be checked or lowered:
 module Docs.PatternOperand
 
 pure Above(n: Integer, k: Integer): Integer
-  verify "above" {
-    (2, 1) == 1
-    (1, 2) == 0
-  }
 {
   // error TRULIC2158: a pattern compares with a constant, and `k` is not one
   return match n {
     > k => 1
     _ => 0
+  }
+
+  verify "above" {
+    (2, 1) == 1
+    (1, 2) == 0
   }
 }
 ```
@@ -5918,14 +5949,15 @@ field, and the message names the members the pattern can read:
 module Docs.HostMemberPattern
 
 pure Versioned(u: Uuid): Integer
-  verify "versioned" {
-    ("6f9619ff-8b86-d011-b42d-00cf4fc964ff") == 1
-  }
 {
   // error TRULIC2123: a pattern over a `Uuid` reads no member `Variant`; it reads `Text`
   return match u {
     Uuid { Variant: 1 } => 1
     _ => 0
+  }
+
+  verify "versioned" {
+    ("6f9619ff-8b86-d011-b42d-00cf4fc964ff") == 1
   }
 }
 ```
@@ -5946,12 +5978,13 @@ within one body. A use gives a type as a slot it fills, as the item an
 module Docs.LetUses
 
 pure Tags(name: String): List<String>
-  verify "one tag" {
-    ("a") == ["a"]
-  }
 {
   let tags = []
   return tags.add(name)
+
+  verify "one tag" {
+    ("a") == ["a"]
+  }
 }
 ```
 
@@ -5999,12 +6032,13 @@ private pure Other(): List<Integer> { return [1] }
 private pure Valid(): List<UserId> { return [2] }
 
 pure Both(): List<List<UserId>>
-  verify "both" {
-    () == [[1], [2]]
-  }
 {
   let held = [Other(), Valid()]
   return held
+
+  verify "both" {
+    () == [[1], [2]]
+  }
 }
 ```
 
@@ -6012,15 +6046,16 @@ pure Both(): List<List<UserId>>
 module Docs.LetTwoUses
 
 pure Two(name: String, n: Integer): Integer
-  verify "zero" {
-    ("a", 1) == 0
-  }
 {
   // error TRULIC2157: `[]` is used as `List<String>` and as `List<Integer>`
   let tags = []
   let a = tags.add(name)
   let b = tags.add(n)
   return 0
+
+  verify "zero" {
+    ("a", 1) == 0
+  }
 }
 ```
 
@@ -6041,12 +6076,13 @@ union Status {
 }
 
 pure Waiting(): Boolean
-  verify "waiting" {
-    () == true
-  }
 {
   let s = Pending
   return s == Status.Pending
+
+  verify "waiting" {
+    () == true
+  }
 }
 ```
 
@@ -6093,12 +6129,13 @@ union Status {
 }
 
 pure Code(): Integer
-  verify "one" {
-    () == 1
-  }
 {
   // error TRULIC2147: a `Status` cannot fill the `Integer` slot
   return Status.Pending
+
+  verify "one" {
+    () == 1
+  }
 }
 ```
 
@@ -6124,15 +6161,16 @@ shape Card : Totalled {
 }
 
 pure Pick(p: Boolean, n: Integer): Integer
+{
+  let v = p ? Bill { Total: n } : Card { Total: n + 1 }
+  return v.Total
+
   verify "a bill" {
     (true, 3) == 3
   }
   verify "a card" {
     (false, 3) == 4
   }
-{
-  let v = p ? Bill { Total: n } : Card { Total: n + 1 }
-  return v.Total
 }
 ```
 
@@ -6169,13 +6207,14 @@ shape Card : Totalled, Named {
 }
 
 pure Pick(p: Boolean, n: Integer): Integer
-  verify "a bill" {
-    (true, 3) == 3
-  }
 {
   // error TRULIC2147: they share the traits `Totalled` and `Named`
   let v = p ? Bill { Total: n, Name: "b" } : Card { Total: n, Name: "c" }
   return n
+
+  verify "a bill" {
+    (true, 3) == 3
+  }
 }
 ```
 
@@ -6193,12 +6232,13 @@ fields is never read as a map.
 module Docs.MapLiteral
 
 pure Has(k: String): Boolean
-  verify "a key it holds" {
-    ("a") == true
-  }
 {
   let prices = Map { "a": 3, "b": 7 }
   return prices.containsKey(k)
+
+  verify "a key it holds" {
+    ("a") == true
+  }
 }
 ```
 
@@ -6212,13 +6252,14 @@ states its type.
 module Docs.MapKeys
 
 pure Bad(): Integer
-  verify "zero" {
-    () == 0
-  }
 {
   // error TRULIC2157: the keys of this map are `String` and `Integer`
   let bad = Map { "a": 1, 2: 3 }
   return 0
+
+  verify "zero" {
+    () == 0
+  }
 }
 ```
 
@@ -6284,19 +6325,21 @@ shape Money {
 }
 
 pure Total(m: Money): Decimal
+{
+  return m.Amount
+
   verify "a row builds a Money" {
     ({ Amount: 10, Currency: "SEK" }) == 10
   }
-{
-  return m.Amount
 }
 
 pure Pay(n: Decimal): Decimal
+{
+  return Total({ Amount: n, Currency: "SEK" })
+
   verify "an argument builds a Money" {
     (3) == 3
   }
-{
-  return Total({ Amount: n, Currency: "SEK" })
 }
 ```
 
@@ -6309,13 +6352,14 @@ shape Money {
 }
 
 pure Amount(n: Decimal): Decimal
-  verify "three" {
-    (3) == 3
-  }
 {
   // error TRULIC2157: nothing here states the type that `{ … }` builds
   let m = { Amount: n, Currency: "SEK" }
   return n
+
+  verify "three" {
+    (3) == 3
+  }
 }
 ```
 
@@ -6431,13 +6475,14 @@ union OrderStatus {
 }
 
 pure IsPaid(s: OrderStatus): Boolean
-  verify "paid" {
-    (OrderStatus.Paid) == true
-  }
 {
   return match s {
     Draft => false
     padi => true
+  }
+
+  verify "paid" {
+    (OrderStatus.Paid) == true
   }
 }
 ```
@@ -6771,30 +6816,32 @@ error MathError {
 pure Predecessor(n: Integer): Integer
   rejects MathError
   check n != 0 rejects MathError.DivideByZero
-  verify "counts down" {
-    (4) == 3
-    (0) rejects MathError.DivideByZero
-    (-2) rejects MathError.Bad
-  }
 {
   if (n < 0) {
     reject MathError.Bad("negative")
   }
   return n - 1
+
+  verify "counts down" {
+    (4) == 3
+    (0) rejects MathError.DivideByZero
+    (-2) rejects MathError.Bad
+  }
 }
 
 /// Handles every outcome of the count-down in place.
 pure PredecessorOr(n: Integer): Integer
-  verify "each outcome reaches its own arm" {
-    (4) == 3
-    (0) == -1
-    (-2) == 8
-  }
 {
   return match Predecessor(n) {
     DivideByZero => -1
     Bad(why) => why.Length
     previous => previous
+  }
+
+  verify "each outcome reaches its own arm" {
+    (4) == 3
+    (0) == -1
+    (-2) == 8
   }
 }
 ```
@@ -6915,12 +6962,13 @@ must share a common type, and only the selected branch executes.
 module Docs.TernaryConditional
 
 pure DiscountRate(vip: Boolean): Rational
+{
+  return vip ? 0.20 : 0.00
+
   verify "rates" {
     (true) == 0.20
     (false) == 0.00
   }
-{
-  return vip ? 0.20 : 0.00
 }
 ```
 
@@ -6928,11 +6976,6 @@ pure DiscountRate(vip: Boolean): Rational
 module Docs.IfChains
 
 pure StatementSign(n: Integer): Integer
-    verify "signs" {
-        (-1) == -1
-        (0) == 0
-        (1) == 1
-    }
 {
     if (n < 0) {
         return -1
@@ -6940,16 +6983,23 @@ pure StatementSign(n: Integer): Integer
         return 0
     }
     return 1
-}
 
-pure ValueSign(n: Integer): Integer
     verify "signs" {
         (-1) == -1
         (0) == 0
         (1) == 1
     }
+}
+
+pure ValueSign(n: Integer): Integer
 {
     return n < 0 ? -1 : (n == 0 ? 0 : 1)
+
+    verify "signs" {
+        (-1) == -1
+        (0) == 0
+        (1) == 1
+    }
 }
 ```
 
@@ -7065,19 +7115,21 @@ module Docs.CapabilityScope
 
 contextual Stamp(s: String): String
   using [Moment]
+{
+  return s
+
   verify "stamp" {
     ("x") == "x"
   }
-{
-  return s
 }
 
 pure Caller(s: String): String
+{
+  return Stamp(s)
+
   verify "caller" {
     ("p") == "p"
   }
-{
-  return Stamp(s)
 }
 ```
 
@@ -7159,12 +7211,13 @@ shape Receipt {
 pure Ship(qty: Quantity): Receipt
     rejects OrderError
     check qty <= 10 rejects OrderError.LimitExceeded
+{
+    return Receipt { Units: qty }
+
     verify "per order limit" {
         (11) rejects OrderError.LimitExceeded
         (10) is { Units: 10 }
     }
-{
-    return Receipt { Units: qty }
 }
 ```
 
@@ -7362,14 +7415,6 @@ Example:
 
 ```trulic ignore
 pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money
-  verify "Shipping Rates" {
-    // One row per table row: each is an outcome (TRULIC3005)
-    ("90210", 5.0)   == 50.00   // Beverly Hills
-    ("10001", 15.0)  == 25.00   // NYC Heavy
-    ("10001", 5.0)   == 15.00   // NYC Light
-    ("12345", 60.0)  == 100.00  // Heavy elsewhere
-    ("12345", 5.0)   == 10.00   // Standard
-  }
 {
   return table (zip, weight) {
     ("90210", _)      => 50.00
@@ -7377,6 +7422,15 @@ pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money
     ("10001", _)      => 15.00
     (_,       > 50.0) => 100.00
     (_,       _)      => 10.00
+  }
+
+  verify "Shipping Rates" {
+    // One row per table row: each is an outcome (TRULIC3005)
+    ("90210", 5.0)   == 50.00   // Beverly Hills
+    ("10001", 15.0)  == 25.00   // NYC Heavy
+    ("10001", 5.0)   == 15.00   // NYC Light
+    ("12345", 60.0)  == 100.00  // Heavy elsewhere
+    ("12345", 5.0)   == 10.00   // Standard
   }
 }
 ```
@@ -7496,16 +7550,17 @@ Over a call that can reject and does not emit, a lowercase name at the top of an
 module Docs.ScalarFieldPattern
 
 pure Size(s: String): String
-  verify "code points, not UTF-16 units" {
-    ("") == "empty"
-    ("👍") == "one"
-    ("ab") == "2"
-  }
 {
   return match s {
     String { Length: 0 } => "empty"
     String { Length: 1 } => "one"
     String { Length: n } => n.Text
+  }
+
+  verify "code points, not UTF-16 units" {
+    ("") == "empty"
+    ("👍") == "one"
+    ("ab") == "2"
   }
 }
 ```
@@ -7545,16 +7600,17 @@ union Booking {
 }
 
 pure Timeliness(booking: Booking, cutoff: Integer): String
-    verify "the guard decides between two arms on the same variant" {
-        (Booking.Confirmed(9), 5) == "late"
-        (Booking.Confirmed(3), 5) == "ontime"
-        (Booking.Pending, 5) == "waiting"
-    }
 {
     return match booking {
         Confirmed(at) when at > cutoff => "late"    // pattern matches, guard decides
         Confirmed(_) => "ontime"                    // reached only when that guard was false
         Pending => "waiting"
+    }
+
+    verify "the guard decides between two arms on the same variant" {
+        (Booking.Confirmed(9), 5) == "late"
+        (Booking.Confirmed(3), 5) == "ontime"
+        (Booking.Pending, 5) == "waiting"
     }
 }
 ```
@@ -7571,18 +7627,19 @@ union Slot {
 
 contextual Timeliness(slot: Slot): String
     using [Moment]
+{
+    let now = Moment                              // bind once, in the body
+    return match slot {
+        Confirmed(at) when at > now => "late"
+        _ => "ontime"
+    }
+
     verify "the bound capability decides the arm" {
         (Slot.Confirmed(Instant("2026-01-02T00:00:00Z")), Moment: "2026-01-01T00:00:00Z") == "late"
         (Slot.Confirmed(Instant("2025-12-31T00:00:00Z")), Moment: "2026-01-01T00:00:00Z") == "ontime"
     }
     verify "a slot with no instant never reaches the guard" {
         (Slot.Pending, Moment: "2026-01-01T00:00:00Z") == "ontime"
-    }
-{
-    let now = Moment                              // bind once, in the body
-    return match slot {
-        Confirmed(at) when at > now => "late"
-        _ => "ontime"
     }
 }
 ```
@@ -7888,14 +7945,15 @@ pure DailyShare(total: Rational, parts: Integer, days: Integer): Rational
   rejects ShareError
   check parts != 0 rejects ShareError.NoParts
   check days != 0 rejects ShareError.NoDays
+{
+  return total / parts / days
+
   verify "divides left to right, with one check for each divisor" {
     (total: 60.0, parts: 4, days: 3) == 5.0
     (total: 1.0, parts: 3, days: 3) == 1 / 9
     (total: 60.0, parts: 0, days: 3) rejects ShareError.NoParts
     (total: 60.0, parts: 4, days: 0) rejects ShareError.NoDays
   }
-{
-  return total / parts / days
 }
 ```
 
@@ -7935,11 +7993,14 @@ error SplitError { DivideByZero }
 pure SplitEvenly(total: Money, parts: Integer): Money
   rejects SplitError
   check parts != 0 rejects SplitError.DivideByZero
+{
+  return total / parts
+
   verify "an even split, and the divisor the guard refuses" {
     (20.00, 2) == 10.00
     (20.00, 0) rejects SplitError.DivideByZero
   }
-{ return total / parts }
+}
 ```
 
 ### 4.8.4 Representation conversion is explicit
@@ -7960,16 +8021,25 @@ An existing grid point also retains Rational. For an Integer `n`, `(n rounded Fl
 module Docs.ExactSettlement
 
 pure Third(): Rational
+{
+  return 1 / 3
+
   verify "exact third" { () == 1 / 3 }
-{ return 1 / 3 }
+}
 
 pure Settle(): Decimal
+{
+  return (1 / 3 rounded Floor by 0.01).toDecimalExact()
+
   verify "explicit cents" { () == 0.33 }
-{ return (1 / 3 rounded Floor by 0.01).toDecimalExact() }
+}
 
 pure Whole(): Integer
+{
+  return (1 / 3 rounded Ceiling to 0).toIntegerExact()
+
   verify "explicit whole" { () == 1 }
-{ return (1 / 3 rounded Ceiling to 0).toIntegerExact() }
+}
 ```
 
 Grid operations retain Rational even when they select whole points:
@@ -7978,33 +8048,38 @@ Grid operations retain Rational even when they select whole points:
 module Docs.Rounding
 
 pure Capped(chosen: Decimal): Rational
-  verify "two places, ties to even" { (2.345) == 2.34 }
 {
   return chosen rounded HalfEven to 2
+
+  verify "two places, ties to even" { (2.345) == 2.34 }
 }
 
 pure Percent(share: Decimal): Rational
-  verify "rounds the product" { (0.12345) == 12.3 }
 {
   return share * 100.0 rounded HalfEven to 1
+
+  verify "rounds the product" { (0.12345) == 12.3 }
 }
 
 pure Pages(items: Integer): Rational
-  verify "105 items at 10 per page" { (105) == 11 }
 {
   return items / 10 rounded Ceiling to 0
+
+  verify "105 items at 10 per page" { (105) == 11 }
 }
 
 pure Nickel(price: Decimal): Rational
-  verify "nearest nickel" { (1.02) == 1.00 }
 {
   return price rounded HalfUp by 0.05
+
+  verify "nearest nickel" { (1.02) == 1.00 }
 }
 
 pure Band(headcount: Integer): Rational
-  verify "nearest ten" { (123) == 120 }
 {
   return headcount rounded HalfUp by 10
+
+  verify "nearest ten" { (123) == 120 }
 }
 ```
 
@@ -8013,11 +8088,14 @@ A row input must explicitly convert a computed Rational before it fills an Integ
 ```trulic fails TRULIC2076
 module Docs.NumericCapture
 pure Twice(n: Integer): Integer
+{
+  return n + n
+
   verify "happy" { (2) == 4 }
   verify "typed input" forall (n: Integer) where n >= 0 && n <= 1000 {
     (n / 1) >= n
   }
-{ return n + n }
+}
 ```
 
 ### 4.8.6 Rounding Modes
@@ -8071,13 +8149,14 @@ error PackError { ZeroPack }
 pure RemainderInPack(quantity: Integer, packSize: Integer): Integer
   rejects PackError
   check packSize != 0 rejects PackError.ZeroPack
+{
+  return quantity.mod(packSize)
+
   verify "Euclidean modulo stays non-negative" {
     (quantity: 17, packSize: 5) == 2
     (quantity: -7, packSize: 3) == 2
     (quantity: 17, packSize: 0) rejects PackError.ZeroPack
   }
-{
-  return quantity.mod(packSize)
 }
 ```
 
@@ -8102,14 +8181,18 @@ const BaseLimit: Integer = 10
 const ApprovalLimit: Integer = Doubled(BaseLimit)
 
 pure Doubled(n: Integer): Integer
+{
+  return n * 2
+
   verify "doubles" {
     (3) == 6
   }
-{
-  return n * 2
 }
 
 pure NeedsApproval(total: Integer): Boolean
+{
+  return total > ApprovalLimit
+
   verify "the limit" {
     (19) == false
     (20) == false
@@ -8118,8 +8201,6 @@ pure NeedsApproval(total: Integer): Boolean
   verify "above the limit needs approval" forall (total) where total > 20 {
     (total) == true
   }
-{
-  return total > ApprovalLimit
 }
 ```
 
@@ -8141,11 +8222,12 @@ module Docs.ConstantCycle
 const Limit: Integer = Twice()
 
 pure Twice(): Integer
+{
+  return Limit * 2
+
   verify "twice" {
     () == 40
   }
-{
-  return Limit * 2
 }
 ```
 
@@ -8613,6 +8695,22 @@ In such cases, prefer explicit helper functions with clear names that encapsulat
 
 Trulic attaches verification blocks to the declaration whose behavior they specify. Functions, aliases, and transitions (a read model's rows of facts among them) can carry `verify` blocks.
 
+A function's `verify` and `verify … forall` blocks go last inside its body, after every statement and one blank line ([ADR-0073](adr/0073-a-functions-verification-goes-last-in-its-body.md)). The blocks are declarations, not statements: they never run with the body, and a row cannot read a local of the body. An extern function has no body, so its blocks follow the signature.
+
+```trulic emit
+module Docs.VerificationLayout
+
+pure Double(n: Integer): Integer {
+  return n * 2
+
+  verify "doubles" { (2) == 4 }
+}
+```
+
+- A `verify` block in a nested block, such as a branch, a statement after the first `verify` block, and a `verify` block outside a declaration are `TRULIC1015`.
+- A block between the signature and the body is `TRULIC2212`. `trulic compile fix` and the editor's quick fix move each block, with the comments above it, to the end of the body.
+- The formatter writes a block of one row on one line when the whole printed block fits the width and the row has no comment. A row that the author wrote over several lines joins that line too. A block of several rows keeps one row on each line, and a `forall` law keeps its claims on lines of their own.
+
 The unified verification runtime executes their generated manifest entries.
 `trulic compile` enforces the result; `dotnet build` emits code without running
 verifications. See [ADR-0002](adr/0002-unified-verification-runtime.md).
@@ -8632,7 +8730,8 @@ pure Transfer(
   amount: Money,
   from: AccountId,
   to: AccountId
-): Accounts rejects TransferError
+): Accounts rejects TransferError {
+  // ...
 
   verify "Account Transfers" {
     (100.00, "A", "B") == Accounts { Ledger: { "A": 900.00, "B": 600.00 } }
@@ -8640,8 +8739,6 @@ pure Transfer(
     // Error assertion - using rejects operator
     (-50.00, "A", "B") rejects TransferError.NegativeAmount
   }
-{
-  // ...
 }
 ```
 
@@ -8654,11 +8751,12 @@ parameters and capability tail is `TRULIC2183`.
 
 ```trulic
 pure Margin(revenue: Decimal, cost: Decimal, count: Integer): Rational
+{
+  return revenue - cost
+
   verify "labelled" {
     (cost: 600.0, revenue: 1000.0, count: 3) == 400.0
   }
-{
-  return revenue - cost
 }
 ```
 
@@ -8707,12 +8805,13 @@ form expresses an arbitrary disjunction between output claims.
 
 ```trulic
 pure Double(n: Integer): Integer
+{
+  return n * 2
+
   verify "bounded result" {
     (2) <= 5     // passes: Double(2) = 4 ≤ 5
     (10) > 0     // passes: Double(10) = 20 > 0
   }
-{
-  return n * 2
 }
 ```
 
@@ -8761,11 +8860,12 @@ often an **algebraic property** that applies the subject more than once:
 
 ```trulic
 pure Sum(a: Integer, b: Integer): Integer
+{
+  return a + b
+
   verify "addition commutes" forall (a, b) {
     (a, b) == it(b, a)
   }
-{
-  return a + b
 }
 ```
 
@@ -8796,12 +8896,13 @@ error LimitError {
 pure Accept(n: Integer): Integer
   rejects LimitError
   check n <= 10 rejects LimitError.TooBig(10)
+{
+  return n
+
   verify "limit" {
     (10) == 10
     (11) rejects LimitError.TooBig { Max: 10 }
   }
-{
-  return n
 }
 ```
 
@@ -8894,6 +8995,12 @@ error LimitError {
 
 pure Clamp(n: Integer): Integer
   rejects LimitError
+{
+  if (n > 10) {
+    reject LimitError.TooBig { Max: 10, Holder: Account { Id: "11111111-1111-1111-1111-111111111111", Label: "main" } }
+  }
+  return n
+
   verify "every spelling names the same member" {
     (5) == 5
     (9) == 9
@@ -8907,11 +9014,6 @@ pure Clamp(n: Integer): Integer
     // entity compares by identity — so this row holds.
     (11) rejects TooBig { Holder: Account.Renamed }
   }
-{
-  if (n > 10) {
-    reject LimitError.TooBig { Max: 10, Holder: Account { Id: "11111111-1111-1111-1111-111111111111", Label: "main" } }
-  }
-  return n
 }
 ```
 
@@ -8970,7 +9072,8 @@ The `is` operator is the shape-predicate member of Trulic's pattern-matching fam
 For complex return types (shapes, unions), you can use pattern matching:
 
 ```trulic ignore
-pure ProcessOrder(order: Order): Receipt rejects OrderError
+pure ProcessOrder(order: Order): Receipt rejects OrderError {
+  // ...
 
   verify {
     // Simple equality
@@ -8979,8 +9082,6 @@ pure ProcessOrder(order: Order): Receipt rejects OrderError
     // Pattern matching
     (Order.Standard) is { Total: 100.0, Status: Confirmed }
   }
-{
-  // ...
 }
 ```
 
@@ -8994,11 +9095,12 @@ predicate chain (desugaring to a conjunction), or a nested `{ }` block:
 shape Receipt { Total: Decimal }
 
 pure Bill(amount: Decimal): Receipt
+{
+  return Receipt { Total: amount }
+
   verify "totals" {
     (35.0) is { Total: > 30.00 && < 100.00 }
   }
-{
-  return Receipt { Total: amount }
 }
 ```
 
@@ -9046,15 +9148,14 @@ nothing: `TRULIC2188`.
 The input list in a `verify` block acts as a **Table of Tuples**, replacing rigid pipe-based tables:
 
 ```trulic ignore
-pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal
+pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal {
+  // ...
 
   verify {
     (100.0, Tier.Guest) == 5.0
     (100.0, Tier.Standard) == 10.0
     (100.0, Tier.Premium) == 15.0
   }
-{
-  // ...
 }
 ```
 
@@ -9066,6 +9167,8 @@ For `contextual` functions, capabilities (like `Moment`, `CauseId`, `Collation`)
 contextual ProcessOrder(order: Order): Receipt
   rejects OrderError
   using [Moment, CauseId]
+{
+  // ...
 
   verify {
     // Neither supplied - the canonical defaults
@@ -9074,8 +9177,6 @@ contextual ProcessOrder(order: Order): Receipt
     // Labelled - overrides that capability for this row
     (Order.Standard, Moment: "2024-01-01T12:00:00Z") == Receipt { ProcessedAt: "2024-01-01T12:00:00Z" }
   }
-{
-  // ...
 }
 ```
 
@@ -9140,11 +9241,12 @@ error SplitError {
 pure SplitEvenly(total: Decimal, parts: Integer): Rational
   rejects SplitError
   check parts != 0 rejects SplitError.DivideByZero
+{
+  return total / parts
+
   verify "an even split" {
     (20.00, 2) == 10.00
   }
-{
-  return total / parts
 }
 ```
 
@@ -9400,22 +9502,6 @@ pure ProcessOrder(
   order: Order,
   inventory: Inventory
 ): Receipt rejects OrderError
-  verify "Order Processing" {
-    // Happy path verification 1: Draft order with stock
-    (Order.DraftWithItems, Inventory.Sufficient) is { Status: Success }
-
-    // Happy path verification 2: Confirmed order with stock
-    (Order.ConfirmedWithItems, Inventory.Sufficient) is { Status: Success }
-
-    // Happy path verification 3: Shipped order with stock
-    (Order.ShippedWithItems, Inventory.Sufficient) is { Status: Success }
-
-    // Rejection verification 1: Empty order
-    (Order.Empty, Inventory.Sufficient) rejects OrderError.EmptyOrder
-
-    // Rejection verification 2: Insufficient stock
-    (Order.DraftWithItems, Inventory.Insufficient) rejects OrderError.InsufficientStock
-  }
 {
   // CC breakdown (§6.6.2):
   // Start: 1
@@ -9436,6 +9522,23 @@ pure ProcessOrder(
     Draft => return processAsDraft(order)
     Confirmed => return processAsConfirmed(order)
     Shipped => return processAsShipped(order)
+  }
+
+  verify "Order Processing" {
+    // Happy path verification 1: Draft order with stock
+    (Order.DraftWithItems, Inventory.Sufficient) is { Status: Success }
+
+    // Happy path verification 2: Confirmed order with stock
+    (Order.ConfirmedWithItems, Inventory.Sufficient) is { Status: Success }
+
+    // Happy path verification 3: Shipped order with stock
+    (Order.ShippedWithItems, Inventory.Sufficient) is { Status: Success }
+
+    // Rejection verification 1: Empty order
+    (Order.Empty, Inventory.Sufficient) rejects OrderError.EmptyOrder
+
+    // Rejection verification 2: Insufficient stock
+    (Order.DraftWithItems, Inventory.Insufficient) rejects OrderError.InsufficientStock
   }
 }
 
@@ -9469,14 +9572,15 @@ module Docs.Traceability
 
 // Attached to one verify block
 pure ShippingFee(weightKg: Integer): Integer
+{
+  return weightKg > 50 ? 100 : 20
+
   verify "Heavy surcharge" fulfills("SPEC-104", "GH-123") {
     (60) == 100
   }
   verify "Standard rate" {
     (10) == 20
   }
-{
-  return weightKg > 50 ? 100 : 20
 }
 
 // Attached to a type alias's verify block
@@ -9492,12 +9596,13 @@ type WeightKg: Integer
 // Attached to a function signature
 pure IsFreeShipping(orderTotal: Integer): Boolean
   fulfills("SPEC-201")
+{
+  return orderTotal >= 500
+
   verify "Free from 500" {
     (500) == true
     (499) == false
   }
-{
-  return orderTotal >= 500
 }
 
 // Attached to a transition arrow
@@ -9562,6 +9667,9 @@ Which tier a claim belongs in, and what neither upper tier can state yet, is in 
 
 ```trulic
 pure ApplyDiscount(item: Decimal, rate: Decimal): Rational
+{
+  return item * (1.0 - rate)
+
   verify "concrete" {
     (100.00, 0.10) == 90.00
   }
@@ -9571,8 +9679,6 @@ pure ApplyDiscount(item: Decimal, rate: Decimal): Rational
   verify "discount never exceeds the input" forall (item, rate) where item >= 0.0 && rate >= 0.0 {
     (item, rate) <= item
   }
-{
-  return item * (1.0 - rate)
 }
 ```
 
@@ -9842,12 +9948,14 @@ The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` is a s
 The sampler is the fallback for a `verify … forall` claim Z3 refuses. The author writes nothing extra: the same claim is sampled when Z3 declines it. A claim over a type Z3 does not encode, such as `Bytes` below, is the usual case:
 
 ```trulic ignore
-pure Decode(data: Bytes): Bytes
+pure Decode(data: Bytes): Bytes {
+  ...
+
   verify "roundtrip" { (Encode(Bytes.Empty)) == Bytes.Empty }
   verify "decoding inverts encoding" forall (data: Bytes) {
     (Encode(data)) == data
   }
-{ ... }
+}
 ```
 
 **Input order.** The default budget is 200 attempts. Before the usual boundary sweep and random draws, the sampler tries two sources.
@@ -10024,10 +10132,6 @@ error OrderError {
 /// Adds an item to an order of `count` items, and records what happened.
 pure AddItem(count: Integer, sku: String): Integer
   rejects OrderError
-  verify "add" {
-    (1, "A-1") == 2 emits [OrderEvent.ItemAdded("A-1")]
-    (10, "A-1") rejects OrderError.TooManyItems
-  }
 {
   if (count >= 10) {
     emit OrderEvent.LimitExceeded
@@ -10035,6 +10139,11 @@ pure AddItem(count: Integer, sku: String): Integer
   }
   emit OrderEvent.ItemAdded(sku)
   return count + 1
+
+  verify "add" {
+    (1, "A-1") == 2 emits [OrderEvent.ItemAdded("A-1")]
+    (10, "A-1") rejects OrderError.TooManyItems
+  }
 }
 ```
 
@@ -10099,23 +10208,25 @@ union OrderEvent {
 
 /// Adds one item to an order of `count` items.
 pure AddItem(count: Integer, sku: String): Integer
-  verify "one" {
-    (0, "A") == 1 emits [OrderEvent.ItemAdded("A")]
-  }
 {
   emit OrderEvent.ItemAdded(sku)
   return count + 1
+
+  verify "one" {
+    (0, "A") == 1 emits [OrderEvent.ItemAdded("A")]
+  }
 }
 
 /// Adds two items. It writes no `emit`, and emits through its calls.
 pure AddTwo(count: Integer, first: String, second: String): Integer
+{
+  let once = AddItem(count, first)
+  return AddItem(once, second)
+
   verify "two" {
     (count: 0, first: "A", second: "B") == 2
       emits [OrderEvent.ItemAdded("A"), OrderEvent.ItemAdded("B")]
   }
-{
-  let once = AddItem(count, first)
-  return AddItem(once, second)
 }
 ```
 
@@ -10298,13 +10409,13 @@ shape User {
 Examples are accessed via dot notation: `TypeName.ExampleName`
 
 ```trulic ignore
-pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
+pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt {
+  // ...
+
   verify {
     (Order.Standard, User.Standard) == Receipt { ... }
     (Order.Premium, User.Standard) is { Total: 1000.0 }
   }
-{
-  // ...
 }
 ```
 
@@ -10347,11 +10458,12 @@ shape Box<T> {
 }
 
 pure Doubled(b: Box<Integer>): Integer
+{
+  return b.Payload * 2
+
   verify "the example's payload" {
     (Box.One) == 2
   }
-{
-  return b.Payload * 2
 }
 ```
 
@@ -10429,9 +10541,10 @@ module Docs.TagOwner
 tag Owner { Team: String }
 
 pure TeamName(): String
-  verify "owner" { () == "Payments" }
 {
   return "Payments"
+
+  verify "owner" { () == "Payments" }
 }
 
 shape Invoice {
@@ -10553,19 +10666,21 @@ tag Public
 type Email: String
 
 pure ExtractDomain(email: @PII Email): String
-  verify "PII Propagation" {
-    ("alice@example.com") is "example.com" tagged [@PII]
-  }
 {
     return email.split("@")[1]
+
+    verify "PII Propagation" {
+      ("alice@example.com") is "example.com" tagged [@PII]
+    }
 }
 
 pure Anonymize(input: @PII String): @Public String
-  verify "Declassification" {
-    ("sensitive@example.com") is "REDACTED" not tagged [@PII]
-  }
 {
     return "REDACTED"
+
+    verify "Declassification" {
+      ("sensitive@example.com") is "REDACTED" not tagged [@PII]
+    }
 }
 ```
 

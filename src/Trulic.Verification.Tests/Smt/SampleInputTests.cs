@@ -15,12 +15,13 @@ public sealed class SampleInputTests
     private const string Policy = """
         module Audit.Policy
         pure Approved(n: Integer): Boolean
+        {
+          return n < 20
+
           verify "cutoff" {
             (20) == false
             (19) == true
           }
-        {
-          return n < 20
         }
         """;
 
@@ -32,11 +33,12 @@ public sealed class SampleInputTests
             {{(positive ? "error E { Invalid }" : "")}}
             pure Quote(n: Integer): Boolean
               {{(positive ? "rejects E\n  check n > 0 rejects E.Invalid" : "")}}
+            {
+              return Approved(n)
+
               verify "example" { ({{example}}) == false }
               {{(positive ? "verify \"rejected\" { (0) rejects E.Invalid }" : "")}}
               {{claim}}
-            {
-              return Approved(n)
             }
             """;
         ParsedModule[] modules = local ? [TrulicParser.Parse(desk)] : [TrulicParser.Parse(policy), TrulicParser.Parse(desk)];
@@ -72,7 +74,7 @@ public sealed class SampleInputTests
             var cache = ProofCache.ForRoot(root.FullName);
             Assert.Equal(VerificationState.Verified, Quote(claim, "21", cache).State);
             Assert.Equal(VerificationState.Failed, Quote(claim, "7654322", cache).State);
-            var policy = Policy + "\npure Input(): Integer verify \"positive\" { () > 0 } { return 21 }";
+            var policy = Policy + "\npure Input(): Integer {\n  return 21\n\n  verify \"positive\" { () > 0 }\n}";
             Assert.Equal(VerificationState.Verified, Quote(claim, "Input()", cache, policy).State);
             var changed = policy.Replace("return 21", "return 7654322", StringComparison.Ordinal);
             Assert.Equal(VerificationState.Failed, Quote(claim, "Input()", cache, changed).State);
@@ -164,6 +166,9 @@ public sealed class SampleInputTests
             pure Accept(n: Integer): Integer
               rejects E
               check n > 0 rejects E.Invalid
+            {
+              return n
+
               verify "examples" {
                 (0) rejects E.Invalid
                 (20) == 20
@@ -172,8 +177,6 @@ public sealed class SampleInputTests
                 (n) == n
                 (-n) == -n
               }
-            {
-              return n
             }
             """, caseCount: 8);
         Assert.Equal([first, second], result.AcceptedPerAssertion);
@@ -187,12 +190,13 @@ public sealed class SampleInputTests
             module Test.Collation
             contextual Rank(n: Integer): List<String>
               using [Collation]
+            {
+              return ["Zed", "Åke"].sort(value => value, Collation)
+
               verify "ordinal" { (7654322) == ["Zed", "Åke"] }
               verify "supplied" forall (n) where n == 7654321 + 1 {
                 (n, Collation: "en") == ["Åke", "Zed"]
               }
-            {
-              return ["Zed", "Åke"].sort(value => value, Collation)
             }
             """);
         Assert.Equal(ConjectureSampler.Outcome.Verified, result.Outcome);
@@ -208,10 +212,11 @@ public sealed class SampleInputTests
         var result = Sample($$"""
             module Narrow
             pure Approved(n: Decimal): Boolean
-              verify "cutoff" { (10.0) == false }
-              verify "S" forall (n) where {{where}} { (n) == {{expected}} }
             {
               return n < 10.0
+
+              verify "cutoff" { (10.0) == false }
+              verify "S" forall (n) where {{where}} { (n) == {{expected}} }
             }
             """);
         Assert.Equal(outcome, result.Outcome);

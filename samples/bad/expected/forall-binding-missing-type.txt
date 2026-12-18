@@ -1,7 +1,7 @@
 error[TRULIC1001]: expected a type, found `)`
-  --> forall-binding-missing-type.trulic:4:33
+  --> forall-binding-missing-type.trulic:6:33
   |
-4 |   verify "bad-type" forall (raw:) {
+6 |   verify "bad-type" forall (raw:) {
   |                                 ^ expected a type here
   |
 help: a type is required here, e.g. `String`, `Integer`, or `List<Order>`

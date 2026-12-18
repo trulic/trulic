@@ -28,19 +28,21 @@ public class FormatterTests
 
             contextual F(left: Integer, right: Integer): Integer
               using [Moment]
-              verify "labels" {
-                (right: 2, left: 1, Moment: "2026-01-01T00:00:00Z") == 3
-              }
             {
               return left + right
+
+              verify "labels" { (right: 2, left: 1, Moment: "2026-01-01T00:00:00Z") == 3 }
             }
 
             """;
         Assert.Equal(expected, Fmt("""
             module M
             contextual F(left: Integer,right: Integer): Integer using [Moment]
-            verify "labels"{(right:2,left:1,Moment:"2026-01-01T00:00:00Z")==3}
-            {return left+right}
+            {
+              return left+right
+
+              verify "labels"{(right:2,left:1,Moment:"2026-01-01T00:00:00Z")==3}
+            }
             """));
     }
 
@@ -54,8 +56,7 @@ public class FormatterTests
         const string expected = """
             module M
 
-            pure F(b: Box): Integer
-            {
+            pure F(b: Box): Integer {
               return match b {
                 Box { N: 1, In.A: 3, In.B: 2, Out.X.Y: 4 } => 1
                 { In.A: 5 } => 2
@@ -86,7 +87,7 @@ public class FormatterTests
     [InlineData("Größe { Maß.Wert: 1, Maß.Ä: 2 }")]
     public void APathInARecordPattern_RoundTripsAndIsAFixedPoint(string pattern)
     {
-        var source = $"module M\n\npure F(b: Box): Integer\n{{\n  return match b {{\n    {pattern} => 1\n    _ => 0\n  }}\n}}\n";
+        var source = $"module M\n\npure F(b: Box): Integer {{\n  return match b {{\n    {pattern} => 1\n    _ => 0\n  }}\n}}\n";
         Assert.Equal(source, Fmt(source));
         Assert.Equal(Fmt(source), Fmt(Fmt(source)));
         var body = Trulic.Compiler.Syntax.TrulicParser.Parse(source).Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single().Body!;
@@ -104,8 +105,7 @@ public class FormatterTests
         const string expected = """
             module M
 
-            pure F(xs: List<Integer>): Integer
-            {
+            pure F(xs: List<Integer>): Integer {
               let ys = xs.map(x => x + 1)
               return ys.fold(0, (acc, x) => {
                 if (x > 2) {
@@ -123,7 +123,7 @@ public class FormatterTests
     [Fact]
     public void APathInARecordPattern_OnItsOwnLines_KeepsItsLines()
     {
-        const string source = "module M\n\npure F(b: Box): Integer\n{\n  return match b {\n    Box {\n      In.A: 1\n      A: 2\n      In.B: 3\n    } => 1\n    _ => 0\n  }\n}\n";
+        const string source = "module M\n\npure F(b: Box): Integer {\n  return match b {\n    Box {\n      In.A: 1\n      A: 2\n      In.B: 3\n    } => 1\n    _ => 0\n  }\n}\n";
         Assert.Equal(source, Fmt(source));
         Assert.Equal(source, Fmt(Fmt(source)));
     }
@@ -173,15 +173,15 @@ public class FormatterTests
               }
             }
 
-            pure Inc(n: Integer): Integer
+            pure Inc(n: Integer): Integer {
+              return n + 1
+
               verify "adds one" {
                 (1) is 2
                 (1) is not 3
                 (2) == 3
                 (2) != 4
               }
-            {
-              return n + 1
             }
 
             """;
@@ -212,12 +212,10 @@ public class FormatterTests
               }
             }
 
-            pure Inc(n: Integer): Integer
-              verify "adds one" fulfills("SPEC-104-B", "GH-123") {
-                (1) == 2
-              }
-            {
+            pure Inc(n: Integer): Integer {
               return n + 1
+
+              verify "adds one" fulfills("SPEC-104-B", "GH-123") { (1) == 2 }
             }
 
             projection Count handles OrderEvent {
@@ -229,9 +227,7 @@ public class FormatterTests
                 return state with { Total: state.Total + 1 }
               }
 
-              verify "counts" fulfills("REQ-9") {
-                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
-              }
+              verify "counts" fulfills("REQ-9") { [OrderEvent.Placed { Id: 1 }] is { Total: 1 } }
             }
 
             """;
@@ -281,12 +277,10 @@ public class FormatterTests
               X: Integer
             }
 
-            pure Origin(x: Integer): Point
-              verify "origin" {
-                (0) == Point { X: 0 }
-              }
-            {
+            pure Origin(x: Integer): Point {
               return { X: x }
+
+              verify "origin" { (0) == Point { X: 0 } }
             }
 
             """;
@@ -334,10 +328,10 @@ public class FormatterTests
     [Fact]
     public void NoTrailingComma_StaysInlineWhenItFits()
     {
-        var src = "module M\nshape S { A: Integer }\npure F(s: S): S\n  verify \"v\" { (S.X) is { A: 1 } }\n{ return s }\n";
+        var src = "module M\nshape S { A: Integer }\npure F(s: S): S\n{\n  return s\n\n  verify \"v\" { (S.X) is { A: 1 } }\n}\n";
         var output = Fmt(src);
         Assert.Equal(
-            "module M\n\nshape S {\n  A: Integer\n}\n\npure F(s: S): S\n  verify \"v\" {\n    (S.X) is { A: 1 }\n  }\n{\n  return s\n}\n",
+            "module M\n\nshape S {\n  A: Integer\n}\n\npure F(s: S): S {\n  return s\n\n  verify \"v\" { (S.X) is { A: 1 } }\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -348,7 +342,7 @@ public class FormatterTests
         var src = "module M\npure F(a: Decimal, b: Decimal): Decimal { return a * (1.0 - b) }\n";
         var output = Fmt(src);
         Assert.Equal(
-            "module M\n\npure F(a: Decimal, b: Decimal): Decimal\n{\n  return a * (1.0 - b)\n}\n",
+            "module M\n\npure F(a: Decimal, b: Decimal): Decimal {\n  return a * (1.0 - b)\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -359,7 +353,7 @@ public class FormatterTests
         var src = "module M\npure F(a: Integer, b: Integer): Integer { return (a + b) + 1 }\n";
         var output = Fmt(src);
         Assert.Equal(
-            "module M\n\npure F(a: Integer, b: Integer): Integer\n{\n  return a + b + 1\n}\n",
+            "module M\n\npure F(a: Integer, b: Integer): Integer {\n  return a + b + 1\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -426,7 +420,7 @@ public class FormatterTests
         var src = "module M\npure F(x: Integer): Integer {\n  return table (x) {\n    (>= 10) => 1\n    (_) => 0\n  }\n}\n";
         var output = Fmt(src);
         Assert.Equal(
-            "module M\n\npure F(x: Integer): Integer\n{\n  return table (x) {\n    (>= 10) => 1\n    (_) => 0\n  }\n}\n",
+            "module M\n\npure F(x: Integer): Integer {\n  return table (x) {\n    (>= 10) => 1\n    (_) => 0\n  }\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -439,7 +433,7 @@ public class FormatterTests
         var src = "module M\npure F(x: Integer): Integer {\n  return match x {\n    >= 10 => 1\n    _ => 0\n  }\n}\n";
         var output = Fmt(src);
         Assert.Equal(
-            "module M\n\npure F(x: Integer): Integer\n{\n  return match x {\n    >= 10 => 1\n    _ => 0\n  }\n}\n",
+            "module M\n\npure F(x: Integer): Integer {\n  return match x {\n    >= 10 => 1\n    _ => 0\n  }\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -465,8 +459,8 @@ public class FormatterTests
         Assert.Equal(once, twice);
         Assert.Equal(
             "module M\n\nimport A\nimport Z\n\n// c\n"
-            + "pure F(aaaaaaaaaa: Integer, bbbbbbbbbb: Integer, cccccccccc: Integer, dddddddddd: Integer): Integer\n"
-            + "{\n  return aaaaaaaaaa\n}\n",
+            + "pure F(\n  aaaaaaaaaa: Integer,\n  bbbbbbbbbb: Integer,\n  cccccccccc: Integer,\n  dddddddddd: Integer\n): Integer {\n"
+            + "  return aaaaaaaaaa\n}\n",
             once,
             StringComparer.Ordinal);
     }
@@ -490,7 +484,7 @@ public class FormatterTests
     {
         var output = Fmt("module M\npure Ratio(a: Integer, b: Integer): Decimal\n{ return a / b rounded HalfUp to 2 }\n");
         Assert.Equal(
-            "module M\n\npure Ratio(a: Integer, b: Integer): Decimal\n{\n  return a / b rounded HalfUp to 2\n}\n",
+            "module M\n\npure Ratio(a: Integer, b: Integer): Decimal {\n  return a / b rounded HalfUp to 2\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -500,7 +494,7 @@ public class FormatterTests
     {
         var output = Fmt("module M\npure Price(raw: Decimal): Decimal\n{ return raw rounded HalfUp by 0.05 }\n");
         Assert.Equal(
-            "module M\n\npure Price(raw: Decimal): Decimal\n{\n  return raw rounded HalfUp by 0.05\n}\n",
+            "module M\n\npure Price(raw: Decimal): Decimal {\n  return raw rounded HalfUp by 0.05\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -510,7 +504,7 @@ public class FormatterTests
     {
         var output = Fmt("module M\npure Empty(): List<Integer>\n{ return [] }\n");
         Assert.Equal(
-            "module M\n\npure Empty(): List<Integer>\n{\n  return []\n}\n",
+            "module M\n\npure Empty(): List<Integer> {\n  return []\n}\n",
             output,
             StringComparer.Ordinal);
     }

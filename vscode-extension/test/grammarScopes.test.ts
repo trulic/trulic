@@ -326,8 +326,8 @@ describe("P4 — operators inside every body that holds an expression", () => {
   it.each([
     ["a top-level verify block", ['verify "row" {', "  (1) == 1", "}"]],
     [
-      "an attached verify block",
-      ["pure F(): Integer", '  verify "row" {', "    (1) == 1", "  }", "{ return 1; }"],
+      "a verify block in a function body",
+      ["pure F(): Integer {", "  return 1;", "", '  verify "row" {', "    (1) == 1", "  }", "}"],
     ],
     ["an example body", ["shape S {", "  example Draft {", "    Total: 1 == 1", "  }", "}"]],
   ])("scopes `==` in %s", (_name, lines) => {
@@ -848,18 +848,18 @@ describe("P13 — the `verify … forall` header contract", () => {
     expect(scopesOf(all, "rate")[0]).toBe("variable.parameter.trulic");
   });
 
-  it("scopes an attached forall claim between the signature and the body", () => {
+  it("scopes a forall claim last in a function body", () => {
     const all = tokens(
       [
-        "pure Add(a: Decimal, b: Decimal): Decimal",
+        "pure Add(a: Decimal, b: Decimal): Decimal {",
+        "  return a + b;",
+        "",
         '  verify "example" {',
         "    (1.50, 2.50) == 4.00",
         "  }",
         '  verify "commutes" forall (x, y) {',
         "    (x, y) == it(y, x)",
         "  }",
-        "{",
-        "  return a + b;",
         "}",
       ].join("\n"),
     );
@@ -893,7 +893,7 @@ describe("P13 — the `verify … forall` header contract", () => {
     it("declines a header with no label", () => {
       // The formatter always writes a label, and the parser reports a header
       // without one (`NegativeParserTests.VerifyForall_MissingLabel_Fails`).
-      declines("pure Identity(n: Integer): Integer\n  verify forall (n) {\n    (n) == n\n  }\n{ return n; }");
+      declines("pure Identity(n: Integer): Integer {\n  return n;\n\n  verify forall (n) {\n    (n) == n\n  }\n}");
     });
 
     it("declines a `fulfills` argument that is not a string", () => {
@@ -944,13 +944,15 @@ describe("P13 — the `verify … forall` header contract", () => {
     // `src/Trulic.Compiler.Tests.E2E/probes/839-pattern-edge-in-the-value-site-walk/
     // PatternEdge.trulic`, line 58. CI asserts this module is clean.
     const PATTERN_EDGE = [
-      "pure ClassifyUnderAWhere(s: Signal): Integer",
+      "pure ClassifyUnderAWhere(s: Signal): Integer {",
+      "  return 0;",
+      "",
       '  verify "classify is non-negative" forall (s: Signal)',
       "    where (match s { Ready(4 / 2) => 0",
       "      _ => 0 }) == 0 {",
       "    (s) >= 0",
       "  }",
-      "{ return 0; }",
+      "}",
     ].join("\n");
 
     it("scopes the header of the PatternEdge probe", () => {
@@ -1077,12 +1079,12 @@ describe("P13 — the `verify … forall` header contract", () => {
       expect(scopeOf(all, "Integer")).toBe("support.type.primitive.trulic");
     });
 
-    it("declines an inline header, exactly as the `verify` rule does", () => {
-      // The formatter writes a clause on its own line, so the contract does
+    it("declines a block after a statement on its line, exactly as the `verify` rule does", () => {
+      // The formatter writes each block on its own line, so the contract does
       // not claim this layout. Both structural rules anchor to the line start,
       // so both decline. The case pins the parity with `verify`.
-      const proofAll = tokens('pure F(x: Integer): Integer verify "p" forall (x) { (x) == x }\n{ return x; }');
-      const verifyAll = tokens('pure F(x: Integer): Integer verify "v" { (1) == 1 }\n{ return x; }');
+      const proofAll = tokens('pure F(x: Integer): Integer { return x; verify "p" forall (x) { (x) == x } }');
+      const verifyAll = tokens('pure F(x: Integer): Integer { return x; verify "v" { (1) == 1 } }');
       expect(scopeOf(proofAll, "verify")).toBe("keyword.declaration.trulic");
       expect(scopeOf(verifyAll, "verify")).toBe("keyword.declaration.trulic");
     });
@@ -1279,17 +1281,22 @@ describe("P14 — the verify header contract", () => {
   // `Expect(TokenKind.StringLiteral)`. Both verify rules scope that shape.
   const STANDALONE = ['verify "counts the rows" {', "  (1) == 1", "}"].join("\n");
   const ATTACHED = [
-    "pure Add(a: Integer): Integer",
+    "pure Add(a: Integer): Integer {",
+    "  return a + 1;",
+    "",
     '  verify "counts the rows" {',
     "    (1) == 1",
     "  }",
-    "{ return a + 1; }",
+    "}",
   ].join("\n");
 
   it.each([
     ["an example", ["shape S {", "  /// A fixture.", "  example One { Value: 1 }", "}"].join("\n")],
     ["a named transition", ["transitions on Status {", "  /// Advances.", "  Go() { A => B }", "}"].join("\n")],
-    ["a nested verify", ["pure F(): Integer", "  /// Checks F.", '  verify "one" { (1) == 1 }', "{ return 1; }"].join("\n")],
+    ["a nested verify", ["pure F(): Integer {", "  return 1;", "", "  /// Checks F.", '  verify "one" { (1) == 1 }', "}"].join("\n")],
+    ["a forall claim", ["pure F(n: Integer): Integer {", "  return n;", "", "  /// Holds for every n.", '  verify "same" forall (n) { (n) == n }', "}"].join("\n")],
+    ["a tag declaration", ["/// Personal data.", "tag PII propagates"].join("\n")],
+    ["a transitions block", ["shape S {", "  Status: Status", "  /// The lifecycle.", "  transitions on Status {", "    Go: A => B", "  }", "}"].join("\n")],
   ])("scopes a doc comment on %s", (_name, source) => {
     const doc = tokens(source).find((token) => token.text.includes("///"));
     expect(doc).toBeDefined();
@@ -1298,12 +1305,13 @@ describe("P14 — the verify header contract", () => {
 
   it.each([
     ["a standalone header", STANDALONE, "meta.verify.trulic"],
-    ["a header attached to a signature", ATTACHED, "meta.verify.attached.trulic"],
+    ["a header in a function body", ATTACHED, "meta.verify.attached.trulic"],
   ])("scopes %s", (_name, source, context) => {
     const all = tokens(source);
     expect(scopeOf(all, "verify")).toBe("keyword.declaration.verify.trulic");
     expect(scopeOf(all, '"counts the rows"')).toBe("string.quoted.double.title.trulic");
-    expect(scopesOf(all, "{")[0]).toBe("punctuation.section.block.begin.trulic");
+    // The header's brace is the last `{`; a function body's brace takes no scope.
+    expect(scopesOf(all, "{").at(-1)).toBe("punctuation.section.block.begin.trulic");
     expect(scopesOf(all, "}")[0]).toBe("punctuation.section.block.end.trulic");
     expect(allScopesOn(all, "==")).toContain(context);
   });
@@ -1358,14 +1366,16 @@ describe("P14 — the verify header contract", () => {
     expect(scopesOf(all, "}")[0]).toBe("punctuation.section.block.end.trulic");
   });
 
-  it("scopes a `fulfills` list on a header attached to a signature", () => {
+  it("scopes a `fulfills` list on a header in a function body", () => {
     const all = tokens(
       [
-        "pure Add(a: Integer): Integer",
+        "pure Add(a: Integer): Integer {",
+        "  return a + 1;",
+        "",
         '  verify "counts" fulfills("REQ-1") {',
         "    (1) == 2",
         "  }",
-        "{ return a + 1; }",
+        "}",
       ].join("\n"),
     );
     expect(scopeOf(all, "fulfills")).toBe("keyword.other.trulic");

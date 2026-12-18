@@ -8,13 +8,9 @@ rationale {
 }
 
 /// What an order costs with its fee.
-pure Charge(total: Integer): Integer
-  verify "A small order adds the fee" {
-    (99) == 104
-  }
-  verify "A large order costs its total" {
-    (100) == 100
-  }
-{
+pure Charge(total: Integer): Integer {
   return total + Fee(total)
+
+  verify "A small order adds the fee" { (99) == 104 }
+  verify "A large order costs its total" { (100) == 100 }
 }

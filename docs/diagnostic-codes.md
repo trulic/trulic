@@ -28,6 +28,7 @@
 | TRULIC1012 | AmbiguousRoundedOperand |
 | TRULIC1013 | RoundedDivisionByOne |
 | TRULIC1014 | ReservedTransitionForm |
+| TRULIC1015 | VerificationOutOfPlace |
 
 ## 2xxx — Semantic analysis (types, traits, transitions, entities)
 
@@ -231,6 +232,7 @@
 | TRULIC2209 | VariantsHolderSpelling |
 | TRULIC2210 | ConstantCycle |
 | TRULIC2211 | ConstantWithoutValue |
+| TRULIC2212 | VerificationBeforeBody |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

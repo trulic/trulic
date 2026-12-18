@@ -1,0 +1,7 @@
+module Test.Header
+
+pure Double(n: Integer): Integer
+  verify "doubles" { (2) == 4 }
+{
+  return n * 2
+}

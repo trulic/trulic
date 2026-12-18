@@ -17,13 +17,14 @@ shape Order {
 }
 
 pure Label(order: Order): String
-  verify "every channel has a label" {
-    (Order { Channel: Channel.Phone }) == "call_center"
-  }
 {
   return match order.Channel {
     Web => "online"
     Store => "in store"
     Phone => order.Channel.Text
+  }
+
+  verify "every channel has a label" {
+    (Order { Channel: Channel.Phone }) == "call_center"
   }
 }

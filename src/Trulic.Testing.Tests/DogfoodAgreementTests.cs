@@ -62,7 +62,7 @@ public class DogfoodAgreementTests
             "src/Trulic.Testing.Tests/Dogfood/Broken",
             [UncoveredBranch, SkippedMutation])
     {
-        public const string UncoveredBranch = "TRULIC3005 Dogfood.BrokenCorpus.Pricing.Fee (18,25)";
+        public const string UncoveredBranch = "TRULIC3005 Dogfood.BrokenCorpus.Pricing.Fee (11,25)";
         public const string SkippedMutation = "Mutation skipped Dogfood.BrokenCorpus.Pricing.Fee";
     }
 
@@ -136,8 +136,8 @@ public class DogfoodAgreementTests
 
         Assert.Equal(
             [
-                new BuildCheckRow(Broken.UncoveredBranch, "Failed", pricing, 18, 25),
-                new BuildCheckRow(Broken.SkippedMutation, "Failed", pricing, 15, 5),
+                new BuildCheckRow(Broken.UncoveredBranch, "Failed", pricing, 11, 25),
+                new BuildCheckRow(Broken.SkippedMutation, "Failed", pricing, 14, 38),
             ],
             _broken.CliBuildChecks);
         Assert.Equal(new TrxSummary("Failed", Total: 4, Passed: 1, Failed: 3, Error: 0, NotExecuted: 0), _broken.CliSummary);

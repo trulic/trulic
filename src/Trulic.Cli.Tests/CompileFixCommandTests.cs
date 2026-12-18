@@ -62,18 +62,19 @@ public sealed class CompileFixCommandTests : IDisposable
             pure Size(n: Integer): Integer
                 rejects E
                 check n > 10 rejects E.Small
+            {
+                return {{decision}} {
+                    {{first}} => 2
+                    {{middle}} => 1
+                    {{fallback}} => 0
+                }
+
                 verify "sizes" {
                     (12) == 2
                     (10) rejects E.Small
                 }
                 verify "always two" forall (n) where n > 10 {
                     (n) == 2
-                }
-            {
-                return {{decision}} {
-                    {{first}} => 2
-                    {{middle}} => 1
-                    {{fallback}} => 0
                 }
             }
 
@@ -85,7 +86,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.True(exit == 0, output);
         Assert.Equal(["Build passed."], CliCommandHarness.DiagnosticsAndVerdict(output));
         var lines = output.ReplaceLineEndings("\n").Split('\n');
-        Assert.Equal("  PASS Size.trulic(14,5) forall_Size_always_two",
+        Assert.Equal("  PASS Size.trulic(21,5) forall_Size_always_two",
             Assert.Single(lines, line => line.Contains("forall_Size_", StringComparison.Ordinal)));
         Assert.Equal("       No admitted input selects this arm. The decision needs it to cover the full input domain.",
             Assert.Single(lines, line => line.Contains("No admitted input", StringComparison.Ordinal)));
@@ -112,23 +113,25 @@ public sealed class CompileFixCommandTests : IDisposable
             module Dup
             error E { Bad }
             pure F(n: Integer): Integer rejects E
-              verify "f" { (1) == 1
-                (2) rejects E.Bad }
             {
               if (n == 2) { reject E.Bad }
               return n
+
+              verify "f" { (1) == 1
+                (2) rejects E.Bad }
             }
             """;
         const string second = """
             module Dup
             error W { Worse }
             pure G(n: Integer, k: Integer): Integer rejects W
-              verify "g" { (n: 1, k: 1) == 1
-                (n: 1, k: 9) rejects W.Worse }
             {
               let m = k
               if (m == 9) { reject W.Worse }
               return n
+
+              verify "g" { (n: 1, k: 1) == 1
+                (n: 1, k: 9) rejects W.Worse }
             }
             """;
         var unique = first.Replace("module Dup", "module Unique", StringComparison.Ordinal);
@@ -179,9 +182,9 @@ public sealed class CompileFixCommandTests : IDisposable
         var header = "module Test.AdviceOrder\nerror E { A, B }\npure F(n: Integer): Integer rejects E\n";
         var zero = includeZero ? "(0) == 0\n" : "";
         var rows = $"verify \"f\" {{ {zero}(1) == 1\n({firstRejection}) rejects E.A\n({secondRejection}) rejects E.B }}\n";
-        var path = Write("p.trulic", header + rows + $"{{ {guards} return n; }}");
+        var path = Write("p.trulic", header + $"{{ {guards} return n;\n" + rows + "}");
         var expected = header + $"check {firstCondition} rejects E.A\ncheck {secondCondition} rejects E.B\n"
-            + rows + "{ return n; }";
+            + "{ return n;\n" + rows + "}";
         Assert.Equal(0, RunFix().ExitCode);
         Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output, File.ReadAllText(path));
         Assert.Equal(0, RunFix("--check").ExitCode);
@@ -199,14 +202,15 @@ public sealed class CompileFixCommandTests : IDisposable
             module P.Body
             error E { A, B }
             pure F(n: Integer): Integer rejects E
-              verify "f" { (1) == 1
-                (2) rejects E.A
-                (3) rejects E.B }
             {
               if (n == 2) { reject E.A }
               let m = n + 1
               if (m == 4) { reject E.B }
               return n
+
+              verify "f" { (1) == 1
+                (2) rejects E.A
+                (3) rejects E.B }
             }
             """;
         var path = Write("p.trulic", source);
@@ -225,11 +229,12 @@ public sealed class CompileFixCommandTests : IDisposable
             error E { Bad }
             pure F(s: String): String
               rejects E
-              verify "f" { ("b") == "b"
-                ("") rejects E.Bad }
             {
               if (s.Length() == 0) { reject E.Bad }
               return s
+
+              verify "f" { ("b") == "b"
+                ("") rejects E.Bad }
             }
             """;
         const string expected = """
@@ -238,9 +243,12 @@ public sealed class CompileFixCommandTests : IDisposable
             pure F(s: String): String
               rejects E
               check s.Length != 0 rejects E.Bad
+            {
+              return s
+
               verify "f" { ("b") == "b"
                 ("") rejects E.Bad }
-            { return s }
+            }
             """;
         var path = Write("p.trulic", source);
         Assert.Equal(0, RunFix().ExitCode);
@@ -265,12 +273,13 @@ public sealed class CompileFixCommandTests : IDisposable
         pure F(s: String): String
           rejects E
           check s != "" rejects s.contains("a")
-          verify "f" {
-            ("b") == "b"
-          }
         {
           if (s == "x") { reject s.startsWith("x") }
           return s
+
+          verify "f" {
+            ("b") == "b"
+          }
         }
         """;
 
@@ -290,39 +299,45 @@ public sealed class CompileFixCommandTests : IDisposable
             module Test.Library
             error E { Bad }
             pure Copy(e: E): E
+            {
+              return e
+
               verify "copy" { (E.Bad) == E.Bad }
-            { return e }
+            }
             """;
         const string guarded = """
             module Test.Guard
             import Test.Library as L
             pure Free(n: Integer): Integer
-              verify "free" { (1) == 1 }
             {
               if (n == 7) { reject L.Copy(L.E.Bad) }
               return n
+
+              verify "free" { (1) == 1 }
             }
             pure Claused(n: Integer): Integer
               rejects L.E
+            {
+              if (n == 7) { reject L.Copy(L.E.Bad) }
+              return n
+
               verify "ok" {
                 (1) == 1
                 (7) rejects L.E.Bad
               }
-            {
-              if (n == 7) { reject L.Copy(L.E.Bad) }
-              return n
             }
             """;
         const string rewritten = """
             pure Claused(n: Integer): Integer
               rejects L.E
               check n != 7 rejects L.Copy(L.E.Bad)
+            {
+              return n
+
               verify "ok" {
                 (1) == 1
                 (7) rejects L.E.Bad
               }
-            {
-              return n
             }
             """;
         Write("Lib.trulic", library);
@@ -344,7 +359,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(new[]
         {
             "  ERR TRULIC3004 p.trulic(5,25): " + message,
-            "  ERR TRULIC3004 p.trulic(10,26): " + message,
+            "  ERR TRULIC3004 p.trulic(7,26): " + message,
             "  ERR TRULIC3003 p.trulic(3,1): Rejection variant 'Bad' is declared in 'E' but never used in function 'F'",
             "Build aborted due to compilation errors.",
         }, CliCommandHarness.DiagnosticsAndVerdict(output));
@@ -368,15 +383,16 @@ public sealed class CompileFixCommandTests : IDisposable
 
             pure F(n: Integer): Integer
               rejects Code.Worse
-              verify "f" {
-                (1) == 1
-                (7) rejects Code.Worse
-              }
             {
               if (n == 7) {
                 reject Worse("x")
               }
               return n
+
+              verify "f" {
+                (1) == 1
+                (7) rejects Code.Worse
+              }
             }
             """;
         Write("p.trulic", source.Replace("reject Worse(", $"reject {member}(", StringComparison.Ordinal));
@@ -384,7 +400,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(new[]
         {
-            "  ERR TRULIC2172 p.trulic(19,12): 'Code.Worse' gets its message from the check that declares it. Write the member alone, without arguments.",
+            "  ERR TRULIC2172 p.trulic(15,12): 'Code.Worse' gets its message from the check that declares it. Write the member alone, without arguments.",
             "Build aborted due to compilation errors.",
         }, CliCommandHarness.DiagnosticsAndVerdict(output));
     }
@@ -399,12 +415,12 @@ public sealed class CompileFixCommandTests : IDisposable
     public void MemberClauseFieldFixProducesALegalCheck(string value, bool substituted)
     {
         var declarations = "module Test.Guard\nerror E { Bad }\nshape Inner { Err: E }\nshape Box { Err: E, Inner: Inner }\n"
-            + "pure GetBox(n: Integer): Box verify \"box\" { (7) == Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } } { return Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } }\n";
+            + "pure GetBox(n: Integer): Box {\n  return Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }\n\n  verify \"box\" { (7) == Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } }\n}\n";
         var signature = "pure F(n: Integer, b: Box): Integer rejects E.Bad\n";
         var rows = "verify \"f\" { (1, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) == 1\n(7, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) rejects E.Bad }\n";
-        var path = Write("Guard.trulic", declarations + signature + rows + "{\n" + (substituted ? "let local = " + value + ";\n" : "")
-            + "if (n == 7) { reject " + (substituted ? "local" : value) + "; }\nreturn n; }");
-        var expected = Trulic.Compiler.Formatting.Formatter.Format(declarations + signature + "check n != 7 rejects " + value + "\n" + rows + "{ return n; }").Output;
+        var path = Write("Guard.trulic", declarations + signature + "{\n" + (substituted ? "let local = " + value + ";\n" : "")
+            + "if (n == 7) { reject " + (substituted ? "local" : value) + "; }\nreturn n;\n" + rows + "}");
+        var expected = Trulic.Compiler.Formatting.Formatter.Format(declarations + signature + "check n != 7 rejects " + value + "\n{ return n;\n" + rows + "}").Output;
         var first = RunFix();
         Assert.True(first.ExitCode == 0, first.Output);
         Assert.Equal(expected, File.ReadAllText(path));
@@ -420,8 +436,8 @@ public sealed class CompileFixCommandTests : IDisposable
     [InlineData(true)]
     public void ParameterReject_PreservesTheGuard(bool substituted)
     {
-        var source = "module Test.Guard\nerror E { Bad }\npure F(n: Integer, e: E): Integer rejects E\nverify \"f\" { (1, E.Bad) == 1\n(7, E.Bad) rejects E.Bad }\n{\n"
-            + (substituted ? "let local = e;\n" : "") + "if (n == 7) { reject " + (substituted ? "local" : "e") + "; }\nreturn n; }";
+        var source = "module Test.Guard\nerror E { Bad }\npure F(n: Integer, e: E): Integer rejects E\n{\n"
+            + (substituted ? "let local = e;\n" : "") + "if (n == 7) { reject " + (substituted ? "local" : "e") + "; }\nreturn n;\nverify \"f\" { (1, E.Bad) == 1\n(7, E.Bad) rejects E.Bad }\n}";
         var path = Write("Guard.trulic", source);
         var expected = Trulic.Compiler.Formatting.Formatter.Format(source).Output;
         var first = RunFix();
@@ -440,8 +456,8 @@ public sealed class CompileFixCommandTests : IDisposable
     public void RefusedAliasApplications_ArePreservedByFix(bool imported, string application)
     {
         const string source = "module Test.Fix\ntype Code: Integer check value > 0 rejects Worse verify \"c\" { (1) == 1\n(0) rejects Worse }\n"
-            + "pure F(n: Integer): Integer rejects Code.Worse verify \"f\" { (1) == 1\n(7) rejects Code.Worse } "
-            + "{ if (n == 7) { reject Code.Worse {}; } return n; }";
+            + "pure F(n: Integer): Integer rejects Code.Worse "
+            + "{ if (n == 7) { reject Code.Worse {}; } return n;\nverify \"f\" { (1) == 1\n(7) rejects Code.Worse } }";
         var input = source;
         if (imported)
         {
@@ -463,8 +479,11 @@ public sealed class CompileFixCommandTests : IDisposable
         const string source = """
             module FixBudget
             pure F(x: Rational, flag: Boolean): Rational
+            {
+              if (flag) { return x rounded Floor to 2000 } return 0
+
               verify "zero" { (1, false) == 0 }
-            { if (flag) { return x rounded Floor to 2000 } return 0 }
+            }
             """;
         var path = Write("Budget.trulic", source);
         var expected = Trulic.Compiler.Formatting.Formatter.Format(source).Output;
@@ -489,7 +508,7 @@ public sealed class CompileFixCommandTests : IDisposable
                 }
 
             """;
-        if (collision) source += "\npure Item(_flag: Boolean): Integer\n    verify \"function\" {\n        (false) == 0\n    }\n{\n    return 0\n}\n";
+        if (collision) source += "\npure Item(_flag: Boolean): Integer\n{\n    return 0\n\n    verify \"function\" {\n        (false) == 0\n    }\n}\n";
         source = Assert.IsType<string>(Trulic.Compiler.Formatting.Formatter.Format(source).Output);
         var path = Write("a.trulic", source);
         Write("trulic.json", "{}");
@@ -516,7 +535,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal("Build failed.", lines[3]);
         Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
         var expectedRow = $"({untakenWitness}) == ___";
-        Assert.Equal(source.Replace("        (1) == 1", $"        (1) == 1\n        {expectedRow}", StringComparison.Ordinal).ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal(source.Replace("    verify \"positive\" { (1) == 1 }", $"    verify \"positive\" {{\n        (1) == 1\n        {expectedRow}\n    }}", StringComparison.Ordinal).ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
         var blankCol = "        ".Length + expectedRow.IndexOf("___", StringComparison.Ordinal) + 1;
         var (after, afterOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
         Assert.Equal(1, after);
@@ -599,11 +618,12 @@ public sealed class CompileFixCommandTests : IDisposable
             module M
 
             pure Margin(revenue: Decimal, n: Integer, cost: Decimal): Decimal
+            {
+              return revenue - cost
+
               verify "row" {
                 (1000.0, 3, 600.0) == 400.0
               }
-            {
-              return revenue - cost
             }
             """);
         if (severity is not null)
@@ -625,9 +645,10 @@ public sealed class CompileFixCommandTests : IDisposable
             module M
 
             contextual Sum(a: Integer, b: Integer): Integer using [Moment]
-              verify "row" { (1, 2, "2026-01-01T00:00:00Z") == 3 }
             {
               return a + b
+
+              verify "row" { (1, 2, "2026-01-01T00:00:00Z") == 3 }
             }
             """);
 
@@ -639,11 +660,10 @@ public sealed class CompileFixCommandTests : IDisposable
 
             contextual Sum(a: Integer, b: Integer): Integer
                 using [Moment]
-                verify "row" {
-                    (a: 1, b: 2, Moment: "2026-01-01T00:00:00Z") == 3
-                }
             {
                 return a + b
+
+                verify "row" { (a: 1, b: 2, Moment: "2026-01-01T00:00:00Z") == 3 }
             }
 
             """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
@@ -658,22 +678,25 @@ public sealed class CompileFixCommandTests : IDisposable
             module M
 
             pure Add(left: Integer, right: Integer): Integer
+            {
+              return left + right
+
               verify "row" {
                 (((1 + /* keep this comment */ 2)), ((3))) == 6
               }
-            { return left + right }
+            }
             """);
 
         Assert.Equal((0, "  fixed grouped.trulic (2 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
         Assert.Equal("""
             module M
 
-            pure Add(left: Integer, right: Integer): Integer
+            pure Add(left: Integer, right: Integer): Integer {
+                return left + right
+
                 verify "row" {
                     (left: 1 + 2, right: 3) == 6  /* keep this comment */
                 }
-            {
-                return left + right
             }
 
             """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
@@ -693,11 +716,17 @@ public sealed class CompileFixCommandTests : IDisposable
               Paid
             }
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "row" { (1) == 2 }
-            { return n * 2 }
+            }
             pure Pick(left: {{type}}, right: {{type}}): {{type}}
+            {
+              return left
+
               verify "row" { ((({{left}})), (({{right}}))) == {{left}} }
-            { return left }
+            }
             """;
         var intended = source.Replace($"((({left})), (({right})))",
             $"(left: (({left})), right: (({right})))", StringComparison.Ordinal);
@@ -719,9 +748,10 @@ public sealed class CompileFixCommandTests : IDisposable
             module M
 
             contextual At(n: Integer): Instant using [Moment]
-              verify "row" { (n: 1, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
             {
               return Moment
+
+              verify "row" { (n: 1, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
             }
             """);
 
@@ -808,12 +838,7 @@ public sealed class CompileFixCommandTests : IDisposable
     private const string DeadElse = """
         module M
 
-        pure Sign(n: Integer): Integer
-            verify "signs" {
-                (-3) == -1
-                (4) == 1
-            }
-        {
+        pure Sign(n: Integer): Integer {
             if (n < 0) {
                 return -1
             } else {
@@ -822,6 +847,11 @@ public sealed class CompileFixCommandTests : IDisposable
                 } else {
                     return 0
                 }
+            }
+
+            verify "signs" {
+                (-3) == -1
+                (4) == 1
             }
         }
 
@@ -863,12 +893,12 @@ public sealed class CompileFixCommandTests : IDisposable
     private const string ClaimOnly = """
         module N
 
-        pure Same(n: Integer): Integer
+        pure Same(n: Integer): Integer {
+            return n
+
             verify "is itself" forall (n: Integer) {
                 (n) == n
             }
-        {
-            return n
         }
 
         """;
@@ -877,11 +907,12 @@ public sealed class CompileFixCommandTests : IDisposable
         module N
 
         pure Same(z: Integer, b: Integer, a: Integer): Integer
+        {
+            return b
+
             verify "scope" fulfills("REQ-1310") forall (b) where a >= 0 {
                 (z, b, a) == b
             }
-        {
-            return b
         }
 
         """;
@@ -922,10 +953,13 @@ public sealed class CompileFixCommandTests : IDisposable
             module App
             import Lib { Holder }
             pure Keep(V: Integer, omitted: Integer, h: Holder): Holder
+            {
+              return h
+
               verify "scope" forall (h) {
                 (V: 0, omitted: 0, h: h) is { V >= omitted }
               }
-            { return h }
+            }
             """);
 
         var (exit, _) = RunFix();
@@ -942,10 +976,13 @@ public sealed class CompileFixCommandTests : IDisposable
         var path = Write("a.trulic", """
             module N
             pure Use(omitted: Integer, listed: Integer): Boolean
+            {
+              return true
+
               verify "scope" forall (listed) {
                 (omitted: 0, listed: listed) == Map<Integer, Integer> { omitted: listed }
               }
-            { return true }
+            }
             """);
 
         var (exit, _) = RunFix();
@@ -993,16 +1030,16 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal("""
             module M
 
-            pure Sign(n: Integer): Integer
-                verify "signs" {
-                    (-3) == -1
-                    (4) == 1
-                }
-            {
+            pure Sign(n: Integer): Integer {
                 if (n < 0) {
                     return -1
                 } else {
                     return 1
+                }
+
+                verify "signs" {
+                    (-3) == -1
+                    (4) == 1
                 }
             }
 
@@ -1014,16 +1051,14 @@ public sealed class CompileFixCommandTests : IDisposable
     private static readonly string UntakenThen = """
         module M
 
-        pure Sign(n: Integer): Integer
-            verify "sign" {
-                (0) == 1
-            }
-        {
+        pure Sign(n: Integer): Integer {
             if (n < 0) {
                 return -1
             } else {
                 return 1
             }
+
+            verify "sign" { (0) == 1 }
         }
 
         """.ReplaceLineEndings("\n");
@@ -1052,7 +1087,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(2, redLines.Length);
         var redMatch = System.Text.RegularExpressions.Regex.Match(
             redLines[0],
-            @"^  ERR TRULIC3005 a\.trulic\(8,16\): Sign: then branch of `if \(n < 0\)` \(line 8\) is reached by no verify row\. The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected\s*value is yours to state$");
+            @"^  ERR TRULIC3005 a\.trulic\(4,16\): Sign: then branch of `if \(n < 0\)` \(line 4\) is reached by no verify row\. The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected\s*value is yours to state$");
         Assert.True(redMatch.Success, $"Unexpected diagnostic:\n{redLines[0]}");
         var witness = long.Parse(redMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         Assert.True(witness < 0);
@@ -1062,16 +1097,16 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal($$"""
             module M
 
-            pure Sign(n: Integer): Integer
-                verify "sign" {
-                    (0) == 1
-                    ({{witness}}) == ___
-                }
-            {
+            pure Sign(n: Integer): Integer {
                 if (n < 0) {
                     return -1
                 } else {
                     return 1
+                }
+
+                verify "sign" {
+                    (0) == 1
+                    ({{witness}}) == ___
                 }
             }
 
@@ -1083,7 +1118,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(1, compiled);
         Assert.Equal(
             [
-                $"  ERR TRULIC2002 a.trulic(6,{blankCol}): '___' is the blank of a suggested row: state the value this row expects",
+                $"  ERR TRULIC2002 a.trulic(12,{blankCol}): '___' is the blank of a suggested row: state the value this row expects",
                 "Build aborted due to compilation errors.",
             ],
             CliCommandHarness.DiagnosticsAndVerdict(compileOutput));
@@ -1104,13 +1139,14 @@ public sealed class CompileFixCommandTests : IDisposable
             module M
 
             pure Sign(n: Integer): Integer
-                verify "sign" { (0) == 1 }
             {
                 if (n < 0) {
                     return -1
                 } else {
                     return 1
                 }
+
+                verify "sign" { (0) == 1 }
             }
 
             """);
@@ -1122,8 +1158,8 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.True(rowMatch.Success, $"Expected a suggested row in:\n{fixedText}");
         var witness = long.Parse(rowMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         Assert.True(witness < 0);
-        Assert.Equal(UntakenThen.Replace("        (0) == 1\n", $"        (0) == 1\n        ({witness}) == ___\n", StringComparison.Ordinal)
-                .ReplaceLineEndings("\n"),
+        Assert.Equal(UntakenThen.Replace("    verify \"sign\" { (0) == 1 }\n",
+                $"    verify \"sign\" {{\n        (0) == 1\n        ({witness}) == ___\n    }}\n", StringComparison.Ordinal),
             fixedText);
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
     }
@@ -1136,7 +1172,7 @@ public sealed class CompileFixCommandTests : IDisposable
 
         Assert.Equal(0, RunFix().ExitCode);
         var text = File.ReadAllText(path).ReplaceLineEndings("\n");
-        var expected = UntakenThen.ReplaceLineEndings("\n");
+        var expected = UntakenThen.Replace("    verify \"sign\" { (0) == 1 }\n", "    verify \"sign\" {\n        (0) == 1\n    }\n", StringComparison.Ordinal);
         Assert.Equal(expected, System.Text.RegularExpressions.Regex.Replace(text, @"        \(-[0-9]+\) == ___\n", ""));
         Assert.NotEqual(expected, text);
     }
@@ -1400,11 +1436,12 @@ public sealed class CompileFixCommandTests : IDisposable
             module R.E
 
             pure Uses(l: Line): Decimal
+            {
+              return l.Price
+
               verify "uses" {
                 (Line { Price: 1.0 }) == 1.0
               }
-            {
-              return l.Price
             }
 
             """);
@@ -1436,13 +1473,14 @@ public sealed class CompileFixCommandTests : IDisposable
             }
 
             pure Kind(c: ColumnType): String
-              verify "names" { (ColumnType.DateTime) == "dt" }
-              verify "others" { (ColumnType.Text) == "other" }
             {
               return match c {
                 DateTime => "dt"
                 _ => "other"
               }
+
+              verify "names" { (ColumnType.DateTime) == "dt" }
+              verify "others" { (ColumnType.Text) == "other" }
             }
             """
         },
@@ -1457,13 +1495,14 @@ public sealed class CompileFixCommandTests : IDisposable
             }
 
             pure Name(p: Precision): String
-              verify "names" { (Precision.DateTime) == "dt" }
-              verify "others" { (Precision.Date) == "d" }
             {
               return match p {
                 DateTime => "dt"
                 Date => "d"
               }
+
+              verify "names" { (Precision.DateTime) == "dt" }
+              verify "others" { (Precision.Date) == "d" }
             }
             """
         },
@@ -1498,9 +1537,10 @@ public sealed class CompileFixCommandTests : IDisposable
             module M
 
             pure Echo(DateTime: String): String
-              verify "echo" { ("x") == "x" }
             {
               return DateTime
+
+              verify "echo" { ("x") == "x" }
             }
             """
         },
@@ -1510,9 +1550,10 @@ public sealed class CompileFixCommandTests : IDisposable
             module M
 
             pure Echo(xs: List<String>): List<String>
-              verify "echo" { (["x"]) == ["x"] }
             {
               return xs.map(DateTime => DateTime)
+
+              verify "echo" { (["x"]) == ["x"] }
             }
             """
         },
@@ -1547,12 +1588,13 @@ public sealed class CompileFixCommandTests : IDisposable
             }
 
             pure Make(Status: Status, Count: Integer): Status
-              verify "ready" { (Status.Draft, 2) == Status.Ready(2) }
             {
               return match Status {
                 Draft => Status.Ready(Count)
                 _ => Status
               }
+
+              verify "ready" { (Status.Draft, 2) == Status.Ready(2) }
             }
             """);
 
@@ -1737,15 +1779,16 @@ public sealed class CompileFixCommandTests : IDisposable
             module M
 
             pure Sizes(names: List<String>): Integer
-              verify "sizes" {
-                (["ab", "c"]) == 3
-                ([]) == 0
-              }
             {
               if (names.reverse.head() == None) {
                 return 0
               }
               return names.length() + names.reverse.head().Value.length
+
+              verify "sizes" {
+                (["ab", "c"]) == 3
+                ([]) == 0
+              }
             }
             """);
         var (check, checkOutput) = RunFix("--check");
@@ -1772,27 +1815,29 @@ public sealed class CompileFixCommandTests : IDisposable
 
             pure Risky(n: Integer): Integer
               rejects E
-              verify "risky" {
-                (1) == 1
-                (-1) rejects E.Neg
-              }
             {
               if (n < 0) {
                 reject E.Neg
               }
               return n
+
+              verify "risky" {
+                (1) == 1
+                (-1) rejects E.Neg
+              }
             }
 
             pure Host(n: Integer): Integer
-              verify "host" {
-                (1) == 2
-                (-1) == 0
-              }
             {
               let r = Risky(n)
               return match r {
                 Neg => 0
                 v => v + 1
+              }
+
+              verify "host" {
+                (1) == 2
+                (-1) == 0
               }
             }
             """);

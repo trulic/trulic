@@ -34,13 +34,14 @@ public sealed class GuideSearchTests : IDisposable
         pure Allocate(total: Rational, _pin: @Restricted Integer): Rational
           rejects SplitError
           check total >= 0.0 rejects SplitError.Negative
+        {
+          return total / 2.0 rounded Floor by 0.01
+
           verify "the first recipient gets the cent" {
             (0.01, 7845123) == 0.0
             (0.05, 7845124) == 0.03
             (-1.0, 1) rejects SplitError.Negative
           }
-        {
-          return total / 2.0 rounded Floor by 0.01
         }
         """;
 
@@ -53,12 +54,13 @@ public sealed class GuideSearchTests : IDisposable
         pure Allocate(total: Rational): Rational
           rejects SplitError
           check total >= 0.0 rejects SplitError.Negative
+        {
+          return total - (total / 2.0 rounded Floor by 0.01)
+
           verify "the first recipient gets the cent" {
             (0.01) == 0.01
             (-1.0) rejects SplitError.Negative
           }
-        {
-          return total - (total / 2.0 rounded Floor by 0.01)
         }
 
         error Fault { Bad }

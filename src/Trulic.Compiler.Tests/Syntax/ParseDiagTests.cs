@@ -82,13 +82,14 @@ public class ParseDiagTests
             contextual SubmitOrder(order: String): String
               rejects OrderError
               using [Moment]
+            {
+              return "submitted"
+
               verify "emits event" {
                 ("draft", Moment: "2026-01-20T12:00:00Z")
                   == "submitted"
                   emits [OrderEvent.OrderSubmitted { OrderId: "aaa" }]
               }
-            {
-              return "submitted"
             }
             """);
     }
@@ -186,12 +187,13 @@ public class ParseDiagTests
             module Test.Diag
             contextual Audit(userId: String): String
               using [Moment, CauseId]
+            {
+              return userId
+
               verify "Audit stamp" {
                 ("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001")
                   == "user-1"
               }
-            {
-              return userId
             }
             """);
     }
@@ -373,19 +375,20 @@ public class ParseDiagTests
               example Widget { Name: "Widget" }
             }
             pure FirstPage(products: List<Product>): Page<Product>
-              verify "First page envelope" {
-                ([Product.Widget]) is {
-                  PageNumber: 1,
-                  PageSize: 50,
-                  TotalCount: 1,
-                }
-              }
             {
               return Page<Product> {
                 Items: products,
                 PageNumber: 1,
                 PageSize: 50,
                 TotalCount: products.Length,
+              }
+
+              verify "First page envelope" {
+                ([Product.Widget]) is {
+                  PageNumber: 1,
+                  PageSize: 50,
+                  TotalCount: 1,
+                }
               }
             }
             """);
@@ -402,11 +405,12 @@ public class ParseDiagTests
               example Widget { Name: "Widget" }
             }
             pure Count(products: List<Product>): Integer
+            {
+              return products.Length
+
               verify "count" {
                 ([Product.Widget]) == 1
               }
-            {
-              return products.Length
             }
             """);
     }
@@ -426,11 +430,12 @@ public class ParseDiagTests
               }
             }
             pure AttachmentSize(a: Attachment): Integer
+            {
+              return a.Content.Length
+
               verify "Attachment size" {
                 (Attachment.Tiny) == 2
               }
-            {
-              return a.Content.Length
             }
             """);
     }
@@ -519,11 +524,12 @@ public class ParseDiagTests
             module Test.Diag
             tag PII propagates
             pure Extract(email: @PII String): String
+            {
+              return email
+
               verify "Extract domain keeps PII tag" {
                 ("alice@example.com") is "example.com" tagged [@PII]
               }
-            {
-              return email
             }
             """);
     }
@@ -663,11 +669,12 @@ public class ParseDiagTests
               Y: Integer
             }
             pure Origin(): Point
+            {
+              return Point { X: 0, Y: 0 }
+
               verify "origin" {
                 () is { X: 0, Y: 0 }
               }
-            {
-              return Point { X: 0, Y: 0 }
             }
             """);
     }
@@ -684,11 +691,12 @@ public class ParseDiagTests
               example Widget { Name: "W" }
             }
             pure Count(ps: List<Product>): Integer
+            {
+              return ps.Length
+
               verify "count" {
                 ([Product.Widget]) == 1
               }
-            {
-              return ps.Length
             }
             """);
     }
@@ -781,12 +789,13 @@ public class ParseDiagTests
             module Test.Diag
             contextual CreateAuditStamp(userId: String): String
               using [Moment, CauseId]
+            {
+              return userId
+
               verify "Audit stamp" {
                 ("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001")
                   == "user-1"
               }
-            {
-              return userId
             }
             """);
     }
@@ -933,14 +942,15 @@ public class ParseDiagTests
             union Evt { Happened(Id: String) }
             contextual Fn(id: String): String
               using [Moment]
+            {
+              emit Evt.Happened(id)
+              return "done"
+
               verify "emits event" {
                 ("x", Moment: "2026-01-01T00:00:00Z")
                   == "done"
                   emits [Evt.Happened { Id: "x" }]
               }
-            {
-              emit Evt.Happened(id)
-              return "done"
             }
             """);
     }

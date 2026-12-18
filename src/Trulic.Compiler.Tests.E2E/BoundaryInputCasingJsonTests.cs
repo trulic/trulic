@@ -79,12 +79,13 @@ public sealed class BoundaryInputCasingJsonTests
 
             pure Ship(qty: Quantity): Receipt rejects OrderError
               check qty <= 10 rejects OrderError.LimitExceeded
+            {
+              return Receipt { Units: qty }
+
               verify "per order limit" {
                 (11) rejects OrderError.LimitExceeded
                 (3) is { Units: 3 }
               }
-            {
-              return Receipt { Units: qty }
             }
             """, config: null, extraHostSources: """
             using Trulic.Runtime;
@@ -1093,14 +1094,16 @@ public sealed class BoundaryInputCasingJsonTests
             }
 
             pure CountTickets(ts: List<Ticket>): Integer
-              verify "count" { ([]) == 0 }
             {
               return ts.Length
+
+              verify "count" { ([]) == 0 }
             }
             pure CountStates(ts: List<State>): Integer
-              verify "states" { ([State.Paid]) == 1 }
             {
               return ts.Length
+
+              verify "states" { ([State.Paid]) == 1 }
             }
             pure HasTag(t: Tag): Boolean {
               return match t {
@@ -1109,37 +1112,42 @@ public sealed class BoundaryInputCasingJsonTests
               }
             }
             pure HasLabel(t: Labelled): Boolean
-              verify "label" { (Ticket { State: State.Paid, Label: "a" }) == true }
             {
               return t.Label != ""
+
+              verify "label" { (Ticket { State: State.Paid, Label: "a" }) == true }
             }
             pure CanShip(s: State): Boolean
-              verify "paid" { (State.Paid) == true }
             {
               return s != State.Cancelled
+
+              verify "paid" { (State.Paid) == true }
             }
             pure Coupon(code: String): Boolean
-              verify "code" { ("abc") == true }
             {
               return code != ""
+
+              verify "code" { ("abc") == true }
             }
             pure Decide(t: Ticket): Boolean rejects Refusal
               check CanShip(t.State) rejects Refusal.Closed
+            {
+              return Coupon(t.Label)
+
               verify "decision" {
                 (Ticket { State: State.Paid, Label: "a" }) == true
                 (Ticket { State: State.Cancelled, Label: "a" }) rejects Refusal.Closed
               }
-            {
-              return Coupon(t.Label)
             }
             pure Submit(n: Integer, input: Box<List<Request>>): Integer rejects Refusal
               check n > 0 rejects Refusal.Closed
+            {
+              return n
+
               verify "submit" {
                 (1, Box { Item: [Request.Ship(Ticket { State: State.Paid, Label: "a" })] }) == 1
                 (0, Box { Item: [Request.Ship(Ticket { State: State.Paid, Label: "a" })] }) rejects Refusal.Closed
               }
-            {
-              return n
             }
             """, null, """
             using System;

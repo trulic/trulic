@@ -43,19 +43,21 @@ public class AliasMixingAnalyzerTests
             type Feet: Integer
 
             pure Add(a: Meters, b: Meters): Integer
+            {
+              return a + b
+
               verify "adds" {
                 (1, 1) == 2
               }
-            {
-              return a + b
             }
 
             pure Host(m: Meters, f: Feet): Integer
+            {
+              return {{call}}
+
               verify "host" {
                 (1, 1) == 2
               }
-            {
-              return {{call}}
             }
             """;
 
@@ -67,7 +69,7 @@ public class AliasMixingAnalyzerTests
             "argument 2 of `Add` has type `Feet`, but parameter `b` is declared `Meters` — distinct constrained "
             + "aliases never coerce to each other",
             error.Message);
-        Assert.Equal(new SourceLocation(19, column), error.Location);
+        Assert.Equal(new SourceLocation(17, column), error.Location);
     }
 
     [Theory]
@@ -82,8 +84,11 @@ public class AliasMixingAnalyzerTests
             module B
             import C
             pure Other(o: OrderId): OrderId
-            verify "other" { (1) == 1 }
-            { return o }
+            {
+              return o
+
+              verify "other" { (1) == 1 }
+            }
             """);
         var a = TrulicParser.Parse($$"""
             module A
@@ -91,8 +96,11 @@ public class AliasMixingAnalyzerTests
             {{(direct ? "import C" : "")}}
             type Mine: Integer
             pure Same(m: Mine): {{(body ? "Boolean" : "Mine")}}
-            verify "mixed" { (1) == {{(body ? "true" : "Other(1)")}} }
-            { return {{(body ? "m == Other(1)" : "m")}} }
+            {
+              return {{(body ? "m == Other(1)" : "m")}}
+
+              verify "mixed" { (1) == {{(body ? "true" : "Other(1)")}} }
+            }
             """);
         var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([c, b, a]).Diagnostics);
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
@@ -116,8 +124,11 @@ public class AliasMixingAnalyzerTests
             import C { Pair }
             import D { Other }
             pure Same(p: Pair, q: Other): Boolean
-            verify "same" { (Pair { Item: 1 }, Other { Item: 1 }) == true }
-            { return p.Item == q.Item }
+            {
+              return p.Item == q.Item
+
+              verify "same" { (Pair { Item: 1 }, Other { Item: 1 }) == true }
+            }
             """);
         var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([c, d, a]).Diagnostics);
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
@@ -141,8 +152,11 @@ public class AliasMixingAnalyzerTests
             import B.Lib { Row }
             type Bit: Integer
             pure Get(r: Row): Boolean
-            verify "set" { (Row { F: true }) == true }
-            { return r.F.Value == true }
+            {
+              return r.F.Value == true
+
+              verify "set" { (Row { F: true }) == true }
+            }
             """);
         var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([b, a]).Diagnostics);
         Assert.Equal(DiagnosticCodes.AliasBaseComparison, diagnostic.Code);
@@ -160,11 +174,17 @@ public class AliasMixingAnalyzerTests
             type UserId: Integer
             type OrderId: Integer
             pure Other(o: OrderId): OrderId
-            verify "other" { (1) == 1 }
-            { return o }
+            {
+              return o
+
+              verify "other" { (1) == 1 }
+            }
             pure Same(u: UserId): UserId
-            verify "mixed" { (1) == Other(1) }
-            { return u }
+            {
+              return u
+
+              verify "mixed" { (1) == Other(1) }
+            }
             """);
         var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics);
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
@@ -229,8 +249,11 @@ public class AliasMixingAnalyzerTests
                 Scalar: UserId
             }
             pure Takes(_x: {{other}}): Boolean
-            verify "takes" { (1) == true }
-            { return true }
+            {
+              return true
+
+              verify "takes" { (1) == true }
+            }
             """);
         var value = carrier switch
         {
@@ -254,8 +277,11 @@ public class AliasMixingAnalyzerTests
             import B
             {{(direct ? "import C" : "")}}
             pure Same(p: Pair): Boolean
-            verify "same" { (Pair { User: {{value}}, Order: {{value}}, Scalar: 1 }) == {{(carrier == "call" || op == "==" ? "true" : "false")}} }
-            { return {{expression}} }
+            {
+              return {{expression}}
+
+              verify "same" { (Pair { User: {{value}}, Order: {{value}}, Scalar: 1 }) == {{(carrier == "call" || op == "==" ? "true" : "false")}} }
+            }
             """);
         var modules = new[] { c, b, a };
         var result = SemanticAnalyzer.Analyze(modules);
@@ -344,7 +370,7 @@ public class AliasMixingAnalyzerTests
         var built = Build("p");
         var expression = reverse ? $"xs {op} {built}" : $"{built} {op} xs";
         var slot = carrier switch { "Nested" => $"List<Option<{raw}>>", "ListRepeat" => $"List<{raw}>", _ => $"{carrier}<{raw}>" };
-        var line = $"pure Equal(p: Price, xs: {slot}): Boolean verify \"one\" {{ (1, {Build("1")}) == {(op == "==" ? "true" : "false")} }} {{ return {expression} }}";
+        var line = $"pure Equal(p: Price, xs: {slot}): Boolean {{\n  return {expression}\n\n  verify \"one\" {{ (1, {Build("1")}) == {(op == "==" ? "true" : "false")} }}\n}}";
         var source = $"module BuilderComparison\ntype Price: {alias}\n{line}";
         var diagnostic = Assert.Single(Analyze(source));
         Assert.Equal(DiagnosticCodes.AliasBaseComparison, diagnostic.Code);
@@ -352,8 +378,8 @@ public class AliasMixingAnalyzerTests
         var form = carrier switch { "List" => "list literal", "ListRepeat" => "`List.Repeat(…)`", _ => "`Some(…)`" };
         Assert.Equal($"operator `{op}` converts `Price` to {(alias == raw ? "its base type" : "raw numeric type")} `{raw}` inside its operands, because the {form} takes the type of the other operand — the `{raw}` values have not passed `Price`'s validation, so the comparison crosses the alias's nominal boundary", diagnostic.Message);
         Assert.Equal("unwrap every alias layer on the source value before building the operand", diagnostic.Help);
-        Assert.Equal(3, diagnostic.Location.Line);
-        Assert.Equal(line.IndexOf(expression, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
+        Assert.Equal(4, diagnostic.Location.Line);
+        Assert.Equal(line.Split('\n')[1].IndexOf(expression, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
         var remedy = source.Replace(built, Build("p.Value"), StringComparison.Ordinal);
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(remedy)]).Diagnostics);
     }

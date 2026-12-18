@@ -1,16 +1,24 @@
 module Probe.Pipes
 pure Formula(a: Boolean, b: Boolean): Boolean
+{
+  return a || b
+
   verify "values" { (a: false, b: false) == false
     (a: true, b: false) == true }
-{ return a || b }
+}
 pure Cases(a: Boolean, b: Boolean): Boolean
+{ return match a || b { true => true
+    false => false }
+
   verify "arms" { (a: false, b: false) == false
     (a: true, b: false) == true }
-{ return match a || b { true => true
-    false => false } }
+}
 pure Literal(): String
+{
+  return "a\\|b"
+
   verify "literal" { () == "a\\|b" }
-{ return "a\\|b" }
+}
 
 type Gate: Boolean
   check value || value rejects InvalidGate("a|b")

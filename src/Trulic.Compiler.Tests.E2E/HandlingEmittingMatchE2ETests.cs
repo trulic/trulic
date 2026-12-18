@@ -44,16 +44,17 @@ public sealed class HandlingEmittingMatchE2ETests
         /// Pings, doubles, and refuses negatives.
         pure Both(n: Integer): Integer
           rejects MathError
-          verify "doubles and pings" {
-            (2) == 4 emits [Ping.Pinged { N: 2 }]
-            (-1) rejects MathError.Bad("negative")
-          }
         {
           emit Ping.Pinged { N: n }
           if (n < 0) {
             reject MathError.Bad("negative")
           }
           return n * 2
+
+          verify "doubles and pings" {
+            (2) == 4 emits [Ping.Pinged { N: 2 }]
+            (-1) rejects MathError.Bad("negative")
+          }
         }
         """;
 
@@ -67,24 +68,21 @@ public sealed class HandlingEmittingMatchE2ETests
 
             /// Return-position handling match.
             pure InReturn(n: Integer): Integer
-              verify "return" {
-                (2) == 4 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }]
-                (-1) == 0 emits [Ping.Pinged { N: 10 }]
-              }
             {
               emit Ping.Pinged { N: 10 }
               return match Both(n) {
                 Bad(why) => 0
                 doubled => doubled
               }
+
+              verify "return" {
+                (2) == 4 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }]
+                (-1) == 0 emits [Ping.Pinged { N: 10 }]
+              }
             }
 
             /// Let-assignment handling match.
             pure InLet(n: Integer): Integer
-              verify "let" {
-                (2) == 5 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }, Ping.Pinged { N: 20 }]
-                (-1) == 1 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 20 }]
-              }
             {
               emit Ping.Pinged { N: 10 }
               let v = match Both(n) {
@@ -93,14 +91,15 @@ public sealed class HandlingEmittingMatchE2ETests
               }
               emit Ping.Pinged { N: 20 }
               return v + 1
+
+              verify "let" {
+                (2) == 5 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }, Ping.Pinged { N: 20 }]
+                (-1) == 1 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 20 }]
+              }
             }
 
             /// Statement-position handling match with arm-level emits.
             pure InStatement(n: Integer): Integer
-              verify "statement" {
-                (2) == 4 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }, Ping.Pinged { N: 30 }]
-                (-1) == 0 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 99 }]
-              }
             {
               emit Ping.Pinged { N: 10 }
               match Both(n) {
@@ -113,19 +112,25 @@ public sealed class HandlingEmittingMatchE2ETests
                   return doubled
                 }
               }
+
+              verify "statement" {
+                (2) == 4 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }, Ping.Pinged { N: 30 }]
+                (-1) == 0 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 99 }]
+              }
             }
 
             /// Expression-position handling match.
             pure InExpression(n: Integer): Integer
-              verify "expr" {
-                (2) == 14 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }]
-                (-1) == 10 emits [Ping.Pinged { N: 10 }]
-              }
             {
               emit Ping.Pinged { N: 10 }
               return 10 + match Both(n) {
                 Bad(why) => 0
                 doubled => doubled
+              }
+
+              verify "expr" {
+                (2) == 14 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }]
+                (-1) == 10 emits [Ping.Pinged { N: 10 }]
               }
             }
 
@@ -135,10 +140,6 @@ public sealed class HandlingEmittingMatchE2ETests
 
             /// Hoisted construct-field handling match.
             pure InListBuilder(n: Integer): Bag
-              verify "list" {
-                (2) == Bag { Items: [1, 2] } emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }]
-                (-1) == Bag { Items: [] } emits [Ping.Pinged { N: 10 }]
-              }
             {
               emit Ping.Pinged { N: 10 }
               return Bag {
@@ -147,30 +148,32 @@ public sealed class HandlingEmittingMatchE2ETests
                   _ => [1, 2]
                 }
               }
+
+              verify "list" {
+                (2) == Bag { Items: [1, 2] } emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }]
+                (-1) == Bag { Items: [] } emits [Ping.Pinged { N: 10 }]
+              }
             }
 
             /// Expression-position handling match followed by a sibling emitting+rejecting call
             /// preserves left-to-right intent order ([2, 3], not [3, 2]).
             pure WithSiblingCall(n: Integer): Integer
               rejects MathError
-              verify "sibling order" {
-                (2) == 10 emits [Ping.Pinged { N: 2 }, Ping.Pinged { N: 3 }]
-                (-1) == 6 emits [Ping.Pinged { N: 3 }]
-              }
             {
               return (match Both(n) {
                 Bad(why) => 0
                 doubled => doubled
               }) + Both(3)
+
+              verify "sibling order" {
+                (2) == 10 emits [Ping.Pinged { N: 2 }, Ping.Pinged { N: 3 }]
+                (-1) == 6 emits [Ping.Pinged { N: 3 }]
+              }
             }
 
             /// Re-rejecting inside the error arm discards all caller intents (§7.2.1 rule 3).
             pure ReRejects(n: Integer): Integer
               rejects OuterError
-              verify "re-rejects" {
-                (2) == 4 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }]
-                (-1) rejects OuterError.Failed
-              }
             {
               emit Ping.Pinged { N: 10 }
               match Both(n) {
@@ -181,6 +184,11 @@ public sealed class HandlingEmittingMatchE2ETests
                 doubled => {
                   return doubled
                 }
+              }
+
+              verify "re-rejects" {
+                (2) == 4 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }]
+                (-1) rejects OuterError.Failed
               }
             }
             """;
@@ -218,16 +226,17 @@ public sealed class HandlingEmittingMatchE2ETests
 
             pure MakePositive(n: Integer): Positive
               rejects Fault
-              verify "makes positive" {
-                (2) == Positive(2) emits [Ping.Pinged { N: 2 }]
-                (-1) rejects Fault.Low
-              }
             {
               emit Ping.Pinged { N: n }
               if (n <= 0) {
                 reject Fault.Low
               }
               return Positive(n)
+
+              verify "makes positive" {
+                (2) == Positive(2) emits [Ping.Pinged { N: 2 }]
+                (-1) rejects Fault.Low
+              }
             }
             """);
 
@@ -237,16 +246,17 @@ public sealed class HandlingEmittingMatchE2ETests
             import HandleEmit.Lib as L { Ping, Fault, Positive, MakePositive }
 
             pure Host(n: Integer): Integer
-              verify "handles imported emitting call" {
-                (2) == 20 emits [Ping.Pinged { N: 2 }]
-                (5) == 5 emits [Ping.Pinged { N: 5 }]
-                (-1) == 0 emits []
-              }
             {
               return match L.MakePositive(n) {
                 Fault.Low => 0
                 2 => 20
                 p => p.Value
+              }
+
+              verify "handles imported emitting call" {
+                (2) == 20 emits [Ping.Pinged { N: 2 }]
+                (5) == 5 emits [Ping.Pinged { N: 5 }]
+                (-1) == 0 emits []
               }
             }
             """);
@@ -270,6 +280,13 @@ public sealed class HandlingEmittingMatchE2ETests
 
             pure CheckedBoth(n: Integer): Integer
               rejects MathError
+            {
+              emit Ping.Pinged { N: n }
+              if (n < 0) {
+                reject MathError.Bad("negative")
+              }
+              return n * 2
+
               verify "handles it in verify rows" {
                 (2) == 4 emits [Ping.Pinged { N: 2 }]
                 (-1) rejects MathError.Bad("negative")
@@ -282,12 +299,6 @@ public sealed class HandlingEmittingMatchE2ETests
                   v => v
                 }) == 0 emits [Ping.Pinged { N: 0 }]
               }
-            {
-              emit Ping.Pinged { N: n }
-              if (n < 0) {
-                reject MathError.Bad("negative")
-              }
-              return n * 2
             }
             """;
 
@@ -311,12 +322,13 @@ public sealed class HandlingEmittingMatchE2ETests
             {{SharedDeclarations}}
 
             pure InLambda(items: List<Integer>): List<Integer>
-              verify "x" { ([1]) == [2] }
             {
               return items.map(n => match Both(n) {
                 Bad(_) => 0
                 v => v
               })
+
+              verify "x" { ([1]) == [2] }
             }
             """;
         var lambdaErrors = SemanticAnalyzer.Analyze([TrulicParser.Parse(lambdaSource)]).Diagnostics
@@ -337,9 +349,10 @@ public sealed class HandlingEmittingMatchE2ETests
                 Bad(_) => 0
                 v => v
               }) >= 0 rejects OuterError.Failed
-              verify "x" { (1) == 1 }
             {
               return n
+
+              verify "x" { (1) == 1 }
             }
             """;
         var checkErrors = SemanticAnalyzer.Analyze([TrulicParser.Parse(checkSource)]).Diagnostics
@@ -355,15 +368,16 @@ public sealed class HandlingEmittingMatchE2ETests
 
             pure BareRow(n: Integer): Integer
               rejects MathError
-              verify "bare it" {
-                (2) == it(2)
-              }
             {
               emit Ping.Pinged { N: n }
               if (n < 0) {
                 reject MathError.Bad("negative")
               }
               return n * 2
+
+              verify "bare it" {
+                (2) == it(2)
+              }
             }
             """;
         var bareRowErrors = SemanticAnalyzer.Analyze([TrulicParser.Parse(bareRowSource)]).Diagnostics
@@ -382,14 +396,15 @@ public sealed class HandlingEmittingMatchE2ETests
 
             /// Recovers from Both while forwarding its intents.
             pure Host(n: Integer): Integer
-              verify "handles" {
-                (2) == 4 emits [Ping.Pinged { N: 2 }]
-                (-1) == 0 emits []
-              }
             {
               return match Both(n) {
                 Bad(_) => 0
                 v => v
+              }
+
+              verify "handles" {
+                (2) == 4 emits [Ping.Pinged { N: 2 }]
+                (-1) == 0 emits []
               }
             }
             """;

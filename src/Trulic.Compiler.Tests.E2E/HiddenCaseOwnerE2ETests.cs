@@ -14,11 +14,12 @@ public class HiddenCaseOwnerE2ETests
         }
 
         pure Make(): Status
+        {
+          return Held(1)
+
           verify "m" {
             () == Held(1)
           }
-        {
-          return Held(1)
         }
         """;
 
@@ -28,11 +29,12 @@ public class HiddenCaseOwnerE2ETests
         {{import}}
 
         pure F(): Boolean
+        {
+          {{body}}
+
           verify "f" {
             () == true
           }
-        {
-          {{body}}
         }
         """;
 
@@ -45,7 +47,7 @@ public class HiddenCaseOwnerE2ETests
     public void ABareBraceWhoseOwnerAnImportListLeavesOut_NamesTheOwnerAndTheList()
     {
         Assert.Equal(
-            ["TRULIC2157 (10,11) the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `P.Lib.Status`, "
+            ["TRULIC2157 (7,11) the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `P.Lib.Status`, "
                 + "which the import list of `P.Lib` leaves out; add `Status` to the list of `P.Lib`"],
             Errors(Library, App("import P.Lib as Right { Make }", "let h = Held { N: 1 };\n  return true;")));
     }
@@ -63,11 +65,11 @@ public class HiddenCaseOwnerE2ETests
     [Fact]
     public void ACaseAnExternAdds_NamesItsOwner()
     {
-        var errors = "module P.Lib\n\nerror E {\n  Low(N: Integer)\n}\n\npure Make(): Integer\n  verify \"m\" {\n    () == 1\n  }\n{\n  return 1\n}\n";
+        var errors = "module P.Lib\n\nerror E {\n  Low(N: Integer)\n}\n\npure Make(): Integer\n{\n  return 1\n\n  verify \"m\" {\n    () == 1\n  }\n}\n";
         var external = "extern module P.Ext impl \"Ext.impl.cs\"\n\nimport P.Lib\n\npublic extern G(a: Integer): Result<Integer, E>\n";
         var more = "module P.More\n\nshape Token {\n  T: Integer\n}\n\nerror E2 {\n  Unexpected(Extern: String, ExceptionType: String, Detail: String)\n}\n";
         Assert.Equal(
-            ["TRULIC2157 (11,11) the type of `Unexpected { Extern: \"x\", ExceptionType: \"y\", Detail: \"z\" }` cannot be inferred here: "
+            ["TRULIC2157 (8,11) the type of `Unexpected { Extern: \"x\", ExceptionType: \"y\", Detail: \"z\" }` cannot be inferred here: "
                 + "`Unexpected` is a case of `P.Lib.E` and `P.More.E2`, which the import lists of `P.Lib` and `P.More` leave out; "
                 + "add `E` to the list of `P.Lib` or `E2` to the list of `P.More`"],
             Errors(errors, external, more, App(
@@ -80,14 +82,14 @@ public class HiddenCaseOwnerE2ETests
     /// consumer does not import declares, and a member with no payload, which
     /// a brace does not build.</summary>
     [Theory]
-    [InlineData("module P.Lib\n\nunion Status {\n  Held\n}\n\npure Make(): Status\n  verify \"m\" {\n    () == Held\n  }\n{\n  return Held\n}\n", "")]
-    [InlineData("module P.Lib\n\nenum Status {\n  Held\n}\n\npure Make(): Status\n  verify \"m\" {\n    () == Held\n  }\n{\n  return Held\n}\n", "")]
-    [InlineData("module P.Lib\n\nprivate union Status {\n  Held(N: Integer)\n}\n\npure Make(): Integer\n  verify \"m\" {\n    () == 1\n  }\n{\n  return 1\n}\n", "")]
+    [InlineData("module P.Lib\n\nunion Status {\n  Held\n}\n\npure Make(): Status\n{\n  return Held\n\n  verify \"m\" {\n    () == Held\n  }\n}\n", "")]
+    [InlineData("module P.Lib\n\nenum Status {\n  Held\n}\n\npure Make(): Status\n{\n  return Held\n\n  verify \"m\" {\n    () == Held\n  }\n}\n", "")]
+    [InlineData("module P.Lib\n\nprivate union Status {\n  Held(N: Integer)\n}\n\npure Make(): Integer\n{\n  return 1\n\n  verify \"m\" {\n    () == 1\n  }\n}\n", "")]
     [InlineData("module P.Deep\n\nunion Status {\n  Held(N: Integer)\n}\n",
-        "module P.Lib\n\nimport P.Deep\n\npure Make(): Status\n  verify \"m\" {\n    () == Held(1)\n  }\n{\n  return Held(1)\n}\n")]
+        "module P.Lib\n\nimport P.Deep\n\npure Make(): Status\n{\n  return Held(1)\n\n  verify \"m\" {\n    () == Held(1)\n  }\n}\n")]
     public void AnOwnerNoImportListHides_KeepsTheOrdinaryRefusal(string library, string other) =>
         Assert.Equal(
-            ["TRULIC2157 (10,11) the type of `Held { N: 1 }` cannot be inferred here"],
+            ["TRULIC2157 (7,11) the type of `Held { N: 1 }` cannot be inferred here"],
             Errors([.. new[] { library, other }.Where(source => source.Length > 0),
                 App("import P.Lib as Right { Make }", "let h = Held { N: 1 };\n  return true;")]));
 }

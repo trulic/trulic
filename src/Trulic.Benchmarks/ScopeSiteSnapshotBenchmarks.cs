@@ -133,12 +133,13 @@ public class ScopeSiteSnapshotBenchmarks
         var source = $$"""
             module Bench.ScopeSites{{name}}
             pure Use(input: Integer): Integer
+            {
+              {{body}}
+
               verify "arithmetic" {
                 (0) == {{zeroResult}}
                 (1) == {{oneResult}}
               }
-            {
-              {{body}}
             }
             """;
         var (module, diagnostics) = TrulicParser.TryParse(source);

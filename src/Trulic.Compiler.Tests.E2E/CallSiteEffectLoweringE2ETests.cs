@@ -61,34 +61,37 @@ public class CallSiteEffectLoweringE2ETests
         /// Doubles a number, refusing negatives.
         pure Risky(n: Integer): Integer
           rejects E
-          verify "doubles a non-negative number" {
-            (2) == 4
-            (-1) rejects E.Bad
-          }
         {
           if (n < 0) {
             reject E.Bad("negative")
           }
           return n * 2
+
+          verify "doubles a non-negative number" {
+            (2) == 4
+            (-1) rejects E.Bad
+          }
         }
 
         /// Pings and doubles a number.
         pure Send(n: Integer): Integer
-          verify "pings and doubles" {
-            (2) == 4 emits [Ping.Pinged { N: 2 }]
-          }
         {
           emit Ping.Pinged { N: n }
           return n * 2
+
+          verify "pings and doubles" {
+            (2) == 4 emits [Ping.Pinged { N: 2 }]
+          }
         }
 
         /// Returns its input.
         pure Quiet(n: Integer): Integer
+        {
+          return n
+
           verify "returns its input" {
             (2) == 2
           }
-        {
-          return n
         }
         """;
 
@@ -158,12 +161,13 @@ public class CallSiteEffectLoweringE2ETests
 
             /// The host.
             pure Host(n: Integer): Integer{{rejectsClause}}{{checks.Replace("CALL", call, StringComparison.Ordinal)}}
+            {
+              {{position.Body.Replace("CALL", call, StringComparison.Ordinal)}}
+
               verify "answers for 2 and for 0" {
                 (2) == {{position.Expected}}
                 (0) == {{position.ForZero}}
               }
-            {
-              {{position.Body.Replace("CALL", call, StringComparison.Ordinal)}}
             }
             """;
     }
@@ -691,26 +695,28 @@ public class CallSiteEffectLoweringE2ETests
             /// Pings, doubles, and refuses negatives.
             pure Both(n: Integer): Integer
               rejects E
+            {
+              emit Ping.Pinged { N: n }
+              return Risky(n)
+
               verify "pings and doubles a non-negative number" {
                 (2) == 4 emits [Ping.Pinged { N: 2 }]
                 (-1) rejects E.Bad
               }
-            {
-              emit Ping.Pinged { N: n }
-              return Risky(n)
             }
 
             /// The host.
             pure Host(n: Integer): Integer
-              verify "answers for 2 and -1" {
-                (2) == 1 emits [Ping.Pinged { N: 2 }]
-                (-1) == 0 emits []
-              }
             {
               return match Both(n) {
                 Bad(_) => 0
                 4 => 1
                 _ => 2
+              }
+
+              verify "answers for 2 and -1" {
+                (2) == 1 emits [Ping.Pinged { N: 2 }]
+                (-1) == 0 emits []
               }
             }
             """);
@@ -750,26 +756,28 @@ public class CallSiteEffectLoweringE2ETests
             /// Pings, doubles, and refuses negatives.
             pure Both(n: Integer): Integer
               rejects E
+            {
+              emit Ping.Pinged { N: n }
+              return Risky(n)
+
               verify "pings and doubles a non-negative number" {
                 (2) == 4 emits [Ping.Pinged { N: 2 }]
                 (-1) rejects E.Bad
               }
-            {
-              emit Ping.Pinged { N: n }
-              return Risky(n)
             }
 
             /// The host.
             pure Host(n: Integer, flag: Boolean): Integer
-              verify "answers" {
-                (2, false) == 0
-              }
             {
               return flag ? match Both(n) {
                   Bad(_) => 0
                   4 => 1
                   _ => 2
                 } : 0
+
+              verify "answers" {
+                (2, false) == 0
+              }
             }
             """;
         var refusal = Assert.Single(
@@ -817,22 +825,24 @@ public class CallSiteEffectLoweringE2ETests
 
             /// Pings and returns the number.
             pure Ready(n: Integer): Integer
-              verify "pings" {
-                (2) == 2 emits [Ping.Pinged { N: 2 }]
-              }
             {
               emit Ping.Pinged { N: n }
               return n
+
+              verify "pings" {
+                (2) == 2 emits [Ping.Pinged { N: 2 }]
+              }
             }
 
             /// Classifies a number.
             pure KindOf(n: Integer): Kind
+            {
+              return n > 0 ? Kind.Ready(n) : Kind.Idle
+
               verify "classifies" {
                 (2) == Kind.Ready(2)
                 (0) == Kind.Idle
               }
-            {
-              return n > 0 ? Kind.Ready(n) : Kind.Idle
             }
 
             /// A running total.
@@ -896,23 +906,25 @@ public class CallSiteEffectLoweringE2ETests
 
             /// Doubles a number. TOTAL, and local to this module.
             pure Risky(n: Integer): Integer
+            {
+              return n * 2
+
               verify "doubles a number" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
 
             /// Adds one to a doubled number through a BARE call.
             pure Bump(n: Integer): Integer
               rejects E
               check n != -99 rejects E.Bad("reserved input")
+            {
+              return Risky(n) + 1
+
               verify "rejects the reserved input" { (-99) rejects E.Bad }
               verify "bumps a number" {
                 (2) == 5
               }
-            {
-              return Risky(n) + 1
             }
             """);
         var foreign = TrulicParser.Parse("""
@@ -929,15 +941,16 @@ public class CallSiteEffectLoweringE2ETests
             /// function the consumer beside it declares.
             pure Risky(n: Integer): Integer
               rejects E
-              verify "doubles a non-negative number" {
-                (2) == 4
-                (-1) rejects E.Bad
-              }
             {
               if (n < 0) {
                 reject E.Bad("negative")
               }
               return n * 2
+
+              verify "doubles a non-negative number" {
+                (2) == 4
+                (-1) rejects E.Bad
+              }
             }
             """);
         var assembly = Load([app, foreign], ["App.trulic", "Foreign.trulic"], "a bare namesake in an operand");
@@ -981,40 +994,44 @@ public class CallSiteEffectLoweringE2ETests
             /// Reads an emitting and a rejecting callee in one expression.
             pure Both(n: Integer): Integer
               rejects E
+            {
+              return Send(n) + Risky(n)
+
               verify "adds both doublings" {
                 (2) == 8 emits [Ping.Pinged { N: 2 }]
                 (-1) rejects E.Bad
               }
-            {
-              return Send(n) + Risky(n)
             }
 
             /// Reads an emitting callee twice.
             pure Twice(n: Integer): Integer
+            {
+              return Send(n) + Send(n)
+
               verify "pings twice" {
                 (2) == 8 emits [Ping.Pinged { N: 2 }, Ping.Pinged { N: 2 }]
               }
-            {
-              return Send(n) + Send(n)
             }
 
             /// Reads an emitting callee through a sibling that emits transitively.
             pure Relay(n: Integer): Integer
-              verify "relays the ping" {
-                (2) == 5 emits [Ping.Pinged { N: 2 }]
-              }
             {
               let doubled = Send(n)
               return doubled + 1
+
+              verify "relays the ping" {
+                (2) == 5 emits [Ping.Pinged { N: 2 }]
+              }
             }
 
             /// Reads the relay: the intent arrives once, not once per hop.
             pure ThroughRelay(n: Integer): Integer
+            {
+              return Relay(n) + 1
+
               verify "the ping arrives once" {
                 (2) == 6 emits [Ping.Pinged { N: 2 }]
               }
-            {
-              return Relay(n) + 1
             }
             """);
         var assembly = Load([module], ["App.trulic"], "both callees in one expression");
@@ -1067,63 +1084,68 @@ public class CallSiteEffectLoweringE2ETests
             pure First(n: Integer): Integer
               rejects Fault.Halt
               check n < 5 && n != 3 rejects Fault.Halt
+            {
+              emit Ran.FirstRan
+              return n
+
               verify "first" {
                 (1) == 1 emits [Ran.FirstRan]
                 (5) rejects Fault.Halt
               }
-            {
-              emit Ran.FirstRan
-              return n
             }
 
             /// Rejects at two and from five.
             pure Second(n: Integer): Integer
               rejects Fault.Stop
               check n < 5 && n != 2 rejects Fault.Stop
+            {
+              emit Ran.SecondRan
+              return n
+
               verify "second" {
                 (1) == 1 emits [Ran.SecondRan]
                 (5) rejects Fault.Stop
               }
-            {
-              emit Ran.SecondRan
-              return n
             }
 
             /// Calls First, then Second.
             pure HaltFirst(n: Integer): Integer
               rejects Fault
+            {
+              return First(n) + Second(n)
+
               verify "first, then second" {
                 (1) == 2 emits [Ran.FirstRan, Ran.SecondRan]
                 (2) rejects Fault.Stop
                 (3) rejects Fault.Halt
                 (6) rejects Fault.Halt
               }
-            {
-              return First(n) + Second(n)
             }
 
             /// Calls Second, then First.
             pure StopFirst(n: Integer): Integer
               rejects Fault
+            {
+              return Second(n) + First(n)
+
               verify "second, then first" {
                 (1) == 2 emits [Ran.SecondRan, Ran.FirstRan]
                 (2) rejects Fault.Stop
                 (3) rejects Fault.Halt
                 (6) rejects Fault.Stop
               }
-            {
-              return Second(n) + First(n)
             }
 
             /// Adds before it calls First, so the sum overflows before First rejects.
             pure OverflowFirst(n: Integer): Integer
               rejects Fault.Halt
+            {
+              return n + 9223372036854775800 - First(n)
+
               verify "the sum runs first" {
                 (1) == 9223372036854775800 emits [Ran.FirstRan]
                 (6) rejects Fault.Halt
               }
-            {
-              return n + 9223372036854775800 - First(n)
             }
             """);
         var assembly = Load([module], ["Order.trulic"], "source order");

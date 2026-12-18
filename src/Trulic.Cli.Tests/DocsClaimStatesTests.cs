@@ -32,6 +32,9 @@ public sealed class DocsClaimStatesTests : IDisposable
         tag Secret propagates redacts
 
         pure Same(n: Integer): Integer
+        {
+          return n
+
           verify "verified rows" { (1) == 1 }
           verify "failed rows" { (2) == 2 }
           verify "refused rows" { (3) == 3 }
@@ -40,15 +43,14 @@ public sealed class DocsClaimStatesTests : IDisposable
           verify "proven claim" forall (n) { (n) == n }
           verify "sampled claim" forall (n) where n > 1 { (n) == n }
           verify "skipped claim" forall (n) where n > 0 { (n) == n }
-        {
-          return n
         }
 
         pure Differs(key: @Secret String, label: String): Boolean
-          /// Author prose (_[proven]_) is no badge.
-          verify "keys" { (key: "sk-live-1", label: "[redacted]") == true }
         {
           return key != label
+
+          /// Author prose (_[proven]_) is no badge.
+          verify "keys" { (key: "sk-live-1", label: "[redacted]") == true }
         }
         """;
 

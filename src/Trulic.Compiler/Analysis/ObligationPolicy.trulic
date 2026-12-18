@@ -26,18 +26,23 @@ union HappyPathObligation {
 
 /// The verify rows a function owes of its own: one for a public function,
 /// none for a private one.
-pure OwnRowsOwed(isPublic: Boolean): Integer
+pure OwnRowsOwed(isPublic: Boolean): Integer {
+  return isPublic ? 1 : 0
+
   verify "Own rows per visibility" {
     (true) == 1
     (false) == 0
   }
-{
-  return isPublic ? 1 : 0
 }
 
 /// The judgement before any row runs: a function with fewer happy-path
 /// rows of its own than it owes has nothing guarding it.
-pure JudgeOwnRows(isPublic: Boolean, ownHappyPaths: Integer): HappyPathObligation
+pure JudgeOwnRows(isPublic: Boolean, ownHappyPaths: Integer): HappyPathObligation {
+  if (ownHappyPaths < OwnRowsOwed(isPublic)) {
+    return HappyPathObligation.MissingHappyPath
+  }
+  return HappyPathObligation.Satisfied
+
   verify "Own rows before the run" {
     (true, 0) == HappyPathObligation.MissingHappyPath
     (true, 1) == HappyPathObligation.Satisfied
@@ -45,30 +50,27 @@ pure JudgeOwnRows(isPublic: Boolean, ownHappyPaths: Integer): HappyPathObligatio
     (false, 0) == HappyPathObligation.Satisfied
     (false, 2) == HappyPathObligation.Satisfied
   }
-{
-  if (ownHappyPaths < OwnRowsOwed(isPublic)) {
-    return HappyPathObligation.MissingHappyPath
-  }
-  return HappyPathObligation.Satisfied
 }
 
 /// The judgement after the rows ran: every outcome requires evidence,
 /// regardless of visibility or the number of rows that ran the body.
-pure JudgeRun(untakenOutcomes: Integer): HappyPathObligation
+pure JudgeRun(untakenOutcomes: Integer): HappyPathObligation {
+  if (untakenOutcomes > 0) {
+    return HappyPathObligation.UntakenOutcomes(untakenOutcomes)
+  }
+  return HappyPathObligation.Satisfied
+
   verify "Obligation after the rows ran" {
     (0) == HappyPathObligation.Satisfied
     (1) == HappyPathObligation.UntakenOutcomes(1)
     (2) == HappyPathObligation.UntakenOutcomes(2)
   }
-{
-  if (untakenOutcomes > 0) {
-    return HappyPathObligation.UntakenOutcomes(untakenOutcomes)
-  }
-  return HappyPathObligation.Satisfied
 }
 
 /// An alias or record rejection outside a function's clause is not a false claim.
-pure RefuseForeignOwnedRow(isFunction: Boolean, isForeign: Boolean, isOwned: Boolean): Boolean
+pure RefuseForeignOwnedRow(isFunction: Boolean, isForeign: Boolean, isOwned: Boolean): Boolean {
+  return isFunction && isForeign && isOwned
+
   verify "Row owner boundary" {
     (isFunction: false, isForeign: false, isOwned: false) == false
     (isFunction: false, isForeign: false, isOwned: true) == false
@@ -79,30 +81,28 @@ pure RefuseForeignOwnedRow(isFunction: Boolean, isForeign: Boolean, isOwned: Boo
     (isFunction: true, isForeign: true, isOwned: false) == false
     (isFunction: true, isForeign: true, isOwned: true) == true
   }
-{
-  return isFunction && isForeign && isOwned
 }
 
 /// A rejection value must be an error whose members the clause carries.
-pure CarriesRejectionValue(isError: Boolean, carriesEveryMember: Boolean): Boolean
+pure CarriesRejectionValue(isError: Boolean, carriesEveryMember: Boolean): Boolean {
+  return isError && carriesEveryMember
+
   verify "Value rejection boundary" {
     (isError: false, carriesEveryMember: false) == false
     (isError: false, carriesEveryMember: true) == false
     (isError: true, carriesEveryMember: false) == false
     (isError: true, carriesEveryMember: true) == true
   }
-{
-  return isError && carriesEveryMember
 }
 
 /// Function checks read members of bound values without admitting bare parameter heads.
-pure FunctionCheckReadsMemberValue(isMemberAccess: Boolean, isBoundValuePath: Boolean): Boolean
+pure FunctionCheckReadsMemberValue(isMemberAccess: Boolean, isBoundValuePath: Boolean): Boolean {
+  return isMemberAccess || isBoundValuePath
+
   verify "Function check member values" {
     (isMemberAccess: false, isBoundValuePath: false) == false
     (isMemberAccess: false, isBoundValuePath: true) == true
     (isMemberAccess: true, isBoundValuePath: false) == true
     (isMemberAccess: true, isBoundValuePath: true) == true
   }
-{
-  return isMemberAccess || isBoundValuePath
 }

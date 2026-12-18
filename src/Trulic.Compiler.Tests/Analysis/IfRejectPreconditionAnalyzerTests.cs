@@ -12,7 +12,7 @@ public sealed class IfRejectPreconditionAnalyzerTests
     [InlineData("n.Twice() < 0", "private ", "")]
     [InlineData("Twice(n) < 0", "", "")]
     [InlineData("n.Twice() < 0", "", "")]
-    [InlineData("n < 0", "private ", "TRULIC6001 18:3 this `if`-reject can be expressed as a precondition: `check n >= 0 rejects E.Neg`")]
+    [InlineData("n < 0", "private ", "TRULIC6001 17:3 this `if`-reject can be expressed as a precondition: `check n >= 0 rejects E.Neg`")]
     public void AReceiverCallInAGuard_GetsTheAdviceOfTheCallItSpells(string condition, string visibility, string expected)
     {
         var source = $$"""
@@ -23,20 +23,22 @@ public sealed class IfRejectPreconditionAnalyzerTests
             }
 
             {{visibility}}pure Twice(n: Integer): Integer
-              verify "t" { (2) == 4 }
             {
               return n * 2
+
+              verify "t" { (2) == 4 }
             }
 
             pure Run(n: Integer): Integer
               rejects E
-              verify "ok" { (1) == 1 }
-              verify "neg" { (-1) rejects E.Neg }
             {
               if ({{condition}}) {
                 reject E.Neg
               }
               return n
+
+              verify "ok" { (1) == 1 }
+              verify "neg" { (-1) rejects E.Neg }
             }
             """;
 

@@ -220,6 +220,9 @@ public sealed class SemanticAnalyzer
                 AddModuleDiagnostics(module.Name, ProjectBoundaries.UnreferencedImports(module, projectOf));
 
         foreach (var module in Targets())
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerificationBeforeBody(module));
+
+        foreach (var module in Targets())
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.TableRowWidths(module));
 
         foreach (var module in Targets())

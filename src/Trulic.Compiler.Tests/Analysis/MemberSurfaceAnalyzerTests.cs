@@ -21,8 +21,11 @@ public class MemberSurfaceAnalyzerTests
               example Sample { Item: Channel.First }
             }
             pure Read(h: Holder): String
+            {
+              return h.Item.{{spelling}}
+
               verify "text" { (Holder.Sample) == "wire" }
-            { return h.Item.{{spelling}} }
+            }
             """;
         Assert.Empty(Analyze(source));
     }
@@ -65,8 +68,11 @@ public class MemberSurfaceAnalyzerTests
               example TrulicOnly { N: 1 }
             }
             pure Read(): Integer
+            {
+              return String.TrulicOnly.N
+
               verify "reads" { () == 1 }
-            { return String.TrulicOnly.N }
+            }
             """);
 
         var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
@@ -81,8 +87,11 @@ public class MemberSurfaceAnalyzerTests
             shape HostLocal { Hour: Integer }
             shape Instant { UtcDateTime: HostLocal }
             pure Read(i: Instant): Integer
+            {
+              return i.UtcDateTime.Hour
+
               verify "hour" { (Instant("2026-01-01T00:00:00Z")) == 0 }
-            { return i.UtcDateTime.Hour }
+            }
             """);
 
         var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
@@ -114,8 +123,11 @@ public class MemberSurfaceAnalyzerTests
               example Empty { N: 1 }
             }
             pure Read(): Integer
+            {
+              return String.Empty.N
+
               verify "reads" { () == 1 }
-            { return String.Empty.N }
+            }
             """);
 
         var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
@@ -171,8 +183,11 @@ public class MemberSurfaceAnalyzerTests
             module Test.StaticCollision
             tag LocalDateTime
             pure Read(): LocalDateTime
+            {
+              return LocalDateTime.Now
+
               verify "closed" { () == LocalDateTime("2026-01-01T00:00:00") }
-            { return LocalDateTime.Now }
+            }
             """);
 
         var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
@@ -274,11 +289,12 @@ public class MemberSurfaceAnalyzerTests
             }
 
             pure Read(s: String): String
+            {
+              return s.HostText
+
               verify "closed" {
                 ("x".HostLength) == 0
               }
-            {
-              return s.HostText
             }
             """);
 
@@ -298,14 +314,15 @@ public class MemberSurfaceAnalyzerTests
             module Test.MemberClaims
 
             pure Read(): Integer
+            {
+              return 0
+
               verify "proof" forall (x) {
                 (x.ProofHost) == 0
               }
               verify "conjecture" forall (x) {
                 (x.ConjectureHost) == 0
               }
-            {
-              return 0
             }
             """);
 
@@ -445,9 +462,10 @@ public class MemberSurfaceAnalyzerTests
               example Basic { At: "2026-01-01T00:00:00Z" }
             }
             pure Read(): Integer
-              verify "closed" { () == 0 }
             {
               return Event.Basic.At.LocalDateTime.Hour
+
+              verify "closed" { () == 0 }
             }
             """);
 
@@ -461,11 +479,12 @@ public class MemberSurfaceAnalyzerTests
         var errors = Analyze("""
             module Test.MemberSurface
             pure Read(): Integer
+            {
+              return 0
+
               verify "closed" forall (x) {
                 (x.HostValue) == 0
               }
-            {
-              return 0
             }
             """);
 

@@ -9,7 +9,13 @@ rationale {
 }
 
 /// Select the build before parsing its options; help remains on the branch.
-pure NeedsCompileDefault(command: String, buildInvocation: Boolean, requestsHelp: Boolean): Boolean
+pure NeedsCompileDefault(
+  command: String,
+  buildInvocation: Boolean,
+  requestsHelp: Boolean
+): Boolean {
+  return command == "compile" && buildInvocation && !requestsHelp
+
   verify "default build routing" {
     (command: "compile", buildInvocation: true, requestsHelp: false) == true
     (command: "compile", buildInvocation: true, requestsHelp: true) == false
@@ -20,8 +26,6 @@ pure NeedsCompileDefault(command: String, buildInvocation: Boolean, requestsHelp
     (command: "init", buildInvocation: false, requestsHelp: false) == false
     (command: "init", buildInvocation: false, requestsHelp: true) == false
   }
-{
-  return command == "compile" && buildInvocation && !requestsHelp
 }
 
 /// A `--report <kind>=<path>` kind after vocabulary translation.
@@ -40,7 +44,15 @@ union ReportKind {
 }
 
 /// The report kind a `--report` name selects. Names are case-sensitive.
-pure ReportKindOf(name: String): ReportKind
+pure ReportKindOf(name: String): ReportKind {
+  return match name {
+    "junit" => ReportKind.Junit
+    "trx" => ReportKind.Trx
+    "cobertura" => ReportKind.Cobertura
+    "proofs" => ReportKind.Proofs
+    _ => ReportKind.Unknown
+  }
+
   verify "Report kind names" {
     ("junit") == ReportKind.Junit
     ("trx") == ReportKind.Trx
@@ -48,14 +60,6 @@ pure ReportKindOf(name: String): ReportKind
     ("proofs") == ReportKind.Proofs
     ("JUnit") == ReportKind.Unknown
     ("coverage") == ReportKind.Unknown
-  }
-{
-  return match name {
-    "junit" => ReportKind.Junit
-    "trx" => ReportKind.Trx
-    "cobertura" => ReportKind.Cobertura
-    "proofs" => ReportKind.Proofs
-    _ => ReportKind.Unknown
   }
 }
 
@@ -71,7 +75,12 @@ union ProofArtifactStatus {
 
 /// Whether the operation produced a proof log that passed inspection and
 /// the Z3 proof checker. Generation alone cannot satisfy the request.
-pure ProofArtifactIsChecked(status: ProofArtifactStatus): Boolean
+pure ProofArtifactIsChecked(status: ProofArtifactStatus): Boolean {
+  return match status {
+    GeneratedAndChecked => true
+    _ => false
+  }
+
   verify "Artifact result mapping" {
     (ProofArtifactStatus.Generated) == false
     (ProofArtifactStatus.GeneratedAndChecked) == true
@@ -79,10 +88,5 @@ pure ProofArtifactIsChecked(status: ProofArtifactStatus): Boolean
     (ProofArtifactStatus.GenerationRejected) == false
     (ProofArtifactStatus.ProofRejected) == false
     (ProofArtifactStatus.TimedOut) == false
-  }
-{
-  return match status {
-    GeneratedAndChecked => true
-    _ => false
   }
 }

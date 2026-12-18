@@ -16,9 +16,10 @@ shape Person {
 }
 
 pure Anonymize(person: Person): Person
+{
+  return person with { Address: "" }
+
   verify "clears email" {
     (Person.Standard) is { Address: "" }
   }
-{
-  return person with { Address: "" }
 }

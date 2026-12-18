@@ -17,9 +17,10 @@ public class RowLabelQuickFixTests
             module Test.Labels
 
             pure Margin(revenue: Decimal, n: Integer, cost: Decimal): Decimal
-              verify "row" { (1000.0, 3, 600.0) == 400.0 }
             {
               return revenue - cost
+
+              verify "row" { (1000.0, 3, 600.0) == 400.0 }
             }
             """;
 
@@ -35,18 +36,20 @@ public class RowLabelQuickFixTests
             module Test.Labels
 
             contextual Sum(a: Integer, b: Integer): Integer using [Moment]
-              verify "row" { (1, 2, "2026-01-01T00:00:00Z") == 3 }
             {
               return a + b
+
+              verify "row" { (1, 2, "2026-01-01T00:00:00Z") == 3 }
             }
             """;
         const string expected = """
             module Test.Labels
 
             contextual Sum(a: Integer, b: Integer): Integer using [Moment]
-              verify "row" { (a: 1, b: 2, Moment: "2026-01-01T00:00:00Z") == 3 }
             {
               return a + b
+
+              verify "row" { (a: 1, b: 2, Moment: "2026-01-01T00:00:00Z") == 3 }
             }
             """;
 
@@ -69,19 +72,25 @@ public class RowLabelQuickFixTests
             module Test.GroupedLabels
 
             pure Add(left: Integer, right: Integer): Integer
+            {
+              return left + right
+
               verify "row" {
                 (((1 + /* keep this comment */ 2)), ((3))) == 6
               }
-            { return left + right }
+            }
             """;
         const string expected = """
             module Test.GroupedLabels
 
             pure Add(left: Integer, right: Integer): Integer
+            {
+              return left + right
+
               verify "row" {
                 (left: ((1 + /* keep this comment */ 2)), right: ((3))) == 6
               }
-            { return left + right }
+            }
             """;
 
         var fixedSource = await ApplyOnlyFixAsync(source, DiagnosticCodes.SameTypedRowInputsShouldBeLabelled);
@@ -112,11 +121,17 @@ public class RowLabelQuickFixTests
                   Paid
                 }
                 pure Double(n: Integer): Integer
+                {
+                  return n * 2
+
                   verify "row" { (1) == 2 }
-                { return n * 2 }
+                }
                 pure Pick(left: {{type}}, right: {{type}}): {{type}}
+                {
+                  return left
+
                   verify "row" { ({{writtenLeft}}, {{writtenRight}}) == {{writtenLeft}} }
-                { return left }
+                }
                 """;
             var expected = source.Replace($"({writtenLeft}, {writtenRight})",
                 $"(left: {writtenLeft}, right: {writtenRight})", StringComparison.Ordinal);
@@ -139,9 +154,10 @@ public class RowLabelQuickFixTests
             module Test.Labels
 
             contextual Now(n: Integer): Instant using [Moment]
-              verify "row" { (n: 1, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
             {
               return Moment
+
+              verify "row" { (n: 1, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
             }
             """;
 

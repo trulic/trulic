@@ -157,14 +157,15 @@ public class LspLiveVerificationBenchmarks : IDisposable
             module Bench.ProofFeedback
 
             pure Scale(n: Integer): Integer
+            {
+              return n * 3
+
               verify "basic" {
                 (3) == 9
               }
               verify "scaling dominates doubling" forall (n) where n >= {{_proofFeedbackCounter}} && n <= 1000000000 {
                 (n) >= n + n
               }
-            {
-              return n * 3
             }
             """;
         var module = SourceModule.Parse(source);
@@ -236,22 +237,24 @@ public class LspLiveVerificationBenchmarks : IDisposable
             module Bench.Edit
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """;
         const string moduleBSource = """
             module Bench.Edit
 
             pure F(n: Integer): Integer
+            {
+              return n * 2 + 0
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n * 2 + 0
             }
             """;
         // Keep the source in memory for the parse-phase benchmark (the module
@@ -270,11 +273,12 @@ public class LspLiveVerificationBenchmarks : IDisposable
 
             // touched comment
             pure G(n: Integer): Integer
+            {
+              return n
+
               verify "G basic" {
                 (1) == 2
               }
-            {
-              return n
             }
             """;
         return (
@@ -288,14 +292,15 @@ public class LspLiveVerificationBenchmarks : IDisposable
             module Bench.Proof
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "Double basic" {
                 (3) == 6
               }
               verify "Double sums itself" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == n + n
               }
-            {
-              return n * 2
             }
             """;
         return (
@@ -313,14 +318,15 @@ public class LspLiveVerificationBenchmarks : IDisposable
             module Bench.ProofFeedback
 
             pure Scale(n: Integer): Integer
+            {
+              return n * 3
+
               verify "basic" {
                 (3) == 9
               }
               verify "scaling dominates doubling" forall (n) where n >= 0 && n <= 1000000000 {
                 (n) >= n + n
               }
-            {
-              return n * 3
             }
             """;
         return (

@@ -30,11 +30,12 @@ public class BareVariantReferenceTests
         }
 
         pure IsEmpty(h: Holder): Boolean
+        {
+          return h == Nothing
+
           verify "e" {
             (Nothing) == true
           }
-        {
-          return h == Nothing
         }
 
         pure Keep(Nothing: Holder): Holder
@@ -123,8 +124,8 @@ public class BareVariantReferenceTests
     {
         var graph = CreateWorkspace().GetSymbolGraph();
 
-        // `return Nothing` in `Keep`: line 28, column 10.
-        var occurrence = graph.FindOccurrenceAt("file:///lib.trulic", 28, 10);
+        // `return Nothing` in `Keep`: line 29, column 10.
+        var occurrence = graph.FindOccurrenceAt("file:///lib.trulic", 29, 10);
 
         Assert.NotNull(occurrence);
         Assert.Equal(SymbolKind.Local, occurrence.Key.Kind);

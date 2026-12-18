@@ -915,7 +915,7 @@ public static class EmitOutcomesFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "x", x);
-            __line = 26;
+            __line = 23;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, global::Trulic.Runtime.Internal.TrulicMath.MultiplyInteger(x, 2));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -942,9 +942,9 @@ public static class EmitOutcomesFunctions
             global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
             string __Inner()
             {
-                __line = 41;
+                __line = 34;
                 __intents.Add(OrderEvent.Submitted(orderId, total));
-                __line = 42;
+                __line = 35;
                 return orderId;
             }
 
@@ -975,9 +975,9 @@ public static class EmitOutcomesFunctions
             global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
             Receipt __Inner()
             {
-                __line = 52;
+                __line = 51;
                 __intents.Add(OrderEvent.Submitted(orderId, total));
-                __line = 53;
+                __line = 52;
                 return new Receipt(OrderId: orderId, Total: total);
             }
 
@@ -1013,9 +1013,9 @@ public static class EmitOutcomesFunctions
             __stage = 1;
             global::Trulic.Runtime.Result<string, OrderError> __Inner()
             {
-                __line = 73;
+                __line = 65;
                 __intents.Add(OrderEvent.Submitted(orderId, 0));
-                __line = 74;
+                __line = 66;
                 return global::Trulic.Runtime.Result.Ok<string, OrderError>(orderId);
             }
 
@@ -1049,9 +1049,9 @@ public static class EmitOutcomesFunctions
             global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
             string __Inner()
             {
-                __line = 82;
-                __intents.Add(OrderEvent.Submitted(orderId, (qty).Value));
                 __line = 83;
+                __intents.Add(OrderEvent.Submitted(orderId, (qty).Value));
+                __line = 84;
                 return orderId;
             }
 

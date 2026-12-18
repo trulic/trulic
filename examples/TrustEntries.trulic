@@ -13,12 +13,11 @@ rationale {
 /// Trust section names; the second states it.
 contextual IsPastDeadline(deadline: Instant): Boolean
   using [Moment]
-  verify "against the run's clock" {
-    ("2000-01-01T00:00:00Z") == true
-  }
+{
+  return Moment > deadline
+
+  verify "against the run's clock" { ("2000-01-01T00:00:00Z") == true }
   verify "the deadline itself is not past" {
     ("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z") == false
   }
-{
-  return Moment > deadline
 }

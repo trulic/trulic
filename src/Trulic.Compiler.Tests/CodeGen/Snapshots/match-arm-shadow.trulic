@@ -18,41 +18,37 @@ union Shape {
 /// The issue's repro: a positional arm binding shadowing an enclosing `let`.
 /// The arm must read the PAYLOAD; the fall-through arm the OUTER `let`.
 pure Describe(s: Shape, factor: Integer): Integer
-    verify "arm reads the payload, fall-through the let" {
-        (Shape.Circle(7), 2) == 7
-        (Shape.Point, 2) == 4
-    }
 {
     let r = factor * 2
     return match s {
         Circle(r) => r
         _ => r
     }
+
+    verify "arm reads the payload, fall-through the let" {
+        (Shape.Circle(7), 2) == 7
+        (Shape.Point, 2) == 4
+    }
 }
 
 /// Named-record spelling shadowing a parameter; the second field stays a
 /// discard so only the shadowing binding is renamed.
 pure Pick(s: Shape, w: Integer): Integer
-    verify "named binding shadows the parameter" {
-        (Shape.Rect { Width: 3, Height: 9 }, 100) == 3
-        (Shape.Point, 100) == 100
-    }
 {
     return match s {
         Rect { Width: w, Height: _ } => w
         _ => w
+    }
+
+    verify "named binding shadows the parameter" {
+        (Shape.Rect { Width: 3, Height: 9 }, 100) == 3
+        (Shape.Point, 100) == 100
     }
 }
 
 /// A guard reads the ARM's binding; a later guarded wildcard reads the outer
 /// (shadowed) name — the rename must rewrite the first and not the second.
 pure Classify(s: Shape, r: Integer): String
-    verify "guards read the right binding" {
-        (Shape.Circle(20), 1) == "big"
-        (Shape.Circle(2), 30) == "small"
-        (Shape.Point, 1) == "pos"
-        (Shape.Point, 0) == "other"
-    }
 {
     return match s {
         Circle(r) when r > 10 => "big"
@@ -60,16 +56,18 @@ pure Classify(s: Shape, r: Integer): String
         _ when r > 0 => "pos"
         _ => "other"
     }
+
+    verify "guards read the right binding" {
+        (Shape.Circle(20), 1) == "big"
+        (Shape.Circle(2), 30) == "small"
+        (Shape.Point, 1) == "pos"
+        (Shape.Point, 0) == "other"
+    }
 }
 
 /// Nested matches: the OUTER arm shadows nothing and keeps its plain name;
 /// the INNER arm re-binds it and is renamed.
 pure Nested(a: Shape, b: Shape): Integer
-    verify "inner arm shadows the outer arm's binding" {
-        (Shape.Circle(5), Shape.Circle(9)) == 9
-        (Shape.Circle(5), Shape.Point) == 5
-        (Shape.Point, Shape.Point) == 0
-    }
 {
     return match a {
         Circle(r) => match b {
@@ -78,17 +76,18 @@ pure Nested(a: Shape, b: Shape): Integer
         }
         _ => 0
     }
+
+    verify "inner arm shadows the outer arm's binding" {
+        (Shape.Circle(5), Shape.Circle(9)) == 9
+        (Shape.Circle(5), Shape.Point) == 5
+        (Shape.Point, Shape.Point) == 0
+    }
 }
 
 /// Statement-shaped match: case-label pattern variables collide with
 /// enclosing locals exactly like switch-expression arms. Two shadowing arms
 /// in one match get distinct emitted names.
 pure Bucket(s: Shape, r: Integer): Integer
-    verify "statement-shaped arms shadow the parameter" {
-        (Shape.Circle(9), 1) == 90
-        (Shape.Circle(2), 7) == 2
-        (Shape.Point, 5) == 5
-    }
 {
     match s {
         Circle(r) when r > 3 => {
@@ -101,16 +100,18 @@ pure Bucket(s: Shape, r: Integer): Integer
             return r
         }
     }
+
+    verify "statement-shaped arms shadow the parameter" {
+        (Shape.Circle(9), 1) == 90
+        (Shape.Circle(2), 7) == 2
+        (Shape.Point, 5) == 5
+    }
 }
 
 /// A `let` AFTER the match claims the name in the emitted C# block's
 /// declaration space, so the later `let` is renamed even though nothing is
 /// in scope at the match itself.
 pure Later(s: Shape): Integer
-    verify "arm binding vs a later let in the same block" {
-        (Shape.Circle(3)) == 13
-        (Shape.Point) == 10
-    }
 {
     let picked = match s {
         Circle(r) => r
@@ -118,19 +119,25 @@ pure Later(s: Shape): Integer
     }
     let r = 10
     return picked + r
+
+    verify "arm binding vs a later let in the same block" {
+        (Shape.Circle(3)) == 13
+        (Shape.Point) == 10
+    }
 }
 
 /// Table rows use the same pattern grammar: a row binding shadowing an
 /// enclosing binding is renamed; the fall-through row reads the outer name.
 pure Score(s: Shape, r: Integer): Integer
-    verify "row binding shadows the parameter" {
-        (Shape.Circle(9), 1) == 18
-        (Shape.Point, 4) == 4
-    }
 {
     return table (s, r) {
         (Circle(r), _) => r * 2
         (_, _) => r
+    }
+
+    verify "row binding shadows the parameter" {
+        (Shape.Circle(9), 1) == 18
+        (Shape.Point, 4) == 4
     }
 }
 
@@ -152,11 +159,6 @@ shape Box {
 /// keeps its name; the let is renamed.
 pure Gate(s: Shape): Integer
     rejects GateFault
-    verify "check binder collides with a body let" {
-        (Shape.Circle(3)) == 8
-        (Shape.Point) == 5
-        (Shape.Circle(0)) rejects GateFault.NonPositiveCircle
-    }
     check match s {
         Circle(r) => r > 0
         _ => true
@@ -167,21 +169,28 @@ pure Gate(s: Shape): Integer
         Circle(q) => q + r
         _ => r
     }
+
+    verify "check binder collides with a body let" {
+        (Shape.Circle(3)) == 8
+        (Shape.Point) == 5
+        (Shape.Circle(0)) rejects GateFault.NonPositiveCircle
+    }
 }
 
 /// A guard lambda re-binding the arm binder: the lambda parameter keeps its
 /// name, as every lambda parameter does, and the arm binder takes one of its
 /// own (#625).
 pure AnyBig(s: Shape, xs: List<Integer>): Boolean
-    verify "guard lambda re-binds the arm binder legally" {
-        (Shape.Circle(5), [0, 7]) == true
-        (Shape.Circle(5), [0]) == false
-        (Shape.Point, [7]) == false
-    }
 {
     return match s {
         Circle(r) when xs.any(r => r > 5) => true
         _ => false
+    }
+
+    verify "guard lambda re-binds the arm binder legally" {
+        (Shape.Circle(5), [0, 7]) == true
+        (Shape.Circle(5), [0]) == false
+        (Shape.Point, [7]) == false
     }
 }
 
@@ -201,14 +210,15 @@ type Rating: Shape
 /// each occurrence gets its own emitted name and references resolve to the
 /// last. Left and Right differ so a first-wins lowering changes the answer.
 pure Rightmost(p: Pairing): Integer
-    verify "the last binder of a repeated name wins" {
-        (Pairing.Both { Left: 1, Right: 2 }) == 2
-        (Pairing.Neither) == 0
-    }
 {
     return match p {
         Both { Left: r, Right: r } => r
         _ => 0
+    }
+
+    verify "the last binder of a repeated name wins" {
+        (Pairing.Both { Left: 1, Right: 2 }) == 2
+        (Pairing.Neither) == 0
     }
 }
 
@@ -225,28 +235,30 @@ union Pairing {
 /// occurrence gets its own emitted name and references resolve to the last —
 /// the RIGHT column here, so a first-wins lowering changes the answer.
 pure Rightward(a: Pairing, b: Pairing): Integer
-    verify "the last column binder of a repeated name wins" {
-        (Pairing.Both { Left: 1, Right: 2 }, Pairing.Both { Left: 3, Right: 4 }) == 3
-        (Pairing.Neither, Pairing.Neither) == 0
-    }
 {
     return table (a, b) {
         (Both { Left: r, Right: _ }, Both { Left: r, Right: _ }) => r
         (_, _) => 0
+    }
+
+    verify "the last column binder of a repeated name wins" {
+        (Pairing.Both { Left: 1, Right: 2 }, Pairing.Both { Left: 3, Right: 4 }) == 3
+        (Pairing.Neither, Pairing.Neither) == 0
     }
 }
 
 /// A NESTED binder position binds a name just as a top-level one does, so it
 /// is renamed when it shadows.
 pure Unwrap(w: Wrapper, r: Integer): Integer
-    verify "nested binder shadowing a parameter" {
-        (Wrapper.Holds(Cell.One(5)), 9) == 5
-        (Wrapper.Nothing, 9) == 9
-    }
 {
     return match w {
         Holds(One(r)) => r
         _ => r
+    }
+
+    verify "nested binder shadowing a parameter" {
+        (Wrapper.Holds(Cell.One(5)), 9) == 5
+        (Wrapper.Nothing, 9) == 9
     }
 }
 
@@ -271,14 +283,15 @@ union Wrapper {
 /// the Trulic one — and must be renamed all the same.
 contextual Stamp(s: Shape, fallback: Integer): Integer
     using [Moment]
-    verify "arm binding named like the emitted capability parameter" {
-        (Shape.Circle(7), 1, Moment: "2026-01-01T00:00:00Z") == 7
-        (Shape.Point, 4, Moment: "2026-01-01T00:00:00Z") == 4
-    }
 {
     return match s {
         Circle(moment) => moment
         _ => fallback
+    }
+
+    verify "arm binding named like the emitted capability parameter" {
+        (Shape.Circle(7), 1, Moment: "2026-01-01T00:00:00Z") == 7
+        (Shape.Point, 4, Moment: "2026-01-01T00:00:00Z") == 4
     }
 }
 

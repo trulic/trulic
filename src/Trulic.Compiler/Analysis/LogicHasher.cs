@@ -1199,7 +1199,7 @@ public static partial class LogicHasher
                 {
                     updated[i] = declIndex == keptDeclarationIndex
                         ? (stripKeptFunctionSpecs && child.Kind == SyntaxKind.FunctionDeclaration
-                            ? StripChildNodes(child, static k => k is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock)
+                            ? StripFunctionVerification(child)
                             : child)
                         : StripSiblingDeclarationGreen(child);
                     declIndex++;
@@ -1210,6 +1210,24 @@ public static partial class LogicHasher
                 }
             }
             return new GreenNode(moduleNode.Kind, updated);
+        }
+
+        // A function's verification sits before its body (TRULIC2212) or last inside it.
+        private static GreenNode StripFunctionVerification(GreenNode function)
+        {
+            static bool IsVerification(SyntaxKind k) => k is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock;
+            var stripped = StripChildNodes(function, IsVerification);
+            var children = stripped.Children;
+            for (var i = 0; i < children.Length; i++)
+            {
+                if (children[i] is GreenNode { Kind: SyntaxKind.Block } body && StripChildNodes(body, IsVerification) is var kept && !ReferenceEquals(kept, body))
+                {
+                    var updated = (GreenElement[])children.Clone();
+                    updated[i] = kept;
+                    return new GreenNode(stripped.Kind, updated);
+                }
+            }
+            return stripped;
         }
 
         private static bool IsDeclarationKind(SyntaxKind kind) => kind is

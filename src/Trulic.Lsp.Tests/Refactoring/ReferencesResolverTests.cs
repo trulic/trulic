@@ -41,11 +41,12 @@ public class ReferencesResolverTests
 
         pure Double(x: Integer): Integer
           fulfills("SPEC-001")
+        {
+          return x * 2
+
           verify "doubles" {
             (2) == 4
           }
-        {
-          return x * 2
         }
 
         pure Triple(x: Integer): Integer

@@ -30,11 +30,12 @@ public class CodeGenIsolationTests
         }
 
         pure TotalWithFee(invoice: Invoice, fee: Cents): Integer
+        {
+          return invoice.Amount + fee
+
           verify "adds fee" {
             (Invoice(10, Status.Open), 5) == 15
           }
-        {
-          return invoice.Amount + fee
         }
         """;
 
@@ -59,11 +60,12 @@ public class CodeGenIsolationTests
         }
 
         pure Heavier(parcel: Parcel, extra: Grams): Integer
+        {
+          return parcel.Weight + extra
+
           verify "adds extra" {
             (Parcel(20, ParcelState.Queued), 3) == 23
           }
-        {
-          return parcel.Weight + extra
         }
         """;
 

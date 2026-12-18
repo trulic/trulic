@@ -1,0 +1,12 @@
+module Test.Branch
+
+pure Sign(n: Integer): Integer {
+  if (n < 0) {
+    return -1
+
+    verify "negative" { (-2) == -1 }
+  }
+  return 1
+
+  verify "positive" { (2) == 1 }
+}

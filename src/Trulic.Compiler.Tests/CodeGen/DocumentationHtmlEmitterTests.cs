@@ -54,23 +54,25 @@ public class DocumentationHtmlEmitterTests
         pure Signed(text: String): String
           rejects ExternFault
           fulfills("REQ-1")
+        {
+          return Stamp(text)
+
           verify "signs" {
             ("a") == "a!"
           }
-        {
-          return Stamp(text)
         }
 
         pure Check(n: Integer): Integer
           rejects SizeError
-          verify "rows" {
-            (5) == 5
-          }
         {
           if (n < 1) {
             reject SizeError.TooSmall
           }
           return n
+
+          verify "rows" {
+            (5) == 5
+          }
         }
         """;
 
@@ -101,7 +103,7 @@ public class DocumentationHtmlEmitterTests
     [Fact]
     public void CanonicalDeclarationAnchors_BelongToTheirOwnFilterBlocks()
     {
-        var source = TrulicParser.Parse("module Links.Blocks\npure First(n: Integer): Integer verify \"one\" { (1) == 1 } { return n }\npure Second(n: Integer): Integer verify \"one\" { (1) == 1 } { return First(n) }");
+        var source = TrulicParser.Parse("module Links.Blocks\npure First(n: Integer): Integer {\n  return n\n\n  verify \"one\" { (1) == 1 }\n}\npure Second(n: Integer): Integer {\n  return First(n)\n\n  verify \"one\" { (1) == 1 }\n}");
         var analysis = SemanticAnalyzer.Analyze([source]);
         Assert.Empty(analysis.Diagnostics);
         var model = Trulic.Compiler.Docs.DocSystemBuilder.Build([source], analysis).System;
@@ -159,11 +161,12 @@ public class DocumentationHtmlEmitterTests
 
             pure Item(n: @Secret Integer): Integer
               fulfills("REQ-3")
+            {
+              return n
+
               verify "identity" forall (n) {
                 (n) == n
               }
-            {
-              return n
             }
             """)];
         IReadOnlyList<ModuleTrustEntry> trust =

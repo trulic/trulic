@@ -27,18 +27,18 @@ public static class BranchInstrumentationFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-            __line = 14;
+            __line = 9;
             if ((n < 0))
             {
                 global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 1);
-                __line = 15;
+                __line = 10;
                 return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "negative");
             }
             else
             {
                 global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(0, 0);
             }
-            __line = 18;
+            __line = 13;
             long @__trulic_match_subject0 = ((long)(n));
             {
                 if (@__trulic_match_subject0 >= 10L)
@@ -64,7 +64,7 @@ public static class BranchInstrumentationFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-            __line = 31;
+            __line = 27;
             long @__trulic_match_column1 = ((long)(n));
             {
                 if (@__trulic_match_column1 is 0L)

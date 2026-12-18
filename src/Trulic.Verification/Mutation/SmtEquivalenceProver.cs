@@ -212,7 +212,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             Synthesized = true,
             SynthesizedAt = location,
         };
-        var proof = new BoundForall(Synthesis.NoSyntax, "equivalence", bindings, where, [row], [])
+        var proof = new BoundForall(Synthesis.NoSyntax, "equivalence", bindings, where, [row], [], null)
         {
             Synthesized = true,
             SynthesizedAt = location,

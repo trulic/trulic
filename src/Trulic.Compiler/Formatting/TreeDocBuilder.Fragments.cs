@@ -52,7 +52,7 @@ internal sealed partial class TreeDocBuilder
             FragmentKind.ArmBody => $"{head} {{\n  return match x {{\n    _ => {text}\n  }};\n}}\n",
             FragmentKind.MatchArm => $"{head} {{\n  return match x {{\n    {text}\n  }};\n}}\n",
             FragmentKind.TableRow => $"{head} {{\n  return table (x) {{\n    {text}\n  }};\n}}\n",
-            FragmentKind.FunctionVerifyRow => $"{head}\n  verify \"v\" {{\n    {text}\n  }}\n{{\n  return 0;\n}}\n",
+            FragmentKind.FunctionVerifyRow => $"{head} {{\n  return 0\n\n  verify \"v\" {{\n    {text}\n  }}\n}}\n",
             FragmentKind.TypeAliasVerifyRow => $"module Fragment\n\ntype T: Integer\n  verify \"v\" {{\n    {text}\n  }}\n",
             FragmentKind.TransitionVerifyRow =>
                 $"module Fragment\n\nentity E {{\n  S: Integer\n\n  transitions on S {{\n    verify \"v\" {{\n      {text}\n    }}\n  }}\n}}\n",
@@ -106,7 +106,7 @@ internal sealed partial class TreeDocBuilder
                 node,
                 hasGuard: EnclosingMatchArm(node) is { } arm
                     && arm.ChildNode(SyntaxKind.GuardClause) is not null),
-            FragmentKind.Block => BuildBlock(node),
+            FragmentKind.Block => BuildBlock(node, statementsOnly: true),
             FragmentKind.ArmBody => node.Kind == SyntaxKind.Block ? BuildBlock(node) : BuildStatement(node),
             FragmentKind.MatchArm => BuildMatchArm(node, elideBlock: true),
             FragmentKind.TableRow => BuildTableRow(node),

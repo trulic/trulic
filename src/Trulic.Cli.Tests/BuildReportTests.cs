@@ -15,14 +15,20 @@ public sealed class BuildReportTests : IDisposable
     private const string Rush = """
         module Shipping.Rates
         pure Fee(rush: Boolean): Integer
+        {
+          return rush ? 12 : 5
+
           verify "fees" { (false) == 5 }
-        { return rush ? 12 : 5 }
+        }
         """;
     private const string Ok = """
         module Other
         pure Id(x: Integer): Integer
+        {
+          return x
+
           verify "identity" { (2) == 2 }
-        { return x }
+        }
         """;
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
@@ -124,13 +130,16 @@ public sealed class BuildReportTests : IDisposable
              (2) == 3
              (0) rejects Fault.Bad }
             pure Item(n: Integer): Integer
+            {
+              return n > 20 ? 12 : 5
+
               verify "function" { (30) == 12
                 (10) == 5 }
-            { return n > 20 ? 12 : 5 }
+            }
             """;
         (string, string)[] common = [("type_Item_alias_Case1", "Passed"), ("type_Item_alias_Case3", "Passed"),
             ("Item_function_Case1", "Passed"), ("Item_function_Case2", "Passed"), ("vc.check.Item", "Passed")];
-        var survivor = ("TRULIC3017 Examples.SkipOwner.Item (10,10)", "Failed");
+        var survivor = ("TRULIC3017 Examples.SkipOwner.Item (9,10)", "Failed");
         Write("Module.trulic", source);
         Compile(1);
         Check(_root, [.. common, ("type_Item_alias_Case2", "Failed"),
@@ -151,10 +160,13 @@ public sealed class BuildReportTests : IDisposable
         const string source = """
             module Test.Limits
             pure Over(x: Integer): Boolean
+            {
+              return x > 10
+
               verify "limit" { (20) == true
                 (0) == false
                 (5) == true }
-            { return x > 10 }
+            }
             """;
         Write("Module.trulic", source);
         Compile(1);
@@ -164,7 +176,7 @@ public sealed class BuildReportTests : IDisposable
         Write("Module.trulic", fixedRow);
         Compile(1);
         Check(_root, ("Over_limit_Case1", "Passed"), ("Over_limit_Case2", "Passed"),
-            ("Over_limit_Case3", "Passed"), ("TRULIC3017 Test.Limits.Over (6,10)", "Failed"));
+            ("Over_limit_Case3", "Passed"), ("TRULIC3017 Test.Limits.Over (4,10)", "Failed"));
         Write("Module.trulic", fixedRow.Replace("(5) == false", "(5) == false\n    (10) == false", StringComparison.Ordinal));
         Compile(0);
         Check(_root, ("Over_limit_Case1", "Passed"), ("Over_limit_Case2", "Passed"),
@@ -187,7 +199,7 @@ public sealed class BuildReportTests : IDisposable
         var (code, owner) = state == "refused" ? ("TRULIC3008", "Test.Verify.Refused.Half") : ("TRULIC3006", "Test.Verify.Clean.Id");
         Write("trulic.json", $$$"""{"diagnostics":{"{{{code}}}":"error"},"verify":{"failOn":["{{{state}}}"]}}""");
         Compile(1);
-        Check(_root, (row, "Passed"), (claim, outcome), ($"{code} {owner} (7,3)", "Failed"));
+        Check(_root, (row, "Passed"), (claim, outcome), ($"{code} {owner} (10,3)", "Failed"));
     }
 
     [Fact]
@@ -212,14 +224,15 @@ public sealed class BuildReportTests : IDisposable
         Write("Module.trulic", """
             module Audit.Bands
             pure Fees(ks: List<Integer>): List<Integer>
-              verify "rates" { ([19, 21, 20]) == [5, 12] }
             {
               return ks.filter(k => k != 20).map(k => match k { < 20 => 5, > 20 => 12 })
+
+              verify "rates" { ([19, 21, 20]) == [5, 12] }
             }
             """);
         Compile(1);
-        Check(_root, ("Fees_rates", "Passed"), ("vc.table.reach.Fees.5_53", "NotExecuted"),
-            ("vc.table.reach.Fees.5_64", "NotExecuted"), ("TRULIC3027 Audit.Bands.Fees (5,43)", "Failed"));
+        Check(_root, ("Fees_rates", "Passed"), ("vc.table.reach.Fees.4_53", "NotExecuted"),
+            ("vc.table.reach.Fees.4_64", "NotExecuted"), ("TRULIC3027 Audit.Bands.Fees (4,43)", "Failed"));
         foreach (var file in new[] { "cases.xml", "cases.trx" })
         {
             var xml = File.ReadAllText(Path.Combine(_root, file));
@@ -237,7 +250,7 @@ public sealed class BuildReportTests : IDisposable
         Compile(1);
         Check(_root, ("TRULIC3002 Test.Billing.StartOfBillingDay (3,1)", "Failed"),
             ("TRULIC3002 Test.Billing.StartOfBillingDay (3,1) #2", "Failed"),
-            ("TRULIC3001 Test.Billing.Price (12,1)", "Failed"));
+            ("TRULIC3001 Test.Billing.Price (13,1)", "Failed"));
         foreach (var file in new[] { "cases.xml", "cases.trx" })
         {
             var xml = File.ReadAllText(Path.Combine(_root, file));
@@ -271,9 +284,12 @@ public sealed class BuildReportTests : IDisposable
         Write("Module.trulic", """
             module Test.Simple
             pure Id(n: Integer): Integer
+            {
+              return n
+
               verify "row" { (1) == 1 }
               verify "identity" forall (n) { (n) == n }
-            { return n }
+            }
             """);
         Directory.CreateDirectory(Path.Combine(_root, "cases.xml"));
         Compile(1, "--report", "proofs=out");
@@ -336,8 +352,11 @@ public sealed class BuildReportTests : IDisposable
               verify "valid" { (1) == 1
                 (0) rejects Fault.Bad }
             pure Double(q: {{tag}}Qty): Integer
+            {
+              return q * 2
+
               verify "bad" { (-7234567) == 0 }
-            { return q * 2 }
+            }
             """);
         Compile(1);
         Check(_root, ("trulic compile (aborted)", "Failed"));
@@ -347,7 +366,7 @@ public sealed class BuildReportTests : IDisposable
         foreach (var file in new[] { "cases.xml", "cases.trx" })
         {
             var xml = File.ReadAllText(Path.Combine(_root, file));
-            Assert.Contains($"TRULIC2173: {message} Module.trulic(8,19)", XElement.Parse(xml).Value);
+            Assert.Contains($"TRULIC2173: {message} Module.trulic(11,19)", XElement.Parse(xml).Value);
             if (tag.Length > 0) Assert.DoesNotContain("7234567", xml);
         }
     }
@@ -360,12 +379,18 @@ public sealed class BuildReportTests : IDisposable
             module Access
             tag Secret propagates redacts
             pure Gate(pin: @Secret Integer): Boolean
+            {
+              return pin > 1000001
+
               verify "gate" { (5) == false
                 (2000001) == true }
-            { return pin > 1000001 }
+            }
             pure Id(n: @Secret Integer): Integer
+            {
+              return n
+
               verify "secret" { (987654) == 987655 }
-            { return n }
+            }
             """);
         Compile(1);
         foreach (var file in new[] { "cases.xml", "cases.trx" })

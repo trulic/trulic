@@ -972,7 +972,7 @@ public static partial class DocSystemBuilder
 
     private static DocTagGovernance TagGovernance(GovernanceViews.TagEntry entry) =>
         new(entry.Name,
-            [.. entry.DeclaredIn.Select(d => new DocTagDeclaration(d.Module, d.Propagates, d.Redacts))],
+            [.. entry.DeclaredIn.Select(d => new DocTagDeclaration(d.Module, d.Propagates, d.Redacts, Docs(d.Doc)))],
             [.. entry.AppliedTo.Select(site => new DocTagApplicationSite(
                 site.Module,
                 site.Target switch

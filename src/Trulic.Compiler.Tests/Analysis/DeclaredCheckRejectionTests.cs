@@ -31,12 +31,13 @@ public sealed class DeclaredCheckRejectionTests
         pure F(n: Integer): Integer
           {{clause}}
           check n > 0 rejects {{head}}
+        {
+          return n
+
           verify "f" {
             (1) == 1
             {{rows}}
           }
-        {
-          return n
         }
         """;
 
@@ -77,12 +78,13 @@ public sealed class DeclaredCheckRejectionTests
             pure F(n: Integer): Integer
               {{clause}}
               check n > 0 rejects {{head}}
+            {
+              return n
+
               verify "f" {
                 (1) == 1
                 (0) rejects {{head}}
               }
-            {
-              return n
             }
             """;
         Assert.Equal(expected, Errors(Lib, app));
@@ -101,12 +103,13 @@ public sealed class DeclaredCheckRejectionTests
             pure F(n: Integer): Integer
               {{clause}}
               check n > 0 rejects L.E.Low
+            {
+              return n
+
               verify "f" {
                 (1) == 1
                 (0) rejects L.E.Low
               }
-            {
-              return n
             }
             """;
         var actual = Errors(Lib.Replace("error E", "private error E", StringComparison.Ordinal), app);
@@ -121,12 +124,13 @@ public sealed class DeclaredCheckRejectionTests
         pure Check(n: Integer): Integer
           rejects E
           check n > 0 rejects E.Invalid
+        {
+          return n
+
           verify "valid" {
             (1) == 1
             (0) rejects E.Invalid
           }
-        {
-          return n
         }
 
         """;
@@ -136,14 +140,15 @@ public sealed class DeclaredCheckRejectionTests
     public void ADirectCallerThatDeclaresNothing_IsTRULIC2027()
     {
         Assert.Equal(
-            ["TRULIC2027 15:1 Function 'Caller' calls 'Check' which rejects 'E', but 'Caller' does not declare a rejects clause | "],
+            ["TRULIC2027 16:1 Function 'Caller' calls 'Check' which rejects 'E', but 'Caller' does not declare a rejects clause | "],
             Errors(Callee + """
                 pure Caller(n: Integer): Integer
+                {
+                  return Check(n)
+
                   verify "ok" {
                     (1) == 1
                   }
-                {
-                  return Check(n)
                 }
                 """));
     }
@@ -156,12 +161,13 @@ public sealed class DeclaredCheckRejectionTests
         Assert.Empty(Errors(Callee + $$"""
             pure Caller(n: Integer): Integer
               {{clause}}
+            {
+              {{body}}
+
               verify "ok" {
                 (1) == 1
                 {{zero}}
               }
-            {
-              {{body}}
             }
             """));
     }
@@ -174,12 +180,13 @@ public sealed class DeclaredCheckRejectionTests
         pure SafeDiv(a: Integer, b: Integer): Rational
           rejects MathError
           check b != 0 rejects MathError.DivideByZero
+        {
+          return a / b
+
           verify "divides" {
             (a: 10, b: 2) == 5
             (a: 10, b: 0) rejects MathError.DivideByZero
           }
-        {
-          return a / b
         }
 
         """;
@@ -191,16 +198,17 @@ public sealed class DeclaredCheckRejectionTests
         var errors = Errors(Division + """
             pure Scale(xs: List<Integer>): List<Rational>
               rejects MathError
+            {
+              return xs.map(x => SafeDiv(10, x))
+
               verify "scales" {
                 ([2, 5]) == [5, 2]
                 ([0]) rejects MathError.DivideByZero
               }
-            {
-              return xs.map(x => SafeDiv(10, x))
             }
             """);
         Assert.Equal(
-            ["TRULIC2139 22:22 Function 'Scale' calls 'SafeDiv' (which rejects 'MathError') in a lambda body, which runs only on some paths; "
+            ["TRULIC2139 19:22 Function 'Scale' calls 'SafeDiv' (which rejects 'MathError') in a lambda body, which runs only on some paths; "
                 + "a callback runs once per element, or not at all, and has no channel for the effect; handle the rejection with a `match` on the call | "],
             errors);
     }
@@ -210,15 +218,16 @@ public sealed class DeclaredCheckRejectionTests
     {
         Assert.Empty(Errors(Division + """
             pure Scale(xs: List<Integer>): List<Rational>
-              verify "scales" {
-                ([2, 5]) == [5, 2]
-                ([0, 5]) == [0, 2]
-              }
             {
               return xs.map(x => match SafeDiv(10, x) {
                 DivideByZero => 0,
                 q => q
               })
+
+              verify "scales" {
+                ([2, 5]) == [5, 2]
+                ([0, 5]) == [0, 2]
+              }
             }
             """));
     }

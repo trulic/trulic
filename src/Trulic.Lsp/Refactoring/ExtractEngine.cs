@@ -208,7 +208,8 @@ public static class ExtractEngine
         // The enclosing function whose body contains the selection
         var enclosing = FindEnclosingFunction(module, selectionStart);
         var enclosingBody = enclosing?.Body?.Node;
-        if (enclosing is null || enclosingBody is null || selectionStart < enclosingBody.Span.Start)
+        if (enclosing is null || enclosingBody is null || enclosing.StatementsSpan is not { } statements
+            || selectionStart < statements.Start || selectionStart >= statements.End)
         {
             return ExtractOutcome.Refused(new RenameRefusal(
                 DiagnosticCodes.ExtractInvalidSelection,

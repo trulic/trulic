@@ -92,11 +92,12 @@ public class DocSurfacingAndRedactionTests
         }
 
         pure CheckKey(key: @Secret String): Boolean
+        {
+          return true
+
           verify "key check" {
             ("sk-super-secret") == true
           }
-        {
-          return true
         }
         """;
 
@@ -378,11 +379,12 @@ public class DocSurfacingAndRedactionTests
             tag Secret propagates redacts
 
             pure Same(plain: String, secret: @Secret String): Boolean
+            {
+              return plain == secret
+
               verify "labelled" {
                 (secret: "leak-me-not", plain: "shown") == true
               }
-            {
-              return plain == secret
             }
             """;
 
@@ -486,19 +488,21 @@ public class DocSurfacingAndRedactionTests
             }
 
             pure Login(u: User): Integer
+            {
+              return u.N
+
               verify "login" {
                 (User { Pin: 987654, N: 20 }) == 20
               }
-            {
-              return u.N
             }
 
             pure Paid(p: Payment): Boolean
+            {
+              return true
+
               verify "paid" {
                 (Payment.Card(4111)) == true
               }
-            {
-              return true
             }
             """;
         var md = EmitMarkdown(source);
@@ -602,11 +606,17 @@ public class DocSurfacingAndRedactionTests
               N: Integer
             }
             pure Read(u: User): Integer
+            {
+              return u.N
+
               verify "read" { (User { Pin: 1, N: 20 }) == 20 }
-            { return u.N }
+            }
             pure Login(n: Integer): Integer
+            {
+              return n
+
               verify "login" { ({{input}}) == {{expectedText}} }
-            { return n }
+            }
             """;
         var module = TrulicParser.Parse(source);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -620,7 +630,7 @@ public class DocSurfacingAndRedactionTests
             inputs = new[] { new { value = new { kind = "shown", text = redacted, type = "Integer" } } }, inputTypes = new[] { "Integer" },
             expected = new { kind = "compares", op = "==", value = new { kind = "shown", text = expectedText, type = "Integer" } },
             inferred = new[] { new { value = redacted, type = "Integer" } },
-            example = UnrunExample(12),
+            example = UnrunExample(18),
         }), JsonSerializer.Serialize(row));
         Assert.DoesNotContain("987654", md, StringComparison.Ordinal);
         Assert.DoesNotContain("987654", doc.RootElement.GetRawText(), StringComparison.Ordinal);
@@ -654,8 +664,11 @@ public class DocSurfacingAndRedactionTests
               N: Integer
             }
             pure Login(n: Integer): Integer
+            {
+              return n;
+
               verify "login" { (20) {{expectation}} }
-            { return n; }
+            }
             """;
         var module = TrulicParser.Parse(source);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -664,7 +677,7 @@ public class DocSurfacingAndRedactionTests
         var expectedPayload = tagged
             ? "{\"kind\":\"compares\",\"op\":\"==\",\"value\":{\"kind\":\"shown\",\"text\":\"20\",\"type\":\"Integer\"},\"spelledIs\":true,\"tagged\":{\"tags\":[\"@Mark(N: " + redacted + ")\"]}}"
             : "{\"kind\":\"matches\",\"items\":[{\"kind\":\"predicate\",\"condition\":{\"kind\":\"shown\",\"text\":\"" + redacted + " == 20\",\"type\":\"Boolean\"}}]}";
-        using var expected = JsonDocument.Parse("{\"inputs\":[{\"value\":{\"kind\":\"shown\",\"text\":\"20\",\"type\":\"Integer\"}}],\"inputTypes\":[\"Integer\"],\"expected\":" + expectedPayload + ",\"example\":" + JsonSerializer.Serialize(UnrunExample(10)) + "}");
+        using var expected = JsonDocument.Parse("{\"inputs\":[{\"value\":{\"kind\":\"shown\",\"text\":\"20\",\"type\":\"Integer\"}}],\"inputTypes\":[\"Integer\"],\"expected\":" + expectedPayload + ",\"example\":" + JsonSerializer.Serialize(UnrunExample(13)) + "}");
         using var actual = JsonDocument.Parse(EmitJson(source));
         var row = actual.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("assertions")[0];
         Assert.Equal(JsonSerializer.Serialize(expected.RootElement), JsonSerializer.Serialize(row));
@@ -683,8 +696,11 @@ public class DocSurfacingAndRedactionTests
               N: Integer
             }
             pure Login(n: Integer): Integer
+            {
+              return n
+
               verify "login" { (User { Pin: 987654, N: 20 }.N) == 20 }
-            { return n }
+            }
             """;
         var module = TrulicParser.Parse(source);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -695,7 +711,7 @@ public class DocSurfacingAndRedactionTests
             inputs = new[] { new { value = new { kind = "shown", text = "User { Pin: [redacted], N: 20 }.N", type = "Integer" } } }, inputTypes = new[] { "Integer" },
             expected = new { kind = "compares", op = "==", value = new { kind = "shown", text = "20", type = "Integer" } },
             inferred = new[] { new { value = "User { Pin: [redacted], N: 20 }.N", type = "Integer" } },
-            example = UnrunExample(9),
+            example = UnrunExample(12),
         }), JsonSerializer.Serialize(row));
     }
 
@@ -708,13 +724,14 @@ public class DocSurfacingAndRedactionTests
             error SecretError { Denied(@Secret Pin: Integer) }
             pure Login(n: @Secret Integer): Integer
               rejects SecretError
+            {
+              if (n > 0) { reject SecretError.Denied(n) }
+              return 0
+
               verify "login" {
                 (987654) rejects SecretError.Denied(987654)
                 (0) == 0
               }
-            {
-              if (n > 0) { reject SecretError.Denied(n) }
-              return 0
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -730,7 +747,7 @@ public class DocSurfacingAndRedactionTests
             """);
         var expectedRows = System.Text.Json.Nodes.JsonNode.Parse(expected.RootElement.GetRawText())!.AsArray();
         for (var i = 0; i < expectedRows.Count; i++)
-            expectedRows[i]!["example"] = JsonSerializer.SerializeToNode(UnrunExample(7 + i, 5, "Test.ErrorFields.Login", $"Login_login_Case{i + 1}"));
+            expectedRows[i]!["example"] = JsonSerializer.SerializeToNode(UnrunExample(11 + i, 5, "Test.ErrorFields.Login", $"Login_login_Case{i + 1}"));
         Assert.Equal(expectedRows.ToJsonString(), JsonSerializer.Serialize(rows));
     }
 
@@ -816,6 +833,10 @@ public class DocSurfacingAndRedactionTests
             }
             pure Token(n: Integer): @Secret Integer
               rejects E
+            {
+              if (n == 0) { reject E.Bad(31337) }
+              return n * 7919
+
               verify "token" {
                 (1) == 7919
                 (2) is 15838
@@ -825,29 +846,30 @@ public class DocSurfacingAndRedactionTests
               verify "bound" forall (n) where n > 0 && n < 100 {
                 (n) >= 7919
               }
-            {
-              if (n == 0) { reject E.Bad(31337) }
-              return n * 7919
             }
             pure Sealed(n: Integer): @Vault Card
-              verify "sealed" { (1) is { N: 4111, M: > 4000 } }
             {
               return Card { N: 4111, M: 4500 }
+
+              verify "sealed" { (1) is { N: 4111, M: > 4000 } }
             }
             pure Codes(n: Integer): @Secret List<Integer>
-              verify "codes" { (0) == [] }
             {
               return []
+
+              verify "codes" { (0) == [] }
             }
             pure Mailed(n: Integer): @PII Integer
-              verify "mailed" { (1) == 6007 }
             {
               return 6007
+
+              verify "mailed" { (1) == 6007 }
             }
             pure Plain(n: Integer): Integer
-              verify "plain" { (1) == 5003 }
             {
               return 5003
+
+              verify "plain" { (1) == 5003 }
             }
             """;
         var module = TrulicParser.Parse(source);

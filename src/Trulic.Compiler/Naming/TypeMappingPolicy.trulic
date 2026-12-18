@@ -18,28 +18,7 @@ rationale {
 }
 
 /// The C# type a Trulic scalar type name emits as.
-pure CsType(name: String): String
-  verify "Scalar ABI mapping" {
-    ("Integer") == "long"
-    ("Decimal") == "decimal"
-    ("Rational") == "Trulic.Runtime.Rational"
-    ("String") == "string"
-    ("Boolean") == "bool"
-    ("Uuid") == "Guid"
-    ("Instant") == "DateTimeOffset"
-    ("LocalDateTime") == "System.DateTime"
-    ("Date") == "DateOnly"
-    ("Time") == "TimeOnly"
-    ("Duration") == "TimeSpan"
-    ("CalendarDuration") == "Trulic.Runtime.CalendarDuration"
-    ("DayOfWeek") == "Trulic.Runtime.DayOfWeek"
-    ("Zone") == "Trulic.Runtime.Zone"
-    ("Collation") == "Trulic.Runtime.Collation"
-    ("Void") == "void"
-    ("Bytes") == "TrulicBytes"
-    ("Invoice") == "Invoice"
-  }
-{
+pure CsType(name: String): String {
   return match name {
     "Integer" => "long"
     "Decimal" => "decimal"
@@ -60,11 +39,47 @@ pure CsType(name: String): String
     "Bytes" => "TrulicBytes"
     _ => name
   }
+
+  verify "Scalar ABI mapping" {
+    ("Integer") == "long"
+    ("Decimal") == "decimal"
+    ("Rational") == "Trulic.Runtime.Rational"
+    ("String") == "string"
+    ("Boolean") == "bool"
+    ("Uuid") == "Guid"
+    ("Instant") == "DateTimeOffset"
+    ("LocalDateTime") == "System.DateTime"
+    ("Date") == "DateOnly"
+    ("Time") == "TimeOnly"
+    ("Duration") == "TimeSpan"
+    ("CalendarDuration") == "Trulic.Runtime.CalendarDuration"
+    ("DayOfWeek") == "Trulic.Runtime.DayOfWeek"
+    ("Zone") == "Trulic.Runtime.Zone"
+    ("Collation") == "Trulic.Runtime.Collation"
+    ("Void") == "void"
+    ("Bytes") == "TrulicBytes"
+    ("Invoice") == "Invoice"
+  }
 }
 
 /// Whether the runtime type for a built-in scalar implements IComparable.
 /// Bytes stays orderless although its host wrapper could gain unrelated members.
-pure IsOrderable(name: String): Boolean
+pure IsOrderable(name: String): Boolean {
+  return match name {
+    "Integer" => true
+    "Decimal" => true
+    "Rational" => true
+    "String" => true
+    "Boolean" => true
+    "Uuid" => true
+    "Instant" => true
+    "LocalDateTime" => true
+    "Date" => true
+    "Time" => true
+    "Duration" => true
+    _ => false
+  }
+
   verify "orderable runtime scalars" {
     ("Integer") == true
     ("Decimal") == true
@@ -85,26 +100,18 @@ pure IsOrderable(name: String): Boolean
     ("Collation") == false
     ("ExternFault") == false
   }
-{
-  return match name {
-    "Integer" => true
-    "Decimal" => true
-    "Rational" => true
-    "String" => true
-    "Boolean" => true
-    "Uuid" => true
-    "Instant" => true
-    "LocalDateTime" => true
-    "Date" => true
-    "Time" => true
-    "Duration" => true
-    _ => false
-  }
 }
 
 /// Field types that need Trulic wire handling, exact numeric validation, or
 /// the boundary text rule of a time scalar (IsTimeScalar).
-pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean
+pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean {
+  return match name {
+    "Map" => true
+    "Rational" => true
+    "Decimal" => true
+    _ => opaque || IsTimeScalar(name)
+  }
+
   verify "wire forms" {
     ("Map", false) == true
     ("Rational", false) == true
@@ -124,18 +131,22 @@ pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean
     ("String", true) == true
     ("T", true) == true
   }
-{
-  return match name {
-    "Map" => true
-    "Rational" => true
-    "Decimal" => true
-    _ => opaque || IsTimeScalar(name)
-  }
 }
 
 /// Fields whose wire form needs the boundary parser in a shape or entity,
 /// or in a generic union case.
-pure NeedsBoundaryFieldConverter(name: String, genericCase: Boolean): Boolean
+pure NeedsBoundaryFieldConverter(name: String, genericCase: Boolean): Boolean {
+  return match name {
+    "Option" => true
+    "List" => true
+    "Map" => genericCase
+    "String" => !genericCase
+    "Integer" => !genericCase
+    "Boolean" => !genericCase
+    "Uuid" => !genericCase
+    _ => false
+  }
+
   verify "host fields" {
     ("Option", false) == true
     ("List", false) == true
@@ -154,23 +165,21 @@ pure NeedsBoundaryFieldConverter(name: String, genericCase: Boolean): Boolean
     ("Uuid", true) == false
     ("Zone", true) == false
   }
-{
-  return match name {
-    "Option" => true
-    "List" => true
-    "Map" => genericCase
-    "String" => !genericCase
-    "Integer" => !genericCase
-    "Boolean" => !genericCase
-    "Uuid" => !genericCase
-    _ => false
-  }
 }
 
 /// The time scalars, whose boundary text rule (an Instant only with an
 /// offset, a LocalDateTime only without one, an ISO 8601 Duration) the
 /// host's own JSON converter does not follow.
-pure IsTimeScalar(name: String): Boolean
+pure IsTimeScalar(name: String): Boolean {
+  return match name {
+    "Instant" => true
+    "LocalDateTime" => true
+    "Duration" => true
+    "Date" => true
+    "Time" => true
+    _ => false
+  }
+
   verify "time scalars" {
     ("Instant") == true
     ("LocalDateTime") == true
@@ -180,14 +189,5 @@ pure IsTimeScalar(name: String): Boolean
     ("CalendarDuration") == false
     ("Zone") == false
     ("String") == false
-  }
-{
-  return match name {
-    "Instant" => true
-    "LocalDateTime" => true
-    "Duration" => true
-    "Date" => true
-    "Time" => true
-    _ => false
   }
 }

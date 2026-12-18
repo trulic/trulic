@@ -41,15 +41,16 @@ public sealed class MutationBaselineTests : IDisposable
         module Probe.MutationBaselineGreen
 
         pure Step(n: Integer): Integer
-          verify "step" {
-            (1) == 2
-            (-1) == -2
-          }
         {
           if (n > 0) {
             return n + 1
           }
           return n - 1
+
+          verify "step" {
+            (1) == 2
+            (-1) == -2
+          }
         }
         """;
 
@@ -78,11 +79,12 @@ public sealed class MutationBaselineTests : IDisposable
             module Probe.MutationBaselineRed
 
             pure Step(n: Integer): Integer
+            {
+              return n + 1
+
               verify "step" {
                 (1) == 3
               }
-            {
-              return n + 1
             }
             """);
         var result = MutationBaseline.From(run, config: null);
@@ -103,19 +105,21 @@ public sealed class MutationBaselineTests : IDisposable
             module Probe.MutationBaselineSkip
 
             pure Red(n: Integer): Integer
+            {
+              return n + 1
+
               verify "red" {
                 (1) == 3
               }
-            {
-              return n + 1
             }
 
             pure Green(n: Integer): Integer
+            {
+              return n + 1
+
               verify "green" {
                 (1) == 2
               }
-            {
-              return n + 1
             }
             """);
 
@@ -134,11 +138,12 @@ public sealed class MutationBaselineTests : IDisposable
             module Probe.MutationBaselineBroken
 
             pure Step(n: Integer): Integer
+            {
+              return ghost + 1
+
               verify "step" {
                 (1) == 2
               }
-            {
-              return ghost + 1
             }
             """);
         var result = MutationBaseline.From(run, config: null);

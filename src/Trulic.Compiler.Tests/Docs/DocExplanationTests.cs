@@ -31,11 +31,17 @@ public sealed class DocExplanationTests
             module Shop.Fees
             /// The price always changes above 99.
             pure Fee(weightKg: Integer): Integer
+            {
+              return weightKg {{op}} 20 ? 12 : 5
+
               verify "over 99" { (20) == {{atLimit}} }
-            { return weightKg {{op}} 20 ? 12 : 5 }
+            }
             pure Reversed(weightKg: Integer): Integer
+            {
+              if (20 {{reversed}} weightKg) { return 12 } return 5
+
               verify "over 99" { (20) == {{atLimit}} }
-            { if (20 {{reversed}} weightKg) { return 12 } return 5 }
+            }
             """).System;
         var module = Assert.Single(docs.Modules);
         var layer = Assert.IsType<DocExplanations>(docs.Explanations);
@@ -73,8 +79,11 @@ public sealed class DocExplanationTests
         var docs = Build($$"""
             module Shop.Limits
             pure Fee(n: Integer): Integer
+            {
+              return {{condition}} ? 1 : 0
+
               verify "low" { (-30) == 1 }
-            { return {{condition}} ? 1 : 0 }
+            }
             """).System;
         var rule = Assert.IsType<DocRule.Conditional>(docs.Modules.Single().Functions.Single().Rule);
         Assert.Equal(new DocParameterTest("n", DocComparison.LessOrEqual, limit), rule.Test);
@@ -88,14 +97,19 @@ public sealed class DocExplanationTests
         var docs = Build("""
             module Shop.Flags
             pure Fee(_vip_: Boolean, vip: Boolean): Boolean
+            {
+              return _vip_ ? vip : false
+
               verify "standard" { (false, true) == false }
-            { return _vip_ ? vip : false }
+            }
             pure Cost(_vip_: Boolean, vip: Boolean): Boolean
-              verify "standard" { (false, true) == false }
             { return _vip_ ? match vip {
                 true => true
                 false => false
-              } : false }
+              } : false
+
+              verify "standard" { (false, true) == false }
+            }
             """).System;
         var module = Assert.Single(docs.Modules);
         var markdown = DocumentationMarkdownEmitter.Emit(docs, module);
@@ -114,17 +128,26 @@ public sealed class DocExplanationTests
         var first = Build("""
             module Accounts.Limits
             pure Fee(rate: Decimal): Integer
+            {
+              return rate >= 0.50_00 ? 1 : 0
+
               verify "fee" { (0.50) == 1 }
-            { return rate >= 0.50_00 ? 1 : 0 }
+            }
             """);
         var second = Build("""
             module Shop.Limits
             pure Fee(member: Boolean): Integer
+            {
+              return !member ? 1 : 0
+
               verify "fee" { (true) == 0 }
-            { return !member ? 1 : 0 }
+            }
             pure Waive(member: Boolean): Integer
+            {
+              return member ? 1 : 0
+
               verify "fee" { (true) == 1 }
-            { return member ? 1 : 0 }
+            }
             """);
         var docs = DocSystemBuilder.Merge([new("shop", second), new("accounts", first)], new Dictionary<string, string>());
         var items = Assert.IsType<DocExplanations>(docs.Explanations).Items;
@@ -141,11 +164,17 @@ public sealed class DocExplanationTests
             module Shop.Rules
             tag Secret propagates redacts
             pure Protected(pin: @Secret Integer): Integer
+            {
+              return pin > 78123456 ? 1 : 0
+
               verify "code" { (1) == 0 }
-            { return pin > 78123456 ? 1 : 0 }
+            }
             pure Inside(n: Integer): Integer
+            {
+              return n > 1 && n < 20 ? 1 : 0
+
               verify "range" { (1) == 0 }
-            { return n > 1 && n < 20 ? 1 : 0 }
+            }
             """).System;
         var module = Assert.Single(docs.Modules);
         Assert.Null(docs.Explanations);

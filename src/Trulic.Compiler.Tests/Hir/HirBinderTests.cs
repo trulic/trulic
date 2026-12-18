@@ -71,64 +71,70 @@ public sealed class HirBinderTests
 
         /// Doubles a number.
         pure Twice(k: Integer): Integer
+        {
+          return k * 2
+
           verify "doubles" {
             (2) == 4
           }
-        {
-          return k * 2
         }
 
         pure Grow(n: Integer): Integer
+        {
+          return n.Twice()
+
           verify "grows" fulfills("REQ-1") {
             (3) == 6
           }
-        {
-          return n.Twice()
         }
 
         pure Widen(n: Integer): Decimal
+        {
+          return n
+
           verify "widens" {
             (2) == 2.0
           }
-        {
-          return n
         }
 
         pure Radius(n: Integer): RadiusKm
           rejects RadiusError
+        {
+          return n
+
           verify "lands" {
             (5) == 5
             (0) rejects RadiusError.NotPositive
           }
-        {
-          return n
         }
 
         pure Area(s: Shape): Integer
-          verify "area" {
-            (Shape.Circle(2)) == 4
-            (Shape.Square(3)) == 9
-          }
         {
           let side = 1
           return match s {
             Circle(r) => r * r * side
             Square(edge) => edge * edge
           }
+
+          verify "area" {
+            (Shape.Circle(2)) == 4
+            (Shape.Square(3)) == 9
+          }
         }
 
         pure Band(n: Integer): String
+        {
+          return table (n) {
+            (< 10) => "low"
+            (_) => "high"
+          }
+
           verify "band" {
             (1) == "low"
             (20) == "high"
           }
           verify "never empty" forall (m: Integer) where m >= 0 {
             (m) != ""
-          }
-        {
-          return table (n) {
-            (< 10) => "low"
-            (_) => "high"
           }
         }
         """;
@@ -368,11 +374,12 @@ public sealed class HirBinderTests
             module Orders
 
             pure Id(x: Integer): Integer
+            {
+              return x
+
               verify "ok" {
                 (42) == 42
               }
-            {
-              return x
             }
             """;
         var parsed = TrulicParser.Parse(source);
@@ -520,27 +527,29 @@ public sealed class HirBinderTests
 
         pure Parse(text: String): Integer
           rejects ParseError
+        {
+          if (text == "") { reject ParseError.Empty }
+          return text.Length
+
           verify "parse" {
             ("") rejects ParseError.Empty
             ("a") == 1
           }
-        {
-          if (text == "") { reject ParseError.Empty }
-          return text.Length
         }
 
         pure Size(text: String): Integer
+        {
+          return match Parse(text) {
+            Empty => 0
+            n => n
+          }
+
           verify "size" {
             ("") == 0
             ("ab") == 2
           }
           verify "never negative" forall (t) {
             (t) >= 0
-          }
-        {
-          return match Parse(text) {
-            Empty => 0
-            n => n
           }
         }
         """;
@@ -698,44 +707,48 @@ public sealed class HirBinderTests
             pure Parse(s: String): Integer
               rejects ParseError
               check s.Length > 0 rejects ParseError.Empty
+            {
+              return s.Length
+
               verify "ok" {
                 ("ab") == 2
               }
-            {
-              return s.Length
             }
 
             pure FromReceiver(text: String): Integer
-              verify "ok" {
-                ("ab") == 2
-              }
             {
               return match text.Parse() {
                 Empty => 0,
                 n => n
               }
+
+              verify "ok" {
+                ("ab") == 2
+              }
             }
 
             pure FromAlias(n: Integer): Integer
-              verify "ok" {
-                (1) == 1
-              }
             {
               return match PositiveInt(n) {
                 NotPositive => 0,
                 v => v
               }
+
+              verify "ok" {
+                (1) == 1
+              }
             }
 
             pure FromTemporal(dt: LocalDateTime, zone: Zone): Boolean
-              verify "ok" {
-                (LocalDateTime.Of(2026, 6, 1, 12, 0, 0), Zone.Utc) == true
-              }
             {
               return match dt.at(zone) {
                 AmbiguousByDaylightSaving => false,
                 SkippedByDaylightSaving => false,
                 _ => true
+              }
+
+              verify "ok" {
+                (LocalDateTime.Of(2026, 6, 1, 12, 0, 0), Zone.Utc) == true
               }
             }
             """;
@@ -771,11 +784,12 @@ public sealed class HirBinderTests
             }
 
             pure Len(s: String): Integer
+            {
+              return s.Length
+
               verify "len" {
                 ("ab") == 2
               }
-            {
-              return s.Length
             }
 
             shape Name {
@@ -791,7 +805,7 @@ public sealed class HirBinderTests
         Assert.Equal(new BoundDeclarationSymbol("Hir.DottedReceiver", "Len"), call.Target);
         var receiver = Assert.IsAssignableFrom<BoundReference>(call.Receiver);
         Assert.Equal(("Text", "String"), (receiver.Name, receiver.Type?.Name.Format()));
-        Assert.Equal((18, 9, 18, 13), (receiver.Location.Line, receiver.Location.Column, receiver.End!.Line, receiver.End.Column));
+        Assert.Equal((19, 9, 19, 13), (receiver.Location.Line, receiver.Location.Column, receiver.End!.Line, receiver.End.Column));
         Assert.Same(receiver, Assert.IsType<BoundMemberAccess>(call.Callee).Object);
         Assert.Contains(receiver, module.AllNodes());
     }
@@ -803,14 +817,18 @@ public sealed class HirBinderTests
             module Hir.ForallUses
 
             pure Twice(k: Integer): Integer
+            {
+              return k * 2
+
               verify "twice" {
                 (2) == 4
               }
-            {
-              return k * 2
             }
 
             pure Same(k: Integer): Integer
+            {
+              return k
+
               verify "same" {
                 (2) == 2
               }
@@ -820,13 +838,11 @@ public sealed class HirBinderTests
               verify "unused" forall (k, z) {
                 (k) == k
               }
-            {
-              return k
             }
             """;
         var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         var refused = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.ForallBindingUnresolved);
-        Assert.Equal((18, 30), (refused.Location.Line, refused.Location.Column));
+        Assert.Equal((22, 30), (refused.Location.Line, refused.Location.Column));
         var binders = Declaration<BoundFunctionDecl>(result.Hir.Single(), "Same").Forall.SelectMany(block => block.Bindings);
         Assert.Equal(["m: Integer", "k: Integer", "z: "], binders.Select(binding => $"{binding.Name}: {binding.Type?.Name.Format()}"));
     }
@@ -887,28 +903,31 @@ public sealed class HirBinderTests
         }
 
         pure Starts(code: String): Boolean
+        {
+          return code.startsWith("a")
+
           verify "starts" {
             ("ab") == true
           }
-        {
-          return code.startsWith("a")
         }
 
         pure Keep(xs: List<Integer>): List<Integer>
+        {
+          return xs.filter(x => x > 0)
+
           verify "keeps" {
             ([1]) == [1]
           }
-        {
-          return xs.filter(x => x > 0)
         }
 
         contextual Late(at: Instant): Boolean
           using [Moment]
+        {
+          return Moment > at
+
           verify "late" {
             ("2026-01-01T00:00:00Z", Moment: "2026-03-02T00:00:00Z") == true
           }
-        {
-          return Moment > at
         }
 
         union Gate {

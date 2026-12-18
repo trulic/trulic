@@ -576,19 +576,6 @@ public class ParserErrorPathTests
     }
 
     [Fact]
-    public void DocComment_OnTagDeclaration_Fails()
-    {
-        var errors = ParseErrors("""
-            module Test.Docs
-
-            /// Personally identifiable information.
-            tag PII
-            """);
-        AssertMessageContains(errors, "tag");
-        AssertHelpContains(errors, "comment");
-    }
-
-    [Fact]
     public void DocComment_OnProjectionDeclaration_Fails()
     {
         var errors = ParseErrors("""
@@ -679,11 +666,12 @@ public class ParserErrorPathTests
             module Test.Verify
 
             pure Fn(a: Integer): Integer
+            {
+              return a;
+
               verify "no expectation" {
                 (1)
               }
-            {
-              return a;
             }
             """);
         AssertMessageContains(errors, "verify expectation");
@@ -699,11 +687,12 @@ public class ParserErrorPathTests
             module Test.Verify
 
             pure Fn(a: Integer): Integer
+            {
+              return a;
+
               verify "tagged comparison" {
                 (1) > 0 tagged [@PII]
               }
-            {
-              return a;
             }
             """);
         Assert.Contains(errors, e => e.Code == DiagnosticCodes.TagOnComparisonExpectation);
@@ -719,11 +708,12 @@ public class ParserErrorPathTests
             union Status { Draft, Active }
 
             pure Fn(a: Status): Status
+            {
+              return a;
+
               verify "tagged is not" {
                 (Status.Draft) is not Active tagged [@PII]
               }
-            {
-              return a;
             }
             """);
         Assert.Contains(errors, e => e.Code == DiagnosticCodes.TagOnComparisonExpectation);
@@ -736,11 +726,12 @@ public class ParserErrorPathTests
             module Test.Verify
 
             pure Fn(a: Integer): Integer
+            {
+              return a;
+
               verify {
                 (1) == 1
               }
-            {
-              return a;
             }
             """);
         AssertHelpContains(errors, "verify \"description\"");
@@ -822,10 +813,13 @@ public class ParserErrorPathTests
             module Test.Proofs
 
             pure Identity(n: Integer): Integer
+            {
+              return n;
+
               verify "bad" fulfills "JIRA-1" forall (n) {
                 (n) == n
               }
-            { return n; }
+            }
             """);
     }
 
@@ -836,11 +830,14 @@ public class ParserErrorPathTests
             module Test.Conjectures
 
             pure Identity(n: Integer): Integer
+            {
+              return n;
+
               verify "bad" forall (n)
                 where {
                 (n) == n
               }
-            { return n; }
+            }
             """);
     }
 

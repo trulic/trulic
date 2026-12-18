@@ -29,6 +29,7 @@ public class ExternMetadataCoverageTests
         Assert.Equal(new[] { "Failed", "Refused", "Unverified", "Verified" }, Enum.GetNames<VerificationState>().Order(StringComparer.Ordinal));
         Assert.Equal(36, Cells.Count());
         var external = kind == FunctionKind.Extern;
+        var block = "verify \"row\" { (1) == 1 " + (checks ? "\n (0) rejects Fault.Bad" : "") + " }";
         var source = $$"""
             {{(external ? "extern module Test.Metadata impl \"Host.impl.cs\"" : "module Test.Metadata")}}
             error Fault { Bad }
@@ -36,8 +37,7 @@ public class ExternMetadataCoverageTests
             {{kind.ToString().ToLowerInvariant()}} Pick(n: Integer): {{(external ? "Result<Integer, Fault>" : "Integer")}}
               {{(!external && checks ? "rejects Fault" : "")}}
               {{(checks ? "check n >= 1 rejects Fault.Bad" : "")}}
-              verify "row" { (1) == 1 {{(checks ? "\n (0) rejects Fault.Bad" : "")}} }
-              {{(external ? "" : "{ return n > 0 ? n : 0 }")}}
+              {{(external ? block : "{ return n > 0 ? n : 0\n" + block + "\n}")}}
             """;
         var module = TrulicParser.Parse(source);
         var analysis = SemanticAnalyzer.Analyze([module]);

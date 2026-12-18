@@ -265,11 +265,12 @@ public class PatternGrammarParserTests
             }
 
             pure F(p: P): P
+            {
+              return p
+
               verify "same" {
                 (P { X: 1 }) is { X: 1 }
               }
-            {
-              return p
             }
             """);
         Assert.NotNull(module);

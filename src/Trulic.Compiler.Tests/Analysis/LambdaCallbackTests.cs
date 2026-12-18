@@ -45,17 +45,18 @@ public class LambdaCallbackTests
             module Test.Arity
 
             pure F(xs: List<Integer>): Integer
-              verify "v" {
-                ([1]) == 3
-              }
             {
               let z = 2
               return xs.fold(0, a => a + z)
+
+              verify "v" {
+                ([1]) == 3
+              }
             }
             """)]).Diagnostics;
 
         var only = Assert.Single(diagnostics);
-        Assert.Equal((DiagnosticCodes.IntrinsicCallTypeMismatch, 9, 21), (only.Code, only.Location.Line, only.Location.Column));
+        Assert.Equal((DiagnosticCodes.IntrinsicCallTypeMismatch, 6, 21), (only.Code, only.Location.Line, only.Location.Column));
     }
 
     [Fact]
@@ -125,10 +126,6 @@ public class LambdaCallbackTests
 
             pure F(xs: List<Integer>): List<Integer>
               rejects E
-              verify "v" {
-                ([1]) == [1]
-                ([-1]) rejects E.Neg
-              }
             {
               return xs.map(x => {
                 if (x < 0) {
@@ -136,13 +133,18 @@ public class LambdaCallbackTests
                 }
                 return x
               })
+
+              verify "v" {
+                ([1]) == [1]
+                ([-1]) rejects E.Neg
+              }
             }
             """);
 
         var error = Assert.Single(errors, e => e.Code == DiagnosticCodes.EffectfulCallInConditionalPosition);
         Assert.Equal(
             ($"A lambda body cannot `{keyword}`: the callback runs once per element, or not at all, and has no channel for the effect; {instead}",
-                20, 7),
+                16, 7),
             (error.Message, error.Location.Line, error.Location.Column));
     }
 
@@ -153,23 +155,24 @@ public class LambdaCallbackTests
             module Test.FallOff
 
             pure F(xs: List<Integer>): List<Integer>
-              verify "v" {
-                ([1]) == [1]
-              }
             {
               return xs.map(x => {
                 if (x > 0) {
                   return x
                 }
               })
+
+              verify "v" {
+                ([1]) == [1]
+              }
             }
             """);
 
         var error = Assert.Single(errors);
         Assert.Equal(
             (DiagnosticCodes.BodyEndsWithoutValue,
-                "The lambda can end without a value: the `if` at line 9 has no `else`, so the body ends when its condition is false.",
-                8, 17, "end every path of the lambda's body with `return`"),
+                "The lambda can end without a value: the `if` at line 6 has no `else`, so the body ends when its condition is false.",
+                5, 17, "end every path of the lambda's body with `return`"),
             (error.Code, error.Message, error.Location.Line, error.Location.Column, error.Help));
     }
 
@@ -180,20 +183,21 @@ public class LambdaCallbackTests
             module Test.After
 
             pure F(xs: List<Integer>): List<Integer>
-              verify "v" {
-                ([1]) == [1]
-              }
             {
               return xs.map(x => {
                 return x
                 let y = x
               })
+
+              verify "v" {
+                ([1]) == [1]
+              }
             }
             """);
 
         var error = Assert.Single(errors, e => e.Code == DiagnosticCodes.UnreachableStatement);
         Assert.Equal(
-            ("Function 'F': the statement at line 10 is unreachable: the `return` at line 9 leaves the lambda.", 10),
+            ("Function 'F': the statement at line 7 is unreachable: the `return` at line 6 leaves the lambda.", 7),
             (error.Message, error.Location.Line));
     }
 
@@ -204,21 +208,22 @@ public class LambdaCallbackTests
             module Test.After
 
             pure F(xs: List<Integer>): List<Integer>
+            {
+              return xs
+
               verify "v" {
                 ([1].map(x => {
                   return x
                   return 2
                 })) == [1]
               }
-            {
-              return xs
             }
             """);
 
         var error = Assert.Single(errors);
         Assert.Equal(
             (DiagnosticCodes.UnreachableStatement,
-                "The statement at line 7 is unreachable: the `return` at line 6 leaves the lambda.", 7, 7),
+                "The statement at line 10 is unreachable: the `return` at line 9 leaves the lambda.", 10, 7),
             (error.Code, error.Message, error.Location.Line, error.Location.Column));
     }
 
@@ -263,27 +268,29 @@ public class LambdaCallbackTests
 
             pure Checked(x: Integer): Integer
               rejects E
-              verify "v" {
-                (1) == 1
-                (-1) rejects E.Neg
-              }
             {
               if (x < 0) {
                 reject E.Neg
               }
               return x
+
+              verify "v" {
+                (1) == 1
+                (-1) rejects E.Neg
+              }
             }
 
             pure F(xs: List<Integer>): List<Integer>
               rejects E
-              verify "v" {
-                ([1]) == [1]
-              }
             {
               return xs.map(x => {
                 let y = Checked(x)
                 return y
               })
+
+              verify "v" {
+                ([1]) == [1]
+              }
             }
             """);
 
@@ -291,7 +298,7 @@ public class LambdaCallbackTests
         Assert.Equal(
             ("Function 'F' calls 'Checked' (which rejects 'E') in a lambda body, which runs only on some paths; "
                 + "a callback runs once per element, or not at all, and has no channel for the effect; "
-                + "handle the rejection with a `match` on the call", 27, 13),
+                + "handle the rejection with a `match` on the call", 25, 13),
             (error.Message, error.Location.Line, error.Location.Column));
     }
 }

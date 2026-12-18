@@ -1497,7 +1497,7 @@ public class LexerTests
     [Fact]
     public void Rationale_AfterDeclarationInWhereClause_DoesNotCaptureProse()
     {
-        var tokens = Lex("module M\npure F(rationale: Boolean): Boolean\n  verify \"v\" forall (rationale) where rationale { (rationale) == true }\n{ return rationale }");
+        var tokens = Lex("module M\npure F(rationale: Boolean): Boolean\n{\n  return rationale\n\n  verify \"v\" forall (rationale) where rationale { (rationale) == true }\n}");
         Assert.DoesNotContain(tokens, t => t.Kind == TokenKind.RationaleText);
         Assert.DoesNotContain(tokens, t => t.Kind == TokenKind.Rationale);
     }

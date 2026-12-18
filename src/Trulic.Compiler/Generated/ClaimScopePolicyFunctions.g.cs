@@ -26,7 +26,7 @@ public static class ClaimScopePolicyFunctions
     internal static string Describe__Body(string result)
     {
         #line default
-        #line 24 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
+        #line 11 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
         string @__trulic_match_subject0 = result;
         {
             if (@__trulic_match_subject0 is "verified")
@@ -57,7 +57,7 @@ public static class ClaimScopePolicyFunctions
     internal static string BadgeClass__Body(string result)
     {
         #line default
-        #line 50 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
+        #line 33 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
         string @__trulic_match_subject1 = result;
         {
             if (@__trulic_match_subject1 is "verified")

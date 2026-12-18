@@ -17,9 +17,9 @@ public sealed class DeadOutcomeRemovalTests
     [InlineData(true)]
     public void ShortElseIf_DeadMiddleThenKeepsTheRemainingShortLinks(bool fourthLink)
     {
-        string Source(string body) => "module Test.Links\npure Pick(n: Integer): Integer "
-            + "verify \"branches\" { (-1) == 1\n (0) == 2\n (5) == " + (fourthLink ? "4" : "3")
-            + "\n (8) == 3 } { " + body + " }";
+        string Source(string body) => "module Test.Links\npure Pick(n: Integer): Integer { " + body
+            + "\nverify \"branches\" { (-1) == 1\n (0) == 2\n (5) == " + (fourthLink ? "4" : "3")
+            + "\n (8) == 3 }\n}";
         var tail = "else if (n == 0) { return 2; } " + (fourthLink ? "else if (n == 5) { return 4; } " : "") + "return 3;";
         var source = Source("if (n < 0) { return 1; } else if (n < -5) { return 99; } " + tail);
         var module = Compiler.Syntax.TrulicParser.Parse(source);
@@ -41,7 +41,7 @@ public sealed class DeadOutcomeRemovalTests
     public void ShortElseIf_DeadSidesProduceEquivalentValidEdits(string outer, string inner, string expected, bool hasFinalElse, int expectedApplied)
     {
         string Source(string body) => "module Test.Short\npure Sign(n: Integer): Integer rejects E "
-            + "check n >= -10 rejects E.Bad\nverify \"signs\" { (-3) == -1\n (4) == 1\n (-11) rejects E.Bad } { " + body + " }\nerror E { Bad }";
+            + "check n >= -10 rejects E.Bad\n{ " + body + "\nverify \"signs\" { (-3) == -1\n (4) == 1\n (-11) rejects E.Bad }\n}\nerror E { Bad }";
         var body = outer == "n < -10"
             ? "if (" + outer + ") { return 0; } else if (" + inner + ") { return -1; }"
                 + (hasFinalElse ? " else { return 1; }" : " return 1;")
@@ -70,9 +70,9 @@ public sealed class DeadOutcomeRemovalTests
         var right = op == "&&" ? "n >= 0" : "n < 0";
         var groupedLeft = grouping is "left" or "both" ? "(" + left + ")" : grouping == "nested" ? "((" + left + "))" : left;
         var groupedRight = grouping is "right" or "both" or "nested" ? "(" + right + ")" : right;
-        string Source(string condition) => "module Test.GroupedLeaf\npure Pick(n: Integer): Integer\n verify \"sides\" { (1) == "
-            + (op == "&&" ? "1" : "0") + "\n (0) == " + (op == "&&" ? "0" : "1") + " }\n{ "
-            + (expression ? "return " + condition + " ? 1 : 0" : "if (" + condition + ") { return 1 } return 0") + " }\n";
+        string Source(string condition) => "module Test.GroupedLeaf\npure Pick(n: Integer): Integer\n{ "
+            + (expression ? "return " + condition + " ? 1 : 0" : "if (" + condition + ") { return 1 } return 0")
+            + "\n verify \"sides\" { (1) == " + (op == "&&" ? "1" : "0") + "\n (0) == " + (op == "&&" ? "0" : "1") + " }\n}\n";
         var result = Fix(Source(groupedLeft + " " + op + " " + groupedRight));
         Assert.Equal(1, result.Applied);
         Assert.Equal(Formatted(Source(left)), result.Output);
@@ -101,10 +101,6 @@ public sealed class DeadOutcomeRemovalTests
     private static string SignsModule(int count, bool removed) =>
         "module Test.Dead\n\n" + string.Join("\n", Enumerable.Range(1, count).Select(i => $$"""
             pure Sign{{i}}(n: Integer): Integer
-              verify "signs" {
-                (-3) == -1
-                (4) == 1
-              }
             {
               if (n < 0) {
                 return -1
@@ -112,6 +108,11 @@ public sealed class DeadOutcomeRemovalTests
             {{(removed
                 ? "    return 1;"
                 : "    if (n >= 0) {\n      return 1;\n    } else {\n      return 0;\n    }")}}
+              }
+
+              verify "signs" {
+                (-3) == -1
+                (4) == 1
               }
             }
 
@@ -131,18 +132,19 @@ public sealed class DeadOutcomeRemovalTests
                 + indent + "} else {\n" + indent + "  return 0;\n" + indent + "}";
         return "module Test.Dead\n\n" + $$"""
             pure Sign1(n: Integer): Integer
+            {
+              if (n < 0) {
+                return -1
+              } else {
+            {{Level(depth, "    ")}}
+              }
+
               verify "signs" {
                 (-3) == -1
                 (-1) == -1
                 (0) == 1
                 (4) == 1
                 (9) == 1
-              }
-            {
-              if (n < 0) {
-                return -1
-              } else {
-            {{Level(depth, "    ")}}
               }
             }
 
@@ -204,15 +206,16 @@ public sealed class DeadOutcomeRemovalTests
             module Test.Dead
 
             pure Sign(n: Integer): Integer
-              verify "signs" {
-                (-3) == -1
-                (4) == 1
-              }
             {
               if (n < 0) {
                 return -1
               } else {
                 return 1
+              }
+
+              verify "signs" {
+                (-3) == -1
+                (4) == 1
               }
             }
             """), output);
@@ -227,12 +230,7 @@ public sealed class DeadOutcomeRemovalTests
         var source = """
             module Test.Dead
 
-            pure Sign(n: Integer): Integer
-                verify "signs" {
-                    (-3) == -1
-                    (4) == 4
-                }
-            {
+            pure Sign(n: Integer): Integer {
                 if (n < 0) {
                     return -1
                 } else {
@@ -243,6 +241,11 @@ public sealed class DeadOutcomeRemovalTests
                         return 0
                     }
                 }
+
+                verify "signs" {
+                    (-3) == -1
+                    (4) == 4
+                }
             }
 
             """.ReplaceLineEndings("\n");
@@ -251,7 +254,7 @@ public sealed class DeadOutcomeRemovalTests
         var removal = DeadOutcomeRemoval.Plan(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), finding);
 
         Assert.NotNull(removal);
-        Assert.Equal((12, 9, 17, 10, "let m = n * 2\n        return m - n"),
+        Assert.Equal((7, 9, 12, 10, "let m = n * 2\n        return m - n"),
             (removal!.Start.Line, removal.Start.Column, removal.End.Line, removal.End.Column, removal.Text));
         var output = DeadOutcomeRemoval.Apply(source, removal);
         Assert.Equal(Formatted(output), output);
@@ -269,10 +272,6 @@ public sealed class DeadOutcomeRemovalTests
             module Test.Dead
 
             pure Sign(n: Integer): Integer
-                verify "signs" {
-                    (-3) == -1
-                    (4) == 4
-                }
             {
                 if (n < 0) {
                     return -1
@@ -283,6 +282,11 @@ public sealed class DeadOutcomeRemovalTests
                     } else {
                         return 0
                     }
+                }
+
+                verify "signs" {
+                    (-3) == -1
+                    (4) == 4
                 }
             }
 
@@ -295,16 +299,17 @@ public sealed class DeadOutcomeRemovalTests
             module Test.Dead
 
             pure Sign(n: Integer): Integer
-                verify "signs" {
-                    (-3) == -1
-                    (4) == 4
-                }
             {
                 if (n < 0) {
                     return -1
                 } else {
                     let m = n * 2
                     return m - n
+                }
+
+                verify "signs" {
+                    (-3) == -1
+                    (4) == 4
                 }
             }
 
@@ -324,15 +329,16 @@ public sealed class DeadOutcomeRemovalTests
             pure Next(n: Integer): Integer
               rejects E
               check n >= 0 rejects E.Negative
-              verify "next" {
-                (1) == 2
-                (-1) rejects E.Negative
-              }
             {
               if (n < 0) {
                 return 0
               }
               return n + 1
+
+              verify "next" {
+                (1) == 2
+                (-1) rejects E.Negative
+              }
             }
             """);
 
@@ -347,12 +353,13 @@ public sealed class DeadOutcomeRemovalTests
             pure Next(n: Integer): Integer
               rejects E
               check n >= 0 rejects E.Negative
+            {
+              return n + 1
+
               verify "next" {
                 (1) == 2
                 (-1) rejects E.Negative
               }
-            {
-              return n + 1
             }
             """), output);
     }
@@ -367,16 +374,17 @@ public sealed class DeadOutcomeRemovalTests
             module Test.Dead
 
             pure Size(n: Integer): Integer
-              verify "sizes" {
-                (12) == 2
-                (3) == 1
-              }
             {
               return match n {
                 _ when n >= 10 => 2
                 _ when n < 10 => 1
                 _ when n == 100 => 3
                 _ => 0
+              }
+
+              verify "sizes" {
+                (12) == 2
+                (3) == 1
               }
             }
             """);
@@ -386,14 +394,15 @@ public sealed class DeadOutcomeRemovalTests
             module Test.Dead
 
             pure Size(n: Integer): Integer
-              verify "sizes" {
-                (12) == 2
-                (3) == 1
-              }
             {
               return match n {
                 _ when n >= 10 => 2
                 _ when n < 10 => 1
+              }
+
+              verify "sizes" {
+                (12) == 2
+                (3) == 1
               }
             }
             """), output);
@@ -414,18 +423,19 @@ public sealed class DeadOutcomeRemovalTests
             pure Size(n: Integer): Integer
               rejects E
               check n > 10 rejects E.Small
+            {
+              return table (n) {
+                (> 5) => 2
+                (> 3) => 1
+                (_) => 0
+              }
+
               verify "sizes" {
                 (12) == 2
                 (3) rejects E.Small
               }
               verify "always two" forall (n) where n > 10 {
                 (n) == 2
-              }
-            {
-              return table (n) {
-                (> 5) => 2
-                (> 3) => 1
-                (_) => 0
               }
             }
             """);
@@ -441,18 +451,19 @@ public sealed class DeadOutcomeRemovalTests
             pure Size(n: Integer): Integer
               rejects E
               check n > 10 rejects E.Small
+            {
+              return table (n) {
+                (> 5) => 2
+
+                (_) => 0
+              }
+
               verify "sizes" {
                 (12) == 2
                 (3) rejects E.Small
               }
               verify "always two" forall (n) where n > 10 {
                 (n) == 2
-              }
-            {
-              return table (n) {
-                (> 5) => 2
-
-                (_) => 0
               }
             }
             """), output);
@@ -474,16 +485,17 @@ public sealed class DeadOutcomeRemovalTests
             pure Pos(n: Integer): Integer
               rejects E
               check n >= 0 rejects E.Negative
-              verify "pos" {
-                (1) == 1
-                (-1) rejects E.Negative
-              }
             {
               let m = n + 1
               if (n >= 0) {
                 return m
               } else {
                 return 0
+              }
+
+              verify "pos" {
+                (1) == 1
+                (-1) rejects E.Negative
               }
             }
             """);
@@ -499,13 +511,14 @@ public sealed class DeadOutcomeRemovalTests
             pure Pos(n: Integer): Integer
               rejects E
               check n >= 0 rejects E.Negative
+            {
+              let m = n + 1
+              return m
+
               verify "pos" {
                 (1) == 1
                 (-1) rejects E.Negative
               }
-            {
-              let m = n + 1
-              return m
             }
             """), output);
     }
@@ -528,22 +541,23 @@ public sealed class DeadOutcomeRemovalTests
             pure Rank(s: Status, n: Integer): Integer
               rejects E
               check n > 0 rejects E.NotPositive
-              verify "ranks" {
-                (Draft, 1) == 1
-                (Active, 1) == 3
-                (Draft, 0) rejects E.NotPositive
-              }
             {
               return match s {
                 Draft when n > 0 => 1
                 Draft => 2
                 Active => 3
               }
+
+              verify "ranks" {
+                (Draft, 1) == 1
+                (Active, 1) == 3
+                (Draft, 0) rejects E.NotPositive
+              }
             }
             """;
         Assert.Contains(
             DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(source)]).Findings,
-            f => f.Diagnostic.Message.StartsWith("Rank: match arm 2 (line 20) is unreachable", System.StringComparison.Ordinal));
+            f => f.Diagnostic.Message.StartsWith("Rank: match arm 2 (line 15) is unreachable", System.StringComparison.Ordinal));
 
         var result = DeadOutcomeRemoval.Rewrite([source], config: null).Single();
 
@@ -564,25 +578,27 @@ public sealed class DeadOutcomeRemovalTests
         pure Id(n: Integer): Integer
           rejects E
           check n >= 0 rejects E.Negative
+        {
+          return n
+
           verify "id" {
             (1) == 1
             (-1) rejects E.Negative
           }
-        {
-          return n
         }
 
         pure F(n: Integer): Integer
           rejects E
-          verify "f" {
-            (1) == 2
-            (-1) rejects E.Negative
-          }
         {
           if (Id(n) < 0) {
             return 1
           }
           return 2
+
+          verify "f" {
+            (1) == 2
+            (-1) rejects E.Negative
+          }
         }
         """;
 
@@ -590,7 +606,7 @@ public sealed class DeadOutcomeRemovalTests
     public void DeadThenWhoseConditionCallsARejectingFunction_IsLeftAsWritten()
     {
         Assert.Equal(
-            ["F: then branch (line 25) is unreachable: the condition on line 25 and the check of `Id` on line 9 leave no input for it. Remove it."],
+            ["F: then branch (line 22) is unreachable: the condition on line 22 and the check of `Id` on line 9 leave no input for it. Remove it."],
             DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(DeadThenBehindARejectingCall)]).Findings
                 .Select(f => f.Diagnostic.Message));
 
@@ -609,19 +625,20 @@ public sealed class DeadOutcomeRemovalTests
             module Test.Dead
 
             pure G(n: Integer): Integer
-              verify "g" {
-                (1) == 1
-              }
             {
               if (n + 1 > n) {
                 return 1
               } else {
                 return 2
               }
+
+              verify "g" {
+                (1) == 1
+              }
             }
             """;
         Assert.Equal(
-            ["G: else branch (line 10) is unreachable: the condition on line 8 leaves no input for it. Remove it."],
+            ["G: else branch (line 7) is unreachable: the condition on line 5 leaves no input for it. Remove it."],
             DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(source)]).Findings.Select(f => f.Diagnostic.Message));
 
         var result = DeadOutcomeRemoval.Rewrite([source], config: null).Single();
@@ -644,24 +661,26 @@ public sealed class DeadOutcomeRemovalTests
             pure Id(n: Integer): Integer
               rejects E
               check n >= 0 rejects E.Negative
+            {
+              return n
+
               verify "id" {
                 (1) == 1
                 (-1) rejects E.Negative
               }
-            {
-              return n
             }
 
             pure Size(n: Integer): Integer
               rejects E
-              verify "size" {
-                (1) == 1
-                (-1) rejects E.Negative
-              }
             {
               return match n {
                 _ when Id(n) < 0 => 2
                 _ => 1
+              }
+
+              verify "size" {
+                (1) == 1
+                (-1) rejects E.Negative
               }
             }
             """;
@@ -737,15 +756,16 @@ public sealed class DeadOutcomeRemovalTests
             module Test.Dead
 
             pure Sign(n: Integer): Integer
-              verify "signs" {
-                (-3) == -1
-                (4) == 1
-              }
             {
               if (n < 0) {
                 return -1
               } else {
                 return 1
+              }
+
+              verify "signs" {
+                (-3) == -1
+                (4) == 1
               }
             }
             """), Formatted(result.Output));
@@ -757,14 +777,15 @@ public sealed class DeadOutcomeRemovalTests
 
 
         pure Size(n: Integer): Integer
-          verify "sizes" {
-            (12) == 2
-            (3) == 1
-          }
         {
           return match n {
             >= 10 => 2
             < 9 => 1
+          }
+
+          verify "sizes" {
+            (12) == 2
+            (3) == 1
           }
         }
         """;
@@ -776,11 +797,12 @@ public sealed class DeadOutcomeRemovalTests
             module Test.Guard
             error E { Bad }
             pure F(n: Integer): Integer rejects E
-              verify "f" { (1) == 1
-                (2) rejects E.Bad }
             {
               if (n == 2) { reject E.Bad }
               return n
+
+              verify "f" { (1) == 1
+                (2) rejects E.Bad }
             }
             """;
         var promoted = Compiler.Config.TrulicProjectConfig.Empty with
@@ -844,43 +866,46 @@ public sealed class DeadOutcomeRemovalTests
             pure Dup(n: Integer): Integer
               rejects E
               check n >= 0 rejects E.Negative
+            {
+              return n
+
               verify "a" {
                 (1) == 1
                 (-1) rejects E.Negative
               }
-            {
-              return n
             }
 
             pure Dup(n: Integer): Integer
+            {
+              return n
+
               verify "b" {
                 (1) == 1
               }
-            {
-              return n
             }
 
             pure F(n: Integer): Integer
               rejects E
-              verify "f" {
-                (1) == 1
-              }
             {
               let y = Dup(n)
               if (n < 0) {
                 return 0
               }
               return y
+
+              verify "f" {
+                (1) == 1
+              }
             }
             """;
         var module = Compiler.Syntax.TrulicParser.Parse(source);
         var analysis = Compiler.Analysis.SemanticAnalyzer.Analyze([module]);
         Assert.Equal(
-            ["TRULIC2003 18: Duplicate function declaration 'Dup'"],
+            ["TRULIC2003 19: Duplicate function declaration 'Dup'"],
             analysis.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
                 .Select(d => $"{d.Code} {d.Location.Line}: {d.Message}"));
         Assert.Equal(
-            ["F: then branch (line 33) is unreachable: the condition on line 33 and the check of `Dup` on line 9 leave no input for it. Remove it."],
+            ["F: then branch (line 32) is unreachable: the condition on line 32 and the check of `Dup` on line 9 leave no input for it. Remove it."],
             DeadOutcomeRule.Run(analysis.Modules).Findings.Select(f => f.Diagnostic.Message));
 
         var result = DeadOutcomeRemoval.Rewrite([source], config: null).Single();

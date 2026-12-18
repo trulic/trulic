@@ -23,9 +23,10 @@ public class WorkspaceSeedingTests
         module Lib
 
         pure Double(n: Integer): Integer
-          verify "double" { (2) == 4 }
         {
           return n * 2
+
+          verify "double" { (2) == 4 }
         }
         """;
 
@@ -35,9 +36,10 @@ public class WorkspaceSeedingTests
         import Lib { Double }
 
         pure Quad(n: Integer): Integer
-          verify "quad" { (2) == 8 }
         {
           return Double(Double(n))
+
+          verify "quad" { (2) == 8 }
         }
         """;
 

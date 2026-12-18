@@ -168,11 +168,12 @@ public class InferredTypeHoverTests
             }
 
             pure Len(s: String): Integer
+            {
+              return s.Length
+
               verify "len" {
                 ("ab") == 2
               }
-            {
-              return s.Length
             }
 
             shape Name {
@@ -184,7 +185,7 @@ public class InferredTypeHoverTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
 
-        var hover = HoverProvider.GetHover(workspace, Uri, 18, column);
+        var hover = HoverProvider.GetHover(workspace, Uri, 19, column);
 
         Assert.NotNull(hover);
         Assert.Equal($"```trulic\n{type}\n```", hover.Markdown);

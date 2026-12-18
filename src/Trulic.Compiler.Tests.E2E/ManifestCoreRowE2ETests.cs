@@ -33,22 +33,24 @@ public class ManifestCoreRowE2ETests
             }
 
             pure Make(): Box
+            {
+              return Box { R: 1 }
+
               verify "field" {
                 () is { R: 1 }
                 () is { R: -1 }
               }
-            {
-              return Box { R: 1 }
             }
 
             pure Ping(): Radius
+            {
+              emit Ev.Pinged { N: 2 }
+              return 2
+
               verify "events" {
                 () == 2 emits [Ev.Pinged { N: 2 }]
                 () == -2 emits [Ev.Pinged { N: 2 }]
               }
-            {
-              emit Ev.Pinged { N: 2 }
-              return 2
             }
             """;
 
@@ -85,18 +87,23 @@ public class ManifestCoreRowE2ETests
             }
 
             pure Inc(n: Integer): Integer
-              verify "inc" { (1) == 2 }
             {
               return n + 1
+
+              verify "inc" { (1) == 2 }
             }
 
             pure HelperRefuses(v: Integer): Integer
-              verify "ok" { (1) == 0 }
             {
               return [v].map(x => Box { R: x, N: 0 }.N).sum(n => n)
+
+              verify "ok" { (1) == 0 }
             }
 
             pure Make(): Box
+            {
+              return Box { R: 1, N: 0 }
+
               verify "records" {
                 () == Box { R: 1, N: Inc(9223372036854775807) }
                 () is not Box { R: 1, N: Inc(9223372036854775807) }
@@ -109,8 +116,6 @@ public class ManifestCoreRowE2ETests
                 () == Box { R: 1, N: true ? 0 : Inc(9223372036854775807) }
                 () == Box { R: 1, N: 0 }
               }
-            {
-              return Box { R: 1, N: 0 }
             }
             """;
 
@@ -169,54 +174,60 @@ public class ManifestCoreRowE2ETests
               check value.N >= 0 rejects ProbeError.Negative
 
             pure Read(r: Radius): Integer
-              verify "read" { (1) == 1 }
             {
               return r
+
+              verify "read" { (1) == 1 }
             }
 
             pure HelperRefuses(v: Integer): Integer
-              verify "ok" { (1) == 0 }
             {
               return [v].map(x => Box { R: x, N: 0 }.N).sum(n => n)
+
+              verify "ok" { (1) == 0 }
             }
 
             pure MakeChecked(): Checked
+            {
+              return Checked { N: 1 }
+
               verify "record check" {
                 () == Checked { N: -1 }
                 () is not Checked { N: -1 }
               }
-            {
-              return Checked { N: 1 }
             }
 
             pure MakeWrapped(): Wrapped
+            {
+              return Box { R: 1, N: 0 }
+
               verify "nested under an alias" {
                 () == Box { R: -1, N: 0 }
                 () is not Box { R: -1, N: 0 }
               }
-            {
-              return Box { R: 1, N: 0 }
             }
 
             pure MakeBox(): Box
+            {
+              return Box { R: 1, N: 0 }
+
               verify "calls" {
                 () == Box { R: 1, N: Read(-1) }
                 () is not Box { R: 1, N: Read(-1) }
                 () is not Box { R: match 1 { 1 => HelperRefuses(-1), _ => -1 }, N: 0 }
                 () is not Box { R: match Some(-1) { Some(n) => HelperRefuses(n), None => -1 }, N: 0 }
               }
-            {
-              return Box { R: 1, N: 0 }
             }
 
             pure MakeOuter(): Outer
+            {
+              return Outer { C: Checked { N: 1 } }
+
               verify "nested update" {
                 () == MakeOuter() with { C.N: -1 }
                 () is not MakeOuter() with { C.N: -1 }
                 () is not MakeOuter() with { C.N: Read(-1) }
               }
-            {
-              return Outer { C: Checked { N: 1 } }
             }
             """;
 
@@ -280,12 +291,13 @@ public class ManifestCoreRowE2ETests
             type Born: Birthday
 
             pure BirthYear(b: Born): Integer
+            {
+              return b.Year
+
               verify "year" {
                 ("2000-03-04") == 2000
                 ("2001-03-04") == 2000
               }
-            {
-              return b.Year
             }
             """;
 

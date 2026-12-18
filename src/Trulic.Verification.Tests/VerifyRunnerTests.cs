@@ -32,19 +32,20 @@ public class VerifyRunnerTests : IDisposable
               check value.Length > 1 rejects E.Bad
               verify "short" { (Map { "a": BA(B { N: 3 }) }) rejects E.Bad }
             pure F(m: Map<String, B>, b: B, k: String): Integer
-              verify "ok" { (Map<String, B> { "a": B { N: 3 } }, B { N: 3 }, "b") == 2 }
-              verify "replace" { (Map<String, B> { "a": B { N: -3 } }, B { N: 3 }, "c") == 2 }
-              verify "invalid" { (Map<String, B> { "a": B { N: -3 } }, B { N: 3 }, "b") == 2 }
             {
               let p: Prices = {{call}};
               return p.Length;
+
+              verify "ok" { (Map<String, B> { "a": B { N: 3 } }, B { N: 3 }, "b") == 2 }
+              verify "replace" { (Map<String, B> { "a": B { N: -3 } }, B { N: 3 }, "c") == 2 }
+              verify "invalid" { (Map<String, B> { "a": B { N: -3 } }, B { N: 3 }, "b") == 2 }
             }
             """);
         var run = VerifyRunner.Run(_tempDir);
         AssertMapDiagnostics(run,
-            (14, column, "implicit stored-container landing into `BA` requires an element proof the encoder cannot express",
+            (11, column, "implicit stored-container landing into `BA` requires an element proof the encoder cannot express",
                 "construct each checked element explicitly, proving its checks or handling its rejection before storing the container"),
-            SetRefusal(14, column, call));
+            SetRefusal(11, column, call));
         var verified = VerificationState.Verified;
         var invalid = VerificationState.Unverified;
         Assert.Equal([("F_ok", verified), ("F_replace", replaced), ("F_invalid", invalid),
@@ -63,23 +64,24 @@ public class VerifyRunnerTests : IDisposable
             type Prices: Map<String, Integer> check value.Length > 1 rejects E.Bad
               verify "short" { (Map { "a": 1 }) rejects E.Bad }
             pure H(m: Map<String, Integer>, o: Map<String, Integer>, flag: Boolean): Integer
-              verify "t" { (m: Map { "a": 1, "b": 2 }, o: Map { "a": 1 }, flag: true) == 3 }
-              verify "f" { (m: Map { "a": 1 }, o: Map { "a": 1, "b": 2 }, flag: false) == 3 }
             {
               let q: Prices = flag ? m : o;
               let p: Prices = q.set("c", 3);
               return p.Length;
+
+              verify "t" { (m: Map { "a": 1, "b": 2 }, o: Map { "a": 1 }, flag: true) == 3 }
+              verify "f" { (m: Map { "a": 1 }, o: Map { "a": 1, "b": 2 }, flag: false) == 3 }
             }
             """);
         var run = VerifyRunner.Run(_tempDir);
-        AssertMapDiagnostics(run, BranchFailure(26, "m"), BranchFailure(30, "o"), SetRefusal(10, 19, "q.set(\"c\", 3)"));
+        AssertMapDiagnostics(run, BranchFailure(26, "m"), BranchFailure(30, "o"), SetRefusal(8, 19, "q.set(\"c\", 3)"));
         Assert.Equal(["H_t", "H_f", "type_Prices_short"], run.Results
             .Where(r => r.Claim == ModuleVcClaim.None).Select(r => r.EntryName));
         Assert.All(run.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
     }
 
     private static (int, int, string, string) BranchFailure(int column, string name) =>
-        (9, column, $"`{name}` may not be a valid Prices: Z3 found a value of it, which fails `value.Length > 1` (E.Bad).",
+        (7, column, $"`{name}` may not be a valid Prices: Z3 found a value of it, which fails `value.Length > 1` (E.Bad).",
             PricesHelp(name, $"`{name}`"));
 
     private static (int, int, string, string) SetRefusal(int line, int column, string call) =>
@@ -131,11 +133,12 @@ public class VerifyRunnerTests : IDisposable
             module Test.E
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "Double value" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -165,19 +168,21 @@ public class VerifyRunnerTests : IDisposable
             module Test.Rows
 
             pure Total(xs: List<Integer>): Integer
+            {
+              return xs.reduce((acc, x) => acc + x)
+
               verify "doubled then totalled" {
                 ([1, 2].map(x => x * 2)) == 6
               }
-            {
-              return xs.reduce((acc, x) => acc + x)
             }
 
             pure MissedTotal(xs: List<Integer>): Integer
+            {
+              return xs.reduce((acc, x) => acc + x)
+
               verify "hole" {
                 ([1, 2].map(x => x * 2)) == 7
               }
-            {
-              return xs.reduce((acc, x) => acc + x)
             }
             """);
 
@@ -206,28 +211,31 @@ public class VerifyRunnerTests : IDisposable
             module Test.FoldSeed
 
             pure Identity(n: Integer): Integer
+            {
+              return n
+
               verify "folded seeds" {
                 ([1, 2, 3].fold(0, (acc, x) => acc + x)) == 6
                 ([5, 10].fold(-3, (acc, x) => acc + x)) == 12
               }
-            {
-              return n
             }
 
             pure MissedIdentity(n: Integer): Integer
+            {
+              return n
+
               verify "hole" {
                 ([1, 2, 3].fold(0, (acc, x) => acc + x)) == 7
               }
-            {
-              return n
             }
 
             pure PassThrough(d: Decimal): Decimal
+            {
+              return d
+
               verify "decimal folded seed" {
                 ([1.5, 2.5].fold(0, (acc, x) => acc + x).toDecimalExact()) == 4.0
               }
-            {
-              return d
             }
             """);
 
@@ -260,27 +268,29 @@ public class VerifyRunnerTests : IDisposable
             }
 
             pure Classify(flag: Boolean): Integer
+            {
+              let c = flag ? Channel.RowFailure : Channel.Defect(7)
+              return match c {
+                RowFailure => 1
+                Defect(code) => code
+              }
+
               verify "classified" {
                 (true) == 1
                 (false) == 7
               }
-            {
-              let c = flag ? Channel.RowFailure : Channel.Defect(7)
-              return match c {
-                RowFailure => 1
-                Defect(code) => code
-              }
             }
 
             pure Misclassify(flag: Boolean): Integer
-              verify "hole" {
-                (true) == 2
-              }
             {
               let c = flag ? Channel.RowFailure : Channel.Defect(7)
               return match c {
                 RowFailure => 1
                 Defect(code) => code
+              }
+
+              verify "hole" {
+                (true) == 2
               }
             }
             """);
@@ -308,19 +318,21 @@ public class VerifyRunnerTests : IDisposable
             module Test.Neg
 
             pure Negate(n: Integer): Integer
+            {
+              return 0 - n
+
               verify "negated" {
                 (3) == -3
               }
-            {
-              return 0 - n
             }
 
             pure Halve(d: Decimal): Rational
+            {
+              return d / 2.0
+
               verify "halved" {
                 (-5.0) == -2.5
               }
-            {
-              return d / 2.0
             }
             """);
 
@@ -341,11 +353,12 @@ public class VerifyRunnerTests : IDisposable
             module Test.Cmp
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "less or equal" {
                 (2) <= 5
               }
-            {
-              return n * 2
             }
             """);
 
@@ -367,11 +380,12 @@ public class VerifyRunnerTests : IDisposable
             module Test.CmpFail
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "strictly less" {
                 (2) < 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -395,12 +409,13 @@ public class VerifyRunnerTests : IDisposable
             union Status { Draft, Active }
 
             pure Activate(s: Status): Status
+            {
+              return Status.Active
+
               verify "is forms" {
                 (Status.Draft) is Status.Active
                 (Status.Draft) is not Status.Draft
               }
-            {
-              return Status.Active
             }
             """);
 
@@ -427,6 +442,9 @@ public class VerifyRunnerTests : IDisposable
             }
 
             pure Build(): Order
+            {
+              return Order { Total: 60.00, Status: "Submitted", Items: ["widget"] }
+
               verify "constraints" {
                 () is {
                   Total: > 50.00,
@@ -434,8 +452,6 @@ public class VerifyRunnerTests : IDisposable
                   Items.contains("widget"),
                 }
               }
-            {
-              return Order { Total: 60.00, Status: "Submitted", Items: ["widget"] }
             }
             """);
 
@@ -461,22 +477,24 @@ public class VerifyRunnerTests : IDisposable
             }
 
             pure IsPositive(amount: Decimal): Boolean
+            {
+              return amount > 0.00
+
               verify "positivity" {
                 (1.00) == true
                 (0.00) == false
               }
-            {
-              return amount > 0.00
             }
 
             pure Build(): Account
+            {
+              return Account { Amount: 10.00 }
+
               verify "positive balance" {
                 () is {
                   Amount.IsPositive(),
                 }
               }
-            {
-              return Account { Amount: 10.00 }
             }
             """);
 
@@ -502,13 +520,14 @@ public class VerifyRunnerTests : IDisposable
             }
 
             pure Build(): Order
+            {
+              return Order { Total: 10.00 }
+
               verify "too cheap" {
                 () is {
                   Total: > 50.00,
                 }
               }
-            {
-              return Order { Total: 10.00 }
             }
             """);
 
@@ -529,25 +548,27 @@ public class VerifyRunnerTests : IDisposable
             module Test.Skip
 
             pure Wrong(n: Integer): Integer
+            {
+              return n * 2
+
               verify "wrong expectation" {
                 (3) == 7
               }
               verify "doubling is even" forall (n) where n >= 0 && n <= 1000 {
                 (n) == n + n
               }
-            {
-              return n * 2
             }
 
             pure Right(n: Integer): Integer
+            {
+              return n * 2
+
               verify "doubles" {
                 (3) == 6
               }
               verify "doubling is even" forall (n) where n >= 0 && n <= 1000 {
                 (n) == n + n
               }
-            {
-              return n * 2
             }
             """);
 
@@ -569,11 +590,12 @@ public class VerifyRunnerTests : IDisposable
             module Test.F
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "Double value" {
                 (2) == 5
               }
-            {
-              return n * 2
             }
             """);
 
@@ -593,6 +615,9 @@ public class VerifyRunnerTests : IDisposable
             module Test.M
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "value 1" {
                 (1) == 2
               }
@@ -602,8 +627,6 @@ public class VerifyRunnerTests : IDisposable
               verify "value 3" {
                 (5) == 10
               }
-            {
-              return n * 2
             }
             """);
 
@@ -636,8 +659,11 @@ public class VerifyRunnerTests : IDisposable
             module Test.SemanticErr
 
             pure NoSuchShape(x: NotDeclared): Integer
+            {
+              return 0
+
               verify "v" { (0) == 0 }
-            { return 0 }
+            }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -660,8 +686,11 @@ public class VerifyRunnerTests : IDisposable
             WriteSource($"f{i}.trulic", $$"""
                 module Test.Cancel{{i}}
                 pure F(): Integer
+                {
+                  return 1
+
                   verify "v" { () == 1 }
-                { return 1 }
+                }
                 """);
         }
 
@@ -686,18 +715,19 @@ public class VerifyRunnerTests : IDisposable
             module Test.D
 
             pure Classify(n: Integer): Integer
-              verify "row 1" {
-                (10) == 1
-              }
-              verify "row 2" {
-                (10) == 1
-              }
             {
               if (n > 100) { return 4 }
               if (n > 50)  { return 3 }
               if (n > 25)  { return 2 }
               if (n > 0)   { return 1 }
               return 0
+
+              verify "row 1" {
+                (10) == 1
+              }
+              verify "row 2" {
+                (10) == 1
+              }
             }
             """);
 
@@ -715,10 +745,10 @@ public class VerifyRunnerTests : IDisposable
             Assert.True(match.Success, $"Unexpected untaken outcome message:\n{actual}");
             Assert.True(domain(long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)), $"Out-of-domain witness:\n{actual}");
         }
-        AssertClassifyOutcome(untaken[0], "(11,16) Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row. ", n => n > 100);
-        AssertClassifyOutcome(untaken[1], "(12,16) Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row. ", n => n > 50 && n <= 100);
-        AssertClassifyOutcome(untaken[2], "(13,16) Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row. ", n => n > 25 && n <= 50);
-        AssertClassifyOutcome(untaken[3], "(14,3) Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row. ", n => n <= 0);
+        AssertClassifyOutcome(untaken[0], "(5,16) Classify: then branch of `if (n > 100)` (line 5) is reached by no verify row. ", n => n > 100);
+        AssertClassifyOutcome(untaken[1], "(6,16) Classify: then branch of `if (n > 50)` (line 6) is reached by no verify row. ", n => n > 50 && n <= 100);
+        AssertClassifyOutcome(untaken[2], "(7,16) Classify: then branch of `if (n > 25)` (line 7) is reached by no verify row. ", n => n > 25 && n <= 50);
+        AssertClassifyOutcome(untaken[3], "(8,3) Classify: the false side of `if (n > 0)` (line 8) is reached by no verify row. ", n => n <= 0);
     }
 
     [Fact]
@@ -729,6 +759,13 @@ public class VerifyRunnerTests : IDisposable
             module Test.D
 
             pure Classify(n: Integer): Integer
+            {
+              if (n > 100) { return 4 }
+              if (n > 50)  { return 3 }
+              if (n > 25)  { return 2 }
+              if (n > 0)   { return 1 }
+              return 0
+
               verify "paths" {
                 (200) == 4
                 (60) == 3
@@ -736,12 +773,6 @@ public class VerifyRunnerTests : IDisposable
                 (10) == 1
                 (0) == 0
               }
-            {
-              if (n > 100) { return 4 }
-              if (n > 50)  { return 3 }
-              if (n > 25)  { return 2 }
-              if (n > 0)   { return 1 }
-              return 0
             }
             """);
 
@@ -763,7 +794,6 @@ public class VerifyRunnerTests : IDisposable
         }
 
         pure Describe(s: Status): Integer
-        {ROWS}
         {
           return match s {
             Draft => 0
@@ -772,6 +802,8 @@ public class VerifyRunnerTests : IDisposable
             Refunded => 3
             _ => -1
           };
+
+        {ROWS}
         }
         """;
 
@@ -818,10 +850,10 @@ public class VerifyRunnerTests : IDisposable
         Assert.True(run.HasFailures);
         Assert.Equal(new[]
         {
-            "(21,5) Describe: arm `Submitted => 1` (line 21) is reached by no verify row. The inputs (s = Status.Submitted) reach it: `trulic compile fix` adds the row `(Status.Submitted) == ___`, and the expected value is yours to state",
-            "(22,5) Describe: arm `Paid => 2` (line 22) is reached by no verify row. The inputs (s = Status.Paid) reach it: `trulic compile fix` adds the row `(Status.Paid) == ___`, and the expected value is yours to state",
-            "(23,5) Describe: arm `Refunded => 3` (line 23) is reached by no verify row. The inputs (s = Status.Refunded) reach it: `trulic compile fix` adds the row `(Status.Refunded) == ___`, and the expected value is yours to state",
-            "(24,5) Describe: arm `_ => -1` (line 24) is reached by no verify row. The inputs (s = Status.Cancelled) reach it: `trulic compile fix` adds the row `(Status.Cancelled) == ___`, and the expected value is yours to state",
+            "(15,5) Describe: arm `Submitted => 1` (line 15) is reached by no verify row. The inputs (s = Status.Submitted) reach it: `trulic compile fix` adds the row `(Status.Submitted) == ___`, and the expected value is yours to state",
+            "(16,5) Describe: arm `Paid => 2` (line 16) is reached by no verify row. The inputs (s = Status.Paid) reach it: `trulic compile fix` adds the row `(Status.Paid) == ___`, and the expected value is yours to state",
+            "(17,5) Describe: arm `Refunded => 3` (line 17) is reached by no verify row. The inputs (s = Status.Refunded) reach it: `trulic compile fix` adds the row `(Status.Refunded) == ___`, and the expected value is yours to state",
+            "(18,5) Describe: arm `_ => -1` (line 18) is reached by no verify row. The inputs (s = Status.Cancelled) reach it: `trulic compile fix` adds the row `(Status.Cancelled) == ___`, and the expected value is yours to state",
         }, UntakenOutcomes(run));
     }
 
@@ -836,6 +868,14 @@ public class VerifyRunnerTests : IDisposable
             module Test.T
 
             pure ShippingFee(zip: Integer): Decimal
+            {
+              return table (zip) {
+                (90210) => 15.00
+                (10001) => 0.00
+                (30301) => 10.00
+                (_) => 5.00
+              }
+
               verify "premium" {
                 (90210) == 15.00
               }
@@ -847,13 +887,6 @@ public class VerifyRunnerTests : IDisposable
               }
               verify "other" {
                 (99999) == 5.00
-              }
-            {
-              return table (zip) {
-                (90210) => 15.00
-                (10001) => 0.00
-                (30301) => 10.00
-                (_) => 5.00
               }
             }
             """);
@@ -895,16 +928,17 @@ public class VerifyRunnerTests : IDisposable
             contextual Submit(o: Order): Order
               rejects OrderError
               using [Moment]
-              verify "draft submits" {
-                (Order { Id: 1, Status: OrderStatus.Draft }) == Order { Id: 1, Status: OrderStatus.Submitted }
-                (Order { Id: 1, Status: OrderStatus.Paid }) rejects OrderError.InvalidStateTransition
-              }
             {
               match o.Status {
                 Draft => {
                   return o with { Status: OrderStatus.Submitted }
                 }
                 _ => reject OrderError.InvalidStateTransition { From: o.Status, To: OrderStatus.Submitted }
+              }
+
+              verify "draft submits" {
+                (Order { Id: 1, Status: OrderStatus.Draft }) == Order { Id: 1, Status: OrderStatus.Submitted }
+                (Order { Id: 1, Status: OrderStatus.Paid }) rejects OrderError.InvalidStateTransition
               }
             }
             """);
@@ -942,11 +976,12 @@ public class VerifyRunnerTests : IDisposable
             }
 
             pure Place(id: String): Order
+            {
+              return Order { Buyer: Customer { Id: id, Name: "Alice" }, Qty: 3 }
+
               verify "expectation follows the buyer's identity equality" {
                 ("c-1") == Order { Buyer: Customer { Id: "c-1", Name: "Bob" }, Qty: 3 }
               }
-            {
-              return Order { Buyer: Customer { Id: id, Name: "Alice" }, Qty: 3 }
             }
             """);
 
@@ -980,11 +1015,12 @@ public class VerifyRunnerTests : IDisposable
             }
 
             pure Place(id: String): Order
+            {
+              return Order { Buyer: Customer { Id: id, Name: "Alice" }, Qty: 3 }
+
               verify "differing buyer identity fails the row" {
                 ("c-1") == Order { Buyer: Customer { Id: "c-2", Name: "Alice" }, Qty: 3 }
               }
-            {
-              return Order { Buyer: Customer { Id: id, Name: "Alice" }, Qty: 3 }
             }
             """);
 
@@ -1007,10 +1043,13 @@ public class VerifyRunnerTests : IDisposable
             module Test.SF
 
             pure One(): Integer
+            {
+              return 1
+
               verify "value" {
                 () == 1
               }
-            { return 1 }
+            }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -1027,15 +1066,21 @@ public class VerifyRunnerTests : IDisposable
             module Test.A
 
             pure One(): Integer
+            {
+              return 1
+
               verify "a" { () == 1 }
-            { return 1 }
+            }
             """);
         WriteSource("b.trulic", """
             module Test.B
 
             pure Two(): Integer
+            {
+              return 2
+
               verify "b" { () == 2 }
-            { return 2 }
+            }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -1051,11 +1096,12 @@ public class VerifyRunnerTests : IDisposable
             module Test.ALC
 
             pure One(): Integer
+            {
+              return 1
+
               verify "one" {
                 () == 1
               }
-            {
-              return 1
             }
             """);
 
@@ -1084,11 +1130,12 @@ public class VerifyRunnerTests : IDisposable
             module Test.ALCObserver
 
             pure One(): Integer
+            {
+              return 1
+
               verify "one" {
                 () == 1
               }
-            {
-              return 1
             }
             """);
 
@@ -1142,11 +1189,12 @@ public class VerifyRunnerTests : IDisposable
             module Test.Ns
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "Double value" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
 
@@ -1172,12 +1220,13 @@ public class VerifyRunnerTests : IDisposable
             module Lib.Shared
 
             pure Clamp(value: Integer, min: Integer, max: Integer): Integer
-              verify "passes through in-range values" {
-                (5, 0, 100) == 5
-              }
             {
               if (value < min) { return min }
               return value
+
+              verify "passes through in-range values" {
+                (5, 0, 100) == 5
+              }
             }
             """);
         WriteSource("app.trulic", """
@@ -1186,11 +1235,12 @@ public class VerifyRunnerTests : IDisposable
             import Lib.Shared as Shared { Clamp }
 
             pure Normalize(raw: Integer): Integer
+            {
+              return Shared.Clamp(raw, 0, 100)
+
               verify "clamps below minimum" {
                 (-5) == 0
               }
-            {
-              return Shared.Clamp(raw, 0, 100)
             }
             """);
 
@@ -1216,12 +1266,13 @@ public class VerifyRunnerTests : IDisposable
             module Test.Trace
 
             pure Pay(amount: Integer, total: Integer): Integer
-              verify "exact payment required" {
-                (90, 100) == 100
-              }
             {
               let shortfall = total - amount
               return amount
+
+              verify "exact payment required" {
+                (90, 100) == 100
+              }
             }
             """);
 
@@ -1254,12 +1305,13 @@ public class VerifyRunnerTests : IDisposable
             }
 
             pure Relabel(s: Status): Status
-              verify "a variant binding renders as the row does" {
-                (Status.Ready("a")) == Status.Active
-              }
             {
               let next = s
               return next
+
+              verify "a variant binding renders as the row does" {
+                (Status.Ready("a")) == Status.Active
+              }
             }
             """);
 

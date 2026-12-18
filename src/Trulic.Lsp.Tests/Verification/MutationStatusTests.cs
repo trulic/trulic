@@ -27,12 +27,13 @@ public sealed class MutationStatusTests : IDisposable
 
         /// Flat shipping fee: parcels over 20 kg pay the bulk rate.
         pure ParcelFee(weightKg: Integer): Integer
+        {
+          return weightKg > 20 ? 12 : 5
+
           verify "Bulk and standard rates" {
             (30) == 12
             (10) == 5
           }
-        {
-          return weightKg > 20 ? 12 : 5
         }
         """.ReplaceLineEndings("\n");
 
@@ -116,11 +117,12 @@ public sealed class MutationStatusTests : IDisposable
             module Shipping.Rates
 
             pure Fee(rush: Boolean): Integer
+            {
+                return rush ? 12 : 5
+
                 verify "standard" {
                     (false) == 5
                 }
-            {
-                return rush ? 12 : 5
             }
             """;
         var path = TrulicWorkspace.UriToPath(_uri)!;
@@ -156,7 +158,7 @@ public sealed class MutationStatusTests : IDisposable
         while (live.ExtraDiagnosticsForFile(_uri).Count == 0 && clock.Elapsed < Trulic.Testing.HangGuard.Bound)
             await Task.Delay(20);
         var gap = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, live, _uri));
-        Assert.Equal(("TRULIC3005", "Error", 7, 18),
+        Assert.Equal(("TRULIC3005", "Error", 4, 18),
             (gap.Code?.String, gap.Severity.ToString(), gap.Range.Start.Line, gap.Range.Start.Character));
 
         var repaired = source.Replace("(false) == 5", "(false) == 5\n        (true) == 12", StringComparison.Ordinal);
@@ -174,10 +176,13 @@ public sealed class MutationStatusTests : IDisposable
         const string broken = """
             module Test.Limits
             pure Over(x: Integer): Boolean
+            {
+              return x > 10
+
               verify "limit" { (20) == true
                 (0) == false
                 (5) == true }
-            { return x > 10 }
+            }
             """;
         var weak = broken.Replace("(5) == true", "(5) == false", StringComparison.Ordinal);
         var covered = weak.Replace("(5) == false", "(5) == false\n    (10) == false", StringComparison.Ordinal);
@@ -217,9 +222,12 @@ public sealed class MutationStatusTests : IDisposable
              (2) == 3
              (0) rejects Fault.Bad }
             pure Item(n: Integer): Integer
+            {
+              return n > 20 ? 12 : 5
+
               verify "function" { (30) == 12
                 (10) == 5 }
-            { return n > 20 ? 12 : 5 }
+            }
             """;
         var aliasFixed = broken.Replace("(2) == 3", "(2) == 2", StringComparison.Ordinal);
         var bothFixed = aliasFixed.Replace("(10) == 5", "(10) == 5\n    (20) == 5", StringComparison.Ordinal);
@@ -257,7 +265,7 @@ public sealed class MutationStatusTests : IDisposable
                 MutationGateRunner.Run(_root, workspace.ProjectConfig!, run, false, false, false);
                 var diagnostics = TrulicLanguageServer.BuildMergedDiagnostics(workspace, live, _uri)
                     .Where(d => d.Code?.String == "TRULIC3017");
-                Assert.Equal(source == bothFixed ? [] : new[] { (9, 9, "Error") },
+                Assert.Equal(source == bothFixed ? [] : new[] { (8, 9, "Error") },
                     diagnostics.Select(d => (d.Range.Start.Line, d.Range.Start.Character, d.Severity!.Value.ToString())));
                 Assert.Equal(source == broken
                     ? "rows 2/3 verified (1 failed) · mutation skipped by build · mutation unavailable (own verify rows do not pass)"
@@ -287,8 +295,11 @@ public sealed class MutationStatusTests : IDisposable
             module Shipping.Rates
             private pure Fee(rush: Boolean): Integer { return rush ? 12 : 5 }
             pure Total(rush: Boolean): Integer
+            {
+              return Fee(rush)
+
               verify "standard" { (false) == 5 }
-            { return Fee(rush) }
+            }
             """;
         var path = TrulicWorkspace.UriToPath(_uri)!;
         File.WriteAllText(path, source);
@@ -445,7 +456,7 @@ public sealed class MutationStatusTests : IDisposable
         Assert.Empty(Published(workspace));
     }
 
-    private static LspDiagnostic Survivor(int lspLine = 9, int lspCharacter = 9, string message = WeakMessage) => new()
+    private static LspDiagnostic Survivor(int lspLine = 5, int lspCharacter = 9, string message = WeakMessage) => new()
     {
         Range = new LspRange(new Position(lspLine, lspCharacter), new Position(lspLine, lspCharacter + 1)),
         Severity = OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
@@ -472,19 +483,21 @@ public sealed class MutationStatusTests : IDisposable
             module Demo.Keys
             {{declaration}}
             pure Pin(): {{tag}}Integer
+            {
+              return 917333
+
               verify "pin" {
                 () == 917333
               }
-            {
-              return 917333
             }
 
             pure Check(n: Integer): Boolean
+            {
+              return n == Pin() + 5 || n == 3
+
               verify "c" {
                 (1) == false
               }
-            {
-              return n == Pin() + 5 || n == 3
             }
             """.ReplaceLineEndings("\n");
         var path = TrulicWorkspace.UriToPath(_uri)!;
@@ -498,7 +511,7 @@ public sealed class MutationStatusTests : IDisposable
 
         var survivors = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator: null, _uri)
             .Where(diagnostic => diagnostic.Code?.String == "TRULIC3017").ToList();
-        Assert.Equal([(15, 9), (15, 14)], survivors.Select(survivor => (survivor.Range.Start.Line - (declaration.Length == 0 ? 0 : 2),
+        Assert.Equal([(13, 9), (13, 14)], survivors.Select(survivor => (survivor.Range.Start.Line - (declaration.Length == 0 ? 0 : 2),
             survivor.Range.Start.Character)).Order());
         Assert.Equal(tag.Length == 0 ? 1 : 0, survivors.Count(survivor => survivor.Message.Contains("917328", StringComparison.Ordinal)));
         Assert.Equal(tag.Length == 0 ? 0 : 2, survivors.Count(survivor => survivor.Message.EndsWith(
@@ -543,7 +556,7 @@ public sealed class MutationStatusTests : IDisposable
         var workspace = Load(node.ToJsonString());
         var diagnostic = Survivor(message: message);
         Assert.Equal([Describe(diagnostic)], Published(workspace));
-        Assert.Empty(await ActionsAtAsync(workspace, _uri, 9, diagnostic));
+        Assert.Empty(await ActionsAtAsync(workspace, _uri, 5, diagnostic));
     }
 
     [Fact]
@@ -552,7 +565,7 @@ public sealed class MutationStatusTests : IDisposable
         var workspace = Load();
         workspace.OpenDocument(_uri, WeakSource.Replace("\n\n///", "\n\n\n///", StringComparison.Ordinal));
 
-        Assert.Equal([Describe(Survivor(lspLine: 10))], Published(workspace));
+        Assert.Equal([Describe(Survivor(lspLine: 6))], Published(workspace));
     }
 
     [Fact]
@@ -566,7 +579,7 @@ public sealed class MutationStatusTests : IDisposable
             "  // Parcels over 20 kg pay the bulk rate.\n\n  return  weightKg > 20",
             StringComparison.Ordinal));
 
-        Assert.Equal([Describe(Survivor(lspLine: 11, lspCharacter: 10))], Published(workspace));
+        Assert.Equal([Describe(Survivor(lspLine: 7, lspCharacter: 10))], Published(workspace));
     }
 
     [Fact]
@@ -617,7 +630,7 @@ public sealed class MutationStatusTests : IDisposable
     {
         var workspace = Load();
 
-        var action = Assert.Single(await ActionsAtAsync(workspace, _uri, lspLine: 9, Survivor()));
+        var action = Assert.Single(await ActionsAtAsync(workspace, _uri, lspLine: 5, Survivor()));
 
         Assert.Equal("Add verify row `(20) == 5` to ParcelFee", action.Title);
         Assert.Equal(CodeActionKind.QuickFix, action.Kind);
@@ -631,13 +644,14 @@ public sealed class MutationStatusTests : IDisposable
 
             /// Flat shipping fee: parcels over 20 kg pay the bulk rate.
             pure ParcelFee(weightKg: Integer): Integer
+            {
+              return weightKg > 20 ? 12 : 5
+
               verify "Bulk and standard rates" {
                 (30) == 12
                 (10) == 5
                 (20) == 5
               }
-            {
-              return weightKg > 20 ? 12 : 5
             }
             """.ReplaceLineEndings("\n"),
             Apply(WeakSource, edit));
@@ -656,10 +670,13 @@ public sealed class MutationStatusTests : IDisposable
               }
 
             pure Percentage(n: Integer): Integer
+            {
+              return n
+
               verify "identity" {
                 (1) == 1
               }
-            { return n }
+            }
             """.ReplaceLineEndings("\n");
         var path = Path.Combine(_root, "Alias.trulic");
         File.WriteAllText(path, source);
@@ -727,17 +744,20 @@ public sealed class MutationStatusTests : IDisposable
               }
 
             pure Percentage(n: Integer): Integer
+            {
+              return n
+
               verify "identity" {
                 (1) == 1
               }
-            { return n }
+            }
             """.ReplaceLineEndings("\n"),
             Apply(source, Assert.Single(edits)));
     }
 
     [Theory]
     [InlineData(3)]  // the header line, `pure ParcelFee(...)`
-    [InlineData(9)]  // the line of the surviving edit, `weightKg > 20`
+    [InlineData(5)]  // the line of the surviving edit, `weightKg > 20`
     public async Task TheQuickFix_IsNotOffered_WithoutTheSurvivorsDiagnostic(int lspLine)
     {
         var workspace = Load();
@@ -751,7 +771,7 @@ public sealed class MutationStatusTests : IDisposable
         var workspace = Load();
         workspace.OpenDocument(_uri, WeakSource.Replace("? 12 :", "? 13 :", StringComparison.Ordinal));
 
-        Assert.Empty(await ActionsAtAsync(workspace, _uri, lspLine: 9, Survivor()));
+        Assert.Empty(await ActionsAtAsync(workspace, _uri, lspLine: 5, Survivor()));
     }
 
     private static string Insert(string source, string row)
@@ -774,11 +794,12 @@ public sealed class MutationStatusTests : IDisposable
 
             pure Halve(n: Integer): Integer
                 check n >= 0 rejects HalveError.Negative
+            {
+                return n / 2
+
                 verify "boundary" {
                     (0) == 0
                 }
-            {
-                return n / 2
             }
             """.ReplaceLineEndings("\n"),
             Insert(
@@ -795,18 +816,18 @@ public sealed class MutationStatusTests : IDisposable
     }
 
     [Fact]
-    public void TheRow_BreaksTheHeaderLine_WhenTheBodyBraceEndsIt()
+    public void TheRow_KeepsTheBodyBraceOnTheHeaderLine()
     {
         Assert.Equal(
             """
             module Test.Insert
 
-            pure Halve(n: Integer): Integer
+            pure Halve(n: Integer): Integer {
+              return n / 2
+
               verify "boundary" {
                 (0) == 0
               }
-            {
-              return n / 2
             }
             """.ReplaceLineEndings("\n"),
             Insert(
@@ -828,11 +849,13 @@ public sealed class MutationStatusTests : IDisposable
             module Test.Insert
 
             pure Halve(n: Integer): Integer
-              verify "halves" { (4) == 2
-                (0) == 0
-              }
             {
               return n / 2
+
+              verify "halves" {
+                (4) == 2
+                (0) == 0
+              }
             }
             """.ReplaceLineEndings("\n"),
             Insert(
@@ -840,9 +863,10 @@ public sealed class MutationStatusTests : IDisposable
                 module Test.Insert
 
                 pure Halve(n: Integer): Integer
-                  verify "halves" { (4) == 2 }
                 {
                   return n / 2
+
+                  verify "halves" { (4) == 2 }
                 }
                 """.ReplaceLineEndings("\n"),
                 "(0) == 0"));

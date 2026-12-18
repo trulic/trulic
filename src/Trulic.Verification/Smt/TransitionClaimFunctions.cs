@@ -415,7 +415,7 @@ internal static class TransitionClaimFunctions
             });
         }
 
-        var claim = new BoundForall(block.Syntax, block.Name, bindings, block.Where, [.. rows], block.Fulfills)
+        var claim = new BoundForall(block.Syntax, block.Name, bindings, block.Where, [.. rows], block.Fulfills, block.Doc)
         {
             Synthesized = true,
             SynthesizedAt = block.Location,

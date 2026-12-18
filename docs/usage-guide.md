@@ -230,25 +230,27 @@ error MathError {
 pure SafeDiv(a: Integer, b: Integer): Rational
   rejects MathError
   check b != 0 rejects MathError.DivideByZero
+{
+  return a / b
+
   verify "divides" {
     (a: 10, b: 4) == 5/2
     (a: 10, b: 0) rejects MathError.DivideByZero
   }
-{
-  return a / b
 }
 
 /// Divides ten by each divisor; a zero divisor gives zero.
 pure Scale(xs: List<Integer>): List<Rational>
-  verify "a zero divisor gives zero" {
-    ([2, 5]) == [5, 2]
-    ([0, 5]) == [0, 2]
-  }
 {
   return xs.map(x => match SafeDiv(10, x) {
     DivideByZero => 0,
     q => q
   })
+
+  verify "a zero divisor gives zero" {
+    ([2, 5]) == [5, 2]
+    ([0, 5]) == [0, 2]
+  }
 }
 ```
 
@@ -294,14 +296,15 @@ Verification blocks are executable specifications attached to functions. They pr
 ```trulic ignore
 pure AddItem(order: Order, item: LineItem): Order
   rejects OrderError
+{
+  // function body
+
   verify "Adding an item updates total and list" {
     (Order.Draft, LineItem.Standard) is {
       Items.Length: 2
       Total: 40.00
     }
   }
-{
-  // function body
 }
 ```
 
@@ -342,12 +345,13 @@ A `verify … forall` block attaches to a function like `verify` and quantifies 
 
 ```trulic
 pure Double(n: Integer): Integer
+{
+  return n * 2
+
   verify "concrete case" { (3) == 6 }
   verify "doubling equals self addition" forall (n) {
     (n) == n + n
   }
-{
-  return n * 2
 }
 ```
 
@@ -367,12 +371,13 @@ A Z3 refusal is the signal to bound the input — a `where` clause or a precondi
 
 ```trulic
 pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational
+{
+  return amount * (1.0 - rate)
+
   verify "10% off 100" { (100.00, 0.10) == 90.00 }
   verify "non-negative rate never inflates a non-negative amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
     (amount, rate) <= amount
   }
-{
-  return amount * (1.0 - rate)
 }
 ```
 
@@ -493,18 +498,19 @@ shape Order {
 
 ```trulic ignore
 pure ShippingFee(zip: ZipCode, subtotal: Money): Money
-  verify "Shipping fee grid" {
-    ("90210", 20.00)  == 15.00
-    ("10001", 120.00) == 0.00
-    ("10001", 30.00)  == 8.00
-    ("30301", 30.00)  == 10.00
-  }
 {
   return table (zip, subtotal) {
     ("90210", _)        => 15.00
     ("10001", >= 100.00) => 0.00
     ("10001", _)        => 8.00
     (_, _)              => 10.00
+  }
+
+  verify "Shipping fee grid" {
+    ("90210", 20.00)  == 15.00
+    ("10001", 120.00) == 0.00
+    ("10001", 30.00)  == 8.00
+    ("30301", 30.00)  == 10.00
   }
 }
 ```
@@ -529,10 +535,6 @@ When a function needs system data like the current time or a correlation ID, dec
 contextual RecordPayment(order: Order, amount: Money): Order
   rejects OrderError
   using [Moment, CauseId]
-  verify "Records payment timestamp" {
-    (Order.Confirmed, 50.00, Moment: "2026-01-15T10:00:00Z", CauseId: "abc-123")
-      is { Status: OrderStatus.Paid }
-  }
 {
   if (amount != order.Total) {
     reject OrderError.InvalidPayment(order.Total, amount)
@@ -541,6 +543,11 @@ contextual RecordPayment(order: Order, amount: Money): Order
   return order with {
     Status: OrderStatus.Paid
     Audit.UpdatedAt: Some(Moment)
+  }
+
+  verify "Records payment timestamp" {
+    (Order.Confirmed, 50.00, Moment: "2026-01-15T10:00:00Z", CauseId: "abc-123")
+      is { Status: OrderStatus.Paid }
   }
 }
 ```
@@ -565,6 +572,15 @@ union OrderEvent {
 contextual SubmitOrder(order: Order): Order
   rejects OrderError
   using [Moment]
+{
+  match order.Status {
+    Draft => {
+      emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment)
+      return order with { Status: OrderStatus.Submitted }
+    }
+    _ => reject OrderError.InvalidStateTransition("NonDraft", "Submitted")
+  }
+
   verify "Submit emits OrderSubmitted" {
     (Order.Draft, Moment: "2026-01-20T12:00:00Z")
       == Order.Draft with { Status: OrderStatus.Submitted }
@@ -575,14 +591,6 @@ contextual SubmitOrder(order: Order): Order
           At: "2026-01-20T12:00:00Z"
         }
       ]
-  }
-{
-  match order.Status {
-    Draft => {
-      emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment)
-      return order with { Status: OrderStatus.Submitted }
-    }
-    _ => reject OrderError.InvalidStateTransition("NonDraft", "Submitted")
   }
 }
 ```
@@ -744,11 +752,12 @@ Verify tag propagation in verification blocks:
 type Email: String
 
 pure ExtractEmailDomain(email: @PII Email): String
+{
+  return email.split("@")[1]
+
   verify "Propagates PII tag" {
     ("alice@example.com") is "example.com" tagged [@PII]
   }
-{
-  return email.split("@")[1]
 }
 ```
 

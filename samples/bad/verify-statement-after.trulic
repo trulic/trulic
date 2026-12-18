@@ -1,0 +1,9 @@
+module Test.After
+
+pure Double(n: Integer): Integer {
+  let twice = n * 2
+
+  verify "doubles" { (2) == 4 }
+
+  return twice
+}

@@ -122,16 +122,20 @@ public class SampledEquivalenceTests
             pure Inner(n: Integer): Integer
               rejects Fault
               check n > 0 rejects Fault.Low
+            {
+              return n;
+
               verify "inner" {
                 (1) == 1
                 (0) rejects Fault.Low
               }
-            {
-              return n;
             }
             pure Compute(n: Integer): Integer
+            {
+              BODY
+
               verify "one" { (1) == 1 }
-            { BODY }
+            }
             """;
         var result = Check(source, "return match Inner(n) { Low => 0\n v => v };",
             "return match Inner(n) { Low => 1\n v => v };", new RefusingProver());
@@ -150,8 +154,11 @@ public class SampledEquivalenceTests
               Denied
             }
             pure Compute(n: Integer): Integer
+            {
+              BODY
+
               verify "one" { (1) == 1 emits [Audit.Denied] }
-            { BODY }
+            }
             """;
         var result = Check(source,
             "if (n > 10) { emit Audit.Approved; } else { emit Audit.Denied; } return n;",
@@ -169,8 +176,11 @@ public class SampledEquivalenceTests
             type Cents: Integer
             union Money(Dollars, Cents)
             pure Compute(n: Integer): Money
+            {
+              BODY
+
               verify "one" { (1) == Dollars(1) }
-            { BODY }
+            }
             """;
         var result = Check(source,
             "if (n > 0) { return Dollars(n); } return Cents(n);",
@@ -188,8 +198,11 @@ public class SampledEquivalenceTests
             enum Color { Off }
             union Paint(Color) { Off }
             pure Compute(n: Integer): Paint
+            {
+              BODY
+
               verify "one" { (1) == Paint.Off }
-            { BODY }
+            }
             """;
         var result = Check(source,
             "if (n > 0) { return Paint.Off; } return Color.Off;",
@@ -205,8 +218,11 @@ public class SampledEquivalenceTests
         var source = """
             module Probe.SampledContainers
             pure Compute(n: Integer): TYPE
+            {
+              BODY
+
               verify "one" { (1) == EXPECTED }
-            { BODY }
+            }
             """.Replace("TYPE", type, StringComparison.Ordinal).Replace("EXPECTED", expected, StringComparison.Ordinal);
         var result = Check(source, original, replacement, new RefusingProver());
         Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
@@ -224,8 +240,11 @@ public class SampledEquivalenceTests
             type Amount: Integer
               check value >= 0 rejects AmountError.Negative
             pure Compute(n: Amount): Integer
+            {
+              BODY
+
               verify "zero" { (0) == 0 }
-            { BODY }
+            }
             """;
         var result = Check(source, "let raw: Integer = n; if (raw == 5) { return 1; } return 0;",
             "let raw: Integer = n; return 0;", new RefusingProver());
@@ -241,8 +260,11 @@ public class SampledEquivalenceTests
         const string source = """
             module RationalBoundarySamples
             pure Compute(n: Rational): Integer
+            {
+              BODY
+
               verify "zero" { (0.0) == 0 }
-            { BODY }
+            }
             """;
         var result = Check(source, "if (n == " + literal + ") { return 1; } return 0;",
             "return 0;", new RefusingProver());
@@ -255,8 +277,11 @@ public class SampledEquivalenceTests
     private const string DecimalSource = """
         module Probe.SampledDecimal
         pure Compute(n: Decimal): Rational
+        {
+          BODY
+
           verify "zero" { (0.0) == 0.0 }
-        { BODY }
+        }
         """;
 
     private sealed class RefusingProver : IEquivalenceProver
@@ -354,9 +379,12 @@ public class SampledEquivalenceTests
             pure Compute(n: Decimal): Rational
               rejects Fault
               check n == 0.0 rejects Fault.Stop(BODY)
+            {
+              return n
+
               verify "zero" { (0.0) == 0.0 }
               verify "stop" { (3.0) rejects Fault.Stop(3.0) }
-            { return n }
+            }
             """;
         var shared = Check(source, "(n * 2.0).toDecimalExact() / 2.0", "(n * 2.0).toDecimalExact() / 2.0", new RefusingProver());
         Assert.Equal(EquivalenceVerdict.Refused, shared.Verdict);
@@ -379,9 +407,12 @@ public class SampledEquivalenceTests
             pure Compute(a: String, b: String): Integer
               rejects Fault
               check a != "needle" || b != "needle" rejects Fault.Stop(a)
+            {
+              BODY
+
               verify "ordinary" { ("ok", "ok") == 0 }
               verify "stop" { ("needle", "needle") rejects Fault.Stop("needle") }
-            { BODY }
+            }
             """;
         var original = "return 0;";
         var module = TrulicParser.Parse(source.Replace("BODY", original, StringComparison.Ordinal));
@@ -409,8 +440,11 @@ public class SampledEquivalenceTests
               Name: String
             }
             pure Compute(input: Input): Integer
+            {
+              BODY
+
               verify "ordinary" { (Input { Amount: 0.0, Name: "ok" }) == 0 }
-            { BODY }
+            }
             """;
         var result = Check(source,
             "if (" + condition + ") { return 1; } return 0;",
@@ -427,8 +461,11 @@ public class SampledEquivalenceTests
         const string source = """
             module Probe.SampledBudget
             pure Compute(name: String, other: String): Integer
+            {
+              BODY
+
               verify "ordinary" { ("ok", "ok") == 0 }
-            { BODY }
+            }
             """;
         var body = "return match name { " + string.Join("\n", Enumerable.Range(0, 1000).Select(index => $"\"name{index}\" => 0")) + "\n _ => 0 };";
         var result = Check(source, body, body, new RefusingProver());
@@ -445,8 +482,11 @@ public class SampledEquivalenceTests
         var source = """
             module Probe.SampledUnsupported
             pure Compute(values: List<Integer>): Integer
+            {
+              BODY
+
               verify "one" { ([1]) == 1 }
-            { BODY }
+            }
             """;
         var result = Check(source, "return values.Length;", "return values.Length;", new RefusingProver());
         Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
@@ -487,8 +527,11 @@ public class SampledEquivalenceTests
             import Lib.Host
             pure Compute(n: Decimal): Rational
               rejects ExternFault
+            {
+              if (n == 0.0) { return 0.0 } return Magic(n)
+
               verify "zero" { (0.0) == 0.0 }
-            { if (n == 0.0) { return 0.0 } return Magic(n) }
+            }
             """);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([library, module]).Diagnostics,
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -508,21 +551,33 @@ public class SampledEquivalenceTests
         var library = TrulicParser.Parse("""
             module Lib.Scope
             private pure Helper(n: Decimal): Rational
+            {
+              return n / 3.0
+
               verify "zero" { (0.0) == 0.0 }
-            { return n / 3.0 }
+            }
             pure Route(n: Decimal): Rational
+            {
+              return Helper(n)
+
               verify "zero" { (0.0) == 0.0 }
-            { return Helper(n) }
+            }
             """);
         const string source = """
             module Probe.SampledScope
             import Lib.Scope { Route }
             private pure Helper(n: Decimal): Rational
+            {
+              return n / 4.0
+
               verify "zero" { (0.0) == 0.0 }
-            { return n / 4.0 }
+            }
             pure Compute(n: Decimal): Rational
+            {
+              return TARGET(n)
+
               verify "zero" { (0.0) == 0.0 }
-            { return TARGET(n) }
+            }
             """;
         var original = TrulicParser.Parse(source.Replace("TARGET", "Route", StringComparison.Ordinal));
         var candidate = TrulicParser.Parse(source.Replace("TARGET", "Helper", StringComparison.Ordinal));
@@ -544,27 +599,39 @@ public class SampledEquivalenceTests
             module Lib.Payload
             error Fault { Stop(Value: Rational) }
             private pure Helper(n: Decimal): Rational
+            {
+              return n / 3.0
+
               verify "zero" { (0.0) == 0.0 }
-            { return n / 3.0 }
+            }
             pure Route(n: Decimal): Rational
               rejects Fault
               check n == 0.0 rejects Fault.Stop(Helper(n))
+            {
+              return n
+
               verify "zero" { (0.0) == 0.0 }
               verify "stop" { (3.0) rejects Fault.Stop(1.0) }
-            { return n }
+            }
             """);
         const string source = """
             module Probe.SampledPayload
             import Lib.Payload { Route, Fault }
             private pure Helper(n: Decimal): Rational
+            {
+              return n / 4.0;
+
               verify "zero" { (0.0) == 0.0 }
-            { return n / 4.0; }
+            }
             pure Compute(n: Decimal): Rational
               rejects Fault
               CHECK
+            {
+              return BODY;
+
               verify "zero" { (0.0) == 0.0 }
               verify "stop" { (12.0) rejects Fault.Stop(4.0) }
-            { return BODY; }
+            }
             """;
         var original = TrulicParser.Parse(source.Replace("CHECK", "", StringComparison.Ordinal).Replace("BODY", "Route(n)", StringComparison.Ordinal));
         var candidate = TrulicParser.Parse(source.Replace("CHECK", "check n == 0.0 rejects Fault.Stop(Helper(n))", StringComparison.Ordinal)
@@ -609,8 +676,11 @@ public class SampledEquivalenceTests
         var module = TrulicParser.Parse("""
             module Probe.NoDifferenceFound
             pure Divide(n: Decimal): Rational
+            {
+              return n / 3.0
+
               verify "zero" { (0.0) == 0.0 }
-            { return n / 3.0 }
+            }
             """);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -676,8 +746,11 @@ public class SampledEquivalenceTests
         const string source = """
             module Probe.Names
             pure Compute(a: String, b: String): String
+            {
+              BODY
+
               verify "same" { ("a", "a") == "a" }
-            { BODY }
+            }
             """;
         var result = Check(source, "return a;", "return b;", new RefusingProver());
         Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
@@ -691,8 +764,11 @@ public class SampledEquivalenceTests
         const string source = """
             module Probe.ManyNames
             pure Compute(a: String, b: String, c: String, d: String, e: String, f: String): String
+            {
+              BODY
+
               verify "first" { ("a", "b", "c", "d", "e", "f") == "a" }
-            { BODY }
+            }
             """;
         var result = Check(source, "return a;", "return a;", new RefusingProver());
         Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);

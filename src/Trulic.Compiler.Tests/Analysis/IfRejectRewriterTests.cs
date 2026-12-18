@@ -18,13 +18,14 @@ public class IfRejectRewriterTests
             // About F.
             pure F(n: Integer): Integer
                 rejects E // the channel
+            {
+                // Guard first.
+                if (n == 7) { reject E.Bad } return n // done
+
                 verify "f" {
                     (1) == 1
                     (7) rejects E.Bad
                 }
-            {
-                // Guard first.
-                if (n == 7) { reject E.Bad } return n // done
             }
             """;
 
@@ -42,13 +43,14 @@ public class IfRejectRewriterTests
             pure F(n: Integer): Integer
                 rejects E  // the channel
                 check n != 7 rejects E.Bad
+            {
+                // Guard first.
+                return n  // done
+
                 verify "f" {
                     (1) == 1
                     (7) rejects E.Bad
                 }
-            {
-                // Guard first.
-                return n  // done
             }
 
             """, result.Output);
@@ -62,12 +64,13 @@ public class IfRejectRewriterTests
             error E { Bad }
             pure F(n: Integer): Integer
                 rejects E
+            {
+                if (n == 7) { /* why */ reject E.Bad } return n
+
                 verify "f" {
                     (1) == 1
                     (7) rejects E.Bad
                 }
-            {
-                if (n == 7) { /* why */ reject E.Bad } return n
             }
             """;
 
@@ -76,28 +79,47 @@ public class IfRejectRewriterTests
         Assert.Null(result.Output);
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal(DiagnosticCodes.FormatterWouldDropComment, diagnostic.Code);
-        Assert.Equal(new SourceLocation(10, 19), diagnostic.Location);
+        Assert.Equal(new SourceLocation(6, 19), diagnostic.Location);
     }
 
     [Fact]
-    public void ANewCheckBeforeAVerifyOnTheSameLine_GetsALineOfItsOwn()
+    public void ANewCheckBeforeABodyOnTheSameLine_GetsALineOfItsOwn()
     {
         const string source = """
             module M
             error E { Bad }
             pure F(n: Integer): Integer
-                rejects E verify "f" {
+                rejects E {
+                if (n == 7) { reject E.Bad } return n
+
+                verify "f" {
                     (1) == 1
                     (7) rejects E.Bad
                 }
-            {
-                if (n == 7) { reject E.Bad } return n
             }
             """;
 
         var result = IfRejectRewriter.Rewrite(source);
 
         Assert.Equal(1, result.Applied);
-        Assert.Contains("    rejects E\n    check n != 7 rejects E.Bad\n    verify \"f\" {", result.Output, StringComparison.Ordinal);
+        Assert.Equal("""
+            module M
+
+            error E {
+                Bad
+            }
+
+            pure F(n: Integer): Integer
+                rejects E
+                check n != 7 rejects E.Bad
+            {
+                return n
+
+                verify "f" {
+                    (1) == 1
+                    (7) rejects E.Bad
+                }
+            }
+            """ + "\n", result.Output);
     }
 }

@@ -12,9 +12,10 @@ public sealed class DeclarationTagArgumentTests
         import Test.Events as Answer
         tag Level { N: String }
         pure TextFor(n: Integer): String
-          verify "text" { (1) == "tag" }
         {
           return "tag"
+
+          verify "text" { (1) == "tag" }
         }
 
         """;
@@ -22,7 +23,7 @@ public sealed class DeclarationTagArgumentTests
     private static Diagnostic[] Analyze(string source) =>
         [.. SemanticAnalyzer.Analyze([
             TrulicParser.Parse("module Test.Cases\nunion Answer { Number(Value: Integer) }"),
-            TrulicParser.Parse("module Test.Events\npure Number(n: Integer): Integer verify \"one\" { (1) == 1 } { return n }"),
+            TrulicParser.Parse("module Test.Events\npure Number(n: Integer): Integer {\n  return n\n\n  verify \"one\" { (1) == 1 }\n}"),
             TrulicParser.Parse(source),
         ]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)];
 
@@ -37,11 +38,14 @@ public sealed class DeclarationTagArgumentTests
               M: Integer
             }
             pure Mid(n: Integer): Integer
+            {
+              return n
+
               verify "use" {
                 (1) is 1 not tagged [@Level(N: 4)]
                 (2) is 2 not tagged [@Level(M: Events.Number(2), N: "ok")]
               }
-            { return n }
+            }
             """;
         Assert.Equal(["TRULIC2153", "TRULIC2115"], Analyze(source).Select(d => d.Code));
     }
@@ -77,9 +81,10 @@ public sealed class DeclarationTagArgumentTests
               Found(@Level(N: 5) X: Integer)
             }
             pure Mid(n: Integer): @Level(N: 1.5) Integer
-              verify "use" { (1) == 1 }
             {
               return n
+
+              verify "use" { (1) == 1 }
             }
             """;
         Assert.Equal([
@@ -107,8 +112,7 @@ public sealed class DeclarationTagArgumentTests
                 Bad(@Level(N: "variant") X: Integer)
             }
 
-            pure Mid(n: @Level(N: "param") Integer): @Level(N: "result") Integer
-            {
+            pure Mid(n: @Level(N: "param") Integer): @Level(N: "result") Integer {
                 return n
             }
 
@@ -137,9 +141,10 @@ public sealed class DeclarationTagArgumentTests
     {
         var source = Prefix + $$"""
             pure Mid(n: Integer): @Level(N: {{expression}}) Integer
-              verify "one" { (1) == 1 }
             {
               return n
+
+              verify "one" { (1) == 1 }
             }
             """;
         Assert.Equal(code, Assert.Single(Analyze(source)).Code);
@@ -154,8 +159,8 @@ public sealed class DeclarationTagArgumentTests
     [InlineData("tag Item { @Mark X: Integer }", false)]
     [InlineData("union Item { Found(@Mark X: Integer) }", false)]
     [InlineData("error Item { MissingItem(@Mark X: Integer) }", false)]
-    [InlineData("pure Mid(n: @Mark Integer): Integer verify \"use\" { (1) == 1 } { return n }", true)]
-    [InlineData("pure Mid(n: Integer): @Mark Integer verify \"use\" { (1) == 1 } { return n }", false)]
+    [InlineData("pure Mid(n: @Mark Integer): Integer {\n  return n\n\n  verify \"use\" { (1) == 1 }\n}", true)]
+    [InlineData("pure Mid(n: Integer): @Mark Integer {\n  return n\n\n  verify \"use\" { (1) == 1 }\n}", false)]
     [InlineData("union Item { Draft, Paid\n transitions { Pay(x: @Mark Integer): Draft => Paid } }", true)]
     public void DeclarationArguments_ResolveInTheApplyingModule(string declaration, bool attribute)
     {
@@ -179,7 +184,7 @@ public sealed class DeclarationTagArgumentTests
             Assert.Empty(Analyze(resolved));
         foreach (var name in new[] { "Missing", "Answer" })
         {
-            var body = Assert.Single(Analyze(Prefix + $"pure Use(): Integer verify \"use\" {{ () == 1 }} {{ return {name}.Number(1) }}"));
+            var body = Assert.Single(Analyze(Prefix + $"pure Use(): Integer {{\n  return {name}.Number(1)\n\n  verify \"use\" {{ () == 1 }}\n}}"));
             Assert.Equal(name == "Missing" ? "TRULIC2002" : "TRULIC2130", body.Code);
             var source = Source(name);
             var actual = Assert.Single(Analyze(source));

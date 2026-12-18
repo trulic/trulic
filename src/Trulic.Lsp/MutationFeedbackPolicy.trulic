@@ -62,7 +62,26 @@ pure ResolveFeedback(
   buildMeasuringNow: Boolean,
   hasBuildStale: Boolean,
   liveState: LiveEvidenceState
-): FeedbackDisplay
+): FeedbackDisplay {
+  if (hasBuildCurrent) {
+    return FeedbackDisplay.BuildCurrent
+  }
+  if (buildMeasuringNow) {
+    return FeedbackDisplay.BuildMeasuring
+  }
+  return match liveState {
+    Current => FeedbackDisplay.LiveCurrent
+    Checking => FeedbackDisplay.Checking
+    Pending => FeedbackDisplay.Pending
+    UnavailableNoRoot => FeedbackDisplay.UnavailableNoRoot
+    UnavailableFolderModuleNames => FeedbackDisplay.UnavailableFolderModuleNames
+    UnavailableClosureErrors => FeedbackDisplay.UnavailableClosureErrors
+    UnavailableOwnRowsFailed => FeedbackDisplay.UnavailableOwnRowsFailed
+    UnavailableCheckFailed => FeedbackDisplay.UnavailableCheckFailed
+    InputsChanged => FeedbackDisplay.InputsChanged
+    Unmeasured => hasBuildStale ? FeedbackDisplay.InputsChanged : FeedbackDisplay.Absent
+  }
+
   verify "build and live precedence" {
     (hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured) == FeedbackDisplay.BuildCurrent
     (hasBuildCurrent: true, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.Current) == FeedbackDisplay.BuildCurrent
@@ -84,25 +103,6 @@ pure ResolveFeedback(
     (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Unmeasured) == FeedbackDisplay.InputsChanged
     (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured) == FeedbackDisplay.Absent
   }
-{
-  if (hasBuildCurrent) {
-    return FeedbackDisplay.BuildCurrent
-  }
-  if (buildMeasuringNow) {
-    return FeedbackDisplay.BuildMeasuring
-  }
-  return match liveState {
-    Current => FeedbackDisplay.LiveCurrent
-    Checking => FeedbackDisplay.Checking
-    Pending => FeedbackDisplay.Pending
-    UnavailableNoRoot => FeedbackDisplay.UnavailableNoRoot
-    UnavailableFolderModuleNames => FeedbackDisplay.UnavailableFolderModuleNames
-    UnavailableClosureErrors => FeedbackDisplay.UnavailableClosureErrors
-    UnavailableOwnRowsFailed => FeedbackDisplay.UnavailableOwnRowsFailed
-    UnavailableCheckFailed => FeedbackDisplay.UnavailableCheckFailed
-    InputsChanged => FeedbackDisplay.InputsChanged
-    Unmeasured => hasBuildStale ? FeedbackDisplay.InputsChanged : FeedbackDisplay.Absent
-  }
 }
 
 /// Admission check for a declaration before scheduling live mutation.
@@ -112,18 +112,7 @@ pure DecideAdmission(
   folderModuleNames: Boolean,
   hasClosureErrors: Boolean,
   ownRowsFailed: Boolean
-): AdmissionKind
-  verify "admission priority" {
-    (hasRoot: false, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false) == AdmissionKind.UnavailableNoRoot
-    (hasRoot: false, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true) == AdmissionKind.UnavailableNoRoot
-    (hasRoot: true, folderModuleNames: true, hasClosureErrors: false, ownRowsFailed: false) == AdmissionKind.UnavailableFolderModuleNames
-    (hasRoot: true, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true) == AdmissionKind.UnavailableFolderModuleNames
-    (hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: false) == AdmissionKind.UnavailableClosureErrors
-    (hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: true) == AdmissionKind.UnavailableClosureErrors
-    (hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: true) == AdmissionKind.UnavailableOwnRowsFailed
-    (hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false) == AdmissionKind.Admit
-  }
-{
+): AdmissionKind {
   if (!hasRoot) {
     return AdmissionKind.UnavailableNoRoot
   }
@@ -137,19 +126,23 @@ pure DecideAdmission(
     return AdmissionKind.UnavailableOwnRowsFailed
   }
   return AdmissionKind.Admit
+
+  verify "admission priority" {
+    (hasRoot: false, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false) == AdmissionKind.UnavailableNoRoot
+    (hasRoot: false, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true) == AdmissionKind.UnavailableNoRoot
+    (hasRoot: true, folderModuleNames: true, hasClosureErrors: false, ownRowsFailed: false) == AdmissionKind.UnavailableFolderModuleNames
+    (hasRoot: true, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true) == AdmissionKind.UnavailableFolderModuleNames
+    (hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: false) == AdmissionKind.UnavailableClosureErrors
+    (hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: true) == AdmissionKind.UnavailableClosureErrors
+    (hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: true) == AdmissionKind.UnavailableOwnRowsFailed
+    (hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false) == AdmissionKind.Admit
+  }
 }
 
 /// Priority lane for admitted declarations: pure declarations in the edited
 /// file run first, affected pure declarations next, and host C# scopes last
 /// because host scopes compile the whole system uncached.
-pure SchedulingLane(inEditedFile: Boolean, hasHostCode: Boolean): SchedulePriority
-  verify "all four lanes" {
-    (inEditedFile: true, hasHostCode: false) == SchedulePriority.EditedPure
-    (inEditedFile: false, hasHostCode: false) == SchedulePriority.AffectedPure
-    (inEditedFile: true, hasHostCode: true) == SchedulePriority.EditedHost
-    (inEditedFile: false, hasHostCode: true) == SchedulePriority.AffectedHost
-  }
-{
+pure SchedulingLane(inEditedFile: Boolean, hasHostCode: Boolean): SchedulePriority {
   if (hasHostCode) {
     if (inEditedFile) {
       return SchedulePriority.EditedHost
@@ -160,6 +153,13 @@ pure SchedulingLane(inEditedFile: Boolean, hasHostCode: Boolean): SchedulePriori
     return SchedulePriority.EditedPure
   }
   return SchedulePriority.AffectedPure
+
+  verify "all four lanes" {
+    (inEditedFile: true, hasHostCode: false) == SchedulePriority.EditedPure
+    (inEditedFile: false, hasHostCode: false) == SchedulePriority.AffectedPure
+    (inEditedFile: true, hasHostCode: true) == SchedulePriority.EditedHost
+    (inEditedFile: false, hasHostCode: true) == SchedulePriority.AffectedHost
+  }
 }
 
 /// Freshness gate before publishing a live mutation result: snapshot version,
@@ -170,7 +170,9 @@ pure IsFreshPublish(
   sameLogicHash: Boolean,
   sameRowsHash: Boolean,
   sameHostStamp: Boolean
-): Boolean
+): Boolean {
+  return sameSnapshot && sameLogicHash && sameRowsHash && sameHostStamp
+
   verify "every freshness axis matters" {
     (sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true) == true
     (sameSnapshot: false, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true) == false
@@ -178,6 +180,4 @@ pure IsFreshPublish(
     (sameSnapshot: true, sameLogicHash: true, sameRowsHash: false, sameHostStamp: true) == false
     (sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: false) == false
   }
-{
-  return sameSnapshot && sameLogicHash && sameRowsHash && sameHostStamp
 }

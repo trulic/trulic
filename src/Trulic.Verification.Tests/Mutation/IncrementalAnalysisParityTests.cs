@@ -58,68 +58,74 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
           }
 
         pure One(): Positive
+        {
+          return 1
+
           verify "one" {
             () == 1
           }
-        {
-          return 1
         }
 
         pure Hundred(): Positive
+        {
+          return 100
+
           verify "hundred" {
             () == 100
           }
-        {
-          return 100
         }
 
         pure Callee(p: Positive): Integer
           rejects NumError
           check p < 100 rejects NumError.TooBig
+        {
+          return p
+
           verify "bounded" {
             (5) == 5
             (200) rejects NumError.TooBig
           }
-        {
-          return p
         }
 
         pure Caller(x: Integer, big: Boolean): Integer
           rejects NumError
           check x >= 0 rejects NumError.NonPositive
-          verify "calls" {
-            (5, false) == 1
-            (-1, false) rejects NumError.NonPositive
-            (5, true) rejects NumError.TooBig
-          }
         {
           if (big) {
             return Callee(Hundred())
           }
           return Callee(One())
+
+          verify "calls" {
+            (5, false) == 1
+            (-1, false) rejects NumError.NonPositive
+            (5, true) rejects NumError.TooBig
+          }
         }
 
         pure Flagged(p: Positive, flag: Boolean): Integer
           rejects NumError
           check !flag || p > 1 rejects NumError.NonPositive
           check p < 100 rejects NumError.TooBig
+        {
+          return p
+
           verify "flagged" {
             (5, true) == 5
             (1, true) rejects NumError.NonPositive
             (200, false) rejects NumError.TooBig
           }
-        {
-          return p
         }
 
         pure Relies(flag: Boolean): Integer
           rejects NumError
+        {
+          return Flagged(One(), flag)
+
           verify "relies" {
             (true) rejects NumError.NonPositive
             (false) == 1
           }
-        {
-          return Flagged(One(), flag)
         }
 
         """;
@@ -130,11 +136,6 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
         module Probe.Steps
 
         pure Branchy(a: Integer, b: Integer): Integer
-          verify "branches" {
-            (a: 1, b: 2) == 3
-            (a: -1, b: 2) == 2
-            (a: 1, b: -2) == 1
-          }
         {
           if (a < 0) {
             return b
@@ -143,18 +144,25 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             return a
           }
           return a + b
+
+          verify "branches" {
+            (a: 1, b: 2) == 3
+            (a: -1, b: 2) == 2
+            (a: 1, b: -2) == 1
+          }
         }
 
         pure Steps(a: Integer): Integer
-          verify "steps" {
-            (1) == 1
-            (-1) == 0
-          }
         {
           if (a < 0) {
             return 0
           }
           return a
+
+          verify "steps" {
+            (1) == 1
+            (-1) == 0
+          }
         }
         """;
 
@@ -181,11 +189,6 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
           }
 
         pure Clamp(x: Integer, lo: Integer, hi: Integer): Integer
-          verify "clamps" {
-            (5, 0, 10) == 5
-            (-1, 0, 10) == 0
-            (20, 0, 10) == 10
-          }
         {
           if (x < lo) {
             return lo
@@ -194,6 +197,12 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             return hi
           }
           return x
+
+          verify "clamps" {
+            (5, 0, 10) == 5
+            (-1, 0, 10) == 0
+            (20, 0, 10) == 10
+          }
         }
         """;
 
@@ -213,25 +222,21 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
         }
 
         pure TierBonus(tier: Tier, qty: Integer): Integer
-          verify "bonuses" {
-            (Tier.Bronze, 1) == 0
-            (Tier.Silver, 2) == 10
-            (Tier.Gold, 3) == 30
-          }
         {
           return match tier {
             Bronze => 0
             Silver => Clamp(qty, 0, 10) * 5
             Gold => Clamp(qty, 0, 10) * 10
           }
+
+          verify "bonuses" {
+            (Tier.Bronze, 1) == 0
+            (Tier.Silver, 2) == 10
+            (Tier.Gold, 3) == 30
+          }
         }
 
         pure ShippingTier(tier: Tier, amount: Integer): Integer
-          verify "table" {
-            (Tier.Bronze, 50) == 15
-            (Tier.Silver, 100) == 5
-            (Tier.Gold, 10) == 0
-          }
         {
           return table (tier, amount) {
             (Gold, _) => 0
@@ -240,17 +245,24 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             (Bronze, >= 100) => 8
             (_, _) => 15
           }
+
+          verify "table" {
+            (Tier.Bronze, 50) == 15
+            (Tier.Silver, 100) == 5
+            (Tier.Gold, 10) == 0
+          }
         }
 
         pure QuotedBonus(tier: Tier, qty: Integer): Integer
           rejects QuoteError
           check qty >= 0 rejects QuoteError.NegativeAmount
+        {
+          return TierBonus(tier, qty)
+
           verify "quoted" {
             (Tier.Silver, 2) == 10
             (Tier.Silver, -1) rejects QuoteError.NegativeAmount
           }
-        {
-          return TierBonus(tier, qty)
         }
         """;
 
@@ -273,16 +285,17 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
         }
 
         pure Score(c: Color, x: Integer): Integer
-          verify "scores" {
-            (Color.Red, 1) == 1
-            (Color.Green, 1) == 2
-            (Color.Blue, 1) == 3
-          }
         {
           return match c {
             Red => x
             Green => x + 1
             Blue => x + 2
+          }
+
+          verify "scores" {
+            (Color.Red, 1) == 1
+            (Color.Green, 1) == 2
+            (Color.Blue, 1) == 3
           }
         }
         """;
@@ -296,25 +309,27 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
 
         pure Risky(n: Integer): Integer
           rejects E
-          verify "risky" {
-            (2) == 2
-            (-1) rejects E.Bad
-          }
         {
           if (n < 0) {
             reject E.Bad
           }
           return n
+
+          verify "risky" {
+            (2) == 2
+            (-1) rejects E.Bad
+          }
         }
 
         pure Host(x: Integer): Integer
           rejects E
+        {
+          return Risky(x)
+
           verify "host" {
             (2) == 2
             (-1) rejects E.Bad
           }
-        {
-          return Risky(x)
         }
         """;
 

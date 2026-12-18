@@ -53,36 +53,25 @@ union JoinOutcome {
 
 /// The rank of a numeric scalar: Integer, then Decimal, then Rational. Zero
 /// for a name that is not a number.
-pure RankOf(name: String): Integer
-  verify "numeric ranks" {
-    ("Integer") == 1
-    ("Decimal") == 2
-    ("Rational") == 3
-    ("String") == 0
-  }
-{
+pure RankOf(name: String): Integer {
   return match name {
     "Integer" => 1
     "Decimal" => 2
     "Rational" => 3
     _ => 0
   }
+
+  verify "numeric ranks" {
+    ("Integer") == 1
+    ("Decimal") == 2
+    ("Rational") == 3
+    ("String") == 0
+  }
 }
 
 /// The step a built-in scalar takes to fill a slot of another. An Integer
 /// widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs refuse.
-pure ScalarStep(value: String, slot: String): Step
-  verify "scalar steps" {
-    (value: "Integer", slot: "Integer") == Step.Identity
-    (value: "String", slot: "String") == Step.Identity
-    (value: "Integer", slot: "Decimal") == Step.Widen
-    (value: "Decimal", slot: "Integer") == Step.Refused
-    (value: "String", slot: "Integer") == Step.Refused
-    (value: "Integer", slot: "String") == Step.Refused
-    (value: "LocalDateTime", slot: "Instant") == Step.Refused
-    (value: "String", slot: "Uuid") == Step.Refused
-  }
-{
+pure ScalarStep(value: String, slot: String): Step {
   if (value == slot) {
     return Step.Identity
   }
@@ -95,10 +84,31 @@ pure ScalarStep(value: String, slot: String): Step
     return Step.Refused
   }
   return Step.Widen
+
+  verify "scalar steps" {
+    (value: "Integer", slot: "Integer") == Step.Identity
+    (value: "String", slot: "String") == Step.Identity
+    (value: "Integer", slot: "Decimal") == Step.Widen
+    (value: "Decimal", slot: "Integer") == Step.Refused
+    (value: "String", slot: "Integer") == Step.Refused
+    (value: "Integer", slot: "String") == Step.Refused
+    (value: "LocalDateTime", slot: "Instant") == Step.Refused
+    (value: "String", slot: "Uuid") == Step.Refused
+  }
 }
 
 /// The step a value takes to fill a slot, by how the two relate.
-pure StepOf(relation: Relation): Step
+pure StepOf(relation: Relation): Step {
+  return match relation {
+    SameType => Step.Identity
+    Scalars { Value: value, Slot: slot } => ScalarStep(value, slot)
+    AlongAliasChain => Step.ToBase
+    IntoAliasChain => Step.ToAlias
+    DeclaredTrait => Step.ToTrait
+    CaseOfUnion => Step.ToCase
+    Unrelated => Step.Refused
+  }
+
   verify "steps" {
     (Relation.SameType) == Step.Identity
     (Relation.Scalars { Value: "Integer", Slot: "Decimal" }) == Step.Widen
@@ -109,20 +119,15 @@ pure StepOf(relation: Relation): Step
     (Relation.CaseOfUnion) == Step.ToCase
     (Relation.Unrelated) == Step.Refused
   }
-{
-  return match relation {
-    SameType => Step.Identity
-    Scalars { Value: value, Slot: slot } => ScalarStep(value, slot)
-    AlongAliasChain => Step.ToBase
-    IntoAliasChain => Step.ToAlias
-    DeclaredTrait => Step.ToTrait
-    CaseOfUnion => Step.ToCase
-    Unrelated => Step.Refused
-  }
 }
 
 /// Whether a step lets the value fill the slot.
-pure Fills(step: Step): Boolean
+pure Fills(step: Step): Boolean {
+  return match step {
+    Refused => false
+    _ => true
+  }
+
   verify "filling steps" {
     (Step.Identity) == true
     (Step.Widen) == true
@@ -132,25 +137,11 @@ pure Fills(step: Step): Boolean
     (Step.ToCase) == true
     (Step.Refused) == false
   }
-{
-  return match step {
-    Refused => false
-    _ => true
-  }
 }
 
 /// The name two numbers join at: the one of the higher rank, whichever side
 /// it is on (#1120). An empty name is no join.
-pure NumericJoin(left: String, right: String): String
-  verify "numeric joins" {
-    (left: "Integer", right: "Integer") == "Integer"
-    (left: "Integer", right: "Decimal") == "Decimal"
-    (left: "Decimal", right: "Integer") == "Decimal"
-    (left: "String", right: "Integer") == ""
-    (left: "Integer", right: "String") == ""
-    (left: "String", right: "String") == "String"
-  }
-{
+pure NumericJoin(left: String, right: String): String {
   if (left == right) {
     return left
   }
@@ -163,19 +154,21 @@ pure NumericJoin(left: String, right: String): String
     return right
   }
   return left
+
+  verify "numeric joins" {
+    (left: "Integer", right: "Integer") == "Integer"
+    (left: "Integer", right: "Decimal") == "Decimal"
+    (left: "Decimal", right: "Integer") == "Decimal"
+    (left: "String", right: "Integer") == ""
+    (left: "Integer", right: "String") == ""
+    (left: "String", right: "String") == "String"
+  }
 }
 
 /// What a join gives, from how many candidates hold every value (D4). One is
 /// the join. None is an error that names the values; two or more an error
 /// that names each candidate.
-pure JoinOf(candidates: Integer): JoinOutcome
-  verify "join outcomes" {
-    (0) == JoinOutcome.NoCandidate
-    (1) == JoinOutcome.Joined
-    (2) == JoinOutcome.Ambiguous
-    (3) == JoinOutcome.Ambiguous
-  }
-{
+pure JoinOf(candidates: Integer): JoinOutcome {
   if (candidates == 0) {
     return JoinOutcome.NoCandidate
   }
@@ -183,6 +176,13 @@ pure JoinOf(candidates: Integer): JoinOutcome
     return JoinOutcome.Joined
   }
   return JoinOutcome.Ambiguous
+
+  verify "join outcomes" {
+    (0) == JoinOutcome.NoCandidate
+    (1) == JoinOutcome.Joined
+    (2) == JoinOutcome.Ambiguous
+    (3) == JoinOutcome.Ambiguous
+  }
 }
 
 /// Which case of a union a value fills (#1241, D8b).
@@ -204,15 +204,7 @@ union CaseFit {
 /// `String` case; otherwise the one case it converts to; two converting cases
 /// are refused at the use. A declaration lists no type twice, so at most one
 /// case is the value's own type.
-pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit
-  verify "case fits" {
-    (ownType: 1, converting: 0) == CaseFit.OwnType
-    (ownType: 1, converting: 2) == CaseFit.OwnType
-    (ownType: 0, converting: 1) == CaseFit.Converted
-    (ownType: 0, converting: 2) == CaseFit.Ambiguous
-    (ownType: 0, converting: 0) == CaseFit.NoCase
-  }
-{
+pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit {
   if (ownType > 0) {
     return CaseFit.OwnType
   }
@@ -223,6 +215,14 @@ pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit
     return CaseFit.Converted
   }
   return CaseFit.Ambiguous
+
+  verify "case fits" {
+    (ownType: 1, converting: 0) == CaseFit.OwnType
+    (ownType: 1, converting: 2) == CaseFit.OwnType
+    (ownType: 0, converting: 1) == CaseFit.Converted
+    (ownType: 0, converting: 2) == CaseFit.Ambiguous
+    (ownType: 0, converting: 0) == CaseFit.NoCase
+  }
 }
 
 /// Whether a stored container's element enters a case of the slot's union by
@@ -230,7 +230,13 @@ pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit
 /// down its alias chain to it. A stored element enters a case by no other
 /// step, so a case reached by widening, by entering an alias or through a
 /// trait is no landing inside a container.
-pure EntersACaseAsAnElement(step: Step): Boolean
+pure EntersACaseAsAnElement(step: Step): Boolean {
+  return match step {
+    Identity => true
+    ToBase => true
+    _ => false
+  }
+
   verify "case entries of an element" {
     (Step.Identity) == true
     (Step.ToBase) == true
@@ -240,19 +246,21 @@ pure EntersACaseAsAnElement(step: Step): Boolean
     (Step.ToCase) == false
     (Step.Refused) == false
   }
-{
-  return match step {
-    Identity => true
-    ToBase => true
-    _ => false
-  }
 }
 
 /// Whether a type argument of a stored generic instance takes the step to
 /// the slot instance's argument (§3.9): it stays, reads down its alias chain,
 /// widens as a number, or enters the case of a union. A type argument never
 /// narrows, so it enters no alias and no trait.
-pure WidensAsATypeArgument(step: Step): Boolean
+pure WidensAsATypeArgument(step: Step): Boolean {
+  return match step {
+    Identity => true
+    ToBase => true
+    Widen => true
+    ToCase => true
+    _ => false
+  }
+
   verify "type argument steps" {
     (Step.Identity) == true
     (Step.ToBase) == true
@@ -262,19 +270,13 @@ pure WidensAsATypeArgument(step: Step): Boolean
     (Step.ToTrait) == false
     (Step.Refused) == false
   }
-{
-  return match step {
-    Identity => true
-    ToBase => true
-    Widen => true
-    ToCase => true
-    _ => false
-  }
 }
 
 /// Numeric comparison joins recurse through every container a stored value
 /// converts in: a list, an option, a map and either arm of a result.
-pure ComparisonCarrier(name: String): Boolean
+pure ComparisonCarrier(name: String): Boolean {
+  return name == "List" || name == "Option" || name == "Map" || name == "Result"
+
   verify "comparison carriers" {
     ("List") == true
     ("Option") == true
@@ -286,12 +288,12 @@ pure ComparisonCarrier(name: String): Boolean
     ("String") == false
     ("Scalar") == false
   }
-{
-  return name == "List" || name == "Option" || name == "Map" || name == "Result"
 }
 
 /// Numeric equality compares exact values at their common numeric representation.
-pure EqualityAccepts(left: String, right: String): Boolean
+pure EqualityAccepts(left: String, right: String): Boolean {
+  return left == right || RankOf(left) > 0 && RankOf(right) > 0
+
   verify "equality domains" {
     (left: "Integer", right: "Integer") == true
     (left: "Integer", right: "Decimal") == true
@@ -305,13 +307,13 @@ pure EqualityAccepts(left: String, right: String): Boolean
     (left: "Integer", right: "String") == false
     (left: "String", right: "Boolean") == false
   }
-{
-  return left == right || RankOf(left) > 0 && RankOf(right) > 0
 }
 
 /// Which stored container a conversion walks. Generic payload admission uses
 /// the List/Option/Map boundary; existing consumers also walk Result arms.
-pure StoredCarrier(name: String, resultArms: Boolean): Boolean
+pure StoredCarrier(name: String, resultArms: Boolean): Boolean {
+  return name == "List" || name == "Option" || name == "Map" || resultArms && name == "Result"
+
   verify "stored carriers" {
     (name: "List", resultArms: false) == true
     (name: "Option", resultArms: false) == true
@@ -324,6 +326,4 @@ pure StoredCarrier(name: String, resultArms: Boolean): Boolean
     (name: "Result", resultArms: true) == true
     (name: "String", resultArms: true) == false
   }
-{
-  return name == "List" || name == "Option" || name == "Map" || resultArms && name == "Result"
 }

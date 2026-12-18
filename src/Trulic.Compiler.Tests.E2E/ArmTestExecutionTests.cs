@@ -69,38 +69,35 @@ public sealed class ArmTestExecutionTests
             pure Risky(n: Integer): Integer
               rejects MathError
               check n != 0 rejects MathError.DivideByZero
-              verify "doubles" {
-                (2) == 4
-                (0) rejects MathError.DivideByZero
-                (-3) rejects MathError.Bad
-              }
             {
               if (n < 0) {
                 reject MathError.Bad("negative")
               }
               return n * 2
+
+              verify "doubles" {
+                (2) == 4
+                (0) rejects MathError.DivideByZero
+                (-3) rejects MathError.Bad
+              }
             }
 
             pure Handled(n: Integer): Integer
-              verify "handled" {
-                (2) == 4
-                (0) == -1
-                (-3) == -2
-              }
             {
               return match Risky(n) {
                 DivideByZero => -1
                 Bad(why) => -2
                 v => v
               }
+
+              verify "handled" {
+                (2) == 4
+                (0) == -1
+                (-3) == -2
+              }
             }
 
             pure HandledStatement(n: Integer): String
-              verify "handled statement" {
-                (2) == "ok"
-                (0) == "zero"
-                (-3) == "bad:negative"
-              }
             {
               match Risky(n) {
                 MathError.DivideByZero => {
@@ -113,29 +110,30 @@ public sealed class ArmTestExecutionTests
                   return "ok"
                 }
               }
+
+              verify "handled statement" {
+                (2) == "ok"
+                (0) == "zero"
+                (-3) == "bad:negative"
+              }
             }
 
             pure HandleName(text: String): String
-              verify "handle" {
-                ("ann") == "ann"
-                ("") == "empty"
-                ("abcdefghij") == "long:8"
-              }
             {
               return match Handle(text) {
                 NameError.Empty => "empty"
                 LengthError.TooLong(max) => "long:" + max.Text
                 h => h.Value
               }
+
+              verify "handle" {
+                ("ann") == "ann"
+                ("") == "empty"
+                ("abcdefghij") == "long:8"
+              }
             }
 
             pure Area(s: Shape): Integer
-              verify "area" {
-                (Shape.Circle(2)) == 12
-                (Shape.Circle(1)) == 1
-                (Shape.Rect { W: 2, H: 3 }) == 6
-                (Shape.Blank) == 0
-              }
             {
               return match s {
                 Circle(r) when r > 1 => r * r * 3
@@ -143,16 +141,16 @@ public sealed class ArmTestExecutionTests
                 Rect { W: w, H: h } => w * h
                 Blank => 0
               }
+
+              verify "area" {
+                (Shape.Circle(2)) == 12
+                (Shape.Circle(1)) == 1
+                (Shape.Rect { W: 2, H: 3 }) == 6
+                (Shape.Blank) == 0
+              }
             }
 
             pure Big(s: Option<Shape>): String
-              verify "big" {
-                (Some(Shape.Circle(20))) == "big circle"
-                (Some(Shape.Circle(2))) == "circle"
-                (Some(Shape.Rect { W: 2, H: 3 })) == "rect"
-                (Some(Shape.Blank)) == "blank"
-                (None) == "none"
-              }
             {
               return match s {
                 Some(Circle { Radius: >= 10 }) => "big circle"
@@ -161,41 +159,45 @@ public sealed class ArmTestExecutionTests
                 Some(Blank) => "blank"
                 None => "none"
               }
+
+              verify "big" {
+                (Some(Shape.Circle(20))) == "big circle"
+                (Some(Shape.Circle(2))) == "circle"
+                (Some(Shape.Rect { W: 2, H: 3 })) == "rect"
+                (Some(Shape.Blank)) == "blank"
+                (None) == "none"
+              }
             }
 
             pure Price(amount: Money): String
-              verify "price" {
-                (100.50) == "high"
-                (10.00) == "ten"
-                (1.00) == "low"
-              }
             {
               return match amount {
                 >= 100.00 => "high"
                 10.00 => "ten"
                 _ => "low"
               }
+
+              verify "price" {
+                (100.50) == "high"
+                (10.00) == "ten"
+                (1.00) == "low"
+              }
             }
 
             pure Adult(age: Age): Boolean
-              verify "adult" {
-                (20) == true
-                (3) == false
-              }
             {
               return match age {
                 >= 18 => true
                 _ => false
               }
+
+              verify "adult" {
+                (20) == true
+                (3) == false
+              }
             }
 
             pure Pay(p: Payment): Money
-              verify "pay" {
-                (Card { Number: "1" }) == 0.00
-                (Invoice { Due: 3, Amount: 5.00 }) == 5.00
-                (Invoice { Due: 4, Amount: 6.00 }) == 6.00
-                (Payment.Cash(2.00)) == 2.00
-              }
             {
               return match p {
                 Card c => 0.00
@@ -203,57 +205,61 @@ public sealed class ArmTestExecutionTests
                 Invoice i => i.Amount
                 Cash(paid) => paid
               }
+
+              verify "pay" {
+                (Card { Number: "1" }) == 0.00
+                (Invoice { Due: 3, Amount: 5.00 }) == 5.00
+                (Invoice { Due: 4, Amount: 6.00 }) == 6.00
+                (Payment.Cash(2.00)) == 2.00
+              }
             }
 
             pure Route(c: Channel): Integer
-              verify "route" {
-                (Channel.Web) == 1
-                (Channel.Store) == 2
-                (Channel.Phone) == 3
-              }
             {
               return match c {
                 Channel.Web => 1
                 Store => 2
                 _ => 3
               }
+
+              verify "route" {
+                (Channel.Web) == 1
+                (Channel.Store) == 2
+                (Channel.Phone) == 3
+              }
             }
 
             pure Unbox(b: Box<Integer>): Integer
-              verify "unbox" {
-                (Box.Wide(4)) == 4
-                (Box.Wide(2)) == 2
-                (Box.Empty) == 0
-              }
             {
               return match b {
                 Wide { W: > 3 } => 4
                 Wide(w) => w
                 Empty => 0
               }
+
+              verify "unbox" {
+                (Box.Wide(4)) == 4
+                (Box.Wide(2)) == 2
+                (Box.Empty) == 0
+              }
             }
 
             pure Era(p: Person): String
-              verify "era" {
-                (Person { Name: "a", Years: 30, Born: Date("2000-01-02") }) == "millennial:a"
-                (Person { Name: "bb", Years: 3, Born: Date("2022-03-04") }) == "young"
-                (Person { Name: "cc", Years: 40, Born: Date("1986-03-04") }) == "adult"
-              }
             {
               return match p {
                 Person { Born: Date { Year: 2000 }, Name: n } => "millennial:" + n
                 Person { Years: >= 18 } => "adult"
                 _ => "young"
               }
+
+              verify "era" {
+                (Person { Name: "a", Years: 30, Born: Date("2000-01-02") }) == "millennial:a"
+                (Person { Name: "bb", Years: 3, Born: Date("2022-03-04") }) == "young"
+                (Person { Name: "cc", Years: 40, Born: Date("1986-03-04") }) == "adult"
+              }
             }
 
             pure Shipping(zip: String, subtotal: Money): Money
-              verify "shipping" {
-                ("90210", 1.00) == 15.00
-                ("10001", 150.00) == 0.00
-                ("10001", 1.00) == 8.00
-                ("x", 1.00) == 10.00
-              }
             {
               return table (zip, subtotal) {
                 ("90210", _) => 15.00
@@ -261,40 +267,44 @@ public sealed class ArmTestExecutionTests
                 ("10001", _) => 8.00
                 (_, _) => 10.00
               }
+
+              verify "shipping" {
+                ("90210", 1.00) == 15.00
+                ("10001", 150.00) == 0.00
+                ("10001", 1.00) == 8.00
+                ("x", 1.00) == 10.00
+              }
             }
 
             pure Grid(s: Shape, n: Integer): Integer
-              verify "grid" {
-                (Shape.Circle(2), 1) == 2
-                (Shape.Rect { W: 2, H: 3 }, 2) == 5
-                (Shape.Blank, 3) == 3
-              }
             {
               return table (s, n) {
                 (Circle(r), 1) => r
                 (Rect { W: w, H: h }, _) => w + h
                 (_, k) => k
               }
+
+              verify "grid" {
+                (Shape.Circle(2), 1) == 2
+                (Shape.Rect { W: 2, H: 3 }, 2) == 5
+                (Shape.Blank, 3) == 3
+              }
             }
 
             pure Flag(lit: Boolean): String
-              verify "flag" {
-                (true) == "on"
-                (false) == "off"
-              }
             {
               return match lit {
                 true => "on"
                 false => "off"
               }
+
+              verify "flag" {
+                (true) == "on"
+                (false) == "off"
+              }
             }
 
             pure Held(s: Shape): Integer
-              verify "held" {
-                (Shape.Circle(2)) == 2
-                (Shape.Rect { W: 5, H: 1 }) == 5
-                (Shape.Blank) == 0
-              }
             {
               let size = match s {
                 Circle(r) => r
@@ -302,40 +312,49 @@ public sealed class ArmTestExecutionTests
                 Blank => 0
               }
               return size
+
+              verify "held" {
+                (Shape.Circle(2)) == 2
+                (Shape.Rect { W: 5, H: 1 }) == 5
+                (Shape.Blank) == 0
+              }
             }
 
             pure Sizes(shapes: List<Shape>): List<Integer>
-              verify "sizes" {
-                ([Shape.Circle(2), Shape.Blank]) == [2, 0]
-              }
             {
               return shapes.map(s => match s {
                 Circle(r) => r
                 _ => 0
               })
+
+              verify "sizes" {
+                ([Shape.Circle(2), Shape.Blank]) == [2, 0]
+              }
             }
 
             pure Named(s: Shape): Integer
-              verify "named" {
-                (Shape.Circle(2)) == 2
-                (Shape.Blank) == 0
-              }
             {
               return match s {
                 Circle c => c.Radius
                 _ => 0
               }
+
+              verify "named" {
+                (Shape.Circle(2)) == 2
+                (Shape.Blank) == 0
+              }
             }
 
             pure Twice(n: Integer): Integer
+            {
+              return n * 2
+
               verify "row predicates decide over it" {
                 (2) is {
                   match it(3) { 6 => true, _ => false },
                   match Some(it(5)) { Some(>= 10) => true, _ => false },
                 }
               }
-            {
-              return n * 2
             }
 
             """;
@@ -416,38 +435,41 @@ public sealed class ArmTestExecutionTests
             type Born: Birthday
 
             pure BirthYear(b: Birthday): Integer
+            {
+              return match b {
+                Date d { Year: 2000 } => d.Year
+                _ => 0
+              }
+
               verify "match" {
                 ("2000-01-02") == 2000
                 ("1999-01-02") == 0
               }
+            }
+
+            pure BornYear(b: Born): Integer
             {
               return match b {
                 Date d { Year: 2000 } => d.Year
                 _ => 0
               }
-            }
 
-            pure BornYear(b: Born): Integer
               verify "nested" {
                 ("2000-03-04") == 2000
                 ("2001-03-04") == 0
               }
-            {
-              return match b {
-                Date d { Year: 2000 } => d.Year
-                _ => 0
-              }
             }
 
             pure TableYear(b: Birthday): Integer
-              verify "table" {
-                ("2000-05-06") == 2000
-                ("2002-05-06") == 0
-              }
             {
               return table (b) {
                 (Date d { Year: 2000 }) => d.Year
                 (_) => 0
+              }
+
+              verify "table" {
+                ("2000-05-06") == 2000
+                ("2002-05-06") == 0
               }
             }
             """;
@@ -485,14 +507,15 @@ public sealed class ArmTestExecutionTests
             }
 
             pure Make(zip: String): Person
-              verify "predicates" {
-                ("12345") is { Home.Zip == "12345" && Extras[0].Zip == "12345" && Tags.Length == 2 }
-              }
             {
               return Person {
                 Home: Address { Zip: zip },
                 Extras: [Address { Zip: zip }],
                 Tags: ["a", "b"],
+              }
+
+              verify "predicates" {
+                ("12345") is { Home.Zip == "12345" && Extras[0].Zip == "12345" && Tags.Length == 2 }
               }
             }
             """;

@@ -41,15 +41,7 @@ union OverrideEffect {
 }
 
 /// Parse a lowercased trulic.json severity token.
-pure ParseSeverityToken(token: String): SeverityParse
-  verify "Recognized tokens" {
-    ("error") == SeverityParse.Recognized(ConfigSeverity.Error)
-    ("warning") == SeverityParse.Recognized(ConfigSeverity.Warning)
-    ("info") == SeverityParse.Recognized(ConfigSeverity.Info)
-    ("none") == SeverityParse.Recognized(ConfigSeverity.Suppressed)
-    ("silent") == SeverityParse.Unrecognized
-  }
-{
+pure ParseSeverityToken(token: String): SeverityParse {
   return match token {
     "error" => SeverityParse.Recognized(ConfigSeverity.Error)
     "warning" => SeverityParse.Recognized(ConfigSeverity.Warning)
@@ -57,38 +49,46 @@ pure ParseSeverityToken(token: String): SeverityParse
     "none" => SeverityParse.Recognized(ConfigSeverity.Suppressed)
     _ => SeverityParse.Unrecognized
   }
+
+  verify "Recognized tokens" {
+    ("error") == SeverityParse.Recognized(ConfigSeverity.Error)
+    ("warning") == SeverityParse.Recognized(ConfigSeverity.Warning)
+    ("info") == SeverityParse.Recognized(ConfigSeverity.Info)
+    ("none") == SeverityParse.Recognized(ConfigSeverity.Suppressed)
+    ("silent") == SeverityParse.Unrecognized
+  }
 }
 
 /// How an override value renders as a diagnostic severity. Suppressed
 /// never renders — its diagnostics are dropped before rendering — so it
 /// maps to the weakest severity to keep the function total.
-pure RenderSeverity(o: ConfigSeverity): RenderedSeverity
+pure RenderSeverity(o: ConfigSeverity): RenderedSeverity {
+  return match o {
+    Error => RenderedSeverity.Error
+    Warning => RenderedSeverity.Warning
+    _ => RenderedSeverity.Info
+  }
+
   verify "Severity rendering" {
     (ConfigSeverity.Error) == RenderedSeverity.Error
     (ConfigSeverity.Warning) == RenderedSeverity.Warning
     (ConfigSeverity.Info) == RenderedSeverity.Info
     (ConfigSeverity.Suppressed) == RenderedSeverity.Info
   }
-{
-  return match o {
-    Error => RenderedSeverity.Error
-    Warning => RenderedSeverity.Warning
-    _ => RenderedSeverity.Info
-  }
 }
 
 /// What applying a configured override does to a diagnostic.
-pure ApplyOverride(o: ConfigSeverity): OverrideEffect
+pure ApplyOverride(o: ConfigSeverity): OverrideEffect {
+  return match o {
+    Suppressed => OverrideEffect.Dropped
+    _ => OverrideEffect.Adjusted(RenderSeverity(o))
+  }
+
   verify "Override effect" {
     (ConfigSeverity.Suppressed) == OverrideEffect.Dropped
     (ConfigSeverity.Error) == OverrideEffect.Adjusted(RenderedSeverity.Error)
     (ConfigSeverity.Warning) == OverrideEffect.Adjusted(RenderedSeverity.Warning)
     (ConfigSeverity.Info) == OverrideEffect.Adjusted(RenderedSeverity.Info)
-  }
-{
-  return match o {
-    Suppressed => OverrideEffect.Dropped
-    _ => OverrideEffect.Adjusted(RenderSeverity(o))
   }
 }
 
@@ -96,7 +96,35 @@ pure ApplyOverride(o: ConfigSeverity): OverrideEffect
 /// Syntax and semantic errors are locked except for the four advisory
 /// or project boundary checks below. A project cannot waive required
 /// evidence, a failed proof gate or a failure to build the program.
-pure IsOverridable(band: Integer, code: String): Boolean
+pure IsOverridable(band: Integer, code: String): Boolean {
+  return table (band, code) {
+    (1, _) => false
+    (2, "TRULIC2030") => true
+    (2, "TRULIC2051") => true
+    (2, "TRULIC2086") => true
+    (2, "TRULIC2102") => true
+    (2, _) => false
+    (_, "TRULIC3001") => false
+    (_, "TRULIC3002") => false
+    (_, "TRULIC3005") => false
+    (_, "TRULIC3011") => false
+    (_, "TRULIC3017") => false
+    (_, "TRULIC3020") => false
+    (_, "TRULIC3021") => false
+    (_, "TRULIC3024") => false
+    (_, "TRULIC3025") => false
+    (_, "TRULIC3026") => false
+    (_, "TRULIC3027") => false
+    (_, "TRULIC0001") => false
+    (_, "TRULIC3004") => false
+    (_, "TRULIC3012") => false
+    (_, "TRULIC4018") => false
+    (_, "TRULIC4020") => false
+    (_, "TRULIC4024") => false
+    (_, "TRULIC4025") => false
+    (_, _) => true
+  }
+
   verify "Override bands" {
     (1, "TRULIC1001") == false
     (2, "TRULIC2030") == true
@@ -138,33 +166,5 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (3, "TRULIC3027") == false
     (6, "TRULIC6006") == true
     (9, "TRULIC9001") == true
-  }
-{
-  return table (band, code) {
-    (1, _) => false
-    (2, "TRULIC2030") => true
-    (2, "TRULIC2051") => true
-    (2, "TRULIC2086") => true
-    (2, "TRULIC2102") => true
-    (2, _) => false
-    (_, "TRULIC3001") => false
-    (_, "TRULIC3002") => false
-    (_, "TRULIC3005") => false
-    (_, "TRULIC3011") => false
-    (_, "TRULIC3017") => false
-    (_, "TRULIC3020") => false
-    (_, "TRULIC3021") => false
-    (_, "TRULIC3024") => false
-    (_, "TRULIC3025") => false
-    (_, "TRULIC3026") => false
-    (_, "TRULIC3027") => false
-    (_, "TRULIC0001") => false
-    (_, "TRULIC3004") => false
-    (_, "TRULIC3012") => false
-    (_, "TRULIC4018") => false
-    (_, "TRULIC4020") => false
-    (_, "TRULIC4024") => false
-    (_, "TRULIC4025") => false
-    (_, _) => true
   }
 }

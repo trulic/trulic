@@ -125,6 +125,14 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             }
         }
 
+        // Verification before a body moves into it first: the passes after it read the layout it writes.
+        var layouts = systemSources.Select(VerificationLayout.Rewrite).ToArray();
+        for (var i = 0; i < layouts.Length; i++)
+        {
+            if (layouts[i].Applied == 0) continue;
+            systemSources[i] = layouts[i].Output;
+            modules[i] = SourceModule.TryParse(layouts[i].Output, systemPaths[i]).Module!;
+        }
         var forallBindings = systemSources.Select(source => ForallBindingRewriter.Rewrite(source, modules)).ToArray();
         var qualifiers = QualifierSpellingRewriter.Rewrite(
             forallBindings.Select(result => result.Output!).ToList(), system.Config, systemPaths, system.Directory, projects);
@@ -184,7 +192,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         for (var i = 0; i < systemPaths.Count; i++)
             spellingByPath[systemPaths[i]] =
                 (rows[i].Output,
-                 forallBindings[i].Applied + qualifiers[i].Applied + imports[i].Applied + valueNames[i].Applied + members[i].Applied + letMatches[i].Applied + deadOutcomes[i].Applied
+                 layouts[i].Applied + forallBindings[i].Applied + qualifiers[i].Applied + imports[i].Applied + valueNames[i].Applied + members[i].Applied + letMatches[i].Applied + deadOutcomes[i].Applied
                  + preconditions[i].Applied + rowLabels[i].Applied
                  + rows[i].Applied);
 

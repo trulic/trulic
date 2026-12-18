@@ -524,8 +524,11 @@ public static class CompletionProvider
     {
         static bool AtOrBefore(SourceLocation at, int line, int column) =>
             at.Line < line || (at.Line == line && at.Column <= column);
+        // A verify row inside the body sees no parameter or local of it.
         return module.Declarations.TakeWhile(declaration => AtOrBefore(declaration.Location, line, column)).LastOrDefault()
             is BoundFunctionDecl { Body: { } body } function && AtOrBefore(body.Location, line, column)
+            && Trulic.Compiler.Syntax.Views.SyntaxView.Of(function.Syntax) is Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax { StatementsSpan: { } statements }
+            && function.Syntax.Tree.GetOffset(new SourceLocation(line, column)) < statements.End
             ? function
             : null;
     }

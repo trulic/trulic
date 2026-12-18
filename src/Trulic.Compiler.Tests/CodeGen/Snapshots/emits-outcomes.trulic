@@ -19,16 +19,21 @@ type Quantity: Integer
 
 // return-only: no emit — the baseline unwrap (emits=false).
 pure Double(x: Integer): Integer
+{
+  return x * 2
+
   verify "doubles its input" {
     (21) == 42
   }
-{
-  return x * 2
 }
 
 // emit-only: returns T, emits events. The equality row has no emits clause,
 // so its Run body must still unwrap DomainOutcome<T>.Result before comparing.
 pure Submit(orderId: String, total: Integer): String
+{
+  emit OrderEvent.Submitted { OrderId: orderId, Total: total }
+  return orderId
+
   verify "returns the id and emits the event" {
     ("ORD-1", 10) == "ORD-1" emits [
       OrderEvent.Submitted { OrderId: "ORD-1", Total: 10 }
@@ -37,20 +42,18 @@ pure Submit(orderId: String, total: Integer): String
   verify "returns the id" {
     ("ORD-2", 5) == "ORD-2"
   }
-{
-  emit OrderEvent.Submitted { OrderId: orderId, Total: total }
-  return orderId
 }
 
 // return+emit with a shape result checked by an `is { … }` pattern row —
 // the pattern subject is DomainOutcome<Receipt>.Result, not the outcome.
 pure BuildReceipt(orderId: String, total: Integer): Receipt
-  verify "builds the receipt and emits" {
-    ("ORD-3", 7) is { OrderId: "ORD-3", Total: 7 }
-  }
 {
   emit OrderEvent.Submitted { OrderId: orderId, Total: total }
   return Receipt { OrderId: orderId, Total: total }
+
+  verify "builds the receipt and emits" {
+    ("ORD-3", 7) is { OrderId: "ORD-3", Total: 7 }
+  }
 }
 
 // rejects+emit: return shape is Result<DomainOutcome<T>, E>. The equality and
@@ -58,6 +61,10 @@ pure BuildReceipt(orderId: String, total: Integer): Receipt
 pure Confirm(orderId: String, isDraft: Boolean): String
   rejects OrderError
   check isDraft rejects OrderError.NotDraft
+{
+  emit OrderEvent.Submitted { OrderId: orderId, Total: 0 }
+  return orderId
+
   verify "confirms a draft and emits" {
     ("ORD-4", true) == "ORD-4" emits [
       OrderEvent.Submitted { OrderId: "ORD-4", Total: 0 }
@@ -69,16 +76,14 @@ pure Confirm(orderId: String, isDraft: Boolean): String
   verify "rejects a non-draft" {
     ("ORD-5", false) rejects OrderError.NotDraft
   }
-{
-  emit OrderEvent.Submitted { OrderId: orderId, Total: 0 }
-  return orderId
 }
 
 pure Reserve(orderId: String, qty: Quantity): String
-  verify "reserves and emits" {
-    ("ORD-7", 3) == "ORD-7"
-  }
 {
   emit OrderEvent.Submitted { OrderId: orderId, Total: qty }
   return orderId
+
+  verify "reserves and emits" {
+    ("ORD-7", 3) == "ORD-7"
+  }
 }

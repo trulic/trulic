@@ -18,10 +18,11 @@ public sealed class CoreWrittenValueExecutionTests
 
             pure Priced(n: Integer): Price
               rejects Price.Low
-              verify "ok" { (2) == 2.0 }
-              verify "low" { (0) rejects Price.Low }
             {
               return n
+
+              verify "ok" { (2) == 2.0 }
+              verify "low" { (0) rejects Price.Low }
             }
             """;
 
@@ -41,63 +42,69 @@ public sealed class CoreWrittenValueExecutionTests
             type Score: Integer
 
             pure RationalHalf(r: Rational): Boolean
-              verify "two" { (2) == true }
-              verify "three" { (3) == false }
             {
               return match r {
                 4 / 2 => true
                 _ => false
               }
+
+              verify "two" { (2) == true }
+              verify "three" { (3) == false }
             }
 
             pure RationalTimes(r: Rational): Boolean
-              verify "four" { (4) == true }
-              verify "five" { (5) == false }
             {
               return match r {
                 2 * 2 => true
                 _ => false
               }
+
+              verify "four" { (4) == true }
+              verify "five" { (5) == false }
             }
 
             pure DecimalSum(d: Decimal): Boolean
-              verify "two" { (2.0) == true }
-              verify "three" { (3.0) == false }
             {
               return match d {
                 1 + 1 => true
                 _ => false
               }
+
+              verify "two" { (2.0) == true }
+              verify "three" { (3.0) == false }
             }
 
             pure ScoreFour(s: Score): Boolean
-              verify "four" { (Score(4)) == true }
-              verify "five" { (Score(5)) == false }
             {
               return match s {
                 2 * 2 => true
                 _ => false
               }
+
+              verify "four" { (Score(4)) == true }
+              verify "five" { (Score(5)) == false }
             }
 
             pure ScoreAbove(s: Score): Boolean
-              verify "five" { (Score(5)) == true }
-              verify "four" { (Score(4)) == false }
             {
               return match s {
                 > (2 * 2) => true
                 _ => false
               }
+
+              verify "five" { (Score(5)) == true }
+              verify "four" { (Score(4)) == false }
             }
 
             pure Double(n: Integer): Boolean
-              verify "four" { (4) == true }
-              verify "five" { (5) == false }
             {
               return match n {
                 2 * 2 => true
                 _ => false
               }
+
+              verify "four" { (4) == true }
+              verify "five" { (5) == false }
             }
             """;
 
@@ -119,21 +126,23 @@ public sealed class CoreWrittenValueExecutionTests
             }
 
             pure SetValues(h: Holder): Holder
+            {
+              return h with { Values[0]: 10, Values[1]: 20 }
+
               verify "both" {
                 (Holder { Values: [1, 2, 3], ByKey: Map<String, Integer> { } })
                   == Holder { Values: [10, 20, 3], ByKey: Map<String, Integer> { } }
               }
-            {
-              return h with { Values[0]: 10, Values[1]: 20 }
             }
 
             pure SetKeys(h: Holder): Holder
+            {
+              return h with { ByKey["a"]: 10, ByKey["b"]: 20 }
+
               verify "both" {
                 (Holder { Values: [], ByKey: Map<String, Integer> { "a": 1, "b": 2, "c": 3 } })
                   == Holder { Values: [], ByKey: Map<String, Integer> { "a": 10, "b": 20, "c": 3 } }
               }
-            {
-              return h with { ByKey["a"]: 10, ByKey["b"]: 20 }
             }
             """;
 
@@ -162,15 +171,17 @@ public sealed class CoreWrittenValueExecutionTests
             import Links.Data as D { Subject }
 
             pure LastSample(items: List<Integer>): Option<Integer>
-              verify "last" { (D.Subject.Sample.Items) == Some(2) }
             {
               return items.Last
+
+              verify "last" { (D.Subject.Sample.Items) == Some(2) }
             }
 
             pure CountSample(items: List<Integer>): Integer
-              verify "count" { (D.Subject.Sample.Items) == 2 }
             {
               return items.Length
+
+              verify "count" { (D.Subject.Sample.Items) == 2 }
             }
             """;
 
@@ -186,9 +197,10 @@ public sealed class CoreWrittenValueExecutionTests
             module R
 
             pure Other(n: Integer): Integer
-              verify "one" { (1) == 1 }
             {
               return n
+
+              verify "one" { (1) == 1 }
             }
             """;
         var right = """
@@ -199,9 +211,10 @@ public sealed class CoreWrittenValueExecutionTests
             }
 
             pure Item(n: Integer): Integer
-              verify "two" { (1) == 2 }
             {
               return n * 2
+
+              verify "two" { (1) == 2 }
             }
             """;
         var use = """
@@ -210,9 +223,10 @@ public sealed class CoreWrittenValueExecutionTests
             import Links.Right as R { Item }
 
             pure Run(n: Integer): Integer
-              verify "four" { (1) == 4 }
             {
               return R.Item(R.Item(n))
+
+              verify "four" { (1) == 4 }
             }
             """;
 
@@ -240,45 +254,52 @@ public sealed class CoreWrittenValueExecutionTests
             }
 
             pure Utc(): Zone
-              verify "utc" { () == Zone.Of("UTC") }
             {
               return Zone.Utc
+
+              verify "utc" { () == Zone.Of("UTC") }
             }
 
             pure UtcLength(): Integer
-              verify "utc" { () == 3 }
             {
               return Zone.Utc.Text.Length
+
+              verify "utc" { () == 3 }
             }
 
             pure UtcContains(): Boolean
-              verify "utc" { () == true }
             {
               return Zone.Utc.Text.contains("T")
+
+              verify "utc" { () == true }
             }
 
             pure UuidLength(): Integer
-              verify "uuid" { () == 36 }
             {
               return Uuid.Empty.Text.Length
+
+              verify "uuid" { () == 36 }
             }
 
             pure RedLength(): Integer
-              verify "red" { () == 3 }
             {
               return Color.Red.Text.Length
+
+              verify "red" { () == 3 }
             }
 
             pure RedContains(): Boolean
-              verify "red" { () == true }
             {
               return Color.Red.Text.contains("R")
+
+              verify "red" { () == true }
             }
 
             pure EmptyLength(): Integer
-              verify "empty" { () == 5 }
             {
               return Box<String>.Empty.Text.Length
+
+              verify "empty" { () == 5 }
             }
             """;
 
@@ -317,94 +338,103 @@ public sealed class CoreWrittenValueExecutionTests
 
             pure RiskP(x: Integer): Positive
               rejects E
-              verify "ok" { (2) == Positive(2) }
-              verify "bad" { (0) rejects E.Bad }
             {
               if (x == 0) { reject E.Bad }
               return Positive(x)
+
+              verify "ok" { (2) == Positive(2) }
+              verify "bad" { (0) rejects E.Bad }
             }
 
             pure RiskB(d: Date): Born
               rejects E
-              verify "ok" { (Date("2000-01-02")) == Born(Birthday(Date("2000-01-02"))) }
-              verify "bad" { (Date("1900-01-02")) rejects E.Bad }
             {
               if (d.Year == 1900) { reject E.Bad }
               return Born(Birthday(d))
+
+              verify "ok" { (Date("2000-01-02")) == Born(Birthday(Date("2000-01-02"))) }
+              verify "bad" { (Date("1900-01-02")) rejects E.Bad }
             }
 
             pure RiskF(x: Integer): Flag
               rejects E
-              verify "ok" { (2) == Flag(true) }
-              verify "bad" { (0) rejects E.Bad }
             {
               if (x == 0) { reject E.Bad }
               return Flag(x > 1)
+
+              verify "ok" { (2) == Flag(true) }
+              verify "bad" { (0) rejects E.Bad }
             }
 
             pure RiskC(x: Integer): Couple
               rejects E
-              verify "ok" { (2) == Couple(Pair { A: 2, B: 3 }) }
-              verify "bad" { (0) rejects E.Bad }
             {
               if (x == 0) { reject E.Bad }
               return Couple(Pair { A: x, B: 3 })
+
+              verify "ok" { (2) == Couple(Pair { A: 2, B: 3 }) }
+              verify "bad" { (0) rejects E.Bad }
             }
 
             pure Next(x: Integer): Integer
-              verify "ok" { (2) == 3 }
-              verify "bad" { (0) == 0 }
             {
               return match RiskP(x) {
                 E.Bad => 0
                 p => p + 1
               }
+
+              verify "ok" { (2) == 3 }
+              verify "bad" { (0) == 0 }
             }
 
             pure Year(d: Date): Integer
-              verify "ok" { (Date("2000-01-02")) == 2000 }
-              verify "bad" { (Date("1900-01-02")) == 0 }
             {
               return match RiskB(d) {
                 E.Bad => 0
                 b => b.Year
               }
+
+              verify "ok" { (Date("2000-01-02")) == 2000 }
+              verify "bad" { (Date("1900-01-02")) == 0 }
             }
 
             pure Day(d: Date): Integer
-              verify "ok" { (Date("2000-01-02")) == 2 }
-              verify "other" { (Date("1999-01-03")) == 0 }
-              verify "bad" { (Date("1900-01-02")) == 0 }
             {
               return match RiskB(d) {
                 E.Bad => 0
                 Date b { Year: 2000 } => b.Day
                 _ => 0
               }
+
+              verify "ok" { (Date("2000-01-02")) == 2 }
+              verify "other" { (Date("1999-01-03")) == 0 }
+              verify "bad" { (Date("1900-01-02")) == 0 }
             }
 
             pure Pick(x: Integer): Integer
-              verify "yes" { (2) == 1 }
-              verify "no" { (1) == 2 }
-              verify "bad" { (0) == 0 }
             {
               return match RiskF(x) {
                 E.Bad => 0
                 true => 1
                 false => 2
               }
+
+              verify "yes" { (2) == 1 }
+              verify "no" { (1) == 2 }
+              verify "bad" { (0) == 0 }
             }
 
             pure Sum(x: Integer): Integer
-              verify "ok" { (2) == 5 }
-              verify "one" { (1) == 100 }
-              verify "bad" { (0) == 0 }
             {
               return match RiskC(x) {
                 E.Bad => 0
                 Pair { A: 1 } => 100
                 c => c.A + c.B
               }
+
+              verify "ok" { (2) == 5 }
+              verify "one" { (1) == 100 }
+              verify "bad" { (0) == 0 }
             }
             """;
 
@@ -434,15 +464,17 @@ public sealed class CoreWrittenValueExecutionTests
             import Probe.Lib as Uuid
 
             pure UuidLen(s: String): Integer
-              verify "len" { (Uuid.Empty.Sample.S) == 3 }
             {
               return s.Length
+
+              verify "len" { (Uuid.Empty.Sample.S) == 3 }
             }
 
             pure UuidHas(s: String): Boolean
-              verify "has" { (Uuid.Empty.Sample.S) == true }
             {
               return s.contains("b")
+
+              verify "has" { (Uuid.Empty.Sample.S) == true }
             }
             """;
 

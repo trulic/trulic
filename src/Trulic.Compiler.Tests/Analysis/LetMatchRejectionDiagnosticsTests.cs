@@ -22,26 +22,28 @@ public sealed class LetMatchRejectionDiagnosticsTests
 
         pure Risky(n: Integer): Integer
           rejects E
-          verify "risky" {
-            (1) == 1
-            (-1) rejects E.Neg
-          }
         {
           if (n < 0) {
             reject E.Neg
           }
           return n
+
+          verify "risky" {
+            (1) == 1
+            (-1) rejects E.Neg
+          }
         }
 
         pure Host(n: Integer): Integer
-          verify "host" {
-            (1) == 2
-          }
         {
           let r = Risky(n)
           return match r {
             Neg => 0
             v => v + 1
+          }
+
+          verify "host" {
+            (1) == 2
           }
         }
         """;
@@ -74,7 +76,7 @@ public sealed class LetMatchRejectionDiagnosticsTests
 
         Assert.Equal(
             "Pattern 'Neg' is a variant of 'E', and match subject 'r' has type 'Integer', which declares no variants. "
-            + "The arm can never match. The rejection of 'Risky' already propagated at `let r` (line 25), so 'r' holds only the success value; "
+            + "The arm can never match. The rejection of 'Risky' already propagated at `let r` (line 23), so 'r' holds only the success value; "
             + $"match `{call}` directly to handle it.",
             armError.Message);
     }
@@ -96,45 +98,48 @@ public sealed class LetMatchRejectionDiagnosticsTests
 
             pure RiskyInt(n: Integer): Integer
               rejects E
-              verify "int" { (1) == 1
-                (-1) rejects E.Neg }
             {
               if (n < 0) { reject E.Neg }
               return n
+
+              verify "int" { (1) == 1
+                (-1) rejects E.Neg }
             }
 
             pure RiskyOpt(n: Integer): Option<Integer>
               rejects E
-              verify "opt" { (1) == Some(1)
-                (-1) rejects E.Neg }
             {
               if (n < 0) { reject E.Neg }
               return Some(n)
+
+              verify "opt" { (1) == Some(1)
+                (-1) rejects E.Neg }
             }
 
             pure RiskyStatus(n: Integer): Status
               rejects E
-              verify "status" { (1) == Status.Active
-                (-1) rejects E.Neg }
             {
               if (n < 0) { reject E.Neg }
               return Status.Active
+
+              verify "status" { (1) == Status.Active
+                (-1) rejects E.Neg }
             }
 
             pure OverInt(n: Integer): Integer
               rejects E
-              verify "x" { (1) == 1 }
             {
               let r = RiskyInt(n)
               return match r {
                 E.Neg => 0
                 v => v
               }
+
+              verify "x" { (1) == 1 }
             }
 
             pure OverOpt(n: Integer): Integer
               rejects E
-              verify "x" { (1) == 1 }
             {
               let r = RiskyOpt(n)
               return match r {
@@ -142,11 +147,12 @@ public sealed class LetMatchRejectionDiagnosticsTests
                 Some(v) => v
                 None => 0
               }
+
+              verify "x" { (1) == 1 }
             }
 
             pure OverStatus(n: Integer): Integer
               rejects E
-              verify "x" { (1) == 1 }
             {
               let r = RiskyStatus(n)
               return match r {
@@ -154,6 +160,8 @@ public sealed class LetMatchRejectionDiagnosticsTests
                 Active => 1
                 Closed => 2
               }
+
+              verify "x" { (1) == 1 }
             }
             """;
 
@@ -189,16 +197,16 @@ public sealed class LetMatchRejectionDiagnosticsTests
 
             pure Risky(n: Integer): Integer
               rejects E
-              verify "r" { (1) == 1
-                (-1) rejects E.Neg }
             {
               if (n < 0) { reject E.Neg }
               return n
+
+              verify "r" { (1) == 1
+                (-1) rejects E.Neg }
             }
 
             pure Chained(n: Integer): Integer
               rejects E
-              verify "c" { (1) == 1 }
             {
               let a = Risky(n)
               let b = a
@@ -206,28 +214,32 @@ public sealed class LetMatchRejectionDiagnosticsTests
                 Neg => 0
                 v => v
               }
+
+              verify "c" { (1) == 1 }
             }
 
             pure Temporal(dt: LocalDateTime, z: Zone): Instant
               rejects DaylightSavingFault
-              verify "t" { (LocalDateTime("2026-01-10T10:00"), Zone.Of("UTC")) == Instant("2026-01-10T10:00:00Z") }
             {
               let at = dt.at(z)
               return match at {
                 AmbiguousByDaylightSaving => Instant("2026-01-10T10:00:00Z")
                 v => v
               }
+
+              verify "t" { (LocalDateTime("2026-01-10T10:00"), Zone.Of("UTC")) == Instant("2026-01-10T10:00:00Z") }
             }
 
             pure AliasLet(n: Integer): Integer
               rejects Positive.Low
-              verify "a" { (1) == 1 }
             {
               let p = Positive(n)
               return match p {
                 Positive.Low => 0
                 v => v.Value
               }
+
+              verify "a" { (1) == 1 }
             }
             """;
 
@@ -257,24 +269,26 @@ public sealed class LetMatchRejectionDiagnosticsTests
 
             pure BothErrs(n: Integer): Integer
               rejects A | B
-              verify "b" { (1) == 1
-                (0) rejects A.Bad
-                (-1) rejects B.Worse }
             {
               if (n == 0) { reject A.Bad }
               if (n < 0) { reject B.Worse }
               return n
+
+              verify "b" { (1) == 1
+                (0) rejects A.Bad
+                (-1) rejects B.Worse }
             }
 
             pure Host(n: Integer): Integer
               rejects A | B
-              verify "h" { (1) == 1 }
             {
               let r = BothErrs(n)
               return match r {
                 Bad => 0
                 v => v
               }
+
+              verify "h" { (1) == 1 }
             }
             """;
 
@@ -297,19 +311,21 @@ public sealed class LetMatchRejectionDiagnosticsTests
             error E { Neg }
 
             pure Safe(n: Integer): Integer
-              verify "s" { (1) == 1 }
             {
               return n
+
+              verify "s" { (1) == 1 }
             }
 
             pure Host(n: Integer): Integer
-              verify "h" { (1) == 1 }
             {
               let r = Safe(n)
               return match r {
                 Neg => 0
                 v => v
               }
+
+              verify "h" { (1) == 1 }
             }
             """;
 
@@ -340,17 +356,21 @@ public sealed class LetMatchRejectionDiagnosticsTests
             module P.MultiUse
             error E { Neg }
             pure Risky(n: Integer): Integer rejects E
+            {
+              if (n < 0) { reject E.Neg } return n
+
               verify "r" { (1) == 1
                 (-1) rejects E.Neg }
-            { if (n < 0) { reject E.Neg } return n }
+            }
             pure Host(n: Integer): Integer rejects E
-              verify "h" { (1) == 3 }
             {
               let r = Risky(n)
               return match r {
                 Neg => 0
                 v => v + r
               }
+
+              verify "h" { (1) == 3 }
             }
             """;
         Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(multiUse).Applied);
@@ -359,11 +379,13 @@ public sealed class LetMatchRejectionDiagnosticsTests
             module P.Intervening
             error E { Neg }
             pure Risky(n: Integer): Integer rejects E
+            {
+              if (n < 0) { reject E.Neg } return n
+
               verify "r" { (1) == 1
                 (-1) rejects E.Neg }
-            { if (n < 0) { reject E.Neg } return n }
+            }
             pure Host(n: Integer): Integer rejects E
-              verify "h" { (1) == 2 }
             {
               let r = Risky(n)
               let x = 1
@@ -371,6 +393,8 @@ public sealed class LetMatchRejectionDiagnosticsTests
                 Neg => 0
                 v => v + x
               }
+
+              verify "h" { (1) == 2 }
             }
             """;
         Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(intervening).Applied);
@@ -380,18 +404,22 @@ public sealed class LetMatchRejectionDiagnosticsTests
             error A { Bad }
             error B { Worse }
             pure BothErrs(n: Integer): Integer rejects A | B
+            {
+              if (n == 0) { reject A.Bad } if (n < 0) { reject B.Worse } return n
+
               verify "b" { (1) == 1
                 (0) rejects A.Bad
                 (-1) rejects B.Worse }
-            { if (n == 0) { reject A.Bad } if (n < 0) { reject B.Worse } return n }
+            }
             pure Host(n: Integer): Integer rejects A | B
-              verify "h" { (1) == 1 }
             {
               let r = BothErrs(n)
               return match r {
                 Bad => 0
                 v => v
               }
+
+              verify "h" { (1) == 1 }
             }
             """;
         Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(multiOwner).Applied);
@@ -400,17 +428,21 @@ public sealed class LetMatchRejectionDiagnosticsTests
             module P.Comment
             error E { Neg }
             pure Risky(n: Integer): Integer rejects E
+            {
+              if (n < 0) { reject E.Neg } return n
+
               verify "r" { (1) == 1
                 (-1) rejects E.Neg }
-            { if (n < 0) { reject E.Neg } return n }
+            }
             pure Host(n: Integer): Integer
-              verify "h" { (1) == 2 }
             {
               let r = Risky(n) // keep this comment
               return match r {
                 Neg => 0
                 v => v + 1
               }
+
+              verify "h" { (1) == 2 }
             }
             """;
         Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(withComment).Applied);
@@ -418,11 +450,13 @@ public sealed class LetMatchRejectionDiagnosticsTests
             module P.TrailingComment
             error E { Neg }
             pure Risky(n: Integer): Integer rejects E
+            {
+              if (n < 0) { reject E.Neg; } return n;
+
               verify "r" { (1) == 1
                 (-1) rejects E.Neg }
-            { if (n < 0) { reject E.Neg; } return n; }
+            }
             pure Host(n: Integer): Integer
-              verify "h" { (1) == 2 }
             {
               let r = Risky(n) // keep
               ;
@@ -430,6 +464,8 @@ public sealed class LetMatchRejectionDiagnosticsTests
                 Neg => 0
                 v => v + 1
               };
+
+              verify "h" { (1) == 2 }
             }
             """;
         Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(trailingInitializerComment).Applied);
@@ -447,46 +483,49 @@ public sealed class LetMatchRejectionDiagnosticsTests
             }
             pure StatusOf(n: Integer): Status
               rejects CardError
+            {
+              if (n == 0) { reject CardError.Expired }
+              if (n < 0) { reject CardError.Blocked }
+              if (n == 2) { return Status.Expired }
+              return Status.Active
+
               verify "s" {
                 (1) == Status.Active
                 (2) == Status.Expired
                 (0) rejects CardError.Expired
                 (-1) rejects CardError.Blocked
               }
-            {
-              if (n == 0) { reject CardError.Expired }
-              if (n < 0) { reject CardError.Blocked }
-              if (n == 2) { return Status.Expired }
-              return Status.Active
             }
             pure ReadStatus(n: Integer): Integer
               rejects CardError
-              verify "r" {
-                (1) == 1
-                (2) == 2
-                (0) rejects CardError.Expired
-                (-1) rejects CardError.Blocked
-              }
             {
               let s = StatusOf(n)
               return match s {
                 Expired => 2
                 Active => 1
               }
-            }
-            pure ReadWildcard(n: Integer): Integer
-              rejects CardError
-              verify "w" {
+
+              verify "r" {
                 (1) == 1
                 (2) == 2
                 (0) rejects CardError.Expired
                 (-1) rejects CardError.Blocked
               }
+            }
+            pure ReadWildcard(n: Integer): Integer
+              rejects CardError
             {
               let s = StatusOf(n)
               return match s {
                 Expired => 2
                 _ => 1
+              }
+
+              verify "w" {
+                (1) == 1
+                (2) == 2
+                (0) rejects CardError.Expired
+                (-1) rejects CardError.Blocked
               }
             }
             """;

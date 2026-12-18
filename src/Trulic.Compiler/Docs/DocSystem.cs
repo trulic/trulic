@@ -24,7 +24,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.56";
+    public const string ArtifactVersion = "0.57";
 
     [DocOptional]
     [Description("Optional wording of disclosed rules. The rules and their evidence stand on their own.")]
@@ -646,6 +646,9 @@ public sealed record DocVerification(
 public sealed record DocForallClaim(
     [property: Description("Label string written after the `verify` keyword.")]
     string Name,
+    [property: DocOptional]
+    [property: Description("Documentation from a `///` comment on the claim.")]
+    string? Docs,
     [property: Description("The claim's result (#922).")]
     ClaimResult Result,
     [property: Description("The claim's complete scope, in declaration order.")]
@@ -881,7 +884,10 @@ public sealed record DocTagDeclaration(
     [property: Description("Whether the tag propagates from tagged inputs to outputs.")]
     bool Propagates,
     [property: Description("Whether the declaration specifies `redacts`. The guide always hides `@Secret`.")]
-    bool Redacts);
+    bool Redacts,
+    [property: DocOptional]
+    [property: Description("Documentation from a `///` comment on the declaration.")]
+    string? Docs);
 
 public sealed record DocTagApplicationSite(
     [property: Description("Module containing the application site.")]

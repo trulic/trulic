@@ -20,19 +20,17 @@
    | "}"→punctuation.section.block.end.trulic
 13 | /// Flat shipping fee: parcels over 20 kg pay the bulk rate.
    | "/// Flat shipping fee: parcels over 20 kg pay the bulk rate."→comment.line.documentation.trulic
-14 | pure ParcelFee(weightKg: Integer): Integer
-   | "pure"→storage.type.function.trulic  "ParcelFee"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "weightKg"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
-15 |   verify "Bulk and standard rates" {
-   | "verify"→keyword.declaration.verify.trulic  "\"Bulk and standard rates\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-16 |     (30) == 12
-   | "    ("→meta.verify.attached.trulic  "30"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "12"→constant.numeric.decimal.trulic
-17 |     (10) == 5
-   | "    ("→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "5"→constant.numeric.decimal.trulic
-18 |   }
-   | "}"→punctuation.section.block.end.trulic
-19 | {
-   | "{"→-
-20 |   return weightKg > 20 ? 12 : 5
+14 | pure ParcelFee(weightKg: Integer): Integer {
+   | "pure"→storage.type.function.trulic  "ParcelFee"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "weightKg"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic  " {"→-
+15 |   return weightKg > 20 ? 12 : 5
    | "return"→keyword.control.trulic  " weightKg "→-  ">"→keyword.operator.comparison.trulic  "20"→constant.numeric.decimal.trulic  "?"→keyword.operator.ternary.trulic  "12"→constant.numeric.decimal.trulic  ":"→punctuation.separator.keyvalue.trulic  "5"→constant.numeric.decimal.trulic
+17 |   verify "Bulk and standard rates" {
+   | "verify"→keyword.declaration.verify.trulic  "\"Bulk and standard rates\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+18 |     (30) == 12
+   | "    ("→meta.verify.attached.trulic  "30"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "12"→constant.numeric.decimal.trulic
+19 |     (10) == 5
+   | "    ("→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "5"→constant.numeric.decimal.trulic
+20 |   }
+   | "}"→punctuation.section.block.end.trulic
 21 | }
    | "}"→-

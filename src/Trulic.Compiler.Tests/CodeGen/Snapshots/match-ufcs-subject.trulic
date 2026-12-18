@@ -3,34 +3,37 @@ module Test.MatchUfcsSubject
 type Flag: Boolean
 
 pure Positive(n: Integer): Boolean
+{
+  return n > 0
+
   verify "smoke" {
     (1) == true
     (0) == false
   }
-{
-  return n > 0
 }
 
 pure Flagged(n: Integer): Flag
+{
+  return n > 0
+
   verify "smoke" {
     (1) == true
     (0) == false
   }
-{
-  return n > 0
 }
 
 /// #602 round 14: the subject spelled as a DIRECT call. Baseline for the pair
 /// below — the golden's value is that the two spellings emit identically.
 pure Direct(n: Integer): Integer
-  verify "direct spelling" {
-    (1) == 1
-    (0) == 2
-  }
 {
   return match Positive(n) {
     true => 1
     false => 2
+  }
+
+  verify "direct spelling" {
+    (1) == 1
+    (0) == 2
   }
 }
 
@@ -40,14 +43,15 @@ pure Direct(n: Integer): Integer
 /// fallback Roslyn refuses (CS8510). The golden pins that this body is
 /// byte-identical to `Direct`'s.
 pure Ufcs(n: Integer): Integer
-  verify "ufcs spelling" {
-    (1) == 1
-    (0) == 2
-  }
 {
   return match n.Positive() {
     true => 1
     false => 2
+  }
+
+  verify "ufcs spelling" {
+    (1) == 1
+    (0) == 2
   }
 }
 
@@ -55,25 +59,27 @@ pure Ufcs(n: Integer): Integer
 /// through `.Value` before the literal patterns apply, or the patterns are
 /// applied to `Flag` itself (CS9135).
 pure DirectAlias(n: Integer): Integer
-  verify "direct spelling over an alias" {
-    (1) == 1
-    (0) == 2
-  }
 {
   return match Flagged(n) {
     true => 1
     false => 2
   }
-}
 
-pure UfcsAlias(n: Integer): Integer
-  verify "ufcs spelling over an alias" {
+  verify "direct spelling over an alias" {
     (1) == 1
     (0) == 2
   }
+}
+
+pure UfcsAlias(n: Integer): Integer
 {
   return match n.Flagged() {
     true => 1
     false => 2
+  }
+
+  verify "ufcs spelling over an alias" {
+    (1) == 1
+    (0) == 2
   }
 }

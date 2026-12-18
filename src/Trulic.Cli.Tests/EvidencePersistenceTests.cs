@@ -17,11 +17,14 @@ public sealed class EvidencePersistenceTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
             module Probe.EvidencePersistence
             pure Adjust(n: Decimal): Rational
+            {
+              return table (n) { (_) => (n + 0.0) / 3.0 }
+
               verify "quotient" {
                 (0.0) == 0.0
                 (3.0) == 1.0
               }
-            { return table (n) { (_) => (n + 0.0) / 3.0 } }
+            }
             """);
     }
 
@@ -37,8 +40,11 @@ public sealed class EvidencePersistenceTests : IDisposable
     {
         const string helper = """
             pure Size(name: String): Integer
+            {
+              return name.Length
+
               verify "size" { ("abc") == 3 }
-            { return name.Length }
+            }
             """;
         if (layout == "imported")
             File.WriteAllText(Path.Combine(_root, "Limits.trulic"), "module Shipping.Limits\n" + helper);
@@ -48,12 +54,15 @@ public sealed class EvidencePersistenceTests : IDisposable
             module Shipping.Rates
             {{declaration}}
             pure Fee(name: String): Integer
+            {
+              return {{length}} {{op}} 20 ? 12 : 5
+
               verify "rates" {
                 ("1234567890123456789") == 5
                 {{boundary}}
                 ("123456789012345678901") == 12
               }
-            { return {{length}} {{op}} 20 ? 12 : 5 }
+            }
             """);
 
         foreach (var op in new[] { ">", ">=" })
@@ -88,11 +97,14 @@ public sealed class EvidencePersistenceTests : IDisposable
               example Small { Weight: 20 }
             }
             pure ParcelFee(parcel: Parcel): Integer
+            {
+              return parcel.Weight > 20 ? 12 : 5
+
               verify "rates" {
                 (Parcel.Small) == 5
                 (Parcel { Weight: 30 }) == 12
               }
-            { return parcel.Weight > 20 ? 12 : 5 }
+            }
             """;
         var path = Path.Combine(_root, "Rule.trulic");
         File.WriteAllText(path, source);
@@ -117,11 +129,14 @@ public sealed class EvidencePersistenceTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), $$"""
             module Shop.Prices
             pure Discount(n: Integer): Integer
+            {
+              return n - 1
+
               verify "rates" {
                 {{(first ? fails : overflow)}}
                 {{(first ? overflow : fails)}}
               }
-            { return n - 1 }
+            }
             """);
         var run = Compile("--update-baseline");
         Assert.True(run.ExitCode == 0, run.Output);
@@ -138,17 +153,23 @@ public sealed class EvidencePersistenceTests : IDisposable
         const string source = """
             module Shop.Prices
             pure ParcelFee(weight: Integer): Integer
+            {
+              return weight > 20 ? 12 : 5
+
               verify "rates" {
                 (10) == 5
                 (30) == 12
               }
-            { return weight > 20 ? 12 : 5 }
+            }
             pure Quote(weight: Integer): Integer
+            {
+              return ParcelFee(weight)
+
               verify "rates" {
                 (20) == 5
                 (30) == 12
               }
-            { return ParcelFee(weight) }
+            }
             """;
         var path = Path.Combine(_root, "Rule.trulic");
         File.WriteAllText(path, source);
@@ -179,18 +200,24 @@ public sealed class EvidencePersistenceTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
             module Shop.Prices
             pure ParcelFee(weight: Integer): Integer
+            {
+              return weight > 20 ? 12 : 5
+
               verify "rates" {
                 (10) == 5
                 (20) == 5
                 (30) == 12
               }
-            { return weight > 20 ? 12 : 5 }
+            }
             pure Quote(weight: Integer): Integer
+            {
+              return ParcelFee(weight)
+
               verify "rates" {
                 (20) == 5
                 (30) == 12
               }
-            { return ParcelFee(weight) }
+            }
             """);
         Assert.Equal(0, Compile("--update-baseline").ExitCode);
         var variant = Boundary();
@@ -221,8 +248,11 @@ public sealed class EvidencePersistenceTests : IDisposable
               }
             }
             pure Ledger(n: Integer): Integer
+            {
+              return n - 1
+
               verify "fee" { (2) == 1 }
-            { return n - 1 }
+            }
             """);
         var result = Compile("--update-baseline");
         Assert.Equal(1, result.ExitCode);
@@ -269,8 +299,11 @@ public sealed class EvidencePersistenceTests : IDisposable
               }
             }
             pure Ledger(n: Integer): Integer
+            {
+              return n - 1
+
               verify "fee" { (2) == 1 }
-            { return n - 1 }
+            }
             """);
         var result = Compile("--update-baseline");
         Assert.True(result.ExitCode == 0, result.Output);
@@ -327,9 +360,12 @@ public sealed class EvidencePersistenceTests : IDisposable
               verify "alias" { (0) rejects Fault.Bad
                 (1) == 1 }
             pure Pick(n: Integer): Integer
+            {
+              return n >= 1 ? 1 : 0
+
               verify "function" { (0) == 0
                 (1) == 1 }
-            { return n >= 1 ? 1 : 0 }
+            }
             """);
         File.WriteAllText(Path.Combine(_root, "Host.impl.cs"), """
             using Trulic.Runtime;
@@ -425,9 +461,12 @@ public sealed class EvidencePersistenceTests : IDisposable
               verify "boundary" { (0) rejects Fault.Bad
                 (1) == 1 }
             pure Pick(n: Integer): Integer
+            {
+              {{body}}
+
               verify "function" { (n: 1) == {{(sameEdit ? 1 : 2)}}
                 (n: 0) == {{(sameEdit ? 0 : 1)}} }
-            { {{body}} }
+            }
             """);
         var cold = Compile("--update-baseline");
         Assert.True(cold.ExitCode == 0, cold.Output);
@@ -696,9 +735,12 @@ public sealed class EvidencePersistenceTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
             module Probe.EvidencePersistence
             pure Positive(n: Integer): Boolean
+            {
+              return n > 0 ? true : false
+
               verify "positive" { (1) == true }
               verify "nonpositive" forall (n) where n <= 0 { (n) == false }
-            { return n > 0 ? true : false }
+            }
             """);
         var result = Compile();
         Assert.True(result.ExitCode == 0, result.Output);

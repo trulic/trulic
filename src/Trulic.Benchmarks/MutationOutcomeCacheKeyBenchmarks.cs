@@ -116,16 +116,16 @@ public class MutationOutcomeCacheKeyBenchmarks
         m0.AppendLine("  return n + 1;");
         m0.AppendLine("}");
         m0.AppendLine();
-        m0.AppendLine("pure Target(n: Integer): Integer");
-        m0.AppendLine("  verify \"small\" {");
-        m0.AppendLine("    (1) == 3");
-        m0.AppendLine("    (0) == 1");
-        m0.AppendLine("  }");
-        m0.AppendLine("{");
+        m0.AppendLine("pure Target(n: Integer): Integer {");
         m0.AppendLine("  if (n > 0) {");
         m0.AppendLine("    return Helper(n) + 1;");
         m0.AppendLine("  }");
         m0.AppendLine("  return Helper(n);");
+        m0.AppendLine();
+        m0.AppendLine("  verify \"small\" {");
+        m0.AppendLine("    (1) == 3");
+        m0.AppendLine("    (0) == 1");
+        m0.AppendLine("  }");
         m0.AppendLine("}");
         for (var k = 2; k < funcsPerModule; k++)
         {
@@ -145,15 +145,15 @@ public class MutationOutcomeCacheKeyBenchmarks
             {
                 var body = k + 1 < funcsPerModule ? $"F{k + 1}(n) + 1" : $"n + {m}";
                 var visibility = k == 0 ? "" : "private ";
-                sb.AppendLine($"{visibility}pure F{k}(n: Integer): Integer");
+                sb.AppendLine($"{visibility}pure F{k}(n: Integer): Integer {{");
+                sb.AppendLine($"  return {body};");
                 if (k == 0)
                 {
+                    sb.AppendLine();
                     sb.AppendLine("  verify \"unused\" {");
                     sb.AppendLine($"    (0) == {m + funcsPerModule - 1}");
                     sb.AppendLine("  }");
                 }
-                sb.AppendLine("{");
-                sb.AppendLine($"  return {body};");
                 sb.AppendLine("}");
                 sb.AppendLine();
             }
@@ -196,21 +196,7 @@ public class MutationOutcomeCacheKeyBenchmarks
             {
                 var name = m == 0 && k == 0 ? "Target" : $"M{m}F{k}";
                 var visibility = k == 0 ? "" : "private ";
-                sb.AppendLine($"{visibility}pure {name}(n: Integer): Integer");
-                if (m == 0 && k == 0)
-                {
-                    sb.AppendLine("  verify \"target\" {");
-                    sb.AppendLine("    (1) == 82");
-                    sb.AppendLine("    (0) == 80");
-                    sb.AppendLine("  }");
-                }
-                else if (k == 0)
-                {
-                    sb.AppendLine("  verify \"entry\" {");
-                    sb.AppendLine($"    (0) == {(coreModules - m) * funcsPerCore}");
-                    sb.AppendLine("  }");
-                }
-                sb.AppendLine("{");
+                sb.AppendLine($"{visibility}pure {name}(n: Integer): Integer {{");
                 if (m == 0 && k == 0)
                 {
                     sb.AppendLine("  if (n > 0) {");
@@ -229,6 +215,21 @@ public class MutationOutcomeCacheKeyBenchmarks
                 else
                 {
                     sb.AppendLine("  return n + 1;");
+                }
+                if (m == 0 && k == 0)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("  verify \"target\" {");
+                    sb.AppendLine("    (1) == 82");
+                    sb.AppendLine("    (0) == 80");
+                    sb.AppendLine("  }");
+                }
+                else if (k == 0)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("  verify \"entry\" {");
+                    sb.AppendLine($"    (0) == {(coreModules - m) * funcsPerCore}");
+                    sb.AppendLine("  }");
                 }
                 sb.AppendLine("}");
                 sb.AppendLine();
@@ -256,13 +257,13 @@ public class MutationOutcomeCacheKeyBenchmarks
             {
                 var offset = cm * callersPerModule + c + 1;
                 var fnName = $"Caller{c}";
-                sb.AppendLine($"pure {fnName}(n: Integer): Integer");
+                sb.AppendLine($"pure {fnName}(n: Integer): Integer {{");
+                sb.AppendLine($"  return Core.Target(n) + {offset};");
+                sb.AppendLine();
                 sb.AppendLine($"  verify \"caller-{c}\" {{");
                 sb.AppendLine($"    (1) == {82 + offset}");
                 sb.AppendLine($"    (0) == {80 + offset}");
                 sb.AppendLine("  }");
-                sb.AppendLine("{");
-                sb.AppendLine($"  return Core.Target(n) + {offset};");
                 sb.AppendLine("}");
                 sb.AppendLine();
 
@@ -304,21 +305,7 @@ public class MutationOutcomeCacheKeyBenchmarks
             {
                 var name = m == 0 && k == 0 ? "Target" : $"W{m}F{k}";
                 var visibility = k == 0 ? "" : "private ";
-                sb.AppendLine($"{visibility}pure {name}(n: Integer): Integer");
-                if (m == 0 && k == 0)
-                {
-                    sb.AppendLine("  verify \"target\" {");
-                    sb.AppendLine($"    (1) == {totalCoreDecls + 2}");
-                    sb.AppendLine($"    (0) == {totalCoreDecls}");
-                    sb.AppendLine("  }");
-                }
-                else if (k == 0)
-                {
-                    sb.AppendLine("  verify \"entry\" {");
-                    sb.AppendLine($"    (0) == {(coreModules - m) * funcsPerCore}");
-                    sb.AppendLine("  }");
-                }
-                sb.AppendLine("{");
+                sb.AppendLine($"{visibility}pure {name}(n: Integer): Integer {{");
                 if (m == 0 && k == 0)
                 {
                     sb.AppendLine("  if (n > 0) {");
@@ -337,6 +324,21 @@ public class MutationOutcomeCacheKeyBenchmarks
                 else
                 {
                     sb.AppendLine("  return n + 1;");
+                }
+                if (m == 0 && k == 0)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("  verify \"target\" {");
+                    sb.AppendLine($"    (1) == {totalCoreDecls + 2}");
+                    sb.AppendLine($"    (0) == {totalCoreDecls}");
+                    sb.AppendLine("  }");
+                }
+                else if (k == 0)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("  verify \"entry\" {");
+                    sb.AppendLine($"    (0) == {(coreModules - m) * funcsPerCore}");
+                    sb.AppendLine("  }");
                 }
                 sb.AppendLine("}");
                 sb.AppendLine();
@@ -357,13 +359,13 @@ public class MutationOutcomeCacheKeyBenchmarks
             {
                 var offset = cm * callersPerModule + c + 1;
                 var fnName = $"Caller{c}";
-                sb.AppendLine($"pure {fnName}(n: Integer): Integer");
+                sb.AppendLine($"pure {fnName}(n: Integer): Integer {{");
+                sb.AppendLine($"  return Core.Target(n) + {offset};");
+                sb.AppendLine();
                 sb.AppendLine($"  verify \"wide-{c}\" {{");
                 sb.AppendLine($"    (1) == {totalCoreDecls + 2 + offset}");
                 sb.AppendLine($"    (0) == {totalCoreDecls + offset}");
                 sb.AppendLine("  }");
-                sb.AppendLine("{");
-                sb.AppendLine($"  return Core.Target(n) + {offset};");
                 sb.AppendLine("}");
                 sb.AppendLine();
 

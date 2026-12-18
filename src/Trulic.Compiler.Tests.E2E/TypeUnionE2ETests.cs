@@ -45,18 +45,20 @@ public class TypeUnionE2ETests
             union Mail(Email, String)
 
             pure Kind(m: Mail): Integer
-              verify "a literal" { ("a@b") == 2 }
             {
               return match m {
                 Email e => 1
                 String s => 2
               }
+
+              verify "a literal" { ("a@b") == 2 }
             }
 
             pure FromEmail(e: Email): Integer
-              verify "an email" { ("a@b") == 1 }
             {
               return Kind(e)
+
+              verify "an email" { ("a@b") == 1 }
             }
             """], withActual: true);
 
@@ -72,9 +74,6 @@ public class TypeUnionE2ETests
             {{Pay}}
 
             pure Amount(p: Pay): Integer
-              verify "a card" { (Card { Number: 3 }) == 3 }
-              verify "an invoice" { (Invoice { Total: 40 }) == 40 }
-              verify "cash" { (Cash(5)) == 5 }
             {
               return match p {
                 Card c when c.Number > 100 => 0
@@ -82,12 +81,17 @@ public class TypeUnionE2ETests
                 Invoice { Total: t } => t
                 Cash(amount) => amount
               }
+
+              verify "a card" { (Card { Number: 3 }) == 3 }
+              verify "an invoice" { (Invoice { Total: 40 }) == 40 }
+              verify "cash" { (Cash(5)) == 5 }
             }
 
             pure Spelled(card: Card): Integer
-              verify "the explicit spelling" { (Card { Number: 7 }) == 7 }
             {
               return Amount(Pay.Card(card))
+
+              verify "the explicit spelling" { (Card { Number: 7 }) == 7 }
             }
             """], withActual: true);
 
@@ -114,13 +118,14 @@ public class TypeUnionE2ETests
             }
 
             pure Amount(p: Pay): Integer
-              verify "a card" { (Card { Number: 3 }) == 3 }
-              verify "compared" { (CompareTo(5)) == 5 }
             {
               return match p {
                 Card c => c.Number
                 CompareTo(amount) => amount
               }
+
+              verify "a card" { (Card { Number: 3 }) == 3 }
+              verify "compared" { (CompareTo(5)) == 5 }
             }
             """);
 
@@ -146,54 +151,60 @@ public class TypeUnionE2ETests
             union Amount(Decimal, String)
 
             pure Pick(n: Integer): Pay
-              verify "if" { (1) == Pay.Card(Card { Number: 1 }) }
-              verify "else" { (0) == Pay.Invoice(Invoice { Total: 0 }) }
             {
               let c = Card { Number: n }
               let i = Invoice { Total: n }
               return n > 0 ? c : i
+
+              verify "if" { (1) == Pay.Card(Card { Number: 1 }) }
+              verify "else" { (0) == Pay.Invoice(Invoice { Total: 0 }) }
             }
 
             pure Matched(n: Integer): Pay
-              verify "match" { (0) == Pay.Card(Card { Number: 0 }) }
-              verify "nested" { (5) == Pay.Invoice(Invoice { Total: 5 }) }
-              verify "cash" { (-1) == Pay.Cash(-1) }
             {
               return match n {
                 0 => Card { Number: 0 }
                 _ => n > 0 ? Invoice { Total: n } : Pay.Cash(n)
               }
+
+              verify "match" { (0) == Pay.Card(Card { Number: 0 }) }
+              verify "nested" { (5) == Pay.Invoice(Invoice { Total: 5 }) }
+              verify "cash" { (-1) == Pay.Cash(-1) }
             }
 
             pure Same(p: Pay, q: Pay, b: Boolean): Pay
-              verify "already the union" { (Pay.Cash(1), Card { Number: 2 }, false) == Pay.Card(Card { Number: 2 }) }
             {
               return b ? p : q
+
+              verify "already the union" { (Pay.Cash(1), Card { Number: 2 }, false) == Pay.Card(Card { Number: 2 }) }
             }
 
             pure Widened(n: Integer, b: Boolean): Amount
-              verify "a number" { (4, true) == Amount.Decimal(4.0) }
-              verify "a text" { (4, false) == Amount.String("ab") }
             {
               return b ? n : "ab"
+
+              verify "a number" { (4, true) == Amount.Decimal(4.0) }
+              verify "a text" { (4, false) == Amount.String("ab") }
             }
 
             pure Listed(n: Integer, b: Boolean): List<Pay>
-              verify "a literal" { (1, true) == [Pay.Card(Card { Number: 1 }), Pay.Invoice(Invoice { Total: 1 })] }
-              verify "repeated" { (2, false) == [Pay.Card(Card { Number: 2 }), Pay.Card(Card { Number: 2 })] }
             {
               let c = Card { Number: n }
               let i = Invoice { Total: n }
               return b ? [c, i] : List.Repeat(c, n)
+
+              verify "a literal" { (1, true) == [Pay.Card(Card { Number: 1 }), Pay.Invoice(Invoice { Total: 1 })] }
+              verify "repeated" { (2, false) == [Pay.Card(Card { Number: 2 }), Pay.Card(Card { Number: 2 })] }
             }
 
             pure Added(n: Integer, b: Boolean): List<Pay>
-              verify "added" { (1, true) == [Pay.Invoice(Invoice { Total: 1 }), Pay.Card(Card { Number: 1 })] }
-              verify "kept" { (1, false) == [Pay.Invoice(Invoice { Total: 1 })] }
             {
               let c = Card { Number: n }
               let ps: List<Pay> = [Invoice { Total: n }]
               return b ? ps.add(c) : ps
+
+              verify "added" { (1, true) == [Pay.Invoice(Invoice { Total: 1 }), Pay.Card(Card { Number: 1 })] }
+              verify "kept" { (1, false) == [Pay.Invoice(Invoice { Total: 1 })] }
             }
             """], withActual: true);
 
@@ -229,10 +240,6 @@ public class TypeUnionE2ETests
             }
 
             pure Read(h: Held): Integer
-              verify "a constant field" { (Card { Number: 5 }) == 50 }
-              verify "a bound field" { (Card { Number: 2 }) == 2 }
-              verify "a named payload" { (Cash(0)) == -1 }
-              verify "a positional payload" { (Cash(4)) == 4 }
             {
               return match h {
                 Card { Number: 5 } => 50
@@ -242,6 +249,11 @@ public class TypeUnionE2ETests
                 Cash { Amount: 0 } => -1
                 Cash(amount) => amount
               }
+
+              verify "a constant field" { (Card { Number: 5 }) == 50 }
+              verify "a bound field" { (Card { Number: 2 }) == 2 }
+              verify "a named payload" { (Cash(0)) == -1 }
+              verify "a positional payload" { (Cash(4)) == 4 }
             }
             """], withActual: true);
 
@@ -271,32 +283,35 @@ public class TypeUnionE2ETests
             }
 
             pure Doubled(s: Shape): Integer
-              verify "a square" { (Shape.Square(3)) == 6 }
             {
               return match s {
                 Square(side) => side * 2
                 _ => 0
               }
+
+              verify "a square" { (Shape.Square(3)) == 6 }
             }
 
             pure Size(s: Shape): Integer
-              verify "a circle" { (Shape.Circle(2)) == 2 }
-              verify "a square passed on" { (Shape.Square(4)) == 8 }
             {
               return match s {
                 Circle c => c.Radius
                 Square q => Doubled(q)
               }
+
+              verify "a circle" { (Shape.Circle(2)) == 2 }
+              verify "a square passed on" { (Shape.Square(4)) == 8 }
             }
 
             pure Held(b: Box<Integer>): Integer
-              verify "a full box" { (Box.Full(7)) == 7 }
-              verify "an empty box" { (Box.Empty) == 0 }
             {
               return match b {
                 Full f => f.Item
                 Empty => 0
               }
+
+              verify "a full box" { (Box.Full(7)) == 7 }
+              verify "an empty box" { (Box.Empty) == 0 }
             }
 
             shape Card {
@@ -308,21 +323,23 @@ public class TypeUnionE2ETests
             }
 
             pure Worth(p: Purse): Integer
-              verify "a card is worth its number" { (Card { Number: 3 }) == 3 }
             {
               return match p {
                 Card c => c.Number
                 Cash(amount) => amount
               }
+
+              verify "a card is worth its number" { (Card { Number: 3 }) == 3 }
             }
 
             pure Kept(p: Purse): Integer
-              verify "cash passed on" { (Purse.Cash(6)) == 6 }
             {
               return match p {
                 Cash c => Worth(c)
                 Card k => 0
               }
+
+              verify "cash passed on" { (Purse.Cash(6)) == 6 }
             }
             """], withActual: true);
 
@@ -338,13 +355,14 @@ public class TypeUnionE2ETests
             union Amount(Integer, List<Integer>)
 
             pure Size(a: Amount): Integer
-              verify "one" { (7) == 7 }
-              verify "many" { ([1, 2, 3]) == 3 }
             {
               return match a {
                 Integer n => n
                 List<Integer> xs => xs.Length
               }
+
+              verify "one" { (7) == 7 }
+              verify "many" { ([1, 2, 3]) == 3 }
             }
             """);
 
@@ -416,33 +434,38 @@ public class TypeUnionE2ETests
             }
 
             pure OfACard(card: Card): Integer
-              verify "card" { (Card { Number: 3 }) == 3 }
             {
               return Amount(card)
+
+              verify "card" { (Card { Number: 3 }) == 3 }
             }
 
             pure OfABill(bill: Bill): Integer
-              verify "bill" { (Bill { Number: 4 }) == 4 }
             {
               return Amount(bill)
+
+              verify "bill" { (Bill { Number: 4 }) == 4 }
             }
 
             pure OfAnInvoice(invoice: Invoice): Integer
-              verify "invoice" { (Invoice { Total: 40 }) == 40 }
             {
               return Amount(invoice)
+
+              verify "invoice" { (Invoice { Total: 40 }) == 40 }
             }
 
             pure HeldAsATotal(t: Totalled): Integer
-              verify "total" { (Card { Number: 5 }) == 10 }
             {
               return NamedFirst(t) + TotalledFirst(t)
+
+              verify "total" { (Card { Number: 5 }) == 10 }
             }
 
             pure HeldAsANamed(badge: Badge): Integer
-              verify "named" { (Badge { Label: "x" }) == 0 }
             {
               return NamedFirst(badge) + TotalledFirst(badge)
+
+              verify "named" { (Badge { Label: "x" }) == 0 }
             }
             """;
 
@@ -482,9 +505,10 @@ public class TypeUnionE2ETests
             }
 
             pure HeldAsATotal(t: Totalled): Integer
-              verify "cardfirst" { (Card { Number: 3 }) == 2 }
             {
               return CardFirst(t)
+
+              verify "cardfirst" { (Card { Number: 3 }) == 2 }
             }
             """), d => d.Code != DiagnosticCodes.MissingHappyPathVerification);
 
@@ -523,9 +547,10 @@ public class TypeUnionE2ETests
             }
 
             pure OfCards(cards: List<Card>): Integer
-              verify "cards" { ([Card { Number: 3 }]) == 1 }
             {
               return Kind(cards)
+
+              verify "cards" { ([Card { Number: 3 }]) == 1 }
             }
             """);
 
@@ -640,27 +665,31 @@ public class TypeUnionE2ETests
             }
 
             pure OfList(n: Integer): Integer
-              verify "list" { (3) == 2 }
             {
               return Size([n, n])
+
+              verify "list" { (3) == 2 }
             }
 
             pure OfMap(n: Integer): Integer
-              verify "map" { (3) == 10 }
             {
               return Size(Map { "a": n })
+
+              verify "map" { (3) == 10 }
             }
 
             pure OfOption(n: Integer): Integer
-              verify "option" { (3) == 20 }
             {
               return Size(Some(n))
+
+              verify "option" { (3) == 20 }
             }
 
             pure OfCard(n: Integer): Integer
-              verify "card" { (7) == 7 }
             {
               return Size(Card { Number: n })
+
+              verify "card" { (7) == 7 }
             }
 
             pure Depth(x: Nested<Integer>): Integer {
@@ -671,9 +700,10 @@ public class TypeUnionE2ETests
             }
 
             pure OfNested(n: Integer): Integer
-              verify "nested" { (3) == 2 }
             {
               return Depth([[n], [n, n]])
+
+              verify "nested" { (3) == 2 }
             }
             """);
 
@@ -727,8 +757,6 @@ public class TypeUnionE2ETests
             {{Pay}}
 
             pure Pick(flag: Boolean, n: Integer): Integer
-              verify "a card" { (true, 3) == 3 }
-              verify "an invoice" { (false, 3) == 4 }
             {
               let p = flag ? Card { Number: n } : Invoice { Total: n + 1 }
               return match p {
@@ -736,6 +764,9 @@ public class TypeUnionE2ETests
                 Invoice i => i.Total
                 Cash(amount) => amount
               }
+
+              verify "a card" { (true, 3) == 3 }
+              verify "an invoice" { (false, 3) == 4 }
             }
             """], withActual: true);
 
@@ -1071,14 +1102,15 @@ public class TypeUnionE2ETests
             union Tally(Count, Age)
 
             pure F(): Integer
-              verify "one" { () == 1 }
             {
               let t: Tally = 5
               return 1
+
+              verify "one" { () == 1 }
             }
             """));
         Assert.Equal(DiagnosticCodes.AmbiguousUnionCase, error.Code);
-        Assert.Equal(12, error.Location.Line);
+        Assert.Equal(11, error.Location.Line);
     }
 
     /// <summary>

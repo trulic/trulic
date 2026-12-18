@@ -38,6 +38,9 @@ public sealed partial class Parser
     {
         SkipNewlines();
 
+        if (StartsVerification())
+            throw MisplacedVerification("inside a branch or a nested block");
+
         switch (TryParseKeywordStatement(matchIsStatement: true))
         {
             case null:

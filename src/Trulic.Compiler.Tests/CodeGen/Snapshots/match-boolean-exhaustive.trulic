@@ -5,14 +5,15 @@ module Test.MatchBooleanExhaustive
 /// refuses that arm as unreachable (CS8510) and the whole program fails to
 /// compile with it.
 pure Pick(n: Boolean): Integer
-  verify "both literals" {
-    (true) == 1
-    (false) == 2
-  }
 {
   return match n {
     true => 1
     false => 2
+  }
+
+  verify "both literals" {
+    (true) == 1
+    (false) == 2
   }
 }
 
@@ -20,40 +21,43 @@ pure Pick(n: Boolean): Integer
 /// can never fire: the golden pins that it is DROPPED (as the wildcard-shadowed
 /// arms already are) rather than emitted as a second unreachable pattern.
 pure PickGuardedExtra(n: Boolean, p: Boolean): Integer
-  verify "the guarded arm is dead" {
-    (true, false) == 1
-    (false, true) == 2
-  }
 {
   return match n {
     true => 1
     false => 2
     _ when p => 3
   }
+
+  verify "the guarded arm is dead" {
+    (true, false) == 1
+    (false, true) == 2
+  }
 }
 
 /// Half a domain is not a domain: with only `true` covered the fallback is
 /// reachable and stays. The silence twin of the two above.
 pure PickTrueOnly(n: Boolean): Integer
-  verify "single literal" {
-    (true) == 1
-  }
 {
   return match n {
     true => 1
+  }
+
+  verify "single literal" {
+    (true) == 1
   }
 }
 
 /// The statement form emits ordered tests and a terminal throw even though the
 /// arms exhaust the Trulic subject. Host exhaustiveness does not remove either.
 pure Route(n: Boolean): Integer
-  verify "statement-shaped pair" {
-    (true) == 1
-    (false) == 2
-  }
 {
   match n {
     true => { return 1 }
     false => { return 2 }
+  }
+
+  verify "statement-shaped pair" {
+    (true) == 1
+    (false) == 2
   }
 }

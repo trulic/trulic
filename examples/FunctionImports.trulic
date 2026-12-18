@@ -12,36 +12,26 @@ rationale {
 /// Restricts a raw integer to a valid range using UFCS syntax.
 pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer
   rejects ClampError
-  verify "below range is clamped up" {
-    (raw: 0, lo: 10, hi: 100) == 10
-  }
-  verify "above range is clamped down" {
-    (raw: 200, lo: 0, hi: 100) == 100
-  }
-  verify "value in range is unchanged" {
-    (raw: 50, lo: 0, hi: 100) == 50
-  }
-  verify "equal bounds give that bound" {
-    (raw: 0, lo: 0, hi: 0) == 0
-  }
-  verify "crossed bounds are rejected" {
-    (raw: 1, lo: 1, hi: 0) rejects ClampError.BoundsCrossed
-  }
 {
   return raw.Clamp(lo, hi)
+
+  verify "below range is clamped up" { (raw: 0, lo: 10, hi: 100) == 10 }
+  verify "above range is clamped down" { (raw: 200, lo: 0, hi: 100) == 100 }
+  verify "value in range is unchanged" { (raw: 50, lo: 0, hi: 100) == 50 }
+  verify "equal bounds give that bound" { (raw: 0, lo: 0, hi: 0) == 0 }
+  verify "crossed bounds are rejected" { (raw: 1, lo: 1, hi: 0) rejects ClampError.BoundsCrossed }
 }
 
 /// Same semantics using the qualified call form (module alias prefix).
 pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer
   rejects ClampError
+{
+  return Shared.Clamp(raw, lo, hi)
+
   verify "qualified call below range" {
     (raw: 0, lo: 10, hi: 100) == 10
     (raw: 0, lo: 0, hi: 0) == 0
     (raw: 1, lo: 1, hi: 0) rejects ClampError.BoundsCrossed
   }
-  verify "qualified call above range" {
-    (raw: 200, lo: 0, hi: 100) == 100
-  }
-{
-  return Shared.Clamp(raw, lo, hi)
+  verify "qualified call above range" { (raw: 200, lo: 0, hi: 100) == 100 }
 }

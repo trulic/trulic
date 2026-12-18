@@ -752,48 +752,53 @@ public sealed class DomainGovernanceE2ETests
 
             pure MakeBounds(s: Integer, e: Integer): Bounds rejects LibError
               check s <= e rejects LibError.Invalid
+            {
+              return Bounds { Start: s, End: e }
+
               verify "bounds" {
                 (2, 5) is { Start: 2, End: 5 }
                 (5, 2) rejects LibError.Invalid
               }
-            {
-              return Bounds { Start: s, End: e }
             }
 
             pure MakeUnitBounds(): Bounds
+            {
+              return Bounds { Start: 0, End: 1 }
+
               verify "unit" {
                 () is { Start: 0, End: 1 }
               }
-            {
-              return Bounds { Start: 0, End: 1 }
             }
 
             pure WidenBounds(b: Bounds, extra: Integer): Bounds rejects LibError
               check extra >= 0 rejects LibError.Invalid
+            {
+              return b with { End: b.End + extra }
+
               verify "widen" {
                 (Bounds { Start: 2, End: 5 }, 3) is { Start: 2, End: 8 }
                 (Bounds { Start: 2, End: 5 }, -1) rejects LibError.Invalid
               }
-            {
-              return b with { End: b.End + extra }
             }
 
             pure MakeTicket(id: String, amt: Integer): Ticket rejects LibError
               check amt > 0 rejects LibError.Invalid
+            {
+              return Ticket { Id: id, Amount: amt }
+
               verify "ticket" {
                 ("t-1", 50) is { Id: "t-1", Amount: 50, State: TicketState.Open }
                 ("t-1", 0) rejects LibError.Invalid
               }
-            {
-              return Ticket { Id: id, Amount: amt }
             }
 
             pure MakeDefaultTicket(id: String): Ticket
+            {
+              return Ticket { Id: id, Amount: 1 }
+
               verify "default ticket" {
                 ("t-0") is { Id: "t-0", Amount: 1, State: TicketState.Open }
               }
-            {
-              return Ticket { Id: id, Amount: 1 }
             }
 
             shape TicketWrapper {

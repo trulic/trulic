@@ -76,10 +76,6 @@ public class FactHeadAndSourcePatternLspTests
         }
 
         pure Seen(e: Ev, l: Lot): Integer
-          verify "s" {
-            (Ev.Tick, Lot.Empty) == 0
-            (Ev.Captured(2), Lot.Parked(3)) == 5
-          }
         {
           let x = match e {
             Captured { Amount: a } => a
@@ -93,6 +89,11 @@ public class FactHeadAndSourcePatternLspTests
             _ => 0
           }
           return x + y
+
+          verify "s" {
+            (Ev.Tick, Lot.Empty) == 0
+            (Ev.Captured(2), Lot.Parked(3)) == 5
+          }
         }
         """;
 
@@ -145,23 +146,23 @@ public class FactHeadAndSourcePatternLspTests
 
     private static readonly Dictionary<string, (int Line, int Column)[]> Expected = new()
     {
-        ["Sum"] = [H(15, "Amount"), H(35, "Amount"), H(61, "Amount")],
-        ["Till"] = [H(21, "Until"), H(29, "Until"), H(35, "Until"), H(67, "Until")],
+        ["Sum"] = [H(15, "Amount"), H(35, "Amount"), H(57, "Amount")],
+        ["Till"] = [H(21, "Until"), H(29, "Until"), H(35, "Until"), H(63, "Until")],
         ["Value"] =
         [
             H(11, "Amount"), H(30, "Amount"), H(37, "Amount", 1), H(37, "Amount", 2), H(45, "Amount", 1),
-            H(45, "Amount", 2), H(49, "Amount", 1), H(49, "Amount", 2), H(62, "Amount"), H(68, "Amount"),
+            H(45, "Amount", 2), H(49, "Amount", 1), H(49, "Amount", 2), H(58, "Amount"), H(64, "Amount"),
         ],
-        ["Taken"] = [H(15, "Captured"), H(35, "Captured"), H(36, "Captured"), H(48, "Captured"), H(57, "Captured"), H(61, "Captured")],
+        ["Taken"] = [H(15, "Captured"), H(35, "Captured"), H(36, "Captured"), H(48, "Captured"), H(57, "Captured"), H(71, "Captured")],
         ["Dispute"] =
         [
             H(10, "Chargeback"), H(14, "Chargeback"), H(19, "Chargeback"), H(27, "Chargeback"), H(30, "Chargeback"),
             H(31, "Chargeback"), H(37, "Chargeback", 1), H(37, "Chargeback", 2), H(38, "Chargeback"),
             H(45, "Chargeback", 1), H(45, "Chargeback", 2), H(49, "Chargeback", 1), H(49, "Chargeback", 2),
-            H(62, "Chargeback"), H(68, "Chargeback"),
+            H(58, "Chargeback"), H(64, "Chargeback"),
         ],
-        ["Cash"] = [H(7, "Money"), H(14, "Money"), H(39, "Money"), H(63, "Money")],
-        ["Event"] = [H(14, "Ev"), H(34, "Ev"), H(48, "Ev"), H(54, "Ev"), H(56, "Ev"), H(57, "Ev")],
+        ["Cash"] = [H(7, "Money"), H(14, "Money"), H(39, "Money"), H(59, "Money")],
+        ["Event"] = [H(14, "Ev"), H(34, "Ev"), H(48, "Ev"), H(54, "Ev"), H(70, "Ev"), H(71, "Ev")],
     };
 
     private static TrulicWorkspace Open(params (string Uri, string Text)[] documents)
@@ -264,18 +265,18 @@ public class FactHeadAndSourcePatternLspTests
     /// <c>match</c> arm.</summary>
     public static TheoryData<int, string, int, int, string, int> Twins() => new()
     {
-        { 35, "Amount", 1, 61, "Amount", 1 },
-        { 29, "Until", 1, 67, "Until", 1 },
-        { 35, "Until", 1, 67, "Until", 1 },
-        { 37, "Amount", 1, 62, "Amount", 1 },
-        { 30, "Amount", 1, 68, "Amount", 1 },
-        { 35, "Captured", 1, 61, "Captured", 1 },
-        { 37, "Chargeback", 1, 62, "Chargeback", 1 },
-        { 37, "Chargeback", 2, 62, "Chargeback", 1 },
-        { 31, "Chargeback", 1, 62, "Chargeback", 1 },
-        { 39, "List", 1, 63, "List", 1 },
-        { 39, "Money", 1, 63, "Money", 1 },
-        { 35, "a", 1, 61, "a", 1 },
+        { 35, "Amount", 1, 57, "Amount", 1 },
+        { 29, "Until", 1, 63, "Until", 1 },
+        { 35, "Until", 1, 63, "Until", 1 },
+        { 37, "Amount", 1, 58, "Amount", 1 },
+        { 30, "Amount", 1, 64, "Amount", 1 },
+        { 35, "Captured", 1, 57, "Captured", 1 },
+        { 37, "Chargeback", 1, 58, "Chargeback", 1 },
+        { 37, "Chargeback", 2, 58, "Chargeback", 1 },
+        { 31, "Chargeback", 1, 58, "Chargeback", 1 },
+        { 39, "List", 1, 59, "List", 1 },
+        { 39, "Money", 1, 59, "Money", 1 },
+        { 35, "a", 1, 57, "a", 1 },
         { 34, "Ev", 1, 54, "Ev", 1 },
     };
 
@@ -557,28 +558,30 @@ public class FactHeadAndSourcePatternLspTests
             pure Parse(s: String): Integer
               rejects ParseError
               check s.Length > 0 rejects ParseError.Empty
+            {
+              return s.Length
+
               verify "ok" {
                 ("ab") == 2
                 ("") rejects ParseError.Empty
               }
-            {
-              return s.Length
             }
 
             pure Size(text: String): Integer
-              verify "ok" {
-                ("ab") == 2
-              }
             {
               return match text.Parse() {
                 Empty => 0,
                 n => n
               }
+
+              verify "ok" {
+                ("ab") == 2
+              }
             }
             """;
         var workspace = Open((uri, source));
         var (declLine, declCol) = At(source, 4, "Empty", 1);
-        var (armLine, armCol) = At(source, 24, "Empty", 1);
+        var (armLine, armCol) = At(source, 22, "Empty", 1);
 
         var refs = ReferencesResolver.Resolve(workspace, uri, declLine, declCol, includeDeclaration: true);
         Assert.Contains(refs, r => r.Line == armLine && r.Column == armCol);

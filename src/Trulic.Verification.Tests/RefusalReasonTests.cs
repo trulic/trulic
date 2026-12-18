@@ -83,12 +83,13 @@ public class RefusalReasonTests : IDisposable
             module Test.Divide
 
             pure Share(total: Decimal): Rational
+            {
+              return total / 3.0
+
               verify "shares" { (9.0) == 3.0 }
               verify "a share is not negative" forall (total: Decimal) where total >= 0.0 {
                 (total) >= 0.0
               }
-            {
-              return total / 3.0
             }
             """);
 
@@ -113,10 +114,11 @@ public class RefusalReasonTests : IDisposable
             module Test.Helper
 
             pure Twice(n: Integer): Integer
-              verify "doubles" { (2) == 4 }
             {
               let shown = [n].Text
               return n * 2
+
+              verify "doubles" { (2) == 4 }
             }
             """);
         WriteSource("caller.trulic", """
@@ -125,12 +127,13 @@ public class RefusalReasonTests : IDisposable
             import Test.Helper
 
             pure Quad(n: Integer): Integer
+            {
+              return Twice(n) * 2
+
               verify "quadruples" { (2) == 8 }
               verify "a quadruple of a non-negative is non-negative" forall (n) where n >= 0 {
                 (n) >= 0
               }
-            {
-              return Twice(n) * 2
             }
             """);
 
@@ -204,12 +207,13 @@ public class RefusalReasonTests : IDisposable
             module Test.Draw
 
             pure Echo(s: String): String
+            {
+              return s
+
               verify "echoes" { ("a") == "a" }
               verify "an echo is its input" forall (s: String) {
                 (s) == s
               }
-            {
-              return s
             }
             """);
 
@@ -275,12 +279,13 @@ public class RefusalReasonTests : IDisposable
             module Test.Civil
 
             pure YearOf(d: Date): Integer
+            {
+              return d.Year
+
               verify "reads a year" { ("2026-01-01") == 2026 }
               verify "a year is positive" forall (d: Date) {
                 (d) > 0
               }
-            {
-              return d.Year
             }
             """);
 
@@ -307,12 +312,13 @@ public class RefusalReasonTests : IDisposable
             module Test.Lists
 
             pure Same(xs: List<Integer>, ys: List<Integer>): Boolean
+            {
+              return xs == ys
+
               verify "compares" { ([1], [1]) == true }
               verify "a list equals itself" forall (xs, ys) {
                 (xs, xs) == true
               }
-            {
-              return xs == ys
             }
             """);
 

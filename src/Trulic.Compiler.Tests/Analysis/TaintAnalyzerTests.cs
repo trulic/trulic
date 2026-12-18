@@ -740,11 +740,12 @@ public class TaintAnalyzerTests
             tag PII propagates
 
             pure ExtractDomain(email: @PII String): String
+            {
+              return email
+
               verify "PII propagates" {
                 ("alice@example.com") is "example.com" tagged [@PII]
               }
-            {
-              return email
             }
             """);
         Assert.DoesNotContain(diags, d => d.Severity == DiagnosticSeverity.Error);
@@ -760,11 +761,12 @@ public class TaintAnalyzerTests
             tag Public
 
             pure Anonymize(input: @PII String): @Public String
+            {
+              return "REDACTED"
+
               verify "Declassification" {
                 ("sensitive") is "REDACTED" not tagged [@PII]
               }
-            {
-              return "REDACTED"
             }
             """);
         Assert.DoesNotContain(diags, d => d.Severity == DiagnosticSeverity.Error);
@@ -784,11 +786,12 @@ public class TaintAnalyzerTests
             tag PII propagates
 
             pure Constant(count: Integer): String
+            {
+              return "x"
+
               verify "impossible claim" {
                 (1) is "x" tagged [@PII]
               }
-            {
-              return "x"
             }
             """);
         // No input, field, or callee can ever put @PII on Constant's output —
@@ -810,11 +813,12 @@ public class TaintAnalyzerTests
             tag Public
 
             pure Anonymize(input: @PII String): @Public String
+            {
+              return "REDACTED"
+
               verify "contradiction" {
                 ("x") is "REDACTED" tagged [@PII]
               }
-            {
-              return "REDACTED"
             }
             """);
         // The declared contract says the output carries only @Public; asserting
@@ -831,11 +835,12 @@ public class TaintAnalyzerTests
             tag PII propagates
 
             pure ExtractDomain(email: @PII String): String
+            {
+              return email
+
               verify "PII propagates" {
                 ("alice@example.com") is "example.com" tagged [@PII]
               }
-            {
-              return email
             }
             """);
         // @PII flows from the parameter to the output — the assertion is consistent.
@@ -851,11 +856,12 @@ public class TaintAnalyzerTests
             tag Owner
 
             pure Classify(input: String): String
+            {
+              return input
+
               verify "ownership claim" {
                 ("x") is "x" tagged [@Owner]
               }
-            {
-              return input
             }
             """);
         // Non-propagating tags are outside the flow model — never flagged.
@@ -871,11 +877,12 @@ public class TaintAnalyzerTests
             tag PII propagates
 
             pure Echo(input: @PII String): String
+            {
+              return input
+
               verify "absence claim" {
                 ("x") is "x" not tagged [@PII]
               }
-            {
-              return input
             }
             """);
         // The flow analysis over-approximates (may-set): it can prove a tag is
@@ -894,11 +901,12 @@ public class TaintAnalyzerTests
             tag Secret propagates
 
             pure Constant(count: Integer): String
+            {
+              return "x"
+
               verify "impossible claims" {
                 (1) is "x" tagged [@PII, @Secret]
               }
-            {
-              return "x"
             }
             """);
         Assert.Equal(2, diags.Count(d => d.Code == DiagnosticCodes.TagAssertionImpossible));
@@ -1884,11 +1892,12 @@ public class TaintAnalyzerTests
             tag PII propagates
 
             pure ExtractDomain(email: @PII String): String
+            {
+              return email
+
               verify "PII propagates" {
                 ("alice@example.com") is "example.com" tagged [@PII, @Secrets]
               }
-            {
-              return email
             }
             """);
         var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
@@ -2827,11 +2836,12 @@ public class TaintAnalyzerTests
             }
 
             pure Anonymize(input: @PII String): @Public String
+            {
+              return "REDACTED"
+
               verify "Declassification" {
                 ("x") is "REDACTED" not tagged [@PII]
               }
-            {
-              return "REDACTED"
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);

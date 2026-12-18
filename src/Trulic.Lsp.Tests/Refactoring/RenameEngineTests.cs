@@ -343,8 +343,11 @@ public class RenameEngineTests
         const string source = """
             module Rn.Claim
             pure Use(amount: Integer): Integer
+            {
+              return amount
+
               verify "scope" forall (amount) { (amount) == amount }
-            { return amount }
+            }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);
@@ -353,7 +356,7 @@ public class RenameEngineTests
 
         Assert.Null(outcome.Refusal);
         Assert.Equal(5, outcome.Edits!.Count);
-        Assert.Contains(outcome.Edits, edit => edit.Line == 3 && edit.Column == 26);
+        Assert.Contains(outcome.Edits, edit => edit.Line == 6 && edit.Column == 26);
     }
 
     [Fact]
@@ -363,8 +366,11 @@ public class RenameEngineTests
         const string source = """
             module Rn.ClaimCapture
             pure Use(amount: Integer): Integer
+            {
+              return amount
+
               verify "scope" forall (amount, n: Integer) { (amount) >= n }
-            { return amount }
+            }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);
@@ -383,13 +389,16 @@ public class RenameEngineTests
         const string source = """
             module Rn.ClaimCaptureBinding
             pure Use(amount: Integer): Integer
+            {
+              return amount
+
               verify "scope" forall (amount, n: Integer) { (amount) >= n }
-            { return amount }
+            }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);
 
-        var outcome = RenameEngine.Rename(workspace, uri, 3, 26, "n");
+        var outcome = RenameEngine.Rename(workspace, uri, 6, 26, "n");
 
         Assert.Null(outcome.Edits);
         Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal!.Code);
@@ -402,9 +411,12 @@ public class RenameEngineTests
         const string source = """
             module Rn.ClaimUnrelated
             pure Use(amount: Integer): Integer
+            {
+              return amount
+
               verify "scope" forall (amount) { (amount) == amount }
               verify "other" forall (n: Integer) { (n) >= n }
-            { return amount }
+            }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);
@@ -413,8 +425,8 @@ public class RenameEngineTests
 
         Assert.Null(outcome.Refusal);
         Assert.NotEmpty(outcome.Edits!);
-        Assert.DoesNotContain(outcome.Edits!, edit => edit.Line == 4);
-        Assert.Contains(outcome.Edits!, edit => edit.Line == 3 && edit.Column == 26);
+        Assert.DoesNotContain(outcome.Edits!, edit => edit.Line == 7);
+        Assert.Contains(outcome.Edits!, edit => edit.Line == 6 && edit.Column == 26);
     }
 
     [Fact]
@@ -424,9 +436,12 @@ public class RenameEngineTests
         const string source = """
             module Rn.ClaimUntypedCapture
             pure Use(amount: Integer): Boolean
+            {
+              return amount > 0
+
               verify "scope" forall (amount) { (amount: amount) == true }
               verify "other" forall (n) { (amount: 0) == n }
-            { return amount > 0 }
+            }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);
@@ -443,16 +458,17 @@ public class RenameEngineTests
     {
         const string uri = "file:///claim-nfd.trulic";
         const string source = "module Rn.ClaimNfd\n"
-            + "pure Use(cafe\u0301: Integer): Integer\n"
+            + "pure Use(cafe\u0301: Integer): Integer {\n"
+            + "  return cafe\u0301;\n\n"
             + "  verify \"scope\" forall (cafe\u0301) { (cafe\u0301) == cafe\u0301 }\n"
-            + "{ return cafe\u0301; }";
+            + "}";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);
 
         var outcome = RenameEngine.Rename(workspace, uri, 2, 11, "value");
 
         Assert.Null(outcome.Refusal);
-        var binding = Assert.Single(outcome.Edits!, edit => edit.Line == 3 && edit.Column == 26);
+        var binding = Assert.Single(outcome.Edits!, edit => edit.Line == 5 && edit.Column == 26);
         Assert.Equal("cafe\u0301".Length, binding.Length);
     }
 

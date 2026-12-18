@@ -60,6 +60,10 @@ public sealed record DocTransitionGraph(
     public const string Entry = Analysis.TransitionGraph.Entry;
 
     [DocOptional]
+    [Description("Documentation from a `///` comment on the `transitions` block.")]
+    public string? Docs { get; init; }
+
+    [DocOptional]
     [Description("State transition signatures in declaration order. The parameters exclude the receiver and include the parameters of a decorated union.")]
     public IReadOnlyList<DocCommandSignature> StateCommands { get; init; } = [];
 }

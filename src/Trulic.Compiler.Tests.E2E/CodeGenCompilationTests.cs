@@ -24,16 +24,22 @@ public class CodeGenCompilationTests
             tag Secret propagates redacts
             type Count: Integer
             pure Check(_pin: @Secret Count): Integer
+            {
+              return 1
+
               verify "own" { (Count(2)) == 1 }
-            { return 1 }
-            """ + (factory ? "\npure Make(n: Integer): Count verify \"own\" { (1) == Count(1) } { return Count(n) }" : ""));
+            }
+            """ + (factory ? "\npure Make(n: Integer): Count {\n  return Count(n)\n\n  verify \"own\" { (1) == Count(1) }\n}" : ""));
         var caller = TrulicParser.Parse($$"""
             module Probe.Caller
             import Probe.Library { Check{{(factory ? ", Make" : "")}} }
             {{(shadow ? "type Count: Decimal" : "")}}
             pure Rule(_x: Integer): Integer
+            {
+              return {{(factory ? "Make(9137).Check()" : "Check(9137)")}}
+
               verify "own" { (Check(9139)) == 1 }
-            { return {{(factory ? "Make(9137).Check()" : "Check(9137)")}} }
+            }
             """);
         var modules = new[] { library, caller };
         var analysis = Analysis.SemanticAnalyzer.Analyze(modules);
@@ -124,10 +130,13 @@ public class CodeGenCompilationTests
             shape Holder { Values: {{fieldType}} }
 
             pure Replace(holder: Holder): Holder
+            {
+              return holder with { Values[{{index}}]: 2 }
+
               verify "indexed update" {
                 (Holder { Values: {{initial}} }) is { Values: {{expected}} }
               }
-            { return holder with { Values[{{index}}]: 2 } }
+            }
             """);
     }
 
@@ -144,11 +153,14 @@ public class CodeGenCompilationTests
             }
 
             pure ReplaceMapped(holder: Holder, key: String): Holder
+            {
+              return holder with { ByKey[key]: 2 }
+
               verify "direct map" {
                 (Holder { ByKey: Map<String, Integer> { "a": 1 } }, "a")
                   is { ByKey: Map<String, Integer> { "a": 2 } }
               }
-            { return holder with { ByKey[key]: 2 } }
+            }
             """);
     }
 
@@ -163,11 +175,14 @@ public class CodeGenCompilationTests
             shape Holder { Rows: List<Row> }
 
             pure Replace(holder: Holder): Holder
+            {
+              return holder with { Rows[0].Values[0]: 2 }
+
               verify "later aliased list" {
                 (Holder { Rows: [Row { Values: [1] }] })
                   is { Rows: [Row { Values: [2] }] }
               }
-            { return holder with { Rows[0].Values[0]: 2 } }
+            }
             """);
     }
 
@@ -182,11 +197,14 @@ public class CodeGenCompilationTests
             shape Holder { Details: WrappedDetails }
 
             pure Replace(holder: Holder): Holder
+            {
+              return holder with { Details.Count: 2 }
+
               verify "deep aliased record" {
                 (Holder { Details: Details { Count: 1 } })
                   is { Details: Details { Count: 2 } }
               }
-            { return holder with { Details.Count: 2 } }
+            }
             """);
     }
 
@@ -278,11 +296,12 @@ public class CodeGenCompilationTests
               Other: U
             }
             pure Build(): Carrier<Integer, String>
+            {
+              return Carrier<Integer, String> { Items: [5, 8], Other: "nested" }
+
               verify "builds" {
                 () == Carrier<Integer, String> { Items: [5, 8], Other: "nested" }
               }
-            {
-              return Carrier<Integer, String> { Items: [5, 8], Other: "nested" }
             }
             """);
     }
@@ -367,11 +386,14 @@ public class CodeGenCompilationTests
             error MathError { DivideByZero }
             pure Pages(items: Integer, perPage: Integer): Integer
               rejects MathError check perPage != 0 rejects MathError.DivideByZero
+            {
+              return (items / perPage rounded Ceiling to 0).toIntegerExact()
+
               verify "page count" {
                 (105, 10) == 11
                 (105, 0) rejects MathError.DivideByZero
               }
-            { return (items / perPage rounded Ceiling to 0).toIntegerExact() }
+            }
             """);
     }
 
@@ -392,66 +414,93 @@ public class CodeGenCompilationTests
             error MathError { DivideByZero }
             pure RHalfUp(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
+            {
+              return x / y rounded HalfUp to 2
+
               verify "rounds" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded HalfUp to 2 }
+            }
             pure RHalfEven(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
+            {
+              return x / y rounded HalfEven to 2
+
               verify "rounds" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded HalfEven to 2 }
+            }
             pure RHalfDown(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
+            {
+              return x / y rounded HalfDown to 2
+
               verify "rounds" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded HalfDown to 2 }
+            }
             pure RTruncate(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
+            {
+              return x / y rounded Truncate to 2
+
               verify "truncates" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded Truncate to 2 }
+            }
             pure RFloor(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
+            {
+              return x / y rounded Floor to 2
+
               verify "floors" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded Floor to 2 }
+            }
             pure RCeiling(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
+            {
+              return x / y rounded Ceiling to 2
+
               verify "ceils up" {
                 (10, 3) == 3.34
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded Ceiling to 2 }
+            }
             pure RAway(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
+            {
+              return x / y rounded Away to 2
+
               verify "away from zero" {
                 (10, 3) == 3.34
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded Away to 2 }
+            }
             pure PageCount(x: Integer, y: Integer): Integer
               rejects MathError check y != 0 rejects MathError.DivideByZero
+            {
+              return (x / y rounded Ceiling to 0).toIntegerExact()
+
               verify "page count" {
                 (105, 10) == 11
                 (105, 0) rejects MathError.DivideByZero
               }
-            { return (x / y rounded Ceiling to 0).toIntegerExact() }
+            }
             pure NearestNickel(price: Decimal): Rational
+            {
+              return price rounded HalfUp by 0.05
+
               verify "snaps to 0.05 grid" {
                 (2.07) == 2.05
                 (2.08) == 2.10
               }
-            { return price rounded HalfUp by 0.05 }
+            }
             """);
     }
 
@@ -470,12 +519,13 @@ public class CodeGenCompilationTests
         var module = TrulicParser.Parse("""
             module Test.TraceShape
             pure Step(n: Integer): Integer
-              verify "step" {
-                (1) == 2
-              }
             {
               let squared = n * n
               return squared + 1
+
+              verify "step" {
+                (1) == 2
+              }
             }
             """);
         var emitted = CSharpEmitter.Emit(module, sourceFile: "Step.trulic").ToList();
@@ -513,7 +563,7 @@ public class CodeGenCompilationTests
         var frames = new System.Diagnostics.StackTrace(thrown, fNeedFileInfo: true).GetFrames()
             .Where(f => f.GetMethod()?.DeclaringType?.Assembly == assembly)
             .Select(f => $"{f.GetMethod()!.Name} {Path.GetFileName(f.GetFileName())}:{f.GetFileLineNumber()}");
-        Assert.Equal(["Step Step.trulic:7"], frames);
+        Assert.Equal(["Step Step.trulic:4"], frames);
     }
 
     /// <summary>
@@ -527,15 +577,16 @@ public class CodeGenCompilationTests
         var module = TrulicParser.Parse("""
             module Test.Mapped
             pure Classify(n: Integer): Integer
-              verify "smoke" {
-                (1) == 1
-              }
             {
               let doubled = n + n
               if (doubled > 0) {
                 return doubled
               }
               return 0
+
+              verify "smoke" {
+                (1) == 1
+              }
             }
             """);
 
@@ -705,11 +756,12 @@ public class CodeGenCompilationTests
             module Test.Functions
 
             pure Add(a: Integer, b: Integer): Integer
+            {
+              return a + b
+
               verify "sums its operands" {
                 (2, 3) == 5
               }
-            {
-              return a + b
             }
             """);
     }
@@ -723,16 +775,17 @@ public class CodeGenCompilationTests
             module Test.Match
 
             pure Classify(amount: Decimal): String
-              verify "tiers" {
-                (500.00) == "high"
-                (50.00)  == "medium"
-                (1.00)   == "low"
-              }
             {
               return match amount {
                 > 100.00 => "high"
                 > 10.00  => "medium"
                 _        => "low"
+              }
+
+              verify "tiers" {
+                (500.00) == "high"
+                (50.00)  == "medium"
+                (1.00)   == "low"
               }
             }
             """);
@@ -750,14 +803,15 @@ public class CodeGenCompilationTests
             type Balance: Decimal
 
             pure Describe(amount: Balance): String
-              verify "balances" {
-                (-10.00) == "overdrawn"
-                (10.00)  == "ok"
-              }
             {
               return match amount {
                 -10.00 => "overdrawn"
                 _      => "ok"
+              }
+
+              verify "balances" {
+                (-10.00) == "overdrawn"
+                (10.00)  == "ok"
               }
             }
             """);
@@ -770,11 +824,6 @@ public class CodeGenCompilationTests
             module Test.SignedPatterns
 
             pure Pick(n: Integer): Integer
-              verify "minimum" { (-9223372036854775808) == 1 }
-              verify "maximum" { (9223372036854775807) == 4 }
-              verify "hex" { (-255) == 2 }
-              verify "negative" { (-1) == 3 }
-              verify "zero" { (0) == 0 }
             {
               return match n {
                 -9223372036854775808 => 1
@@ -783,6 +832,12 @@ public class CodeGenCompilationTests
                 -1 => 3
                 _ => 0
               }
+
+              verify "minimum" { (-9223372036854775808) == 1 }
+              verify "maximum" { (9223372036854775807) == 4 }
+              verify "hex" { (-255) == 2 }
+              verify "negative" { (-1) == 3 }
+              verify "zero" { (0) == 0 }
             }
             """;
 
@@ -799,13 +854,14 @@ public class CodeGenCompilationTests
             type Temp: Integer
 
             pure Pick(t: Temp): Integer
-              verify "negative" { (-1) == 5 }
-              verify "other" { (0) == 7 }
             {
               return match t {
                 -(1) => 5
                 _ => 7
               }
+
+              verify "negative" { (-1) == 5 }
+              verify "other" { (0) == 7 }
             }
             """;
 
@@ -830,10 +886,6 @@ public class CodeGenCompilationTests
             }
 
             pure Measure(s: Shape, t: Shape, n: Integer): Integer
-              verify "inner" { (s: Shape.Circle(7), t: Shape.Circle(1), n: 2) == 18 }
-              verify "outer" { (s: Shape.Circle(7), t: Shape.Point, n: 2) == 14 }
-              verify "parameter" { (s: Shape.Square(3), t: Shape.Point, n: 3) == 22 }
-              verify "let" { (s: Shape.Point, t: Shape.Point, n: 2) == 13 }
             {
               let r = n * 2 + 1
               let total = match s {
@@ -845,6 +897,11 @@ public class CodeGenCompilationTests
                 _ => r + 1
               }
               return total + n + r
+
+              verify "inner" { (s: Shape.Circle(7), t: Shape.Circle(1), n: 2) == 18 }
+              verify "outer" { (s: Shape.Circle(7), t: Shape.Point, n: 2) == 14 }
+              verify "parameter" { (s: Shape.Square(3), t: Shape.Point, n: 3) == 22 }
+              verify "let" { (s: Shape.Point, t: Shape.Point, n: 2) == 13 }
             }
             """;
 
@@ -865,13 +922,14 @@ public class CodeGenCompilationTests
             }
 
             pure Pick(p: Box): Integer
-              verify "inner" { (p: Box { Value: 1, Items: [1] }) == 12 }
             {
               let outer = p.Value
               let fresh = Box { Value: 9, Items: [10, 20] }
               return match fresh {
                 p => p.Value + p.Items.Length + outer
               }
+
+              verify "inner" { (p: Box { Value: 1, Items: [1] }) == 12 }
             }
             """;
 
@@ -894,9 +952,6 @@ public class CodeGenCompilationTests
 
             pure Score(n: Integer): Integer
               rejects Problem
-              verify "else" { (n: 1) == 3 }
-              verify "then" { (n: 7) == 15 }
-              verify "rejects" { (n: 50) rejects Problem.TooBig }
             {
               let r = n + 1
               if (n > 40) {
@@ -909,6 +964,10 @@ public class CodeGenCompilationTests
                 let bumped = r + 1
                 return bumped
               }
+
+              verify "else" { (n: 1) == 3 }
+              verify "then" { (n: 7) == 15 }
+              verify "rejects" { (n: 50) rejects Problem.TooBig }
             }
             """;
 
@@ -927,9 +986,6 @@ public class CodeGenCompilationTests
             module Test.StatementMatches
 
             pure Classify(x: Integer, y: Integer): String
-              verify "positive" { (x: 0, y: 1) == "positive-zero" }
-              verify "negative" { (x: 0, y: -1) == "guarded-default" }
-              verify "fallback" { (x: 0, y: 0) == "fallback" }
             {
               match x {
                 0 when y > 0 => {
@@ -942,13 +998,13 @@ public class CodeGenCompilationTests
                   return "fallback"
                 }
               }
+
+              verify "positive" { (x: 0, y: 1) == "positive-zero" }
+              verify "negative" { (x: 0, y: -1) == "guarded-default" }
+              verify "fallback" { (x: 0, y: 0) == "fallback" }
             }
 
             pure Pick(x: Integer, y: Integer): String
-              verify "inner" { (x: 0, y: 1) == "one" }
-              verify "after" { (x: 0, y: 2) == "after" }
-              verify "big" { (x: 0, y: 9) == "big" }
-              verify "outer" { (x: 5, y: 1) == "fallback" }
             {
               match x {
                 0 => {
@@ -968,6 +1024,11 @@ public class CodeGenCompilationTests
                 }
               }
               return "after"
+
+              verify "inner" { (x: 0, y: 1) == "one" }
+              verify "after" { (x: 0, y: 2) == "after" }
+              verify "big" { (x: 0, y: 9) == "big" }
+              verify "outer" { (x: 5, y: 1) == "fallback" }
             }
             """;
 
@@ -986,10 +1047,6 @@ public class CodeGenCompilationTests
             module Test.HeldDecisions
 
             pure Fee(kind: Integer, amount: Integer): Integer
-              verify "small" { (kind: 1, amount: 5) == 12 }
-              verify "large" { (kind: 1, amount: 500) == 4 }
-              verify "other" { (kind: 2, amount: 5) == 9 }
-              verify "guarded" { (kind: 7, amount: 5) == 77 }
             {
               let base = table (kind, amount) {
                 (1, >= 100) => 2
@@ -1001,30 +1058,37 @@ public class CodeGenCompilationTests
                 _            => 2
               }
               return base + bonus
+
+              verify "small" { (kind: 1, amount: 5) == 12 }
+              verify "large" { (kind: 1, amount: 500) == 4 }
+              verify "other" { (kind: 2, amount: 5) == 9 }
+              verify "guarded" { (kind: 7, amount: 5) == 77 }
             }
 
             pure Band(amount: Integer, strict: Boolean): String
-              verify "high" { (amount: 150, strict: false) == "high" }
-              verify "strict" { (amount: 150, strict: true) == "strict-high" }
-              verify "low" { (amount: 5, strict: true) == "low" }
             {
               return table (amount, strict) {
                 (>= 100, true) => "strict-high"
                 (>= 100, _)    => "high"
                 (_, _)         => "low"
               }
+
+              verify "high" { (amount: 150, strict: false) == "high" }
+              verify "strict" { (amount: 150, strict: true) == "strict-high" }
+              verify "low" { (amount: 5, strict: true) == "low" }
             }
 
             pure Sign(n: Integer): String
-              verify "positive" { (n: 3) == "positive" }
-              verify "zero" { (n: 0) == "zero" }
-              verify "negative" { (n: -3) == "negative" }
             {
               return match n {
                 0 => "zero"
                 x when x > 0 => "positive"
                 _ => "negative"
               }
+
+              verify "positive" { (n: 3) == "positive" }
+              verify "zero" { (n: 0) == "zero" }
+              verify "negative" { (n: -3) == "negative" }
             }
             """;
 
@@ -1061,37 +1125,40 @@ public class CodeGenCompilationTests
             }
 
             pure Two(sheet: Sheet, i: Integer, j: Integer): Sheet
+            {
+              return sheet with { Items[i].Low: 1, Items[j].High: 2 }
+
               verify "apart" {
                 (Sheet { Items: [Range { Low: 0, High: 5 }, Range { Low: 0, High: 5 }], Named: Map { } }, 0, 1) == Sheet { Items: [Range { Low: 1, High: 5 }, Range { Low: 0, High: 2 }], Named: Map { } }
               }
               verify "same" {
                 (Sheet { Items: [Range { Low: 0, High: 5 }], Named: Map { } }, 0, 0) == Sheet { Items: [Range { Low: 0, High: 2 }], Named: Map { } }
               }
-            {
-              return sheet with { Items[i].Low: 1, Items[j].High: 2 }
             }
 
             pure Keys(sheet: Sheet, a: String, b: String): Sheet
+            {
+              return sheet with { Named[a].Low: 1, Named[b].High: 4 }
+
               verify "key" {
                 (Sheet { Items: [], Named: Map { "x": Range { Low: 0, High: 5 } } }, "x", "x") == Sheet { Items: [], Named: Map { "x": Range { Low: 0, High: 4 } } }
               }
-            {
-              return sheet with { Named[a].Low: 1, Named[b].High: 4 }
             }
 
             pure Pick(sheet: Sheet, kind: Integer, wide: Boolean): Sheet
-              verify "wide" {
-                (Sheet { Items: [Range { Low: 0, High: 0 }, Range { Low: 0, High: 0 }], Named: Map { } }, 0, true) == Sheet { Items: [Range { Low: 0, High: 9 }, Range { Low: 0, High: 0 }], Named: Map { } }
-              }
-              verify "narrow" {
-                (Sheet { Items: [Range { Low: 0, High: 0 }, Range { Low: 0, High: 0 }], Named: Map { } }, 4, false) == Sheet { Items: [Range { Low: 0, High: 0 }, Range { Low: 0, High: 1 }], Named: Map { } }
-              }
             {
               return sheet with {
                 Items[match kind { 0 => 0, _ => 1 }].High: table (kind, wide) {
                   (0, true) => 9
                   (_, _)    => match wide { true => 5, false => 1 }
                 },
+              }
+
+              verify "wide" {
+                (Sheet { Items: [Range { Low: 0, High: 0 }, Range { Low: 0, High: 0 }], Named: Map { } }, 0, true) == Sheet { Items: [Range { Low: 0, High: 9 }, Range { Low: 0, High: 0 }], Named: Map { } }
+              }
+              verify "narrow" {
+                (Sheet { Items: [Range { Low: 0, High: 0 }, Range { Low: 0, High: 0 }], Named: Map { } }, 4, false) == Sheet { Items: [Range { Low: 0, High: 0 }, Range { Low: 0, High: 1 }], Named: Map { } }
               }
             }
             """;
@@ -1139,14 +1206,15 @@ public class CodeGenCompilationTests
             }
 
             pure Id(n: Integer): Integer
+            {
+              return n
+
               verify "value" {
                 (1) == (Box { N: 0 } with { N: it(1) }).N
               }
               verify "index" {
                 (7) == (Bag { Items: [0, 0] } with { Items[it(0)]: 7 }).Items[0]
               }
-            {
-              return n
             }
             """;
 
@@ -1175,12 +1243,13 @@ public class CodeGenCompilationTests
             import Test.HiddenVariantDep as Dep { Holder, Choice }
 
             pure Swap(h: Holder): Holder
+            {
+              return h with { Value: Dep.Choice.Tag { A: 2 } }
+
               verify "hidden" {
                 (Holder { Value: Dep.Choice.Tag { A: 1 } })
                   == Holder { Value: Dep.Choice.Tag { A: 2 } }
               }
-            {
-              return h with { Value: Dep.Choice.Tag { A: 2 } }
             }
             """;
 
@@ -1213,11 +1282,12 @@ public class CodeGenCompilationTests
 
             pure Open(low: Integer, high: Integer, limit: Integer, marks: List<Integer>): Window
               rejects Bad
+            {
+              return Window { Low: low, High: high, Limit: limit, Marks: marks }
+
               verify "valid" { (low: 1, high: 3, limit: 5, marks: [2, 5]) is { High: 3 } }
               verify "inverted" { (low: 4, high: 3, limit: 5, marks: [2]) rejects Bad.Inverted }
               verify "over" { (low: 1, high: 3, limit: 4, marks: [2, 5]) rejects Bad.OverLimit }
-            {
-              return Window { Low: low, High: high, Limit: limit, Marks: marks }
             }
             """;
 
@@ -1342,14 +1412,15 @@ public class CodeGenCompilationTests
               check value > 0 rejects Bad.NonPositive
 
             pure ToPositives(xs: List<Integer>): List<Positive> rejects Bad
-              verify "valid" { (xs: [1, 2]) == [1, 2] }
-              verify "empty" { (xs: []) rejects Bad.NonPositive }
-              verify "invalid" { (xs: [1, -1]) rejects Bad.NonPositive }
             {
               if (xs.Length == 0) {
                 reject Bad.NonPositive
               }
               return xs
+
+              verify "valid" { (xs: [1, 2]) == [1, 2] }
+              verify "empty" { (xs: []) rejects Bad.NonPositive }
+              verify "invalid" { (xs: [1, -1]) rejects Bad.NonPositive }
             }
             """;
 
@@ -1364,9 +1435,10 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.ExpressionSign
             pure Pick(): Integer
-              verify "double negative" { () == 1 }
             {
               return -(-1)
+
+              verify "double negative" { () == 1 }
             }
             """);
     }
@@ -1386,14 +1458,15 @@ public class CodeGenCompilationTests
             type Amount: Cents
 
             pure Tier(amount: Amount): String
-              verify "tiers" {
-                (500) == "high"
-                (5)   == "low"
-              }
             {
               return match amount {
                 >= 100 => "high"
                 _      => "low"
+              }
+
+              verify "tiers" {
+                (500) == "high"
+                (5)   == "low"
               }
             }
             """);
@@ -1411,14 +1484,15 @@ public class CodeGenCompilationTests
             type Amount: Cents
 
             pure Tier(amount: Amount): String
-              verify "tiers" {
-                (500) == "high"
-                (5)   == "low"
-              }
             {
               return table (amount) {
                 (>= 100) => "high"
                 (_)      => "low"
+              }
+
+              verify "tiers" {
+                (500) == "high"
+                (5)   == "low"
               }
             }
             """);
@@ -1439,12 +1513,13 @@ public class CodeGenCompilationTests
             pure Process(label: Label, count: Integer): Boolean
               rejects OrderError
               check count > 0 rejects OrderError.TooLow
+            {
+              return true
+
               verify "positive count processes" {
                 ("x", 1) == true
                 ("x", 0) rejects OrderError.TooLow
               }
-            {
-              return true
             }
             """);
     }
@@ -1465,12 +1540,13 @@ public class CodeGenCompilationTests
             pure SafeCalc(x: Integer): Integer
               rejects CalcError.Overflow
               check x > 0 rejects CalcError.Overflow
+            {
+              return x
+
               verify "computes a value, and refuses a non-positive one" {
                 (1) == 1
                 (0) rejects CalcError.Overflow
               }
-            {
-              return x
             }
             """;
 
@@ -1493,15 +1569,16 @@ public class CodeGenCompilationTests
 
             pure SafeCalc(x: Integer): Integer
               rejects CalcError.Overflow
-              verify "computes a value, and refuses a non-positive one" {
-                (1) == 1
-                (0) rejects CalcError.Overflow
-              }
             {
               if (x <= 0) {
                 reject CalcError.Overflow
               }
               return x
+
+              verify "computes a value, and refuses a non-positive one" {
+                (1) == 1
+                (0) rejects CalcError.Overflow
+              }
             }
             """);
     }
@@ -1568,10 +1645,13 @@ public class CodeGenCompilationTests
             error SomeError { Bad(Reason: String) }
             tag Public
             pure Add(a: Integer, b: Integer): Integer
+            {
+              return a + b
+
               verify "sums its operands" {
                 (2, 3) == 5
               }
-            { return a + b }
+            }
             """);
     }
 
@@ -1617,11 +1697,12 @@ public class CodeGenCompilationTests
             }
 
             pure CalculateTotal(qty: Integer, price: Decimal): Rational
+            {
+              return qty * price
+
               verify "multiplies quantity by price" {
                 (3, 4.00) == 12.00
               }
-            {
-              return qty * price
             }
 
             tag Auditable
@@ -1682,19 +1763,21 @@ public class CodeGenCompilationTests
             }
 
             pure GetTotal(order: Order): Integer
+            {
+              return order.Total
+
               verify "reads the total" {
                 (Order.Sample) == 7
               }
-            {
-              return order.Total
             }
 
             pure Process(order: Order): Integer
+            {
+              return order.GetTotal()
+
               verify "processes the order" {
                 (Order.Sample) == 7
               }
-            {
-              return order.GetTotal()
             }
             """);
     }
@@ -1766,25 +1849,27 @@ public class CodeGenCompilationTests
 
             pure ValidateOrder(orderId: String): String
               rejects OrderError.EmptyOrder
-              verify "accepts a non-empty order id" {
-                ("ORD-1") == "ORD-1"
-                ("") rejects OrderError.EmptyOrder
-              }
             {
               if (orderId == "") {
                 reject OrderError.EmptyOrder("No order ID")
               }
               return orderId
+
+              verify "accepts a non-empty order id" {
+                ("ORD-1") == "ORD-1"
+                ("") rejects OrderError.EmptyOrder
+              }
             }
 
             pure ProcessOrder(orderId: String): String
               rejects OrderError.EmptyOrder
-              verify "passes a valid order through" {
-                ("ORD-1") == "ORD-1"
-              }
             {
               let validated = ValidateOrder(orderId)
               return validated
+
+              verify "passes a valid order through" {
+                ("ORD-1") == "ORD-1"
+              }
             }
             """);
     }
@@ -1801,24 +1886,26 @@ public class CodeGenCompilationTests
 
             pure Compute(x: Integer): Integer
               rejects CalcError
-              verify "returns a positive input" {
-                (5) == 5
-                (0) rejects CalcError.Overflow
-              }
             {
               if (x <= 0) {
                 reject CalcError.Overflow
               }
               return x
+
+              verify "returns a positive input" {
+                (5) == 5
+                (0) rejects CalcError.Overflow
+              }
             }
 
             pure Run(x: Integer): Integer
               rejects CalcError
+            {
+              return Compute(x)
+
               verify "passes a positive input through" {
                 (5) == 5
               }
-            {
-              return Compute(x)
             }
             """);
     }
@@ -1834,11 +1921,12 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.Lambda
             pure Transform(items: List<Integer>): List<Integer>
+            {
+              return items.map(x => x + 1)
+
               verify "increments each item" {
                 ([1, 2]) == [2, 3]
               }
-            {
-              return items.map(x => x + 1)
             }
             """);
     }
@@ -1849,11 +1937,12 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.Lambda
             pure Positives(items: List<Integer>): List<Integer>
+            {
+              return items.filter(x => x > 0)
+
               verify "keeps positive items" {
                 ([1, -1, 2]) == [1, 2]
               }
-            {
-              return items.filter(x => x > 0)
             }
             """);
     }
@@ -1864,11 +1953,12 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.Lambda
             pure Zeros(items: List<Integer>): List<Integer>
+            {
+              return items.map(_ => 0)
+
               verify "zeroes each item" {
                 ([1, 2]) == [0, 0]
               }
-            {
-              return items.map(_ => 0)
             }
             """);
     }
@@ -1881,11 +1971,12 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.Lambda
             pure Shift(items: List<Integer>): List<Integer>
+            {
+              return items.map(params => params + 1)
+
               verify "shifts each item" {
                 ([1, 2]) == [2, 3]
               }
-            {
-              return items.map(params => params + 1)
             }
             """);
     }
@@ -1898,12 +1989,13 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.ReleasedKeywords
             pure Combine(foreach: Integer, in: Integer, and: Integer, or: Integer, exists: Integer): Integer
-              verify "sums all five identifiers" {
-                (1, 2, 3, 4, 5) == 15
-              }
             {
               let total = foreach + in + and + or + exists
               return total
+
+              verify "sums all five identifiers" {
+                (1, 2, 3, 4, 5) == 15
+              }
             }
             """);
     }
@@ -2257,13 +2349,14 @@ public class CodeGenCompilationTests
             import Test.Statuses { Status }
 
             pure IsDraft(s: Status): Boolean
-              verify "draft is draft" {
-                (Status.Draft) == true
-              }
             {
               return match s {
                 Draft => true
                 Submitted => false
+              }
+
+              verify "draft is draft" {
+                (Status.Draft) == true
               }
             }
             """);
@@ -2288,11 +2381,12 @@ public class CodeGenCompilationTests
             import Test.Colors { Color }
 
             pure IsRed(color: Color): Boolean
+            {
+              return color == Color.Red
+
               verify "red is red" {
                 (Color.Red) == true
               }
-            {
-              return color == Color.Red
             }
             """);
 
@@ -2321,11 +2415,12 @@ public class CodeGenCompilationTests
             import Test.Lifecycle { Status }
 
             pure IsActive(s: Status): Boolean
+            {
+              return s == Status.Active
+
               verify "active is active" {
                 (Status.Active) == true
               }
-            {
-              return s == Status.Active
             }
             """);
         var draftableModule = TrulicParser.Parse("""
@@ -2343,13 +2438,14 @@ public class CodeGenCompilationTests
             import Test.Bridge
 
             pure IsDraft(s: Status): Boolean
-              verify "draft is draft" {
-                (Status.Draft) == true
-              }
             {
               return match s {
                 Draft => true
                 Submitted => false
+              }
+
+              verify "draft is draft" {
+                (Status.Draft) == true
               }
             }
             """);
@@ -2485,12 +2581,13 @@ public class CodeGenCompilationTests
             }
 
             pure Clamp(value: Integer, min: Integer, max: Integer): Integer
-              verify "passes through in-range values" {
-                (5, 0, 100) == 5
-              }
             {
               if (value < min) { return min }
               return value
+
+              verify "passes through in-range values" {
+                (5, 0, 100) == 5
+              }
             }
             """);
         var consumer = TrulicParser.Parse("""
@@ -2504,11 +2601,12 @@ public class CodeGenCompilationTests
             }
 
             pure Normalize(raw: Integer): Integer
+            {
+              return Shared.Clamp(raw, 0, 100)
+
               verify "clamps below minimum" {
                 (-5) == 0
               }
-            {
-              return Shared.Clamp(raw, 0, 100)
             }
             """);
 
@@ -2571,12 +2669,13 @@ public class CodeGenCompilationTests
             module Test.Bindings
 
             pure Handle(event: String, amount: Integer): Integer
-              verify "adds one" {
-                ("x", 1) == 2
-              }
             {
               let lock = amount + 1
               return lock
+
+              verify "adds one" {
+                ("x", 1) == 2
+              }
             }
             """);
     }
@@ -2595,14 +2694,15 @@ public class CodeGenCompilationTests
             }
 
             pure Rank(s: Status): Integer
-              verify "ranks variants" {
-                (Status.Draft) == 0
-                (Status.Live) == 1
-              }
             {
               return match s {
                 Status.Draft => 0
                 Status.Live => 1
+              }
+
+              verify "ranks variants" {
+                (Status.Draft) == 0
+                (Status.Live) == 1
               }
             }
             """);
@@ -2616,11 +2716,12 @@ public class CodeGenCompilationTests
             module Test.Seq
 
             pure BothPresent(a: List<Integer>, b: List<Integer>): Boolean
+            {
+              return a.Head == b.Head
+
               verify "same heads" {
                 ([1, 2], [1, 9]) == true
               }
-            {
-              return a.Head == b.Head
             }
             """);
     }
@@ -2634,12 +2735,13 @@ public class CodeGenCompilationTests
             module Test.BigLiterals
 
             pure Grow(x: Integer): Integer
-              verify "adds beyond int range" {
-                (1) == 3000000001
-              }
             {
               let base = 3000000000
               return base + x
+
+              verify "adds beyond int range" {
+                (1) == 3000000001
+              }
             }
             """);
     }
@@ -2649,7 +2751,7 @@ public class CodeGenCompilationTests
     {
         // #465: U+2028 inside a string literal must emit as an escape, not a
         // physical newline inside the emitted C# literal.
-        AssertEmittedCodeCompiles("module Test.Sep\n\npure Sep(flag: Boolean): String\n  verify \"carries the separator\" {\n    (true) == \"a\u2028b\"\n  }\n{\n  return \"a\u2028b\"\n}\n");
+        AssertEmittedCodeCompiles("module Test.Sep\n\npure Sep(flag: Boolean): String\n{\n  return \"a\u2028b\"\n\n  verify \"carries the separator\" {\n    (true) == \"a\u2028b\"\n  }\n}\n");
     }
 
     [Fact]
@@ -2698,11 +2800,12 @@ public class CodeGenCompilationTests
             }
 
             pure Redact(email: @PII String, token: @Secret String, note: @Owner(Team: "Compliance") String): String
+            {
+              return "REDACTED"
+
               verify "always redacts" {
                 ("alice@example.com", "tok-1", "note") is "REDACTED"
               }
-            {
-              return "REDACTED"
             }
 
             shape Message {
@@ -2729,11 +2832,12 @@ public class CodeGenCompilationTests
             type Email: String
 
             pure Redact(email: @PII Email): String
+            {
+              return "REDACTED"
+
               verify "always redacts" {
                 ("alice@example.com") is "REDACTED"
               }
-            {
-              return "REDACTED"
             }
             """);
     }
@@ -2783,11 +2887,12 @@ public class CodeGenCompilationTests
             }
 
             pure Same(p: Pt, q: Pt): Boolean
+            {
+              return q == (p with { X: 1 })
+
               verify "matches bumped" {
                 (Pt { X: 7 }, Pt { X: 1 }) == true
               }
-            {
-              return q == (p with { X: 1 })
             }
             """);
     }
@@ -2801,28 +2906,31 @@ public class CodeGenCompilationTests
             module Test.ListLiterals
 
             pure NoItems(flag: Boolean): List<Integer>
+            {
+              return []
+
               verify "empty" {
                 (true) == []
               }
-            {
-              return []
             }
 
             pure Items(flag: Boolean): List<Integer>
+            {
+              return [1, 2, 3]
+
               verify "three items" {
                 (true) == [1, 2, 3]
               }
-            {
-              return [1, 2, 3]
             }
 
             pure Names(flag: Boolean): List<String>
-              verify "no names" {
-                (true) == []
-              }
             {
               let xs: List<String> = []
               return xs
+
+              verify "no names" {
+                (true) == []
+              }
             }
             """);
     }
@@ -2842,16 +2950,17 @@ public class CodeGenCompilationTests
             }
 
             pure Make(flag: Boolean): Blob
-              verify "constructs" {
-                (true) is {
-                  At: "2024-01-01T00:00:00Z"
-                }
-              }
             {
               return Blob {
                 Data: [0x01, 0x02],
                 At: "2024-01-01T00:00:00Z",
                 Key: "00000000-0000-0000-0000-000000000001",
+              }
+
+              verify "constructs" {
+                (true) is {
+                  At: "2024-01-01T00:00:00Z"
+                }
               }
             }
             """);
@@ -2915,20 +3024,22 @@ public class CodeGenCompilationTests
             module Test.Rounding
 
             pure Pages(x: Integer): Integer
+            {
+              return (x / 2 rounded Ceiling to 0).toIntegerExact()
+
               verify "rounds up" {
                 (5) == 3
               }
-            {
-              return (x / 2 rounded Ceiling to 0).toIntegerExact()
             }
 
             pure Blocks(x: Integer): Integer
-              verify "rounds up to blocks" {
-                (5) == 2
-              }
             {
               let pages: Integer = (x / 4 rounded Ceiling to 0).toIntegerExact()
               return pages + 0
+
+              verify "rounds up to blocks" {
+                (5) == 2
+              }
             }
             """);
     }
@@ -2979,13 +3090,14 @@ public class CodeGenCompilationTests
             }
 
             pure Ready(s: Signal): Decimal
-              verify "ready" { (Signal.Ready(2.0)) == 2.0 }
-              verify "idle" { (Signal.Idle) == 0.0 }
             {
               return match s {
                 Ready(a) => a
                 Idle => 0.0
               }
+
+              verify "ready" { (Signal.Ready(2.0)) == 2.0 }
+              verify "idle" { (Signal.Idle) == 0.0 }
             }
             """);
     }
@@ -3002,15 +3114,17 @@ public class CodeGenCompilationTests
             module Test.VerifyRowCycle
 
             pure Double(n: Integer): Integer
-              verify "via Half" { (Half(4)) == 4 }
             {
               return n * 2
+
+              verify "via Half" { (Half(4)) == 4 }
             }
 
             pure Half(n: Integer): Integer
-              verify "half" { (4) == 2 }
             {
               return (Double(n) / 4 rounded Floor to 0).toIntegerExact()
+
+              verify "half" { (4) == 2 }
             }
             """);
     }
@@ -3078,9 +3192,10 @@ public class CodeGenCompilationTests
             }
 
             pure Size(s: String): Integer
-              verify "size" { ("ab") == 2 }
             {
               return s.Length
+
+              verify "size" { ("ab") == 2 }
             }
             """;
 

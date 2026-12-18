@@ -5,11 +5,6 @@ module Test.BranchInstrumentation
 /// any change to trace fingerprinting for guard-free code — which would
 /// invalidate every cached trace and proof — shows up as a golden diff.
 pure Classify(n: Integer): String
-  verify "branches" {
-    (10) == "big"
-    (1) == "small"
-    (-1) == "negative"
-  }
 {
   if (n < 0) {
     return "negative"
@@ -19,18 +14,25 @@ pure Classify(n: Integer): String
     >= 10 => "big"
     _ => "small"
   }
+
+  verify "branches" {
+    (10) == "big"
+    (1) == "small"
+    (-1) == "negative"
+  }
 }
 
 pure Bucket(n: Integer): Integer
-  verify "rows" {
-    (0) == 0
-    (1) == 1
-    (2) == -1
-  }
 {
   return table (n) {
     (0) => 0
     (1) => 1
     (_) => -1
+  }
+
+  verify "rows" {
+    (0) == 0
+    (1) == 1
+    (2) == -1
   }
 }

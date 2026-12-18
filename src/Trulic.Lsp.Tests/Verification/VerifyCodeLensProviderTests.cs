@@ -13,7 +13,7 @@ public class VerifyCodeLensProviderTests
         const string uri = "file:///lenses.trulic";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, "module M\ntype Item: Integer check value > 0 rejects Bad\n verify \"alias\" { (1) == 1 }\n"
-            + "pure Item(flag: Boolean): Integer verify \"function\" { (false) == 0 } { return 0 }\n");
+            + "pure Item(flag: Boolean): Integer {\n  return 0\n\n  verify \"function\" { (false) == 0 }\n}\n");
         using var coordinator = new LiveVerificationCoordinator(new NullPublisher(), configuredSeverities: null);
         var handler = new TrulicCodeLensHandler(workspace, () => coordinator);
         var lenses = await handler.Handle(new OmniSharp.Extensions.LanguageServer.Protocol.Models.CodeLensParams {
@@ -57,11 +57,12 @@ public class VerifyCodeLensProviderTests
             module CL.Run
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
         var store = new VerificationStateStore();
@@ -98,11 +99,12 @@ public class VerifyCodeLensProviderTests
             module CL.All
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
             """);
         var store = new VerificationStateStore();
@@ -120,11 +122,12 @@ public class VerifyCodeLensProviderTests
             module CL.Fail
 
             pure F(n: Integer): Integer
+            {
+              return n + 1
+
               verify "F basic" {
                 (2) == 4
               }
-            {
-              return n + 1
             }
             """);
         var store = new VerificationStateStore();
@@ -142,14 +145,15 @@ public class VerifyCodeLensProviderTests
             module CL.Mixed
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "F basic" {
                 (2) == 4
               }
               verify "F doubles" forall (n) {
                 (n) == n * 2
               }
-            {
-              return n * 2
             }
             """);
         var store = new VerificationStateStore();
@@ -173,14 +177,15 @@ public class VerifyCodeLensProviderTests
             module CL.Sampled
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "F basic" {
                 (2) == 4
               }
               verify "F doubles" forall (n) {
                 (n) == n * 2
               }
-            {
-              return n * 2
             }
             """);
         var store = new VerificationStateStore();
@@ -202,12 +207,13 @@ public class VerifyCodeLensProviderTests
             module CL.Multi
 
             pure F(n: Integer): Integer
+            {
+              return n * 2
+
               verify "two" {
                 (2) == 4
                 (3) == 6
               }
-            {
-              return n * 2
             }
             """);
         var store = new VerificationStateStore();

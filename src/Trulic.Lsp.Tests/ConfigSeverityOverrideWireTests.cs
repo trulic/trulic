@@ -43,9 +43,12 @@ public class ConfigSeverityOverrideWireTests
         var source = """
             module Audit.Metrics
             pure Pick(b: Boolean): Integer
+            {
+              return b ? 1 : 0
+
               verify "both" { (true) == 1
                 (false) == 0 }
-            { return b ? 1 : 0 }
+            }
             """;
         Assert.Equal(expected is null ? [] : new List<(string, LspSeverity, int)> { ("TRULIC3023", expected.Value, 1) }, Published(config, source));
     }
@@ -82,9 +85,10 @@ public class ConfigSeverityOverrideWireTests
             module Audit.RowLabels
 
             pure Sum(left: Integer, right: Integer): Integer
-              verify "row" { (1, 2) == 3 }
             {
               return left + right
+
+              verify "row" { (1, 2) == 3 }
             }
             """;
         return Published($$"""{ "diagnostics": { "TRULIC6006": "{{severity}}" } }""", source);

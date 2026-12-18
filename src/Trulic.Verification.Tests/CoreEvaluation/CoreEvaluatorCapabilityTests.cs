@@ -16,6 +16,9 @@ public sealed class CoreEvaluatorCapabilityTests(ITestOutputHelper output)
 
         contextual Later(deadline: Instant): Boolean
           using [Moment]
+        {
+          return Moment > deadline
+
           verify "states the clock at an offset" {
             ("2026-03-01T00:00:00Z", Moment: "2026-03-01T02:00:00+01:00") == true
             ("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:30:00+01:00") == true
@@ -23,30 +26,30 @@ public sealed class CoreEvaluatorCapabilityTests(ITestOutputHelper output)
           verify "leaves the clock to the run" {
             ("2000-01-01T00:00:00Z") == true
           }
-        {
-          return Moment > deadline
         }
 
         contextual Stamp(label: String, after: Instant): String
           using [Moment, CauseId]
-          verify "passes its clock on" {
-            ("a", "2026-01-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001") == "a"
-            ("b", "2026-06-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001") == "b"
-            ("c", "2000-01-01T00:00:00Z") == Name("c")
-          }
         {
           if (Later(after)) {
             return label
           }
           return ""
+
+          verify "passes its clock on" {
+            ("a", "2026-01-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001") == "a"
+            ("b", "2026-06-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001") == "b"
+            ("c", "2000-01-01T00:00:00Z") == Name("c")
+          }
         }
 
         pure Name(label: String): String
+        {
+          return label
+
           verify "names" {
             ("x") == "x"
           }
-        {
-          return label
         }
         """;
 

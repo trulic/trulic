@@ -40,11 +40,12 @@ public sealed class DocsFolderTests : IDisposable
         module Test.Docs.Page
 
         pure Twice(n: Integer): Integer
+        {
+          return n * 2
+
           verify "doubles its input" {
             (3) == 6
           }
-        {
-          return n * 2
         }
         """;
 

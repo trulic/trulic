@@ -155,6 +155,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.TraitJoin",
         "docs/language-reference.md#Docs.TypeCases",
         "docs/language-reference.md#Docs.UnionMachine",
+        "docs/language-reference.md#Docs.VerificationLayout",
         "docs/language-reference.md#Docs.Verify.Limit",
         "docs/language-reference.md#Docs.Wrapping",
         "docs/language-reference.md#Shop.Shipping",
@@ -432,6 +433,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.TypeCases", 6),
         // §3.6.1's union machine (#744): the review path and two refusals.
         ("docs/language-reference.md#Docs.UnionMachine", 4),
+        ("docs/language-reference.md#Docs.VerificationLayout", 1),
         ("docs/language-reference.md#Docs.Verify.Limit", 2),
         ("docs/language-reference.md#Docs.Wrapping", 2),
         ("docs/language-reference.md#Shop.Shipping", 4),
@@ -658,8 +660,8 @@ public class DocsSnippetsCompilationTests
         // entirely. A synthetic block is what can fail: it holds `emit` and the
         // rows fixed, and varies only the opt-out.
         const string markdown =
-            "```trulic emit\nmodule Docs.Runs\n\npure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true; }\n```\n\n"
-            + "```trulic emit no-verify\nmodule Docs.OptedOut\n\npure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true; }\n```\n";
+            "```trulic emit\nmodule Docs.Runs\n\npure F(): Boolean\n{\n  return true;\n\n  verify \"holds\" { () == true }\n}\n```\n\n"
+            + "```trulic emit no-verify\nmodule Docs.OptedOut\n\npure F(): Boolean\n{\n  return true;\n\n  verify \"holds\" { () == true }\n}\n```\n";
 
         var snippets = DocSnippetExtractor.Extract("docs/synthetic.md", markdown);
         Assert.Equal(2, snippets.Count);
@@ -681,7 +683,7 @@ public class DocsSnippetsCompilationTests
         // this either way, since no block carries the flag at all.
         const string markdown =
             "```trulic emit no-verify\nmodule Docs.NoRows\n```\n\n"
-            + "```trulic no-verify\nmodule Docs.NotEmitted\n\npure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true; }\n```\n";
+            + "```trulic no-verify\nmodule Docs.NotEmitted\n\npure F(): Boolean\n{\n  return true;\n\n  verify \"holds\" { () == true }\n}\n```\n";
 
         var snippets = DocSnippetExtractor.Extract("docs/synthetic.md", markdown);
         Assert.Equal(2, snippets.Count);

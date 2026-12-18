@@ -33,11 +33,12 @@ public class RejectsClauseQualifiedOwnerLspTests
             pure F(n: Integer): Integer
               rejects {{clause}}
               check n > 0 rejects Low
+            {
+              return n
+
               verify "f" {
                 (1) == 1
               }
-            {
-              return n
             }
             """);
         return workspace;

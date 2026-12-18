@@ -20,11 +20,12 @@ public sealed class ConstantProofTests
         const ApprovalLimit: Integer = Doubled(BaseLimit)
 
         pure Doubled(n: Integer): Integer
+        {
+          return n * 2
+
           verify "doubles" {
             (3) == 6
           }
-        {
-          return n * 2
         }
         """;
 
@@ -34,16 +35,20 @@ public sealed class ConstantProofTests
         import Demo.Limits as L { ApprovalLimit }
 
         pure NeedsApproval(total: Integer): Boolean
+        {
+          return total > L.ApprovalLimit
+
           verify "the limit" {
             (19) == false
             (20) == false
             (21) == true
           }
-        {
-          return total > L.ApprovalLimit
         }
 
         pure Escalates(total: Integer): Boolean
+        {
+          return total > ApprovalLimit
+
           verify "far from the limit" {
             (10) == false
             (30) == true
@@ -51,8 +56,6 @@ public sealed class ConstantProofTests
           verify "above the limit escalates" forall (total) where total > 20 {
             (total) == true
           }
-        {
-          return total > ApprovalLimit
         }
         """;
 
@@ -123,30 +126,32 @@ public sealed class ConstantProofTests
                 const ApprovalLimit: Integer = Doubled(10)
 
                 pure Doubled(n: Integer): Integer
-                  verify "doubles" {
-                    (2) == 4
-                  }
                 {
                   if (n > 5) {
                     return n * 2
                   }
                   return n + n
+
+                  verify "doubles" {
+                    (2) == 4
+                  }
                 }
 
                 pure NeedsApproval(total: Integer): Boolean
+                {
+                  return total > ApprovalLimit
+
                   verify "the limit" {
                     {{first}}
                     {{second}}
                   }
-                {
-                  return total > ApprovalLimit
                 }
                 """);
 
             var run = VerifyRunner.RunFiles([file]);
 
             Assert.Equal(
-                ["TRULIC3005 10:14"],
+                ["TRULIC3005 7:14"],
                 run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
                     .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}"));
             Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));

@@ -38,11 +38,12 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
 
         pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
           rejects DaylightSavingFault
+        {
+          return local.at(zone)
+
           verify "a label a zone names one instant for" {
             (LocalDateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm")) == Instant("2026-06-11T00:30:00Z")
           }
-        {
-          return local.at(zone)
         }
         """;
 
@@ -52,6 +53,9 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
 
         pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
           rejects DaylightSavingFault
+        {
+          return local.at(zone)
+
           verify "a label a zone names one instant for" {
             (LocalDateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm")) == Instant("2026-06-11T00:30:00Z")
             (LocalDateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
@@ -59,8 +63,6 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
             (LocalDateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
               rejects DaylightSavingFault.AmbiguousByDaylightSaving
           }
-        {
-          return local.at(zone)
         }
         """;
 

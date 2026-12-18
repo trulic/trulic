@@ -37,36 +37,40 @@ shape Box<T> {
 pure Guarded(a: Account): Integer
   rejects Account.Overdrawn
   check a.Balance <= 100 rejects Account.Overdrawn
+{
+  return a.Balance
+
   verify "reads" {
     (Account { Balance: 3, Limit: 0 }) == 3
     (Account { Balance: 200, Limit: 0 }) rejects Account.Overdrawn
   }
-{
-  return a.Balance
 }
 
 pure Main(h: Holder, _s: Slot, _b: Box<Account>, n: Integer): Integer
+{
+  return h.Main.Balance + n
+
   verify "reads" {
     (Holder { Main: Account { Balance: 3, Limit: 0 }, Spare: None, Plain: 1 }, Slot.Vacant, Box { Items: [] }, 1) == 4
   }
-{
-  return h.Main.Balance + n
 }
 
 pure Ranks(xs: List<Account>): Integer
+{
+  return xs.map(a => Read(a)).Length
+
   verify "ranks" {
     ([Account { Balance: 3, Limit: 0 }]) == 1
   }
-{
-  return xs.map(a => Read(a)).Length
 }
 
 pure Read(a: Account): Integer
+{
+  return a.Balance
+
   verify "reads" {
     (Account { Balance: 3, Limit: 0 }) == 3
   }
-{
-  return a.Balance
 }
 
 // An alias that names itself through a map: its walk is a local function
@@ -74,17 +78,19 @@ pure Read(a: Account): Integer
 type Pile: Map<Account, Pile>
 
 pure Depth(p: Pile): Integer
+{
+  return p.Length
+
   verify "counts" {
     (Map { }) == 0
   }
-{
-  return p.Length
 }
 
 pure Plain(n: Integer): Integer
+{
+  return n
+
   verify "returns" {
     (1) == 1
   }
-{
-  return n
 }

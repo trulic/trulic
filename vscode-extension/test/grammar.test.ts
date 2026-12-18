@@ -296,7 +296,7 @@ describe("grammar coverage (drift regression)", () => {
     "error Broken {\n Bad\n",
     "enum Broken {\n First\n",
     "pure Broken(n: Integer,\n",
-    "pure Broken(n: Integer): Integer\n verify \"row\" {\n (1) == 1\n",
+    "pure Broken(n: Integer): Integer {\n return n;\n verify \"row\" {\n (1) == 1\n",
     "pure Broken(n: Integer): Integer {\n return n;\n",
     "pure Broken(n: Integer): Integer {\n let values = [\n",
   ])("recovers at a private declaration after %s", prefix => {

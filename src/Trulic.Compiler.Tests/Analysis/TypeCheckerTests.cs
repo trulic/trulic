@@ -15,11 +15,14 @@ public class TypeCheckerTests
             pure F(x: Integer): Integer
               rejects E
               check x > 0 rejects E.Bad with { Total: x }
+            {
+              return x
+
               verify "values" {
                 (1) == 1
                 (0) rejects E.Bad
               }
-            { return x }
+            }
             """));
         Assert.Equal(("TRULIC2010", DiagnosticSeverity.Error, 5, 23),
             (error.Code, error.Severity, error.Location.Line, error.Location.Column));
@@ -72,14 +75,17 @@ public class TypeCheckerTests
             pure Describe(x: Integer): String
               rejects F
               check x > -10 rejects F.Far
+            {
+              return "a"
+
               verify "far" {
                 (0) == "a"
                 (-10) rejects F.Far
               }
-            { return "a" }
+            }
             type A: Integer check value > 0 rejects value == 0 ? Describe(value) : "negative"
             """), d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(("TRULIC2141", 11, 54), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal(("TRULIC2141", 14, 54), (error.Code, error.Location.Line, error.Location.Column));
         Assert.Equal("Alias 'A' calls 'Describe' (which rejects 'F') in its rejection, which is lowered as a value "
             + "and cannot carry the call's effect; call a function that neither rejects nor emits", error.Message);
     }
@@ -104,17 +110,23 @@ public class TypeCheckerTests
     [InlineData("""
         shape Box<T, T> { Item: T }
         pure F(b: Box<Integer, String>): Integer
+        {
+          return b.Item
+
           verify "field" { (Box<Integer, String> { Item: 1 }) == 1 }
-        { return b.Item }
+        }
         """)]
     [InlineData("""
         union Box<T, T> { Empty, Full(V: T) }
         pure F(b: Box<Integer, String>): Integer
+        {
+          return match b { Full(v) => v, Empty => 2 }
+
           verify "payload" {
             (Box.Empty) == 2
             (Box.Full(1)) == 1
           }
-        { return match b { Full(v) => v, Empty => 2 } }
+        }
         """)]
     [InlineData("shape Box<T, T> { Item: T }\nshape Index { Items: Map<Box<Integer, String>, Integer> }")]
     [InlineData("union Box<T, T> { Empty, Full(V: T) }\nshape Index { Items: Map<Box<Integer, String>, Integer> }")]
@@ -1410,7 +1422,7 @@ public class TypeCheckerTests
     [InlineData("trait Holder {\n  V: Subject\n}", 4, 6)]
     [InlineData("pure Use(): Integer {\n  let v: Subject = 1\n  return 1\n}", 4, 10)]
     [InlineData("pure Use(): Integer {\n  let v = Subject { Amount: 1 }\n  return 1\n}", 4, 11)]
-    [InlineData("pure Use(n: Integer): Integer\n  verify \"p\" forall (s: Subject) {\n    (1) == 1\n  }\n{\n  return n\n}", 4, 25)]
+    [InlineData("pure Use(n: Integer): Integer\n{\n  return n\n\n  verify \"p\" forall (s: Subject) {\n    (1) == 1\n  }\n}", 7, 25)]
     [InlineData("union S {\n  A\n}\n\nshape Door {\n  Status: S\n\n  transitions on Status {\n    Go(s: Subject) {\n      A => A\n    }\n  }\n}", 11, 11)]
     public void AnUndeclaredNameInAnyTypePosition_IsUndefinedType(string body, int line, int column)
     {
@@ -1690,9 +1702,10 @@ public class TypeCheckerTests
 
             contextual Echo(moment: String): String
               using [Moment]
-              verify "ok" { ("ok", Moment: "2026-01-20T00:00:00Z") == "ok" }
             {
               return moment
+
+              verify "ok" { ("ok", Moment: "2026-01-20T00:00:00Z") == "ok" }
             }
             """)]);
         var capError = Assert.Single(capCollision.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
@@ -1704,9 +1717,10 @@ public class TypeCheckerTests
             module Probe
 
             pure Echo(reason: String, reason: String): String
-              verify "ok" { ("ok", "ok") == "ok" }
             {
               return reason
+
+              verify "ok" { ("ok", "ok") == "ok" }
             }
             """)]);
         var dupError = Assert.Single(repeated.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
@@ -1749,9 +1763,10 @@ public class TypeCheckerTests
 
             contextual Echo(text: String): String
               using [Moment]
-              verify "ok" { ("ok", Moment: "2026-01-20T00:00:00Z") == "ok" }
             {
               return text
+
+              verify "ok" { ("ok", Moment: "2026-01-20T00:00:00Z") == "ok" }
             }
             """)]);
         Assert.Empty(clean.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));

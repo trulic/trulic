@@ -1,5 +1,5 @@
 {
-  "version": "0.56",
+  "version": "0.57",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -125,7 +125,7 @@
                         "entry": "Seat_rows",
                         "kind": "row"
                       },
-                      "line": 13,
+                      "line": 16,
                       "column": 21,
                       "result": {
                         "kind": "notRun"
@@ -283,7 +283,7 @@
                       "entry": "Take_own",
                       "kind": "row"
                     },
-                    "line": 5,
+                    "line": 8,
                     "column": 18,
                     "result": {
                       "kind": "notRun"
@@ -374,7 +374,7 @@
   ],
   "trackers": {},
   "revision": {
-    "sourceDigest": "880a41f989569f5e9e7291742fbb0fd7966afd500c43d1f498de35ab3d31a3ff",
+    "sourceDigest": "9ad5ef9280beda1427196cf0f30b1a28b00a88e3f5ba47303556369c04022850",
     "logicDigest": "72cbbb645c1232bda761a9f90c7a62efbae5e7f53d01d3b84d1ac9cb42495c12",
     "toolchain": "1.0.0.0"
   }

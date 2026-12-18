@@ -28,22 +28,22 @@ public class LandingQuickFixTests
         var other = newline == "\n" ? "\r\n" : "\n";
         var lines = Source.ReplaceLineEndings("\n").Split('\n');
         var source = lines[0] + newline + string.Join(other, lines.Skip(1));
-        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(10, 18)),
+        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(7, 18)),
             a => a.Title.StartsWith(declare ? "Declare" : "Handle", StringComparison.Ordinal));
         var edits = Assert.Single(action.Edit!.DocumentEdits()).Value.ToArray();
         Assert.Equal(declare ? 2 : 1, edits.Length);
         string expected;
         if (declare)
         {
-            Assert.Equal([(6, 0, 6, 0), (8, 0, 8, 0)],
+            Assert.Equal([(6, 0, 6, 0), (12, 0, 12, 0)],
                 edits.Select(e => (e.Range.Start.Line, e.Range.Start.Character, e.Range.End.Line, e.Range.End.Character)));
-            expected = source.Replace("  verify \"rows\" {", $"  rejects WireId.OutOfRange{newline}  verify \"rows\" {{", StringComparison.Ordinal)
-                .Replace($"  }}{other}{{", $"    (-1) rejects WireId.OutOfRange{newline}  }}{other}{{", StringComparison.Ordinal);
+            expected = source.Replace($"pure Bare(i: Integer): Integer{other}{{", $"pure Bare(i: Integer): Integer{other}  rejects WireId.OutOfRange{newline}{{", StringComparison.Ordinal)
+                .Replace($"    (1) == 1{other}  }}", $"    (1) == 1{other}    (-1) rejects WireId.OutOfRange{newline}  }}", StringComparison.Ordinal);
         }
         else
         {
             var edit = Assert.Single(edits);
-            Assert.Equal((10, 18, 10, 19),
+            Assert.Equal((7, 18, 7, 19),
                 (edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character));
             expected = source.Replace("  let w: WireId = i",
                 $"  let w: WireId = match WireId(i) {{{newline}    WireId.OutOfRange => 0{newline}    landed => landed{newline}  }}", StringComparison.Ordinal);
@@ -52,7 +52,7 @@ public class LandingQuickFixTests
         Assert.Equal(expected, result);
         AssertBuildsMatching(result, declare ? Array.Empty<Action<string>>() : [
             MissingWireIdBoundaryMatching("value >= 0", v => v < 0),
-            actual => Assert.Equal("TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 0` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested", actual)]);
+            actual => Assert.Equal("TRULIC3005 9:5 Bare: arm `WireId.OutOfRange => 0` (line 9) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested", actual)]);
     }
 
     [Theory]
@@ -69,17 +69,17 @@ public class LandingQuickFixTests
         var (sourceLf, expectedLf) = placement switch
         {
             "rows" => (
-                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"v\" {\n    (1) == 1\n  }\n{ return n }",
-                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"v\" {\n    (1) == 1\n    (2) == 2\n  }\n{ return n }"),
+                "module Test.Insert\npure Echo(n: Integer): Integer\n{\n  return n\n\n  verify \"v\" {\n    (1) == 1\n  }\n}",
+                "module Test.Insert\npure Echo(n: Integer): Integer\n{\n  return n\n\n  verify \"v\" {\n    (1) == 1\n    (2) == 2\n  }\n}"),
             "inline rows" => (
-                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"v\" { (1) == 1 }\n{ return n }",
-                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"v\" { (1) == 1\n    (2) == 2\n  }\n{ return n }"),
+                "module Test.Insert\npure Echo(n: Integer): Integer\n{\n  return n\n\n  verify \"v\" { (1) == 1 }\n}",
+                "module Test.Insert\npure Echo(n: Integer): Integer\n{\n  return n\n\n  verify \"v\" {\n    (1) == 1\n    (2) == 2\n  }\n}"),
             "body" => (
                 "module Test.Insert\npure Echo(n: Integer): Integer\n{ return n }",
-                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"boundary\" {\n    (2) == 2\n  }\n{ return n }"),
+                "module Test.Insert\npure Echo(n: Integer): Integer\n{\n  return n\n\n  verify \"boundary\" {\n    (2) == 2\n  }\n}"),
             _ => (
                 "module Test.Insert\npure Echo(n: Integer): Integer { return n }",
-                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"boundary\" {\n    (2) == 2\n  }\n{ return n }"),
+                "module Test.Insert\npure Echo(n: Integer): Integer {\n  return n\n\n  verify \"boundary\" {\n    (2) == 2\n  }\n}"),
         };
         var source = sourceLf.ReplaceLineEndings(newline);
         var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source);
@@ -114,7 +114,7 @@ public class LandingQuickFixTests
         var edit = VerifyRowInsertion.For(tree, function, "(2) == 2");
         Assert.NotNull(edit);
         var protocolEdit = LspTextEdits.From(tree.Lines, edit.Value);
-        Assert.Equal((0, 49, 0, 50, "\n  verify \"boundary\" {\n    (2) == 2\n  }\n"),
+        Assert.Equal((0, 51, 0, 62, "\n  return n\n\n  verify \"boundary\" {\n    (2) == 2\n  }\n}"),
             ((int)protocolEdit.Range.Start.Line, (int)protocolEdit.Range.Start.Character,
                 (int)protocolEdit.Range.End.Line, (int)protocolEdit.Range.End.Character, protocolEdit.NewText));
     }
@@ -130,7 +130,7 @@ public class LandingQuickFixTests
         + "3) handle it with `match WireId(i) { WireId.OutOfRange => …  w => … }`; "
         + "4) declare the rejection: `rejects WireId.OutOfRange`.";
 
-    // The landing `i` is on (1-based) line 11, column 19: LSP (10, 18).
+    // The landing `i` is on (1-based) line 8, column 19: LSP (7, 18).
     private const string Source = """
         module Test.Landing
 
@@ -138,12 +138,13 @@ public class LandingQuickFixTests
           check value >= 0 rejects OutOfRange("a wire id is not negative")
 
         pure Bare(i: Integer): Integer
-          verify "rows" {
-            (1) == 1
-          }
         {
           let w: WireId = i
           return w.Value
+
+          verify "rows" {
+            (1) == 1
+          }
         }
         """;
 
@@ -215,7 +216,7 @@ public class LandingQuickFixTests
     }
 
     private static Task<List<CodeAction>> LandingActionsAsync(string message) =>
-        LandingActionsAsync(message, Source, new Position(10, 18));
+        LandingActionsAsync(message, Source, new Position(7, 18));
 
     private static async Task<List<CodeAction>> LandingActionsAsync(string message, string source, Position at)
     {
@@ -308,13 +309,21 @@ public class LandingQuickFixTests
             Assert.True(witnessPredicate(long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)));
         };
 
+    /// <summary>A body that opens on the signature line moves below the new clause.</summary>
     [Theory]
-    [InlineData("\n")]
-    [InlineData("\r\n")]
-    public async Task DeclaringTheRejection_AddsTheClauseAndTheWitnessRow(string newline)
+    [InlineData("\n", false)]
+    [InlineData("\r\n", false)]
+    [InlineData("\n", true)]
+    [InlineData("\r\n", true)]
+    public async Task DeclaringTheRejection_AddsTheClauseAndTheWitnessRow(string newline, bool braceOnSignature)
     {
-        var source = Source.ReplaceLineEndings(newline);
-        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(10, 18)), a => a.Title.StartsWith("Declare", StringComparison.Ordinal));
+        var written = braceOnSignature
+            ? Source.Replace("pure Bare(i: Integer): Integer\n{", "pure Bare(i: Integer): Integer {", StringComparison.Ordinal)
+            : Source;
+        Assert.NotEqual(braceOnSignature, written == Source);
+        var source = written.ReplaceLineEndings(newline);
+        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(braceOnSignature ? 6 : 7, 18)),
+            a => a.Title.StartsWith("Declare", StringComparison.Ordinal));
 
         Assert.Equal("Declare `rejects WireId.OutOfRange` on Bare and add the row `(-1) rejects WireId.OutOfRange`", action.Title);
         Assert.Equal(
@@ -326,13 +335,14 @@ public class LandingQuickFixTests
 
             pure Bare(i: Integer): Integer
               rejects WireId.OutOfRange
+            {
+              let w: WireId = i
+              return w.Value
+
               verify "rows" {
                 (1) == 1
                 (-1) rejects WireId.OutOfRange
               }
-            {
-              let w: WireId = i
-              return w.Value
             }
             """.ReplaceLineEndings(newline),
             Apply(source, action));
@@ -345,7 +355,7 @@ public class LandingQuickFixTests
     public async Task HandlingTheRejection_WrapsTheValueInAMatch(string newline)
     {
         var source = Source.ReplaceLineEndings(newline);
-        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(10, 18)), a => a.Title.StartsWith("Handle", StringComparison.Ordinal));
+        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(7, 18)), a => a.Title.StartsWith("Handle", StringComparison.Ordinal));
 
         Assert.Equal("Handle `WireId.OutOfRange`: wrap `i` in `match WireId(…)`", action.Title);
         Assert.Equal(
@@ -356,21 +366,22 @@ public class LandingQuickFixTests
               check value >= 0 rejects OutOfRange("a wire id is not negative")
 
             pure Bare(i: Integer): Integer
-              verify "rows" {
-                (1) == 1
-              }
             {
               let w: WireId = match WireId(i) {
                 WireId.OutOfRange => 0
                 landed => landed
               }
               return w.Value
+
+              verify "rows" {
+                (1) == 1
+              }
             }
             """.ReplaceLineEndings(newline),
             Apply(source, action));
         AssertBuildsMatching(Apply(source, action),
             MissingWireIdBoundaryMatching("value >= 0", v => v < 0),
-            actual => Assert.Equal("TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 0` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested", actual));
+            actual => Assert.Equal("TRULIC3005 9:5 Bare: arm `WireId.OutOfRange => 0` (line 9) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested", actual));
     }
 
     [Theory]
@@ -385,7 +396,7 @@ public class LandingQuickFixTests
         var message = Counterexample.Replace("`value >= 0`", "`value > 0`", StringComparison.Ordinal)
             .Replace("it can be -1", "it can be 0", StringComparison.Ordinal);
 
-        var action = Assert.Single(await LandingActionsAsync(message, source, new Position(10, 18)),
+        var action = Assert.Single(await LandingActionsAsync(message, source, new Position(7, 18)),
             a => a.Title.StartsWith("Handle", StringComparison.Ordinal));
         var fixedSource = Apply(source, action);
 
@@ -394,7 +405,7 @@ public class LandingQuickFixTests
             $"  let w: WireId = match WireId(i) {{{newline}    WireId.OutOfRange => 1{newline}    landed => landed{newline}  }}", StringComparison.Ordinal), fixedSource);
         AssertBuildsMatching(fixedSource,
             MissingWireIdBoundaryMatching("value > 0", v => v <= 0),
-            actual => Assert.Equal("TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 1` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested", actual));
+            actual => Assert.Equal("TRULIC3005 9:5 Bare: arm `WireId.OutOfRange => 1` (line 9) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested", actual));
     }
 
     [Theory]
@@ -410,18 +421,19 @@ public class LandingQuickFixTests
               check value rejects IsOff("the switch is on")
 
             pure Lit(b: Boolean): Boolean
-              verify "rows" {
-                (true) == true
-              }
             {
               let o: On = b
               return o.Value
+
+              verify "rows" {
+                (true) == true
+              }
             }
             """.ReplaceLineEndings(newline);
         const string message =
             "`b` may not be a valid On: Z3 found it can be false, which fails `value` (On.IsOff).";
 
-        var action = Assert.Single(await LandingActionsAsync(message, source, new Position(10, 14)),
+        var action = Assert.Single(await LandingActionsAsync(message, source, new Position(7, 14)),
             a => a.Title.StartsWith("Handle", StringComparison.Ordinal));
         var fixedSource = Apply(source, action);
 
@@ -430,7 +442,7 @@ public class LandingQuickFixTests
             $"  let o: On = match On(b) {{{newline}    On.IsOff => true{newline}    landed => landed{newline}  }}", StringComparison.Ordinal), fixedSource);
         AssertBuilds(fixedSource,
             "TRULIC3005 4:9 On: the false side of check `value` (line 4) is reached by no verify row. The inputs (value = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state",
-            "TRULIC3005 12:5 Lit: arm `On.IsOff => true` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
+            "TRULIC3005 9:5 Lit: arm `On.IsOff => true` (line 9) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
     }
 
     [Theory]
@@ -451,18 +463,19 @@ public class LandingQuickFixTests
 
             pure Both(i: Integer): Integer
               rejects Small.TooBig
-              verify "rows" {
-                (1) == 2
-                (11) rejects Small.TooBig
-              }
             {
               let s: Small = i
               let w: WireId = i
               return s.Value + w.Value
+
+              verify "rows" {
+                (1) == 2
+                (11) rejects Small.TooBig
+              }
             }
             """.ReplaceLineEndings(newline);
 
-        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(16, 18)),
+        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(12, 18)),
             a => a.Title.StartsWith("Declare", StringComparison.Ordinal));
         var fixedSource = Apply(source, action);
 
@@ -494,18 +507,19 @@ public class LandingQuickFixTests
 
             pure Both(i: Integer): Integer
               rejects Small.TooBig // the small channel
-              verify "rows" {
-                (1) == 2
-                (11) rejects Small.TooBig
-              }
             {
               let s: Small = i
               let w: WireId = i
               return s.Value + w.Value
+
+              verify "rows" {
+                (1) == 2
+                (11) rejects Small.TooBig
+              }
             }
             """.ReplaceLineEndings(newline);
 
-        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(16, 18)),
+        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(12, 18)),
             a => a.Title.StartsWith("Declare", StringComparison.Ordinal));
 
         var lines = new Trulic.Compiler.Syntax.Tree.LineMap(source);
@@ -553,12 +567,13 @@ public class LandingQuickFixTests
 
             pure Bare(i: Integer): Integer
               rejects WireId.OutOfRange
-              verify "boundary" {
-                (-1) rejects WireId.OutOfRange
-              }
             {
               let w: WireId = i
               return w.Value
+
+              verify "boundary" {
+                (-1) rejects WireId.OutOfRange
+              }
             }
             """.ReplaceLineEndings(newline),
             Apply(source, action));
@@ -579,17 +594,18 @@ public class LandingQuickFixTests
               check value >= 0 rejects OutOfRange("a wire id is not negative")
 
             pure Pair(i: Integer, k: Integer): Integer
-              verify "rows" {
-                (1, 2) == 1
-              }
             {
               let w: WireId = i
               return w.Value
+
+              verify "rows" {
+                (1, 2) == 1
+              }
             }
             """;
 
         var actions = await LandingActionsAsync(message + "\nRemedies, in order: 4) declare the rejection: `rejects WireId.OutOfRange`.",
-            source, new Position(10, 18));
+            source, new Position(7, 18));
 
         Assert.DoesNotContain(actions, a => a.Title.StartsWith("Declare", StringComparison.Ordinal));
     }
@@ -613,9 +629,9 @@ public class LandingQuickFixTests
 
     [Theory]
     // The source at the diagnostic is not the value the message names.
-    [InlineData(10, 17)]
+    [InlineData(7, 17)]
     // The position is past the line, or before the file.
-    [InlineData(10, 30)]
+    [InlineData(7, 30)]
     [InlineData(40, 0)]
     public async Task ASourceThatIsNotTheValue_GetsNoHandleFix(int line, int character)
     {
@@ -634,10 +650,10 @@ public class LandingQuickFixTests
         var reading = LandingQuickFixes.Read(Counterexample)!;
 
         var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(Source);
-        Assert.Null(LandingQuickFixes.WrapInMatch(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), module, 11, 19, reading));
+        Assert.Null(LandingQuickFixes.WrapInMatch(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), module, 8, 19, reading));
         Assert.Null(LandingQuickFixes.WrapInMatch(tree, SourceModule.Parse(Source), 11, 19,
             reading with { Alias = "Elsewhere" }));
-        Assert.NotNull(LandingQuickFixes.WrapInMatch(tree, SourceModule.Parse(Source), 11, 19, reading));
+        Assert.NotNull(LandingQuickFixes.WrapInMatch(tree, SourceModule.Parse(Source), 8, 19, reading));
     }
 
     [Fact]
@@ -652,11 +668,12 @@ public class LandingQuickFixTests
               check value >= 0 rejects OutOfRange("a wire id is not negative")
 
             pure Wires(i: Integer): List<WireId>
+            {
+              return [1, 2].map(x => WireId(i))
+
               verify "rows" {
                 (1) == [1, 1]
               }
-            {
-              return [1, 2].map(x => WireId(i))
             }
             """;
         const string message =
@@ -664,7 +681,7 @@ public class LandingQuickFixTests
             + "Remedies, in order: 1) guard the landing with `if (i >= 0) { … }`; "
             + "2) handle it with `match WireId(i) { WireId.OutOfRange => …  w => … }`.";
 
-        var actions = await LandingActionsAsync(message, source, new Position(10, 32));
+        var actions = await LandingActionsAsync(message, source, new Position(7, 32));
 
         Assert.NotEmpty(actions);
 

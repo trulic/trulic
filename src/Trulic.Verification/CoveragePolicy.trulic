@@ -42,7 +42,20 @@ pure EvidenceOf(
   bySample: Boolean,
   byUnverified: Boolean,
   dead: Boolean
-): OutcomeEvidence
+): OutcomeEvidence {
+  if (byRow) {
+    return OutcomeEvidence.ByExample
+  } else if (byProof) {
+    return OutcomeEvidence.ByProofOnly
+  } else if (bySample) {
+    return OutcomeEvidence.SampledOnly
+  } else if (byUnverified) {
+    return OutcomeEvidence.UnverifiedOnly
+  } else if (dead) {
+    return OutcomeEvidence.Dead
+  }
+  return OutcomeEvidence.Unestablished
+
   verify "Evidence precedence over every combination" {
     (byRow: true, byProof: true, bySample: true, byUnverified: true, dead: true) == OutcomeEvidence.ByExample
     (byRow: true, byProof: true, bySample: true, byUnverified: true, dead: false) == OutcomeEvidence.ByExample
@@ -77,24 +90,17 @@ pure EvidenceOf(
     (byRow: false, byProof: false, bySample: false, byUnverified: false, dead: true) == OutcomeEvidence.Dead
     (byRow: false, byProof: false, bySample: false, byUnverified: false, dead: false) == OutcomeEvidence.Unestablished
   }
-{
-  if (byRow) {
-    return OutcomeEvidence.ByExample
-  } else if (byProof) {
-    return OutcomeEvidence.ByProofOnly
-  } else if (bySample) {
-    return OutcomeEvidence.SampledOnly
-  } else if (byUnverified) {
-    return OutcomeEvidence.UnverifiedOnly
-  } else if (dead) {
-    return OutcomeEvidence.Dead
-  }
-  return OutcomeEvidence.Unestablished
 }
 
 /// Whether a coverage report counts an outcome or a line with this
 /// evidence as covered: what ran, ran.
-pure CountsInReport(evidence: OutcomeEvidence): Boolean
+pure CountsInReport(evidence: OutcomeEvidence): Boolean {
+  return match evidence {
+    Dead => false
+    Unestablished => false
+    _ => true
+  }
+
   verify "Report credit per evidence kind" {
     (OutcomeEvidence.ByExample) == true
     (OutcomeEvidence.ByProofOnly) == true
@@ -103,17 +109,18 @@ pure CountsInReport(evidence: OutcomeEvidence): Boolean
     (OutcomeEvidence.Dead) == false
     (OutcomeEvidence.Unestablished) == false
   }
-{
-  return match evidence {
-    Dead => false
-    Unestablished => false
-    _ => true
-  }
 }
 
 /// Whether evidence of this kind meets a coverage obligation. An Unverified
 /// row meets none: a crash is no evidence of the outcome's result.
-pure MeetsObligation(evidence: OutcomeEvidence): Boolean
+pure MeetsObligation(evidence: OutcomeEvidence): Boolean {
+  return match evidence {
+    ByExample => true
+    ByProofOnly => true
+    SampledOnly => true
+    _ => false
+  }
+
   verify "Obligation credit per evidence kind" {
     (OutcomeEvidence.ByExample) == true
     (OutcomeEvidence.ByProofOnly) == true
@@ -121,12 +128,5 @@ pure MeetsObligation(evidence: OutcomeEvidence): Boolean
     (OutcomeEvidence.UnverifiedOnly) == false
     (OutcomeEvidence.Dead) == false
     (OutcomeEvidence.Unestablished) == false
-  }
-{
-  return match evidence {
-    ByExample => true
-    ByProofOnly => true
-    SampledOnly => true
-    _ => false
   }
 }

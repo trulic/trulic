@@ -34,11 +34,12 @@ public sealed class ModuleConstantTests
         const Fig: Integer = 7
 
         pure Doubled(n: Integer): Integer
+        {
+          return n * 2
+
           verify "doubles" {
             (3) == 6
           }
-        {
-          return n * 2
         }
         """;
 
@@ -66,11 +67,12 @@ public sealed class ModuleConstantTests
             const ViaHelper: Integer = Helper()
 
             pure Helper(): Integer
+            {
+              return ViaHelper + 1
+
               verify "helper" {
                 () == 1
               }
-            {
-              return ViaHelper + 1
             }
 
             shape Band {
@@ -86,7 +88,7 @@ public sealed class ModuleConstantTests
                 "TRULIC2210 3:1 Constant 'A' reads itself: A → B → A",
                 "TRULIC2210 5:1 Constant 'B' reads itself: B → A → B",
                 "TRULIC2210 7:1 Constant 'ViaHelper' reads itself: ViaHelper → Helper → ViaHelper",
-                "TRULIC2210 22:1 Constant 'Wide' reads itself: Wide → Wide",
+                "TRULIC2210 23:1 Constant 'Wide' reads itself: Wide → Wide",
             ],
             errors.Where(d => d.Code is DiagnosticCodes.ConstantCycle or DiagnosticCodes.ConstantWithoutValue).Select(Show));
     }
@@ -121,21 +123,23 @@ public sealed class ModuleConstantTests
             pure MayFail(n: Integer): Integer
               rejects Problem
               check n > 0 rejects Problem.Fail
+            {
+              return n
+
               verify "may fail" {
                 (1) == 1
                 (0) rejects Problem.Fail
               }
-            {
-              return n
             }
 
             contextual Stamp(): Instant
               using [Moment]
+            {
+              return Moment
+
               verify "stamp" {
                 () == "2026-01-01T00:00:00Z"
               }
-            {
-              return Moment
             }
             """);
 
@@ -218,11 +222,12 @@ public sealed class ModuleConstantTests
             const Fig: Integer = 3
 
             pure Sum(): Integer
+            {
+              return ApprovalLimit + L.ApprovalLimit + Demo.Limits.ApprovalLimit + Fig + L.Fig
+
               verify "sum" {
                 () == 20 + 20 + 20 + 3 + 7
               }
-            {
-              return ApprovalLimit + L.ApprovalLimit + Demo.Limits.ApprovalLimit + Fig + L.Fig
             }
             """);
 
@@ -246,11 +251,12 @@ public sealed class ModuleConstantTests
             const Width: Integer = K.Reverse.Length
 
             pure Local(n: Integer): Boolean
+            {
+              return n == C.Value.Length && n == K.Reverse.Length && n == Width
+
               verify "local" {
                 (3) == true
               }
-            {
-              return n == C.Value.Length && n == K.Reverse.Length && n == Width
             }
             """, """
             module Demo.Reads
@@ -258,11 +264,12 @@ public sealed class ModuleConstantTests
             import Demo.Codes as K { C }
 
             pure Imported(n: Integer): Boolean
+            {
+              return n == K.C.Value.Length && n == Demo.Codes.C.Value.Length && n == C.Value.Length
+
               verify "imported" {
                 (3) == true
               }
-            {
-              return n == K.C.Value.Length && n == Demo.Codes.C.Value.Length && n == C.Value.Length
             }
             """);
 
@@ -278,30 +285,32 @@ public sealed class ModuleConstantTests
             import Demo.Limits as L { ApprovalLimit }
 
             pure LeftOut(): Integer
+            {
+              return L.Other + Other + Demo.Limits.Other
+
               verify "left out" {
                 () == 3
               }
-            {
-              return L.Other + Other + Demo.Limits.Other
             }
 
             pure Private(): Integer
+            {
+              return L.Hidden + Hidden + Demo.Limits.Hidden
+
               verify "private" {
                 () == 15
               }
-            {
-              return L.Hidden + Hidden + Demo.Limits.Hidden
             }
             """);
 
         Assert.Equal(
             [
-                "TRULIC2002 10:10 'L.Other' names no constant: 'L' is a module qualifier, and the module it names declares no constant 'Other' this module can see, or the import's list does not name it.",
-                "TRULIC2002 10:20 Value 'Other' is not defined",
-                "TRULIC2002 10:28 'Demo.Limits.Other' names no constant: 'Demo.Limits' is a module qualifier, and the module it names declares no constant 'Other' this module can see, or the import's list does not name it.",
-                "TRULIC2002 18:10 'L.Hidden' names no constant: 'L' is a module qualifier, and the module it names declares no constant 'Hidden' this module can see, or the import's list does not name it.",
-                "TRULIC2002 18:21 Value 'Hidden' is not defined",
-                "TRULIC2002 18:30 'Demo.Limits.Hidden' names no constant: 'Demo.Limits' is a module qualifier, and the module it names declares no constant 'Hidden' this module can see, or the import's list does not name it.",
+                "TRULIC2002 16:10 'L.Hidden' names no constant: 'L' is a module qualifier, and the module it names declares no constant 'Hidden' this module can see, or the import's list does not name it.",
+                "TRULIC2002 16:21 Value 'Hidden' is not defined",
+                "TRULIC2002 16:30 'Demo.Limits.Hidden' names no constant: 'Demo.Limits' is a module qualifier, and the module it names declares no constant 'Hidden' this module can see, or the import's list does not name it.",
+                "TRULIC2002 7:10 'L.Other' names no constant: 'L' is a module qualifier, and the module it names declares no constant 'Other' this module can see, or the import's list does not name it.",
+                "TRULIC2002 7:20 Value 'Other' is not defined",
+                "TRULIC2002 7:28 'Demo.Limits.Other' names no constant: 'Demo.Limits' is a module qualifier, and the module it names declares no constant 'Other' this module can see, or the import's list does not name it.",
             ],
             errors.Select(Show).Order(StringComparer.Ordinal));
     }
@@ -337,16 +346,17 @@ public sealed class ModuleConstantTests
             const L: Pair = Pair { Other: 100 }
 
             pure Reads(n: Integer): Boolean
+            {
+              return n < L.Other || n < L.BaseLimit
+
               verify "reads" {
                 (1) == true
               }
-            {
-              return n < L.Other || n < L.BaseLimit
             }
             """);
 
         Assert.Equal(
-            ["TRULIC2123 16:31 Member 'BaseLimit' is not declared for this value"],
+            ["TRULIC2123 13:31 Member 'BaseLimit' is not declared for this value"],
             errors.Select(Show));
     }
 
@@ -359,11 +369,12 @@ public sealed class ModuleConstantTests
             const Limit: Integer = 1
 
             pure Limit(): Integer
+            {
+              return 1
+
               verify "limit" {
                 () == 1
               }
-            {
-              return 1
             }
             """);
 
@@ -393,11 +404,12 @@ public sealed class ModuleConstantTests
             const Ratio: Rational = 7 / Zero
 
             pure PlusOne(n: Integer): Integer
+            {
+              return n + 1
+
               verify "adds one" {
                 (2) == 3
               }
-            {
-              return n + 1
             }
             """);
 

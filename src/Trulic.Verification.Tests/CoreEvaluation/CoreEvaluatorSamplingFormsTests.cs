@@ -21,11 +21,12 @@ public sealed class CoreEvaluatorSamplingFormsTests
           }
 
         pure Pick(n: Integer): Integer
+        {
+          return n
+
           verify "identity" {
             (1) == 1
           }
-        {
-          return n
         }
         """);
 
@@ -41,11 +42,14 @@ public sealed class CoreEvaluatorSamplingFormsTests
 
         pure Make(first: Integer): Positive
           rejects Positive.NonPositive
+        {
+          return Positive { First: first }
+
           verify "construction" {
             (1) is { First: == 1 }
             (0) rejects Positive.NonPositive
           }
-        { return Positive { First: first } }
+        }
         """);
 
     private static void AssertRunsAsEmitted(string source)

@@ -93,8 +93,8 @@ public partial class CodegenPathParityTests
         "module Demo.Billing\n\n" +
         "shape Invoice {\n  Amount: Integer\n\n  example Sample {\n    Amount: 100\n  }\n}\n\n" +
         "pure Doubled(invoice: Invoice): Integer\n" +
-        "  verify \"doubles the amount\" {\n    (Invoice.Sample) == 200\n  }\n" +
-        "{\n  return invoice.Amount + invoice.Amount;\n}\n";
+        "{\n  return invoice.Amount + invoice.Amount;\n\n" +
+        "  verify \"doubles the amount\" {\n    (Invoice.Sample) == 200\n  }\n}\n";
 
     // ---------------------------------------------------------------------
     // Tests
@@ -190,9 +190,12 @@ public partial class CodegenPathParityTests
         const string source = """
             module Test.Metrics
             pure Pick(b: Boolean): Integer
+            {
+              return b ? 1 : 0
+
               verify "both" { (true) == 1
                 (false) == 0 }
-            { return b ? 1 : 0 }
+            }
             """;
         var config = "{\"complexity\":{\"max\":1}" + (severity is null ? "" : ",\"diagnostics\":{\"TRULIC3023\":\"" + severity + "\"}") + "}";
         var (_, diagnostics) = RunGenerator([(Path: "/g/Ceiling.trulic", Source: source)], (Path: "/g/trulic.json", Source: config));
@@ -208,8 +211,11 @@ public partial class CodegenPathParityTests
             module Incomplete
             union State { A, B }
             pure Pick(s: State): Integer
+            {
+              return match s { A => 1 }
+
               verify "a" { (State.A) == 1 }
-            { return match s { A => 1 } }
+            }
             """;
         var input = new[] { (Path: "/g/Incomplete.trulic", Source: source) };
         var (cli, cliDiagnostics) = RunCliEmit(input, TrulicProjectConfig.Empty);
@@ -302,8 +308,8 @@ public partial class CodegenPathParityTests
         const string src =
             "module Demo.RowLabels\n\n" +
             "pure Add(left: Integer, right: Integer): Integer\n" +
-            "  verify \"row\" {\n    (1, 2) == 3\n  }\n" +
-            "{\n  return left + right;\n}\n";
+            "{\n  return left + right;\n\n" +
+            "  verify \"row\" {\n    (1, 2) == 3\n  }\n}\n";
         var input = new[] { (Path: "/g/Guard.trulic", Source: src) };
 
         // Baseline (no config): the suggestion is reported below error severity.
@@ -332,8 +338,8 @@ public partial class CodegenPathParityTests
     private const string ClaimOnlySource =
         "module Demo.ClaimOnly\n\n" +
         "pure Same(n: Integer): Integer\n" +
-        "  verify \"identity\" forall (n: Integer) {\n    (n) == n\n  }\n" +
-        "{\n  return n;\n}\n";
+        "{\n  return n;\n\n" +
+        "  verify \"identity\" forall (n: Integer) {\n    (n) == n\n  }\n}\n";
 
     [Fact]
     public void MissingSuccessRow_StopsBothPathsDespiteOverride()

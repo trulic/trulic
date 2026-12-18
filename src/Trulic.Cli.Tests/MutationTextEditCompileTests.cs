@@ -32,11 +32,14 @@ public sealed class MutationTextEditCompileTests : IDisposable
         var variants = Measure("""
             module Probe.CommentedScale
             pure Scale(x: Decimal): Rational
+            {
+              return x*/* scale */2.0
+
               verify "scale" {
                 (1.0) == 2.0
                 (3.0) == 6.0
               }
-            { return x*/* scale */2.0 }
+            }
             """);
 
         var swap = Assert.Single(variants, v => v["Edit"]!.GetValue<string>() == "* -> /");
@@ -53,13 +56,14 @@ public sealed class MutationTextEditCompileTests : IDisposable
         var variants = Measure(string.Join(lineEnd,
             "module Probe.CommentedScale",
             "pure Scale(x: Decimal): Rational",
+            "{",
+            "  return x*/* outer",
+            "/* end */2.0;",
+            "",
             "  verify \"scale\" {",
             "    (1.0) == 2.0",
             "    (3.0) == 6.0",
             "  }",
-            "{",
-            "  return x*/* outer",
-            "/* end */2.0;",
             "}"));
 
         var swap = Assert.Single(variants);
@@ -78,19 +82,21 @@ public sealed class MutationTextEditCompileTests : IDisposable
             enum Status { Ready, Pending }
 
             pure Choose(a: Status, b: Status): Status
+            {
+              return a
+
               verify "choose" {
                 (Ready, Pending) == Ready
               }
-            {
-              return a
             }
 
             pure WithReady(a: Status): Status
+            {
+              return a.Choose(Ready)
+
               verify "with ready" {
                 (Pending) == Pending
               }
-            {
-              return a.Choose(Ready)
             }
             """);
 
@@ -104,11 +110,14 @@ public sealed class MutationTextEditCompileTests : IDisposable
         var variants = Measure("""
             module Probe.RoundedOne
             pure Round(x: Decimal): Rational
+            {
+              return x * 1.0 rounded HalfUp to 1
+
               verify "round" {
                 (1.25) == 1.3
                 (2.04) == 2.0
               }
-            { return x * 1.0 rounded HalfUp to 1 }
+            }
             """, expectedExit: 1);
 
         var swap = Assert.Single(variants, v => v["Edit"]!.GetValue<string>() == "* -> /");

@@ -251,24 +251,26 @@ public class SemanticScalingBenchmarks
         module {{ModuleOf(index)}}
 
         pure Add{{index}}(amount: Integer): Integer
+        {
+          return amount + 1
+
           verify "add" {
             (0) == 1
             (5) == 6
           }
-        {
-          return amount + 1
         }
 
         pure Compute{{index}}(a: Integer, b: Integer): Integer
-          verify "both branches" {
-            (a: 3, b: 1) == 4
-            (a: 1, b: 2) == 2
-          }
         {
           if (a > b) {
             return a + b
           } else {
             return a * b
+          }
+
+          verify "both branches" {
+            (a: 3, b: 1) == 4
+            (a: 1, b: 2) == 2
           }
         }
         """;

@@ -42,12 +42,10 @@ shape Order : Billable {
 
 /// Cross-module trait polymorphism: Order satisfies Billable (declared in
 /// Examples.Core), so Core's ApplyDiscount accepts it as-is.
-pure DiscountedTotal(order: Order, rate: Rate): Money
-  verify "10% off a draft order" {
-    (Order.Draft, 0.10) == 108.00
-  }
-{
+pure DiscountedTotal(order: Order, rate: Rate): Money {
   return ApplyDiscount(order, rate)
+
+  verify "10% off a draft order" { (Order.Draft, 0.10) == 108.00 }
 }
 
 // -----------------------------------------------------------------------------
@@ -71,6 +69,19 @@ error OrderError {
 contextual SubmitOrder(order: Order): Order
   rejects OrderError
   using [Moment]
+{
+  match order.Status {
+    Draft => {
+      emit OrderEvent.OrderSubmitted {
+        OrderId: order.Id
+        CustomerId: order.CustomerId
+        At: Moment
+      }
+      return order with { Status: OrderStatus.Submitted }
+    }
+    _ => reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }
+  }
+
   verify "Submit emits OrderSubmitted" {
     (Order.Draft, Moment: "2026-01-20T12:00:00Z") == Order.Draft with {
       Status: OrderStatus.Submitted
@@ -84,18 +95,6 @@ contextual SubmitOrder(order: Order): Order
   }
   verify "Submitting an order that is not a draft is refused" {
     (Order.Submitted, Moment: "2026-01-20T12:00:00Z") rejects OrderError.InvalidStateTransition
-  }
-{
-  match order.Status {
-    Draft => {
-      emit OrderEvent.OrderSubmitted {
-        OrderId: order.Id
-        CustomerId: order.CustomerId
-        At: Moment
-      }
-      return order with { Status: OrderStatus.Submitted }
-    }
-    _ => reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }
   }
 }
 

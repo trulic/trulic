@@ -1,7 +1,9 @@
 module Test.Forall
 
-pure Identity(n: Integer): Integer
+pure Identity(n: Integer): Integer {
+  return n
+
   verify "bad-type" forall (raw:) {
     (raw) == raw
   }
-{ return n; }
+}

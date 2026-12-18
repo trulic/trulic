@@ -12,7 +12,7 @@ public class ObligationCodeLensProviderTests
     [Fact]
     public async Task LiveCodeLens_UsesVerifiedCallerRejections_AndDoesNotSuggestAHelperRow()
     {
-        var source = "module Lens.Private\n\nerror Fault { Bad }\n\nprivate pure Helper(n: Integer): Integer\n  rejects Fault\n  check n > 0 rejects Fault.Bad\n{ return n }\n\npure Caller(n: Integer): Integer\n  rejects Fault\n  verify \"caller\" {\n    (1) == 1\n    (0) rejects Fault.Bad\n  }\n{ return Helper(n) }\n";
+        var source = "module Lens.Private\n\nerror Fault { Bad }\n\nprivate pure Helper(n: Integer): Integer\n  rejects Fault\n  check n > 0 rejects Fault.Bad\n{ return n }\n\npure Caller(n: Integer): Integer\n  rejects Fault\n{\n  return Helper(n)\n\n  verify \"caller\" {\n    (1) == 1\n    (0) rejects Fault.Bad\n  }\n}\n";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         using var coordinator = new LiveVerificationCoordinator(new QuietPublisher(), configuredSeverities: null);
@@ -75,11 +75,12 @@ public class ObligationCodeLensProviderTests
             module Test.Obligations
 
             pure Twice(n: Integer): Integer
+            {
+              return n * 2
+
               verify "rows" {
                 (2) == 4
               }
-            {
-              return n * 2
             }
 
             pure Twice(n: Integer): Integer
@@ -90,8 +91,8 @@ public class ObligationCodeLensProviderTests
 
         Assert.Equal(
             [
-                new ObligationCodeLens("Twice", 3, 1, "Happy paths 1/1", 4, 4),
-                new ObligationCodeLens("Twice", 11, 1, "Happy paths 0/1", 11, 0),
+                new ObligationCodeLens("Twice", 3, 1, "Happy paths 1/1", 7, 4),
+                new ObligationCodeLens("Twice", 12, 1, "Happy paths 0/1", 14, 0),
             ],
             lenses);
     }
@@ -108,14 +109,15 @@ public class ObligationCodeLensProviderTests
             import Test.Absent { Marker }
 
             pure Asks(n: Marker, p: Boolean, q: Boolean): Integer
-              verify "rows" {
-                (Marker.A, true, true) == 1
-              }
             {
               return match n {
                 true => 1
                 false => 2
                 _ when p && q => 3
+              }
+
+              verify "rows" {
+                (Marker.A, true, true) == 1
               }
             }
             """);
@@ -136,23 +138,20 @@ public class ObligationCodeLensProviderTests
 
             pure Covered(n: Integer): Integer
               rejects SizeError
-              verify "rows" {
-                (5) == 5
-                (0) rejects SizeError.TooSmall
-              }
             {
               if (n < 1) {
                 reject SizeError.TooSmall
               }
               return n
-            }
 
-            pure Missing(n: Integer): Integer
-              rejects SizeError
               verify "rows" {
                 (5) == 5
                 (0) rejects SizeError.TooSmall
               }
+            }
+
+            pure Missing(n: Integer): Integer
+              rejects SizeError
             {
               if (n < 1) {
                 reject SizeError.TooSmall
@@ -161,6 +160,11 @@ public class ObligationCodeLensProviderTests
                 reject SizeError.TooLarge
               }
               return n
+
+              verify "rows" {
+                (5) == 5
+                (0) rejects SizeError.TooSmall
+              }
             }
 
             pure Bare(n: Integer): Integer
@@ -172,11 +176,11 @@ public class ObligationCodeLensProviderTests
         Assert.Equal(
             [
                 // Met: a click goes to the first row that covers it.
-                new ObligationCodeLens("Covered", 8, 1, "Happy paths 1/1 · Rejections 1/1", 10, 4),
+                new ObligationCodeLens("Covered", 8, 1, "Happy paths 1/1 · Rejections 1/1", 16, 4),
                 // Unmet: to where the next row goes, the end of the last block.
-                new ObligationCodeLens("Missing", 21, 1, "Happy paths 1/1 · Rejections 1/2 (missing: TooLarge)", 25, 0),
-                // No block: to where a new block goes, before the body.
-                new ObligationCodeLens("Bare", 37, 1, "Happy paths 0/1", 37, 0),
+                new ObligationCodeLens("Missing", 22, 1, "Happy paths 1/1 · Rejections 1/2 (missing: TooLarge)", 35, 0),
+                // No block: to where a new block goes, before the body's closing brace.
+                new ObligationCodeLens("Bare", 39, 1, "Happy paths 0/1", 41, 0),
             ],
             lenses);
     }

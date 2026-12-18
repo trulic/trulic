@@ -31,15 +31,16 @@ public sealed class DecisionResultProofTests : IDisposable
         module Example.Pause
 
         pure MayPause(ended: Boolean): Boolean
+        {
+          return {{(form == "table"
+              ? $"table (ended) {{\n    (false) => {whenActive}\n    (true) => true\n  }}"
+              : $"match ended {{\n    false => {whenActive}\n    true => true\n  }}")}}
+
           verify "both schedules" {
             (false) == {{whenActive}}
             (true) == true
           }
           {{claims}}
-        {
-          return {{(form == "table"
-              ? $"table (ended) {{\n    (false) => {whenActive}\n    (true) => true\n  }}"
-              : $"match ended {{\n    false => {whenActive}\n    true => true\n  }}")}}
         }
         """;
 
@@ -102,6 +103,11 @@ public sealed class DecisionResultProofTests : IDisposable
         module Audit.Bands
 
         pure Fee(rush: Boolean, kg: Integer): Integer
+        {
+          return {{(form == "table"
+              ? $"table (rush, kg) {{\n    (true, _) => {first}\n    (_, <= 20) => 5\n    (_, _) => 12\n  }}"
+              : $"match rush {{\n    true => {first}\n    false => kg <= 20 ? 5 : 12\n  }}")}}
+
           verify "rates" {
             (true, 20) == {{first}}
             (false, 20) == 5
@@ -113,10 +119,6 @@ public sealed class DecisionResultProofTests : IDisposable
           verify "the first row wins where two rows hold" forall (kg) where kg <= 20 {
             (true, kg) == 15
           }
-        {
-          return {{(form == "table"
-              ? $"table (rush, kg) {{\n    (true, _) => {first}\n    (_, <= 20) => 5\n    (_, _) => 12\n  }}"
-              : $"match rush {{\n    true => {first}\n    false => kg <= 20 ? 5 : 12\n  }}")}}
         }
         """;
 
@@ -150,6 +152,11 @@ public sealed class DecisionResultProofTests : IDisposable
             }
 
             pure Ready(s: Status, rush: Boolean): Boolean
+            {
+              return {{(form == "table"
+                  ? "table (s, rush) {\n    (Draft, _) => false\n    (Paid, _) => true\n    (Sent, _) => true\n  }"
+                  : "match s {\n    Draft => false\n    Paid => true\n    Sent => true\n  }")}}
+
               verify "three" {
                 (Status.Draft, true) == false
                 (Status.Paid, false) == true
@@ -158,10 +165,6 @@ public sealed class DecisionResultProofTests : IDisposable
               verify "a draft is never ready" forall (rush) {
                 (Status.Draft, rush) == false
               }
-            {
-              return {{(form == "table"
-                  ? "table (s, rush) {\n    (Draft, _) => false\n    (Paid, _) => true\n    (Sent, _) => true\n  }"
-                  : "match s {\n    Draft => false\n    Paid => true\n    Sent => true\n  }")}}
             }
             """);
 
@@ -175,17 +178,18 @@ public sealed class DecisionResultProofTests : IDisposable
             module Audit.Gap
 
             pure Fee(kg: Integer): Integer
+            {
+              return table (kg) {
+                (< 0) => 1
+                (> 0) => 2
+              }
+
               verify "rates" {
                 (-1) == 1
                 (1) == 2
               }
               verify "negative" forall (kg) where kg < 0 {
                 (kg) == 1
-              }
-            {
-              return table (kg) {
-                (< 0) => 1
-                (> 0) => 2
               }
             }
             """);
@@ -207,16 +211,17 @@ public sealed class DecisionResultProofTests : IDisposable
             module Example.Pause
 
             pure MayPause(active: Boolean, ended: Boolean): Boolean
+            {
+              return table (active, ended) {
+                (_, true) => true
+                (_, false) => false
+              }
+
               verify "an active schedule" {
                 (true, false) == false
               }
               verify "an ended schedule pauses" forall (active) {
                 (active, true) == true
-              }
-            {
-              return table (active, ended) {
-                (_, true) => true
-                (_, false) => false
               }
             }
             """.ReplaceLineEndings("\n"));
@@ -235,14 +240,15 @@ public sealed class DecisionResultProofTests : IDisposable
         module Audit.Band
 
         pure Fee(kg: Integer): Integer
-          verify "rates" {
-        {{rows}}
-          }
         {
           return table (kg) {
             (<= 20) => 5
             (>= 20) => 12
           }
+
+            verify "rates" {
+          {{rows}}
+            }
         }
         """;
 

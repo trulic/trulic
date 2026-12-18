@@ -80,6 +80,37 @@ internal static class SurfaceRulesAnalyzer
         return diagnostics;
     }
 
+    /// <summary>TRULIC2212: verification between a function's signature and its body. Its fix moves the blocks
+    /// into the body (<see cref="VerificationLayout"/>).</summary>
+    internal static IEnumerable<Diagnostic> VerificationBeforeBody(ParsedModule module)
+    {
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            yield break;
+        foreach (var function in syntax.Declarations.OfType<FunctionDeclarationSyntax>())
+        {
+            if (function.VerificationBeforeBody is not [var first, ..]
+                || first.ChildToken(TokenKind.Verify) is not { } keyword)
+                continue;
+            var changes = VerificationLayout.Plan(function);
+            yield return new Diagnostic(
+                DiagnosticCodes.VerificationBeforeBody,
+                $"the verification of `{function.Name}` comes before its body; a function's verification belongs last inside its body",
+                DiagnosticSeverity.Error,
+                keyword.Location)
+            {
+                Length = keyword.Span.Length,
+                Label = "verification before the body",
+                Help = "move each `verify` block after the body's statements, before its closing `}`; `trulic compile fix` moves them",
+                Fix = changes.Count == 0
+                    ? null
+                    : new SourceFix(
+                        "Move the verification into the body",
+                        [.. changes.Select(change => new SourceChange(
+                            tree.GetLocation(change.Span.Start), tree.GetLocation(change.Span.End), change.NewText))]),
+            };
+        }
+    }
+
     internal static IEnumerable<Diagnostic> TableRowWidths(ParsedModule module) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
             ? TableRowWidths(syntax)

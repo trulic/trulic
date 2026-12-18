@@ -34,6 +34,8 @@ public sealed class TransitionsBlockSyntax : SyntaxView
 
     public IReadOnlyList<ForallBlockSyntax> ForallBlocks => _forallBlocks ??= Children<ForallBlockSyntax>(SyntaxKind.VerifyForallBlock);
 
+    public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
+
     /// <summary>The state after <c>init</c>, or null.</summary>
     public string? InitState => Child(SyntaxKind.InitState)?.ChildToken(TokenKind.TypeIdentifier)?.Value;
 

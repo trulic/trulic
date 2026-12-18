@@ -18,15 +18,16 @@ public class SourceFixLineBreakTests
             error E { Bad }
             pure F(n: Integer): Integer
                 rejects E
-                verify "f" {
-                    (1) == 1
-                    (7) rejects E.Bad
-                }
             {
                 if (n == 7) {
                     reject E.Bad
                 }
                 return n
+
+                verify "f" {
+                    (1) == 1
+                    (7) rejects E.Bad
+                }
             }
             """;
 
@@ -39,12 +40,13 @@ public class SourceFixLineBreakTests
             pure F(n: Integer): Integer
                 rejects E
                 check n != 7 rejects E.Bad
+            {
+                return n
+
                 verify "f" {
                     (1) == 1
                     (7) rejects E.Bad
                 }
-            {
-                return n
             }
             """.ReplaceLineEndings(lineBreak), result.Output);
     }
@@ -119,20 +121,24 @@ public class SourceFixLineBreakTests
             error E { Neg }
             pure Risky(n: Integer): Integer
               rejects E
+            {
+              if (n < 0) { reject E.Neg } return n
+
               verify "risky" {
                 (1) == 1
                 (-1) rejects E.Neg
               }
-            { if (n < 0) { reject E.Neg } return n }
+            }
             pure Host(n: Integer): Integer
-              verify "host" {
-                (1) == 2
-              }
             {
               let r = Risky(n)
               return match r {
                 Neg => 0
                 v => v + 1
+              }
+
+              verify "host" {
+                (1) == 2
               }
             }
             """;

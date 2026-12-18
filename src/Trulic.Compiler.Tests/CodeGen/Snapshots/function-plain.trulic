@@ -4,9 +4,10 @@ module Snapshot.Functions
 // only — no `rejects`, no `emit`.
 
 pure Add(a: Integer, b: Integer): Integer
+{
+  return a + b
+
   verify "sums its operands" {
     (2, 3) == 5
   }
-{
-  return a + b
 }

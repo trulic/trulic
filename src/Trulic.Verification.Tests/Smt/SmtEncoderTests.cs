@@ -44,9 +44,10 @@ public class SmtEncoderTests
               return n
             }
             pure Keep(n: Integer): Integer
-              verify "value" forall (n) { (n) {{clause}} }
             {
               return n
+
+              verify "value" forall (n) { (n) {{clause}} }
             }
             """);
         Assert.Equal(expected, result.Outcome);
@@ -64,11 +65,12 @@ public class SmtEncoderTests
             pure Keep(n: Integer): Integer
               rejects E
               check n >= 0 rejects E.Negative
+            {
+              return n
+
               verify "previous" forall (n) where n >= 0 {
                 (n) is { {{predicate}} }
               }
-            {
-              return n
             }
             """);
         Assert.Equal(expected, result.Outcome);
@@ -85,11 +87,12 @@ public class SmtEncoderTests
 module T
 
 pure Zero(n: Integer): Integer
+{
+  return n
+
   verify ""zero is zero"" forall (n) where n == 0 {
     (n) == 0
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -105,11 +108,12 @@ pure Zero(n: Integer): Integer
 module T
 
 pure Id(x: Decimal): Decimal
+{
+  return x
+
   verify ""divide by one is identity"" forall (x) {
     (x) == x / 1.0
   }
-{
-  return x
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -132,11 +136,12 @@ pure Id(x: Decimal): Decimal
 module T
 
 pure Ratio(n: Integer): Decimal
+{
+  return n / 1
+
   verify ""at least a half"" forall (n) where n >= 1 {
     (n) >= 0.5
   }
-{
-  return n / 1
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -162,11 +167,12 @@ shape Order {
 }
 
 pure DoubleRate(o: Order): Decimal
+{
+  return o.Rate * 2.0
+
   verify ""rate doubled is never one"" forall (o) {
     (o) != 1.0
   }
-{
-  return o.Rate * 2.0
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -187,11 +193,12 @@ shape Order {
 }
 
 pure HalfRate(o: Order): Decimal
+{
+  return o.Rate
+
   verify ""a rate between zero and one is below one"" forall (o) where o.Rate > 0.0 && o.Rate < 1.0 {
     (o) < 1.0
   }
-{
-  return o.Rate
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -211,11 +218,12 @@ pure HalfRate(o: Order): Decimal
             }
 
             pure DoubleField(o: Order): Integer
+            {
+              return o.{{fieldName}} * 2
+
               verify "doubled integer is never one" forall (o) where o.{{fieldName}} >= -1000 && o.{{fieldName}} <= 1000 {
                 (o) != 1
               }
-            {
-              return o.{{fieldName}} * 2
             }
             """);
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, trueClaim.Outcome);
@@ -228,11 +236,12 @@ pure HalfRate(o: Order): Decimal
             }
 
             pure DoubleField(o: Order): Integer
+            {
+              return o.{{fieldName}} * 2
+
               verify "doubled integer is never two" forall (o) where o.{{fieldName}} >= -1000 && o.{{fieldName}} <= 1000 {
                 (o) != 2
               }
-            {
-              return o.{{fieldName}} * 2
             }
             """);
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, falseClaim.Outcome);
@@ -252,11 +261,12 @@ pure HalfRate(o: Order): Decimal
 module T
 
 pure Sum9(a: Integer, b: Integer, c: Integer, d: Integer, e: Integer, f: Integer, g: Integer, h: Integer, i: Integer): Integer
+{
+  return a + b + c + d + e + f + g + h + i
+
   verify ""sum is always one"" forall (a, b, c, d, e, f, g, h, i) {
     (a, b, c, d, e, f, g, h, i) == 1
   }
-{
-  return a + b + c + d + e + f + g + h + i
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -288,11 +298,12 @@ module T
 pure G(y: Integer): Integer { return y + n }
 
 pure F(n: Integer): Integer
+{
+  return G(n)
+
   verify ""leak"" forall (n) {
     (n) == G(n)
   }
-{
-  return G(n)
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -309,11 +320,12 @@ pure F(n: Integer): Integer
 module T
 
 pure BigConst(n: Integer): Integer
+{
+  return n
+
   verify ""big literal"" forall (n) where n == 3000000000 {
     (n) == 3000000000
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -326,11 +338,12 @@ pure BigConst(n: Integer): Integer
 module T
 
 pure Pass(x: Decimal): Decimal
+{
+  return x
+
   verify ""bounded"" forall (x) where x >= 0.0 {
     (x) >= 0.0
   }
-{
-  return x
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -343,11 +356,12 @@ pure Pass(x: Decimal): Decimal
 module T
 
 pure AlwaysTrue(b: Boolean): Boolean
+{
+  return true
+
   verify ""or with true"" forall (b) {
     (b) == (b || true)
   }
-{
-  return true
 }
 ");
         // (b) -> AlwaysTrue returns `true`; (true) == (b || true) is always true.
@@ -361,11 +375,12 @@ pure AlwaysTrue(b: Boolean): Boolean
 module T
 
 pure Not(b: Boolean): Boolean
+{
+  return !b
+
   verify ""not false is true"" forall (b) where b == false {
     (b) == true
   }
-{
-  return !b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -382,11 +397,12 @@ pure Not(b: Boolean): Boolean
 module T
 
 pure SubZero(n: Integer): Integer
+{
+  return n - 0
+
   verify ""minus zero is identity"" forall (n) {
     (n) == n
   }
-{
-  return n - 0
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -399,11 +415,12 @@ pure SubZero(n: Integer): Integer
 module T
 
 pure Mul(a: Integer, b: Integer): Integer
+{
+  return a * b
+
   verify ""mul commutes"" forall (a, b) where a >= -1000 && a <= 1000 && b >= -1000 && b <= 1000 {
     (a, b) == b * a
   }
-{
-  return a * b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -416,11 +433,12 @@ pure Mul(a: Integer, b: Integer): Integer
 module T
 
 pure Bump(n: Integer): Integer
+{
+  return n + 1
+
   verify ""successor is distinct"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) != n
   }
-{
-  return n + 1
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -433,11 +451,12 @@ pure Bump(n: Integer): Integer
 module T
 
 pure Bump(n: Integer): Integer
+{
+  return n + 1
+
   verify ""successor is greater"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) > n
   }
-{
-  return n + 1
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -450,11 +469,12 @@ pure Bump(n: Integer): Integer
 module T
 
 pure Cap(x: Decimal): Decimal
+{
+  return x
+
   verify ""cap never exceeds"" forall (x) where x >= 0.0 {
     (x) >= 0.0
   }
-{
-  return x
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -467,11 +487,12 @@ pure Cap(x: Decimal): Decimal
 module T
 
 pure Both(a: Boolean, b: Boolean): Boolean
+{
+  return a && b
+
   verify ""and commutes"" forall (a, b) {
     (a, b) == (b && a)
   }
-{
-  return a && b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -484,11 +505,12 @@ pure Both(a: Boolean, b: Boolean): Boolean
 module T
 
 pure Either(a: Boolean, b: Boolean): Boolean
+{
+  return a || b
+
   verify ""or commutes"" forall (a, b) {
     (a, b) == (b || a)
   }
-{
-  return a || b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -505,11 +527,12 @@ pure Either(a: Boolean, b: Boolean): Boolean
 module T
 
 pure DoubleNeg(n: Integer): Integer
+{
+  return -(-n)
+
   verify ""double negation is identity"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n
   }
-{
-  return -(-n)
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -522,11 +545,12 @@ pure DoubleNeg(n: Integer): Integer
 module T
 
 pure NotNot(b: Boolean): Boolean
+{
+  return !(!b)
+
   verify ""double-not is identity"" forall (b) {
     (b) == b
   }
-{
-  return !(!b)
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -543,11 +567,12 @@ pure NotNot(b: Boolean): Boolean
 module T
 
 pure Clamp(x: Integer): Integer
+{
+  if (x < 0) { return 0 } else { return x }
+
   verify ""clamp is non-negative"" forall (x) {
     (x) >= 0
   }
-{
-  if (x < 0) { return 0 } else { return x }
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -560,12 +585,13 @@ pure Clamp(x: Integer): Integer
 module T
 
 pure DoublePlus(n: Integer): Integer
-  verify ""double-via-let equals plus self"" forall (n) where n >= -1000000000 && n <= 1000000000 {
-    (n) == n + n
-  }
 {
   let d = n + n
   return d
+
+  verify ""double-via-let equals plus self"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+    (n) == n + n
+  }
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -580,11 +606,12 @@ pure DoublePlus(n: Integer): Integer
 module T
 
 pure Abs(n: Integer): Integer
+{
+  if (n < 0) { return 0 - n } else { return n }
+
   verify ""abs is non-negative"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) >= 0
   }
-{
-  if (n < 0) { return 0 - n } else { return n }
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -603,11 +630,12 @@ module T
 pure Helper(n: Integer): Integer { return n + n }
 
 pure Outer(n: Integer): Integer
+{
+  return Helper(n)
+
   verify ""outer matches helper"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
-{
-  return Helper(n)
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -624,13 +652,14 @@ pure Outer(n: Integer): Integer
 module T
 
 pure Identity(n: Integer): Integer
+{
+  return n
+
   verify ""identity holds for many cases"" forall (n) {
     (n) == n
     (n) >= n
     (n) <= n
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -651,11 +680,12 @@ pure Identity(n: Integer): Integer
 module T
 
 pure Pass(x: Integer): Integer
+{
+  return x
+
   verify ""non-negative input passes through unchanged"" forall (x) where x >= 0 {
     (x) >= 0
   }
-{
-  return x
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -675,11 +705,12 @@ pure Pass(x: Integer): Integer
 module T
 
 pure Echo(n: Integer): Integer
+{
+  return n
+
   verify ""mystery is itself"" forall (mystery) {
     (n) == n
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -703,11 +734,12 @@ pure Echo(n: Integer): Integer
 module T
 
 pure Echo(b: Boolean): Boolean
+{
+  return b
+
   verify ""boolean less"" forall (b) {
     (b) < b
   }
-{
-  return b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
@@ -728,11 +760,12 @@ pure Echo(b: Boolean): Boolean
 module T
 
 pure Echo(s: String): String
+{
+  return s
+
   verify ""string less"" forall (s) {
     (s) < s
   }
-{
-  return s
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
@@ -755,11 +788,12 @@ pure Echo(s: String): String
 module T
 
 pure F(b: Boolean): Boolean
+{
+  return b
+
   verify ""bad"" forall (b) {
     (b) == (b + b)
   }
-{
-  return b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -777,11 +811,12 @@ pure F(b: Boolean): Boolean
 module T
 
 pure Pair(a: Integer, b: Integer): Integer
+{
+  return a + b
+
   verify ""one input but pair has two"" forall (a) {
     (a) == a
   }
-{
-  return a + b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -798,11 +833,12 @@ pure Pair(a: Integer, b: Integer): Integer
 module T
 
 pure Bump(n: Integer): Integer
+{
+  return n + 1
+
   verify ""successor equals self"" forall (n) {
     (n) == n
   }
-{
-  return n + 1
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -826,12 +862,13 @@ pure Bump(n: Integer): Integer
 module T
 
 pure Echo(n: Integer): Integer
+{
+  return n
+
   verify ""rows"" forall (n) where n == 5 {
     (n) == 5
     (n) == 6
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -849,11 +886,12 @@ pure Echo(n: Integer): Integer
 module T
 
 pure Double(n: Integer): Integer
+{
+  return n + n
+
   verify ""double is never four"" forall (n) {
     (n) != 4
   }
-{
-  return n + n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -881,11 +919,12 @@ pure Double(n: Integer): Integer
 module T
 
 pure Id(n: Integer): Integer
+{
+  return n
+
   verify ""identity"" forall (n) {
     (n) == n
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -903,11 +942,12 @@ pure Id(n: Integer): Integer
 module T
 
 pure Add(x: Decimal): Decimal
+{
+  return x + 0.5
+
   verify ""adding zero point five"" forall (x) where x == 0.0 {
     (x) == 0.5
   }
-{
-  return x + 0.5
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -932,11 +972,12 @@ shape Cart {
 }
 
 pure GetTotal(c: Cart): Decimal
+{
+  return c.Total
+
   verify ""getter is projection"" forall (c) {
     (c) == c.Total
   }
-{
-  return c.Total
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -955,11 +996,12 @@ shape Cart {
 }
 
 pure GetCount(c: Cart): Integer
+{
+  return c.Count
+
   verify ""getter is projection"" forall (c) {
     (c) == c.Count
   }
-{
-  return c.Count
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -986,11 +1028,12 @@ shape Bundle {
 }
 
 pure SameTotal(c: Cart, b: Bundle): Boolean
+{
+  return c.Total == b.Total
+
   verify ""identity under both projections"" forall (c, b) where c.Total == b.Total {
     (c, b) == true
   }
-{
-  return c.Total == b.Total
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1014,11 +1057,12 @@ shape Cart {
 }
 
 pure Twice(c: Cart): Integer
+{
+  return c.Total + c.Total
+
   verify ""twice the projection"" forall (c) where c.Total >= -1000 && c.Total <= 1000 {
     (c) == c.Total + c.Total
   }
-{
-  return c.Total + c.Total
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1038,11 +1082,12 @@ module T
 type Rate: Decimal
 
 pure Pass(r: Rate): Rate
+{
+  return r
+
   verify ""rate identity"" forall (r) {
     (r) == r
   }
-{
-  return r
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1061,11 +1106,12 @@ pure Pass(r: Rate): Rate
 module T
 
 pure Echo(n: Integer): Integer
+{
+  return n
+
   verify ""bogus where"" forall (n) where n + 1 {
     (n) == n
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -1091,11 +1137,12 @@ module T
 pure Echo(n: Integer): Integer { return n }
 
 pure F(a: Integer): Integer
+{
+  return a
+
   verify ""too many args"" forall (a) {
     (a) == Echo(a, a)
   }
-{
-  return a
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -1113,11 +1160,12 @@ pure F(a: Integer): Integer
 module T
 
 pure Dec(n: Integer): Integer
+{
+  return n - 1
+
   verify ""predecessor is less"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) < n
   }
-{
-  return n - 1
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1130,11 +1178,12 @@ pure Dec(n: Integer): Integer
 module T
 
 pure Id(n: Integer): Integer
+{
+  return n
+
   verify ""id is le itself"" forall (n) {
     (n) <= n
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1152,11 +1201,12 @@ pure Id(n: Integer): Integer
 module T
 
 pure F(n: Integer): Boolean
+{
+  return n == n
+
   verify ""bad and"" forall (n) {
     (n) == (n && n)
   }
-{
-  return n == n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -1175,11 +1225,12 @@ pure F(n: Integer): Boolean
 module T
 
 pure Id(n: Integer): Integer
+{
+  return n
+
   verify ""x"" forall (n) {
     (n) == n
   }
-{
-  return n
 }
 ");
         var hir = EngineModules.Bind(module);
@@ -1203,11 +1254,12 @@ pure Id(n: Integer): Integer
 module T
 
 pure Abs(n: Integer): Integer
+{
+  return n < 0 ? 0 - n : n
+
   verify ""abs is non-negative"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) >= 0
   }
-{
-  return n < 0 ? 0 - n : n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1226,11 +1278,12 @@ pure Abs(n: Integer): Integer
 module T
 
 pure Idem(b: Boolean): Boolean
+{
+  return b
+
   verify ""eq"" forall (b) {
     (b) == b
   }
-{
-  return b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1247,14 +1300,15 @@ pure Idem(b: Boolean): Boolean
 module T
 
 pure F(n: Integer): Integer
+{
+  return n
+
   verify ""multiple"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n
     (n) >= n
     (n) <= n
     (n) != n + 1
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1275,11 +1329,12 @@ pure Identity(n: Integer): Integer { return n }
 pure DoubleIt(n: Integer): Integer { return n + n }
 
 pure Wrapper(n: Integer): Integer
+{
+  return DoubleIt(n)
+
   verify ""wrapper"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
-{
-  return DoubleIt(n)
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1297,11 +1352,12 @@ pure Wrapper(n: Integer): Integer
 module T
 
 pure Pass(n: Integer): Integer
+{
+  return n
+
   verify ""non-zero passes through"" forall (n) where n != 0 {
     (n) == n
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1314,11 +1370,12 @@ pure Pass(n: Integer): Integer
 module T
 
 pure Pass(n: Integer): Integer
+{
+  return n
+
   verify ""negative inputs"" forall (n) where n < 0 {
     (n) == n
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1331,11 +1388,12 @@ pure Pass(n: Integer): Integer
 module T
 
 pure Pass(n: Integer): Integer
+{
+  return n
+
   verify ""bounded above"" forall (n) where n <= 0 {
     (n) <= 0
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1348,11 +1406,12 @@ pure Pass(n: Integer): Integer
 module T
 
 pure Pass(n: Integer): Integer
+{
+  return n
+
   verify ""positive inputs"" forall (n) where n > 0 {
     (n) > 0
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1365,11 +1424,12 @@ pure Pass(n: Integer): Integer
 module T
 
 pure Pass(a: Integer, b: Integer): Integer
+{
+  return a + b
+
   verify ""both bounded"" forall (a, b) where a >= 0 && a <= 1000000000 && b >= 0 && b <= 1000000000 {
     (a, b) >= 0
   }
-{
-  return a + b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1382,11 +1442,12 @@ pure Pass(a: Integer, b: Integer): Integer
 module T
 
 pure Pass(n: Integer): Integer
+{
+  return n
+
   verify ""partition"" forall (n) where n >= 0 || n < 0 {
     (n) == n
   }
-{
-  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1404,11 +1465,12 @@ pure Pass(n: Integer): Integer
 module T
 
 pure Pass(x: Decimal): Decimal
+{
+  return x
+
   verify ""half"" forall (x) where x == 0.5 {
     (x) == 0.5
   }
-{
-  return x
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1436,11 +1498,12 @@ pure Pass(x: Decimal): Decimal
 module T
 
 pure Id(n: Integer): Integer
+{
+  return n
+
   verify ""one row"" forall (n) {
     (n) == n
   }
-{
-  return n
 }
 ");
         var hir = EngineModules.Bind(module);
@@ -1466,11 +1529,12 @@ pure Inner(n: Integer): Integer { return n + 1 }
 pure Outer(n: Integer): Integer { return Inner(n) + Inner(n) }
 
 pure Wrap(n: Integer): Integer
+{
+  return Outer(n)
+
   verify ""wrap"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n + 2
   }
-{
-  return Outer(n)
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);

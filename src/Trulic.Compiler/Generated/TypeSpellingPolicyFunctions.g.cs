@@ -35,7 +35,7 @@ public static class TypeSpellingPolicyFunctions
     internal static string ForeignSpellingAdvice__Body(string name)
     {
         #line default
-        #line 45 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
+        #line 18 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
         string @__trulic_match_subject0 = name;
         {
             if (@__trulic_match_subject0 is "Int64")
@@ -114,7 +114,7 @@ public static class TypeSpellingPolicyFunctions
     internal static string ArticleOf__Body(string name)
     {
         #line default
-        #line 85 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
+        #line 66 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
         string @__trulic_match_subject1 = name;
         {
             if (@__trulic_match_subject1 is "Boolean")
@@ -193,7 +193,7 @@ public static class TypeSpellingPolicyFunctions
     internal static string ExactRepresentationMember__Body(string name)
     {
         #line default
-        #line 112 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
+        #line 106 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
         string @__trulic_match_subject2 = name;
         {
             if (@__trulic_match_subject2 is "Integer")
@@ -223,7 +223,7 @@ public static class TypeSpellingPolicyFunctions
     internal static string DefaultLiteralType__Body(string kind)
     {
         #line default
-        #line 131 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
+        #line 121 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
         string @__trulic_match_subject3 = kind;
         {
             if (@__trulic_match_subject3 is "String")

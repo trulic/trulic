@@ -26,10 +26,6 @@ public class DeadOutcomeLiveTests
         module M
 
         pure Sign(n: Integer): Integer
-            verify "signs" {
-                (-3) == -1
-                (4) == 1
-            }
         {
             if (n < 0) {
                 return -1
@@ -40,12 +36,17 @@ public class DeadOutcomeLiveTests
                     return 0
                 }
             }
+
+            verify "signs" {
+                (-3) == -1
+                (4) == 1
+            }
         }
 
         """;
 
     private const string Message =
-        "Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it.";
+        "Sign: else branch (line 10) is unreachable: the conditions on lines 5 and 8 leave no input for it. Remove it.";
 
     private sealed class RecordingPublisher : ILiveDecorationPublisher
     {
@@ -58,11 +59,10 @@ public class DeadOutcomeLiveTests
     [InlineData(true)]
     public async Task CodeAfterChain_PublishesTheDeadSpanWithoutAQuickFix(bool shortForm)
     {
-        var source = "module M\npure Pick(n: Integer): Integer\n"
-            + "  verify \"rows\" { (-1) == 1\n (1) == 2 }\n{\n"
+        var source = "module M\npure Pick(n: Integer): Integer\n{\n"
             + "  if (n < 0) {\n    return 1;\n  } else " + (shortForm ? "" : "{\n    ")
             + "if (n >= 0) {\n    return 2;\n  }" + (shortForm ? "" : "\n  }")
-            + "\n  let x = 99;\n  return x;\n}";
+            + "\n  let x = 99;\n  return x;\n\n  verify \"rows\" { (-1) == 1\n (1) == 2 }\n}";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
@@ -75,7 +75,8 @@ public class DeadOutcomeLiveTests
         var outer = Array.FindIndex(lines, l => l.Contains("if (n < 0)", StringComparison.Ordinal)) + 1;
         var inner = Array.FindIndex(lines, l => l.Contains("if (n >= 0)", StringComparison.Ordinal)) + 1;
         var at = Array.FindIndex(lines, l => l.Trim() == "let x = 99;");
-        Assert.Equal((at, 2, lines.Length - 1, 0),
+        // The fade stops after `return x;`, before the verification.
+        Assert.Equal((at, 2, at + 2, 0),
             (dead.Range.Start.Line, dead.Range.Start.Character, dead.Range.End.Line, dead.Range.End.Character));
         Assert.Equal($"Pick: code after the `if` on line {outer} (line {at + 1}) is unreachable: "
             + $"the conditions on lines {outer} and {inner} leave no input for it. Make the last `if` unconditional, then remove the dead code.", dead.Message);
@@ -88,8 +89,9 @@ public class DeadOutcomeLiveTests
     public async Task TerminalFallibleCondition_IsNotUnnecessary()
     {
         var source = "module M\npure Pick(n: Integer, flag: Boolean): Integer\n"
-            + "verify \"rows\" { (-1, true) == 1\n(1, true) == 2\n(0, false) == 0 }\n{\n"
-            + "if (flag) { if (n < 0) { return 1; } else if (n + 1 > 0) { return 2; } }\nreturn 0;\n}";
+            + "{\n"
+            + "if (flag) { if (n < 0) { return 1; } else if (n + 1 > 0) { return 2; } }\nreturn 0;\n"
+            + "verify \"rows\" { (-1, true) == 1\n(1, true) == 2\n(0, false) == 0 }\n}";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
@@ -99,7 +101,7 @@ public class DeadOutcomeLiveTests
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
         Assert.DoesNotContain(DiagnosticTag.Unnecessary, dead.Tags ?? []);
         Assert.Equal(dead.Range.Start, dead.Range.End);
-        Assert.Equal("Pick: false outcome of the `if` on line 7 is unreachable: the condition on line 7 leaves no input that makes it false. Preserve evaluation of the condition when making this branch unconditional.", dead.Message);
+        Assert.Equal("Pick: false outcome of the `if` on line 4 is unreachable: the condition on line 4 leaves no input that makes it false. Preserve evaluation of the condition when making this branch unconditional.", dead.Message);
     }
 
     [Fact]
@@ -116,7 +118,7 @@ public class DeadOutcomeLiveTests
         var dead = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
         Assert.Equal(
-            ("TRULIC3022", Message, OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error, 13, 15),
+            ("TRULIC3022", Message, OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error, 9, 15),
             (dead.Code!.Value.String, dead.Message, dead.Severity, dead.Range.Start.Line, dead.Range.Start.Character));
         // The entry is no obligation: no decoration and no result names it.
         Assert.DoesNotContain(
@@ -142,7 +144,7 @@ public class DeadOutcomeLiveTests
         var dead = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
         Assert.Equal(
-            ("TRULIC3022", Message, OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Warning, 13, 15),
+            ("TRULIC3022", Message, OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Warning, 9, 15),
             (dead.Code!.Value.String, dead.Message, dead.Severity, dead.Range.Start.Line, dead.Range.Start.Character));
 
         workspace.ProjectConfig = Lowered(Trulic.Compiler.Config.ConfigSeverityOverride.None);
@@ -172,9 +174,9 @@ public class DeadOutcomeLiveTests
         string Published() => Whole(Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome));
 
-        Assert.Equal("TRULIC3022 trulic Error (13,15)-(15,9) tags=[Unnecessary] " + Message, Published());
+        Assert.Equal("TRULIC3022 trulic Error (9,15)-(11,9) tags=[Unnecessary] " + Message, Published());
         workspace.ProjectConfig = Lowered(Trulic.Compiler.Config.ConfigSeverityOverride.Warning);
-        Assert.Equal("TRULIC3022 trulic Warning (13,15)-(15,9) tags=[Unnecessary] " + Message, Published());
+        Assert.Equal("TRULIC3022 trulic Warning (9,15)-(11,9) tags=[Unnecessary] " + Message, Published());
         workspace.ProjectConfig = Lowered(Trulic.Compiler.Config.ConfigSeverityOverride.None);
         Assert.DoesNotContain(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome
@@ -264,9 +266,9 @@ public class DeadOutcomeLiveTests
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
         var action = Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator));
-        Assert.Equal("Remove else branch (line 14)", action.Title);
+        Assert.Equal("Remove else branch (line 10)", action.Title);
         var edit = Assert.Single(action.Edit!.DocumentEdits()[DocumentUri.From(Uri)]);
-        Assert.Equal((11, 8, 15, 9, "return 1"),
+        Assert.Equal((7, 8, 11, 9, "return 1"),
             (edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character, edit.NewText));
         // The document it leaves is `trulic compile fix`'s output
         // (CompileFixCommandTests.Default_RemovesADeadOutcome_AndTheLastElseIfBecomesElse).
@@ -274,15 +276,16 @@ public class DeadOutcomeLiveTests
             module M
 
             pure Sign(n: Integer): Integer
-                verify "signs" {
-                    (-3) == -1
-                    (4) == 1
-                }
             {
                 if (n < 0) {
                     return -1
                 } else {
                     return 1
+                }
+
+                verify "signs" {
+                    (-3) == -1
+                    (4) == 1
                 }
             }
 
@@ -304,18 +307,19 @@ public class DeadOutcomeLiveTests
             pure Size(n: Integer): Integer
                 rejects E
                 check n > 10 rejects E.Small
+            {
+                return {{decision}} {
+                    {{first}} => 2
+                    {{middle}} => 1
+                    {{fallback}} => 0
+                }
+
                 verify "sizes" {
                     (12) == 2
                     (10) rejects E.Small
                 }
                 verify "always two" forall (n) where n > 10 {
                     (n) == 2
-                }
-            {
-                return {{decision}} {
-                    {{first}} => 2
-                    {{middle}} => 1
-                    {{fallback}} => 0
                 }
             }
 
@@ -327,7 +331,7 @@ public class DeadOutcomeLiveTests
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
         var diagnostic = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
-        Assert.Equal((19, 8), (diagnostic.Range.Start.Line, diagnostic.Range.Start.Character));
+        Assert.Equal((12, 8), (diagnostic.Range.Start.Line, diagnostic.Range.Start.Character));
         var action = Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator, Uri, diagnostic));
         var edit = Assert.Single(action.Edit!.DocumentEdits()[DocumentUri.From(Uri)]);
         Assert.Equal(source.Replace($"{middle} => 1", "", StringComparison.Ordinal), Apply(source, edit));
@@ -340,11 +344,6 @@ public class DeadOutcomeLiveTests
             module M
 
             pure Pick(n: Integer): Integer
-                verify "signs" {
-                    (-1) == 1
-                    (0) == 2
-                    (8) == 3
-                }
             {
                 if (n < 0) {
                     return 1
@@ -354,17 +353,18 @@ public class DeadOutcomeLiveTests
                     return 2
                 }
                 return 3
+
+                verify "signs" {
+                    (-1) == 1
+                    (0) == 2
+                    (8) == 3
+                }
             }
             """.ReplaceLineEndings("\n");
         var expected = """
             module M
 
             pure Pick(n: Integer): Integer
-                verify "signs" {
-                    (-1) == 1
-                    (0) == 2
-                    (8) == 3
-                }
             {
                 if (n < 0) {
                     return 1
@@ -372,6 +372,12 @@ public class DeadOutcomeLiveTests
                     return 2
                 }
                 return 3
+
+                verify "signs" {
+                    (-1) == 1
+                    (0) == 2
+                    (8) == 3
+                }
             }
             """.ReplaceLineEndings("\n");
         var workspace = new TrulicWorkspace();
@@ -461,14 +467,15 @@ public class DeadOutcomeLiveTests
         import Lib { Quantity }
 
         pure Label(q: Quantity): Integer
-          verify "labels" {
-            (3) == 1
-          }
         {
           if (q <= 0) {
             return 0
           }
           return 1
+
+          verify "labels" {
+            (3) == 1
+          }
         }
 
         """;
@@ -485,7 +492,7 @@ public class DeadOutcomeLiveTests
         var dead = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, AppUri),
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
         Assert.Equal(
-            "Label: then branch (line 10) is unreachable: the condition on line 10 and the checks of `Quantity` leave no input for it. Remove it.",
+            "Label: then branch (line 7) is unreachable: the condition on line 7 and the checks of `Quantity` leave no input for it. Remove it.",
             dead.Message);
         return (workspace, coordinator, dead);
     }
@@ -497,7 +504,7 @@ public class DeadOutcomeLiveTests
         using var owned = coordinator;
 
         var action = Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator, AppUri, dead));
-        Assert.Equal("Remove then branch (line 10)", action.Title);
+        Assert.Equal("Remove then branch (line 7)", action.Title);
     }
 
     [Fact]
@@ -517,7 +524,7 @@ public class DeadOutcomeLiveTests
     private static Task<List<CodeAction>> DeadOutcomeActionsAsync(
         TrulicWorkspace workspace, LiveVerificationCoordinator coordinator)
     {
-        var at = new Position(13, 15);
+        var at = new Position(9, 15);
         return DeadOutcomeActionsAsync(workspace, coordinator, Uri, new LspDiagnostic
         {
             Code = DiagnosticCodes.UnreachableOutcome,

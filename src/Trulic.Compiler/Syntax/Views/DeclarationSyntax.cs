@@ -381,9 +381,36 @@ public sealed class FunctionDeclarationSyntax : DeclarationSyntax
 
     public IReadOnlyList<CheckClauseSyntax> Checks => _checks ??= Children<CheckClauseSyntax>(SyntaxKind.CheckClause);
 
-    public IReadOnlyList<VerifyBlockSyntax> VerifyBlocks => _verifyBlocks ??= Children<VerifyBlockSyntax>(SyntaxKind.VerifyBlock);
+    /// <summary>Every verify block: those before the body, which TRULIC2212 refuses, then those inside it.</summary>
+    public IReadOnlyList<VerifyBlockSyntax> VerifyBlocks => _verifyBlocks ??= Verification<VerifyBlockSyntax>(SyntaxKind.VerifyBlock);
 
-    public IReadOnlyList<ForallBlockSyntax> ForallBlocks => _forallBlocks ??= Children<ForallBlockSyntax>(SyntaxKind.VerifyForallBlock);
+    /// <summary>Every <c>verify … forall</c> block, in the order of <see cref="VerifyBlocks"/>.</summary>
+    public IReadOnlyList<ForallBlockSyntax> ForallBlocks => _forallBlocks ??= Verification<ForallBlockSyntax>(SyntaxKind.VerifyForallBlock);
+
+    /// <summary>The part of the body that runs: from its <c>{</c> to its first verify or <c>forall</c> block, else to
+    /// its <c>}</c>. Null without a body.</summary>
+    public SourceSpan? StatementsSpan =>
+        Body?.Node is not { } body
+            ? null
+            : body.ChildNodes().FirstOrDefault(child => child.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock) is { } first
+                ? new SourceSpan(body.Span.Start, first.FullSpan.Start - body.Span.Start)
+                : body.Span;
+
+    /// <summary>The verify and <c>forall</c> blocks written between the signature and the body of a function
+    /// that has a body, in written order.</summary>
+    public IReadOnlyList<SyntaxNode> VerificationBeforeBody =>
+        Body is null
+            ? []
+            : [.. Node.ChildNodes().Where(child => child.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock)];
+
+    private IReadOnlyList<T> Verification<T>(SyntaxKind kind) where T : SyntaxView
+    {
+        var header = Children<T>(kind);
+        if (Body is not { } body)
+            return header;
+        var inside = ChildrenOf<T>(body.Node, kind);
+        return inside.Count == 0 ? header : header.Count == 0 ? inside : [.. header, .. inside];
+    }
 
     /// <summary>The body, or null for an extern function.</summary>
     public BlockSyntax? Body => Child<BlockSyntax>(SyntaxKind.Block);

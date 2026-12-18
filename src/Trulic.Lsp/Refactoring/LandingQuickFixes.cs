@@ -128,8 +128,8 @@ internal static class LandingQuickFixes
     }
 
     /// <summary>The kind added to the function's <c>rejects</c> clause when that clause starts its line, or a
-    /// new clause line before the function's first clause after its header, or before a body that starts
-    /// its line.</summary>
+    /// new clause line before the function's first clause after its header, or before its body. A body that opens
+    /// on the signature line moves to a line of its own, below the clause.</summary>
     private static TextChange? Clause(SyntaxTree tree, FunctionDeclarationSyntax function, string rejection)
     {
         if (function.Node.ChildNode(SyntaxKind.RejectsClause) is { } clause)
@@ -139,9 +139,13 @@ internal static class LandingQuickFixes
                 : null;
         }
         var header = function.Location.Line;
+        var newline = tree.Lines.LineBreak;
+        var functionIndent = IndentationAt(tree, function.Location);
+        var clauseIndent = function.Checks.Count > 0 && function.Checks[0].Location.Line > header
+            ? IndentationAt(tree, function.Checks[0].Location)
+            : functionIndent + "  ";
         SyntaxElement? next = function.Checks.Select(c => c.Location)
-            .Concat(function.VerifyBlocks.Select(b => b.Location))
-            .Concat(function.ForallBlocks.Select(b => b.Location))
+            .Concat(function.VerificationBeforeBody.Select(b => b.Location))
             .Where(l => l.Line > header)
             .OrderBy(l => l.Line)
             .Select(tree.FindToken)
@@ -149,15 +153,19 @@ internal static class LandingQuickFixes
         if (next is null)
         {
             if (function.Body?.Node.FirstToken() is not { Kind: TokenKind.LBrace } open
-                || open.Location.Line <= header || !SyntaxEdits.StartsLine(open))
+                || function.VerificationBeforeBody.Count > 0 || function.Checks.Count > 0)
                 return null;
+            if (!SyntaxEdits.StartsLine(open))
+            {
+                // `): Integer {` becomes `): Integer`, the clause, and `{` on its own line.
+                if (open.PreviousToken() is not { } before || before.Location.Line != open.Location.Line)
+                    return null;
+                return new TextChange(new SourceSpan(before.Span.End, open.Span.Start - before.Span.End),
+                    $"{newline}{clauseIndent}rejects {rejection}{newline}{functionIndent}");
+            }
             next = open;
         }
-        var functionIndent = IndentationAt(tree, function.Location);
-        var clauseIndent = function.Checks.Count > 0 && function.Checks[0].Location.Line > header
-            ? IndentationAt(tree, function.Checks[0].Location)
-            : functionIndent + "  ";
-        return TextChange.Insert(SyntaxEdits.LineStart(next), $"{clauseIndent}rejects {rejection}{tree.Lines.LineBreak}");
+        return TextChange.Insert(SyntaxEdits.LineStart(next), $"{clauseIndent}rejects {rejection}{newline}");
     }
 
     private static string IndentationAt(SyntaxTree tree, SourceLocation location) =>

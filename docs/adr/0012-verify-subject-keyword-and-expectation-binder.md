@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-07-15
-amended: 2026-10-01
+amended: 2026-12-18
 ---
 
 # Verification rows: `it` subject keyword with tuple sugar; colon is the `is { }` field binder
@@ -36,6 +36,9 @@ mixed three assertion grammars with no rule for which applies (#383).
 - Non-breaking: the corpus parses unchanged. Known accepted residual: moving a
   verify block between same-signature declarations retargets `it` silently —
   the price of not repeating the subject name, judged acceptable.
+  [ADR-0073](0073-a-functions-verification-goes-last-in-its-body.md) narrows
+  this residual for functions: the body's braces own the block, so only a
+  block moved by hand into another function retargets.
 
 **`is { }` entries: colon is the single field binder; the expectation slot is
 wide.**

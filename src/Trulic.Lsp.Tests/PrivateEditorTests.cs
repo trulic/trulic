@@ -37,7 +37,11 @@ public sealed class PrivateEditorTests
             private type HiddenType: Integer
             type VisibleType: Integer
             private pure Hidden(n: Integer): Integer { return n }
-            pure Visible(n: Integer): Integer verify "v" { (1) == 1 } { return n }
+            pure Visible(n: Integer): Integer {
+              return n
+
+              verify "v" { (1) == 1 }
+            }
             """);
         const string uri = "file:///consumer.trulic";
         workspace.OpenDocument(uri, $"module Consumer\n{import}\npure Use(n: Integer): Integer {{\n return {call}(n)\n}}");

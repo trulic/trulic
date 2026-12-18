@@ -17,49 +17,47 @@ public sealed class DocRuleShapeTests
         }
 
         pure IfElse(flag: Boolean): Integer
-          verify "v" {
-            (true) == 1
-            (false) == 2
-          }
         {
           if (flag) {
             return 1
           } else {
             return 2
           }
-        }
 
-        pure IfThenReturn(flag: Boolean): Integer
           verify "v" {
             (true) == 1
             (false) == 2
           }
+        }
+
+        pure IfThenReturn(flag: Boolean): Integer
         {
           if (flag) {
             return 1
           }
           return 2
+
+          verify "v" {
+            (true) == 1
+            (false) == 2
+          }
         }
 
         pure MatchWithReject(flag: Boolean): Integer
           rejects E
-          verify "v" {
-            (true) == 1
-            (false) rejects E.Off
-          }
         {
           match flag {
             true => return 1
             false => reject E.Off
           }
+
+          verify "v" {
+            (true) == 1
+            (false) rejects E.Off
+          }
         }
 
         pure Chain(n: Integer): Integer
-          verify "v" {
-            (1) == 1
-            (2) == 2
-            (3) == 3
-          }
         {
           if (n == 1) {
             return 1
@@ -67,6 +65,12 @@ public sealed class DocRuleShapeTests
             return 2
           }
           return 3
+
+          verify "v" {
+            (1) == 1
+            (2) == 2
+            (3) == 3
+          }
         }
         """;
 
@@ -79,8 +83,8 @@ public sealed class DocRuleShapeTests
     }
 
     [Theory]
-    [InlineData("IfElse", 13)]
-    [InlineData("IfThenReturn", 26)]
+    [InlineData("IfElse", 9)]
+    [InlineData("IfThenReturn", 23)]
     public void AnIfThatReturnsOneOfTwoValues_IsAConditional(string name, int ifLine)
     {
         var rule = Assert.IsType<DocRule.Conditional>(RuleOf(name));

@@ -55,11 +55,14 @@ public class TransitionAnalyzerTests
             pure Risky(x: Integer): E
               rejects F
               check x > -10 rejects F.Far
+            {
+              return E.Bad
+
               verify "far" {
                 (0) == E.Bad
                 (-10) rejects F.Far
               }
-            { return E.Bad }
+            }
             union Light {
               Off
               On
@@ -76,7 +79,7 @@ public class TransitionAnalyzerTests
             return;
         }
         var error = Assert.Single(errors);
-        Assert.Equal((code, 19, 51 + offset), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal((code, 22, 51 + offset), (error.Code, error.Location.Line, error.Location.Column));
         Assert.Equal(message, error.Message);
     }
 
@@ -372,23 +375,25 @@ public class TransitionAnalyzerTests
             union Alpha { X, Y, Z }
 
             pure Owned(flag: Boolean, left: Alpha, right: Alpha): String
-              verify "sample" { (true, Alpha.X, Alpha.Y) == "x" }
             {
               let selected = flag ? left : right
               return match selected {
                 X => "x"
                 Y => "y"
               }
+
+              verify "sample" { (true, Alpha.X, Alpha.Y) == "x" }
             }
 
             pure Mismatch(flag: Boolean): String
-              verify "sample" { (true) == "x" }
             {
               let mixed = flag ? 1 : "s"
               return match mixed {
                 X => "x"
                 Y => "y"
               }
+
+              verify "sample" { (true) == "x" }
             }
             """);
 
@@ -398,7 +403,7 @@ public class TransitionAnalyzerTests
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("Match on 'Alpha' does not cover variant 'Z'", diagnostic.Message);
-        Assert.Equal(new SourceLocation(9, 10), diagnostic.Location);
+        Assert.Equal(new SourceLocation(8, 10), diagnostic.Location);
     }
 
     [Fact]
@@ -4057,11 +4062,12 @@ public class TransitionAnalyzerTests
               }
             }
             pure ResetAll(seed: Order, items: List<Order>): Order
+            {
+              return items.map(item => item).fold(seed, (acc, item) => acc with { Status: (item with { Status: OrderStatus.Draft }).Status })
+
               verify "empty leaves seed" {
                 (Order { Status: OrderStatus.Draft }, []) == Order { Status: OrderStatus.Draft }
               }
-            {
-              return items.map(item => item).fold(seed, (acc, item) => acc with { Status: (item with { Status: OrderStatus.Draft }).Status })
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -4076,8 +4082,8 @@ public class TransitionAnalyzerTests
 
         Assert.Collection(
             diagnostics,
-            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 16, 71),
-            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 16, 92));
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 13, 71),
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 13, 92));
     }
 
     private static void AssertGovernedStatusDiagnostic(

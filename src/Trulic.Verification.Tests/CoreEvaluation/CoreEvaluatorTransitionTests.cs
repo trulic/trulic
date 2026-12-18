@@ -54,11 +54,14 @@ public sealed class CoreEvaluatorTransitionTests(ITestOutputHelper output)
             module Test.Clause
             error E { Bad, Worse }
             pure Pick(x: Integer): E
+            {
+              return x == 0 ? E.Bad : E.Worse
+
               verify "errors" {
                 (0) == E.Bad
                 (-1) == E.Worse
               }
-            { return x == 0 ? E.Bad : E.Worse }
+            }
             union Light { Off, On }
             shape Lamp {
               State: Light

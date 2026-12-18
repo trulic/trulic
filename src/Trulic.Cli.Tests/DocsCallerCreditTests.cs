@@ -33,26 +33,28 @@ public sealed class DocsCallerCreditTests : IDisposable
         pure Clamp(n: Integer): Integer
             rejects GateError
             check n <= 100 rejects GateError.TooBig
-            verify "below zero" {
-                (-5) == 0
-                (500) rejects GateError.TooBig
-            }
         {
             if (n < 0) {
                 return 0
             }
             return n
+
+            verify "below zero" {
+                (-5) == 0
+                (500) rejects GateError.TooBig
+            }
         }
 
         pure Price(n: Integer): Integer
             rejects GateError
+        {
+            let clamped = Clamp(n)
+            return clamped * 10
+
             verify "Price" {
                 (100) == 1000
                 (300) rejects GateError.TooBig
             }
-        {
-            let clamped = Clamp(n)
-            return clamped * 10
         }
 
         """;
@@ -63,22 +65,24 @@ public sealed class DocsCallerCreditTests : IDisposable
         tag Secret propagates redacts
 
         pure Mask(pin: @Secret Integer, n: Integer): Integer
-            verify "mask" {
-                (1234, 5) == 5
-            }
         {
             if (n > 10) {
                 return 10
             }
             return n
+
+            verify "mask" {
+                (1234, 5) == 5
+            }
         }
 
         pure Login(code: @Secret Integer, n: Integer): Integer
+        {
+            return Mask(code, n)
+
             verify "login" {
                 (-9876, 20) == 10
             }
-        {
-            return Mask(code, n)
         }
 
         """;
@@ -101,48 +105,54 @@ public sealed class DocsCallerCreditTests : IDisposable
         }
 
         pure CheckCard(c: Credential, n: Integer): Integer
-            verify "card" { (Credential.Card(1), 5) == 5 }
         {
             return n > 10 ? 10 : n
+
+            verify "card" { (Credential.Card(1), 5) == 5 }
         }
 
         pure CheckPair(c: Pair, n: Integer): Integer
-            verify "pair" { (Pair.Both { Pin: 1, N: 2 }, 5) == 5 }
         {
             return n > 10 ? 10 : n
+
+            verify "pair" { (Pair.Both { Pin: 1, N: 2 }, 5) == 5 }
         }
 
         pure CheckCards(c: List<Credential>, n: Integer): Integer
-            verify "cards" { ([Credential.Card(1)], 5) == 5 }
         {
             return n > 10 ? 10 : n
+
+            verify "cards" { ([Credential.Card(1)], 5) == 5 }
         }
 
         pure CheckUser(c: User, n: Integer): Integer
-            verify "user" { (User { Pin: 1, N: 2 }, 5) == 5 }
         {
             return n > 10 ? 10 : n
+
+            verify "user" { (User { Pin: 1, N: 2 }, 5) == 5 }
         }
 
         pure Deny(pin: Integer, n: Integer): AuthError
-            verify "deny" { (1, 10) == AuthError.Denied(0) }
         {
             if (n > 10) {
                 return AuthError.Denied(pin)
             }
             return AuthError.Denied(0)
+
+            verify "deny" { (1, 10) == AuthError.Denied(0) }
         }
 
         pure Login(card: Credential, pair: Pair, cards: List<Credential>, user: User, pin: @Secret Integer, n: Integer): AuthError
-            verify "login" {
-                (Credential.Card(987651), Pair.Both { Pin: 987652, N: 2 }, [Credential.Card(987654)], User { Pin: 987655, N: 2 }, 987653, 20) == AuthError.Denied(987653)
-            }
         {
             let a = CheckCard(card, n)
             let b = CheckPair(pair, n)
             let c = CheckCards(cards, n)
             let d = CheckUser(user, n)
             return Deny(pin, n)
+
+            verify "login" {
+                (Credential.Card(987651), Pair.Both { Pin: 987652, N: 2 }, [Credential.Card(987654)], User { Pin: 987655, N: 2 }, 987653, 20) == AuthError.Denied(987653)
+            }
         }
 
         """;

@@ -6,7 +6,10 @@ error Fault {
 
 pure Checked(n: Integer): Integer
   rejects Fault
+{
+  return n
+
   verify "never negative" forall (n) {
     (n) rejects Fault.Negative
   }
-{ return n; }
+}

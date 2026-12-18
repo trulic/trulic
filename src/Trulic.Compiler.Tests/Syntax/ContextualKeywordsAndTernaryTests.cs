@@ -40,20 +40,22 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure Transfer(to: Integer, by: Integer, on: Integer, tag: Integer, when: Integer, where: Integer, it: Integer, rationale: Integer): Integer
+            {
+              return to + by + on + tag + when + where + it + rationale
+
               verify "uses contextual names everywhere" {
                 (1, 2, 3, 4, 5, 6, 7, 8) == 36
               }
-            {
-              return to + by + on + tag + when + where + it + rationale
             }
 
             pure Quantize(lease: Lease, side: Side): Rational
-              verify "uses contextual rounding and member names" {
-                (Lease { Floor: 1, Ceiling: 5.55, Rationale: "ok" }, Side.Away) == 5.55
-              }
             {
               let base = side == Side.Away ? lease.Ceiling : lease.Floor
               return base rounded Floor to 2
+
+              verify "uses contextual rounding and member names" {
+                (Lease { Floor: 1, Ceiling: 5.55, Rationale: "ok" }, Side.Away) == 5.55
+              }
             }
             """;
 
@@ -104,13 +106,14 @@ public sealed class ContextualKeywordsAndTernaryTests
             pure F(cond: Boolean, a: Rational, b: Rational): Rational
               rejects MathError
               check b != 0 rejects MathError.Zero
+            {
+              return cond ? (a / b rounded HalfUp to 2) : (a / b rounded Floor to 0)
+
               verify "both" {
                 (cond: true, a: 5.00, b: 2.00) == 2.50
                 (cond: false, a: 5.00, b: 2.00) == 2.00
                 (cond: true, a: 5.00, b: 0.00) rejects MathError.Zero
               }
-            {
-              return cond ? (a / b rounded HalfUp to 2) : (a / b rounded Floor to 0)
             }
             """;
 
@@ -156,11 +159,12 @@ public sealed class ContextualKeywordsAndTernaryTests
             module Probe.ParenNestedTernary
 
             pure F(a: Boolean, b: Boolean): Integer
+            {
+              return {{expr}}
+
               verify "case" {
                 (true, true) == 1
               }
-            {
-              return {{expr}}
             }
             """;
 
@@ -279,21 +283,23 @@ public sealed class ContextualKeywordsAndTernaryTests
             module Probe.ConditionalDocs
 
             pure Discount(vip: Boolean): Rational
+            {
+              return vip ? 0.20 : 0.00
+
               verify "tiers" {
                 (true) == 0.20
                 (false) == 0.00
               }
-            {
-              return vip ? 0.20 : 0.00
             }
 
             pure Inline(vip: Boolean): Rational
+            {
+              return 1.00 + (vip ? 0.20 : 0.00)
+
               verify "inline" {
                 (true) == 1.20
                 (false) == 1.00
               }
-            {
-              return 1.00 + (vip ? 0.20 : 0.00)
             }
             """;
 
@@ -372,38 +378,41 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure Multiline(flag: Boolean, x: Integer): String
-              verify "branches" {
-                (true, 0) == "zero"
-                (true, 1) == "other"
-                (false, 0) == "a`b`c"
-              }
             {
               return flag ? match x {
                 0 => "zero"
                 _ => "other"
               } : "a`b`c"
+
+              verify "branches" {
+                (true, 0) == "zero"
+                (true, 1) == "other"
+                (false, 0) == "a`b`c"
+              }
             }
 
             pure DoubleBacktick(flag: Boolean, x: Integer): String
-              verify "double backticks" {
-                (true, 0) == "zero"
-                (true, 1) == "other"
-                (false, 0) == "a``b"
-              }
             {
               return flag ? match x {
                 0 => "zero"
                 _ => "other"
               } : "a``b"
+
+              verify "double backticks" {
+                (true, 0) == "zero"
+                (true, 1) == "other"
+                (false, 0) == "a``b"
+              }
             }
 
             pure InlineTable(flag: Boolean): String
+            {
+              return flag ? "ok" : "a`b`c"
+
               verify "inline backticks" {
                 (true) == "ok"
                 (false) == "a`b`c"
               }
-            {
-              return flag ? "ok" : "a`b`c"
             }
             """;
 
@@ -475,11 +484,12 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure ValueOf(item: Item): Integer
+            {
+              return item.Value
+
               verify "reads item" {
                 (Item { Value: 7 }) == 7
               }
-            {
-              return item.Value
             }
             """;
 
@@ -518,45 +528,49 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure Sub(check: Integer): Integer
-              verify "subtracts from check" {
-                (5) == 4
-              }
             {
               return match check {
                 0 => 0
                 _ => check - 1
               }
+
+              verify "subtracts from check" {
+                (5) == 4
+              }
             }
 
             pure Update(check: Box): Box
-              verify "updates check with" {
-                (Box { A: 1 }) == Box { A: 2 }
-              }
             {
               return match check {
                 _ => check with { A: 2 }
               }
+
+              verify "updates check with" {
+                (Box { A: 1 }) == Box { A: 2 }
+              }
             }
 
             pure Round(check: Rational): Rational
-              verify "rounds check" {
-                (1.56) == 1.5
-              }
             {
               return match check {
                 _ => check rounded Floor to 1
               }
+
+              verify "rounds check" {
+                (1.56) == 1.5
+              }
             }
 
             pure InlineArms(check: Integer, rejects: Integer, n: Integer): Integer
+            {
+              return match n { 0 => check, 1 => check - 1, 2 => rejects, _ => 0 }
+
               verify "comma-separated match arms with check and rejects" {
                 (5, 9, 0) == 5
                 (5, 9, 1) == 4
                 (5, 9, 2) == 9
                 (5, 9, 3) == 0
               }
-            {
-              return match n { 0 => check, 1 => check - 1, 2 => rejects, _ => 0 }
             }
             """;
 
@@ -605,28 +619,30 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure GuardStartsWithWhen(c: Choice, when: Boolean): Integer
-              verify "guards starting with when" {
-                (Choice.Ready, true) == 1
-                (Choice.Ready, false) == 0
-                (Choice.Card(5), true) == 5
-              }
             {
               return match c {
                 Choice.Ready when when => 1
                 Choice.Card(when) when when > 0 => when
                 _ => 0
               }
+
+              verify "guards starting with when" {
+                (Choice.Ready, true) == 1
+                (Choice.Ready, false) == 0
+                (Choice.Card(5), true) == 5
+              }
             }
 
             pure BinderNamedWhen(c: Choice): Integer
-              verify "binds whole case as when" {
-                (Choice.Ready) == 1
-                (Choice.Card(2)) == 2
-              }
             {
               return match c {
                 Choice.Ready when => 1
                 Choice.Card(n) => n
+              }
+
+              verify "binds whole case as when" {
+                (Choice.Ready) == 1
+                (Choice.Card(2)) == 2
               }
             }
 
@@ -635,13 +651,6 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure ParenthesizedAndRecordGuards(c: Choice, a: Boolean, b: Boolean, n: Integer, box: Box): Integer
-              verify "parenthesized and bare-record guards" {
-                (Choice.Ready, true, false, 0, Box { A: 2 }) == 1
-                (Choice.Ready, false, false, 2, Box { A: 2 }) == 2
-                (Choice.Ready, false, false, 0, Box { A: 1 }) == 3
-                (Choice.Card(1), true, false, 0, Box { A: 2 }) == 4
-                (Choice.Card(1), false, false, 0, Box { A: 2 }) == 0
-              }
             {
               return match c {
                 Choice.Ready when (a || b) => 1
@@ -649,6 +658,14 @@ public sealed class ContextualKeywordsAndTernaryTests
                 Choice.Ready when box == Box { A: 1 } => 3
                 Choice.Card when (a) => 4
                 _ => 0
+              }
+
+              verify "parenthesized and bare-record guards" {
+                (Choice.Ready, true, false, 0, Box { A: 2 }) == 1
+                (Choice.Ready, false, false, 2, Box { A: 2 }) == 2
+                (Choice.Ready, false, false, 0, Box { A: 1 }) == 3
+                (Choice.Card(1), true, false, 0, Box { A: 2 }) == 4
+                (Choice.Card(1), false, false, 0, Box { A: 2 }) == 0
               }
             }
             """;
@@ -701,18 +718,19 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure Unwrap(o: Outer, when: Integer): Integer
-              verify "nested binder and subtraction guard both parse" {
-                (Outer.Wrap(Choice.Card(7)), 0) == 7
-                (Outer.Wrap(Choice.Ready), 3) == 1
-                (Outer.Wrap(Choice.Ready), 1) == 0
-                (Outer.Held(2), 0) == 2
-              }
             {
               return match o {
                 Outer.Wrap(Choice.Card when(amount)) => amount
                 Outer.Wrap(Choice.Ready) when when - 1 > 0 => 1
                 Outer.Held(s) => s
                 _ => 0
+              }
+
+              verify "nested binder and subtraction guard both parse" {
+                (Outer.Wrap(Choice.Card(7)), 0) == 7
+                (Outer.Wrap(Choice.Ready), 3) == 1
+                (Outer.Wrap(Choice.Ready), 1) == 0
+                (Outer.Held(2), 0) == 2
               }
             }
             """;
@@ -732,16 +750,6 @@ public sealed class ContextualKeywordsAndTernaryTests
 
             pure ReadPayload(c: Choice, flag: Boolean, x: Integer, y: Integer, expected: Map<String, Boolean>,
                 rounded: Boolean, with: Boolean, is: Boolean): Integer
-              verify "top-level when binder with payload, parenthesized guards, and contextual guard vars" {
-                (Choice.Card(5), false, 0, 0, Map<String, Boolean> { "key": false }, false, false, false) == 5
-                (Choice.Card(0), false, 0, 0, Map<String, Boolean> { "key": false }, true, false, false) == 0
-                (Choice.Ready, true, 1, 2, Map<String, Boolean> { "key": true }, false, false, false) == 1
-                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": false }, false, false, false) == 2
-                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": true }, true, false, false) == 3
-                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": true }, false, true, false) == 4
-                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": true }, false, false, true) == 5
-                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": true }, false, false, false) == 0
-              }
             {
               return match c {
                 Choice.Card when(amount) when amount > 0 => when.Amount
@@ -753,6 +761,17 @@ public sealed class ContextualKeywordsAndTernaryTests
                 Choice.Ready when when is => 5
                 Choice.Ready when (flag ? true : false) => 6
                 _ => 0
+              }
+
+              verify "top-level when binder with payload, parenthesized guards, and contextual guard vars" {
+                (Choice.Card(5), false, 0, 0, Map<String, Boolean> { "key": false }, false, false, false) == 5
+                (Choice.Card(0), false, 0, 0, Map<String, Boolean> { "key": false }, true, false, false) == 0
+                (Choice.Ready, true, 1, 2, Map<String, Boolean> { "key": true }, false, false, false) == 1
+                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": false }, false, false, false) == 2
+                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": true }, true, false, false) == 3
+                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": true }, false, true, false) == 4
+                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": true }, false, false, true) == 5
+                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": true }, false, false, false) == 0
               }
             }
             """;
@@ -818,12 +837,6 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure MatchCases(c: Choice, gate: Boolean, x: Integer, xs: List<Integer>): Integer
-              verify "parens keep payload binder and guarded when-binder intact" {
-                (Choice.Card(10), false, 0, []) == 1
-                (Choice.Ready, false, -2, []) == 2
-                (Choice.Ready, false, 1, [1]) == 3
-                (Choice.Ready, false, 1, []) == 0
-              }
             {
               return match c {
                 (Choice.Card when(gate)) => 1
@@ -831,33 +844,42 @@ public sealed class ContextualKeywordsAndTernaryTests
                 Choice.Ready when when ([1] == xs) => 3
                 _ => 0
               }
+
+              verify "parens keep payload binder and guarded when-binder intact" {
+                (Choice.Card(10), false, 0, []) == 1
+                (Choice.Ready, false, -2, []) == 2
+                (Choice.Ready, false, 1, [1]) == 3
+                (Choice.Ready, false, 1, []) == 0
+              }
             }
 
             pure PayloadFirstWhen(c: Choice, gate: Boolean, x: Integer): Integer
-              verify "payload-first when binders format idempotently and stay binders" {
-                (Choice.Card(10), false, 0) == 1
-                (Choice.Ready, false, 0) == 0
-              }
             {
               return match c {
                 Choice.Card(gate) when => 1
                 _ => 0
               }
+
+              verify "payload-first when binders format idempotently and stay binders" {
+                (Choice.Card(10), false, 0) == 1
+                (Choice.Ready, false, 0) == 0
+              }
             }
 
             pure HoistedPayloadWithGuardAndLeadingOp(c: Choice): Integer
-              verify "hoisted payload with guard and leading comparison pattern format idempotently" {
-                (Choice.Card(-2)) == 2
-                (Choice.Card(6)) == 3
-                (Choice.Card(1)) == 4
-                (Choice.Ready) == 0
-              }
             {
               return match c {
                 Choice.Card(x) when when (-x > 0) => 2
                 Choice.Card when(_ > 5) => 3
                 Choice.Card { Amount: x } when when (-x < 0) => 4
                 _ => 0
+              }
+
+              verify "hoisted payload with guard and leading comparison pattern format idempotently" {
+                (Choice.Card(-2)) == 2
+                (Choice.Card(6)) == 3
+                (Choice.Card(1)) == 4
+                (Choice.Ready) == 0
               }
             }
 
@@ -877,14 +899,15 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure EchoNot(not: Integer): Integer
+            {
+              return not
+
               verify "concrete" {
                 (1) == 1
               }
               verify "is (not) stays equality expectation" forall (not: Integer) {
                 (not) is (not)
               }
-            {
-              return not
             }
             """;
 
@@ -992,12 +1015,13 @@ public sealed class ContextualKeywordsAndTernaryTests
               rejects Bad
               check "allowed" (rejects) rejects Bad.Fail
               check "equals" rejects == true rejects Bad.Fail
+            {
+              return rejects
+
               verify "ok" {
                 (true) == true
                 (false) rejects Bad.Fail
               }
-            {
-              return rejects
             }
             """;
 
@@ -1058,12 +1082,13 @@ public sealed class ContextualKeywordsAndTernaryTests
 
             pure Div(gate: Boolean, left: Integer, right: Integer): Rational
               rejects MathError
+            {
+              return 10 / (gate ? left : right)
+
               verify "divides" {
                 (true, 2, 5) == 5
                 (false, 2, 5) == 2
               }
-            {
-              return 10 / (gate ? left : right)
             }
             """;
 
@@ -1083,15 +1108,16 @@ public sealed class ContextualKeywordsAndTernaryTests
 
             pure Div(gate: Boolean, left: Integer, right: Integer): Rational
               rejects MathError
+            {
+              let d = gate ? left : right
+              if (d == 0) { reject MathError.DivideByZero }
+              return 10 / d
+
               verify "divides" {
                 (true, 2, 5) == 5
                 (false, 2, 5) == 2
                 (true, 0, 5) rejects MathError.DivideByZero
               }
-            {
-              let d = gate ? left : right
-              if (d == 0) { reject MathError.DivideByZero }
-              return 10 / d
             }
             """;
 
@@ -1108,31 +1134,34 @@ public sealed class ContextualKeywordsAndTernaryTests
             module Probe.TernaryDivisorLambda
 
             pure SafeDiv(n: Rational, d: Integer): Option<Rational>
+            {
+              if (d == 0) { return None }
+              return Some(n / d)
+
               verify "handles zero" {
                 (10, 2) == Some(5)
                 (10, 0) == None
               }
-            {
-              if (d == 0) { return None }
-              return Some(n / d)
             }
 
             pure ScaleWithHelper(xs: List<Integer>, gate: Boolean): List<Option<Rational>>
+            {
+              return xs.map(b => SafeDiv(10, gate ? b : 1))
+
               verify "helper in lambda" {
                 ([2, 0], true) == [Some(5), None]
                 ([2, 0], false) == [Some(10), Some(10)]
               }
-            {
-              return xs.map(b => SafeDiv(10, gate ? b : 1))
             }
 
             pure ScaleBranched(xs: List<Integer>, gate: Boolean): List<Rational>
+            {
+              return xs.map(b => gate ? (b == 0 ? 0 : 10 / b) : 10)
+
               verify "branched in lambda" {
                 ([2, 0], true) == [5, 0]
                 ([2, 0], false) == [10, 10]
               }
-            {
-              return xs.map(b => gate ? (b == 0 ? 0 : 10 / b) : 10)
             }
             """;
 
@@ -1179,16 +1208,23 @@ public sealed class ContextualKeywordsAndTernaryTests
             pure RoundStep(x: Rational): Rational
               rejects Bad
               check .5 < x rejects Bad.Fail
+            {
+              let a = x rounded HalfUp by .05
+              return a rounded HalfUp by.05
+
               verify "rounds by .05 with and without space" {
                 (1.03) == 1.05
                 (.25) rejects Bad.Fail
               }
-            {
-              let a = x rounded HalfUp by .05
-              return a rounded HalfUp by.05
             }
 
             pure GuardAndVerify(x: Rational): Rational
+            {
+              return match x {
+                _ when.5 < x => 1.0
+                _ => .5
+              }
+
               verify "is and is not with leading dot" {
                 (.5) is .5
                 (.5) is.5
@@ -1196,11 +1232,6 @@ public sealed class ContextualKeywordsAndTernaryTests
               }
               verify "where with leading dot" forall (v: Rational) where .5 < v {
                 it(v) == 1.0
-              }
-            {
-              return match x {
-                _ when.5 < x => 1.0
-                _ => .5
               }
             }
             """;
@@ -1228,9 +1259,10 @@ public sealed class ContextualKeywordsAndTernaryTests
             module Probe.ItBinder
 
             pure Limit(): Integer
-              {{verifyBlock}}
             {
               return 5
+
+              {{verifyBlock}}
             }
             """;
 
@@ -1249,11 +1281,12 @@ public sealed class ContextualKeywordsAndTernaryTests
             module Probe.ItNamedArg
 
             pure Echo(it: Integer): Integer
+            {
+              return it
+
               verify "named arg it" {
                 (it: 7) == 7
               }
-            {
-              return it
             }
             """;
 
@@ -1307,20 +1340,22 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure PickItem(flag: Boolean, xs: List<Integer>, ys: List<Integer>): Integer
+            {
+              return (flag ? xs : ys)[0]
+
               verify "indexed ternary" {
                 (true, [1], [2]) == (true ? [1] : [2])[0]
               }
-            {
-              return (flag ? xs : ys)[0]
             }
 
             pure Reveal(flag: Boolean, v: Vault): Vault
+            {
+              return flag ? v : Vault { Pin: 0 }
+
               verify "redacted ternary in row" {
                 (true, Vault { Pin: 9137 }) == (true ? Vault { Pin: 9137 } : Vault { Pin: 0 })
                 (false, Vault { Pin: 9137 }) == Vault { Pin: 0 }
               }
-            {
-              return flag ? v : Vault { Pin: 0 }
             }
             """;
 

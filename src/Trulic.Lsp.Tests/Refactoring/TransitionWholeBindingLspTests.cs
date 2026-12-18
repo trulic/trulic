@@ -30,11 +30,12 @@ public class TransitionWholeBindingLspTests
         }
         
         pure Twice(k: Integer): Integer
+        {
+          return k * 2
+
           verify "t" {
             (2) == 4
           }
-        {
-          return k * 2
         }
         
         union Ev {

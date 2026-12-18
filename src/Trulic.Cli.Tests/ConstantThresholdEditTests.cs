@@ -49,22 +49,24 @@ public sealed class ConstantThresholdEditTests : IDisposable
         import Demo.Limits as L { ApprovalLimit }
 
         pure NeedsApproval(total: Integer): Boolean
+        {
+          return total > L.ApprovalLimit
+
           verify "the limit" {
             (19) == false
             (20) == false
             (21) == true
           }
-        {
-          return total > L.ApprovalLimit
         }
 
         pure Unrelated(total: Integer): Boolean
+        {
+          return total > 5
+
           verify "fixed" {
             (5) == false
             (6) == true
           }
-        {
-          return total > 5
         }
         """;
 
@@ -95,7 +97,7 @@ public sealed class ConstantThresholdEditTests : IDisposable
         Assert.Contains("  Demo.Policy.NeedsApproval, 1 variant(s)", redefined.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("Demo.Policy.Unrelated", redefined.Output, StringComparison.Ordinal);
         Assert.Contains(
-            "  FAIL Policy.trulic(9,5) NeedsApproval \"the limit\" row 3 (total = 21)\n       expected true\n       actual   false\n",
+            "  FAIL Policy.trulic(12,5) NeedsApproval \"the limit\" row 3 (total = 21)\n       expected true\n       actual   false\n",
             edited.Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.Contains(
             "**Reads constants:** [Demo.Limits.ApprovalLimit](Demo.Limits.md#/declarations/const/417070726f76616c4c696d6974) = `22`\n",

@@ -189,7 +189,7 @@ public static class FunctionsFunctions
                 return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<global::Trulic.Runtime.Rational, DivisionError>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.Rational, DivisionError>(DivisionError.DivideByZero(numerator)));
             }
             __stage = 1;
-            __line = 20;
+            __line = 14;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<global::Trulic.Runtime.Rational, DivisionError>(__call, __stage, __line, global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.Rational, DivisionError>((((global::Trulic.Runtime.Rational)(numerator)) / ((global::Trulic.Runtime.Rational)(denominator)))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

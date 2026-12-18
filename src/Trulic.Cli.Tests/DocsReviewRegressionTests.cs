@@ -92,12 +92,15 @@ public sealed class DocsReviewRegressionTests : IDisposable
             module Depot
             /// Always charge 99.
             pure DailyRate(unitCount: Integer): Integer
+            {
+              return unitCount > 20 ? 12 : 5
+
               verify "rates" {
                 (10) == 5
                 {{(pinned ? "(20) == 5" : "")}}
                 (30) == 12
               }
-            { return unitCount > 20 ? 12 : 5 }
+            }
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.True(exit == (pinned ? 0 : 1), output);
@@ -150,21 +153,27 @@ public sealed class DocsReviewRegressionTests : IDisposable
                 .Select(n => $"    ({n}) == {(c.Item6.Split(", ").Contains(n) ? c.Item4 : c.Item5)}"));
             return $$"""
                 pure Rate{{i}}(n: Integer): Integer
-                  verify "bands" {
-                {{rows}}
-                  }
-                { return {{c.Item1}} ? 12 : 5 }
+                {
+                  return {{c.Item1}} ? 12 : 5
+
+                    verify "bands" {
+                  {{rows}}
+                    }
+                }
                 """;
         });
         File.WriteAllText(Path.Combine(_root, "Rates.trulic"),
             "module Depot\n" + string.Join("\n", functions) + """
 
             pure Cost(active: Boolean): Integer
+            {
+              return !active ? 1 : 2
+
               verify "flags" {
                 (false) == 1
                 (true) == 2
               }
-            { return !active ? 1 : 2 }
+            }
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.True(exit == 0, output);
@@ -198,10 +207,13 @@ public sealed class DocsReviewRegressionTests : IDisposable
             File.WriteAllText(Path.Combine(_root, name + ".trulic"), $$"""
                 module Rentals.{{name}}
                 pure Duration(days: Integer, extraDays: Integer): Integer
-                  verify "duration" {
-                {{string.Join("\n", rows)}}
-                  }
-                { return days + extraDays }
+                {
+                  return days + extraDays
+
+                    verify "duration" {
+                  {{string.Join("\n", rows)}}
+                    }
+                }
                 """);
         }
 
@@ -239,8 +251,11 @@ public sealed class DocsReviewRegressionTests : IDisposable
               Charge: Rate
             }
             pure Count(items: List<String>): Integer
+            {
+              return items.Length
+
               verify "count" { (["a", "b"]) == 2 }
-            { return items.Length }
+            }
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.True(exit == 0, output);
@@ -265,13 +280,14 @@ public sealed class DocsReviewRegressionTests : IDisposable
             module Orders.Deadlines
             contextual Late(deadline: Instant): Boolean
               using [Moment]
+            {
+              return Moment > deadline
+
               verify "time" {
                 ("2000-01-01T00:00:00Z") == true
                 ("2026-03-01T00:00:00Z", "2026-03-01T00:00:00Z") == false
                 ("2026-03-02T00:00:00Z", Moment: "2026-03-03T00:00:00Z") == true
               }
-            {
-              return Moment > deadline
             }
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
@@ -296,6 +312,9 @@ public sealed class DocsReviewRegressionTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html","json"]}}""");
         const string rule = """
             pure Charge(days: Integer): Integer
+            {
+              return days
+
               verify "rates" {
                 (1) == 1
                 (2) == 2
@@ -303,8 +322,6 @@ public sealed class DocsReviewRegressionTests : IDisposable
               verify "identity" forall (days) {
                 (days) == days
               }
-            {
-              return days
             }
             """;
         File.WriteAllText(Path.Combine(_root, "Public.trulic"), "module Rental.Public\n" +
@@ -313,15 +330,21 @@ public sealed class DocsReviewRegressionTests : IDisposable
             module Rental.Vault
             tag Restricted propagates redacts
             pure Keep(n: @Restricted Integer): Integer
+            {
+              return 3
+
               verify "vault" { (7845123) == 3 }
-            { return 3 }
+            }
             """);
         File.WriteAllText(Path.Combine(_root, "Caller.trulic"), """
             module Rental.Caller
             import Rental.Vault
             pure Fee(n: Integer): Integer
+            {
+              return Rental.Vault.Keep(9614723)
+
               verify "fee" { (1) == 3 }
-            { return Rental.Vault.Keep(9614723) }
+            }
             """);
         var (_, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
@@ -356,12 +379,15 @@ public sealed class DocsReviewRegressionTests : IDisposable
             ///
             /// - first point
             pure Fee(input: String): Integer
+            {
+              return 12
+
               /// [Example link](https://example.com/rates) in `cents`. Use `a|b`. <a id="/functions/Fee/verify/1/row/2"></a>
               verify "rates" {
                 ("a") == 12
                 ("ab`c") == 11
               }
-            { return 12 }
+            }
             """);
         var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.Equal(1, exit);
@@ -463,23 +489,32 @@ public sealed class DocsReviewRegressionTests : IDisposable
             module Shop.Prices
 
             pure Rate(n: Integer): Integer
+            {
+              return n > 0 ? 5 : 0
+
               verify "rate" {
                 (0) == 0
                 (1) == 5
               }
-            { return n > 0 ? 5 : 0 }
+            }
 
             pure Quote(n: Integer): Integer
+            {
+              return Rate(n)
+
               verify "rate" {
                 (1) == 5
                 (2) == 6
                 (3) == 5
               }
-            { return Rate(n) }
+            }
 
             pure Estimate(n: Integer): Integer
+            {
+              return Rate(n)
+
               verify "rate" { (4) == 5 }
-            { return Rate(n) }
+            }
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.True(exit == 1, output);
@@ -516,23 +551,27 @@ public sealed class DocsReviewRegressionTests : IDisposable
             tag Restricted redacts
 
             pure Lookup(totals: Map<String, Integer>, key: String): Integer
-              verify "always 99" {
-                (Map<String, Integer> {}, "a") == 0
-                (Map<String, Integer> { "a": 7 }, "a") == 7
-              }
             {
               return match totals.get(key) {
                 Some(total) => total
                 None => 0
               }
+
+              verify "always 99" {
+                (Map<String, Integer> {}, "a") == 0
+                (Map<String, Integer> { "a": 7 }, "a") == 7
+              }
             }
 
             pure Discount(pin: @Restricted Integer, member: Boolean): Integer
+            {
+              return member ? 1 : 0
+
               verify "members" {
                 (7845123, true) == 1
                 (7845124, false) == 0
               }
-            { return member ? 1 : 0 }
+            }
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.True(exit == 0, output);
@@ -557,6 +596,12 @@ public sealed class DocsReviewRegressionTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "Rates.trulic"), """
             module Shop.Fees
             pure Rate(active: Boolean, tier: String): Integer
+            {
+              return active ? match tier {
+                "basic" => 5
+                _ => 12
+              } : 0
+
               verify "rates" {
                 (true, "basic") == 5
                 (true, "plus") == 12
@@ -565,11 +610,6 @@ public sealed class DocsReviewRegressionTests : IDisposable
                 (true, "a|b<high>") == 12
                 (false, "basic") == 0
               }
-            {
-              return active ? match tier {
-                "basic" => 5
-                _ => 12
-              } : 0
             }
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
@@ -598,11 +638,14 @@ public sealed class DocsReviewRegressionTests : IDisposable
                 module Shop.{{module}}
                 /// The author expects 5 at 20.
                 pure Fee(weight: Integer): Integer
+                {
+                  return weight {{op}} 20 ? 12 : 5
+
                   verify "rates" {
                     (20) == 5
                     (30) == 12
                   }
-                { return weight {{op}} 20 ? 12 : 5 }
+                }
                 """);
 
         var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");

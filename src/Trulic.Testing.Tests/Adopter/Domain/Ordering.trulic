@@ -6,14 +6,12 @@ rationale {
 }
 
 /// The discount a total earns. Small orders earn nothing.
-pure Discount(total: Integer): Integer
+pure Discount(total: Integer): Integer {
+  return total >= 100 ? 10 : 0
+
   verify "Small orders earn nothing" {
     (0) == 0
     (99) == 0
   }
-  verify "Large orders earn a fixed ten" {
-    (100) == 10
-  }
-{
-  return total >= 100 ? 10 : 0
+  verify "Large orders earn a fixed ten" { (100) == 10 }
 }

@@ -48,7 +48,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
         var actions = new List<CommandOrCodeAction>();
 
-        var (startLine, _) = LspPositionConverter.ToTrulic(
+        var (startLine, startColumn) = LspPositionConverter.ToTrulic(
             (int)request.Range.Start.Line, (int)request.Range.Start.Character);
 
         // Extract Type: the range starts on a function check clause
@@ -72,10 +72,12 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             }));
         }
 
-        // Extract Function: a non-empty selection inside a function body
+        // Extract Function: a non-empty selection that starts in the statements of a function body, the span
+        // that ExtractEngine.ExtractFunction accepts.
         var hasSelection = request.Range.Start != request.Range.End;
+        var selectionStart = RefactorPositions.Offset(snapshot.Tree, startLine, startColumn);
         var insideFunctionBody = module.Declarations.OfType<FunctionDeclarationSyntax>()
-            .Any(f => f.Body is { } body && startLine >= body.Location.Line);
+            .Any(f => f.StatementsSpan is { } statements && selectionStart >= statements.Start && selectionStart < statements.End);
         if (hasSelection && insideFunctionBody)
         {
             actions.Add(new CommandOrCodeAction(new CodeAction
@@ -373,7 +375,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             var line = diagnostic.Range.Start.Line + 1;
             var column = diagnostic.Range.Start.Character + 1;
             var function = snapshot.Module?.Declarations.OfType<FunctionDeclarationSyntax>()
-                .FirstOrDefault(f => f.Body is { } body && HoldsNodeAt(body.Node, line, column));
+                .FirstOrDefault(f => f.Body is { } body && body.Statements.Any(statement => HoldsNodeAt(statement.Node, line, column)));
             var declarable = diagnostic.Message.Contains("declare the rejection", StringComparison.Ordinal);
             var fixes = new List<LandingQuickFixes.Fix>();
             if (function is not null && declarable
@@ -399,7 +401,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var candidates = diagnostics.Where(d => d.Code?.String is { } code && (IsRejectionFix(code) || code
             is DiagnosticCodes.BinderSpellsCase or DiagnosticCodes.UnusedPatternBinder or DiagnosticCodes.UnusedBinding
                 or DiagnosticCodes.VariantsHolderSpelling or DiagnosticCodes.UndefinedSymbol
-                or DiagnosticCodes.UndefinedType)).ToList();
+                or DiagnosticCodes.UndefinedType or DiagnosticCodes.VerificationBeforeBody)).ToList();
         if (candidates.Count == 0) yield break;
         var tree = snapshot.Tree;
         var offered = new HashSet<SourceFix>();
@@ -692,11 +694,14 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             return null;
         var blockText = updated.Substring(written.Start, written.Length);
         var newline = tree.Lines.LineBreak;
+        // A function without a block takes the formatted body, which ends with the new block.
+        if (originalBlock is null && originalOwner is FunctionDeclarationSyntax { Body: { } body }
+            && Owner(updatedTree, name) is FunctionDeclarationSyntax { Body: { } updatedBody })
+            return LspTextEdits.From(tree.Lines, new TextChange(body.Node.Span,
+                updated.Substring(updatedBody.Node.Span.Start, updatedBody.Node.Span.Length).ReplaceLineEndings(newline)));
         SourceSpan? replaced = originalBlock is not null
             ? BlockSpan(originalBlock)
-            : originalOwner is FunctionDeclarationSyntax function
-                ? function.Body is { } body ? new SourceSpan(body.Node.Span.Start, 0) : null
-                : ((TypeAliasDeclarationSyntax)originalOwner).Checks is [.., var check] ? new SourceSpan(check.Node.Span.End, 0) : null;
+            : originalOwner is TypeAliasDeclarationSyntax alias && alias.Checks is [.., var check] ? new SourceSpan(check.Node.Span.End, 0) : null;
         if (replaced is not { } span)
             return null;
         // A new block holds only the rows: its text, from a formatted copy of the file, takes the file's line break.

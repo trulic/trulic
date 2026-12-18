@@ -39,9 +39,10 @@ public sealed class ProjectBoundaryAnalysisTests
         import Lib.Money
 
         pure Total(a: Amount, b: Amount): Amount
-          verify "adds" { (Amount(1), Amount(2)) == Amount(3) }
         {
           return Add(a, b)
+
+          verify "adds" { (Amount(1), Amount(2)) == Amount(3) }
         }
         """;
 
@@ -51,9 +52,10 @@ public sealed class ProjectBoundaryAnalysisTests
         type Amount: Integer
 
         pure Add(a: Amount, b: Amount): Amount
-          verify "adds" { (Amount(1), Amount(2)) == Amount(3) }
         {
           return Amount(a.Value + b.Value)
+
+          verify "adds" { (Amount(1), Amount(2)) == Amount(3) }
         }
         """;
 
@@ -102,9 +104,10 @@ public sealed class ProjectBoundaryAnalysisTests
 
             pure Seal(data: Bytes): Bytes
               rejects ExternFault
-              verify "empty" { (Bytes.Empty) == Bytes.Empty }
             {
               return Mix(Digest(data))
+
+              verify "empty" { (Bytes.Empty) == Bytes.Empty }
             }
             """;
         var across = new ProjectBoundaries([Project("App", ["Orders"], "Lib"), Project("Lib", ["Hashing"])]);
@@ -115,6 +118,6 @@ public sealed class ProjectBoundaryAnalysisTests
 
         Assert.Equal(DiagnosticCodes.DeclarationNotExported, error.Code);
         Assert.Equal("'Mix' is internal to the project 'Lib': a module of the project 'App' cannot use it", error.Message);
-        Assert.Equal((8, 10), (error.Location.Line, error.Location.Column));
+        Assert.Equal((7, 10), (error.Location.Line, error.Location.Column));
     }
 }

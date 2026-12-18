@@ -64,17 +64,7 @@ union LspSymbolKind {
 
 /// How a completion suggestion renders in the LSP vocabulary. Types map
 /// to Class — the closest protocol kind for shapes/entities/unions alike.
-pure CompletionRendering(kind: CompletionKind): LspCompletionKind
-  verify "Completion kind rendering" {
-    (CompletionKind.Keyword) == LspCompletionKind.Keyword
-    (CompletionKind.Type) == LspCompletionKind.Class
-    (CompletionKind.Function) == LspCompletionKind.Function
-    (CompletionKind.Constant) == LspCompletionKind.Constant
-    (CompletionKind.Field) == LspCompletionKind.Field
-    (CompletionKind.Variable) == LspCompletionKind.Variable
-    (CompletionKind.EnumMember) == LspCompletionKind.EnumMember
-  }
-{
+pure CompletionRendering(kind: CompletionKind): LspCompletionKind {
   return match kind {
     Keyword => LspCompletionKind.Keyword
     Type => LspCompletionKind.Class
@@ -84,29 +74,23 @@ pure CompletionRendering(kind: CompletionKind): LspCompletionKind
     Variable => LspCompletionKind.Variable
     EnumMember => LspCompletionKind.EnumMember
   }
+
+  verify "Completion kind rendering" {
+    (CompletionKind.Keyword) == LspCompletionKind.Keyword
+    (CompletionKind.Type) == LspCompletionKind.Class
+    (CompletionKind.Function) == LspCompletionKind.Function
+    (CompletionKind.Constant) == LspCompletionKind.Constant
+    (CompletionKind.Field) == LspCompletionKind.Field
+    (CompletionKind.Variable) == LspCompletionKind.Variable
+    (CompletionKind.EnumMember) == LspCompletionKind.EnumMember
+  }
 }
 
 /// How each outline construct renders as an LSP symbol kind: unions and
 /// error sets are enums (closed variant sets), traits are interfaces,
 /// aliases borrow TypeParameter and tags borrow Key — the protocol has no
 /// closer kinds for those two.
-pure SymbolRendering(decl: OutlineDecl): LspSymbolKind
-  verify "Outline symbol rendering" {
-    (OutlineDecl.Module) == LspSymbolKind.Module
-    (OutlineDecl.Shape) == LspSymbolKind.Class
-    (OutlineDecl.Union) == LspSymbolKind.Enum
-    (OutlineDecl.Enum) == LspSymbolKind.Enum
-    (OutlineDecl.Error) == LspSymbolKind.Enum
-    (OutlineDecl.Trait) == LspSymbolKind.Interface
-    (OutlineDecl.Function) == LspSymbolKind.Function
-    (OutlineDecl.Constant) == LspSymbolKind.Constant
-    (OutlineDecl.TypeAlias) == LspSymbolKind.TypeParameter
-    (OutlineDecl.Tag) == LspSymbolKind.Key
-    (OutlineDecl.Field) == LspSymbolKind.Field
-    (OutlineDecl.Variant) == LspSymbolKind.EnumMember
-    (OutlineDecl.Member) == LspSymbolKind.EnumMember
-  }
-{
+pure SymbolRendering(decl: OutlineDecl): LspSymbolKind {
   return match decl {
     Module => LspSymbolKind.Module
     Shape => LspSymbolKind.Class
@@ -121,5 +105,21 @@ pure SymbolRendering(decl: OutlineDecl): LspSymbolKind
     Field => LspSymbolKind.Field
     Variant => LspSymbolKind.EnumMember
     Member => LspSymbolKind.EnumMember
+  }
+
+  verify "Outline symbol rendering" {
+    (OutlineDecl.Module) == LspSymbolKind.Module
+    (OutlineDecl.Shape) == LspSymbolKind.Class
+    (OutlineDecl.Union) == LspSymbolKind.Enum
+    (OutlineDecl.Enum) == LspSymbolKind.Enum
+    (OutlineDecl.Error) == LspSymbolKind.Enum
+    (OutlineDecl.Trait) == LspSymbolKind.Interface
+    (OutlineDecl.Function) == LspSymbolKind.Function
+    (OutlineDecl.Constant) == LspSymbolKind.Constant
+    (OutlineDecl.TypeAlias) == LspSymbolKind.TypeParameter
+    (OutlineDecl.Tag) == LspSymbolKind.Key
+    (OutlineDecl.Field) == LspSymbolKind.Field
+    (OutlineDecl.Variant) == LspSymbolKind.EnumMember
+    (OutlineDecl.Member) == LspSymbolKind.EnumMember
   }
 }

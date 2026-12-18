@@ -29,11 +29,12 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
         "module Orders",
         "",
         "pure Total(n: Integer): Integer",
+        "{",
+        "  return n;",
+        "",
         "  verify \"identity\" {",
         "    (1) == 1",
         "  }",
-        "{",
-        "  return n;",
         "}",
         "");
 
@@ -66,7 +67,7 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
     {
         WriteFile("trulic.json", "{}");
         WriteFile(Path.Combine("billing", "Orders.trulic"),
-            "module Sales.Orders\n\npure Total(n: Integer): Integer\n  verify \"identity\" {\n    (1) == 1\n  }\n{\n  return n\n}\n");
+            "module Sales.Orders\n\npure Total(n: Integer): Integer\n{\n  return n\n\n  verify \"identity\" {\n    (1) == 1\n  }\n}\n");
 
         var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
 
@@ -136,7 +137,7 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
         WriteFile(Path.Combine("domain", first, "Orders.trulic"), LeafModule);
         var distinctDirectories = !Directory.Exists(Path.Combine(_dir, "domain", second));
         WriteFile(Path.Combine("domain", second, "Refunds.trulic"),
-            "module Refunds\n\npure Total(n: Integer): Integer\n  verify \"identity\" {\n    (1) == 1\n  }\n{\n  return n\n}\n");
+            "module Refunds\n\npure Total(n: Integer): Integer\n{\n  return n\n\n  verify \"identity\" {\n    (1) == 1\n  }\n}\n");
 
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
 

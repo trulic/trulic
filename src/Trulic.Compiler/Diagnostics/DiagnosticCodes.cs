@@ -26,6 +26,8 @@ public static class DiagnosticCodes
 
     public const string ReservedTransitionForm = "TRULIC1014";
 
+    public const string VerificationOutOfPlace = "TRULIC1015";
+
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
     public const string UndefinedSymbol = "TRULIC2002";
@@ -474,6 +476,8 @@ public static class DiagnosticCodes
     /// <summary>The build cannot give a module constant its one value: the initializer reads a capability, calls host
     /// code, lets a rejection escape, or fails when the build evaluates it.</summary>
     public const string ConstantWithoutValue = "TRULIC2211";
+
+    public const string VerificationBeforeBody = "TRULIC2212";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

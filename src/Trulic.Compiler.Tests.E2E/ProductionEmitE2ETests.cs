@@ -43,13 +43,14 @@ public sealed class ProductionEmitE2ETests
             }
 
             pure Compute(x: Integer): Integer
+            {
+              if (x > 0) { return x * 2 }
+              return 0
+
               verify "compute" {
                 (5) == 10
                 (0) == 0
               }
-            {
-              if (x > 0) { return x * 2 }
-              return 0
             }
             """;
 

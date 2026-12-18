@@ -7,7 +7,14 @@ rationale {
   claim never takes the colour of a proven one.
 }
 
-pure Describe(result: String): String
+pure Describe(result: String): String {
+  return match result {
+    "verified" => "listed examples checked"
+    "proven" => "proved for every input in the stated scope; value comparisons assume applicable preconditions"
+    "sampled" => "each assertion held on at least this many samples"
+    _ => ""
+  }
+
   verify "Recorded evidence" {
     ("verified") == "listed examples checked"
     ("proven") == "proved for every input in the stated scope; value comparisons assume applicable preconditions"
@@ -20,16 +27,23 @@ pure Describe(result: String): String
     ("skipped: rows failed") == ""
     ("unknown") == ""
   }
-{
-  return match result {
-    "verified" => "listed examples checked"
-    "proven" => "proved for every input in the stated scope; value comparisons assume applicable preconditions"
-    "sampled" => "each assertion held on at least this many samples"
-    _ => ""
-  }
 }
 
-pure BadgeClass(result: String): String
+pure BadgeClass(result: String): String {
+  return match result {
+    "verified" => "verified"
+    "proven" => "proven"
+    "sampled" => "sampled"
+    "refused" => "refused"
+    "unverified" => "unverified"
+    "failed" => "failed"
+    "not run" => "not-run"
+    "no result" => "no-result"
+    "skipped: rows failed" => "skipped"
+    "no claims" => "no-claims"
+    _ => ""
+  }
+
   verify "One class for each claim result and module badge" {
     ("verified") == "verified"
     ("proven") == "proven"
@@ -45,19 +59,5 @@ pure BadgeClass(result: String): String
   verify "Other bracketed text is not a badge" {
     ("sic") == ""
     ("") == ""
-  }
-{
-  return match result {
-    "verified" => "verified"
-    "proven" => "proven"
-    "sampled" => "sampled"
-    "refused" => "refused"
-    "unverified" => "unverified"
-    "failed" => "failed"
-    "not run" => "not-run"
-    "no result" => "no-result"
-    "skipped: rows failed" => "skipped"
-    "no claims" => "no-claims"
-    _ => ""
   }
 }

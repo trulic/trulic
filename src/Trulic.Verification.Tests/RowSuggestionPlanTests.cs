@@ -12,7 +12,7 @@ public class RowSuggestionPlanTests
     [Fact]
     public void ADocCommentAboveTheBlock_StaysAndTheRowIsPlanned()
     {
-        const string source = "module M\npure F(n: Integer): Integer\n    /// A test\n    verify \"f\" { (1) == 1 }\n{ return n }\n";
+        const string source = "module M\npure F(n: Integer): Integer\n{\n    return n\n\n    /// A test\n    verify \"f\" { (1) == 1 }\n}\n";
 
         var updated = Planned(source);
 
@@ -23,7 +23,7 @@ public class RowSuggestionPlanTests
     [Fact]
     public void ACarriageReturnOnlySource_GetsTheRow_WithItsOwnLineBreaks()
     {
-        const string source = "module M\rpure F(n: Integer): Integer\r    verify \"f\" { (1) == 1 }\r{ return n }\r";
+        const string source = "module M\rpure F(n: Integer): Integer\r{\r    return n\r\r    verify \"f\" { (1) == 1 }\r}\r";
 
         var updated = Planned(source);
 
@@ -34,7 +34,7 @@ public class RowSuggestionPlanTests
     [Fact]
     public void ACommentInAnInlineBlock_KeepsItsLineBreak()
     {
-        const string source = "module M\r\npure F(n: Integer): Integer\r\n    verify \"f\" { (1) == 1 /* C\r\nD */ }\r\n{ return n }\r\n";
+        const string source = "module M\r\npure F(n: Integer): Integer\r\n{\r\n    return n\r\n\r\n    verify \"f\" { (1) == 1 /* C\r\nD */ }\r\n}\r\n";
 
         var updated = Planned(source);
 
@@ -48,7 +48,7 @@ public class RowSuggestionPlanTests
     {
         // The planner takes the parsed source, so a batch parses the module once, not once for each function.
         var source = "module M\n" + string.Concat(Enumerable.Range(0, 50).Select(i =>
-            $"pure F{i}(n: Integer): Integer\n  verify \"f{i}\" {{\n    (1) == 1\n  }}\n{{ return n }}\n"));
+            $"pure F{i}(n: Integer): Integer\n{{\n  return n\n\n  verify \"f{i}\" {{\n    (1) == 1\n  }}\n}}\n"));
         var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source);
         var module = Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(tree)!;
 

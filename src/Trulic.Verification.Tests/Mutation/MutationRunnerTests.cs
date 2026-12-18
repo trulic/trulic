@@ -88,8 +88,11 @@ public sealed class MutationRunnerTests : IDisposable
             module Probe.PrivateMutation
             private pure Bump(n: Integer): Integer { return n + 1 }
             pure Caller(n: Integer): Integer
+            {
+              return Bump(n)
+
               verify "caller" { (3) == 4 }
-            { return Bump(n) }
+            }
             """);
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
@@ -108,28 +111,37 @@ public sealed class MutationRunnerTests : IDisposable
             module Probe.RowLabelMutation
 
             pure Positional(a: Integer, b: Integer): Integer
+            {
+              return a < b ? 0 : 1
+
               verify "rows" {
                 (1, 2) == 0
                 (2, 1) == 1
                 (1, 1) == 1
               }
-            { return a < b ? 0 : 1 }
+            }
 
             pure Labelled(a: Integer, b: Integer): Integer
+            {
+              return a < b ? 0 : 1
+
               verify "rows" {
                 (a: 1, b: 2) == 0
                 (a: 2, b: 1) == 1
                 (a: 1, b: 1) == 1
               }
-            { return a < b ? 0 : 1 }
+            }
 
             pure Reordered(a: Integer, b: Integer): Integer
+            {
+              return a < b ? 0 : 1
+
               verify "rows" {
                 (b: 2, a: 1) == 0
                 (b: 1, a: 2) == 1
                 (b: 1, a: 1) == 1
               }
-            { return a < b ? 0 : 1 }
+            }
             """);
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
@@ -147,16 +159,25 @@ public sealed class MutationRunnerTests : IDisposable
             module Probe.WeakRowLabelMutation
 
             pure Positional(a: Decimal, b: Decimal): Rational
+            {
+              return a rounded HalfUp to 2
+
               verify "rows" { (10.0, 2.0) == 10.00 }
-            { return a rounded HalfUp to 2 }
+            }
 
             pure Labelled(a: Decimal, b: Decimal): Rational
+            {
+              return a rounded HalfUp to 2
+
               verify "rows" { (a: 10.0, b: 2.0) == 10.00 }
-            { return a rounded HalfUp to 2 }
+            }
 
             pure Reordered(a: Decimal, b: Decimal): Rational
+            {
+              return a rounded HalfUp to 2
+
               verify "rows" { (b: 2.0, a: 10.0) == 10.00 }
-            { return a rounded HalfUp to 2 }
+            }
             """);
         using var weakRunner = new MutationRunner();
         var weakByTarget = weakRunner.Run(weak).Variants.GroupBy(variant => variant.Variant.TargetFqn)
@@ -176,12 +197,13 @@ public sealed class MutationRunnerTests : IDisposable
         module Probe.MutationWeak
 
         pure Grade(n: Integer): Integer
+        {
+          return n < 10 ? 0 : 1
+
           verify "graded" {
             (5) == 0
             (20) == 1
           }
-        {
-          return n < 10 ? 0 : 1
         }
         """;
 
@@ -189,13 +211,14 @@ public sealed class MutationRunnerTests : IDisposable
         module Probe.MutationWeak
 
         pure Grade(n: Integer): Integer
+        {
+          return n < 10 ? 0 : 1
+
           verify "graded" {
             (5) == 0
             (20) == 1
             (10) == 1
           }
-        {
-          return n < 10 ? 0 : 1
         }
         """;
 
@@ -274,14 +297,15 @@ public sealed class MutationRunnerTests : IDisposable
         module Probe.BareCondition
 
         pure Rate(loyal: Boolean): Integer
-          verify "rate" {
-            (true) == 10
-          }
         {
           if (loyal) {
             return 10
           } else {
             return 0
+          }
+
+          verify "rate" {
+            (true) == 10
           }
         }
         """,
@@ -292,14 +316,15 @@ public sealed class MutationRunnerTests : IDisposable
         module Probe.BooleanReturn
 
         pure Eligible(age: Integer): Boolean
-          verify "eligible" {
-            (20) == true
-          }
         {
           if (age > 17) {
             return true
           }
           return false
+
+          verify "eligible" {
+            (20) == true
+          }
         }
         """,
         "    (20) == true", "    (10) == false", nameof(MutationOp.VariantValueStep), "true", "")]
@@ -308,11 +333,12 @@ public sealed class MutationRunnerTests : IDisposable
         module Probe.Negation
 
         pure Refund(amount: Integer): Integer
+        {
+          return -amount
+
           verify "refund" {
             (0) == 0
           }
-        {
-          return -amount
         }
         """,
         "    (0) == 0", "    (5) == -5", nameof(MutationOp.NegationRemoval), "amount",
@@ -322,11 +348,12 @@ public sealed class MutationRunnerTests : IDisposable
         module Probe.IntegerTimes
 
         pure Total(quantity: Integer, packs: Integer): Integer
+        {
+          return quantity * packs
+
           verify "total" {
             (2, 2) == 4
           }
-        {
-          return quantity * packs
         }
         """,
         "    (2, 2) == 4", "    (2, 3) == 6", nameof(MutationOp.ArithmeticSwap), "+",
@@ -359,14 +386,15 @@ public sealed class MutationRunnerTests : IDisposable
             module Probe.AgreeingBranches
 
             pure Rate(loyal: Boolean, base: Integer): Integer
-              verify "rate" {
-                (true, 10) == 10
-              }
             {
               if (loyal) {
                 return base
               } else {
                 return 10
+              }
+
+              verify "rate" {
+                (true, 10) == 10
               }
             }
             """;
@@ -423,17 +451,23 @@ public sealed class MutationRunnerTests : IDisposable
 
             contextual Rank(values: List<String>): List<String>
               using [Collation]
+            {
+              return values.sort(value => value, Collation)
+
               verify "same order" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
-            { return values.sort(value => value, Collation) }
+            }
             """;
         const string strongSource = """
             module Probe.CollationMutation
 
             contextual Rank(values: List<String>): List<String>
               using [Collation]
+            {
+              return values.sort(value => value, Collation)
+
               verify "same order" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
               verify "different order" { (["Zed", "aron"], "sv-SE") == ["aron", "Zed"] }
-            { return values.sort(value => value, Collation) }
+            }
             """;
         using var runner = new MutationRunner();
 
@@ -455,23 +489,25 @@ public sealed class MutationRunnerTests : IDisposable
             module Probe.MutationSlice
 
             pure Window(value: String, start: Integer, count: Integer): String
+            {
+              return value.slice(start, count)
+
               verify "window" {
                 ("trulic", 0, 6) == "trulic"
               }
-            {
-              return value.slice(start, count)
             }
             """;
         const string strongSource = """
             module Probe.MutationSlice
 
             pure Window(value: String, start: Integer, count: Integer): String
+            {
+              return value.slice(start, count)
+
               verify "window" {
                 ("trulic", 0, 6) == "trulic"
                 ("trulic", 1, 3) == "rul"
               }
-            {
-              return value.slice(start, count)
             }
             """;
         using var runner = new MutationRunner();
@@ -505,16 +541,25 @@ public sealed class MutationRunnerTests : IDisposable
             type WorkIndex: Index
 
             pure Window(value: WorkText): String
+            {
+              return value.slice(1, 1)
+
               verify "window" { ("abc") == "b" }
-            { return value.slice(1, 1) }
+            }
 
             pure Unique(values: WorkValues): List<Integer>
+            {
+              return values.Distinct
+
               verify "unique" { ([1, 2, 1]) == [1, 2] }
-            { return values.Distinct }
+            }
 
             pure Without(values: WorkIndex): Map<String, Integer>
+            {
+              return values.remove("a")
+
               verify "without" { (Map<String, Integer> { "a": 1 }) == Map<String, Integer> { } }
-            { return values.remove("a") }
+            }
             """;
         using var runner = new MutationRunner();
 
@@ -557,8 +602,11 @@ public sealed class MutationRunnerTests : IDisposable
             + string.Concat(cells.Select(cell => $$"""
 
                 pure {{cell.Name}}(a: {{cell.receiver.Item2}}, b: {{cell.argument.Item2}}): Boolean
+                {
+                  return a.equalsIgnoringCase(b)
+
                   verify "case" { (a: "a", b: "A") == true }
-                { return a.equalsIgnoringCase(b) }
+                }
 
                 """));
         using var runner = new MutationRunner();
@@ -625,19 +673,21 @@ public sealed class MutationRunnerTests : IDisposable
             }
 
             pure Brightness(lamp: Lamp): Integer
+            {
+              return lamp.Level
+
               verify "brightness" {
                 (Lamp { State: LampState.Off, Level: 10 }) == 10
               }
-            {
-              return lamp.Level
             }
 
             pure MakeLamp(): Lamp
+            {
+              return Lamp { Level: 10 }
+
               verify "made" {
                 () == Lamp { Level: 10 }
               }
-            {
-              return Lamp { Level: 10 }
             }
             """;
         // MakeLamp builds a constant Lamp: a level it took unguarded would
@@ -675,19 +725,21 @@ public sealed class MutationRunnerTests : IDisposable
             module Probe.MutationHelperCall
 
             pure Bump(n: Integer): Integer
+            {
+              return n + 1
+
               verify "bumped" {
                 (3) == 4
               }
-            {
-              return n + 1
             }
 
             pure Twice(n: Integer): Integer
+            {
+              return Bump(Bump(n))
+
               verify "twice" {
                 (3) == Bump(4)
               }
-            {
-              return Bump(Bump(n))
             }
             """;
         using var runner = new MutationRunner();
@@ -725,22 +777,24 @@ public sealed class MutationRunnerTests : IDisposable
             }
 
             pure Bump(n: Integer): Integer
+            {
+              return n + 1
+
               verify "bumped" {
                 (3) == 4
               }
-            {
-              return n + 1
             }
 
             pure Route(n: Integer): Integer
               rejects RouteError
               check n >= 0 rejects RouteError.Bad(n)
+            {
+              return Bump(n) - 1
+
               verify "route" {
                 (0) == 0
                 (-1) rejects RouteError.Bad(Bump(-2))
               }
-            {
-              return Bump(n) - 1
             }
             """;
         var baseline = Baseline(source);
@@ -782,11 +836,12 @@ public sealed class MutationRunnerTests : IDisposable
             }
 
             pure Spend(w: Wallet, amount: Integer): Integer
+            {
+              return w.Balance - amount
+
               verify "spend" {
                 (Wallet { Balance: 10 }, 3) == 7
               }
-            {
-              return w.Balance - amount
             }
             """;
         using var runner = new MutationRunner();
@@ -839,15 +894,16 @@ public sealed class MutationRunnerTests : IDisposable
             module Probe.MutationWeak
 
             pure Grade(n: Integer): Integer
-              verify "graded" {
-                (5) == 0
-                (20) == 1
-              }
             {
               if (n < ghost) {
                 return 0
               }
               return 1
+
+              verify "graded" {
+                (5) == 0
+                (20) == 1
+              }
             }
             """);
         Assert.NotNull(broken);
@@ -882,14 +938,15 @@ public sealed class MutationRunnerTests : IDisposable
         module Probe.MutationWeak
 
         pure Grade(n: Integer): Integer
-          verify "graded" {
-            (5) == 0
-            (20) == 1
-          }
         {
           return match n {
             < 10 => 0
             > 10 => 1
+          }
+
+          verify "graded" {
+            (5) == 0
+            (20) == 1
           }
         }
         """;
@@ -909,7 +966,7 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.NotNull(module);
         Assert.Empty(parseDiagnostics);
         Assert.Equal(
-            ["TRULIC2030 Warning 9:10"],
+            ["TRULIC2030 Warning 5:10"],
             Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module!]).Diagnostics
                 .Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column}"));
         return new MutationVariant(
@@ -962,11 +1019,12 @@ public sealed class MutationRunnerTests : IDisposable
             module Probe.MutationDefect
 
             pure Nudge(n: Integer): Integer
+            {
+              return n - 1
+
               verify "nudged" {
                 (9223372036854775807) == 9223372036854775806
               }
-            {
-              return n - 1
             }
             """;
         using var runner = new MutationRunner();
@@ -993,15 +1051,16 @@ public sealed class MutationRunnerTests : IDisposable
             module Probe.MutationGuard
 
             pure Share(n: Decimal): Rational
-              verify "share" {
-                (0.0) == 0.0
-                (4.0) == 25.0
-              }
             {
               if (n > 0.0) {
                 return 100.0 / n
               }
               return 0.0
+
+              verify "share" {
+                (0.0) == 0.0
+                (4.0) == 25.0
+              }
             }
             """;
         var stage = new CountingStage();
@@ -1037,14 +1096,15 @@ public sealed class MutationRunnerTests : IDisposable
         module Probe.MutationCoverage
 
         pure Step(n: Integer): Integer
-          verify "step" {
-            (1) == 2
-          }
         {
           if (n > 0) {
             return n + 1
           } else {
             return n - 1
+          }
+
+          verify "step" {
+            (1) == 2
           }
         }
         """;
@@ -1081,9 +1141,9 @@ public sealed class MutationRunnerTests : IDisposable
         var type = kind == "alias"
             ? "type Item: Integer check value > 0 rejects Fault.Bad\n verify \"alias\" { (1) == " + (failedAlias ? "2" : "1") + "\n (0) rejects Fault.Bad }\n"
             : kind + " Item { Id: Integer\n check Id > 0 rejects Fault.Bad }\n"
-                + "pure Build(n: Integer): Integer rejects Fault verify \"record\" { (1) == 1\n (0) rejects Fault.Bad } { let item = Item { Id: n }; return n }\n";
+                + "pure Build(n: Integer): Integer rejects Fault {\n  let item = Item { Id: n }; return n\n\n  verify \"record\" { (1) == 1\n   (0) rejects Fault.Bad }\n}\n";
         var source = "module Probe.SkipOwner\nerror Fault { Bad }\n" + type
-            + "pure Item(flag: Boolean): Integer verify \"function\" { (false) == " + (failedAlias ? "0" : "1") + " } { return 0; }\n";
+            + "pure Item(flag: Boolean): Integer { return 0;\n verify \"function\" { (false) == " + (failedAlias ? "0" : "1") + " } }\n";
         var path = Path.Combine(_tempDir, "skip.trulic");
         File.WriteAllText(path, source);
         var run = VerifyRunner.RunFiles([path]);
@@ -1127,35 +1187,38 @@ public sealed class MutationRunnerTests : IDisposable
         module Probe.MutationRunButUntaken
 
         pure Pick(n: Integer): Integer
-          verify "pick" {
-            (0) == 1
-          }
         {
           return match n {
             _ when n >= 0 => 1
             _ => 0
           }
+
+          verify "pick" {
+            (0) == 1
+          }
         }
 
         pure Big(n: Integer): Integer
-          verify "big" {
-            (0) == 0
-          }
         {
           return match n {
             _ when n > 10 => 2
             _ => 0
           }
+
+          verify "big" {
+            (0) == 0
+          }
         }
 
         pure Band(n: Integer): Integer
-          verify "band" {
-            (5) == 1
-          }
         {
           return table (n) {
             (< 0) => 0
             (_) => 1
+          }
+
+          verify "band" {
+            (5) == 1
           }
         }
         """;
@@ -1180,11 +1243,11 @@ public sealed class MutationRunnerTests : IDisposable
             baseline.UntakenOutcomes.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(
             [
-                "Pick 8:10 GuardDeletion _ when n >= 0 -> _",
-                "Pick 9:12 RelationalSwap >= -> >",
-                "Big 19:10 GuardDeletion _ when n > 10 -> _",
-                "Big 20:12 RelationalSwap > -> >=",
-                "Band 31:6 RelationalSwap < -> <=",
+                "Pick 5:10 GuardDeletion _ when n >= 0 -> _",
+                "Pick 6:12 RelationalSwap >= -> >",
+                "Big 17:10 GuardDeletion _ when n > 10 -> _",
+                "Big 18:12 RelationalSwap > -> >=",
+                "Band 30:6 RelationalSwap < -> <=",
             ],
             report.Variants.Select(v => $"{v.Variant.TargetFqn.Split('.')[^1]} {v.Variant.Location.Line}:{v.Variant.Location.Column} {v.Variant.Op} {v.Variant.Original} -> {v.Variant.Replacement}"));
     }
@@ -1196,24 +1259,26 @@ public sealed class MutationRunnerTests : IDisposable
         module Probe.MutationFallThrough
 
         pure Step(n: Integer): Integer
-          verify "step" {
-            (1) == 2
-          }
         {
           if (n > 0) {
             return n + 1
           }
           return n - 1
+
+          verify "step" {
+            (1) == 2
+          }
         }
 
         pure Both(n: Integer): Integer
-          verify "both" {
-            (-1) == 0
-          }
         {
           return match n {
             _ when n > 0 && n < 10 => 1
             _ => 0
+          }
+
+          verify "both" {
+            (-1) == 0
           }
         }
         """;
@@ -1235,12 +1300,12 @@ public sealed class MutationRunnerTests : IDisposable
 
         Assert.Equal(
             [
-                "Step 8:3 GuardDeletion if (n > 0) { … } -> (removed)",
-                "Step 8:7 RelationalSwap > -> >=",
-                "Step 9:12 ArithmeticSwap + -> -",
-                "Both 19:10 GuardDeletion _ when n > 0 && n < 10 -> _",
-                "Both 20:12 BooleanConnectiveSwap && -> ||",
-                "Both 20:12 RelationalSwap > -> >=",
+                "Step 5:3 GuardDeletion if (n > 0) { … } -> (removed)",
+                "Step 5:7 RelationalSwap > -> >=",
+                "Step 6:12 ArithmeticSwap + -> -",
+                "Both 17:10 GuardDeletion _ when n > 0 && n < 10 -> _",
+                "Both 18:12 BooleanConnectiveSwap && -> ||",
+                "Both 18:12 RelationalSwap > -> >=",
             ],
             report.Variants.Select(v => $"{v.Variant.TargetFqn.Split('.')[^1]} {v.Variant.Location.Line}:{v.Variant.Location.Column} {v.Variant.Op} {v.Variant.Original} -> {v.Variant.Replacement}"));
     }
@@ -1259,10 +1324,6 @@ public sealed class MutationRunnerTests : IDisposable
             module Probe.MutationFallThroughMatch
 
             pure Step(n: Integer, b: Boolean): Integer
-              verify "step" {
-                (1, true) == 2
-                (1, false) == 3
-              }
             {
               if (n > 0) {
                 match b {
@@ -1271,6 +1332,11 @@ public sealed class MutationRunnerTests : IDisposable
                 }
               }
               return n - 1
+
+              verify "step" {
+                (1, true) == 2
+                (1, false) == 3
+              }
             }
             """;
         var baseline = Baseline(source);
@@ -1330,15 +1396,16 @@ public sealed class MutationRunnerTests : IDisposable
             }
 
             pure Age(status: Status, days: Integer): Status
-              verify "age" {
-                (Status.Pending, 40) == Status.Overdue
-                (Status.Pending, 3) == Status.Pending
-                (Status.Done, 40) == Status.Done
-              }
             {
               return match status {
                 Pending when days > 30 => Status.Overdue
                 _ => status
+              }
+
+              verify "age" {
+                (Status.Pending, 40) == Status.Overdue
+                (Status.Pending, 3) == Status.Pending
+                (Status.Done, 40) == Status.Done
               }
             }
             """);
@@ -1361,29 +1428,31 @@ public sealed class MutationRunnerTests : IDisposable
             module Probe.MutationDetA
 
             pure Share(n: Decimal): Rational
-              verify "share" {
-                (0.0) == 0.0
-                (4.0) == 25.0
-              }
             {
               if (n > 0.0) {
                 return 100.0 / n
               }
               return 0.0
+
+              verify "share" {
+                (0.0) == 0.0
+                (4.0) == 25.0
+              }
             }
             """,
             """
             module Probe.MutationDetB
 
             pure Step(n: Integer): Integer
-              verify "step" {
-                (1) == 2
-              }
             {
               if (n > 0) {
                 return n + 1
               } else {
                 return n - 1
+              }
+
+              verify "step" {
+                (1) == 2
               }
             }
             """);

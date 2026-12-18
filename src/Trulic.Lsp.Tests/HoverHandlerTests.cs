@@ -530,6 +530,9 @@ public class HoverHandlerTests
 
         /// Doubles its input.
         pure Twice(n: Integer): Integer
+        {
+          return n * 2
+
           verify "doubles" {
             (1) == 2
             (2) == 4
@@ -537,8 +540,6 @@ public class HoverHandlerTests
           verify "even" forall (n) {
             (n) == n * 2
           }
-        {
-          return n * 2
         }
         """;
 

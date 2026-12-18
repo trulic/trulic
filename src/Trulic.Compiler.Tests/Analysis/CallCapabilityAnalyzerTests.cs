@@ -1167,11 +1167,12 @@ public class CallCapabilityAnalyzerTests
             }
 
             pure Id(n: Integer): Integer
+            {
+              return n
+
               verify "bumped" forall (n: Integer) {
                 (n) < Bump(n)
               }
-            {
-              return n
             }
             """));
     }
@@ -1327,11 +1328,12 @@ public class CallCapabilityAnalyzerTests
 
             contextual Bump(n: Integer): Integer
               using [Moment]
+            {
+              return n + 1
+
               verify "bump" {
                 (1) == L.Bump(1)
               }
-            {
-              return n + 1
             }
             """, $$"""
             module Lib
@@ -1343,7 +1345,7 @@ public class CallCapabilityAnalyzerTests
             $"A verify row of function 'Bump' calls contextual function 'Bump', which requires capability 'Moment'. {RowHolder}",
             error.Message);
         Assert.Equal(RowHelp, error.Help);
-        Assert.Equal((8, 12), (error.Location.Line, error.Location.Column));
+        Assert.Equal((11, 12), (error.Location.Line, error.Location.Column));
     }
 
     public static TheoryData<string, string, string, string, string, int, int> PlacesThatHoldNoCapability()
@@ -1356,13 +1358,14 @@ public class CallCapabilityAnalyzerTests
             {{RowCallee}}
 
             pure Id(n: Integer): Integer
+            {
+              return n
+
               verify "id" {
                 (1) == Bump(1)
               }
-            {
-              return n
             }
-            """, "A verify row of function 'Id' calls", RowHolder, RowHelp, 11, 12);
+            """, "A verify row of function 'Id' calls", RowHolder, RowHelp, 14, 12);
 
         data.Add("a function row's input", $$"""
             module Probe
@@ -1370,58 +1373,62 @@ public class CallCapabilityAnalyzerTests
             {{RowCallee}}
 
             pure Id(n: Integer): Integer
+            {
+              return n
+
               verify "id" {
                 (Bump(1)) == 2
               }
-            {
-              return n
             }
-            """, "A verify row of function 'Id' calls", RowHolder, RowHelp, 11, 6);
+            """, "A verify row of function 'Id' calls", RowHolder, RowHelp, 14, 6);
 
         data.Add("the subject named in its own row", """
             module Probe
 
             contextual Bump(n: Integer): Integer
               using [Moment]
+            {
+              return n + 1
+
               verify "bump" {
                 (1) == Bump(1)
               }
-            {
-              return n + 1
             }
             """, "A verify row of function 'Bump' calls", RowHolder,
             "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
-            + "and a capability it leaves out takes the run's default.", 6, 12);
+            + "and a capability it leaves out takes the run's default.", 9, 12);
 
         data.Add("the subject named in its own row through its module", """
             module Probe
 
             contextual Bump(n: Integer): Integer
               using [Moment]
+            {
+              return n + 1
+
               verify "bump" {
                 (1) == Probe.Bump(1)
               }
-            {
-              return n + 1
             }
             """, "A verify row of function 'Bump' calls", RowHolder,
             "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
-            + "and a capability it leaves out takes the run's default.", 6, 12);
+            + "and a capability it leaves out takes the run's default.", 9, 12);
 
         data.Add("the subject named in its own row as a receiver call", """
             module Probe
 
             contextual Bump(n: Integer): Integer
               using [Moment]
+            {
+              return n + 1
+
               verify "bump" {
                 (2) == 1.Bump()
               }
-            {
-              return n + 1
             }
             """, "A verify row of function 'Bump' calls", RowHolder,
             "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
-            + "and a capability it leaves out takes the run's default.", 6, 12);
+            + "and a capability it leaves out takes the run's default.", 9, 12);
 
         data.Add("a rejects row's payload", $$"""
             module Probe
@@ -1435,13 +1442,14 @@ public class CallCapabilityAnalyzerTests
             pure Cap(n: Integer): Integer
               rejects E
               check n < 10 rejects E.Big(10)
+            {
+              return n
+
               verify "cap" {
                 (11) rejects E.Big(Bump(9))
               }
-            {
-              return n
             }
-            """, "A verify row of function 'Cap' calls", RowHolder, RowHelp, 17, 24);
+            """, "A verify row of function 'Cap' calls", RowHolder, RowHelp, 20, 24);
 
         data.Add("an emitted event's payload", $$"""
             module Probe
@@ -1453,14 +1461,15 @@ public class CallCapabilityAnalyzerTests
             }
 
             pure Emit(n: Integer): Integer
-              verify "e" {
-                (1) == 0 emits [Ev.Seen(Bump(0))]
-              }
             {
               emit Ev.Seen(n)
               return 0
+
+              verify "e" {
+                (1) == 0 emits [Ev.Seen(Bump(0))]
+              }
             }
-            """, "A verify row of function 'Emit' calls", RowHolder, RowHelp, 15, 29);
+            """, "A verify row of function 'Emit' calls", RowHolder, RowHelp, 19, 29);
 
         data.Add("an alias row", $$"""
             module Probe
@@ -1537,11 +1546,12 @@ public class CallCapabilityAnalyzerTests
             {{RowCallee}}
 
             pure Id(n: Integer): Integer
+            {
+              return n
+
               verify "law" forall (n) where n >= 0 && n <= 10 {
                 (n) < Bump(n)
               }
-            {
-              return n
             }
             """);
         data.Add("a contextual callee that declares no capability", """
@@ -1552,11 +1562,12 @@ public class CallCapabilityAnalyzerTests
             }
 
             pure Id(n: Integer): Integer
+            {
+              return n
+
               verify "id" {
                 (2) == Bump(1)
               }
-            {
-              return n
             }
             """);
         data.Add("a rejects head that shares a contextual function's name", $$"""
@@ -1571,12 +1582,13 @@ public class CallCapabilityAnalyzerTests
             pure Cap(n: Integer): Integer
               rejects E
               check n > 0 rejects E.Bump("low")
+            {
+              return n
+
               verify "cap" {
                 (1) == 1
                 (0) rejects Bump("low")
               }
-            {
-              return n
             }
             """);
         data.Add("the subject applied with it", """
@@ -1584,11 +1596,12 @@ public class CallCapabilityAnalyzerTests
 
             contextual Bump(n: Integer): Integer
               using [Moment]
+            {
+              return n + 1
+
               verify "bump" {
                 (1) == it(1, "2026-01-01T00:00:00Z")
               }
-            {
-              return n + 1
             }
             """);
         return data;

@@ -95,7 +95,7 @@
   ],
   "repository": {
     "block": {
-      "comment": "The shared braced group, and the owner of the recovery exit every body below takes: it ends at its `}`, or at a line that opens a top-level declaration in column 0. The formatter indents every member of every body, so a column-0 declaration means the brace above it never closed, and the lookahead unwinds a whole stack of unclosed bodies on one line.",
+      "comment": "The shared braced group, which also scopes the verify and `forall` blocks last in a function body, and the owner of the recovery exit every body below takes: it ends at its `}`, or at a line that opens a top-level declaration in column 0. The formatter indents every member of every body, so a column-0 declaration means the brace above it never closed, and the lookahead unwinds a whole stack of unclosed bodies on one line.",
       "name": "meta.block.trulic",
       "begin": "\\{",
       "beginCaptures": {
@@ -115,6 +115,12 @@
         },
         {
           "include": "#comments"
+        },
+        {
+          "include": "#forallBlock"
+        },
+        {
+          "include": "#verify"
         },
         {
           "include": "#strings"
@@ -623,7 +629,7 @@
       ]
     },
     "verifyAttached": {
-      "comment": "The same header, indented under a signature. See `#verify`.",
+      "comment": "The same header, indented under the signature of an extern function or an alias. A function body's verification takes `#verify` through `#block`. See `#verify`.",
       "name": "meta.verify.attached.trulic",
       "begin": "(?m)^\\s+(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s*(\\{)",
       "beginCaptures": {

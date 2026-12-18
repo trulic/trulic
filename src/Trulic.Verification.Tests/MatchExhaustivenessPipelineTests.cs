@@ -68,14 +68,15 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             module Test.Live
 
             pure Keep(ns: List<Integer>, n: Integer): List<Integer>
-              verify "keeps everything when n is positive" {
-                ([1, 2], 3) == [1, 2]
-              }
             {
               return ns.filter(x => match n {
                 _ when n > 0 => true,
                 _ when n < 0 => false,
               })
+
+              verify "keeps everything when n is positive" {
+                ([1, 2], 3) == [1, 2]
+              }
             }
             """);
 
@@ -103,14 +104,15 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             module Test.Literal
 
             pure Keep(ns: List<Integer>, n: Integer): List<Integer>
-              verify "keeps everything when n is positive" {
-                ([1, 2], 3) == [1, 2]
-              }
             {
               return ns.filter(x => match n {
                 0 => true,
                 _ when n > 0 => true,
               })
+
+              verify "keeps everything when n is positive" {
+                ([1, 2], 3) == [1, 2]
+              }
             }
             """);
 
@@ -150,14 +152,15 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             }
 
             pure CountPositive(rs: List<Reading>): Integer
-              verify "counts the positive readings" {
-                ([Reading.Sensor { Value: 1 }, Reading.Missing]) == 1
-              }
             {
               return rs.filter(r => match r {
                 Sensor(v) when v > 0 => true
                 Missing when true => false
               }).Length
+
+              verify "counts the positive readings" {
+                ([Reading.Sensor { Value: 1 }, Reading.Missing]) == 1
+              }
             }
             """);
 
@@ -188,16 +191,17 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             }
 
             pure CountPositive(rs: List<Reading>): Integer
-              verify "counts the positive readings" {
-                ([Reading.Sensor { Value: 1 }, Reading.Missing]) == 1
-                ([Reading.Sensor { Value: 0 }]) == 0
-              }
             {
               return rs.filter(r => match r {
                 Sensor(v) when v > 0 => true
                 Sensor(v) when v <= 0 => false
                 Missing when true => false
               }).Length
+
+              verify "counts the positive readings" {
+                ([Reading.Sensor { Value: 1 }, Reading.Missing]) == 1
+                ([Reading.Sensor { Value: 0 }]) == 0
+              }
             }
             """);
 
@@ -218,18 +222,19 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             module Test.Closed
 
             pure Keep(ns: List<Integer>, n: Integer): List<Integer>
-              verify "keeps everything when n is positive" {
-                ([1, 2], 3) == [1, 2]
-              }
-              verify "drops everything when n is negative" {
-                ([1, 2], -1) == []
-              }
             {
               return ns.filter(x => match n {
                 0 => true,
                 _ when n > 0 => true,
                 _ when n < 0 => false,
               })
+
+              verify "keeps everything when n is positive" {
+                ([1, 2], 3) == [1, 2]
+              }
+              verify "drops everything when n is negative" {
+                ([1, 2], -1) == []
+              }
             }
             """);
 
@@ -252,17 +257,18 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             module Test.Shadow
 
             pure Keep(xs: List<Decimal>, n: Integer): List<Decimal>
+            {
+              return xs.filter(n => match n {
+                _ when n >= 1 => true,
+                _ when n <= 0 => false,
+              })
+
               verify "keeps big values" {
                 ([1.50], 7) == [1.50]
               }
               verify "the fractional value has no arm" {
                 ([0.50], 7) == []
               }
-            {
-              return xs.filter(n => match n {
-                _ when n >= 1 => true,
-                _ when n <= 0 => false,
-              })
             }
             """);
 
@@ -293,9 +299,6 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             module Test.Guarded
 
             pure Keep(xs: List<Integer>, n: Integer): List<Integer>
-              verify "path guard makes the match total" {
-                ([1, 2], 6) == [1, 2]
-              }
             {
               if (n > 5) {
                 return xs.filter(x => match n {
@@ -303,6 +306,10 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                 })
               }
               return xs
+
+              verify "path guard makes the match total" {
+                ([1, 2], 6) == [1, 2]
+              }
             }
             """);
 
@@ -324,17 +331,18 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             module Test.GuardClause
 
             pure Keep(xs: List<Integer>, n: Integer): List<Integer>
+            {
+              if (n <= 5) { return xs }
+              return xs.filter(q => match n {
+                _ when n > 3 => true,
+              })
+
               verify "small n returns the input" {
                 ([1, 2], 1) == [1, 2]
               }
               verify "large n keeps everything" {
                 ([1, 2], 9) == [1, 2]
               }
-            {
-              if (n <= 5) { return xs }
-              return xs.filter(q => match n {
-                _ when n > 3 => true,
-              })
             }
             """);
 
@@ -358,31 +366,33 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             module Probe.ConditionalObligations
 
             pure Total(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
-              verify "positive selection" {
-                (true, [1], [2]) == [1]
-              }
-              verify "negative selection" {
-                (false, [1], [-2]) == []
-              }
             {
               return (flag ? left : right).filter(n => match n {
                 _ when n >= 0 => true
                 _ when n < 0 => false
               })
-            }
 
-            pure Hole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
               verify "positive selection" {
                 (true, [1], [2]) == [1]
               }
               verify "negative selection" {
                 (false, [1], [-2]) == []
               }
+            }
+
+            pure Hole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
             {
               return (flag ? left : right).filter(n => match n {
                 _ when n > 0 => true
                 _ when n < 0 => false
               })
+
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+              }
+              verify "negative selection" {
+                (false, [1], [-2]) == []
+              }
             }
             """);
 
@@ -421,14 +431,14 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             },
             holeVc =>
             {
-                Assert.Equal("vc.match.Hole.25_44", holeVc.EntryName);
+                Assert.Equal("vc.match.Hole.20_44", holeVc.EntryName);
                 Assert.Equal(ModuleVcClaim.MatchExhaustivenessUnderGuards, holeVc.Claim);
                 Assert.Equal(VerificationState.Failed, holeVc.State);
                 Assert.Equal(VerificationFailureReason.MatchInputUncovered, holeVc.Reason);
             },
             totalVc =>
             {
-                Assert.Equal("vc.match.Total.11_44", totalVc.EntryName);
+                Assert.Equal("vc.match.Total.5_44", totalVc.EntryName);
                 Assert.Equal(ModuleVcClaim.MatchExhaustivenessUnderGuards, totalVc.Claim);
                 Assert.Equal(VerificationState.Verified, totalVc.State);
                 Assert.Null(totalVc.Reason);
@@ -442,12 +452,6 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             module Probe.BranchObligations
 
             pure MatchTotal(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
-              verify "positive selection" {
-                (true, [1], [2]) == [1]
-              }
-              verify "negative selection" {
-                (false, [1], [-2]) == []
-              }
             {
               return (match flag {
                 true => left
@@ -456,15 +460,16 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                 _ when n >= 0 => true
                 _ when n < 0 => false
               })
+
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+              }
+              verify "negative selection" {
+                (false, [1], [-2]) == []
+              }
             }
 
             pure MatchHole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
-              verify "positive selection" {
-                (true, [1], [2]) == [1]
-              }
-              verify "negative selection" {
-                (false, [1], [-2]) == []
-              }
             {
               return (match flag {
                 true => left
@@ -473,13 +478,16 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                 _ when n > 0 => true
                 _ when n < 0 => false
               })
+
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+              }
+              verify "negative selection" {
+                (false, [1], [-2]) == []
+              }
             }
 
             pure TableTotal(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
-              verify "positive selection" {
-                (true, [1], [2]) == [1]
-                (false, [1], [2]) == [2]
-              }
             {
               return (table (flag) {
                 (true) => left
@@ -488,13 +496,14 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                 _ when n >= 0 => true
                 _ when n < 0 => false
               })
-            }
 
-            pure TableHole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
               verify "positive selection" {
                 (true, [1], [2]) == [1]
                 (false, [1], [2]) == [2]
               }
+            }
+
+            pure TableHole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
             {
               return (table (flag) {
                 (true) => left
@@ -503,6 +512,11 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                 _ when n > 0 => true
                 _ when n < 0 => false
               })
+
+              verify "positive selection" {
+                (true, [1], [2]) == [1]
+                (false, [1], [2]) == [2]
+              }
             }
             """);
 
@@ -511,13 +525,13 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         AssertCoverageErrors(run, 2);
         var results = run.Results.ToDictionary(result => result.EntryName, StringComparer.Ordinal);
         Assert.Equal(20, results.Count);
-        AssertExact(results, "vc.table.reach.MatchTotal.12_5", VerificationState.Verified,
+        AssertExact(results, "vc.table.reach.MatchTotal.6_5", VerificationState.Verified,
             ModuleVcClaim.DecisionTableReachability);
-        AssertExact(results, "vc.table.reach.MatchTotal.13_5", VerificationState.Verified,
+        AssertExact(results, "vc.table.reach.MatchTotal.7_5", VerificationState.Verified,
             ModuleVcClaim.DecisionTableReachability);
-        AssertExact(results, "vc.table.reach.MatchHole.29_5", VerificationState.Verified,
+        AssertExact(results, "vc.table.reach.MatchHole.24_5", VerificationState.Verified,
             ModuleVcClaim.DecisionTableReachability);
-        AssertExact(results, "vc.table.reach.MatchHole.30_5", VerificationState.Verified,
+        AssertExact(results, "vc.table.reach.MatchHole.25_5", VerificationState.Verified,
             ModuleVcClaim.DecisionTableReachability);
         AssertExact(results, "MatchTotal_positive_selection", VerificationState.Verified);
         AssertExact(results, "MatchTotal_negative_selection", VerificationState.Verified);
@@ -527,22 +541,22 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         AssertExact(results, "TableTotal_positive_selection_Case2", VerificationState.Verified);
         AssertExact(results, "TableHole_positive_selection_Case1", VerificationState.Verified);
         AssertExact(results, "TableHole_positive_selection_Case2", VerificationState.Verified);
-        AssertExact(results, "vc.table.reach.TableTotal.44_5", VerificationState.Verified,
+        AssertExact(results, "vc.table.reach.TableTotal.42_5", VerificationState.Verified,
             ModuleVcClaim.DecisionTableReachability);
-        AssertExact(results, "vc.table.reach.TableTotal.45_5", VerificationState.Verified,
+        AssertExact(results, "vc.table.reach.TableTotal.43_5", VerificationState.Verified,
+            ModuleVcClaim.DecisionTableReachability);
+        AssertExact(results, "vc.table.reach.TableHole.58_5", VerificationState.Verified,
             ModuleVcClaim.DecisionTableReachability);
         AssertExact(results, "vc.table.reach.TableHole.59_5", VerificationState.Verified,
             ModuleVcClaim.DecisionTableReachability);
-        AssertExact(results, "vc.table.reach.TableHole.60_5", VerificationState.Verified,
-            ModuleVcClaim.DecisionTableReachability);
-        AssertExact(results, "vc.match.MatchTotal.14_18", VerificationState.Verified,
+        AssertExact(results, "vc.match.MatchTotal.8_18", VerificationState.Verified,
             ModuleVcClaim.MatchExhaustivenessUnderGuards);
-        AssertExact(results, "vc.match.MatchHole.31_18", VerificationState.Failed,
+        AssertExact(results, "vc.match.MatchHole.26_18", VerificationState.Failed,
             ModuleVcClaim.MatchExhaustivenessUnderGuards,
             VerificationFailureReason.MatchInputUncovered);
-        AssertExact(results, "vc.match.TableTotal.46_18", VerificationState.Verified,
+        AssertExact(results, "vc.match.TableTotal.44_18", VerificationState.Verified,
             ModuleVcClaim.MatchExhaustivenessUnderGuards);
-        AssertExact(results, "vc.match.TableHole.61_18", VerificationState.Failed,
+        AssertExact(results, "vc.match.TableHole.60_18", VerificationState.Failed,
             ModuleVcClaim.MatchExhaustivenessUnderGuards,
             VerificationFailureReason.MatchInputUncovered);
 
@@ -569,42 +583,46 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             shape Holder { Items: List<Integer> }
 
             pure WithTotal(holder: Holder, left: List<Integer>): List<Integer>
-              verify "positive selection" { (Holder { Items: [9] }, [1]) == [1] }
             {
               return (holder with { Items: left }).Items.filter(n => match n {
                 _ when n >= 0 => true
                 _ when n < 0 => false
               })
+
+              verify "positive selection" { (Holder { Items: [9] }, [1]) == [1] }
             }
 
             pure WithHole(holder: Holder, left: List<Integer>): List<Integer>
-              verify "positive selection" { (Holder { Items: [9] }, [1]) == [1] }
             {
               return (holder with { Items: left }).Items.filter(n => match n {
                 _ when n > 0 => true
                 _ when n < 0 => false
               })
+
+              verify "positive selection" { (Holder { Items: [9] }, [1]) == [1] }
             }
             """);
         WriteSource("mixed.trulic", """
             module Probe.MixedListObligations
 
             pure MixedTotal(whole: Integer, part: Decimal): List<Decimal>
-              verify "positive selection" { (1, 2.5) == [1.0, 2.5] }
             {
               return [whole, part].filter(n => match n {
                 _ when n >= 0.0 => true
                 _ when n < 0.0 => false
               })
+
+              verify "positive selection" { (1, 2.5) == [1.0, 2.5] }
             }
 
             pure MixedHole(whole: Integer, part: Decimal): List<Decimal>
-              verify "positive selection" { (1, 2.5) == [1.0, 2.5] }
             {
               return [whole, part].filter(n => match n {
                 _ when n > 0.0 => true
                 _ when n < 0.0 => false
               })
+
+              verify "positive selection" { (1, 2.5) == [1.0, 2.5] }
             }
             """);
 
@@ -619,12 +637,12 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                      "MixedTotal_positive_selection", "MixedHole_positive_selection",
                  })
             AssertExact(ordinary, VerificationState.Verified);
-        AssertExact("vc.match.WithTotal.8_58", VerificationState.Verified,
+        AssertExact("vc.match.WithTotal.7_58", VerificationState.Verified,
             ModuleVcClaim.MatchExhaustivenessUnderGuards);
         AssertExact("vc.match.WithHole.17_58", VerificationState.Failed,
             ModuleVcClaim.MatchExhaustivenessUnderGuards,
             VerificationFailureReason.MatchInputUncovered);
-        AssertExact("vc.match.MixedTotal.6_36", VerificationState.Verified,
+        AssertExact("vc.match.MixedTotal.5_36", VerificationState.Verified,
             ModuleVcClaim.MatchExhaustivenessUnderGuards);
         AssertExact("vc.match.MixedHole.15_36", VerificationState.Failed,
             ModuleVcClaim.MatchExhaustivenessUnderGuards,
@@ -661,10 +679,11 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               check value > 0 rejects InvalidPositive("must be positive")
 
             pure Check(q: Positive): Integer
-              verify "invalid alias element" { (2) == 2 }
             {
               let items: List<Positive> = [0, q]
               return items.Length
+
+              verify "invalid alias element" { (2) == 2 }
             }
             """);
         WriteSource("Base.trulic", """
@@ -674,10 +693,11 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               check value > 0 rejects InvalidPositive("must be positive")
 
             pure Check(q: Positive): Integer
-              verify "base elements" { (2) == 2 }
             {
               let items: List<Integer> = [0, q]
               return items.Length
+
+              verify "base elements" { (2) == 2 }
             }
             """);
 
@@ -686,7 +706,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         var error = Assert.Single(run.Diagnostics, diagnostic =>
             IsErrorBesidesUntakenOutcomes(diagnostic));
         Assert.Equal(DiagnosticCodes.SureLandingFailure, error.Code);
-        Assert.Equal((9, 32), (error.Location.Line, error.Location.Column));
+        Assert.Equal((8, 32), (error.Location.Line, error.Location.Column));
         Assert.Contains("0 is not a valid Positive", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(run.Results, result =>
             result.EntryName == "Check_base_elements" && result.State != VerificationState.Verified);
@@ -707,15 +727,17 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               check value > 0 rejects InvalidPositive("must be positive")
 
             pure MakeInvalid(): Integer
-              verify "zero" { () == 0 }
             {
               return 0
+
+              verify "zero" { () == 0 }
             }
 
             pure Sum(good: Positive, bad: Positive): Integer
-              verify "named" { (good: 1, bad: MakeInvalid()) == 1 }
             {
               return good + bad
+
+              verify "named" { (good: 1, bad: MakeInvalid()) == 1 }
             }
             """);
 
@@ -723,7 +745,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         var error = Assert.Single(run.Diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.SureLandingFailure);
         Assert.StartsWith("`Sum_named` passes `MakeInvalid()` as `bad`, which is not a valid Positive", error.Message, StringComparison.Ordinal);
-        Assert.Equal((13, 35), (error.Location.Line, error.Location.Column));
+        Assert.Equal((17, 35), (error.Location.Line, error.Location.Column));
     }
 
     private void WriteSource(string fileName, string content) =>

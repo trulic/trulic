@@ -76,13 +76,14 @@ public sealed class IndentedCodeWriterTests
         module Emit.Names
 
         pure Pick(x: Integer, class: Integer): Integer
-          verify "pick" {
-            (1, 2) == 2
-          }
         {
           return match Some(x) {
             Some(x) => x + class
             None => 0
+          }
+
+          verify "pick" {
+            (1, 2) == 2
           }
         }
         """;
@@ -126,13 +127,14 @@ public sealed class IndentedCodeWriterTests
           check value > 0 rejects RadiusError.NotPositive
 
         pure Nested(n: Integer): Integer rejects RadiusError
+        {
+          let r: RadiusKm = RadiusKm(n)
+          return r.Value + 1
+
           verify "nested" {
             (1) == 2
             (0) rejects RadiusError.NotPositive
           }
-        {
-          let r: RadiusKm = RadiusKm(n)
-          return r.Value + 1
         }
         """;
 

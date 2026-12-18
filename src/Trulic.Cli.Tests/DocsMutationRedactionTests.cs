@@ -32,36 +32,40 @@ public sealed class DocsMutationRedactionTests : IDisposable
         }
 
         pure Issue(n: Integer): Grant
-          verify "issues" { (1) == Grant.Open { S: 987654, V: 555111, P: 777333 } }
         {
           return Grant.Open { S: 987654, V: 555111, P: 777333 }
+
+          verify "issues" { (1) == Grant.Open { S: 987654, V: 555111, P: 777333 } }
         }
 
         pure Gate(pin: @Secret Integer): Boolean
+        {
+          return pin > 1000001
+
           verify "gate" {
             (5) == false
             (2000001) == true
           }
-        {
-          return pin > 1000001
         }
 
         pure Locked(code: @Vault Integer): Boolean
+        {
+          return code > 2000002
+
           verify "locked" {
             (5) == false
             (4000002) == true
           }
-        {
-          return code > 2000002
         }
 
         pure Mailed(mail: @PII Integer): Boolean
+        {
+          return mail > 3000003
+
           verify "mailed" {
             (5) == false
             (6000003) == true
           }
-        {
-          return mail > 3000003
         }
         """;
 
@@ -115,34 +119,39 @@ public sealed class DocsMutationRedactionTests : IDisposable
         }
 
         private pure Mask(n: Integer): Boolean
-          verify "mask" {
-            (0) == true
-            (50) == false
-            (101) == false
-          }
         {
           return match n {
             50 => false
             101 => false
             _ => true
           }
+
+          verify "mask" {
+            (0) == true
+            (50) == false
+            (101) == false
+          }
         }
 
         private pure Inner(n: Integer): Integer
           rejects CapError
           check n <= 100 rejects CapError.TooBig(200)
+        {
+          return n
+
           verify "inner" {
             (100) == 100
             (101) rejects CapError.TooBig(200)
           }
-        {
-          return n
         }
 
         pure Outer(n: @Secret Integer): Integer
           rejects CapError
           check n >= 0 && n <= 100 rejects CapError.TooBig(100)
           check Mask(n) rejects CapError.TooBig(100)
+        {
+          return Inner(n)
+
           verify "outer" {
             (-1) rejects CapError.TooBig(100)
             (0) == 0
@@ -150,8 +159,6 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (100) == 100
             (101) rejects CapError.TooBig(100)
           }
-        {
-          return Inner(n)
         }
         """;
 
@@ -234,39 +241,52 @@ public sealed class DocsMutationRedactionTests : IDisposable
         }
 
         pure Issue(n: Integer): @Secret Grant
+        {
+          return Grant.Open(987654)
+
           verify "issues" {
             (1) == Grant.Open(987654)
           }
-        {
-          return Grant.Open(987654)
         }
 
         pure Stash(n: Integer): @Vault Grant
+        {
+          return Grant.Open(555111)
+
           verify "stashes" {
             (1) == Grant.Open(555111)
           }
-        {
-          return Grant.Open(555111)
         }
 
         pure Mail(n: Integer): @PII Grant
+        {
+          return Grant.Open(777333)
+
           verify "mails" {
             (1) == Grant.Open(777333)
           }
-        {
-          return Grant.Open(777333)
         }
 
         pure Plain(n: Integer): Grant
+        {
+          return Grant.Open(333222)
+
           verify "plain" {
             (1) == Grant.Open(333222)
           }
-        {
-          return Grant.Open(333222)
         }
 
         pure Above(n: Integer): @Secret Boolean
           rejects GateError
+        {
+          if (n > 9000) {
+            reject GateError.TooBig(4242)
+          }
+          if (n < -9000) {
+            reject GateError.TooSmall(4243)
+          }
+          return n > 40
+
           verify "above" {
             (5) == false
             (40) == false
@@ -276,64 +296,61 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (9001) rejects GateError.TooBig(4242)
             (-9001) rejects GateError.TooSmall(4243)
           }
-        {
-          if (n > 9000) {
-            reject GateError.TooBig(4242)
-          }
-          if (n < -9000) {
-            reject GateError.TooSmall(4243)
-          }
-          return n > 40
         }
 
         pure Diff(a: Integer, b: Integer): @Secret Integer
+        {
+          return a - b
+
           verify "diff" {
             (a: 5, b: 1) == 4
           }
-        {
-          return a - b
         }
 
         pure Third(n: Decimal): @Secret Rational
+        {
+          return n / 3.0 rounded HalfUp to 2
+
           verify "third" {
             (0.075) == 0.03
             (0.3) == 0.10
           }
-        {
-          return n / 3.0 rounded HalfUp to 2
         }
 
         pure Nickel(n: Decimal): @Secret Rational
+        {
+          return n rounded HalfUp by 0.05
+
           verify "nickel" {
             (1.02) == 1.00
             (1.27) == 1.25
             (1.025) == 1.05
           }
-        {
-          return n rounded HalfUp by 0.05
         }
 
         pure Spread(a: Integer, b: Integer): Integer
-          verify "spread" {
-            (a: 3, b: 1) == 2
-            (a: 1, b: 3) == 2
-          }
         {
           if (a > b) {
             return a - b
           }
           return b - a
+
+          verify "spread" {
+            (a: 3, b: 1) == 2
+            (a: 1, b: 3) == 2
+          }
         }
 
         pure Blend(op: String): @Secret Integer
-          verify "blend" {
-            ("+") == 432543
-            ("//") == 2
-          }
         {
           return table (op) {
             ("+") => Spread(987654, 555111)
             (_) => op.Length
+          }
+
+          verify "blend" {
+            ("+") == 432543
+            ("//") == 2
           }
         }
         """;

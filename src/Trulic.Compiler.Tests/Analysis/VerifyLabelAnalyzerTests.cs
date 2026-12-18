@@ -41,6 +41,9 @@ public class VerifyLabelAnalyzerTests
             module Test.Labels
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "concrete" { (2) == 4 }
               verify "doubles" forall (n) where n >= 0 && n <= 100 {
                 (n) == n + n
@@ -48,12 +51,10 @@ public class VerifyLabelAnalyzerTests
               verify "doubles" forall (n) where n >= 0 && n <= 100 {
                 (n) >= n
               }
-            {
-              return n * 2
             }
             """);
 
-        AssertReported(diags, "doubles", "function `Double`", (5, 3), (8, 3));
+        AssertReported(diags, "doubles", "function `Double`", (8, 3), (11, 3));
     }
 
     [Fact]
@@ -63,14 +64,15 @@ public class VerifyLabelAnalyzerTests
             module Test.Labels
 
             pure Double(n: Integer): Integer
-              verify "rows" { (2) == 4 }
-              verify "rows" { (3) == 6 }
             {
               return n * 2
+
+              verify "rows" { (2) == 4 }
+              verify "rows" { (3) == 6 }
             }
             """);
 
-        AssertReported(diags, "rows", "function `Double`", (4, 3), (5, 3));
+        AssertReported(diags, "rows", "function `Double`", (7, 3), (8, 3));
     }
 
     [Fact]
@@ -80,16 +82,17 @@ public class VerifyLabelAnalyzerTests
             module Test.Labels
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "shared" { (2) == 4 }
               verify "shared" forall (n) where n >= 0 && n <= 100 {
                 (n) == n + n
               }
-            {
-              return n * 2
             }
             """);
 
-        AssertReported(diags, "shared", "function `Double`", (4, 3), (5, 3));
+        AssertReported(diags, "shared", "function `Double`", (7, 3), (8, 3));
     }
 
     /// <summary>
@@ -231,17 +234,18 @@ public class VerifyLabelAnalyzerTests
             module Test.Labels
 
             pure Clamp(n: Integer): Integer
+            {
+              return n
+
               verify "row" { (5) == 5 }
               verify "a-b" forall (n) where n >= 0 && n <= 100 { (n) >= 0 }
               verify "a b" forall (n) where n >= 0 && n <= 100 { (n) <= 100 }
-            {
-              return n
             }
             """);
 
         AssertCollision(diags, "forall_Clamp_a_b",
-            ("a-b", "function `Clamp`", "a b", "function `Clamp`", 5, 3),
-            ("a b", "function `Clamp`", "a-b", "function `Clamp`", 6, 3));
+            ("a-b", "function `Clamp`", "a b", "function `Clamp`", 8, 3),
+            ("a b", "function `Clamp`", "a-b", "function `Clamp`", 9, 3));
     }
 
     /// <summary>
@@ -255,16 +259,17 @@ public class VerifyLabelAnalyzerTests
             module Test.Labels
 
             pure F(n: Integer): Integer
-              verify "a-b" { (1) == 1 }
-              verify "ab" { (2) == 2 }
             {
               return n
+
+              verify "a-b" { (1) == 1 }
+              verify "ab" { (2) == 2 }
             }
             """);
 
         AssertCollision(diags, "F_ab",
-            ("a-b", "function `F`", "ab", "function `F`", 4, 3),
-            ("ab", "function `F`", "a-b", "function `F`", 5, 3));
+            ("a-b", "function `F`", "ab", "function `F`", 7, 3),
+            ("ab", "function `F`", "a-b", "function `F`", 8, 3));
     }
 
     /// <summary>
@@ -278,19 +283,20 @@ public class VerifyLabelAnalyzerTests
             module Test.Labels
 
             pure F(n: Integer): Integer
+            {
+              return n
+
               verify "x" {
                 (1) == 1
                 (2) == 2
               }
               verify "x Case1" { (3) == 3 }
-            {
-              return n
             }
             """);
 
         AssertCollision(diags, "F_x_Case1",
-            ("x", "function `F`", "x Case1", "function `F`", 4, 3),
-            ("x Case1", "function `F`", "x", "function `F`", 8, 3));
+            ("x", "function `F`", "x Case1", "function `F`", 7, 3),
+            ("x Case1", "function `F`", "x", "function `F`", 11, 3));
     }
 
     [Fact]
@@ -413,21 +419,23 @@ public class VerifyLabelAnalyzerTests
             module Test.Labels
 
             pure A_b(n: Integer): Integer
-              verify "c" { (1) == 1 }
             {
               return n
+
+              verify "c" { (1) == 1 }
             }
 
             pure A(n: Integer): Integer
-              verify "b c" { (1) == 1 }
             {
               return n
+
+              verify "b c" { (1) == 1 }
             }
             """);
 
         AssertCollision(diags, "A_b_c",
-            ("c", "function `A_b`", "b c", "function `A`", 4, 3),
-            ("b c", "function `A`", "c", "function `A_b`", 10, 3));
+            ("c", "function `A_b`", "b c", "function `A`", 7, 3),
+            ("b c", "function `A`", "c", "function `A_b`", 14, 3));
     }
 
     /// <summary>
@@ -443,10 +451,11 @@ public class VerifyLabelAnalyzerTests
             module Test.Labels
 
             pure F(n: Integer): Integer
-              verify "a-b" { (1) == 1 }
-              verify "a b" forall (n) where n >= 0 && n <= 100 { (n) == n }
             {
               return n
+
+              verify "a-b" { (1) == 1 }
+              verify "a b" forall (n) where n >= 0 && n <= 100 { (n) == n }
             }
             """)]);
 
@@ -480,21 +489,23 @@ public class VerifyLabelAnalyzerTests
               }
 
             pure Double(n: Integer): Integer
+            {
+              return n * 2
+
               verify "bounds" { (2) == 4 }
               verify "doubles" forall (n) where n >= 0 && n <= 100 {
                 (n) == n + n
               }
-            {
-              return n * 2
             }
 
             pure Triple(n: Integer): Integer
+            {
+              return n * 3
+
               verify "bounds" { (2) == 6 }
               verify "doubles" forall (n) where n >= 0 && n <= 100 {
                 (n) >= n
               }
-            {
-              return n * 3
             }
             """)]);
 

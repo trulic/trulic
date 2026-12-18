@@ -1,0 +1,13 @@
+module Test.Detached
+
+pure Double(n: Integer): Integer {
+  return n * 2
+}
+
+verify "doubles" { (2) == 4 }
+
+pure Triple(n: Integer): Integer {
+  return n * 3
+
+  verify "triples" { (2) == 6 }
+}

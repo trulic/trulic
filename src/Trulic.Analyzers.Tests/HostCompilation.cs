@@ -48,11 +48,12 @@ internal static class HostCompilation
         }
 
         pure OpensBefore(a: LocalDateTime, b: LocalDateTime): Boolean
+        {
+          return a < b
+
           verify "earlier is earlier" {
             ("2026-01-01T09:30", "2026-01-01T17:00") == true
           }
-        {
-          return a < b
         }
 
         entity Reservation(Id) {
@@ -95,20 +96,22 @@ internal static class HostCompilation
         type Deadline: Instant
 
         pure Elapsed(at: Instant, now: Instant): Boolean
+        {
+          return now >= at
+
           verify "later is later" {
             ("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z") == true
           }
-        {
-          return now >= at
         }
 
         contextual Stamp(label: String, at: Instant): String
           using [Moment]
+        {
+          return label
+
           verify "keeps the label" {
             ("ready", "2026-01-01T00:00:00Z") == "ready"
           }
-        {
-          return label
         }
         """;
 
