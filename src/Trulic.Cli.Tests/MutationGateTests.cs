@@ -381,13 +381,18 @@ public sealed class MutationGateTests : IDisposable
             "conditional" => $"return n == {pin} + 5 ? n + 1 : 0",
             "guard" => $"return match n {{\n        _ when n == {pin} + 5 => n + 1\n        _ => 0\n    }}",
             "table" => $"let k = n - {pin}\n    return table (k) {{\n        (5) => n + 1\n        (_) => 0\n    }}",
+            "helper" => "if (IsPin(n - 5)) {\n        return n + 1\n    }\n    return 0",
             _ => throw new ArgumentOutOfRangeException(nameof(form)),
         };
         var tag = "@" + declaration.Split(' ')[1];
         var value = constant
             ? $"{tag}\nconst Pin: Integer = 917333"
             : $"pure Pin(): {tag} Integer\n    verify \"pin\" {{\n        () == 917333\n    }}\n{{\n    return 917333\n}}";
-        return $"module Demo.Keys\n\n{declaration}\n\n{value}\n\n"
+        // The helper decides with its own branch, so its result depends on the value through control flow only.
+        var helper = form == "helper"
+            ? $"pure IsPin(n: Integer): Boolean\n    verify \"p\" {{\n        (1) == false\n    }}\n{{\n    if (n == {pin}) {{\n        return true\n    }}\n    return false\n}}\n\n"
+            : "";
+        return $"module Demo.Keys\n\n{declaration}\n\n{value}\n\n{helper}"
             + $"pure Gate(n: Integer): Integer\n    verify \"g\" {{\n        (1) == 0\n    }}\n{{\n    {body}\n}}\n";
     }
 
@@ -402,6 +407,7 @@ public sealed class MutationGateTests : IDisposable
     [InlineData("conditional", false, "tag Credential redacts", "tag Credential")]
     [InlineData("guard", false, "tag Credential redacts", "tag Credential")]
     [InlineData("table", false, "tag Credential redacts", "tag Credential")]
+    [InlineData("helper", false, "tag Credential redacts", "tag Credential")]
     public void AProtectedValueThatDecidesABranch_StaysOutOfTheHintsReportsAndFix(string form, bool constant, string protecting, string showing)
     {
         Write("trulic.json", """{ "verify": { "failOn": [] } }""");
@@ -420,20 +426,27 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(["cases.trx", "cases.xml", "docs/generated/Demo.Keys.md", "docs/generated/README.md"], shown.Disclosing);
         // The editor offers a row only where the build hint shows it.
         Assert.All(withheld.Rows.Concat(cached.Rows), Assert.Null);
-        Assert.NotEmpty(shown.Rows);
-        Assert.All(shown.Rows, row => Assert.Contains("9173", row, StringComparison.Ordinal));
+        Assert.Contains(shown.Rows, row => row?.Contains("9173", StringComparison.Ordinal) == true);
         // `compile fix` adds the suggested row only where the hint shows it.
         Assert.Equal(GateSource(form, protecting, constant), withheld.Fixed);
-        Assert.Equal(GateSource(form, showing, constant).Replace("(1) == 0\n", "(1) == 0\n        (917338) == ___\n", StringComparison.Ordinal),
-            shown.Fixed);
+        Assert.Equal(GateSource(form, showing, constant).Replace("(1) == 0\n", "(1) == 0\n        (917338) == ___\n", StringComparison.Ordinal)
+            .Replace("(1) == false\n", "(1) == false\n        (917333) == ___\n", StringComparison.Ordinal), shown.Fixed);
 
         // The hints of a public value, with each input and row withheld as for a protected value.
-        static string Withheld(string output) => System.Text.RegularExpressions.Regex.Replace(
-            System.Text.RegularExpressions.Regex.Replace(output,
+        static string Withheld(string output)
+        {
+            const string Untold = "An input tells it apart, but the hint leaves it out, because a protected value decides it. "
+                + "Add a verify row that pins the intended outcome.";
+            output = System.Text.RegularExpressions.Regex.Replace(output,
                 @"The inputs \([^)]*\) reach it: `trulic compile fix` adds the row `[^`]*`, and the expected value is yours to state",
-                "An input reaches it, but the hint leaves it out, because a protected value decides it"),
-            @"An input tells it apart \([^)]*\): add the row `[^`]*` to a verify block of `Gate`\. Its expected side is read from the code, so check it against the rule first\.",
-            "An input tells it apart, but the hint leaves it out, because a protected value decides it. Add a verify row that pins the intended outcome.");
+                "An input reaches it, but the hint leaves it out, because a protected value decides it");
+            output = System.Text.RegularExpressions.Regex.Replace(output,
+                @"An input tells it apart \([^)]*\): add the row `[^`]*` to a verify block of `[^`]*`\. Its expected side is read from the code, so check it against the rule first\.",
+                Untold);
+            return System.Text.RegularExpressions.Regex.Replace(output,
+                @"An input tells it apart \([^)]*\), but no row could be written at that input\. Add a verify row that pins the intended outcome\.",
+                Untold);
+        }
     }
 
     /// <summary>Builds <paramref name="source"/> with reports, then runs <c>compile fix</c> on it. Returns the output

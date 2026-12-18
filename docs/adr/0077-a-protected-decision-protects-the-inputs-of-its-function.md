@@ -17,9 +17,11 @@ The fix must not change a verdict, a failure count or a location. A public rule 
 ## Decision
 
 A function whose decision reads a protected value has protected evidence. A decision is an `if` or `?:`
-condition, a match subject, pattern or guard, or a `table` input. It reads the value directly or through a
-`let`. The hints of the function name no input or row, `compile fix` and the editor add no row, and the reports
-and the guide hide its diagnostics as they hide those of a function with a protected result. The source text of a
+condition, a match subject, pattern or guard, a `table` input, or a `check` condition. It reads the value
+directly or through a `let`. A function that calls such a function also has protected evidence, because the
+result of the call depends on the value through control flow. The hints of the function name no input or row,
+`compile fix` and the editor add no row, and the reports and the guide hide its diagnostics as they hide those
+of a function with a protected result. The source text of a
 decision stays visible in a mutation edit, because it holds no sample value.
 
 This assumes that the function is the right grain. A finer grain needs a rule for each outcome that the decision

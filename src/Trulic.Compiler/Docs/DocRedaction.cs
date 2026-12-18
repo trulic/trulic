@@ -261,23 +261,41 @@ internal sealed class DocRedaction
     /// <summary>Whether a protected value can be read from the evidence of <paramref name="declaration"/>: its
     /// inputs, rows and results. A branch that reads a protected value decides which inputs reach an outcome, so an
     /// input that reaches it states the value.</summary>
-    public bool ProtectsEvidence(BoundModule module, BoundDecl declaration)
+    public bool ProtectsEvidence(BoundModule module, BoundDecl declaration) =>
+        Protects(declaration) || HiddenValues(module, declaration) is not null || !Results.IsEmpty && Decides(module, declaration);
+
+    private readonly Dictionary<SyntaxNode, bool> _decides = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+
+    /// <summary>Whether a protected value decides an outcome of <paramref name="declaration"/>: a decision reads it,
+    /// directly or through a <c>let</c>, or the declaration calls a function that a protected value decides. The
+    /// result of such a call depends on the value through control flow, which the taint analysis does not follow.</summary>
+    private bool Decides(BoundModule module, BoundDecl declaration)
     {
-        if (Protects(declaration) || HiddenValues(module, declaration) is not null)
-            return true;
-        if (Results.IsEmpty)
-            return false;
-        var names = declaration is BoundFunctionDecl function ? DocRowDisclosure.RedactingParameters(function, Tags) : [];
+        if (_decides.TryGetValue(declaration.Syntax, out var known))
+            return known;
+        // TRULIC2038 rejects a call cycle; this entry ends the walk on a module that still has one.
+        _decides[declaration.Syntax] = false;
+        var parameters = declaration is BoundFunctionDecl function ? DocRowDisclosure.RedactingParameters(function, Tags) : [];
         var nodes = HirWalk.DescendantsAndSelf(declaration).ToList();
-        // A local that holds a protected value is protected where a branch reads it.
+        var locals = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+        bool Reads(BoundNode node) => ReadsHidden(module, node, parameters)
+            || HirWalk.DescendantsAndSelf(node).Any(read => read is BoundReference { Symbol: BoundLocalSymbol local } && locals.Contains(local.Declaration.Node));
         foreach (var local in nodes.OfType<BoundLet>())
-            if (ReadsHidden(module, local.Value, names))
-                names.Add(local.Name);
-        return nodes.SelectMany(Decisions).Any(condition => ReadsHidden(module, condition, names));
+            if (Reads(local.Value))
+                locals.Add(local.Syntax);
+        return _decides[declaration.Syntax] = nodes.SelectMany(Decisions).Any(Reads)
+            || nodes.OfType<BoundCall>().Any(call => Callee(module, call) is var (owner, callee) && Decides(owner, callee));
     }
+
+    private static (BoundModule Owner, BoundFunctionDecl Function)? Callee(BoundModule module, BoundCall call) =>
+        call.Target is BoundDeclarationSymbol symbol && module.Analysis.FunctionIn(symbol.Module, symbol.Name) is { } declared
+            && module.Declaring(declared.Module) is var owner && owner.Declaration<BoundFunctionDecl>(declared.Name) is { } function
+            ? (owner, function)
+            : null;
 
     private static IEnumerable<BoundNode> Decisions(BoundNode node) => node switch
     {
+        BoundCheck check => [check.Condition],
         BoundIf statement => [statement.Condition],
         BoundConditional expression => [expression.Condition],
         BoundMatch match => [match.Subject],
