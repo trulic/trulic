@@ -1448,6 +1448,62 @@ public class CodeGenExecutionTests
         Assert.False(Assert.Single(attributes.OfType<Trulic.Runtime.TrulicTagAttribute>()).Redacts);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DecoratedTransition_KeepsEachParametersOwnTag(bool collision)
+    {
+        var assembly = CompileModulesToAssembly(
+            """
+            module Policy
+            tag Mark redacts
+            tag Level {
+              N: String
+              M: Integer
+            }
+            union Light {
+              Red
+              Green
+              transitions {
+                init Red
+                Go(x: @Mark @Level(M: 1 + 2, N: "go") Integer): Red => Green
+                verify "go" { Go(Red, 1) is Green }
+              }
+            }
+            """,
+            $$"""
+            module Probe.Use
+            import Policy { Light }
+            tag Local
+            {{(collision ? "tag Mark\ntag Level { N: String, M: Integer }" : "")}}
+            error Bad { No }
+            shape Signal {
+              State: Light
+              Limit: Integer
+              transitions on State {
+                Go(y: @Local Integer)
+                  check y == Limit rejects Bad.No
+              }
+            }
+            """);
+
+        var signal = assembly.GetType("Probe.Use.Signal")!;
+        var owners = new[] { assembly.GetType("Probe.Use.SignalTransitions")!, signal.GetNestedType("__Transitions", BindingFlags.NonPublic)! };
+        foreach (var owner in owners)
+        foreach (var method in new[] { "Go", "CanGo" })
+        {
+            var parameters = owner.GetMethod(method)!.GetParameters();
+            var x = parameters.Single(p => p.Name == "x");
+            Assert.Equal([("Mark", true), ("Level", false)],
+                x.GetCustomAttributes<TrulicTagAttribute>().Select(tag => (tag.Name, tag.Redacts)));
+            Assert.NotNull(x.GetCustomAttribute(assembly.GetType("Policy.MarkAttribute")!));
+            var level = x.GetCustomAttribute(assembly.GetType("Policy.LevelAttribute")!)!;
+            Assert.Equal("go", level.GetType().GetProperty("N")!.GetValue(level));
+            Assert.Equal(3L, level.GetType().GetProperty("M")!.GetValue(level));
+            Assert.NotNull(parameters.Single(p => p.Name == "y").GetCustomAttribute(assembly.GetType("Probe.Use.LocalAttribute")!));
+        }
+    }
+
     [Fact]
     public void ImportedUnionPayloadMatch_UsesItsDeclaringUnionAcrossALocalNameCollision()
     {

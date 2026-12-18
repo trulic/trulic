@@ -356,11 +356,14 @@ internal sealed class CommonEmitContext
     {
         if (tags.Length == 0) return "";
         var parts = new List<string>();
-        foreach (var t in tags)
+        var module = _session?.Core?.Source;
+        foreach (var written in tags)
         {
+            var application = module?.TagAsWritten(written);
+            var scope = application?.Scope;
+            var t = application?.Tag ?? written;
             var trulicArgs = new List<string> { $"\"{t.Name}\"" };
-            var module = _session?.Core?.Source;
-            var resolved = module?.ResolveTag(t.Name);
+            var resolved = scope?.ResolveTag(t.Name);
             var decl = resolved?.Declaration;
             if (decl is not null)
             {
@@ -386,7 +389,7 @@ internal sealed class CommonEmitContext
                         .Where(a => a is not null)
                         .Cast<Hir.BoundFieldInit>()
                     : t.Arguments;
-                var args = string.Join(", ", ordered.Select(a => TagArgument(a.Value)));
+                var args = string.Join(", ", ordered.Select(a => TagArgument(scope, a.Value)));
                 parts.Add($"[{target}: {attrName}({args})]");
             }
         }
@@ -395,9 +398,9 @@ internal sealed class CommonEmitContext
 
     /// <summary>A tag's argument, a constant of a <c>String</c>, <c>Integer</c> or <c>Boolean</c> field, written from the
     /// core IR of the module that applies the tag; outside one, only a literal is written.</summary>
-    private string TagArgument(Hir.BoundExpr value)
+    private static string TagArgument(Hir.BoundModule? module, Hir.BoundExpr value)
     {
-        if (_session?.Core is { Source: var module })
+        if (module is not null)
         {
             return Analysis.TagArguments.Constant(module, value) switch
             {

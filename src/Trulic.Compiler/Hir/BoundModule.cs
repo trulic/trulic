@@ -85,6 +85,16 @@ internal sealed partial class BoundModule
                     yield return (tag, attribute);
     }
 
+    // A decorating block takes over the union's parameters, including tags written in the union's module.
+    internal (BoundModule Scope, BoundTag Tag) TagAsWritten(BoundTag tag)
+    {
+        if (tag.Syntax.Tree == SyntaxTree || ModuleSyntax.Of(tag.Syntax.Tree)?.Name is not { } name
+            || Analysis.ModuleNamed(name) is not { } source)
+            return (this, tag);
+        var scope = Declaring(source);
+        return (scope, scope.NodeExactly(tag.Syntax) as BoundTag ?? tag);
+    }
+
     internal (BoundModule Module, BoundTagDecl Declaration)? ResolveTag(string tagName)
     {
         if (Declaration<BoundTagDecl>(tagName) is { } own)
