@@ -8919,7 +8919,7 @@ rejection (`TRULIC3002`); it never acquires an own-row requirement.
 - **No Dead Contract Members**: Each declared kind must have a producer and satisfy its evidence obligation. Remove a kind that cannot meet those conditions.
 - **No Unreachable Annotations**: Trulic has no `unreachable` annotation for a declared kind.
 
-**Minimum evidence.** Every project and workspace member must meet these obligations ([ADR-0066](adr/0066-one-verification-standard.md)).
+**Minimum evidence.** Every project and workspace member must meet these obligations ([ADR-0067](adr/0067-one-verification-standard.md)).
 A missing success row (`TRULIC3001`), a missing rejection example (`TRULIC3002`)
 or an untaken live outcome (`TRULIC3005`) fails the build.
 The same rule applies to a [surviving mutation](#612-mutation-analysis) (`TRULIC3017`).
@@ -9775,6 +9775,7 @@ The editor matches the declaration and its source evidence, including caller row
 It can show the measured variants even when `TRULIC3005` reports a separate gap.
 If the build skips a project or declaration, hover says `mutation skipped by build` and drops the previous result.
 A workspace retains the results of members it measured.
+A type and a function with the same name keep separate verdicts. A failed example on one cannot hide a survivor on the other.
 
 Hover shows the build's exact verdict mix, including "no variants", whenever its stored hashes match the current source (and no host C# or config change superseded it); build evidence outranks live editor evidence for identical hashes. While a build runs, it keeps `.trulic/mutation-progress.json` and deletes it when the step ends; the server shows the step's progress and hover says `mutation measuring now` for a declaration the build measures that has no current result (ignoring snapshots whose process is gone or older than 30 seconds, `ProgressPolicy.MutationProgressIsLive`). The editor places `TRULIC3017` on its current edit and offers **Add verify row** only from the last build's current result when a witness row exists. Committed baseline counts remain ratchet expectations.
 

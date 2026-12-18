@@ -1585,6 +1585,42 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
+    public void AFailedAliasRow_CannotHideTheSameNamedFunctionsSurvivor()
+    {
+        const string broken = """
+            module Examples.SkipOwner
+            error Fault { Bad }
+            type Item: Integer check value > 0 rejects Fault.Bad
+             verify "alias" { (1) == 1
+             (2) == 3
+             (0) rejects Fault.Bad }
+            pure Item(n: Integer): Integer
+              verify "function" { (30) == 12
+                (10) == 5 }
+            { return n > 20 ? 12 : 5 }
+            """;
+        var aliasFixed = broken.Replace("(2) == 3", "(2) == 2", StringComparison.Ordinal);
+        var bothFixed = aliasFixed.Replace("(10) == 5", "(10) == 5\n    (20) == 5", StringComparison.Ordinal);
+        Write("trulic.json", """{ "verify": { "failOn": [] }, "diagnostics": { "TRULIC3017": "none" } }""");
+        foreach (var source in new[] { broken, aliasFixed, bothFixed })
+        {
+            Write("Item.trulic", source);
+            for (var build = 0; build < 2; build++)
+            {
+                var (exit, output) = Compile();
+                Assert.Equal(source == bothFixed ? 0 : 1, exit);
+                var errors = CliCommandHarness.DiagnosticsAndVerdict(output).Where(line => line.Contains("ERR ", StringComparison.Ordinal));
+                Assert.Equal(source == bothFixed ? [] : new[]
+                {
+                    "  ERR TRULIC3017 Item.trulic(10,10): Indistinguishable mutation variant of 'Examples.SkipOwner.Item': `>` -> `>=` — "
+                    + "2 oracle row(s) ran and passed. An input tells it apart (n = 20): add the row `(20) == 5` to a verify block of `Item`. "
+                    + "Its expected side is read from the code, so check it against the rule first.",
+                }, errors);
+            }
+        }
+    }
+
+    [Fact]
     public void TheBuildRecordsItsResults_ForTheEditor()
     {
         Write("Weak.trulic", WeakSource);

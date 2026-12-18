@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Docs;
 using Trulic.Lsp.Verification;
-using Trulic.Verification.Mutation;
 using Xunit;
 using Policy = Trulic.Lsp.MutationFeedbackPolicy;
 
@@ -152,9 +151,7 @@ public sealed class LiveMutationPolicyTests
     public void Describe_PinsExactTextForEveryDisplayState()
     {
         var buildCounts = new DocMutationCounts(1, 0, 0, 0, 0, 0, 0, 1, 0, 0);
-        var buildCurrent = new MutationStatus.Measured(
-            new MutationResults.Declaration("aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", 1, 0, 0, [], buildCounts),
-            Current: true);
+        var buildCurrent = new MutationStatus.Measured(buildCounts, Current: true);
         var buildStale = buildCurrent with { Current = false };
         var liveCounts = new DocMutationCounts(3, 1, 0, 1, 0, 0, 0, 1, 0, 0);
         var zeroCounts = new DocMutationCounts(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);

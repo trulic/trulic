@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-18
 ---
 
-# ADR-0066. One verification standard for every module
+# ADR-0067. One verification standard for every module
 
 ## Context
 

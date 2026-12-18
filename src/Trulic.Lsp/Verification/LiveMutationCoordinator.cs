@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
@@ -323,7 +324,8 @@ internal sealed class LiveMutationCoordinator : IDisposable
         TrulicWorkspace workspace,
         string moduleName,
         string declarationName,
-        VerificationStateStore? states = null)
+        VerificationStateStore? states = null,
+        MutationSubjectKind kind = MutationSubjectKind.Unknown)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(moduleName);
@@ -348,7 +350,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
             closureErrors = ComputeModulesWithClosureErrors(workspace.CaptureAnalysisSnapshot());
 
         var hasClosureErrors = closureErrors.Contains(moduleName);
-        var ownRowsFailed = states is not null && HasFailedOwnVerifyRows(workspace, moduleName, declarationName, states);
+        var ownRowsFailed = states is not null && HasFailedOwnVerifyRows(workspace, moduleName, declarationName, states, kind);
 
         var admission = Policy.MutationFeedbackPolicyFunctions.DecideAdmission(
             hasRoot, folderModuleNames, hasClosureErrors, ownRowsFailed);
@@ -372,6 +374,12 @@ internal sealed class LiveMutationCoordinator : IDisposable
         {
             return new LiveMutationSnapshot(Policy.LiveEvidenceState.InputsChanged);
         }
+
+        if (kind != MutationSubjectKind.Unknown && stored.Shared is { } shared
+            && stored.State is Policy.LiveEvidenceState.Variants.Current or Policy.LiveEvidenceState.Variants.UnavailableOwnRowsFailed)
+            return (kind == MutationSubjectKind.Function ? shared.Function : shared.Type) is { } counts
+                ? new LiveMutationSnapshot(Policy.LiveEvidenceState.Current, counts)
+                : new LiveMutationSnapshot(Policy.LiveEvidenceState.UnavailableOwnRowsFailed);
 
         if (stored.State is Policy.LiveEvidenceState.Variants.Current && stored.Counts is null)
             return new LiveMutationSnapshot(Policy.LiveEvidenceState.UnavailableCheckFailed);
@@ -1144,7 +1152,8 @@ internal sealed class LiveMutationCoordinator : IDisposable
                             snapshotVersion,
                             hasHostCode,
                             supersededStamp,
-                            ConsecutiveFaults: 0);
+                            ConsecutiveFaults: 0,
+                            Shared: output.SharedNames?.GetValueOrDefault(target));
                     }
                     else if (output.CountsByTarget.TryGetValue(target, out var measuredCounts))
                     {
@@ -1159,7 +1168,8 @@ internal sealed class LiveMutationCoordinator : IDisposable
                             snapshotVersion,
                             hasHostCode,
                             supersededStamp,
-                            ConsecutiveFaults: 0);
+                            ConsecutiveFaults: 0,
+                            Shared: output.SharedNames?.GetValueOrDefault(target));
                     }
                     else if (sameSnapshot && storedEntry is { State: Policy.LiveEvidenceState.Variants.Checking })
                     {
@@ -1328,7 +1338,8 @@ internal sealed class LiveMutationCoordinator : IDisposable
         TrulicWorkspace workspace,
         string moduleName,
         string declarationName,
-        VerificationStateStore states)
+        VerificationStateStore states,
+        MutationSubjectKind kind)
     {
         var uri = workspace.GetUriForModule(moduleName);
         if (uri is null) return false;
@@ -1339,7 +1350,8 @@ internal sealed class LiveMutationCoordinator : IDisposable
         {
             foreach (var decl in syntax.Declarations)
             {
-                if (!string.Equals(SyntaxDeclName(decl), declarationName, StringComparison.Ordinal))
+                if (!string.Equals(SyntaxDeclName(decl), declarationName, StringComparison.Ordinal)
+                    || kind != MutationSubjectKind.Unknown && kind != MutationStatus.SubjectKindOf(decl))
                     continue;
 
                 switch (decl)
@@ -1367,7 +1379,8 @@ internal sealed class LiveMutationCoordinator : IDisposable
 
         foreach (var decl in HirBinder.Bind(module, [module]).Declarations)
         {
-            if (!string.Equals(LogicHasher.DeclName(decl), declarationName, StringComparison.Ordinal))
+            if (!string.Equals(LogicHasher.DeclName(decl), declarationName, StringComparison.Ordinal)
+                || kind != MutationSubjectKind.Unknown && kind != MutationStatus.SubjectKindOf(decl))
                 continue;
 
             switch (decl)
@@ -1730,7 +1743,8 @@ internal sealed class LiveMutationCoordinator : IDisposable
         long SnapshotVersion,
         bool HasHostCode,
         (System.DateTime WrittenUtc, long Length)? SupersededBuildStamp,
-        int ConsecutiveFaults = 0);
+        int ConsecutiveFaults = 0,
+        SharedNameCounts? Shared = null);
 
     private sealed record InFlightBatch(
         CancellationTokenSource Cts,

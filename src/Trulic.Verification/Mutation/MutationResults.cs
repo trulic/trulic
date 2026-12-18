@@ -26,7 +26,7 @@ internal static class MutationResults
     internal sealed record ResultsFile(string SchemaVersion, string Toolchain, int Catalog,
         IReadOnlyDictionary<string, Declaration> Declarations,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? SkippedProjects = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? SkippedTargets = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MutationSubject[]? SkippedTargets = null);
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true, NewLine = "\n", Converters = { new JsonStringEnumConverter() },
@@ -76,10 +76,10 @@ internal static class MutationResults
     }
 
     public static void Record(string root, IReadOnlyDictionary<string, MutationRatchet.Entry> evidence,
-        IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported, IReadOnlySet<string> skipped)
+        IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported, IReadOnlySet<MutationSubject> skipped)
     {
         ArgumentNullException.ThrowIfNull(root);
-        Write(root, Project(evidence, reported), skippedTargets: skipped.Order(StringComparer.Ordinal).ToArray());
+        Write(root, Project(evidence, reported), skippedTargets: skipped.OrderBy(s => s.Target, StringComparer.Ordinal).ThenBy(s => s.Kind).ToArray());
     }
 
     public static void RecordSkipped(string root) =>
@@ -93,7 +93,7 @@ internal static class MutationResults
         ArgumentNullException.ThrowIfNull(memberRoots);
         var union = new SortedDictionary<string, Declaration>(StringComparer.Ordinal);
         var projects = new List<string>();
-        var targets = new List<string>();
+        var targets = new List<MutationSubject>();
         foreach (var member in memberRoots)
         {
             if (!TryRead(member, out var results)) continue;
@@ -107,7 +107,7 @@ internal static class MutationResults
     }
 
     private static void Write(string root, SortedDictionary<string, Declaration> results,
-        string[]? skippedProjects = null, string[]? skippedTargets = null)
+        string[]? skippedProjects = null, MutationSubject[]? skippedTargets = null)
     {
         try
         {

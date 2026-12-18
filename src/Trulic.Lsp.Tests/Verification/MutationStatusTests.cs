@@ -169,6 +169,69 @@ public sealed class MutationStatusTests : IDisposable
     }
 
     [Fact]
+    public async Task AFailedAliasRow_LeavesTheSurvivorOnTheSameNamedFunction()
+    {
+        const string broken = """
+            module Examples.SkipOwner
+            error Fault { Bad }
+            type Item: Integer check value > 0 rejects Fault.Bad
+             verify "alias" { (1) == 1
+             (2) == 3
+             (0) rejects Fault.Bad }
+            pure Item(n: Integer): Integer
+              verify "function" { (30) == 12
+                (10) == 5 }
+            { return n > 20 ? 12 : 5 }
+            """;
+        var aliasFixed = broken.Replace("(2) == 3", "(2) == 2", StringComparison.Ordinal);
+        var bothFixed = aliasFixed.Replace("(10) == 5", "(10) == 5\n    (20) == 5", StringComparison.Ordinal);
+        var path = TrulicWorkspace.UriToPath(_uri)!;
+        var workspace = new TrulicWorkspace();
+        File.WriteAllText(path, broken);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "verify": { "failOn": [] }, "diagnostics": { "TRULIC3017": "none" } }""");
+        TrulicLanguageServer.OpenFolder(workspace, _root);
+        workspace.OpenDocument(_uri, broken);
+        using var live = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: () => workspace.ProjectConfig);
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        using var mutation = new LiveMutationCoordinator(new LiveMutationExecutor(), time);
+        mutation.Initialize(workspace);
+        string? Status(int line) => HoverProvider.GetHover(workspace, _uri, line, 6, live.States, mutation)?.Markdown
+            .Split("**Status:** ", StringSplitOptions.None).Last().Trim();
+        foreach (var source in new[] { broken, aliasFixed, bothFixed })
+        {
+            workspace.UpdateDocument(_uri, source);
+            await live.OnDocumentChangedAsync(_uri, workspace.GetDocumentSource(_uri)!);
+            if (source != broken)
+            {
+                mutation.OnWorkspaceChanged(workspace, _uri);
+                time.Advance(TimeSpan.FromSeconds(1));
+                await mutation.WorkIdle.WaitAsync(Trulic.Testing.HangGuard.Bound);
+                var previous = source == aliasFixed ? "mutation skipped by build · " : "";
+                Assert.Equal($"rows 3/3 verified · {previous}mutation current (rows only): 2 variants · 2 by rows", Status(3));
+                Assert.Equal(source == bothFixed
+                    ? "rows 3/3 verified · mutation current (rows only): 1 variants · 1 by rows"
+                    : "rows 2/2 verified · mutation current (rows only): 1 variants · 1 not told apart by rows", Status(7));
+            }
+            File.WriteAllText(path, source);
+            for (var build = 0; build < 2; build++)
+            {
+                var run = Trulic.Verification.VerifyRunner.RunFiles([path], config: workspace.ProjectConfig);
+                MutationGateRunner.Run(_root, workspace.ProjectConfig!, run, false, false, false);
+                var diagnostics = TrulicLanguageServer.BuildMergedDiagnostics(workspace, live, _uri)
+                    .Where(d => d.Code?.String == "TRULIC3017");
+                Assert.Equal(source == bothFixed ? [] : new[] { (9, 9, "Error") },
+                    diagnostics.Select(d => (d.Range.Start.Line, d.Range.Start.Character, d.Severity!.Value.ToString())));
+                Assert.Equal(source == broken
+                    ? "rows 2/3 verified (1 failed) · mutation skipped by build · mutation unavailable (own verify rows do not pass)"
+                    : "rows 3/3 verified · mutation 2 variants · 2 by rows", Status(3));
+                Assert.Equal(source == bothFixed
+                    ? "rows 3/3 verified · mutation 1 variants · 1 by rows"
+                    : "rows 2/2 verified · mutation 1 variants · 1 survivors", Status(7));
+            }
+        }
+    }
+
+    [Fact]
     public void ABuildThatSkipsMutation_ReplacesTheHoverAndRemovesTheSurvivor()
     {
         var workspace = Load();

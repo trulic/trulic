@@ -144,7 +144,9 @@ internal static class MutationGateRunner
         var current = MutationRatchet.Current(baseline.Modules, baseline.UntakenOutcomes)
             .Where(entry => run.IsOwnTarget(entry.Key))
             .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        var currentMeasurements = MutationResults.Read(rootDirectory);
+        MutationResults.TryRead(rootDirectory, out var file);
+        var currentMeasurements = file.Declarations;
+        var partial = file.SkippedTargets?.Select(subject => subject.Target).ToHashSet(StringComparer.Ordinal);
 
         // Compute the changed-target set once instead of re-evaluating per consumer.
         // Keep skipped declaration names eligible in changedTargets because a same-named
@@ -154,6 +156,7 @@ internal static class MutationGateRunner
         foreach (var target in current.Keys)
         {
             var hasCurrent = currentMeasurements.TryGetValue(target, out var live)
+                && !baseline.SkippedDeclarations.Contains(target) && partial?.Contains(target) != true
                 && live.Logic == current[target].Logic && live.Rows == current[target].Rows;
             var complete = hasCurrent && live!.Verdicts is { } counts && live.Details is { } variants
                 && counts == DocMutationCounts.Of(variants)
@@ -165,7 +168,7 @@ internal static class MutationGateRunner
                 complete);
             if (isChanged)
                 changedTargets.Add(target);
-            else if (!baseline.SkippedDeclarations.Contains(target))
+            else
                 reused.Add(target);
         }
 
@@ -187,7 +190,7 @@ internal static class MutationGateRunner
             ? executeWithProgress(execContext, Execute)
             : Execute(null);
 
-        var identities = MutationRatchet.Identities(report.Variants.Select(result => result.Variant));
+        var identities = report.Identities();
         var measured = report.Variants.GroupBy(result => result.Variant.TargetFqn, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => (IReadOnlyList<DocMutationVariant>)group.Select(result =>
                 MutationEvidence.Of(result, identities[result.Variant], ModuleOf(baseline, result.Variant.TargetFqn))).ToArray(),
@@ -196,7 +199,7 @@ internal static class MutationGateRunner
         var evidence = new SortedDictionary<string, MutationRatchet.Entry>(StringComparer.Ordinal);
         foreach (var (target, entry) in current)
         {
-            if (baseline.SkippedDeclarations.Contains(target)) continue;
+            if (baseline.SkippedDeclarations.Contains(target) && !measured.ContainsKey(target)) continue;
             if (!changedTargets.Contains(target))
             {
                 var live = currentMeasurements[target];
@@ -224,7 +227,7 @@ internal static class MutationGateRunner
                 if (!catalogLoaded)
                 {
                     catalogLoaded = true;
-                    var catalog = runner.OrderedVariants(baseline, new MutationRunOptions(), new MutationOracleIndex(baseline))
+                    var catalog = runner.Catalog(baseline)
                         .Select(item => item.Variant);
                     foreach (var (candidate, identity) in MutationRatchet.Identities(catalog))
                         sites[(candidate.TargetFqn, identity.Op, identity.Edit, identity.Occurrence)] = candidate;
@@ -247,7 +250,8 @@ internal static class MutationGateRunner
             var disputed = variant.DiagnosticCode == DiagnosticCodes.ToolchainDisagreement;
             if (!disputed && variant.Verdict == DocMutationVerdict.Indistinguishable
                 && !MutationOutcomePolicy.SurfacesContractDiagnostic(MutationVariantOutcome.Indistinguishable,
-                    baseline.Locate(variant.Subject)?.Function?.Visibility ?? Visibility.Public))
+                    site.SubjectKind == MutationSubjectKind.Function
+                        ? baseline.Locate(variant.Subject)?.Function?.Visibility ?? Visibility.Public : Visibility.Public))
                 continue;
 
             var diagnostic = disputed
@@ -293,7 +297,7 @@ internal static class MutationGateRunner
             writtenBaselinePath = baselinePath;
         }
 
-        MutationResults.Record(rootDirectory, evidence, diagnosticsByKey, baseline.SkippedDeclarations);
+        MutationResults.Record(rootDirectory, evidence, diagnosticsByKey, report.SkippedSubjects);
         var measuredDeclarations = report.Variants.Select(result => (result.Variant.TargetFqn, result.Variant.SubjectKind)).Distinct().Count();
 
         // Pre-resolve survivor sites before disposing runner so callers can render step summaries without a live runner.

@@ -88,6 +88,11 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
 
         var modulesByName = baseline.Modules.ToDictionary(m => m.Name, m => m, StringComparer.Ordinal);
         var declaredTargets = new HashSet<string>(StringComparer.Ordinal);
+        var shared = new HashSet<string>(StringComparer.Ordinal);
+        void Declare(string target)
+        {
+            if (!declaredTargets.Add(target)) shared.Add(target);
+        }
         foreach (var module in baseline.Modules)
         {
             if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
@@ -98,7 +103,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
                             or EnumDeclarationSyntax or ErrorDeclarationSyntax or TraitDeclarationSyntax
                             or TypeAliasDeclarationSyntax
                         && decl.Name is { } declName)
-                        declaredTargets.Add(module.Name + "." + declName);
+                        Declare(module.Name + "." + declName);
                 }
             }
             else
@@ -106,16 +111,16 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
                 foreach (var decl in HirBinder.Bind(module, [module]).Declarations)
                 {
                     if (LogicHasher.DeclName(decl) is { } declName)
-                        declaredTargets.Add(module.Name + "." + declName);
+                        Declare(module.Name + "." + declName);
                 }
             }
         }
 
-        var identities = MutationRatchet.Identities(report.Variants.Select(v => v.Variant));
+        var identities = report.Identities();
         var variantsByTarget = new Dictionary<string, List<DocMutationVariant>>(StringComparer.Ordinal);
         foreach (var target in targetSet)
         {
-            if (declaredTargets.Contains(target) && !baseline.SkippedDeclarations.Contains(target))
+            if (declaredTargets.Contains(target) && (!baseline.SkippedDeclarations.Contains(target) || shared.Contains(target)))
                 variantsByTarget[target] = [];
         }
 
@@ -135,8 +140,17 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
         }
 
         var countsByTarget = new Dictionary<string, DocMutationCounts>(StringComparer.Ordinal);
+        var sharedNames = new Dictionary<string, SharedNameCounts>(StringComparer.Ordinal);
         foreach (var (target, variants) in variantsByTarget)
-            countsByTarget[target] = DocMutationCounts.Of(variants);
+        {
+            var total = DocMutationCounts.Of(variants);
+            countsByTarget[target] = total;
+            if (!shared.Contains(target)) continue;
+            DocMutationCounts? Counts(bool function) =>
+                report.SkippedSubjects.Any(s => s.Target == target && (s.Kind == MutationSubjectKind.Unknown || (s.Kind == MutationSubjectKind.Function) == function))
+                    ? null : MutationStatus.CountsFor(target, function, variants, total);
+            sharedNames[target] = new SharedNameCounts(Counts(true), Counts(false));
+        }
 
         var compiledModules = new HashSet<string>(report.CompiledModules, StringComparer.Ordinal);
         compiledModules.UnionWith(captured.CompiledModules);
@@ -164,7 +178,8 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             CompiledModules: compiledModules.OrderBy(n => n, StringComparer.Ordinal).ToList(),
             ExecutedRows: report.ExecutedRows,
             VariantExecutedRowCount: variantExecutedRows,
-            Timings: timings);
+            Timings: timings,
+            SharedNames: sharedNames);
     }
 
     private static Dictionary<string, (string Logic, string Rows)> ExtractMeasuredHashes(

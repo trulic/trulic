@@ -22,7 +22,8 @@ internal sealed class MutationOracleIndex
     private readonly Dictionary<string, HashSet<string>> _subjectClosure = new(StringComparer.Ordinal);
     private readonly Dictionary<RowKey, HashSet<string>?> _rowClosure = new();
     private readonly Dictionary<RowKey, MutationSubjectKind> _rowKinds = new();
-    private readonly HashSet<(string Target, MutationSubjectKind Kind)> _failedOwners = new();
+    private readonly HashSet<MutationSubject> _failedOwners = new();
+    public IReadOnlySet<MutationSubject> FailedOwners => _failedOwners;
     private readonly IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> _branchTables;
     private readonly Dictionary<string, List<ControlPrerequisites.Prerequisite>> _prerequisites;
 
@@ -45,7 +46,7 @@ internal sealed class MutationOracleIndex
         {
             var key = new RowKey(row.TargetFunction, row.Line, row.Column);
             var kind = assertions.TryGetValue(key, out var indexed) ? indexed.SubjectKind : MutationSubjectKind.Unknown;
-            _failedOwners.Add((CheckOwners.DeclarationTarget(row.TargetFunction), kind));
+            _failedOwners.Add(new(CheckOwners.DeclarationTarget(row.TargetFunction), kind));
         }
         foreach (var row in baseline.OracleRows)
         {
@@ -59,8 +60,8 @@ internal sealed class MutationOracleIndex
     }
 
     public bool RowsFailed(MutationVariant variant) =>
-        _failedOwners.Contains((variant.TargetFqn, variant.SubjectKind))
-        || _failedOwners.Contains((variant.TargetFqn, MutationSubjectKind.Unknown));
+        _failedOwners.Contains(new(variant.TargetFqn, variant.SubjectKind))
+        || _failedOwners.Contains(new(variant.TargetFqn, MutationSubjectKind.Unknown));
 
     public bool SubjectReaches(VerificationResult row, MutationVariant variant)
     {
