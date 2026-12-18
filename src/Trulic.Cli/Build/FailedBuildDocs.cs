@@ -4,6 +4,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification;
+using Trulic.Verification.Mutation;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Cli.Build;
@@ -43,7 +44,7 @@ internal static class FailedBuildDocs
     ];
 
     internal static DocBuildStatus BuildPostExecutionStatus(
-        IReadOnlyList<ParsedModule> modules,
+        VerifyRun run,
         IReadOnlyList<AttributedDiagnostic> errorDiagnostics,
         int failed,
         int unverified,
@@ -52,7 +53,8 @@ internal static class FailedBuildDocs
         IReadOnlySet<VerificationState> failOn,
         bool failOnSampled,
         int mutationErrors,
-        int proofErrors)
+        int proofErrors,
+        IReadOnlySet<string>? skippedMutationTargets = null)
     {
         var reasons = new List<string>();
         if (failed > 0 && failOn.Contains(VerificationState.Failed))
@@ -73,11 +75,51 @@ internal static class FailedBuildDocs
         if (reasons.Count == 0)
             return DocBuildStatus.Passed;
 
-        var redaction = new DocDiagnosticRedaction(modules);
+        var redaction = new DocDiagnosticRedaction(run.Modules);
         var docDiagnostics = SortDiagnostics(errorDiagnostics.Select(e =>
             redaction.ToDocDiagnostic(e.Diagnostic, e.ModuleName, e.SourceFile)));
 
-        return new DocBuildStatus(DocBuildOutcome.Failed, reasons, docDiagnostics, []);
+        return new DocBuildStatus(DocBuildOutcome.Failed, reasons, docDiagnostics, [])
+        {
+            RejectedClaims = RejectedClaims(run, failOn, failOnSampled, skippedMutationTargets),
+        };
+    }
+
+    /// <summary>The results that fail the build, each with the module that holds it, so a page can tell its own
+    /// rejected claim from a failure elsewhere (#1949). <c>verify.failOn</c> rejects the results the exit code counts,
+    /// and the green baseline rejects each row that skipped the mutation analysis of its declaration.</summary>
+    internal static List<DocRejectedClaim> RejectedClaims(VerifyRun run, IReadOnlySet<VerificationState> failOn, bool failOnSampled,
+        IReadOnlySet<string>? skippedMutationTargets = null)
+    {
+        var modules = run.ModuleFiles.ToLookup(p => p.Value, p => p.Key, ProjectFolders.Comparer);
+        var skipping = skippedMutationTargets is { Count: > 0 }
+            ? MutationBaseline.SkippedRowsOf(run).Where(row => skippedMutationTargets.Contains(row.TargetFunction))
+                .ToHashSet(ReferenceEqualityComparer.Instance)
+            : [];
+        static DocFailOnState? Rejected(VerificationState state, bool listed) => !listed ? null : state switch
+        {
+            VerificationState.Failed => DocFailOnState.Failed,
+            VerificationState.Unverified => DocFailOnState.Unverified,
+            VerificationState.Refused => DocFailOnState.Refused,
+            _ => null,
+        };
+        return
+        [
+            .. run.Results
+                .Select(row => (Row: row, Module: modules[row.SourceFile].FirstOrDefault(),
+                    Rejection: row.State == VerificationState.Verified
+                        ? failOnSampled && row.SampledCases is not null ? (DocFailOnState.Sampled, DocRejectingRule.FailOn) : default((DocFailOnState, DocRejectingRule)?)
+                        : Rejected(row.State, failOn.Contains(row.State)) is { } listed ? (listed, DocRejectingRule.FailOn)
+                        : skipping.Contains(row) && Rejected(row.State, true) is { } baseline ? (baseline, DocRejectingRule.GreenBaseline)
+                        : null))
+                .Where(item => item is { Module: not null, Rejection: not null })
+                .Select(item => new DocRejectedClaim(item.Module!, item.Row.TargetFunction, item.Row.EntryName,
+                    item.Rejection!.Value.Item1, item.Rejection.Value.Item2))
+                .Distinct()
+                .OrderBy(claim => claim.Module, StringComparer.Ordinal)
+                .ThenBy(claim => claim.Target, StringComparer.Ordinal)
+                .ThenBy(claim => claim.Entry, StringComparer.Ordinal),
+        ];
     }
 
     /// <summary>Partitions a project that aborted during parse, analysis, or execution into valid independent modules

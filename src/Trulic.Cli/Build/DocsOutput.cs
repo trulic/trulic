@@ -111,6 +111,7 @@ internal static class DocsOutput
         var allReasons = new List<string>();
         var allDiagnostics = new List<DocBuildDiagnostic>();
         var allUnavailable = new List<DocUnavailableModule>();
+        var allRejected = new List<DocRejectedClaim>();
         var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         var moduleProjects = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -168,6 +169,7 @@ internal static class DocsOutput
                 allReasons.AddRange(status.Reasons);
                 allDiagnostics.AddRange(status.Diagnostics);
                 allUnavailable.AddRange(status.UnavailableModules);
+                allRejected.AddRange(status.RejectedClaims);
             }
         }
 
@@ -293,6 +295,10 @@ internal static class DocsOutput
                 [.. allReasons.Distinct(StringComparer.Ordinal)],
                 FailedBuildDocs.SortDiagnostics(allDiagnostics),
                 FailedBuildDocs.SortUnavailable(allUnavailable))
+            {
+                RejectedClaims = [.. allRejected.Distinct().OrderBy(claim => claim.Module, StringComparer.Ordinal)
+                    .ThenBy(claim => claim.Target, StringComparer.Ordinal).ThenBy(claim => claim.Entry, StringComparer.Ordinal)],
+            }
             : DocBuildStatus.Passed;
 
         var nonEmptyBuilds = builds.Where(b => b.Build.System.Modules.Count > 0).ToList();

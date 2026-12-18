@@ -18,6 +18,11 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.59 — Claims that verify.failOn rejects (#1949)
+
+- A failed `build` has `rejectedClaims`: each claim whose result fails the build, with its module, target, entry, the rejected `state` (`failed`, `unverified`, `refused` or `sampled`) and the `rule`. The rule `failOn` means that `verify.failOn` lists the result. The rule `greenBaseline` means that a verify row that is not green skipped the mutation analysis of its declaration.
+- A module page uses `rejectedClaims` to say that its own claim fails the build. A claim keeps its own result in its module.
+
 ## 0.58 — Module evidence summary (#1047)
 
 - A module has `summary` when the build ran its claims. `summary.examples` lists each concrete row of the module and `summary.forallClaims` lists each `forall` claim. Each entry gives the declaration, the label, the row position for an example, the reference, the result and, for a claim, its scope. A page counts these lists.

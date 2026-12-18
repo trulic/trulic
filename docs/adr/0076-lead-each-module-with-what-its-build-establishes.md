@@ -17,6 +17,9 @@ A reader had to inspect every declaration to learn what the build established an
 Open each module page with a summary of the current build, after the rationale and before the first rule.
 It gives the build verdict for this module, then examples, `forall` claims, outcomes, mutations and trust entries, each by result.
 It replaces the claims line on the page. The index keeps the module badge.
+The build verdict says that the build failed in this module only when the module holds an error or a claim that fails the build (#1949).
+`build.rejectedClaims` names each such claim, its result and the rule that rejects it: `verify.failOn`, or the green baseline rule for a row that skips mutation analysis.
+The claim keeps its own result, so a sampled claim stays sampled when `failOn` rejects it.
 
 Count only the results that the build already recorded.
 The summary adds no verdict and no combined score, so a missing kind of evidence stays visible beside the evidence that is present.

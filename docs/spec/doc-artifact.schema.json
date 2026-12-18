@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.58",
+      "const": "0.59",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -304,6 +304,13 @@
           },
           "minItems": 1,
           "description": "Modules that could not be analyzed or rendered in this attempt, sorted by name and file."
+        },
+        "rejectedClaims": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rejectedClaim"
+          },
+          "description": "The claims whose result fails the build, each with the module that holds it and the rule that rejects it, sorted by module, target and entry. A claim keeps its own result in the module."
         }
       },
       "allOf": [
@@ -3001,6 +3008,66 @@
             "function",
             "const"
           ]
+        }
+      }
+    },
+    "rejectedClaim": {
+      "type": "object",
+      "description": "A claim whose result fails the build.",
+      "required": [
+        "module",
+        "target",
+        "entry",
+        "state",
+        "rule"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "type": "string",
+          "description": "Name of the module that holds the claim."
+        },
+        "target": {
+          "type": "string",
+          "description": "The declaration the claim checks, as an evidence reference names it."
+        },
+        "entry": {
+          "type": "string",
+          "description": "The entry of the row or claim, as an evidence reference names it."
+        },
+        "state": {
+          "oneOf": [
+            {
+              "const": "failed",
+              "description": "A row or claim that did not hold."
+            },
+            {
+              "const": "unverified",
+              "description": "A row or claim whose run threw or that Z3 could not decide."
+            },
+            {
+              "const": "refused",
+              "description": "A claim that no tier could check."
+            },
+            {
+              "const": "sampled",
+              "description": "A `forall` claim that held on samples only."
+            }
+          ],
+          "description": "The result that fails the build, named as in `verify.failOn`."
+        },
+        "rule": {
+          "oneOf": [
+            {
+              "const": "failOn",
+              "description": "`verify.failOn` lists the result."
+            },
+            {
+              "const": "greenBaseline",
+              "description": "A verify row that is not green skips mutation analysis of its declaration, which `verify.failOn` cannot waive."
+            }
+          ],
+          "description": "The rule that rejects the result."
         }
       }
     },

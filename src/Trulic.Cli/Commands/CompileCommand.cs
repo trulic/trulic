@@ -574,8 +574,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             .Concat(mutation.ErrorDiagnostics ?? [])
             .ToList();
         var postExecStatus = FailedBuildDocs.BuildPostExecutionStatus(
-            run.Modules, postExecErrorDiags, failed, unverified, refused, sampled,
-            failOn, failOnSampled, mutation.Errors, proofErrors);
+            run, postExecErrorDiags, failed, unverified, refused, sampled,
+            failOn, failOnSampled, mutation.Errors, proofErrors, mutation.SkippedTargets);
 
         var docsErrors = 0;
         // Docs consume this build's measured or retained mutation evidence. A workspace writes its members' docs.
