@@ -570,44 +570,6 @@ internal static class RejectionHeads
         return kind is { Group.IsAliasRejection: true } ? kind : null;
     }
 
-    public static IEnumerable<(SyntaxNode Head, RejectionForm Form)> UnclosedHeads(
-        FunctionDeclarationSyntax function, ModuleAnalysis analysis)
-    {
-        if (ExternContracts.GetEffectiveRejects(function) is not null)
-            yield break;
-        foreach (var check in function.Checks)
-            if (check.RejectsExpr is { } rejects)
-                foreach (var leaf in Binding.ResultFlow.Leaves(rejects))
-                    if (analysis.ClauseFreeReject(leaf.Node).Form is { } form)
-                        yield return (leaf.Node, form);
-    }
-
-    public static IEnumerable<(SyntaxNode Head, RejectionForm Form)> UnclosedHeads(
-        BoundFunctionDecl function, ModuleAnalysis analysis)
-    {
-        if (function.EffectiveRejects is not null)
-            yield break;
-        if (!function.Synthesized && function.WrittenSyntax is { } written)
-        {
-            foreach (var head in UnclosedHeads(written, analysis))
-                yield return head;
-            yield break;
-        }
-        foreach (var check in function.Checks)
-        {
-            if (!check.Rejects.Synthesized && check.Rejects.View is { } view)
-            {
-                foreach (var leaf in Binding.ResultFlow.Leaves(view))
-                    if (analysis.ClauseFreeReject(leaf.Node).Form is { } form)
-                        yield return (leaf.Node, form);
-            }
-            else if (ReadClauseFreeReject(check.Rejects, analysis).Form is { } form)
-            {
-                yield return (check.Rejects.Syntax, form);
-            }
-        }
-    }
-
     public static ClauseFreeRejectReading ReadClauseFreeReject(SyntaxNode head, ModuleAnalysis analysis) =>
         SyntaxView.Of(head) is { } view
             ? ReadClauseFreeReject(view, analysis)
@@ -629,55 +591,6 @@ internal static class RejectionHeads
             || UnclosedHead(head, analysis.BareFunctionNames) is not { } form)
             return ClauseFreeRejectReading.Value;
         return new ClauseFreeRejectReading(form, JudgeUnclosed(form, analysis.RejectionScope));
-    }
-
-    internal static ChannelSet ThrowingCheckKinds(FunctionDeclarationSyntax function, ModuleAnalysis analysis)
-    {
-        if (ExternContracts.GetEffectiveRejects(function) is not null)
-            return ChannelSet.Empty;
-        var entries = new List<ChannelEntry>();
-        foreach (var check in function.Checks)
-        {
-            if (check.RejectsExpr is not { } rejects)
-                continue;
-            foreach (var head in Binding.ResultFlow.Leaves(rejects))
-            {
-                if (analysis.ClauseFreeReject(head.Node).Judged is
-                    { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } kind })
-                    entries.Add(new ChannelEntry(WrittenType.Simple(kind.Spelling), kind.Group, kind.Variant, ChannelProblem.None, []));
-                else if (analysis.Facts.TypeOf(head) is { } type && TransitionRejections.ValueError(type, analysis) is { } error)
-                    entries.Add(new ChannelEntry(WrittenType.Simple(error.Name), error, null, ChannelProblem.None, []));
-            }
-        }
-        return new ChannelSet(entries);
-    }
-
-    internal static ChannelSet ThrowingCheckKinds(BoundFunctionDecl function, ModuleAnalysis analysis)
-    {
-        if (function.EffectiveRejects is not null)
-            return ChannelSet.Empty;
-        if (!function.Synthesized && function.WrittenSyntax is { } written)
-            return ThrowingCheckKinds(written, analysis);
-        var entries = new List<ChannelEntry>();
-        foreach (var check in function.Checks)
-        {
-            if (!check.Rejects.Synthesized && check.Rejects.View is { } view)
-            {
-                foreach (var head in Binding.ResultFlow.Leaves(view))
-                {
-                    if (analysis.ClauseFreeReject(head.Node).Judged is
-                        { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } kind })
-                        entries.Add(new ChannelEntry(WrittenType.Simple(kind.Spelling), kind.Group, kind.Variant, ChannelProblem.None, []));
-                    else if (analysis.Facts.TypeOf(head) is { } type && TransitionRejections.ValueError(type, analysis) is { } error)
-                        entries.Add(new ChannelEntry(WrittenType.Simple(error.Name), error, null, ChannelProblem.None, []));
-                }
-            }
-            else if (check.Rejects.Type is { } type && TransitionRejections.ValueError(type, analysis) is { } error)
-            {
-                entries.Add(new ChannelEntry(WrittenType.Simple(error.Name), error, null, ChannelProblem.None, []));
-            }
-        }
-        return new ChannelSet(entries);
     }
 
     internal static bool RefusesForeignOwnedRow(RejectionTarget target, bool isFunction) =>

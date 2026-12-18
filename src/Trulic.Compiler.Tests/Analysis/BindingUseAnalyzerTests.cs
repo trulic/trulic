@@ -406,18 +406,18 @@ public sealed class BindingUseAnalyzerTests
                 """));
     }
 
-    // A rejection that a function does not declare propagates through it, so a call that reaches a `check` can fail.
+    // A call that reaches a `check` through another call can fail.
     [Fact]
     public void ALetOverACallThatReachesACheck_KeepsItsEffect()
     {
         Assert.Equal(
-            ["TRULIC2203 Warning 28:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect"],
+            ["TRULIC2203 Warning 30:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect"],
             Reports("""
                 module Test.Use
 
                 error Fault { Empty }
 
-                pure Require(n: Integer): Integer
+                pure Require(n: Integer): Integer rejects Fault
                   check n != 0 rejects Fault.Empty
                   verify "require" {
                     (0) rejects Fault.Empty
@@ -427,16 +427,18 @@ public sealed class BindingUseAnalyzerTests
                   return n
                 }
 
-                pure Wrap(n: Integer): Integer
+                pure Wrap(n: Integer): Integer rejects Fault
                   verify "wrap" {
+                    (0) rejects Fault.Empty
                     (1) == 1
                   }
                 {
                   return Require(n)
                 }
 
-                pure F(n: Integer): Integer
+                pure F(n: Integer): Integer rejects Fault
                   verify "f" {
+                    (0) rejects Fault.Empty
                     (1) == 1
                   }
                 {
@@ -450,13 +452,13 @@ public sealed class BindingUseAnalyzerTests
     public void ALetOverACallWhoseCheckThrows_KeepsItsEffect()
     {
         Assert.Equal(
-            ["TRULIC2203 Warning 20:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect"],
+            ["TRULIC2203 Warning 21:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect"],
             Reports("""
                 module Test.Use
 
                 error Fault { Empty }
 
-                pure Require(n: Integer): Integer
+                pure Require(n: Integer): Integer rejects Fault
                   check n != 0 rejects Fault.Empty
                   verify "require" {
                     (0) rejects Fault.Empty
@@ -466,8 +468,9 @@ public sealed class BindingUseAnalyzerTests
                   return n
                 }
 
-                pure F(n: Integer): Integer
+                pure F(n: Integer): Integer rejects Fault
                   verify "f" {
+                    (0) rejects Fault.Empty
                     (1) == 1
                   }
                 {
@@ -748,21 +751,19 @@ public sealed class BindingUseAnalyzerTests
     {
         Assert.Equal(
             [
-                "TRULIC2203 Warning 44:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect",
-                "TRULIC2203 Warning 53:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect",
-                "TRULIC2190 Error 67:5+3 `one` binds the success value; the kind of `Fault` is `One`. An earlier arm takes `One`, so rename `one` to keep the binding.",
+                "TRULIC2203 Warning 42:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect",
+                "TRULIC2203 Warning 51:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect",
+                "TRULIC2190 Error 65:5+3 `one` binds the success value; the kind of `Fault` is `One`. An earlier arm takes `One`, so rename `one` to keep the binding.",
             ],
             Reports("""
                 module Test.Use
 
-                error Other { Zero }
+                type Positive: Integer check value > 0 rejects NonPositive("Value must be positive")
 
                 error Fault { One }
 
-                pure Require(n: Integer): Integer
-                  check n != 0 rejects Other.Zero
+                pure Require(n: Integer): Positive
                   verify "require" {
-                    (0) rejects Other.Zero
                     (1) == 1
                   }
                 {
@@ -776,7 +777,7 @@ public sealed class BindingUseAnalyzerTests
                     (2) == 2
                   }
                 {
-                  return Require(n)
+                  return Require(n).Value
                 }
 
                 pure Mid(n: Integer): Integer
@@ -875,23 +876,21 @@ public sealed class BindingUseAnalyzerTests
 
     // A `check` predicate runs on every call, so a throw from a call in it escapes a handling match.
     [Fact]
-    public void ALetOverACallWhoseCheckCallsAThrowingFunction_KeepsItsEffect()
+    public void ALetOverACallWhoseCheckCallsAnEscapingFunction_KeepsItsEffect()
     {
         Assert.Equal(
             [
-                "TRULIC2203 Warning 32:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect",
+                "TRULIC2203 Warning 30:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect",
             ],
             Reports("""
                 module Test.Use
 
-                error Other { Zero }
+                type Positive: Integer check value > 0 rejects NonPositive("Value must be positive")
 
                 error Fault { One }
 
-                pure Require(n: Integer): Integer
-                  check n != 0 rejects Other.Zero
+                pure Require(n: Integer): Positive
                   verify "require" {
-                    (0) rejects Other.Zero
                     (1) == 1
                   }
                 {
@@ -899,7 +898,7 @@ public sealed class BindingUseAnalyzerTests
                 }
 
                 pure Inner(n: Integer): Integer rejects Fault
-                  check Require(n) != 1 rejects Fault.One
+                  check Require(n).Value != 1 rejects Fault.One
                   verify "inner" {
                     (1) rejects Fault.One
                     (2) == 2
@@ -990,19 +989,17 @@ public sealed class BindingUseAnalyzerTests
     {
         Assert.Equal(
             [
-                "TRULIC2049 Warning 22:5+1 Match arm 2 is unreachable because arm 1 is a wildcard (_) that matches all values",
-                "TRULIC2204 Warning 26:8+1 `n` is read only by `ignored`, which has no effect; remove the parameter, or name it `_n` to keep it",
-                "TRULIC2203 Warning 31:7+7 `ignored` is never read; remove the `let`, or name it `_ignored` to keep it",
+                "TRULIC2049 Warning 20:5+1 Match arm 2 is unreachable because arm 1 is a wildcard (_) that matches all values",
+                "TRULIC2204 Warning 24:8+1 `n` is read only by `ignored`, which has no effect; remove the parameter, or name it `_n` to keep it",
+                "TRULIC2203 Warning 29:7+7 `ignored` is never read; remove the `let`, or name it `_ignored` to keep it",
             ],
             Reports("""
                 module Test.Use
 
-                error Fault { Zero }
+                type Positive: Integer check value > 0 rejects NonPositive("Value must be positive")
 
-                pure Require(n: Integer): Integer
-                  check n != 0 rejects Fault.Zero
+                pure Require(n: Integer): Positive
                   verify "require" {
-                    (0) rejects Fault.Zero
                     (1) == 1
                   }
                 {
@@ -1016,7 +1013,7 @@ public sealed class BindingUseAnalyzerTests
                 {
                   return match n {
                     _ => n
-                    _ => Require(n)
+                    _ => Require(n).Value
                   }
                 }
 
@@ -1165,7 +1162,7 @@ public sealed class BindingUseAnalyzerTests
 
                 error Fault { Zero }
 
-                pure Number(n: Integer): Integer
+                pure Number(n: Integer): Integer rejects Fault
                   check n != 0 rejects Fault.Zero
                   verify "checked" {
                     (2) == 2
@@ -1769,19 +1766,17 @@ public sealed class BindingUseAnalyzerTests
     {
         Assert.Equal(
             [
-                "TRULIC2049 Warning 22:5+1 Match arm 2 is unreachable because arm 1 is a wildcard (_) that matches all values",
-                "TRULIC2204 Warning 15:8+1 `n` is read only by `ignored`, which has no effect; remove the parameter, or name it `_n` to keep it",
-                "TRULIC2203 Warning 20:7+7 `ignored` is never read; remove the `let`, or name it `_ignored` to keep it",
+                "TRULIC2049 Warning 20:5+1 Match arm 2 is unreachable because arm 1 is a wildcard (_) that matches all values",
+                "TRULIC2204 Warning 13:8+1 `n` is read only by `ignored`, which has no effect; remove the parameter, or name it `_n` to keep it",
+                "TRULIC2203 Warning 18:7+7 `ignored` is never read; remove the `let`, or name it `_ignored` to keep it",
             ],
             Reports("""
                 module Test.Use
 
-                error Internal { Invalid }
+                type Positive: Integer check value > 0 rejects NonPositive("Value must be positive")
 
-                pure Require(n: Integer): Integer
-                  check n != 0 rejects Internal.Invalid
+                pure Require(n: Integer): Positive
                   verify "require" {
-                    (0) rejects Internal.Invalid
                     (1) == 1
                   }
                 {
@@ -1795,7 +1790,7 @@ public sealed class BindingUseAnalyzerTests
                 {
                   let ignored = match n {
                     _ => n
-                    _ => Require(n)
+                    _ => Require(n).Value
                   }
                   return 1
                 }

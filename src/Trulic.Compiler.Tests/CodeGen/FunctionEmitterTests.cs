@@ -760,32 +760,6 @@ public class FunctionEmitterTests
         Assert.DoesNotContain(", __intents)", code.Substring(code.IndexOf("if (!", StringComparison.Ordinal), code.IndexOf("__Inner", StringComparison.Ordinal) - code.IndexOf("if (!", StringComparison.Ordinal)));
     }
 
-    [Fact]
-    public void FunctionCheckClause_WithoutRejects_EmitsThrowStatement()
-    {
-        // A function with a check clause but no top-level rejects cannot
-        // produce a typed Result.Error, so codegen falls back to a throw.
-        // The throw must be a standalone statement — `return throw …` is
-        // not valid C#.
-        var module = TrulicParser.Parse("""
-            module Test.F
-
-            error E { Bad }
-
-            pure Check(x: Integer): Integer
-              check x >= 0
-                rejects E.Bad
-            {
-              return x
-            }
-            """);
-        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
-
-        Assert.DoesNotContain("return throw", code);
-        Assert.Contains("object? __checkSubject = global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterThrowingCheck(\"Test.F.Check\");", code);
-        Assert.Contains("throw global::Trulic.Runtime.Internal.Verification.VerificationContext.ThrowingCheck(__checkSubject, E.Bad);", code);
-    }
-
     // =========================================================================
     // #418 — injected capability parameters get XML <param> docs so IDE hover
     // explains what `moment`/`causeId`/`seed` are and how they're supplied.

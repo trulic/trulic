@@ -40,8 +40,8 @@ public sealed class DeadOutcomeRemovalTests
     [InlineData("n < -10", "n < 0", "if (n < -10) { return 0; } else if (n < 0) { return -1; } return 1;", false, 0)]
     public void ShortElseIf_DeadSidesProduceEquivalentValidEdits(string outer, string inner, string expected, bool hasFinalElse, int expectedApplied)
     {
-        string Source(string body) => "module Test.Short\npure Sign(n: Integer): Integer "
-            + "check n >= -10 rejects E.Bad\nverify \"signs\" { (-3) == -1\n (4) == 1 } { " + body + " }\nerror E { Bad }";
+        string Source(string body) => "module Test.Short\npure Sign(n: Integer): Integer rejects E "
+            + "check n >= -10 rejects E.Bad\nverify \"signs\" { (-3) == -1\n (4) == 1\n (-11) rejects E.Bad } { " + body + " }\nerror E { Bad }";
         var body = outer == "n < -10"
             ? "if (" + outer + ") { return 0; } else if (" + inner + ") { return -1; }"
                 + (hasFinalElse ? " else { return 1; }" : " return 1;")

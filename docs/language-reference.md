@@ -6670,11 +6670,10 @@ of a member it inherits from `object`, such as `GetType`, compiles.
 | Position | The bare head names | Refused |
 | --- | --- | --- |
 | A function's `check` under a `rejects` clause, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
-| The `check` of a function with no `rejects` clause | a case of a visible declared error, or a rejection of a visible alias or record (§3.3) | two unions or errors declare it: **`TRULIC2133`**; two aliases or records: **`TRULIC2170`**; an owner private to another module: **`TRULIC2176`**; only a declaration an import list leaves out: **`TRULIC2001`**; none declares it: **`TRULIC2001`**; the resolved case belongs to an ordinary union: **`TRULIC3004`** |
 | An extern's `check` | the member of the type its `Result<T, E>` names | that type does not carry it, written bare or under another type: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
 | A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name. In each of them, a name a value in scope binds, such as a field or a parameter, is that value ("Qualified names") | **`TRULIC2095`** |
 | A constrained alias's or a record's `check` | a rejection of its own (§3.3) | the name of a declared member: **`TRULIC2003`** |
-| A `rejects` row | the member of the subject's rejection channel or throwing check (§6.1.3) | two owners carry it: **`TRULIC2170`**; none: **`TRULIC3004`** |
+| A `rejects` row | the member of the subject's rejection channel (§6.1.3) | two owners carry it: **`TRULIC2170`**; none: **`TRULIC3004`** |
 
 The channels of a clause are each type it names, the owner of each member it
 names (`rejects E.Zero`), and each alias rejection it names. A visible type
@@ -6683,23 +6682,18 @@ written as a call whose name is also a function the module calls bare
 (`rejects Neg(a)` beside `pure Neg`) reads as that call; a bare name with no
 argument list is the member. A head written as a call on a value
 (`rejects n.Worse()`) that no function answers is `TRULIC2002`, as the same
-call in a body is. Every explicit `reject` in a function body requires a
-`rejects` clause. A missing clause gives **`TRULIC3004`** at the head.
+call in a body is. Every `check … rejects` of a function and every explicit
+`reject` in its body requires a `rejects` clause that carries the rejection. A
+missing clause gives **`TRULIC3004`** at the head, and its help names the
+clause to declare. A direct caller handles the rejection or declares it
+(§4.3). A call in a lambda body must handle it with a `match` (**`TRULIC2139`**
+otherwise), because a callback has no channel to carry it. A restriction that belongs to the input's domain, such as a
+positive count, can instead be a constrained alias on the parameter (§3.3):
+the caller builds a valid value, and the function needs no `check`.
 A call that names only another module's private function gives
 `TRULIC2176`. A member with fields still owes its payload
 (`TRULIC2157`, §3.15.2). The bare name of an alias's rejection names that
 rejection (§3.3).
-
-A function signature can declare a throwing precondition with
-`check … rejects …` without a `rejects` clause. Its head can name a declared
-error member or a declared alias or record rejection, or produce a value of
-a declared error type. A visible function that neither rejects nor emits
-can supply the value, including through a qualified call such as
-`L.Copy(L.E.Bad)`. An ordinary union value or scalar gives **`TRULIC3004`**.
-An unhandled rejection in the head follows the call rule below. An emitting
-call anywhere in the head gives **`TRULIC2141`** (§4.3).
-A function's `rejects` row can assert the error its own check throws
-([§6.1.3](#613-rejection-expectations)). The function keeps its return type.
 
 A qualified head (`E.Zero`, `L.Fault.Zero`) names the owner its qualifier and
 type resolve to together, in the module that writes it, as a row does
@@ -6708,9 +6702,8 @@ outside the clause is `TRULIC3004`, naming both owners, unless it is private to
 another module, which is `TRULIC2176` (§2); an owner the qualifier
 does not bring in, such as a type its import list leaves out, is `TRULIC2001`
 at the head. Where no clause closes the set, in a command's `check` or
-`otherwise rejects`, a decorating block's `check`, an alias's or a record's
-`check`, and the `check` of a function with no `rejects` clause, the owner the
-head names is the error it raises: an owner the
+`otherwise rejects`, a decorating block's `check`, and an alias's or a
+record's `check`, the owner the head names is the error it raises: an owner the
 qualifier does not bring in is `TRULIC2001` at the head there too, and a
 member the owner does not declare is `TRULIC3004` at the head. A head that
 reads a value, such as a field's member, names no owner ("Qualified names"):
@@ -8642,9 +8635,7 @@ resolves to the subject for LSP hover, references, and signature help.
 ### 6.1.3 Rejection Expectations
 
 A function, transition, or row-of-facts `rejects` row asserts that the call
-rejects with the member the row names. On a function without a `rejects`
-clause, the row can assert a rejection thrown by one of that function's own
-checks. Four spellings name a member, and each is compared.
+rejects with the member the row names. Four spellings name a member, and each is compared.
 Alias construction rejections follow [§6.1.4](#614-alias-construction-verification).
 
 | Spelling | Example | What the row asserts |
@@ -8655,13 +8646,14 @@ Alias construction rejections follow [§6.1.4](#614-alias-construction-verificat
 | Braced payload | `(11) rejects TooBig { Max: 10 }` | `TooBig`, and its `Max` field equals `10` |
 
 ```trulic emit
-module Docs.Verify.ThrowingCheck
+module Docs.Verify.Limit
 
 error LimitError {
   TooBig(Max: Integer)
 }
 
 pure Accept(n: Integer): Integer
+  rejects LimitError
   check n <= 10 rejects LimitError.TooBig(10)
   verify "limit" {
     (10) == 10
@@ -8672,8 +8664,7 @@ pure Accept(n: Integer): Integer
 }
 ```
 
-A bare member resolves in the subject's error channel or the kinds its checks
-can throw. When one member matches the bare name, it names that member.
+A bare member resolves in the subject's rejection channel. When one member matches the bare name, it names that member.
 When several owners carry the name, qualify it to name the owner (§4.2).
 A transitions block's channel carries the block's `NotAllowed` and the
 members of the union its arrows reject (§3.6.1 item 8). A group of facts
@@ -8707,7 +8698,7 @@ the member it produced against the member the row named. A payload mismatch
 reports the two values, with `<Member>.<Field>` as the site.
 
 **What analysis refuses.** The member resolves against the subject's
-rejection channel or throwing checks. Analysis refuses these rows:
+rejection channel. Analysis refuses these rows:
 
 | Refused row | Code |
 | --- | --- |
@@ -8719,7 +8710,7 @@ rejection channel or throwing checks. Analysis refuses these rows:
 | A positional payload over a member of two or more fields | **TRULIC2067** |
 | A positional payload of the wrong length | **TRULIC2096** |
 | A payload value at a governed scalar slot the same rule refuses for a construction | **TRULIC2115** |
-| A row whose subject declares neither a rejection channel nor a throwing check | **TRULIC2007** |
+| A row whose subject declares no rejection channel | **TRULIC2007** |
 
 Four spellings name a member (the table at the top of this section). A FIFTH
 shape parses and names none of them: a member applied twice. It states two
@@ -9948,9 +9939,7 @@ and a read model folds them as facts (§3.6.1).
 A call to a function that emits makes its caller emit too, and the caller's
 caller, up the call graph and across modules.
 This includes calls on a function's failed-check rejection branch when its
-declared or effective rejection channel enables effect lowering. A clause-free
-check throws and requires its head to emit no intents (§4.2).
-Calls in a clause-free function's body still propagate intents. An extern
+declared or effective rejection channel enables effect lowering. An extern
 rejection branch is the exception: it evaluates and unwraps the callee locally,
 discards its intents and returns the error. The extern keeps its `Result`
 signature and its passing host path; it does not become an emitting function.
@@ -9991,8 +9980,7 @@ pure AddTwo(count: Integer, first: String, second: String): Integer
 
 A position that lowers as a value with no output stream cannot carry the
 call's events, so a call there to a function that emits is **TRULIC2141**
-(§4.3): a `check` condition, the rejection head of a clause-free function
-check, a transition's `with` update or target payload, a fact,
+(§4.3): a `check` condition, a transition's `with` update or target payload, a fact,
 a block's `init`, a `verify` row and an `example` value. A call that runs
 only on some paths (a `?:` or `match` expression branch, a guard, the right
 operand of `&&` or `||`, a lambda body or a decision-table row) is

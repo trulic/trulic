@@ -210,25 +210,22 @@ public class RejectionHeadReferenceLspTests
         Assert.Empty(References(workspace, LibUri, 3, 11));
     }
 
-    /// <summary>With no clause the function's check throws its case, and its
-    /// rows observe the cases the checks name, bare or qualified.</summary>
-    [Theory]
-    [InlineData("L.E.Low", 21)]
-    [InlineData("Low", 17)]
-    public void AThrowingCheckAndItsRows_AreReferencesOfTheMember(string row, int rowColumn)
+    /// <summary>A check written before its `rejects` clause (TRULIC3004)
+    /// still names the member, so a rename keeps it.</summary>
+    [Fact]
+    public void ACheckWithoutItsClause_IsAReferenceOfTheMember()
     {
-        var workspace = Open($$"""
+        var workspace = Open("""
             module P.App
 
             import P.Lib as L
             pure F(n: Integer): Integer
               check n > 0 rejects L.E.Low
-              verify "f" { (1) == 1
-                (0) rejects {{row}} }
+              verify "f" { (1) == 1 }
             { return n }
             """);
 
-        Assert.Equal(new[] { (AppUri, 5, 27), (AppUri, 7, rowColumn) }, References(workspace, LibUri, 3, 11));
+        Assert.Equal(new[] { (AppUri, 5, 27) }, References(workspace, LibUri, 3, 11));
     }
 
     private const string RangeUri = "file:///range.trulic";

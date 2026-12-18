@@ -15,8 +15,8 @@ namespace Trulic.Compiler.CoreIr.Evaluation;
 /// stop the run; the evaluator catches nothing the caller throws.</summary>
 internal interface ICoreRunObserver
 {
-    /// <summary>Clause <paramref name="clause"/> of <paramref name="function"/> failed. The function rejects next, or
-    /// throws when it declares no rejection; <paramref name="rejection"/> evaluates what it rejects with.</summary>
+    /// <summary>Clause <paramref name="clause"/> of <paramref name="function"/> failed. The function rejects next;
+    /// <paramref name="rejection"/> evaluates what it rejects with.</summary>
     void FunctionCheckFailed(CoreProgramFunction function, int clause, Func<object?> rejection);
 
     /// <summary>A check of an alias or a record failed. The run throws <see cref="CoreValueCheckFailure.Thrown"/>

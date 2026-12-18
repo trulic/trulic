@@ -137,7 +137,8 @@ public sealed partial class TypeChecker
                 case BoundFunctionDecl f:
                     CheckFunction(f);
                     CheckBareHeadsThatCall(f);
-                    CheckUnclosedHeads(f);
+                    if (f.EffectiveRejects is null)
+                        CheckWrittenOwners($"function '{f.Name}'", f.Checks.SelectMany(check => Binding.ResultFlow.Leaves(check.Rejects)));
                     break;
                 case BoundTagDecl t:
                     CheckTag(t);
@@ -1939,92 +1940,6 @@ public sealed partial class TypeChecker
             {
                 Help = $"Name the member, `{kind.Spelling}`, or rename the function.",
             });
-        }
-    }
-
-    private void CheckUnclosedHeads(BoundFunctionDecl function)
-    {
-        if (_checkedModule is null || _activeAnalysis is not { } analysis
-            || function.EffectiveRejects is not null)
-            return;
-        var hir = _hir!;
-        var heads = RejectionHeads.UnclosedHeads(function, analysis).ToList();
-        CheckWrittenOwners(
-            $"function '{function.Name}'",
-            heads.Where(h => h.Form.Owner is not null).Select(h => hir.Slotted(h.Head) ?? hir.Bind(h.Head)));
-        foreach (var (head, form) in heads.Where(h => h.Form.Owner is null))
-        {
-            var judged = RejectionHeads.JudgeUnclosed(form, _activeAnalysis!.RejectionScope);
-            if (judged.Verdict == HeadVerdict.Ambiguous && judged.Candidates.All(kind => kind.Group.IsAliasRejection))
-            {
-                var scope = _activeAnalysis!.RejectionScope;
-                var hidden = judged.Candidates.Where(kind => scope.Domains.IsForeignPrivate(kind.Group)).ToList();
-                foreach (var kind in hidden)
-                    _diagnostics.Add(SymbolTable.PrivateReference(kind.Group.Name, kind.Group.DeclaringModule!, BareVariantNameLocation(head)));
-                var reachable = judged.Candidates.Except(hidden).ToList();
-                if (reachable.Count < 2)
-                    continue;
-                var owners = OwnerLabels([.. reachable.Select(kind => kind.Group)]);
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.AmbiguousRejection,
-                    $"Rejection '{form.Variant}' in function '{function.Name}' names a rejection that "
-                        + $"{JoinLabels(owners)} each declare.",
-                    DiagnosticSeverity.Error,
-                    BareVariantNameLocation(head))
-                {
-                    Help = "Write " + string.Join(" or ", owners.Select(owner => $"{owner}.{form.Variant}")) + ".",
-                });
-            }
-            else if (judged.Verdict == HeadVerdict.Ambiguous)
-                ReportBareVariantWithoutUnion(
-                    head, form.Variant, [.. judged.Candidates.Select(kind => kind.Group)],
-                    $"function '{function.Name}' declares no `rejects` clause, so its check takes no union from one");
-            else if (judged.Verdict == HeadVerdict.Outside && SyntaxView.Of(head) is CallExpressionSyntax
-                     && _symbols.PrivateDeclarationSpelled(form.Variant) is { Syntax: FunctionDeclarationSyntax } hiddenFunction)
-                _diagnostics.Add(SymbolTable.PrivateReference(hiddenFunction, BareVariantNameLocation(head)));
-            else if (judged.Verdict == HeadVerdict.Outside && HiddenOwners(form.Variant) is { Count: > 0 } hidden)
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.UndefinedType,
-                    $"Rejection '{form.Variant}' in function '{function.Name}' names no visible declaration: "
-                        + $"{JoinLabels([.. hidden.Select(owner => $"{owner.DeclaringModule}.{owner.Name}").OrderBy(label => label, StringComparer.Ordinal)])} "
-                        + $"{(hidden.Count == 1 ? "declares" : "each declare")} it, "
-                        + "and no import brings it in by name.",
-                    DiagnosticSeverity.Error,
-                    BareVariantNameLocation(head))
-                {
-                    Help = "the emitter builds the rejection by its visible name: import it by name, "
-                        + "or declare a `rejects` clause",
-                });
-            else if (judged.Verdict == HeadVerdict.Outside && SyntaxView.Of(head) is not ConstructExpressionSyntax)
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.UndefinedType,
-                    $"Rejection '{form.Variant}' in function '{function.Name}' names no union or error: "
-                        + "no declaration the module can reach declares it.",
-                    DiagnosticSeverity.Error,
-                    BareVariantNameLocation(head))
-                {
-                    Help = $"declare '{form.Variant}' in an error, or declare a `rejects` clause",
-                });
-        }
-
-        foreach (var head in function.Checks.SelectMany(check => Binding.ResultFlow.Leaves(check.Rejects)))
-        {
-            var (_, judged) = RejectionHeads.ReadClauseFreeReject(head, analysis);
-            string? refusedType = judged switch
-            {
-                { Verdict: HeadVerdict.Resolved, Kind.Group: { IsError: false, IsAliasRejection: false } group } => group.Name,
-                null when (head.Type ?? analysis.Facts.TypeOf(head.Syntax)) is { } type
-                    && TransitionRejections.ValueError(type, analysis) is null => type.Name.Format(),
-                _ => null,
-            };
-            if (refusedType is null)
-                continue;
-            var diagnostic = new Diagnostic(
-                DiagnosticCodes.ClosedRejectionSetViolation,
-                $"Rejection in function '{function.Name}' has type '{refusedType}': a clause-free check requires a declared error or a declared alias or record rejection.",
-                DiagnosticSeverity.Error, head.Location);
-            _diagnostics.Add(diagnostic);
-            DeferredRejectionDiagnostics[diagnostic] = head.Syntax;
         }
     }
 

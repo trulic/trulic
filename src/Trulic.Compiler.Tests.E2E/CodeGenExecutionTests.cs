@@ -669,48 +669,104 @@ public class CodeGenExecutionTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ThrowingCheckCaptureRequiresTheSubjectInvocation(bool withContext)
-    {
-        // A host can reenter a function even though Trulic refuses recursive call graphs.
-        var asm = CompileToAssembly("""
-            module Test.ReentrantCheck
-            error E { Bad }
-            pure F(n: Integer): Integer
-              check n != 7 rejects E.Bad
-            { if (n == 8) { return F(7) } return n }
-            """);
-        var subject = GetFunction(asm, "Test.ReentrantCheck", "F").CreateDelegate<Func<long, long>>();
-        const string name = "Test.ReentrantCheck.F";
-        VerificationContext.SetCurrent(withContext ? new RecordingRunContext() : null);
-        try
-        {
-            Assert.NotNull(VerificationContext.CaptureThrowingCheck(name, () => subject(7)));
-            Assert.Throws<InvalidOperationException>(() =>
-                VerificationContext.CaptureThrowingCheck(name, () => subject(8)));
-            Assert.Null(VerificationContext.CaptureThrowingCheck(name, () => subject(1)));
-        }
-        finally { VerificationContext.SetCurrent(null); }
-    }
-
-    [Theory]
     [InlineData("n == 0 ? Copy(E.Bad(0)) : E.Bad(n)")]
     [InlineData("match n { 0 => Copy(E.Bad(0)), _ => E.Bad(n) }")]
     [InlineData("table (n) {\n    (0) => Copy(E.Bad(0))\n    (_) => E.Bad(n)\n  }")]
-    public void ThrowingChecksPreserveTheJoinedExceptionText(string head)
+    public void AJoinedCheckHeadReturnsTheRejectionItBuilds(string head)
     {
         var asm = CompileToAssembly($$"""
-            module Test.ThrowingJoinedError
+            module Test.JoinedCheckHead
             error E { Bad(N: Integer) }
             type Copy: E
             pure F(n: Integer): Integer
+              rejects E
               check n > 0 rejects {{head}}
             { return n }
             """);
-        var subject = GetFunction(asm, "Test.ThrowingJoinedError", "F").CreateDelegate<Func<long, long>>();
-        Assert.Equal("Unexpected rejection: Bad { N = 0 }", Assert.Throws<InvalidOperationException>(() => subject(0)).Message);
-        Assert.Equal("Unexpected rejection: Bad { N = -1 }", Assert.Throws<InvalidOperationException>(() => subject(-1)).Message);
+        var method = GetFunction(asm, "Test.JoinedCheckHead", "F");
+        foreach (var (input, payload) in new[] { (0L, 0L), (-1L, -1L) })
+        {
+            var result = method.Invoke(null, [input])!;
+            Assert.True((bool)PropertyOf(result, "IsError")!);
+            var error = PropertyOf(result, "Error")!;
+            Assert.Equal("Bad", error.GetType().Name);
+            Assert.Equal(payload, PropertyOf(error, "N"));
+        }
+        var ok = method.Invoke(null, [1L])!;
+        Assert.False((bool)PropertyOf(ok, "IsError")!);
+        Assert.Equal(1L, PropertyOf(ok, "Value"));
+    }
+
+    /// <summary>The module of #1805 with its checks declared: the host sees each rejection in a <c>Result</c>, and a
+    /// lambda that handles the rejection keeps a plain return type and runs over a zero divisor.</summary>
+    [Fact]
+    public void ADeclaredCheckReachesTheHost_DirectlyAndThroughAHandlingLambda()
+    {
+        const string source = """
+            module Review.Declared
+
+            error E { Invalid }
+
+            error MathError { DivideByZero }
+
+            pure Check(n: Integer): Integer
+              rejects E
+              check n > 0 rejects E.Invalid
+              verify "valid" {
+                (1) == 1
+                (0) rejects E.Invalid
+              }
+            {
+              return n
+            }
+
+            pure Caller(n: Integer): Integer
+              rejects E
+              verify "ok" {
+                (1) == 1
+                (0) rejects E.Invalid
+              }
+            {
+              return Check(n)
+            }
+
+            pure SafeDiv(a: Integer, b: Integer): Rational
+              rejects MathError
+              check b != 0 rejects MathError.DivideByZero
+              verify "divides" {
+                (a: 10, b: 2) == 5
+                (a: 10, b: 0) rejects MathError.DivideByZero
+              }
+            {
+              return a / b
+            }
+
+            pure Scale(xs: List<Integer>): List<Rational>
+              verify "zero falls back" {
+                ([2, 5]) == [5, 2]
+                ([0, 5]) == [0, 2]
+              }
+            {
+              return xs.map(x => match SafeDiv(10, x) {
+                DivideByZero => 0,
+                q => q
+              })
+            }
+            """;
+        BuiltInHeadE2ETests.AssertEveryRowPasses(8, source);
+
+        var asm = CompileToAssembly(source);
+        var caller = GetFunction(asm, "Review.Declared", "Caller");
+        Assert.Equal(typeof(Trulic.Runtime.Result<,>), caller.ReturnType.GetGenericTypeDefinition());
+        var rejected = caller.Invoke(null, [0L])!;
+        Assert.True((bool)PropertyOf(rejected, "IsError")!);
+        Assert.Equal("Invalid", PropertyOf(rejected, "Error")!.GetType().Name);
+        Assert.Equal(3L, PropertyOf(caller.Invoke(null, [3L])!, "Value"));
+
+        var divided = GetFunction(asm, "Review.Declared", "SafeDiv").Invoke(null, [10L, 0L])!;
+        Assert.Equal("DivideByZero", PropertyOf(divided, "Error")!.GetType().Name);
+        var scale = GetFunction(asm, "Review.Declared", "Scale");
+        Assert.False(scale.ReturnType.IsGenericType && scale.ReturnType.GetGenericTypeDefinition() == typeof(Trulic.Runtime.Result<,>));
     }
 
     private static Assembly CompileToAssembly(string trulicSource, params string[] csharpSources)

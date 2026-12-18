@@ -525,14 +525,18 @@ public sealed class ContractValidator
 
     private void ValidateClauseFreeRejects(BoundFunctionDecl func)
     {
-        if (func.Body is null || _analysis is not { } analysis)
+        if (func.IsExtern || _analysis is not { } analysis)
             return;
         var scope = analysis.RejectionScope;
-        foreach (var reject in FindRejectStatements(func.Body))
+        var heads = func.Checks.SelectMany(check => Binding.ResultFlow.Leaves(check.Rejects)).Select(head => (head, IsCheck: true))
+            .Concat(func.Body is null ? [] : FindRejectStatements(func.Body).Select(reject => (head: reject.Error, IsCheck: false)));
+        foreach (var (head, isCheck) in heads)
         {
-            var head = reject.Error;
             var unwrapped = HirBinder.Unwrap(head);
             var (form, judged) = RejectionHeads.ReadClauseFreeReject(head, analysis);
+            // The type checker reports a check head whose written owner does not resolve, such as one an import leaves out.
+            if (isCheck && judged?.Verdict is HeadVerdict.UnknownOwner or HeadVerdict.UnknownMember)
+                continue;
             if (judged is not null
                 && (judged.Kind is { } kind ? [kind] : judged.Candidates).Any(k => scope.Domains.IsForeignPrivate(k.Group)))
                 continue;
@@ -563,11 +567,14 @@ public sealed class ContractValidator
     {
         if (judged is { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } owned })
             return $"Declare `rejects {owned.Spelling}`.";
-        if (judged.Verdict == HeadVerdict.Outside
-            && TypeChecker.HiddenOwners(analysis.Module, analysis, member) is [var hidden]
-            && (hidden.IsError || hidden.IsAliasRejection)
-            && hidden.DeclaringModule is { } declaring)
-            return $"Add `{hidden.Name}` to the import of `{declaring}`, and declare `rejects {hidden.Name}.{member}`.";
+        if (judged.Verdict == HeadVerdict.Outside)
+        {
+            var hiddenOwners = TypeChecker.HiddenOwners(analysis.Module, analysis, member);
+            if (hiddenOwners is [var hidden] && (hidden.IsError || hidden.IsAliasRejection) && hidden.DeclaringModule is { } declaring)
+                return $"Add `{hidden.Name}` to the import of `{declaring}`, and declare `rejects {hidden.Name}.{member}`.";
+            if (hiddenOwners.Count == 0)
+                return $"Declare `{member}` in an error, and declare a `rejects` clause that names that error.";
+        }
         return "Declare a `rejects` clause that carries it.";
     }
 

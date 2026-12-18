@@ -424,11 +424,8 @@ internal sealed class DocumentSymbolWalker
             var subjectType = function.SuccessType;
             var previousSubjectType = _predicateSubjectTypeRef;
             _predicateSubjectTypeRef = subjectType;
-            var rowChannels = channels.IsEmpty && function.Checks.Length > 0
-                ? function.ThrowingCheckKindsIn(_analysis)
-                : channels;
             foreach (var verify in function.Verify)
-                WalkVerify(verify, subjectType.Head, rowChannels);
+                WalkVerify(verify, subjectType.Head, channels);
 
             foreach (var forall in function.Forall)
             {

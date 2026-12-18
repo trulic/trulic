@@ -600,11 +600,10 @@ public class MatchEncodingTests
     }
 
     [Theory]
-    [InlineData("Quiet(n) - Loud(n)")]
-    [InlineData("Quiet(n) - Loud(n)", true)]
-    [InlineData("Quiet(n) - Loud(n)", false, true)]
     [InlineData("0 - Loud(n) + Quiet(n)")]
-    [InlineData("Quiet(n) - Quiet(Loud(n))")]
+    [InlineData("0 - Loud(n) + Quiet(n)", true)]
+    [InlineData("0 - Loud(n) + Quiet(n)", false, true)]
+    [InlineData("0 - Quiet(Loud(n)) + Quiet(n)")]
     public void ACheckCannotHideAnEarlierCall(string expression, bool inPayload = false, bool rejectsFirst = false)
     {
         var guard = rejectsFirst || inPayload ? "n < 7" : "n != 8";
@@ -612,7 +611,7 @@ public class MatchEncodingTests
         var run = Verify($$"""
             module Check.Order
             error Fault { Halt(Value: Integer) }
-            pure Quiet(n: Integer): Integer
+            pure Quiet(n: Integer): Integer rejects Fault.Halt
               check n != 7 && n != 1 rejects Fault.Halt({{(rejectsFirst ? overflow : "0")}})
               verify "quiet" {
                 (6) == 0
@@ -652,6 +651,51 @@ public class MatchEncodingTests
         Assert.Equal((VerificationState.Failed, CrossCheckKind.Confirmed, 1),
             (claim.State, claim.CrossCheck?.Kind, claim.CrossCheck?.Cases));
         Assert.Contains("n = 7", claim.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The caller of #1805 declares the rejection of the check it calls. Its rows and its claim then agree:
+    /// a row at zero sees the rejection, and Z3 proves the claim on every input where the caller returns.</summary>
+    [Theory]
+    [InlineData("(0) rejects E.Invalid", VerificationState.Verified)]
+    [InlineData("(0) == 0", VerificationState.Failed)]
+    public void ACallersRowsAndClaim_AgreeOnTheRejectionItDeclares(string zero, VerificationState atZero)
+    {
+        var run = Verify($$"""
+            module Check.Declared
+            error E { Invalid }
+            pure Check(n: Integer): Integer rejects E
+              check n > 0 rejects E.Invalid
+              verify "valid" {
+                (1) == 1
+                (0) rejects E.Invalid
+              }
+            {
+              return n
+            }
+            pure Caller(n: Integer): Integer rejects E
+              verify "ok" {
+                (1) == 1
+                {{zero}}
+              }
+              verify "all" forall (n) {
+                (n) == n
+              }
+            {
+              return Check(n)
+            }
+            """);
+
+        // Beside a failed row, the claim of the same function does not run.
+        (string, VerificationState, bool)[] expected = atZero == VerificationState.Verified
+            ? [("Caller_ok_Case1", VerificationState.Verified, false), ("Caller_ok_Case2", atZero, false),
+                ("forall_Caller_all", VerificationState.Verified, false)]
+            : [("Caller_ok_Case1", VerificationState.Verified, false), ("Caller_ok_Case2", atZero, false)];
+        Assert.Equal(
+            expected,
+            run.Results.Where(r => r.EntryName.StartsWith("Caller_", StringComparison.Ordinal)
+                    || r.EntryName.StartsWith("forall_Caller", StringComparison.Ordinal))
+                .Select(r => (r.EntryName, r.State, r.SampledCases is not null))
+                .OrderBy(r => r.EntryName, StringComparer.Ordinal));
     }
 
     /// <summary>A failed check rejects with its payload, so Z3 reads the payload on the path where the earlier checks
@@ -712,13 +756,11 @@ public class MatchEncodingTests
         Assert.Equal((expected, sampled), (claim.State, claim.SampledCases is not null));
     }
 
-    /// <summary>A callee in a check's condition or in a claim's input rejects with its own payload where its check
-    /// fails, so Z3 reads that payload too. A later payload is read where the callee's check holds.</summary>
+    /// <summary>A callee in a claim's input rejects with its own payload where its check fails, so Z3 reads that
+    /// payload too. A check condition cannot call a function that rejects (TRULIC2141).</summary>
     [Theory]
-    [InlineData("Guard(n)", "[0][n + 1]", "0", "0", "n", VerificationState.Failed, true)]
     [InlineData("n < 9", "[0][n + 1]", "0", "9", "Guard(n) ? 1 : n", VerificationState.Failed, true)]
-    [InlineData("Guard(n)", "0", "n < 0 ? [1][n] : 0", "0", "n", VerificationState.Verified, false)]
-    public void ACalleeInAConditionOrAnInput_HasItsPayloadRead(
+    public void ACalleeInAnInput_HasItsPayloadRead(
         string condition, string guardPayload, string payload, string rejected, string input,
         VerificationState expected, bool sampled)
     {
@@ -727,11 +769,12 @@ public class MatchEncodingTests
 
             error Fault { Bad(Value: Integer) }
 
-            pure Guard(n: Integer): Boolean
+            pure Guard(n: Integer): Boolean rejects Fault
               check n >= 0 rejects Fault.Bad({{guardPayload}})
               verify "guard" {
                 (0) == false
                 (2) == true
+                (-1) rejects Fault.Bad
               }
             {
               return n == 2
@@ -856,14 +899,14 @@ public class MatchEncodingTests
     }
 
     /// <summary>Z3 reads row inputs in slot order, after the slot checks of the inputs before them. In a payload, a
-    /// callee without a <c>rejects</c> clause runs where the value builds its part, and one with a clause runs first,
-    /// so no call may assume the checks of a callee that is not its argument. Calls of callees with no checks keep
-    /// the proof in any order.</summary>
+    /// callee with a <c>rejects</c> clause runs before the value builds its parts, so its rejection keeps a later part
+    /// from running, and no call may assume the checks of a callee that is not its argument. Calls of callees with no
+    /// checks keep the proof in any order.</summary>
     [Theory]
     [InlineData("pure F(_a: Nonnegative, b: Integer): Integer\n  verify \"rows\" { (0, 1) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (n, Guard(n)) == 1\n  }\n{\n  return b\n}", VerificationState.Verified, false)]
-    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n != 1 rejects Fault.Halt\n  check n >= 0 rejects Fault.Pair { Second: Quiet(n), First: n * 9223372036854775807 }\n  verify \"rows\" {\n    (0) == 1\n    (1) rejects Fault.Halt\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Failed, false)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n != 1 rejects Fault.Halt\n  check n >= 0 rejects Fault.Pair { Second: Stop(n), First: n * 9223372036854775807 }\n  verify \"rows\" {\n    (0) == 1\n    (1) rejects Fault.Halt\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Verified, true)]
     [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n < 3 rejects Fault.Pair { Second: Boom(n), First: Below(n) }\n  verify \"rows\" {\n    (0) == 1\n    (3) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Failed, false)]
-    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Pair { First: 0, Second: Quiet(n) - Grow(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Failed, true)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Pair { First: 0, Second: Grow(n) - Stop(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Failed, false)]
     [InlineData("pure F(n: Integer): Integer rejects Fault.Pair\n  check n >= 0 rejects Fault.Pair { First: Same(n), Second: Same(n) + Same(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) where n > -1000 {\n    (n) == 1\n  }\n{\n  return 1\n}", VerificationState.Verified, false)]
     public void AStepIsReadInTheOrderItRuns(string function, VerificationState expected, bool sampled)
     {
@@ -897,16 +940,6 @@ public class MatchEncodingTests
             pure Stop(n: Integer): Integer rejects Fault.Halt
               check n >= -1 rejects Fault.Halt
               verify "stop" {
-                (-1) == -1
-                (-2) rejects Fault.Halt
-              }
-            {
-              return n
-            }
-
-            pure Quiet(n: Integer): Integer
-              check n >= -1 rejects Fault.Halt
-              verify "quiet" {
                 (-1) == -1
                 (-2) rejects Fault.Halt
               }

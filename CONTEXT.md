@@ -124,7 +124,7 @@ _Avoid_: body expression, trailing expression.
 _Avoid_: record literal separators, comma list.
 
 **Closed rejection set**:
-The rule that a function may only reject with kinds declared in its contract (`rejects`). An explicit body `reject` requires a clause. The contract is a set: `rejects MathError | WireId.OutOfRange` names whole errors, single members and alias rejections, joined by `|`. A caller propagates a callee's rejections only when the callee's set is inside its own. A landing's rejection counts like a `reject` statement (ADR-0041). A [clause-free signature check](docs/language-reference.md#42-signature--return-types) throws a typed rejection.
+The rule that a function may only reject with kinds declared in its contract (`rejects`). A function's `check … rejects` and an explicit body `reject` each require a clause that carries the rejection (ADR-0069). The contract is a set: `rejects MathError | WireId.OutOfRange` names whole errors, single members and alias rejections, joined by `|`. A caller propagates a callee's rejections only when the callee's set is inside its own. A landing's rejection counts like a `reject` statement (ADR-0041).
 _Avoid_: checked exceptions, error contract.
 
 **Defect**:

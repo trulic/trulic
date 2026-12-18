@@ -296,10 +296,6 @@ internal sealed class ManifestEmitSession
         var target = $"{_hir.Name}.{func.Name}";
         var logicHash = HashFor(targetHashes, target);
         var emits = inferredEmits.ContainsKey(func.Name);
-        var throwingChecks = func.Checks.Length > 0 && func.EffectiveRejects is null
-            && func.Verify.Any(block => block.Rows.Any(row => row.Expectation.Rejects is not null))
-                ? _analysis.ThrowingCheckKindsOf(func.Name)
-                : null;
 
         foreach (var block in func.Verify)
         {
@@ -310,25 +306,19 @@ internal sealed class ManifestEmitSession
                 EmitVerifyEntry(
                     VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Rows.Length), block.Name, sourceFile,
                     written.Location, target, logicHash,
-                    () => InRow(row, () => EmitFunctionRunBody(func, written.Expectation, row, emits, throwingChecks)));
+                    () => InRow(row, () => EmitFunctionRunBody(func, written.Expectation, row, emits)));
             }
         }
     }
 
     private void EmitFunctionRunBody(
-        BoundFunctionDecl func, BoundExpectation expected, CoreVerifyRow row, bool emits, ChannelSet? throwingChecks)
+        BoundFunctionDecl func, BoundExpectation expected, CoreVerifyRow row, bool emits)
     {
         var core = row.Expectation;
         var channels = expected.Rejects is null ? null : FunctionEmitter.ChannelsOf(_session, func, Domains());
         var returnType = FunctionEmitter.ReturnTypeOf(_session, func, emits, context: null, Domains(), _hir.Name);
         // An input can call the same function and then throw before the subject starts.
         var subject = new RowCall(FunctionCall(row, func), returnType);
-        if (expected.Rejects is not null && core.Rejects is { } thrownCore && throwingChecks is not null)
-        {
-            EmitThrowingCheckRow(subject, func, expected, thrownCore, throwingChecks);
-            return;
-        }
-
         var call = SubjectCall(subject, $"{_hir.Name}.{func.Name}");
         var returnsResult = func.ReturnsResult;
         var successType = func.SuccessType;
@@ -1113,24 +1103,6 @@ internal sealed class ManifestEmitSession
             return;
         }
         EmitResolvedRejectionCheck(form, kind, rejects, errorAccess);
-    }
-
-    private void EmitThrowingCheckRow(
-        RowCall call, BoundFunctionDecl func, BoundExpectation written, CoreExpr rejects, ChannelSet channels)
-    {
-        var target = written.RejectsTarget(channels, Names());
-        Line($"object? __thrown = {Vc}.CaptureThrowingCheck<{call.Type}>(\"{Escape($"{_hir.Name}.{func.Name}")}\", () => {call.Expression});");
-        using (Open("if (__thrown is null)"))
-        {
-            Line("ctx.Fail(\"<ok>\", \"<rejection>\");");
-            Line("return;");
-        }
-        if (target is not { IsResolved: true, Domain: { } domain, Member: { } member })
-        {
-            Line($"ctx.Fail(__thrown.GetType().Name, \"{Escape(target.Form.Spelling)}\");");
-            return;
-        }
-        EmitResolvedRejectionCheck(target.Form, new RejectionKind(domain, member), rejects, "__thrown");
     }
 
     private void EmitResolvedRejectionCheck(RejectionForm form, RejectionKind kind, CoreExpr rejects, string errorAccess)

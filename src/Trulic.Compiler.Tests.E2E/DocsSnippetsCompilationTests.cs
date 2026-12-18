@@ -154,8 +154,9 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.TraitJoin",
         "docs/language-reference.md#Docs.TypeCases",
         "docs/language-reference.md#Docs.UnionMachine",
-        "docs/language-reference.md#Docs.Verify.ThrowingCheck",
+        "docs/language-reference.md#Docs.Verify.Limit",
         "docs/language-reference.md#Docs.Wrapping",
+        "docs/usage-guide.md#Guide.SafeDivide",
     ];
 
     [Fact]
@@ -426,8 +427,9 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.TypeCases", 6),
         // §3.6.1's union machine (#744): the review path and two refusals.
         ("docs/language-reference.md#Docs.UnionMachine", 4),
-        ("docs/language-reference.md#Docs.Verify.ThrowingCheck", 2),
+        ("docs/language-reference.md#Docs.Verify.Limit", 2),
         ("docs/language-reference.md#Docs.Wrapping", 2),
+        ("docs/usage-guide.md#Guide.SafeDivide", 4),
     ];
 
     [Fact]
@@ -602,8 +604,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(25, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(26, claims.Count);
+        Assert.Equal(27, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(28, claims.Count);
     }
 
     [Fact]
