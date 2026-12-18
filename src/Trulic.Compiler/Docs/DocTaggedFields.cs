@@ -9,7 +9,11 @@ internal sealed class DocTaggedFields
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<int>> _positions = new(StringComparer.Ordinal);
 
+    private readonly HashSet<SyntaxNode> _transitionValues = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+
     private DocTaggedFields() { }
+
+    public void HideTransitionValue(BoundExpr value) => _transitionValues.Add(value.Syntax);
 
     /// <summary>The fields of <paramref name="modules"/> whose tags redact them: by name, and for a case of a union or
     /// an error, by position.</summary>
@@ -74,7 +78,7 @@ internal sealed class DocTaggedFields
         return false;
     }
 
-    public bool IsEmpty => _names.Count == 0;
+    public bool IsEmpty => _names.Count == 0 && _transitionValues.Count == 0;
 
     public HashSet<SyntaxNode>? CollectRedacted(BoundVerifyRow row, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
@@ -97,6 +101,11 @@ internal sealed class DocTaggedFields
 
     private void Collect(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments, ref HashSet<SyntaxNode>? redacted)
     {
+        if (node is BoundExpr && _transitionValues.Contains(node.Syntax))
+        {
+            AddRedacted(ref redacted, node.Syntax);
+            return;
+        }
         switch (node)
         {
             case BoundTag tag:

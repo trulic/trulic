@@ -657,4 +657,69 @@ public sealed class FailedBuildDocsTests : IDisposable
         var echo = Assert.Single(html.Split('\n'), line => line.StartsWith("<li><a id=\"m-Audit.Contact/functions/Echo/verify/", StringComparison.Ordinal));
         Assert.Equal("[redacted]", System.Xml.Linq.XElement.Parse(echo).Element("a")!.Attribute("data-input")!.Value);
     }
+
+    [Fact]
+    public void TransitionChecksInputsAndWritesHideProtectedValues()
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Transitions.trulic"), """
+            module Audit.Transitions
+            tag Secret propagates
+            error GateError { Wrong }
+            union Gate {
+              Shut
+              Open
+              transitions {
+                Unlock(pin: @Secret Integer, label: String): Shut => Open
+                  check pin != 471247 rejects GateError.Wrong
+                Lock(pin: @Secret Integer) {
+                  Open => Shut when pin == 471248
+                  Open => unchanged
+                }
+                verify "gate" {
+                  Unlock(Shut, 471246, "visitor") == Gate.Open
+                  Unlock(Shut, 471247, "guest") rejects GateError.Wrong
+                  Lock(Open, 471248) == Gate.Shut
+                  Lock(Open, 471249) == Gate.Open
+                }
+              }
+            }
+            shape Vault {
+              @Secret
+              Code: String
+              Label: String
+              transitions {
+                init { Code: "CANARY70", Label: "first" }
+                Reset: _ => with { Code: "CANARY71", Label: "second" }
+                verify "reset" {
+                  Reset(Vault { Code: "CANARY70", Label: "first" }) is { Code: "CANARY71", Label: "second" }
+                }
+              }
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
+        Assert.True(exit == 0, output);
+        var pages = GeneratedEntries(root).ToDictionary(file => file, file => ReadGenerated(root, file));
+        Assert.All(new[] { "471246", "471247", "471248", "471249", "CANARY70", "CANARY71" }, secret =>
+            Assert.All(pages.Values, page => Assert.DoesNotContain(secret, page, StringComparison.Ordinal)));
+        var system = JsonNode.Parse(pages["docs.json"])!;
+        var module = system["modules"]![0]!;
+        var gate = module["unions"]![0]!["transitionGraph"]!;
+        Assert.Equal("[redacted]", gate["transitions"]![0]!["checks"]![0]!["condition"]!.GetValue<string>());
+        var drop = Assert.Single(system["evidence"]!["variants"]!.AsArray(), variant => variant!["op"]!.GetValue<string>() == "CheckOperandDrop");
+        Assert.Equal("[redacted]", drop!["edit"]!.GetValue<string>());
+        var vault = module["shapes"]![0]!["transitionGraph"]!;
+        Assert.Equal(new[] { "[redacted]", "\"first\"" }, vault["init"]!.AsArray().Select(field => field!["value"]!.GetValue<string>()));
+        var arrow = vault["commands"]![0]!["arrows"]![0]!;
+        Assert.Equal(new[] { "[redacted]", "\"second\"" }, arrow["with"]!.AsArray().Select(field => field!["value"]!.GetValue<string>()));
+        Assert.Equal("_ => with { Code: [redacted], Label: \"second\" }", arrow["text"]!.GetValue<string>());
+        var search = pages["index.html"].Split('\n').Where(line => line.StartsWith("<li><a id=\"m-Audit.Transitions/unions/Gate/verify/", StringComparison.Ordinal));
+        Assert.Equal(new[]
+        {
+            "Unlock(Shut, [redacted], \"visitor\")", "Unlock(Shut, [redacted], \"guest\")",
+            "Lock(Open, [redacted])", "Lock(Open, [redacted])",
+        },
+            search.Select(line => System.Xml.Linq.XElement.Parse(line).Element("a")!.Attribute("data-input")!.Value));
+    }
 }

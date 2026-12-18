@@ -1467,8 +1467,7 @@ public static class TaintAnalyzer
                 if (input.Slot is not { Kind: BoundRowSlotKind.Parameter } slot)
                     continue;
                 var value = HirBinder.Unwrap(input.Value) is BoundFieldInit named ? named.Value : input.Value;
-                if (HirBinder.Unwrap(value) is BoundLiteral
-                    || !InferExpressionTags(value, function, context, new LocalScope()).Overlaps(_protectedTags))
+                if (!InferExpressionTags(value, function, context, new LocalScope()).Overlaps(_protectedTags))
                     continue;
                 for (var i = 0; i < function.Parameters.Length; i++)
                     if (function.Parameters[i].Name == slot.Name)

@@ -135,7 +135,7 @@ public static partial class DocSystemBuilder
             context.Run.Evidence?.Total(),
             built,
             ReferenceIndex(built),
-            [.. GovernanceViews.BuildRequirements(pages, module => TransitionTargets.EnteredCasesOf(module.Analysis)).Select(entry => Requirement(entry, built))],
+            [.. GovernanceViews.BuildRequirements(pages, context.Redaction).Select(entry => Requirement(entry, built))],
             // A tag a referenced project declares still propagates through this project's functions.
             [.. GovernanceViews.BuildTagGovernance(pages, compiled).Select(TagGovernance)],
             context.Config.Trackers)
@@ -293,7 +293,7 @@ public static partial class DocSystemBuilder
             DocRowDisclosure.ProtectedArguments(call, Hir, Context.Redaction.Tags);
 
         public string Disclose(BoundExpr expression) =>
-            Context.Redaction.Fields.Disclosed(expression, ProtectedArguments) ?? DocRedaction.Placeholder;
+            Context.Redaction.Disclose(Hir, expression);
 
         public string Rejection(BoundExpr payload) =>
             Context.RejectionErrors(payload) is { } error ? $"{Disclose(payload)}: {error}" : Disclose(payload);

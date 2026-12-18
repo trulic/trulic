@@ -57,7 +57,7 @@ public static partial class DocSystemBuilder
                 scope.Context.Inferred.FactErrorOf(scope.Name, group),
                 group.VariantsNamed.ToList(),
                 FactMembers(scope, group, factStates, $"{anchorBase}/handles/{group.Union.Head}", target, run.Claims?.UncertifiedArrows, entered)))],
-            transitions.InitRecord?.Select(PathValue).ToList(),
+            transitions.InitRecord?.Select(field => PathValue(scope, field)).ToList(),
             transitions.WholeRecord,
             transitions.WholeRecord ? RecordCommands(scope, transitions, anchorBase) : [],
             transitions.CapabilitiesInForce.ToList(),
@@ -81,10 +81,10 @@ public static partial class DocSystemBuilder
             [.. (transitions.Decorating
                 ? transitions.Lent.Where(lent => lent.Doc is not null).Select(lent => new DocTransitionNote(lent.Name, DocCommentNormalizer.Normalize(lent.Doc!)))
                 : transitions.Entries.Where(entry => entry.Doc is not null).Select(entry => new DocTransitionNote(entry.Name, DocCommentNormalizer.Normalize(entry.Doc!))))],
-            Rationale(shown, entered),
+            Rationale(scope, shown, entered),
             [.. shown.Entries.SelectMany(entry => entry.Arrows
                 .Where(arrow => arrow.Fulfills.Length > 0)
-                .Select(arrow => new DocTransitionRequirement(entry.Name, GovernanceViews.FormatArrow(arrow, entered), arrow.Fulfills.ToList())))])
+                .Select(arrow => new DocTransitionRequirement(entry.Name, GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), arrow.Fulfills.ToList())))])
         {
             StateCommands = transitions.WholeRecord ? [] : [.. shown.Entries.Select(entry =>
                 new DocCommandSignature(entry.Name, [.. entry.Parameters.Select(p => new DocParam(p.Name, p.Type.Spelling, TagUses(scope, p.Tags)))]))],
@@ -93,8 +93,8 @@ public static partial class DocSystemBuilder
         return (docGraph, transitions.WholeRecord ? null : Coverage(scope, shown, states, target, run, owner, anchorBase, entered));
     }
 
-    private static DocPathValue PathValue(BoundFieldInit assignment) =>
-        new(string.Join(".", assignment.Path), assignment.Value.Spelling);
+    private static DocPathValue PathValue(ModuleScope scope, BoundFieldInit assignment) =>
+        new(string.Join(".", assignment.Path), scope.Disclose(assignment.Value));
 
     private static List<DocTransitionEdge> Edges(
         ModuleScope scope, BoundTransitions drawn, BoundTransitions transitions, IReadOnlyList<string> states, string anchorBase,
@@ -115,7 +115,7 @@ public static partial class DocSystemBuilder
                         arrow.IsUnchanged,
                         entry.Name,
                         TransitionCoverage.SourcePattern(arrow, source),
-                        arrow.Guard?.Spelling,
+                        arrow.Guard is { } guard ? scope.Disclose(guard) : null,
                         Docs(entry.Doc),
                         arrow.Rationale,
                         entry.Rationale,
@@ -138,7 +138,7 @@ public static partial class DocSystemBuilder
                         false,
                         fact.Name,
                         TransitionCoverage.SourcePattern(arrow, source),
-                        arrow.Guard?.Spelling,
+                        arrow.Guard is { } guard ? scope.Disclose(guard) : null,
                         null,
                         arrow.Rationale,
                         null,
@@ -183,12 +183,12 @@ public static partial class DocSystemBuilder
                     patterns,
                     arrow.TargetState is not null ? EnteredState(arrow, entered) : null,
                     arrow.TargetState is null && arrow.Updates.Length == 0,
-                    [.. arrow.Updates.Select(PathValue)],
-                    arrow.Guard?.Spelling,
+                    [.. arrow.Updates.Select(field => PathValue(scope, field))],
+                    arrow.Guard is { } guard ? scope.Disclose(guard) : null,
                     arrow.Rationale,
                     Checks(scope, arrow.Checks, $"{anchorBase}/{fact.Name}/{index}", aliasName: null),
                     uncertified,
-                    ArrowText(arrow, arrow.FromAny ? null : taken)));
+                    ArrowText(scope, arrow, arrow.FromAny ? null : taken)));
             }
             facts.Add(new DocFact(
                 fact.Name,
@@ -205,7 +205,7 @@ public static partial class DocSystemBuilder
         : fact.Binding is { } binding ? $"{fact.Name} {binding}"
         : fact.Name;
 
-    private static string ArrowText(BoundTransitionArrow arrow, IReadOnlyList<string>? taken)
+    private static string ArrowText(ModuleScope scope, BoundTransitionArrow arrow, IReadOnlyList<string>? taken)
     {
         var listed = (taken ?? arrow.Sources)
             .Select(state => arrow.SourceSpelling(state) ?? state)
@@ -215,11 +215,11 @@ public static partial class DocSystemBuilder
             : $"[{string.Join(", ", listed)}]";
         var updates = arrow.Updates.Length == 0 ? null
             : "with { " + string.Join(", ", arrow.Updates.Select(update =>
-                $"{string.Join(".", update.Path)}: {update.Value.Spelling}")) + " }";
+                $"{string.Join(".", update.Path)}: {scope.Disclose(update.Value)}")) + " }";
         var target = arrow.Target is { } written
-            ? written.Spelling + (updates is null ? "" : " " + updates)
+            ? scope.Disclose(written) + (updates is null ? "" : " " + updates)
             : updates ?? "unchanged";
-        var guard = arrow.Guard is { } condition ? " when " + condition.Spelling : "";
+        var guard = arrow.Guard is { } condition ? " when " + scope.Disclose(condition) : "";
         return $"{source} => {target}{guard}";
     }
 
@@ -237,12 +237,12 @@ public static partial class DocSystemBuilder
                     [.. arrow.ChainSources.Select(source => source == TransitionChains.Init ? TransitionGraph.Entry : source)],
                     arrow.FromAny,
                     arrow.Updates.Length == 0,
-                    [.. arrow.Updates.Select(PathValue)],
-                    arrow.Guard?.Spelling,
+                    [.. arrow.Updates.Select(field => PathValue(scope, field))],
+                    arrow.Guard is { } guard ? scope.Disclose(guard) : null,
                     arrow.Rationale,
                     Checks(scope, arrow.Checks, $"{anchor}/{index}", aliasName: null),
                     arrow.Fulfills.ToList(),
-                    ArrowText(arrow, null)));
+                    ArrowText(scope, arrow, null)));
             }
             return new DocCommand(
                 entry.Name,
@@ -253,7 +253,7 @@ public static partial class DocSystemBuilder
                 entry.OtherwiseRejects is { } otherwise ? scope.Rejection(otherwise) : null);
         })];
 
-    private static List<DocTransitionRationale> Rationale(BoundTransitions shown, TransitionTargets.EnteredCases entered)
+    private static List<DocTransitionRationale> Rationale(ModuleScope scope, BoundTransitions shown, TransitionTargets.EnteredCases entered)
     {
         var lines = new List<DocTransitionRationale>();
         foreach (var entry in shown.Entries)
@@ -262,13 +262,13 @@ public static partial class DocSystemBuilder
                 lines.Add(new DocTransitionRationale(entry.Name, null, stated));
             foreach (var arrow in entry.Arrows)
                 if (arrow.Rationale is { } why)
-                    lines.Add(new DocTransitionRationale(entry.Name, GovernanceViews.FormatArrow(arrow, entered), why));
+                    lines.Add(new DocTransitionRationale(entry.Name, GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), why));
         }
         foreach (var group in shown.Handles)
             foreach (var fact in group.Facts)
                 foreach (var arrow in fact.Arrows)
                     if (arrow.Rationale is { } why)
-                        lines.Add(new DocTransitionRationale($"{group.Union.Head}.{fact.Name}", GovernanceViews.FormatArrow(arrow, entered), why));
+                        lines.Add(new DocTransitionRationale($"{group.Union.Head}.{fact.Name}", GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), why));
         return lines;
     }
 
@@ -279,7 +279,7 @@ public static partial class DocSystemBuilder
         var commands = TransitionCoverage.Commands(shown);
         if (commands.Count == 0 || states.Count == 0)
             return null;
-        var cells = TransitionCoverage.Cells(shown, states, target, entered, run.Claims?.UncertifiedArrows, owner, run.Evidence, scope.Rejection)
+        var cells = TransitionCoverage.Cells(shown, states, target, entered, run.Claims?.UncertifiedArrows, owner, run.Evidence, scope.Rejection, scope.Disclose)
             .Select(cell => new DocCoverageCell(
                 cell.State,
                 cell.Command,

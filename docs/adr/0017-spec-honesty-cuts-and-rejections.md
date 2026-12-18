@@ -143,7 +143,9 @@ policy for futures.
   argument even when the helper declares a different tag. The guide follows
   the same return paths as the contract check. This keeps a fixed public
   replacement visible. The guide hides protected fields of rejection payloads
-  in checks as it does in rows. It applies these rules before it builds
+  in checks as it does in rows. A transition protects command arguments,
+  checks and guards by the same rule. A field keeps its protection in
+  `init` and `with`. The guide applies these rules before it builds
   search entries, caller quotes, mutation evidence and failure reports.
   A renderer cannot recover the source of a value from text alone.
   The XML comments on generated C# carry no sample

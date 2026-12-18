@@ -219,7 +219,7 @@ internal static class DocRowDisclosure
         return true;
     }
 
-    private static List<int> HiddenCallArguments(
+    internal static List<int> HiddenCallArguments(
         BoundCall call, ImmutableArray<BoundParameter> parameters, int offset, IReadOnlyCollection<string> redactingTagNames)
     {
         bool Hides(BoundParameter? parameter) => parameter is not null && DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames);
@@ -229,8 +229,8 @@ internal static class DocRowDisclosure
         for (var i = 0; i < call.Arguments.Length; i++)
         {
             var parameter = HirBinder.Unwrap(call.Arguments[i]) is BoundFieldInit { IsMapEntry: false, Path.Length: 1 } named
-                ? parameters.Skip(offset).FirstOrDefault(slot => slot.Name == named.Path[0])
-                : i + offset < parameters.Length ? parameters[i + offset] : null;
+                ? parameters.Skip(Math.Max(0, offset)).FirstOrDefault(slot => slot.Name == named.Path[0])
+                : i + offset >= 0 && i + offset < parameters.Length ? parameters[i + offset] : null;
             if (Hides(parameter))
                 hidden.Add(i);
         }
