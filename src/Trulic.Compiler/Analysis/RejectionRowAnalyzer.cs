@@ -22,8 +22,7 @@ public static class RejectionRowAnalyzer
         BoundTypeAliasDecl? Alias = null,
         ChannelSet? Channels = null,
         TransitionRejections.HiddenError? Hidden = null,
-        bool IsFunction = false,
-        bool ThrowingCheck = false);
+        bool IsFunction = false);
 
     public static IEnumerable<Diagnostic> Analyze(
         ParsedModule module, IReadOnlyList<ParsedModule> scopeModules) =>
@@ -179,14 +178,6 @@ public static class RejectionRowAnalyzer
                 }
 
                 case RejectionTargetKind.Ambiguous:
-                    if (row.ThrowingCheck)
-                        yield return new Diagnostic(
-                            DiagnosticCodes.AmbiguousRejection,
-                            $"Rejection '{target.Form.Variant}' in a verify row of {row.Subject} names more than one throwing check's error.",
-                            DiagnosticSeverity.Error, row.Value.Location)
-                        {
-                            Help = "Qualify the rejection with its declared owner.",
-                        };
                     break;
 
                 case RejectionTargetKind.ForeignOwner when RejectionHeads.RefusesForeignOwnedRow(target, row.IsFunction):
@@ -430,16 +421,16 @@ public static class RejectionRowAnalyzer
                     if (!hasRejects)
                         break;
                     var channels = fn.ChannelsIn(names.Domains);
-                    var throwingCheck = channels.IsEmpty && fn.Checks.Length > 0;
-                    if (throwingCheck)
-                        channels = fn.ThrowingCheckKindsIn(analysis);
+                    // The check that names the rejection already reports the missing clause.
+                    if (channels.IsEmpty && fn.Checks.Length > 0)
+                        break;
                     var channel = channels.IsEmpty ? null : channels.Spelling;
                     var subject = $"function '{fn.Name}'";
                     foreach (var verifyRow in RowsOf(fn))
                         if (verifyRow.Expectation.Rejects is { } value)
                             yield return new Row(value, verifyRow.Expectation, channel, subject,
                                 Channels: channels.IsEmpty ? null : channels,
-                                IsFunction: true, ThrowingCheck: throwingCheck);
+                                IsFunction: true);
                     break;
                 }
 

@@ -506,11 +506,6 @@ internal sealed class ModuleAnalysis
             ? BindTypeIn(found.Type, moduleName)
             : null;
 
-    /// <summary>The kinds the checks of the function <paramref name="function"/> of this module throw; null when this
-    /// module declares no such function.</summary>
-    internal ChannelSet? ThrowingCheckKindsOf(string function) =>
-        FunctionsByName.TryGetValue(function, out var authored) ? RejectionHeads.ThrowingCheckKinds(authored, this) : null;
-
     internal BoundType? BindTypeIn(TypeReferenceSyntax type, string? moduleName) =>
         moduleName is not null && _moduleLookup.TryGetValue(moduleName, out var scope)
             ? BindType(type, scope)

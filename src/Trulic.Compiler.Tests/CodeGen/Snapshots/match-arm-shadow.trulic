@@ -151,9 +151,11 @@ shape Box {
 /// check arm binder collides with a `let` anywhere in the body. The binder
 /// keeps its name; the let is renamed.
 pure Gate(s: Shape): Integer
+    rejects GateFault
     verify "check binder collides with a body let" {
         (Shape.Circle(3)) == 8
         (Shape.Point) == 5
+        (Shape.Circle(0)) rejects GateFault.NonPositiveCircle
     }
     check match s {
         Circle(r) => r > 0

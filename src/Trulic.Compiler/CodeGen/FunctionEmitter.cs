@@ -310,11 +310,6 @@ public static class FunctionEmitter
 
         try
         {
-            if (decl.Rejects.IsEmpty && decl.Checks.Length > 0)
-            {
-                var target = CSharpSpelling.EscapeStringLiteral(targetFqn);
-                writer.WriteLine($"object? __checkSubject = {EmittedTypeNames.VerificationContext}.EnterThrowingCheck(\"{target}\");");
-            }
             if (trackBranches)
             {
                 const string vc = EmittedTypeNames.VerificationContext;
@@ -448,11 +443,7 @@ public static class FunctionEmitter
                 using (writer.Block())
                 {
                     if (resultReturnType is null)
-                    {
-                        // No rejects clause: the check throws the rejection it names.
-                        writer.WriteRenderedLine($"{session.Expressions.CoreUnclosedCheckRejection(check.Rejects)};");
-                        continue;
-                    }
+                        throw new InvalidOperationException($"function '{decl.Name}' has a check but no rejection channel");
                     session.Expressions.SetReturnExit(exitOpen);
                     try
                     {

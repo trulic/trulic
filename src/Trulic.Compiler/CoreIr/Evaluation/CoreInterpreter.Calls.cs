@@ -142,15 +142,12 @@ internal sealed partial class CoreInterpreter
                 arguments[i] = Settle(arguments[i], core.Parameters[i].Type, frame.Analysis);
                 frame.Bind(core.Parameters[i], arguments[i]);
             }
-            var checkSubject = !function.Rejects && core.Checks.Length > 0
-                ? VerificationContext.EnterThrowingCheck(function.Target)
-                : null;
             frame.Call = !VerificationContext.IsActive ? -1
                 : takes.Length > 0 ? VerificationContext.EnterCall(function.Target, core.Checks.Length, arguments, [.. takes], capabilityValues)
                 : VerificationContext.EnterCall(function.Target, core.Checks.Length, arguments);
             try
             {
-                return RunFunction(function, body, frame, checkSubject);
+                return RunFunction(function, body, frame);
             }
             catch (Exception thrown) when (thrown is not CoreEvaluationRefusal)
             {
@@ -173,7 +170,7 @@ internal sealed partial class CoreInterpreter
             : VerificationContext.Exited(frame.Call, frame.Stage, frame.Line, value);
     }
 
-    private object? RunFunction(CoreProgramFunction function, CoreBody body, Frame frame, object? checkSubject)
+    private object? RunFunction(CoreProgramFunction function, CoreBody body, Frame frame)
     {
         var core = function.Core;
         for (var i = 0; i < core.Parameters.Length; i++)
@@ -195,7 +192,7 @@ internal sealed partial class CoreInterpreter
                     continue;
                 _observer?.FunctionCheckFailed(function, clause, () => Eval(check.Rejects, frame));
                 if (!function.Rejects)
-                    throw UnclosedCheckRejection(check.Rejects, frame, checkSubject);
+                    throw new InvalidOperationException($"function '{function.Target}' has a check but no rejection channel");
                 var hoisted = new List<CoreExpr>();
                 try
                 {
@@ -255,16 +252,6 @@ internal sealed partial class CoreInterpreter
         {
             return new Completion(ResultError(landing.Kind, frame));
         }
-    }
-
-    /// <summary>The exception a failed check throws in a function that declares no rejection.</summary>
-    private InvalidOperationException UnclosedCheckRejection(CoreExpr rejects, Frame frame, object? subject)
-    {
-        var value = Eval(rejects, frame)!;
-        if (rejects.Type is not { } source || IsAliasRejection(rejects, frame.Analysis) || AliasHopsOf(source, frame.Analysis) == 0)
-            return VerificationContext.ThrowingCheck(subject, value);
-        var hops = AliasHopsOf(source, frame.Analysis);
-        return VerificationContext.ThrowingCheck(subject, value, (object alias) => UnwrapAlias(alias, hops)!);
     }
 
     // ── Checks of aliases and records ───────────────────────────────────────────────────────────────────────────

@@ -839,9 +839,10 @@ public class DocumentationJsonEmitterTests
               check Value > 0 rejects Fault.Bad
             }
             pure Checked(n: Integer): Integer verify "one" { (1) == 1 } { return n }
-            pure Run(n: Integer): Integer
+            pure Run(n: Integer): Integer rejects Fault
               check Positive(n) rejects Fault.Bad
-              verify "row-only calls do not become body calls" { (RowOnly(1)) == 2 }
+              verify "row-only calls do not become body calls" { (RowOnly(1)) == 2
+                (0) rejects Fault.Bad }
             { let value = Checked { Value: n }; return Middle(value.Value) + Middle(n) }
             """ }.Select(TrulicParser.Parse).ToList();
         Assert.Empty(SemanticAnalyzer.Analyze(modules).Diagnostics);

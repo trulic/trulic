@@ -389,17 +389,6 @@ internal sealed partial class ExpressionEmitSession
         }
     }
 
-    /// <summary>The <c>throw</c> of a failed <c>check</c> in a function that declares no rejection.</summary>
-    internal string CoreUnclosedCheckRejection(CoreExpr rejects)
-    {
-        const string throwingCheck = EmittedTypeNames.VerificationContext + ".ThrowingCheck";
-        var value = Value(rejects);
-        if (rejects.Type is not { } source || IsAliasRejection(rejects) || AliasHopsOf(source) == 0)
-            return $"throw {throwingCheck}(__checkSubject, {value})";
-        var type = Common.ResolveType(source);
-        return $"throw {throwingCheck}<{type}>(__checkSubject, {value}, ({type} __errorAlias) => {UnwrapAlias("__errorAlias", AliasHopsOf(source))})";
-    }
-
     private void WriteCoreIf(CoreEmitContext body, CoreIf @if, StatementFrame frame)
     {
         var writer = body.Writer;

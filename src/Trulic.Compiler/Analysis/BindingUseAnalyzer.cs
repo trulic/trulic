@@ -104,8 +104,7 @@ internal static class BindingUseAnalyzer
             // A rejection that the function passes on is one it declares (TRULIC2027), so only a throw escapes.
             var escapes = LandingSites.InFunction(function, analysis).Any(landing => !Under(landing.Node, dead)
                     && RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, analysis).Count == 0)
-                || calls.Any(site => Callee(site, module) is { } callee && Of(callee.Function, callee.Module) is var facts
-                    && (facts.Escapes || facts.Fails && ExternContracts.GetEffectiveRejects(callee.Function) is null))
+                || calls.Any(site => Callee(site, module) is { } callee && Of(callee.Function, callee.Module).Escapes)
                 || handledSubjects.Any(site => Callee(site, module) is { } callee && Of(callee.Function, callee.Module).Escapes);
             var fails = escapes
                 || ExternContracts.GetEffectiveRejects(function) is not null

@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-12-16
+amended: 2026-12-18
 ---
 
 # ADR-0060: A lambda takes its parameters in one list and can have a block body
@@ -18,7 +19,7 @@ A callback of `fold` or `reduce` takes an accumulator and an element. Before #16
 - A collection operation fixes the parameter count of its callback: two for `fold` and `reduce`, one for every other operation. Another count is TRULIC2120, which names the head to write. `_` can repeat, and then the body cannot read `_`; another repeated name is TRULIC1001.
 - A body can be a block in braces. The block holds `let`, `if`, `match` and `return`, under the rules of a function body: every path ends with `return` (TRULIC2185 at the lambda), an unread `let` warns, and a guard narrows the paths after it. `return` leaves the lambda, also from a `match` arm. The lambda's value is the join of the returned values.
 - A block body cannot `reject` or `emit` (TRULIC2139). A landing inside it throws, as one in an expression body does.
-- A call in a lambda body to a function whose only rejections come from a `check … rejects` on a function without a `rejects` clause stays legal. Such a check is a throwing precondition for every caller (§3.3 of the language reference), and a lambda is one more caller.
+- A call in a lambda body to a function whose only rejections come from a `check … rejects` on a function without a `rejects` clause stays legal. Such a check is a throwing precondition for every caller (§3.3 of the language reference), and a lambda is one more caller. *Superseded by [ADR-0069](0069-a-function-check-declares-its-rejection.md): every function check declares its rejection, and a lambda handles such a call with a `match`.*
 
 ## Constraints
 
@@ -31,7 +32,7 @@ A callback of `fold` or `reduce` takes an accumulator and an element. Before #16
 - **Keep the curried form beside the list form.** Two spellings of one callback, and every consumer keeps the code that reads a curried pair as one callback. Trulic is early, and the corpus moved in the same change.
 - **Rewrite the curried form with `trulic compile fix`.** The corpus had eight curried sites, and the parse error names the replacement. A fix would keep a parser path for a form the language no longer has.
 - **`reject` in a block body that rejects through the enclosing function.** The emitted callback runs inside a host collection call. The rejection would need an exception across that call and a catch at the function, which is the throw that the rejection channel replaces.
-- **Treat a throwing check as a rejection that a lambda caller must declare (#1805).** A direct call of the same function does not declare it either. The rule belongs to all callers or none, and changing it for all callers is a separate language decision.
+- **Treat a throwing check as a rejection that a lambda caller must declare (#1805).** A direct call of the same function does not declare it either. The rule belongs to all callers or none, and changing it for all callers is a separate language decision. [ADR-0069](0069-a-function-check-declares-its-rejection.md) made that decision for all callers.
 - **Expression bodies only, with a `let … in` expression.** A second binding form beside the `let` statement, and no branch with an early `return`.
 
 ## Consequences

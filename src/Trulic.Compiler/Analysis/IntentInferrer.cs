@@ -363,7 +363,6 @@ public static class IntentInferrer
         return result;
     }
 
-    // Clause-free checks throw without effect lowering; body calls still propagate.
     private static IEnumerable<SyntaxView> IntentCallRoots(FunctionDeclarationSyntax function)
     {
         if (ExternContracts.GetEffectiveRejectsName(function) is not null)

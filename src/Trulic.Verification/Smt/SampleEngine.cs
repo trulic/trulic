@@ -239,13 +239,10 @@ internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
 
     public void FunctionCheckFailed(CoreProgramFunction function, int clause, Func<object?> rejection)
     {
-        // ForallRow excludes a returned rejection after its payload runs. A throwing check has no result.
+        // ForallRow excludes a returned rejection after its payload runs.
         if (EvaluatesForall)
-        {
-            if (function.Rejects) return;
-            _ = rejection();
-        }
-        if (!function.Rejects || (InEnclosingBody && string.Equals(function.Target, Enclosing, StringComparison.Ordinal)))
+            return;
+        if (InEnclosingBody && string.Equals(function.Target, Enclosing, StringComparison.Ordinal))
             throw new SampleCheckRejectedException(function, clause, rejection);
     }
 

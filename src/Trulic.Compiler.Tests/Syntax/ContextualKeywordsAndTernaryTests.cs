@@ -989,6 +989,7 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure Allow(rejects: Boolean): Boolean
+              rejects Bad
               check "allowed" (rejects) rejects Bad.Fail
               check "equals" rejects == true rejects Bad.Fail
               verify "ok" {
@@ -1176,9 +1177,11 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure RoundStep(x: Rational): Rational
-              check .5 > 0 rejects Bad.Fail
+              rejects Bad
+              check .5 < x rejects Bad.Fail
               verify "rounds by .05 with and without space" {
                 (1.03) == 1.05
+                (.25) rejects Bad.Fail
               }
             {
               let a = x rounded HalfUp by .05

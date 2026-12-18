@@ -20,12 +20,9 @@ public sealed partial class TypeChecker
         {
             var host = $"Function '{func.Name}'";
             RefuseEffectfulCallsInChecks(func.Checks, func, host, hir, functionsByName);
-            var hasRejects = func.EffectiveRejects is not null;
-            foreach (var check in func.Checks)
-                if (!hasRejects)
-                    RefuseEffectfulCallsInCheck(check.Rejects, null, anyRejection: false,
-                        host, hir, functionsByName, matchSubject: false, clause: "a clause-free check's rejection", why: ValueWhy);
-                else
+            // A check without a `rejects` clause is refused at its head (ContractValidator).
+            if (func.EffectiveRejects is not null)
+                foreach (var check in func.Checks)
                     Walk(check.Rejects, null, func, host, hir, functionsByName);
             if (func.Body is null) continue;
             WalkStatementContext(func.Body, func, host, hir, functionsByName);
@@ -404,7 +401,9 @@ public sealed partial class TypeChecker
                     $"{host} calls {effect.Description} in {position}, which runs only on some paths; "
                     + (position == LambdaBody
                         ? "a callback runs once per element, or not at all, and has no channel for the effect; "
-                          + "call a function that neither rejects nor emits"
+                          + (effect is { Emits: false, MatchLimit: null }
+                              ? "handle the rejection with a `match` on the call"
+                              : "call a function that neither rejects nor emits")
                         : "write it as an `if` or `match` statement, or bind the call with `let` before "
                           + "the expression, which runs it on every path"),
                     DiagnosticSeverity.Error,
@@ -468,7 +467,7 @@ public sealed partial class TypeChecker
         _ => "a conditional position",
     };
 
-    private sealed record CallEffect(string Description, string? MatchLimit = null);
+    private sealed record CallEffect(string Description, string? MatchLimit = null, bool Emits = false);
 
     private CallEffect? EffectOf(
         BoundNode node, BoundFunctionDecl? caller, BoundModule hir,
@@ -547,6 +546,6 @@ public sealed partial class TypeChecker
             : hir.Analysis.DomainsOfModule(declaringModule ?? hir.Name) is { } calleeScope
                 ? RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(callee!, calleeScope))
                 : null;
-        return new CallEffect(description, matchLimit);
+        return new CallEffect(description, matchLimit, emits);
     }
 }

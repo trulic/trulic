@@ -291,7 +291,7 @@ public class LambdaCallbackTests
         Assert.Equal(
             ("Function 'F' calls 'Checked' (which rejects 'E') in a lambda body, which runs only on some paths; "
                 + "a callback runs once per element, or not at all, and has no channel for the effect; "
-                + "call a function that neither rejects nor emits", 27, 13),
+                + "handle the rejection with a `match` on the call", 27, 13),
             (error.Message, error.Location.Line, error.Location.Column));
     }
 }

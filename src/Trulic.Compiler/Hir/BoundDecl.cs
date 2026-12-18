@@ -189,9 +189,6 @@ internal sealed record BoundFunctionDecl(
     /// <summary>The rejection channels the function declares, resolved in <paramref name="domains"/>.</summary>
     public ChannelSet ChannelsIn(VariantDomainIndex domains) => RejectionChannels.Of(this, domains);
 
-    /// <summary>The kinds the checks of a clause-free function throw, resolved in <paramref name="analysis"/>.</summary>
-    public ChannelSet ThrowingCheckKindsIn(ModuleAnalysis analysis) => RejectionHeads.ThrowingCheckKinds(this, analysis);
-
     /// <summary>Where the function's <c>rejects</c> clause starts, or null when it declares none.</summary>
     public SourceLocation? RejectsClauseLocation => WrittenSyntax?.RejectsClauseLocation;
 

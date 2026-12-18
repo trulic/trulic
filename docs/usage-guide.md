@@ -217,7 +217,42 @@ pure Submit(order: Order): Order rejects OrderError {
 }
 ```
 
-The compiler enforces a closed rejection set — a function cannot reject with an error it did not declare.
+The compiler enforces a closed rejection set — a function cannot reject with an error it did not declare. A `check … rejects` on a function follows the same rule: the `rejects` clause must carry the rejection (TRULIC3004 otherwise). A caller handles the rejection with a `match` on the call, or declares it in its own clause. A lambda cannot declare a rejection, so it handles the call in place:
+
+```trulic emit
+module Guide.SafeDivide
+
+error MathError {
+  DivideByZero
+}
+
+/// Divides a by b.
+pure SafeDiv(a: Integer, b: Integer): Rational
+  rejects MathError
+  check b != 0 rejects MathError.DivideByZero
+  verify "divides" {
+    (a: 10, b: 4) == 5/2
+    (a: 10, b: 0) rejects MathError.DivideByZero
+  }
+{
+  return a / b
+}
+
+/// Divides ten by each divisor; a zero divisor gives zero.
+pure Scale(xs: List<Integer>): List<Rational>
+  verify "a zero divisor gives zero" {
+    ([2, 5]) == [5, 2]
+    ([0, 5]) == [0, 2]
+  }
+{
+  return xs.map(x => match SafeDiv(10, x) {
+    DivideByZero => 0,
+    q => q
+  })
+}
+```
+
+A .NET caller sees the same contract: the generated `SafeDiv` returns a `Result` that carries `MathError`, and `Scale` returns the list. A restriction that belongs to the input itself, such as a positive quantity, fits better as a constrained type on the parameter (§2), because the caller then cannot build an invalid value.
 
 ### Built-in error types
 

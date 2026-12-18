@@ -84,11 +84,11 @@ internal static class VisibilityAnalyzer
                 Refuse(reference.Location, owner, domain.Name);
         foreach (var function in hir.DeclarationsOf<BoundFunctionDecl>())
         {
-            var judged = RejectionHeads.UnclosedHeads(function, analysis)
-                .Select(h => (Location: TypeChecker.BareVariantNameLocation(h.Head), Judged: (HeadJudgment?)RejectionHeads.JudgeUnclosed(h.Form, analysis.RejectionScope)));
-            if (function.EffectiveRejects is null && function.Body is { } body)
-                judged = judged.Concat(HirWalk.DescendantsAndSelf(body).OfType<BoundReject>()
-                    .Select(r => (Location: TypeChecker.BareVariantNameLocation(r.Error), RejectionHeads.ReadClauseFreeReject(r.Error, analysis).Judged)));
+            if (function.EffectiveRejects is not null)
+                continue;
+            var heads = function.Checks.SelectMany(check => Binding.ResultFlow.Leaves(check.Rejects))
+                .Concat(function.Body is { } body ? HirWalk.DescendantsAndSelf(body).OfType<BoundReject>().Select(r => r.Error) : []);
+            var judged = heads.Select(head => (Location: TypeChecker.BareVariantNameLocation(head), RejectionHeads.ReadClauseFreeReject(head, analysis).Judged));
             foreach (var (location, verdict) in judged)
                 if (verdict is { Verdict: HeadVerdict.Resolved, Kind.Group: { DeclaringModule: { } owner } group })
                     Refuse(location, owner, group.Name);
