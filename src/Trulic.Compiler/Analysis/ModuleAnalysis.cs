@@ -1960,10 +1960,17 @@ internal sealed class ModuleAnalysis
             || resolved.TypeArguments.Count != generic.Parameters.Count)
             return type;
         var (module, name, parameters) = generic;
-        var substitutions = parameters
-            .Select((parameter, index) => (parameter, argument: resolved.TypeArguments[index]))
-            .ToDictionary(pair => pair.parameter, pair => pair.argument, StringComparer.Ordinal);
-        return SubstituteTypeParameters(type, module, name, substitutions);
+        return SubstituteTypeParameters(type, module, name, TypeSubstitutions(parameters, resolved));
+    }
+
+    internal static Dictionary<string, BoundType> TypeSubstitutions(IReadOnlyList<string> parameters, BoundType instance)
+    {
+        // Keep the first binding while analysis reports a duplicate parameter at its declaration.
+        var substitutions = new Dictionary<string, BoundType>(parameters.Count, StringComparer.Ordinal);
+        for (var i = 0; i < parameters.Count && i < instance.TypeArguments.Count; i++)
+            if (!substitutions.ContainsKey(parameters[i]))
+                substitutions.Add(parameters[i], instance.TypeArguments[i]);
+        return substitutions;
     }
 
     internal static void BindTypeParameters(
@@ -2312,12 +2319,9 @@ internal sealed class ModuleAnalysis
         if (bound is null) return null;
         if (typeParameters.Count == 0) return BoundTypeOrigins.Through(bound, resolved.Base);
         if (typeParameters.Count != resolved.Base.TypeArguments.Count) return null;
-        var substitutions = typeParameters
-            .Select((name, index) => (name, type: resolved.Base.TypeArguments[index]))
-            .ToDictionary(pair => pair.name, pair => pair.type, StringComparer.Ordinal);
         return BoundTypeOrigins.Through(SubstituteTypeParameters(bound, declaration.Module.Name,
             declaration.Declaration is RecordDeclarationSyntax r ? r.Name ?? string.Empty : string.Empty,
-            substitutions), resolved.Base);
+            TypeSubstitutions(typeParameters, resolved.Base)), resolved.Base);
     }
 
     public ParsedModule? DeclaringModuleOf(BoundType type) => type.Identity switch
