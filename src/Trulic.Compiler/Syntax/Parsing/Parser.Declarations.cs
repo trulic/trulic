@@ -624,7 +624,7 @@ public sealed partial class Parser
                 Reset(beforeDoc);
                 break;
             }
-            ParseFunctionVerifyBlock();
+            ParseFunctionVerifyBlock(alias: true);
             _cst.AbsorbLeading(verifyStart);
             SkipNewlines();
         }
@@ -1534,7 +1534,7 @@ public sealed partial class Parser
             Current,
             help: $"write `verify \"{Peek().Value}\" forall (...) {{ ... }}`: Z3 proves it, or samples it when Z3 refuses");
 
-    private void ParseFunctionVerifyBlock()
+    private void ParseFunctionVerifyBlock(bool alias = false)
     {
         using var node = Node(SyntaxKind.VerifyBlock);
         AdvanceContextual(TokenKind.Verify); // verify
@@ -1544,18 +1544,33 @@ public sealed partial class Parser
 
         InVerifyBlock(() =>
         {
+            if (IsContextual("assert"))
+                throw LawOutsideForall(alias);
             while (Kind == TokenKind.LParen || IsContextual("it"))
             {
                 ParseFunctionVerifyAssertion();
                 if (Kind != TokenKind.Newline)
                     break;
                 SkipNewlines();
+                if (IsContextual("assert"))
+                    throw LawOutsideForall(alias);
             }
         });
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
     }
+
+    private ParseFailureException LawOutsideForall(bool alias) =>
+        alias
+            ? Error(
+                "an `assert` law is a claim about a function; an alias's verify rows check its construction",
+                Current,
+                help: "write a construction row: `(value) == value` or `(value) rejects Error.Member`")
+            : Error(
+                "an `assert` law states a claim for every input, so it belongs in a `verify … forall` block",
+                Current,
+                help: "write the law in a `verify \"...\" forall (...) { assert ... }` block, or state an example here: `(inputs) == expected`");
 
     private void ParseVerifyHeader()
     {
@@ -1585,7 +1600,7 @@ public sealed partial class Parser
             {
                 AdvanceContextual(TokenKind.It); // it
                 Expect(TokenKind.LParen, "after `it` to apply the verify subject",
-                    help: "`it` is the block's subject; apply it to inputs like a call: `it(a, b)`");
+                    help: "start the row with its inputs: `(a, b)`; `it(…)` applies the subject inside an expectation or an `assert` law");
             }
             else
             {
@@ -1862,14 +1877,35 @@ public sealed partial class Parser
 
     private void ParseForallBlock() =>
         ParseForallBlock(
-            static parser => parser.Kind == TokenKind.LParen || parser.IsContextual("it"),
-            static parser => parser.ParseFunctionVerifyAssertion(forall: true));
+            static parser => parser.Kind == TokenKind.LParen || parser.IsContextual("it") || parser.IsContextual("assert"),
+            static parser =>
+            {
+                if (parser.IsContextual("assert"))
+                    parser.ParseLaw();
+                else
+                    parser.ParseFunctionVerifyAssertion(forall: true);
+            });
+
+    /// <summary><c>assert condition</c>: a Boolean law of a function's <c>verify … forall</c> block.</summary>
+    private void ParseLaw()
+    {
+        using var node = Node(SyntaxKind.VerifyRow);
+        using (Node(SyntaxKind.AssertExpectation))
+        {
+            AdvanceContextual(TokenKind.Assert); // assert
+            _ = ParseExpr();
+        }
+    }
 
     private void ParseTransitionForallBlock()
     {
         string? entry = null;
         ParseForallBlock(
-            static parser => parser.Kind == TokenKind.TypeIdentifier,
+            static parser => parser.Kind == TokenKind.TypeIdentifier
+                || (parser.IsContextual("assert") ? throw parser.Error(
+                    "an `assert` law is a claim about a function; a transition claim calls its command",
+                    parser.Current,
+                    help: "write the claim as a row that calls the command: `Ship(state) == Shipped`") : false),
             parser =>
             {
                 var head = parser.Current;

@@ -10,7 +10,7 @@ _Project: `src/Trulic.Lsp`_
 > checks, scheduling priority (edited file first, host C# scopes last), hover
 > display precedence between build and live evidence, and publication freshness.
 
-**Evidence in this build** · source `cfa90f2fac19`
+**Evidence in this build** · source `3768273b7de1`
 
 - **Build:** passed
 - **Examples:** 36 passed ([ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 19, [DecideAdmission](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/44656369646541646d697373696f6e) 8, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 4, [IsFreshPublish](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/497346726573685075626c697368) 5)

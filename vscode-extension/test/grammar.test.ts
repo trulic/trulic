@@ -166,12 +166,23 @@ describe("keyword highlighting", () => {
   });
 
   it("highlights the 'it' subject keyword inside a verify block (ADR-0012)", () => {
-    const lines = tokenize('verify "commutes" forall (a, b) {\n  it(a, b) == it(b, a)\n}');
+    const lines = tokenize('verify "commutes" forall (a, b) {\n  assert it(a, b) == it(b, a)\n}');
     const subjectTexts = lines
       .flat()
       .filter((t) => t.scopes.some((s) => s.startsWith("variable.language")))
       .map((t) => t.text.trim());
     expect(subjectTexts.filter((t) => t === "it").length).toBe(2);
+  });
+
+  it("highlights 'assert' only where it opens a law row", () => {
+    const lines = tokenize(
+      'verify "doubles" forall (n) {\n  assert it(n) == assert + n\n}\nverify "one" forall (n) { assert it(n) > 0 }',
+    );
+    const keywordAsserts = lines
+      .flat()
+      .filter((t) => t.text.trim() === "assert")
+      .map((t) => t.scopes.includes("keyword.control.trulic"));
+    expect(keywordAsserts).toEqual([true, false, true]);
   });
 });
 

@@ -877,6 +877,8 @@ internal sealed class DocumentSymbolWalker
         var expected = assertion.Expectation;
         if (expected.Equality is not null)
             WalkExpr(expected.Equality);
+        if (expected.Law is not null)
+            WalkExpr(expected.Law);
         if (expected.Rejects is { } head)
         {
             if (rejectionChannels is null)

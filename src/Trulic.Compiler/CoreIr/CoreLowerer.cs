@@ -257,7 +257,10 @@ internal sealed partial class CoreLowerer
             expected.Rejects is null ? null : LowerExpr(expected.Rejects),
             expected.Emits is { } emits ? [.. emits.Select(LowerExpr)] : null,
             expected.TaggedWith is { } tags ? [.. tags.Select(tag => tag.Name)] : null,
-            expected.NotTagged);
+            expected.NotTagged)
+        {
+            Law = expected.Law is null ? null : LowerExpr(expected.Law),
+        };
         return new CoreVerifyRow(CoreOrigin.Of(row), inputs, expectation, row.SubjectExplicit, row.StartsFromState, _scope.Locals)
         {
             Slots = row.Slots,

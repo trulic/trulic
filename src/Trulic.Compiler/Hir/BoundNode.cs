@@ -195,7 +195,7 @@ internal static class Synthesis
         SyntaxKind.FieldExpectation or SyntaxKind.NestedFieldExpectation or SyntaxKind.FieldComparisonExpectation => "VerifyPatternItem",
         SyntaxKind.EqualsExpectation or SyntaxKind.IsExpectation or SyntaxKind.IsNotExpectation
             or SyntaxKind.IsPatternExpectation or SyntaxKind.ComparisonExpectation
-            or SyntaxKind.RejectsExpectation => "VerifyExpectation",
+            or SyntaxKind.RejectsExpectation or SyntaxKind.AssertExpectation => "VerifyExpectation",
         SyntaxKind.FunctionDeclaration => "FunctionDecl",
         SyntaxKind.ShapeDeclaration => "ShapeDecl",
         SyntaxKind.EntityDeclaration => "EntityDecl",

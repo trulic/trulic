@@ -133,6 +133,14 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             systemSources[i] = layouts[i].Output;
             modules[i] = SourceModule.TryParse(layouts[i].Output, systemPaths[i]).Module!;
         }
+        // A row that starts with `it(` starts with `(` (TRULIC2214).
+        var subjects = systemSources.Select(LeadingSubjectRows.Rewrite).ToArray();
+        for (var i = 0; i < subjects.Length; i++)
+        {
+            if (subjects[i].Applied == 0) continue;
+            systemSources[i] = subjects[i].Output;
+            modules[i] = SourceModule.TryParse(subjects[i].Output, systemPaths[i]).Module!;
+        }
         var forallBindings = systemSources.Select(source => ForallBindingRewriter.Rewrite(source, modules)).ToArray();
         var qualifiers = QualifierSpellingRewriter.Rewrite(
             forallBindings.Select(result => result.Output!).ToList(), system.Config, systemPaths, system.Directory, projects);
@@ -192,7 +200,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         for (var i = 0; i < systemPaths.Count; i++)
             spellingByPath[systemPaths[i]] =
                 (rows[i].Output,
-                 layouts[i].Applied + forallBindings[i].Applied + qualifiers[i].Applied + imports[i].Applied + valueNames[i].Applied + members[i].Applied + letMatches[i].Applied + deadOutcomes[i].Applied
+                 layouts[i].Applied + subjects[i].Applied + forallBindings[i].Applied + qualifiers[i].Applied + imports[i].Applied + valueNames[i].Applied + members[i].Applied + letMatches[i].Applied + deadOutcomes[i].Applied
                  + preconditions[i].Applied + rowLabels[i].Applied
                  + rows[i].Applied);
 

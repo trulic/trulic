@@ -124,6 +124,7 @@ internal static class HirWalk
                 break;
             case BoundExpectation expectation:
                 if (expectation.Equality is not null) destination.Add(expectation.Equality);
+                if (expectation.Law is not null) destination.Add(expectation.Law);
                 if (expectation.PatternItems is { } items) AddAll(items, destination);
                 if (expectation.Rejects is not null) destination.Add(expectation.Rejects);
                 if (expectation.Emits is { } emits) AddAll(emits, destination);

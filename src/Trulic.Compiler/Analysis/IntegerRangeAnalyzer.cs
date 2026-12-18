@@ -347,6 +347,8 @@ public static class IntegerRangeAnalyzer
         var expected = row.Expectation;
         if (expected.Equality is { } eq)
             yield return (eq, null, false);
+        if (expected.Law is { } law)
+            yield return (law, null, false);
         if (expected.Rejects is { } rej)
             yield return (rej, null, false);
         if (expected.Emits is { } emits)

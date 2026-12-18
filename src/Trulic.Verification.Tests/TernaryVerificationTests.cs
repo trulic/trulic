@@ -32,8 +32,8 @@ public sealed class TernaryVerificationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("it(n) >= 0", VerificationState.Verified)]
-    [InlineData("it(n) > 0", VerificationState.Failed)]
+    [InlineData("(n) >= 0", VerificationState.Verified)]
+    [InlineData("(n) > 0", VerificationState.Failed)]
     public void ForallProofOverTernary_DistinguishesValidAndBrokenClaims(string claimBody, VerificationState expected)
     {
         var run = Run($$"""

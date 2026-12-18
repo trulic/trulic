@@ -590,7 +590,7 @@ public class OutcomeReachabilityTests
           }
 
           verify "a positive a takes the sum" forall (a: Decimal, b: Decimal) where a > 0.0 {
-            (a, b) == it(a, b)
+            (a, b) == a + b
           }
         }
         """;

@@ -76,6 +76,8 @@ public sealed class VerifyRowSyntax : SyntaxView
                 return _inputs;
             if (Child(SyntaxKind.VerifyInputList) is { } list)
                 return _inputs = ListItems(list);
+            if (IsLaw)
+                return _inputs = [];
             var inputs = new List<SyntaxView>();
             if (Child<VerifyFactSequenceSyntax>(SyntaxKind.VerifyFactSequence) is { } sequence)
                 inputs.Add(sequence);
@@ -98,6 +100,13 @@ public sealed class VerifyRowSyntax : SyntaxView
             return null;
         }
     }
+
+    /// <summary>Whether the row is an <c>assert</c> law of a <c>verify … forall</c> block: it has no inputs, and its
+    /// expectation is the Boolean condition.</summary>
+    public bool IsLaw => Child(SyntaxKind.AssertExpectation) is not null;
+
+    /// <summary>The <c>it</c> token that leads the inputs, as in <c>it(…)</c>, or null.</summary>
+    public SyntaxToken? LeadingSubject => Child(SyntaxKind.VerifyInputList)?.ChildToken(TokenKind.It);
 
     /// <summary>Whether the inputs start with <c>it(</c>.</summary>
     public bool SubjectExplicit => Child(SyntaxKind.VerifyInputList)?.ChildToken(TokenKind.It) is not null;
@@ -132,7 +141,11 @@ public sealed class VerifyExpectationSyntax : SyntaxView
     internal VerifyExpectationSyntax(SyntaxNode node) : base(node) { }
 
     /// <summary>The value compared with: after <c>==</c>, <c>is</c>, <c>is not</c> or a comparison.</summary>
-    public SyntaxView? EqualityValue => Kind is SyntaxKind.RejectsExpectation or SyntaxKind.IsPatternExpectation ? null : ValueAt(0);
+    public SyntaxView? EqualityValue =>
+        Kind is SyntaxKind.RejectsExpectation or SyntaxKind.IsPatternExpectation or SyntaxKind.AssertExpectation ? null : ValueAt(0);
+
+    /// <summary>The Boolean condition after <c>assert</c>, or null.</summary>
+    public SyntaxView? Law => Kind == SyntaxKind.AssertExpectation ? ValueAt(0) : null;
 
     /// <summary>The items of <c>is { … }</c>, or null.</summary>
     public IReadOnlyList<FieldExpectationSyntax>? PatternItems =>

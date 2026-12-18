@@ -81,6 +81,7 @@ public enum SyntaxKind
     IsPatternExpectation,
     ComparisonExpectation,
     RejectsExpectation,
+    AssertExpectation,
     EmitsClause,
     FieldExpectation,
     NestedFieldExpectation,

@@ -141,6 +141,53 @@ public class PropertyVerificationIntegrationTests : IDisposable
         if (!sampled) Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
     }
 
+    /// <summary>An <c>assert</c> law is proven and cross-checked, disproven with a witness the run confirms, or
+    /// sampled when Z3 refuses; an input on which <c>it(…)</c> rejects says nothing.</summary>
+    [Fact]
+    public void ALaw_IsProvenDisprovenOrSampled_AndARejectedCallSaysNothing()
+    {
+        WriteSource("laws.trulic", """
+            module Test.Laws
+            error E { Negative }
+            shape Scope { Values: List<Integer> }
+
+            pure Clamp(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Negative
+            {
+              return n > 100 ? 100 : n
+
+              verify "rows" {
+                (-1) rejects E.Negative
+                (5) == 5
+                (200) == 100
+              }
+              verify "bounded" forall (n) {
+                assert it(n) <= 100 && it(n) <= n
+              }
+              verify "wrong bound" forall (n) {
+                assert it(n) < 100
+              }
+              verify "sampled" forall (n, scope: Scope) where scope.Values == scope.Values {
+                assert it(n) <= 100 && it(n) <= n
+              }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proven = Assert.Single(run.Results, r => r.EntryName == "forall_Clamp_bounded");
+        Assert.Equal((VerificationState.Verified, CrossCheckKind.Confirmed, false), (proven.State, proven.CrossCheck?.Kind, proven.SampledCases is not null));
+        var wrong = Assert.Single(run.Results, r => r.EntryName == "forall_Clamp_wrong_bound");
+        Assert.Equal((VerificationState.Failed, VerificationFailureReason.ProofDisproven, CrossCheckKind.Confirmed), (wrong.State, wrong.Reason, wrong.CrossCheck?.Kind));
+        Assert.NotNull(wrong.Witness);
+        var sampled = Assert.Single(run.Results, r => r.EntryName == "forall_Clamp_sampled");
+        Assert.Equal(VerificationState.Verified, sampled.State);
+        Assert.NotNull(sampled.SampledCases);
+    }
+
     [Theory]
     [InlineData("Id(n) == n", VerificationState.Unverified)]
     [InlineData("n >= 0 && Id(n) == n", VerificationState.Verified)]
@@ -535,8 +582,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
         "(n) is { (n > 0 && Consume(Positive { First: n }) == n) || (n <= 0 && First == 2) }",
         54, 28, VerificationState.Failed)]
     [InlineData("First > 0", " where n == 0",
-        "(n) is { Consume(Positive { First: n }) == 5 }\n(n) is { First == 2 }",
-        54, 18, VerificationState.Failed)]
+        "(n) is { First + Consume(Positive { First: n }) == 5 }\n(n) is { First == 2 }",
+        54, 26, VerificationState.Failed)]
     [InlineData("First > 0", "",
         "(n) is { First: Consume(Positive { First: 1 }) }",
         54, 25, VerificationState.Verified)]
@@ -821,10 +868,12 @@ public class PropertyVerificationIntegrationTests : IDisposable
             "Z3's domain input holds a value the interpreter cannot build"), claim.CrossCheck);
     }
 
-    [Fact]
-    public void ForallPredicate_ReappliesItsCheckedSubject()
+    [Theory]
+    [InlineData("(a, b) is { it(a, b) * b == a }")]
+    [InlineData("assert it(a, b) * b == a")]
+    public void ForallPredicate_ReappliesItsCheckedSubject(string claim)
     {
-        WriteSource("checked-subject.trulic", """
+        WriteSource("checked-subject.trulic", $$"""
             module Test.CheckedSubject
 
             error DivError { Zero }
@@ -840,10 +889,10 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (a: 1.0, b: 0.0) rejects DivError.Zero
               }
               verify "subject" forall (a, b) {
-                (a, b) is { it(a, b) * b == a }
+                {{claim}}
               }
               verify "restated" forall (a, b) where b > 0.0 {
-                (a, b) is { it(a, b) * b == a }
+                {{claim}}
               }
             }
 
@@ -918,10 +967,12 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ForallSamplingRefused);
     }
 
-    [Fact]
-    public void ForallPredicate_CheckDoesNotExcuseAnOverflowInItsCallArgument()
+    [Theory]
+    [InlineData("(n) is { it(n + 9223372036854775807) == 1 }")]
+    [InlineData("assert it(n + 9223372036854775807) == 1")]
+    public void ForallPredicate_CheckDoesNotExcuseAnOverflowInItsCallArgument(string claimRow)
     {
-        WriteSource("unsafe-argument.trulic", """
+        WriteSource("unsafe-argument.trulic", $$"""
             module Test.UnsafeArgument
 
             error OnlyOne { Other }
@@ -937,7 +988,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (0) rejects OnlyOne.Other
               }
               verify "argument can overflow" forall (n) {
-                (n) is { it(n + 9223372036854775807) == 1 }
+                {{claimRow}}
               }
             }
             """);

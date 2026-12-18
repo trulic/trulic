@@ -43,7 +43,7 @@ internal static class SyntaxViews
         SyntaxKind.VerifyFactSequence => new VerifyFactSequenceSyntax(node),
         SyntaxKind.EqualsExpectation or SyntaxKind.IsExpectation or SyntaxKind.IsNotExpectation
             or SyntaxKind.IsPatternExpectation or SyntaxKind.ComparisonExpectation
-            or SyntaxKind.RejectsExpectation => new VerifyExpectationSyntax(node),
+            or SyntaxKind.RejectsExpectation or SyntaxKind.AssertExpectation => new VerifyExpectationSyntax(node),
         SyntaxKind.FieldExpectation => new FieldExpectationSyntax(node),
         SyntaxKind.NestedFieldExpectation => new NestedFieldExpectationSyntax(node),
         SyntaxKind.FieldComparisonExpectation => new FieldComparisonExpectationSyntax(node),

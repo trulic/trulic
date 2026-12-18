@@ -653,7 +653,7 @@ public class DocSurfacingAndRedactionTests
     {
         const string literal = "User { Pin: 987654, N: 20 }.N";
         const string redacted = "User { Pin: [redacted], N: 20 }.N";
-        var expectation = tagged ? "is 20 tagged [@Mark(N: " + literal + ")]" : "is { " + literal + " == 20 }";
+        var expectation = tagged ? "is 20 tagged [@Mark(N: " + literal + ")]" : "is { it(20) == " + literal + " }";
         var source = $$"""
             module Test.Fields
             tag Secret propagates redacts
@@ -672,11 +672,11 @@ public class DocSurfacingAndRedactionTests
             """;
         var module = TrulicParser.Parse(source);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-        var rowText = tagged ? "is 20 tagged [@Mark(N: " + redacted + ")]" : "is { " + redacted + " == 20 }";
+        var rowText = tagged ? "is 20 tagged [@Mark(N: " + redacted + ")]" : "is { it(20) == " + redacted + " }";
         Assert.Equal(["  - `20` " + rowText], EmitMarkdown(source).ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("  - `", StringComparison.Ordinal)).ToArray());
         var expectedPayload = tagged
             ? "{\"kind\":\"compares\",\"op\":\"==\",\"value\":{\"kind\":\"shown\",\"text\":\"20\",\"type\":\"Integer\"},\"spelledIs\":true,\"tagged\":{\"tags\":[\"@Mark(N: " + redacted + ")\"]}}"
-            : "{\"kind\":\"matches\",\"items\":[{\"kind\":\"predicate\",\"condition\":{\"kind\":\"shown\",\"text\":\"" + redacted + " == 20\",\"type\":\"Boolean\"}}]}";
+            : "{\"kind\":\"matches\",\"items\":[{\"kind\":\"predicate\",\"condition\":{\"kind\":\"shown\",\"text\":\"it(20) == " + redacted + "\",\"type\":\"Boolean\"}}]}";
         using var expected = JsonDocument.Parse("{\"inputs\":[{\"value\":{\"kind\":\"shown\",\"text\":\"20\",\"type\":\"Integer\"}}],\"inputTypes\":[\"Integer\"],\"expected\":" + expectedPayload + ",\"example\":" + JsonSerializer.Serialize(UnrunExample(13)) + "}");
         using var actual = JsonDocument.Parse(EmitJson(source));
         var row = actual.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("assertions")[0];
@@ -845,6 +845,7 @@ public class DocSurfacingAndRedactionTests
               }
               verify "bound" forall (n) where n > 0 && n < 100 {
                 (n) >= 7919
+                assert it(n) == n * 7919
               }
             }
             pure Sealed(n: Integer): @Vault Card
@@ -870,6 +871,7 @@ public class DocSurfacingAndRedactionTests
               return 5003
 
               verify "plain" { (1) == 5003 }
+              verify "constant" forall (n) { assert it(n) == it(n + 1) || it(n) == 0 }
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -911,13 +913,19 @@ public class DocSurfacingAndRedactionTests
             $$"""{"expected":{"kind":"compares","op":"==","value":{{redacted}},"spelledIs":true},"inferred":null}""",
             $$"""{"expected":{"kind":"compares","op":"!=","value":{{redacted}},"spelledIs":true},"inferred":null}""",
             """{"expected":{"kind":"rejects","value":{"kind":"shown","text":"E.Bad(31337)","type":"E"}},"inferred":null}""",
-            $$"""{"expected":{"kind":"compares","op":">=","value":{{redacted}}},"inferred":[{"value":"n","type":"Integer"}]}"""), Rows("Token"));
+            $$"""{"expected":{"kind":"compares","op":">=","value":{{redacted}}},"inferred":[{"value":"n","type":"Integer"}]}""",
+            $$"""{"expected":{"kind":"law","condition":{{redacted}}},"inferred":null}"""), Rows("Token"));
         Assert.Equal(
             $$"""{"expected":{"kind":"matches","items":[{"kind":"field","path":"N","value":{{redacted}}},{"kind":"predicate","condition":{{redacted}}}]},"inferred":null}""",
             Rows("Sealed"));
         Assert.Equal($$"""{"expected":{"kind":"compares","op":"==","value":{{redacted}}},"inferred":null}""", Rows("Codes"));
         Assert.Equal("""{"expected":{"kind":"compares","op":"==","value":{"kind":"shown","text":"6007","type":"Integer"}},"inferred":null}""", Rows("Mailed"));
-        Assert.Equal("""{"expected":{"kind":"compares","op":"==","value":{"kind":"shown","text":"5003","type":"Integer"}},"inferred":null}""", Rows("Plain"));
+        Assert.Equal(string.Join("\n",
+            """{"expected":{"kind":"compares","op":"==","value":{"kind":"shown","text":"5003","type":"Integer"}},"inferred":null}""",
+            """{"expected":{"kind":"law","condition":{"kind":"shown","text":"it(n) == it(n + 1) || it(n) == 0","type":"Boolean"}},"inferred":null}"""), Rows("Plain"));
+        Assert.Equal(["  - law [redacted]", "  - law `it(n) == it(n + 1) || it(n) == 0`"],
+            markdown.Split('\n').Where(l => l.StartsWith("  - law", StringComparison.Ordinal)).ToArray());
+        Assert.Contains("<li>law <code>it(n) == it(n + 1) || it(n) == 0</code></li>", html, StringComparison.Ordinal);
         DocArtifactSchemaTests.AssertConformsToSchema(json);
     }
 

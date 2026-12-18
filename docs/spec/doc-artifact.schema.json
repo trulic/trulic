@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.59",
+      "const": "0.60",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -1472,6 +1472,24 @@
               "$ref": "#/$defs/value"
             }
           }
+        },
+        {
+          "type": "object",
+          "description": "An `assert` law of a forall claim: a Boolean condition that applies the subject itself, with `it(…)` or by its name. The assertion's `inputs` is empty.",
+          "required": [
+            "kind",
+            "condition"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "law"
+            },
+            "condition": {
+              "$ref": "#/$defs/value",
+              "description": "The condition as written after `assert`."
+            }
+          }
         }
       ]
     },
@@ -1642,7 +1660,7 @@
     },
     "forallClaim": {
       "type": "object",
-      "description": "A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions whose `compares` expectation may use `==`, `!=`, `<`, `<=`, `>`, or `>=`.",
+      "description": "A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions: a row whose `compares` expectation may use `==`, `!=`, `<`, `<=`, `>`, or `>=`, or an `assert` law, whose expectation is `law`.",
       "required": [
         "name",
         "result",

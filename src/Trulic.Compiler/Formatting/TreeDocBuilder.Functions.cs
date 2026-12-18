@@ -197,6 +197,8 @@ internal sealed partial class TreeDocBuilder
     /// input without the parentheses, as a type alias's row is quoted.</summary>
     private Doc BuildAssertion(SyntaxNode row, bool bareInput = false)
     {
+        if (row.ChildNode(SyntaxKind.AssertExpectation) is { } law)
+            return Doc.Concat(T("assert "), Expr(law.ChildNodes().Single()));
         Doc inputs;
         if (bareInput && row.ChildNode(SyntaxKind.VerifyInputList) is { } values)
         {

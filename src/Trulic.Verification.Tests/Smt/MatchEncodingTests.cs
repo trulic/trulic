@@ -518,9 +518,13 @@ public class MatchEncodingTests
     [InlineData(true, "N != 7 rejects Gap.Bad(0)\n  check N >= 9", "N == 7 ? [0][N] : 0", "", VerificationState.Verified, false)]
     [InlineData(true, "N >= 9", "[0][0]", "", VerificationState.Verified, true)]
     [InlineData(false, "value >= 9", "value + 1", "", VerificationState.Verified, false)]
+    [InlineData(true, "N >= 9", "(N == 7 ? 9223372036854775807 : 0) + N", "", VerificationState.Failed, false, false, "assert it(n) == 1")]
+    [InlineData(true, "N >= 9", "[0][8 - N]", "", VerificationState.Failed, true, false, "assert it(n) == 1")]
+    [InlineData(true, "N != 7 rejects Gap.Bad(0)\n  check N >= 9", "N == 7 ? [0][N] : 0", "", VerificationState.Verified, false, false, "assert it(n) == 1")]
+    [InlineData(false, "value >= 9", "value + 1", "", VerificationState.Verified, false, false, "assert it(n) == 1")]
     public void ALandingReadsOnlyTheFailedChecksPayload(
         bool record, string condition, string payload, string where, VerificationState expected, bool sampled,
-        bool implicitAlias = false)
+        bool implicitAlias = false, string claimRow = "(n) == 1")
     {
         var check = $"check {condition} rejects Gap.Bad({payload})";
         var declaration = record ? $"shape Box {{\n  N: Integer\n  {check}\n}}" : $"type Box: Integer\n  {check}";
@@ -540,7 +544,7 @@ public class MatchEncodingTests
                 (8) rejects Gap.Bad
               }
               verify "one" forall (n) {{where}} {
-                (n) == 1
+                {{claimRow}}
               }
             }
             """);

@@ -289,7 +289,7 @@ public class SymbolFinderTests
           return a + b
 
           verify "addition commutes" forall (a, b) {
-            it(a, b) == it(b, a)
+            assert it(a, b) == it(b, a)
           }
         }
         """;
@@ -299,8 +299,8 @@ public class SymbolFinderTests
     {
         var workspace = CreateWorkspace(ModuleWithIt);
 
-        // The first `it` on the forall row (line 8, column 5).
-        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 8, 5);
+        // The first `it` on the law row (line 8, column 12).
+        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 8, 12);
 
         Assert.NotNull(result);
         Assert.Equal("Sum", result.Symbol.Name);
@@ -313,7 +313,7 @@ public class SymbolFinderTests
         var workspace = CreateWorkspace(ModuleWithIt);
 
         // The second `it` (right-hand side of the equality) — `it(b, a)`.
-        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 8, 17);
+        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 8, 24);
 
         Assert.NotNull(result);
         Assert.Equal("Sum", result.Symbol.Name);

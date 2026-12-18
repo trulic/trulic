@@ -133,8 +133,8 @@ public class DocArtifactSchemaTests
     public void ForallClaimArtifact_ConformsToSchema()
     {
         // This case keeps the schema entries for `forallClaims`,
-        // `forallClaim`, `claimResult`, `forallBinding` and an ordering
-        // `compares` expectation honest, with each result a forall claim can
+        // `forallClaim`, `claimResult`, `forallBinding`, an ordering
+        // `compares` expectation and a `law` honest, with each result a forall claim can
         // carry (#922, #1392).
         var module = TrulicParser.Parse("""
             module Test.PropertyBlocks
@@ -148,6 +148,9 @@ public class DocArtifactSchemaTests
               }
               verify "fresh binding samples a domain" forall (x: Integer) {
                 (item, rate) == item
+              }
+              verify "a law" forall (item) {
+                assert it(item, 0.0) == item
               }
             }
             """);
@@ -365,7 +368,7 @@ public class DocArtifactSchemaTests
     [Theory]
     [InlineData("claimResult", typeof(ClaimResult), 9)]
     [InlineData("value", typeof(DocValue), 2)]
-    [InlineData("expected", typeof(DocExpected), 3)]
+    [InlineData("expected", typeof(DocExpected), 4)]
     [InlineData("patternItem", typeof(DocPatternItem), 2)]
     public void ClosedSet_IsOneOfItsKinds(string definition, Type set, int cases)
     {

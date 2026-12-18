@@ -952,6 +952,31 @@ public class CompletionHandlerTests
     }
 
     [Fact]
+    public void Handle_InAForallBody_OffersAssertAndIt()
+    {
+        const string source = """
+            module Test.Law
+
+            pure Double(n: Integer): Integer
+            {
+              return n + n
+
+              verify "rows" { (1) == 2 }
+              verify "law" forall (n) {
+                (n) == it(n)
+              }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///law.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///law.trulic", line: 10, column: 5);
+
+        Assert.Contains(completions, c => c.Label == "assert" && c.Kind == CompKind.Keyword);
+        Assert.Contains(completions, c => c.Label == "it" && c.Kind == CompKind.Keyword);
+    }
+
+    [Fact]
     public void Handle_ParametersFromOtherFunctions_DoNotLeak()
     {
         var source = """

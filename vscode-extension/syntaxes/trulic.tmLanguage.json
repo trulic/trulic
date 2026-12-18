@@ -708,6 +708,15 @@
         }
       ]
     },
+    "verifyLaw": {
+      "comment": "`assert` opens a law row in a `verify … forall` body. It is a contextual word read only at the start of a row, so it takes a keyword scope there and nowhere else.",
+      "match": "(?:^|(?<=\\{))[ \\t]*(assert)\\b",
+      "captures": {
+        "1": {
+          "name": "keyword.control.trulic"
+        }
+      }
+    },
     "verifySubject": {
       "comment": "The `it` verification subject is scoped only inside `verify` and `verify … forall` bodies, so ordinary parameters and locals named `it` stay uncoloured outside verify blocks.",
       "name": "variable.language.subject.trulic",
@@ -947,6 +956,9 @@
         },
         {
           "include": "#comments"
+        },
+        {
+          "include": "#verifyLaw"
         },
         {
           "include": "#quantifiedNestedBlock"

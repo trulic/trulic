@@ -46,6 +46,37 @@ public class FormatterTests
             """));
     }
 
+    [Fact]
+    public void ALaw_FormatsAsAssertAndItsCondition_AndIsAFixedPoint()
+    {
+        const string expected = """
+            module M
+
+            pure Max(a: Integer, b: Integer): Integer {
+              return a >= b ? a : b
+
+              verify "bound" forall (a, b) {
+                assert it(a, b) >= a && it(a, b) >= b
+                (a, b) == it(b, a)
+              }
+            }
+
+            """;
+        var formatted = Fmt("""
+            module M
+            pure Max(a: Integer, b: Integer): Integer {
+              return a>=b ? a : b
+              verify "bound" forall (a, b) {
+                assert   it(a,b)>=a&&it(a,b)>=b
+                (a,b)==it(b,a)
+              }
+            }
+            """);
+
+        Assert.Equal(expected, formatted);
+        Assert.Equal(expected, Fmt(formatted));
+    }
+
     /// <summary>
     /// A path in a record pattern parses as the destructure it abbreviates,
     /// and the formatter and the expression printer write it as the path.

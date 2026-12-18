@@ -87,6 +87,7 @@ internal static class CoreWalk
                 break;
             case CoreExpectation expectation:
                 if (expectation.Value is not null) yield return expectation.Value;
+                if (expectation.Law is not null) yield return expectation.Law;
                 foreach (var child in expectation.Items ?? []) yield return child;
                 if (expectation.Rejects is not null) yield return expectation.Rejects;
                 foreach (var child in expectation.Emits ?? []) yield return child;

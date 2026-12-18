@@ -152,6 +152,7 @@ public sealed partial class TypeChecker
         }
         var expected = row.Expectation;
         if (expected.Equality is { } eq) yield return (eq, false);
+        if (expected.Law is { } law) yield return (law, false);
         if (expected.Rejects is { } rej) yield return (rej, true);
         if (expected.Emits is { } emits)
             foreach (var emitted in emits)

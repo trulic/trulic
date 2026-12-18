@@ -1121,6 +1121,8 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private RowEncoding EncodeAssertion(BoundVerifyRow assertion, Environment env)
     {
+        if (assertion.Expectation.Law is { } law)
+            return EncodeLaw(assertion, law, env);
         var parameterInputs = ParameterInputsOf(assertion);
 
         var regions = new List<DefectRegion>();
@@ -1308,6 +1310,67 @@ internal sealed partial class SmtEncoder : IDisposable
             assertion.Location.Column,
             regions,
             bodyRejects);
+    }
+
+    /// <summary>An <c>assert</c> law: its condition, where each call of the function inside it runs as the
+    /// <c>where</c> clause's calls do. A binding on which a call rejects says nothing about the law, as a binding on
+    /// which a row's call rejects says nothing about the row.</summary>
+    private RowEncoding EncodeLaw(BoundVerifyRow assertion, BoundExpr law, Environment env)
+    {
+        if (CompareCalleeRejections)
+            throw new EncoderUnknownException("an `assert` law is not a comparison of two calls");
+        var calleeMark = _calleeCheckAssumptions.Count;
+        var start = _exprEncoder.OverflowObligations.Count;
+        var arms = new List<(BoolExpr When, string? Kind)>();
+        _rejectionArms = arms;
+        _modelledLandings.Clear();
+        BoolExpr condition;
+        try
+        {
+            condition = Encode(law, env) as BoolExpr
+                ?? throw new EncoderUnknownException("an `assert` law did not encode as Boolean");
+        }
+        finally
+        {
+            _rejectionArms = null;
+        }
+        var regions = new List<DefectRegion>
+        {
+            new(start, _exprEncoder.OverflowObligations.Count, [], CalleeChecksSince(calleeMark)),
+        };
+
+        var rowPreconditions = new List<BoolExpr>();
+        var trackedRowPreconditions = new List<UnsatCoreAssumption>();
+        if (_calleeCheckAssumptions.Count > calleeMark)
+        {
+            rowPreconditions.AddRange(
+                _calleeCheckAssumptions.GetRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark));
+            _calleeCheckAssumptions.RemoveRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark);
+            _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
+            _calleeCheckSources.RemoveRange(calleeMark, _calleeCheckSources.Count - calleeMark);
+            _calleeCheckOwners.RemoveRange(calleeMark, _calleeCheckOwners.Count - calleeMark);
+            trackedRowPreconditions.AddRange(
+                _calleeCheckEvidence.GetRange(calleeMark, _calleeCheckEvidence.Count - calleeMark));
+            _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
+        }
+
+        BoolExpr? rejects = arms.Count > 0 ? Disjoin(arms.Select(arm => arm.When)) : null;
+        var holds = rejects is null ? condition : _ctx.MkImplies(_ctx.MkNot(rejects), condition);
+        var goal = rowPreconditions.Count switch
+        {
+            0 => holds,
+            1 => _ctx.MkImplies(rowPreconditions[0], holds),
+            _ => _ctx.MkImplies(_ctx.MkAnd(rowPreconditions.ToArray()), holds),
+        };
+        return new RowEncoding(
+            goal,
+            holds,
+            rowPreconditions,
+            trackedRowPreconditions,
+            assertion.Location.Line,
+            assertion.Location.Column,
+            regions,
+            rejects);
     }
 
     private RowEncoding EncodeRejectsRow(

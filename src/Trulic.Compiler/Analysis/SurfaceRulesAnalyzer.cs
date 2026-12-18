@@ -425,6 +425,7 @@ internal static class SurfaceRulesAnalyzer
             foreach (var input in row.Inputs) FlagIt(input.Value, false, diagnostics);
             var e = row.Expectation;
             FlagIt(e.Equality, false, diagnostics);
+            FlagIt(e.Law, false, diagnostics);
             FlagIt(e.Rejects, false, diagnostics);
             if (e.Emits is { } emits) foreach (var v in emits) FlagIt(v, false, diagnostics);
             if (e.PatternItems is { } items)
@@ -639,6 +640,7 @@ internal static class SurfaceRulesAnalyzer
                     foreach (var input in row.Inputs) yield return input.Value;
                     var e = row.Expectation;
                     if (e.Equality is { } eq) yield return eq;
+                    if (e.Law is { } law) yield return law;
                     if (e.Rejects is { } rej) yield return rej;
                     if (e.Emits is { } emits) foreach (var em in emits) yield return em;
                     if (e.PatternItems is { } items)
@@ -1148,6 +1150,8 @@ internal static class SurfaceRulesAnalyzer
 
         static IEnumerable<Diagnostic> AnalyzeVerifyRow(BoundFunctionDecl fn, BoundVerifyRow bound)
         {
+            if (bound.IsLaw)
+                yield break;
             var filledParams = new HashSet<int>();
             var filledCaps = new HashSet<string>(StringComparer.Ordinal);
             var labelled = false;

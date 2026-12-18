@@ -448,7 +448,10 @@ internal sealed partial class HirBinder
         expected.RejectsValue is null ? null : BindExpr(expected.RejectsValue),
         expected.EmitsValues is null ? null : [.. expected.EmitsValues.Select(BindExpr)],
         expected.TaggedWith is null ? null : BindTags(expected.TaggedWith),
-        expected.NotTagged));
+        expected.NotTagged)
+    {
+        Law = expected.Law is null ? null : BindExpr(expected.Law),
+    });
 
     private BoundExpectationItem BindExpectationItem(FieldExpectationSyntax item)
     {

@@ -556,6 +556,8 @@ public static class NumericNarrowingAnalyzer
             var expected = row.Expectation;
             if (expected.Equality is { } equality)
                 yield return new WalkRoot(equality, scope, Lowered: lowered, Expectation: true);
+            if (expected.Law is { } law)
+                yield return new WalkRoot(law, scope, Lowered: lowered, Expectation: true);
             if (expected.Rejects is { } rejects)
                 yield return new WalkRoot(rejects, scope, Lowered: lowered, Expectation: true, PayloadOnly: true);
             if (expected.Emits is { } emits)

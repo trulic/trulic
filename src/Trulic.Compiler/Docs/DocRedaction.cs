@@ -220,6 +220,8 @@ internal sealed class DocRedaction
                 return;
             if (expected.Equality is { } value)
                 Protect(value);
+            if (expected.Law is { } law)
+                hide(law);
             foreach (var item in expected.PatternItems ?? [])
             {
                 if (item.Field is { } field)

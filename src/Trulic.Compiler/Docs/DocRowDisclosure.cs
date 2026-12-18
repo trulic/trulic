@@ -26,7 +26,11 @@ internal sealed record DisclosedRow(
     IReadOnlyList<string>? Tagged,
     IReadOnlyList<(string? Path, DisclosedValue Value)>? Items,
     DisclosedValue? Rejects,
-    (string Entry, string Subject)? NotAllowed);
+    (string Entry, string Subject)? NotAllowed)
+{
+    /// <summary>The condition of an <c>assert</c> law, or null for every other row.</summary>
+    public DisclosedValue? Law { get; init; }
+}
 
 internal static class DocRowDisclosure
 {
@@ -78,7 +82,10 @@ internal static class DocRowDisclosure
                 }).ToList()
                 : null,
             bound.Rejects is { } rejected ? DisclosedExpr(rejected) : null,
-            notAllowed);
+            notAllowed)
+        {
+            Law = bound.Law is { } law ? DisclosedExpr(law) : null,
+        };
     }
 
     /// <summary>The indexes of the inputs of <paramref name="row"/>, a row of <paramref name="function"/>, that bind a
@@ -279,6 +286,8 @@ internal static class DocRowDisclosure
             var expected = row.Expectation;
             if (expected.Equality is { } value)
                 combined.Add(value.Syntax);
+            if (expected.Law is { } law)
+                combined.Add(law.Syntax);
             if (expected.PatternItems is { } items)
             {
                 foreach (var item in items)

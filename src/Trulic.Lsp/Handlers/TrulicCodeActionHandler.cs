@@ -401,7 +401,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var candidates = diagnostics.Where(d => d.Code?.String is { } code && (IsRejectionFix(code) || code
             is DiagnosticCodes.BinderSpellsCase or DiagnosticCodes.UnusedPatternBinder or DiagnosticCodes.UnusedBinding
                 or DiagnosticCodes.VariantsHolderSpelling or DiagnosticCodes.UndefinedSymbol
-                or DiagnosticCodes.UndefinedType or DiagnosticCodes.VerificationBeforeBody)).ToList();
+                or DiagnosticCodes.UndefinedType or DiagnosticCodes.VerificationBeforeBody
+                or DiagnosticCodes.RowLeadingSubject)).ToList();
         if (candidates.Count == 0) yield break;
         var tree = snapshot.Tree;
         var offered = new HashSet<SourceFix>();

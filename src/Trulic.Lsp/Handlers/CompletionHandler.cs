@@ -35,7 +35,7 @@ public static class CompletionProvider
         "let", "return", "reject", "emit", "if", "else", "match",
         "table", "with", "check", "rejects", "because",
         "when", "where", "not", "is", "as",
-        "rounded", "to", "by", "tagged", "it",
+        "rounded", "to", "by", "tagged", "it", "assert",
         "Some", "None", "true", "false",
         "forall"
     ];

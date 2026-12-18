@@ -1857,13 +1857,15 @@ public static partial class DocumentationMarkdownEmitter
 
     private static string FormatVerifyAssertion(DocAssertion assertion)
     {
+        var inferred = assertion.Inferred.Select(value => InlineCode($"{value.Value}: {value.Type}")).Distinct(StringComparer.Ordinal).ToList();
+        var suffix = inferred.Count == 0 ? "" : " — inferred: " + string.Join(", ", inferred);
+        if (assertion.Expected is DocExpected.Law law)
+            return $"law {(law.Condition is DocValue.Shown shown ? InlineCode(shown.Text) : ValueText(law.Condition))}{suffix}";
         var inputBlock = InputBlock(assertion);
         if (assertion.NotAllowed is { } refusal)
             return refusal.State is { } state
                 ? $"{InlineCode(inputBlock)} is not allowed while {InlineCode(state)}"
                 : $"{InlineCode(inputBlock)} is not allowed on {InlineCode(refusal.Record ?? "")}";
-        var inferred = assertion.Inferred.Select(value => InlineCode($"{value.Value}: {value.Type}")).Distinct(StringComparer.Ordinal).ToList();
-        var suffix = inferred.Count == 0 ? "" : " — inferred: " + string.Join(", ", inferred);
         return $"{InlineCode(inputBlock)} {EscapePipe(FormatExpected(assertion.Expected))}{suffix}";
     }
 
@@ -1877,6 +1879,7 @@ public static partial class DocumentationMarkdownEmitter
             _ => throw new ArgumentOutOfRangeException(nameof(expected), item, "not a pattern item"),
         })) + " }",
         DocExpected.Rejects rejects => "rejects " + ValueText(rejects.Value),
+        DocExpected.Law law => "assert " + ValueText(law.Condition),
         _ => throw new ArgumentOutOfRangeException(nameof(expected), expected, "not an expectation"),
     };
 
