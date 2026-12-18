@@ -1231,7 +1231,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (1.0) is not .5
               }
               verify "where with leading dot" forall (v: Rational) where .5 < v {
-                it(v) == 1.0
+                (v) == 1.0
               }
             }
             """;
@@ -1250,7 +1250,7 @@ public sealed class ContextualKeywordsAndTernaryTests
 
     [Theory]
     [InlineData("""verify "bad" forall (it: Integer) { () == it }""")]
-    [InlineData("""verify "bad" forall (xs: List<Integer>) { it() == (xs.all(it => it > 0) ? 5 : 0) }""")]
+    [InlineData("""verify "bad" forall (xs: List<Integer>) { () == (xs.all(it => it > 0) ? 5 : 0) }""")]
     [InlineData("""verify "bad" { () == match Some(1) { Some(it) => it, None => 0 } }""")]
     [InlineData("""verify "bad" { () == match Some(1) { Some it => 1, None => 0 } }""")]
     public void BindingNamedItInsideVerifyBlock_IsRejected(string verifyBlock)

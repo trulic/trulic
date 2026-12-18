@@ -124,12 +124,15 @@ internal sealed partial class CoreInterpreter
         scope.Block.Where is not { } where || AsBool(Eval(where, frame), where);
 
     /// <summary>Runs row <paramref name="index"/> of the block: its inputs, the function's body, then its value or
-    /// <c>is { … }</c> expectation. A rejection of the function says nothing about the row.</summary>
+    /// <c>is { … }</c> expectation; or an <c>assert</c> law's condition, whose own calls apply the function. A
+    /// rejection of the function says nothing about the row.</summary>
     internal CoreForallRowOutcome ForallRow(CoreForallScope scope, int index, Frame frame)
     {
         var row = scope.Block.Rows[index];
         var written = scope.Declared.Rows[index].Expectation;
         var expectation = row.Expectation;
+        if (expectation.Law is { } law)
+            return AsBool(Eval(law, frame), law) ? CoreForallRowOutcome.Held : CoreForallRowOutcome.Failed;
         if (expectation.Rejects is not null || expectation.Emits is not null || expectation.TaggedWith is not null
             || expectation.NotTagged)
             throw Refuse(row, "a forall row that expects a rejection, events or tags");

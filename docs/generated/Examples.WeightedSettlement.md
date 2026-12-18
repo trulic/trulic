@@ -11,7 +11,7 @@ _Project: `examples`_
 > The second receives the balance and absorbs the first settlement remainder.
 > This ordered remainder policy preserves the total and the settlement grid.
 
-**Evidence in this build** · source `cfa90f2fac19`
+**Evidence in this build** · source `3768273b7de1`
 
 - **Build:** passed
 - **Examples:** 23 passed ([Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74) 5, [Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465) 8, [ToStorage](Examples.WeightedSettlement.md#/declarations/function/546f53746f72616765) 1, [AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564) 3, [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) 6)
@@ -51,7 +51,7 @@ The exact entitlement remains available for accounting and audit.
 **Forall claims:**
 
 - <a id="/functions/Entitlement/forall/1"></a>**variable divisor** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, weight, totalWeight)`
-  - `(total, weight, totalWeight)` is { it(total, weight, totalWeight) * totalWeight == total * weight } — inferred: `total: Money`, `weight: Rational`, `totalWeight: Rational`
+  - law `it(total, weight, totalWeight) * totalWeight == total * weight`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 

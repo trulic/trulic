@@ -225,6 +225,8 @@ public static class CallCapabilityAnalyzer
     {
         if (expectation.Equality is { } eq)
             CheckSpecRoot(eq, skipTopCall: false, declaration, subject, kind, name, moduleName, analysis, diagnostics);
+        if (expectation.Law is { } law)
+            CheckSpecRoot(law, skipTopCall: false, declaration, subject, kind, name, moduleName, analysis, diagnostics);
         if (expectation.Rejects is { } rej)
             CheckSpecRoot(rej, skipTopCall: true, declaration, subject, kind, name, moduleName, analysis, diagnostics);
         if (expectation.Emits is { } emits)

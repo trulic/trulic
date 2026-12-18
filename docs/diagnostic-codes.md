@@ -233,6 +233,9 @@
 | TRULIC2210 | ConstantCycle |
 | TRULIC2211 | ConstantWithoutValue |
 | TRULIC2212 | VerificationBeforeBody |
+| TRULIC2214 | RowLeadingSubject |
+| TRULIC2215 | PatternChecksNothing |
+| TRULIC2216 | LawWithoutSubject |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

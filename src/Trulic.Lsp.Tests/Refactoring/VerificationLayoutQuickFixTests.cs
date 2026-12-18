@@ -55,4 +55,32 @@ public class VerificationLayoutQuickFixTests
         workspace.OpenDocument(Uri, moved, version: 8);
         Assert.DoesNotContain(workspace.GetDiagnostics(Uri), d => d.Severity == CompilerSeverity.Error);
     }
+
+    [Fact]
+    public void ARowLeadingIt_HasAQuickFix_ThatDeletesTheIt()
+    {
+        const string source = """
+            module Test.Leading
+
+            pure Double(n: Integer): Integer
+            {
+              return n * 2
+
+              verify "doubles" { it(2) == it(1) * 2 }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source, version: 3);
+        var finding = Assert.Single(workspace.GetDiagnostics(Uri), d => d.Severity == CompilerSeverity.Error);
+        Assert.Equal(DiagnosticCodes.RowLeadingSubject, finding.Code);
+
+        var action = Assert.Single(new TrulicCodeActionHandler(workspace).SourceFixActions(Uri,
+            new Container<LspDiagnostic>(DiagnosticsPublisher.ConvertDiagnostics([finding])))).CodeAction!;
+        Assert.Equal(("Start the row with `(`", CodeActionKind.QuickFix), (action.Title, action.Kind));
+        var edit = Assert.Single(Assert.Single(action.Edit!.DocumentChanges!).TextDocumentEdit!.Edits);
+        Assert.Equal(((6, 21), (6, 23), ""), ((edit.Range.Start.Line, edit.Range.Start.Character), (edit.Range.End.Line, edit.Range.End.Character), edit.NewText));
+        var fixedSource = source.Replace("{ it(2) ==", "{ (2) ==", StringComparison.Ordinal);
+        workspace.OpenDocument(Uri, fixedSource, version: 4);
+        Assert.DoesNotContain(workspace.GetDiagnostics(Uri), d => d.Severity == CompilerSeverity.Error);
+    }
 }

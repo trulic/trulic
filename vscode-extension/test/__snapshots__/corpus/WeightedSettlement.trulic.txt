@@ -82,161 +82,157 @@
     | "}"→punctuation.section.block.end.trulic
  48 |   verify "variable divisor" forall (total, weight, totalWeight) {
     | "verify"→keyword.declaration.verify.trulic  "\"variable divisor\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "total"→variable.parameter.trulic  ","→punctuation.separator.comma.trulic  "weight"→variable.parameter.trulic  ","→punctuation.separator.comma.trulic  "totalWeight"→variable.parameter.trulic  ")"→meta.forall.trulic  "{"→punctuation.section.block.begin.trulic
- 49 |     (total, weight, totalWeight) is {
-    | "    (total, weight, totalWeight) "→meta.forall.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
- 50 |       it(total, weight, totalWeight) * totalWeight == total * weight
-    | "it"→variable.language.subject.trulic  "(total, weight, totalWeight) "→meta.block.trulic  "*"→keyword.operator.arithmetic.trulic  " totalWeight "→meta.block.trulic  "=="→keyword.operator.comparison.trulic  " total "→meta.block.trulic  "*"→keyword.operator.arithmetic.trulic  " weight"→meta.block.trulic
- 51 |     }
+ 49 |     assert it(total, weight, totalWeight) * totalWeight == total * weight
+    | "assert"→keyword.control.trulic  "it"→variable.language.subject.trulic  "(total, weight, totalWeight) "→meta.forall.trulic  "*"→keyword.operator.arithmetic.trulic  " totalWeight "→meta.forall.trulic  "=="→keyword.operator.comparison.trulic  " total "→meta.forall.trulic  "*"→keyword.operator.arithmetic.trulic  " weight"→meta.forall.trulic
+ 50 |   }
     | "}"→punctuation.section.block.end.trulic
- 52 |   }
-    | "}"→punctuation.section.block.end.trulic
- 53 | }
+ 51 | }
     | "}"→-
- 55 | /// Recipient order decides who receives the remainder; domain checks run on both outputs.
+ 53 | /// Recipient order decides who receives the remainder; domain checks run on both outputs.
     | "/// Recipient order decides who receives the remainder; domain checks run on both outputs."→comment.line.documentation.trulic
- 56 | pure Allocate(total: Money, firstWeight: Rational, secondWeight: Rational): Settlement
+ 54 | pure Allocate(total: Money, firstWeight: Rational, secondWeight: Rational): Settlement
     | "pure"→storage.type.function.trulic  "Allocate"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "total"→variable.parameter.trulic  ": "→meta.function.trulic  "Money"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "firstWeight"→variable.parameter.trulic  ": "→meta.function.trulic  "Rational"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "secondWeight"→variable.parameter.trulic  ": "→meta.function.trulic  "Rational"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Settlement"→entity.name.type.custom.trulic
- 57 |   rejects AllocationError
+ 55 |   rejects AllocationError
     | "rejects"→keyword.control.trulic  "AllocationError"→entity.name.type.custom.trulic
- 58 |   check firstWeight >= 0.0 rejects AllocationError.NegativeWeight("1st")
+ 56 |   check firstWeight >= 0.0 rejects AllocationError.NegativeWeight("1st")
     | "check"→keyword.control.trulic  " firstWeight "→-  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "AllocationError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "NegativeWeight"→variable.other.member.trulic  "("→-  "\""→punctuation.definition.string.begin.trulic  "1st"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→-
- 59 |   check secondWeight >= 0.0 rejects AllocationError.NegativeWeight("2nd")
+ 57 |   check secondWeight >= 0.0 rejects AllocationError.NegativeWeight("2nd")
     | "check"→keyword.control.trulic  " secondWeight "→-  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "AllocationError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "NegativeWeight"→variable.other.member.trulic  "("→-  "\""→punctuation.definition.string.begin.trulic  "2nd"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→-
- 60 | {
+ 58 | {
     | "{"→-
- 61 |   let divisor = firstWeight + secondWeight
+ 59 |   let divisor = firstWeight + secondWeight
     | "let"→keyword.other.trulic  " divisor "→-  "="→keyword.operator.assignment.trulic  " firstWeight "→-  "+"→keyword.operator.arithmetic.trulic  " secondWeight"→-
- 62 |   let entitlement = Entitlement(total, firstWeight, divisor)
+ 60 |   let entitlement = Entitlement(total, firstWeight, divisor)
     | "let"→keyword.other.trulic  " entitlement "→-  "="→keyword.operator.assignment.trulic  "Entitlement"→entity.name.type.custom.trulic  "(total, firstWeight, divisor)"→-
- 63 |   let first = entitlement rounded Floor by 0.01
+ 61 |   let first = entitlement rounded Floor by 0.01
     | "let"→keyword.other.trulic  " first "→-  "="→keyword.operator.assignment.trulic  " entitlement "→-  "rounded"→keyword.operator.rounding.trulic  "Floor"→support.constant.rounding-mode.trulic  "by"→keyword.operator.rounding.trulic  "0.01"→constant.numeric.decimal.trulic
- 64 |   let second = total - first
+ 62 |   let second = total - first
     | "let"→keyword.other.trulic  " second "→-  "="→keyword.operator.assignment.trulic  " total "→-  "-"→keyword.operator.arithmetic.trulic  " first"→-
- 65 |   return Settlement { First: first, Second: second, ExactFirst: entitlement }
+ 63 |   return Settlement { First: first, Second: second, ExactFirst: entitlement }
     | "return"→keyword.control.trulic  "Settlement"→entity.name.type.custom.trulic  " { "→-  "First"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " first, "→-  "Second"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " second, "→-  "ExactFirst"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " entitlement }"→-
- 67 |   verify "weighted settlement and final balance" {
+ 65 |   verify "weighted settlement and final balance" {
     | "verify"→keyword.declaration.verify.trulic  "\"weighted settlement and final balance\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 68 |     (10.0, firstWeight: 1.0, secondWeight: 2.0) is {
+ 66 |     (10.0, firstWeight: 1.0, secondWeight: 2.0) is {
     | "    ("→meta.verify.attached.trulic  "10.0"→constant.numeric.decimal.trulic  ", firstWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1.0"→constant.numeric.decimal.trulic  ", secondWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "2.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
- 69 |       First: 3.33
+ 67 |       First: 3.33
     | "First"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "3.33"→constant.numeric.decimal.trulic
- 70 |       Second: 6.67
+ 68 |       Second: 6.67
     | "Second"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "6.67"→constant.numeric.decimal.trulic
- 71 |       ExactFirst: 10.0 / 3.0
+ 69 |       ExactFirst: 10.0 / 3.0
     | "ExactFirst"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10.0"→constant.numeric.decimal.trulic  "/"→keyword.operator.arithmetic.trulic  "3.0"→constant.numeric.decimal.trulic
- 72 |     }
+ 70 |     }
     | "}"→punctuation.section.block.end.trulic
- 73 |     (0.01, firstWeight: 1.0, secondWeight: 1.0) is { First: 0.0, Second: 0.01, ExactFirst: 0.005 }
+ 71 |     (0.01, firstWeight: 1.0, secondWeight: 1.0) is { First: 0.0, Second: 0.01, ExactFirst: 0.005 }
     | "    ("→meta.verify.attached.trulic  "0.01"→constant.numeric.decimal.trulic  ", firstWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1.0"→constant.numeric.decimal.trulic  ", secondWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic  "First"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Second"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.01"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "ExactFirst"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.005"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
- 74 |     (0.0, firstWeight: 1.0, secondWeight: 1.0) is { First: 0.0, Second: 0.0, ExactFirst: 0.0 }
+ 72 |     (0.0, firstWeight: 1.0, secondWeight: 1.0) is { First: 0.0, Second: 0.0, ExactFirst: 0.0 }
     | "    ("→meta.verify.attached.trulic  "0.0"→constant.numeric.decimal.trulic  ", firstWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1.0"→constant.numeric.decimal.trulic  ", secondWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic  "First"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Second"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "ExactFirst"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
- 75 |     (10.0, firstWeight: 0.0, secondWeight: 1.0) is { First: 0.0, Second: 10.0, ExactFirst: 0.0 }
+ 73 |     (10.0, firstWeight: 0.0, secondWeight: 1.0) is { First: 0.0, Second: 10.0, ExactFirst: 0.0 }
     | "    ("→meta.verify.attached.trulic  "10.0"→constant.numeric.decimal.trulic  ", firstWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic  ", secondWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic  "First"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Second"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10.0"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "ExactFirst"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
- 76 |     (10.0, firstWeight: 1.0, secondWeight: 0.0) is { First: 10.0, Second: 0.0, ExactFirst: 10.0 }
+ 74 |     (10.0, firstWeight: 1.0, secondWeight: 0.0) is { First: 10.0, Second: 0.0, ExactFirst: 10.0 }
     | "    ("→meta.verify.attached.trulic  "10.0"→constant.numeric.decimal.trulic  ", firstWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1.0"→constant.numeric.decimal.trulic  ", secondWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic  "First"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10.0"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Second"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "ExactFirst"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10.0"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
- 77 |     (10.0, firstWeight: -1.0, secondWeight: 2.0) rejects AllocationError.NegativeWeight("1st")
+ 75 |     (10.0, firstWeight: -1.0, secondWeight: 2.0) rejects AllocationError.NegativeWeight("1st")
     | "    ("→meta.verify.attached.trulic  "10.0"→constant.numeric.decimal.trulic  ", firstWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "-"→keyword.operator.arithmetic.trulic  "1.0"→constant.numeric.decimal.trulic  ", secondWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "2.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "AllocationError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "NegativeWeight"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "1st"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
- 78 |     (10.0, firstWeight: 1.0, secondWeight: -1.0) rejects AllocationError.NegativeWeight("2nd")
+ 76 |     (10.0, firstWeight: 1.0, secondWeight: -1.0) rejects AllocationError.NegativeWeight("2nd")
     | "    ("→meta.verify.attached.trulic  "10.0"→constant.numeric.decimal.trulic  ", firstWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1.0"→constant.numeric.decimal.trulic  ", secondWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "-"→keyword.operator.arithmetic.trulic  "1.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "AllocationError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "NegativeWeight"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2nd"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
- 79 |     (10.0, firstWeight: 0.0, secondWeight: 0.0) rejects AllocationError.ZeroWeight
+ 77 |     (10.0, firstWeight: 0.0, secondWeight: 0.0) rejects AllocationError.ZeroWeight
     | "    ("→meta.verify.attached.trulic  "10.0"→constant.numeric.decimal.trulic  ", firstWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic  ", secondWeight"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "AllocationError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "ZeroWeight"→variable.other.member.trulic
- 80 |   }
+ 78 |   }
     | "}"→punctuation.section.block.end.trulic
- 81 |   verify "conservation" forall (total, firstWeight, secondWeight) {
+ 79 |   verify "conservation" forall (total, firstWeight, secondWeight) {
     | "verify"→keyword.declaration.verify.trulic  "\"conservation\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "total"→variable.parameter.trulic  ","→punctuation.separator.comma.trulic  "firstWeight"→variable.parameter.trulic  ","→punctuation.separator.comma.trulic  "secondWeight"→variable.parameter.trulic  ")"→meta.forall.trulic  "{"→punctuation.section.block.begin.trulic
- 82 |     (total, firstWeight, secondWeight) is { First + Second == total.Value }
+ 80 |     (total, firstWeight, secondWeight) is { First + Second == total.Value }
     | "    (total, firstWeight, secondWeight) "→meta.forall.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic  "First"→entity.name.type.custom.trulic  "+"→keyword.operator.arithmetic.trulic  "Second"→entity.name.type.custom.trulic  "=="→keyword.operator.comparison.trulic  " total"→meta.block.trulic  "."→punctuation.accessor.trulic  "Value"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic
- 83 |   }
+ 81 |   }
     | "}"→punctuation.section.block.end.trulic
- 84 | }
+ 82 | }
     | "}"→-
- 86 | /// Storage conversion checks the representation after the domain has settled its amounts.
+ 84 | /// Storage conversion checks the representation after the domain has settled its amounts.
     | "/// Storage conversion checks the representation after the domain has settled its amounts."→comment.line.documentation.trulic
- 87 | pure ToStorage(amount: Money): Decimal {
+ 85 | pure ToStorage(amount: Money): Decimal {
     | "pure"→storage.type.function.trulic  "ToStorage"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "amount"→variable.parameter.trulic  ": "→meta.function.trulic  "Money"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic  " {"→-
- 88 |   return amount.Value.toDecimalExact()
+ 86 |   return amount.Value.toDecimalExact()
     | "return"→keyword.control.trulic  " amount"→-  "."→punctuation.accessor.trulic  "Value"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "toDecimalExact"→variable.other.member.trulic  "()"→-
- 90 |   verify "exact stored cents" { (0.33) == 0.33 }
+ 88 |   verify "exact stored cents" { (0.33) == 0.33 }
     | "verify"→keyword.declaration.verify.trulic  "\"exact stored cents\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic  " ("→meta.verify.attached.trulic  "0.33"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.33"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
- 91 |   verify "storage preserves value" forall (amount) {
+ 89 |   verify "storage preserves value" forall (amount) {
     | "verify"→keyword.declaration.verify.trulic  "\"storage preserves value\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "amount"→variable.parameter.trulic  ")"→meta.forall.trulic  "{"→punctuation.section.block.begin.trulic
- 92 |     (amount) == amount.Value
+ 90 |     (amount) == amount.Value
     | "    (amount) "→meta.forall.trulic  "=="→keyword.operator.comparison.trulic  " amount"→meta.forall.trulic  "."→punctuation.accessor.trulic  "Value"→variable.other.member.trulic
- 93 |   }
+ 91 |   }
     | "}"→punctuation.section.block.end.trulic
- 94 | }
+ 92 | }
     | "}"→-
- 96 | shape AllocationRequest {
+ 94 | shape AllocationRequest {
     | "shape"→storage.type.shape.trulic  "AllocationRequest"→entity.name.struct.trulic  "{"→punctuation.section.block.begin.trulic
- 97 |   Total: Money
+ 95 |   Total: Money
     | "Total: "→variable.other.field.trulic  "Money"→entity.name.type.custom.trulic
- 98 |   FirstWeight: Rational
+ 96 |   FirstWeight: Rational
     | "FirstWeight: "→variable.other.field.trulic  "Rational"→support.type.primitive.trulic
- 99 |   SecondWeight: Rational
+ 97 |   SecondWeight: Rational
     | "SecondWeight: "→variable.other.field.trulic  "Rational"→support.type.primitive.trulic
-100 | }
+ 98 | }
     | "}"→punctuation.section.block.end.trulic
-102 | shape StoredSettlement {
+100 | shape StoredSettlement {
     | "shape"→storage.type.shape.trulic  "StoredSettlement"→entity.name.struct.trulic  "{"→punctuation.section.block.begin.trulic
-103 |   First: Decimal
+101 |   First: Decimal
     | "First: "→variable.other.field.trulic  "Decimal"→support.type.primitive.trulic
-104 |   Second: Decimal
+102 |   Second: Decimal
     | "Second: "→variable.other.field.trulic  "Decimal"→support.type.primitive.trulic
-105 |   ExactFirst: Rational
+103 |   ExactFirst: Rational
     | "ExactFirst: "→variable.other.field.trulic  "Rational"→support.type.primitive.trulic
-106 | }
+104 | }
     | "}"→punctuation.section.block.end.trulic
-108 | pure AllocateStored(request: AllocationRequest): StoredSettlement
+106 | pure AllocateStored(request: AllocationRequest): StoredSettlement
     | "pure"→storage.type.function.trulic  "AllocateStored"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "request"→variable.parameter.trulic  ": "→meta.function.trulic  "AllocationRequest"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "StoredSettlement"→entity.name.type.custom.trulic
-109 |   rejects AllocationError
+107 |   rejects AllocationError
     | "rejects"→keyword.control.trulic  "AllocationError"→entity.name.type.custom.trulic
-110 | {
+108 | {
     | "{"→-
-111 |   let settled = Allocate(request.Total, request.FirstWeight, request.SecondWeight)
+109 |   let settled = Allocate(request.Total, request.FirstWeight, request.SecondWeight)
     | "let"→keyword.other.trulic  " settled "→-  "="→keyword.operator.assignment.trulic  "Allocate"→entity.name.type.custom.trulic  "(request"→-  "."→punctuation.accessor.trulic  "Total"→variable.other.member.trulic  ", request"→-  "."→punctuation.accessor.trulic  "FirstWeight"→variable.other.member.trulic  ", request"→-  "."→punctuation.accessor.trulic  "SecondWeight"→variable.other.member.trulic  ")"→-
-112 |   return StoredSettlement {
+110 |   return StoredSettlement {
     | "return"→keyword.control.trulic  "StoredSettlement"→entity.name.type.custom.trulic  " {"→-
-113 |     First: ToStorage(settled.First)
+111 |     First: ToStorage(settled.First)
     | "First"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "ToStorage"→entity.name.type.custom.trulic  "(settled"→-  "."→punctuation.accessor.trulic  "First"→variable.other.member.trulic  ")"→-
-114 |     Second: ToStorage(settled.Second)
+112 |     Second: ToStorage(settled.Second)
     | "Second"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "ToStorage"→entity.name.type.custom.trulic  "(settled"→-  "."→punctuation.accessor.trulic  "Second"→variable.other.member.trulic  ")"→-
-115 |     ExactFirst: settled.ExactFirst
+113 |     ExactFirst: settled.ExactFirst
     | "ExactFirst"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " settled"→-  "."→punctuation.accessor.trulic  "ExactFirst"→variable.other.member.trulic
-116 |   }
+114 |   }
     | "  }"→-
-118 |   verify "storage boundary" {
+116 |   verify "storage boundary" {
     | "verify"→keyword.declaration.verify.trulic  "\"storage boundary\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-119 |     (AllocationRequest { Total: 10.0, FirstWeight: 0.1, SecondWeight: 0.2 }) is {
+117 |     (AllocationRequest { Total: 10.0, FirstWeight: 0.1, SecondWeight: 0.2 }) is {
     | "    ("→meta.verify.attached.trulic  "AllocationRequest"→entity.name.type.custom.trulic  "{"→punctuation.section.block.begin.trulic  "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10.0"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "FirstWeight"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.1"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "SecondWeight"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.2"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
-120 |       First: 3.33
+118 |       First: 3.33
     | "First"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "3.33"→constant.numeric.decimal.trulic
-121 |       Second: 6.67
+119 |       Second: 6.67
     | "Second"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "6.67"→constant.numeric.decimal.trulic
-122 |       ExactFirst: 10.0 / 3.0
+120 |       ExactFirst: 10.0 / 3.0
     | "ExactFirst"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10.0"→constant.numeric.decimal.trulic  "/"→keyword.operator.arithmetic.trulic  "3.0"→constant.numeric.decimal.trulic
-123 |     }
+121 |     }
     | "}"→punctuation.section.block.end.trulic
-124 |     (AllocationRequest {
+122 |     (AllocationRequest {
     | "    ("→meta.verify.attached.trulic  "AllocationRequest"→entity.name.type.custom.trulic  "{"→punctuation.section.block.begin.trulic
-125 |       Total: 10.0
+123 |       Total: 10.0
     | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10.0"→constant.numeric.decimal.trulic
-126 |       FirstWeight: -1.0
+124 |       FirstWeight: -1.0
     | "FirstWeight"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "-"→keyword.operator.arithmetic.trulic  "1.0"→constant.numeric.decimal.trulic
-127 |       SecondWeight: 2.0
+125 |       SecondWeight: 2.0
     | "SecondWeight"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "2.0"→constant.numeric.decimal.trulic
-128 |     }) rejects AllocationError.NegativeWeight("1st")
+126 |     }) rejects AllocationError.NegativeWeight("1st")
     | "}"→punctuation.section.block.end.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "AllocationError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "NegativeWeight"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "1st"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
-129 |     (AllocationRequest {
+127 |     (AllocationRequest {
     | "    ("→meta.verify.attached.trulic  "AllocationRequest"→entity.name.type.custom.trulic  "{"→punctuation.section.block.begin.trulic
-130 |       Total: 10.0
+128 |       Total: 10.0
     | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10.0"→constant.numeric.decimal.trulic
-131 |       FirstWeight: 0.0
+129 |       FirstWeight: 0.0
     | "FirstWeight"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic
-132 |       SecondWeight: 0.0
+130 |       SecondWeight: 0.0
     | "SecondWeight"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.0"→constant.numeric.decimal.trulic
-133 |     }) rejects AllocationError.ZeroWeight
+131 |     }) rejects AllocationError.ZeroWeight
     | "}"→punctuation.section.block.end.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "AllocationError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "ZeroWeight"→variable.other.member.trulic
-134 |   }
+132 |   }
     | "}"→punctuation.section.block.end.trulic
-135 | }
+133 | }
     | "}"→-

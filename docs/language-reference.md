@@ -8819,11 +8819,14 @@ pure Double(n: Integer): Integer
 ### 6.1.2 The `it` Subject (ADR-0012)
 
 `it` denotes the block's **subject** — the attached function or transition —
-and may appear anywhere in a row, any number of times. A
-row-leading parenthesized argument list is sugar: `(args)` desugars to
-`it(args)`, so the terse form stays valid and a one-argument row is unambiguously
-an application, never grouping. Parentheses inside the comparand group an
-expression and do not apply the subject (§6.1.1).
+and may appear anywhere in an expectation or a law, any number of times. A
+function row starts with its inputs: `(args)`, or `()` when the subject takes
+none. The leading list applies the subject, so a one-argument row is
+unambiguously an application, never grouping. Parentheses inside the comparand
+group an expression and do not apply the subject (§6.1.1). Writing `it` before
+the leading list repeats that application and is **`TRULIC2214`** at the `it`;
+`trulic compile fix` and the editor's quick fix delete the `it` and keep the
+rest of the row.
 
 Past the row-leading application, `it(args)` takes the count a row's inputs
 take: one argument for each parameter of the subject, then up to one for each
@@ -8831,7 +8834,7 @@ capability it declares, in `using` order
 ([Available Capabilities](#available-capabilities)). A bare `it` applies a
 subject that takes no argument, wherever a row takes an expression, a `match`
 arm body among them; only the row-leading application keeps its parentheses,
-`()` or `it()`. A pattern compares with a constant, so `it` in a pattern,
+`()`. A pattern compares with a constant, so `it` in a pattern,
 bare or applied, at the top of an arm, in a payload, a list, a table cell or
 after a comparison operator, is **`TRULIC2158`** at the `it` (§3.15.12);
 compare with it in a guard, `v when v == it => …`. Another count, or a bare `it` over a function
@@ -8872,7 +8875,16 @@ pure Sum(a: Integer, b: Integer): Integer
 
 Here the row-leading `(a, b)` is the first application and `it(b, a)` the second,
 so the row claims `Sum(a, b) == Sum(b, a)` rather than restating the body. `it`
-resolves to the subject for LSP hover, references, and signature help.
+resolves to the subject for LSP hover, references, and signature help. A claim
+that is not one call compared with one value is an `assert` law (§6.9.8).
+
+A comparison of the subject with itself on the same inputs holds or fails
+whatever the function does: `(10) == it(10)`, `(n) == it(n)`, and
+`it(n) == it(n)` in a law or a predicate are **`TRULIC2188`**. Two calls are
+the same when they pass the same written value to each parameter and
+capability; a capability that one call writes and the other leaves to its
+default is a different input. Distinct inputs (`it(b, a)`) and nested calls
+(`it(it(n)) == it(n)`, idempotence) are not the same call.
 
 ### 6.1.3 Rejection Expectations
 
@@ -9143,6 +9155,13 @@ has two readings: `TRULIC2187`. Write `Markup.Text` for the case.
 A comparison that reads the same member on both sides (`Text: == Text`,
 `Length < Length`) gives the same answer for every result, so the row proves
 nothing: `TRULIC2188`.
+
+An expectation must read the result. An `is { }` with no item, and a predicate
+item that reads no field or member of the result and applies no `it(…)`
+(`is { true }`, `is { 2 > 1 }`), check nothing: **`TRULIC2215`** at the empty
+pattern or at the item. The rule reads how the item is written; it does not
+try to prove that a predicate can fail. A value expectation such as `== 0`,
+a field item, an `emits` list and a `rejects` row keep their meaning.
 
 ## 6.4 Table of Tuples
 
@@ -9688,11 +9707,13 @@ pure ApplyDiscount(item: Decimal, rate: Decimal): Rational
 ```
 verify "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <condition> ] {
   ( <args> ) <op> <expr>
+  assert <condition>
   ...
 }
 ```
 
 - The enclosing function is implicit; each row's `(args)` tuple is the call site, exactly as in `verify`.
+- An `assert` row is a **law**: a `Boolean` condition that must hold for every input. It has no call site of its own, so the condition applies the function with `it(…)` as often as the claim needs (§6.9.8).
 - A binding that writes a type uses it, even when its name matches a parameter. A binding without a written type inherits a same-named parameter's type or, with no match, takes its type from its uses. Write a type to state it explicitly (`x: Bytes`).
 - A claim reads only the names its `forall` list binds. Reading an omitted enclosing parameter in a row or `where` clause is **`TRULIC2184`**; `trulic compile fix` and the editor's quick fix append every missing name in parameter order. A listed binding may shadow or retype a parameter.
 - The optional `where` clause restricts the domain to inputs satisfying the predicate.
@@ -9943,6 +9964,48 @@ The summary counts confirmed, disputed, unchecked and empty domains separately.
 The result records `CrossCheck` and the site of a confirmed filter defect (verification result schema 0.16).
 
 The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` is a starting set of claims, and the run must confirm every one: `Integer` arithmetic, `Decimal` comparison, `Boolean` logic, checks and rejections, an alias domain, calls, exact division and `rounded`, and each rounding mode's tie. A change that teaches the encoder a construct adds a probe for it there.
+
+### 6.9.8 Laws (`assert`)
+
+A row compares one call with one value. A claim that does arithmetic on the
+result, or relates several calls, is a law:
+
+```trulic emit
+module Docs.Verify.Max
+
+pure Max(a: Integer, b: Integer): Integer
+{
+  return a >= b ? a : b
+
+  verify "rows" {
+    (a: 2, b: 5) == 5
+    (a: 5, b: 2) == 5
+  }
+  verify "an upper bound of both" forall (a, b) {
+    assert it(a, b) >= a && it(a, b) >= b
+  }
+  verify "one of its inputs" forall (a, b) {
+    assert it(a, b) == a || it(a, b) == b
+  }
+}
+```
+
+An input on which an `it(…)` call rejects says nothing, as in a predicate
+(§6.3.1); Z3, the sampler and the cross-check answer a law as they answer a
+row. A law reads its bindings and calls the function through `it`, so the
+function's checks do not narrow its domain the way a row's own call does:
+write a `where` clause for that.
+
+`assert` is a row form only in a function's `verify … forall` block. In a
+`verify` block without `forall` it is a parse error, since an example states
+one input; and a transition claim calls its command by name (§6.9.6), so
+`assert` there is a parse error too. A law must apply the function itself,
+with `it(…)` or by its name (`Max(a, b)` or `a.Max(b)`): a law that does not
+is **`TRULIC2216`**. The rule reads the law as written, so a helper that
+applies the function does not count; write the helper's condition in the
+law. The docs
+show a law as `law` and its condition, and redact the condition like a
+predicate.
 
 ## 6.10 Sampling When Z3 Refuses
 

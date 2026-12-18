@@ -363,7 +363,7 @@ internal sealed record BoundVerify(SyntaxNode Syntax, string Name, ImmutableArra
     : BoundNode(Syntax);
 
 /// <summary>One row of a <c>verify</c> or <c>forall</c> block: the inputs, each with the slot it binds into, and the
-/// expectation. <see cref="Slots"/> lists every slot the row fills in declaration order, including the arguments of a
+/// expectation; an <c>assert</c> law has no inputs and keeps its condition in <see cref="BoundExpectation.Law"/>. <see cref="Slots"/> lists every slot the row fills in declaration order, including the arguments of a
 /// transition row's call.</summary>
 internal sealed record BoundVerifyRow(
     SyntaxNode Syntax,
@@ -375,6 +375,9 @@ internal sealed record BoundVerifyRow(
     : BoundNode(Syntax)
 {
     public VerifyRowSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as VerifyRowSyntax;
+
+    /// <summary>The row is an <c>assert</c> law.</summary>
+    public bool IsLaw => Expectation.Law is not null;
 
     /// <summary>The transition a row of a <c>transitions</c> block calls, or null when its first input is no call of a
     /// name.</summary>
@@ -457,6 +460,10 @@ internal sealed record BoundExpectation(
     bool NotTagged) : BoundNode(Syntax)
 {
     public VerifyExpectationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as VerifyExpectationSyntax;
+
+    /// <summary>The Boolean condition of an <c>assert</c> law, which applies the subject itself; null for every other
+    /// row. A law has no inputs and no compared value.</summary>
+    public BoundExpr? Law { get; init; }
 
     /// <summary>The compared value is written with <c>is</c>.</summary>
     public bool SpelledIs => WrittenSyntax?.SpelledIs == true;

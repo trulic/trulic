@@ -361,6 +361,7 @@ public static class SyntaxWalk
         if (row.Expected is not { } expected)
             yield break;
         if (expected.EqualityValue is not null) yield return expected.EqualityValue;
+        if (expected.Law is not null) yield return expected.Law;
         if (expected.RejectsValue is not null) yield return expected.RejectsValue;
         if (expected.EmitsValues is { } emits)
             foreach (var emitted in emits)

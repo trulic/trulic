@@ -218,6 +218,8 @@ public static partial class LogicHasher
                     OptionalNodes(expectation.Emits);
                     OptionalNodes(expectation.TaggedWith);
                     _out.Flag(expectation.NotTagged);
+                    if (expectation.Law is not null)
+                        Node(expectation.Law);
                     break;
                 case BoundExpectationItem item:
                     _out.Open("item");

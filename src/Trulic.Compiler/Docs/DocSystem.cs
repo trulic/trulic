@@ -24,7 +24,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.59";
+    public const string ArtifactVersion = "0.60";
 
     [DocOptional]
     [Description("Optional wording of disclosed rules. The rules and their evidence stand on their own.")]
@@ -646,7 +646,7 @@ public sealed record DocVerification(
     [property: DocOptional]
     IReadOnlyList<string> Fulfills);
 
-[Description("A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions whose `compares` expectation may use `==`, `!=`, `<`, `<=`, `>`, or `>=`.")]
+[Description("A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions: a row whose `compares` expectation may use `==`, `!=`, `<`, `<=`, `>`, or `>=`, or an `assert` law, whose expectation is `law`.")]
 public sealed record DocForallClaim(
     [property: Description("Label string written after the `verify` keyword.")]
     string Name,
@@ -740,6 +740,7 @@ public sealed record DocRowInput(
 [JsonDerivedType(typeof(Compares), "compares")]
 [JsonDerivedType(typeof(Matches), "matches")]
 [JsonDerivedType(typeof(Rejects), "rejects")]
+[JsonDerivedType(typeof(Law), "law")]
 public abstract record DocExpected
 {
     private DocExpected() { }
@@ -764,6 +765,11 @@ public abstract record DocExpected
 
     [Description("The row rejects with a value: `rejects value`.")]
     public sealed record Rejects(DocValue Value) : DocExpected;
+
+    [Description("An `assert` law of a forall claim: a Boolean condition that applies the subject itself, with `it(…)` or by its name. The assertion's `inputs` is empty.")]
+    public sealed record Law(
+        [property: Description("The condition as written after `assert`.")]
+        DocValue Condition) : DocExpected;
 }
 
 public sealed record DocTagExpectation(

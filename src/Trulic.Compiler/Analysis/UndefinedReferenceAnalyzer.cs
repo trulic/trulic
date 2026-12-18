@@ -432,6 +432,8 @@ public static class UndefinedReferenceAnalyzer
         var expected = row.Expectation;
         if (expected.Equality is { } equality)
             yield return equality;
+        if (expected.Law is { } law)
+            yield return law;
         if (expected.Rejects is { } rejects && !valueReferencesOnly)
             yield return rejects;
         if (expected.Emits is { } emits)
@@ -579,6 +581,8 @@ public static class UndefinedReferenceAnalyzer
             var expected = row.Expectation;
             if (expected.Equality is { } equality)
                 yield return new ValueRoot(equality, scopeNames);
+            if (expected.Law is { } law)
+                yield return new ValueRoot(law, scopeNames);
             if (expected.Emits is { } emits)
                 foreach (var emitted in emits)
                     yield return new ValueRoot(emitted, scopeNames);

@@ -1,5 +1,5 @@
 {
-  "version": "0.59",
+  "version": "0.60",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 915,
@@ -22236,11 +22236,6 @@
             "target": "Examples.WeightedSettlement.Entitlement",
             "entry": "Entitlement_exact_variable_divisor_Case5",
             "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Entitlement",
-            "entry": "forall_Entitlement_variable_divisor",
-            "kind": "proof"
           }
         ],
         "obligation": "ByExample"
@@ -22329,11 +22324,6 @@
             "target": "Examples.WeightedSettlement.Entitlement",
             "entry": "Entitlement_exact_variable_divisor_Case3",
             "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Entitlement",
-            "entry": "forall_Entitlement_variable_divisor",
-            "kind": "proof"
           }
         ],
         "obligation": "ByExample"
@@ -22341,7 +22331,7 @@
       {
         "id": {
           "owner": "Examples.WeightedSettlement.Allocate",
-          "line": 58,
+          "line": 56,
           "column": 9,
           "kind": "Check",
           "ordinal": 0
@@ -22365,7 +22355,7 @@
       {
         "id": {
           "owner": "Examples.WeightedSettlement.Allocate",
-          "line": 58,
+          "line": 56,
           "column": 9,
           "kind": "Check",
           "ordinal": 1
@@ -22429,7 +22419,7 @@
       {
         "id": {
           "owner": "Examples.WeightedSettlement.Allocate",
-          "line": 59,
+          "line": 57,
           "column": 9,
           "kind": "Check",
           "ordinal": 0
@@ -22448,7 +22438,7 @@
       {
         "id": {
           "owner": "Examples.WeightedSettlement.Allocate",
-          "line": 59,
+          "line": 57,
           "column": 9,
           "kind": "Check",
           "ordinal": 1
@@ -335006,11 +334996,6 @@
                 "target": "Examples.WeightedSettlement.Entitlement",
                 "entry": "Entitlement_exact_variable_divisor_Case5",
                 "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Entitlement",
-                "entry": "forall_Entitlement_variable_divisor",
-                "kind": "proof"
               }
             ],
             "obligation": "ByExample"
@@ -335099,11 +335084,6 @@
                 "target": "Examples.WeightedSettlement.Entitlement",
                 "entry": "Entitlement_exact_variable_divisor_Case3",
                 "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Entitlement",
-                "entry": "forall_Entitlement_variable_divisor",
-                "kind": "proof"
               }
             ],
             "obligation": "ByExample"
@@ -335111,7 +335091,7 @@
           {
             "id": {
               "owner": "Examples.WeightedSettlement.Allocate",
-              "line": 58,
+              "line": 56,
               "column": 9,
               "kind": "Check",
               "ordinal": 0
@@ -335135,7 +335115,7 @@
           {
             "id": {
               "owner": "Examples.WeightedSettlement.Allocate",
-              "line": 58,
+              "line": 56,
               "column": 9,
               "kind": "Check",
               "ordinal": 1
@@ -335199,7 +335179,7 @@
           {
             "id": {
               "owner": "Examples.WeightedSettlement.Allocate",
-              "line": 59,
+              "line": 57,
               "column": 9,
               "kind": "Check",
               "ordinal": 0
@@ -335218,7 +335198,7 @@
           {
             "id": {
               "owner": "Examples.WeightedSettlement.Allocate",
-              "line": 59,
+              "line": 57,
               "column": 9,
               "kind": "Check",
               "ordinal": 1
@@ -336832,11 +336812,6 @@
                     "target": "Examples.WeightedSettlement.Entitlement",
                     "entry": "Entitlement_exact_variable_divisor_Case5",
                     "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Entitlement",
-                    "entry": "forall_Entitlement_variable_divisor",
-                    "kind": "proof"
                   }
                 ],
                 "obligation": "ByExample"
@@ -336925,11 +336900,6 @@
                     "target": "Examples.WeightedSettlement.Entitlement",
                     "entry": "Entitlement_exact_variable_divisor_Case3",
                     "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Entitlement",
-                    "entry": "forall_Entitlement_variable_divisor",
-                    "kind": "proof"
                   }
                 ],
                 "obligation": "ByExample"
@@ -337160,7 +337130,7 @@
               {
                 "id": {
                   "owner": "Examples.WeightedSettlement.Allocate",
-                  "line": 58,
+                  "line": 56,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 0
@@ -337184,7 +337154,7 @@
               {
                 "id": {
                   "owner": "Examples.WeightedSettlement.Allocate",
-                  "line": 58,
+                  "line": 56,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 1
@@ -337248,7 +337218,7 @@
               {
                 "id": {
                   "owner": "Examples.WeightedSettlement.Allocate",
-                  "line": 59,
+                  "line": 57,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 0
@@ -337267,7 +337237,7 @@
               {
                 "id": {
                   "owner": "Examples.WeightedSettlement.Allocate",
-                  "line": 59,
+                  "line": 57,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 1
@@ -338680,61 +338650,16 @@
               ],
               "assertions": [
                 {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "total",
-                        "type": "Money"
-                      }
-                    },
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "weight",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "totalWeight",
-                        "type": "Rational"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Money",
-                    "Rational",
-                    "Rational"
-                  ],
+                  "inputs": [],
+                  "inputTypes": [],
                   "expected": {
-                    "kind": "matches",
-                    "items": [
-                      {
-                        "kind": "predicate",
-                        "condition": {
-                          "kind": "shown",
-                          "text": "it(total, weight, totalWeight) * totalWeight == total * weight",
-                          "type": "Boolean"
-                        }
-                      }
-                    ]
-                  },
-                  "inferred": [
-                    {
-                      "value": "total",
-                      "type": "Money"
-                    },
-                    {
-                      "value": "weight",
-                      "type": "Rational"
-                    },
-                    {
-                      "value": "totalWeight",
-                      "type": "Rational"
+                    "kind": "law",
+                    "condition": {
+                      "kind": "shown",
+                      "text": "it(total, weight, totalWeight) * totalWeight == total * weight",
+                      "type": "Boolean"
                     }
-                  ]
+                  }
                 }
               ]
             }
@@ -338865,14 +338790,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 58,
+                      "line": 56,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 59,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -338919,7 +338844,7 @@
                       "entry": "Allocate_weighted_settlement_and_final_balance_Case1",
                       "kind": "row"
                     },
-                    "line": 68,
+                    "line": 66,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -338993,14 +338918,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 58,
+                      "line": 56,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 59,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -339047,7 +338972,7 @@
                       "entry": "Allocate_weighted_settlement_and_final_balance_Case2",
                       "kind": "row"
                     },
-                    "line": 73,
+                    "line": 71,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -339121,14 +339046,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 58,
+                      "line": 56,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 59,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -339175,7 +339100,7 @@
                       "entry": "Allocate_weighted_settlement_and_final_balance_Case3",
                       "kind": "row"
                     },
-                    "line": 74,
+                    "line": 72,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -339249,14 +339174,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 58,
+                      "line": 56,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 59,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -339303,7 +339228,7 @@
                       "entry": "Allocate_weighted_settlement_and_final_balance_Case4",
                       "kind": "row"
                     },
-                    "line": 75,
+                    "line": 73,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -339377,14 +339302,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 58,
+                      "line": 56,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 59,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -339431,7 +339356,7 @@
                       "entry": "Allocate_weighted_settlement_and_final_balance_Case5",
                       "kind": "row"
                     },
-                    "line": 76,
+                    "line": 74,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -339481,7 +339406,7 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 58,
+                      "line": 56,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -339493,7 +339418,7 @@
                       "entry": "Allocate_weighted_settlement_and_final_balance_Case6",
                       "kind": "row"
                     },
-                    "line": 77,
+                    "line": 75,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -339543,14 +339468,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 58,
+                      "line": 56,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 59,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -339562,7 +339487,7 @@
                       "entry": "Allocate_weighted_settlement_and_final_balance_Case7",
                       "kind": "row"
                     },
-                    "line": 78,
+                    "line": 76,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -339612,14 +339537,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 58,
+                      "line": 56,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 59,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -339645,7 +339570,7 @@
                       "entry": "Allocate_weighted_settlement_and_final_balance_Case8",
                       "kind": "row"
                     },
-                    "line": 79,
+                    "line": 77,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -339797,7 +339722,7 @@
                       "entry": "ToStorage_exact_stored_cents",
                       "kind": "row"
                     },
-                    "line": 90,
+                    "line": 88,
                     "column": 33,
                     "result": {
                       "kind": "verified"
@@ -339941,14 +339866,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 58,
+                      "line": 56,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 59,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -339995,7 +339920,7 @@
                       "entry": "AllocateStored_storage_boundary_Case1",
                       "kind": "row"
                     },
-                    "line": 119,
+                    "line": 117,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -340027,7 +339952,7 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 58,
+                      "line": 56,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -340039,7 +339964,7 @@
                       "entry": "AllocateStored_storage_boundary_Case2",
                       "kind": "row"
                     },
-                    "line": 124,
+                    "line": 122,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -340071,14 +339996,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 58,
+                      "line": 56,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 59,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -340104,7 +340029,7 @@
                       "entry": "AllocateStored_storage_boundary_Case3",
                       "kind": "row"
                     },
-                    "line": 129,
+                    "line": 127,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -341343,9 +341268,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "cfa90f2fac195b662f5cdd561511dbeb94ee4be98e101053b8acc9f82498ea3f",
+    "sourceDigest": "3768273b7de160fd9aeaa8db4036f3b1477cd84461145f94278fa5f21cb1be1c",
     "logicDigest": "a0555e5abe64fab6b6ddfafdb3a1f96ba253e5235f7732624e24f13b44be5151",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "cfa90f2fac195b662f5cdd561511dbeb94ee4be98e101053b8acc9f82498ea3f"
+    "evidenceRevision": "3768273b7de160fd9aeaa8db4036f3b1477cd84461145f94278fa5f21cb1be1c"
   }
 }

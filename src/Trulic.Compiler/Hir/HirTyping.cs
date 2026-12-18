@@ -127,6 +127,7 @@ internal sealed partial class HirTyping
                     foreach (var input in assertion.Inputs) _forallRoots[input] = (function, block);
                     if (assertion.Expected is not { } expected) continue;
                     if (expected.EqualityValue is not null) _forallRoots[expected.EqualityValue] = (function, block);
+                    if (expected.Law is not null) _forallRoots[expected.Law] = (function, block);
                     if (expected.RejectsValue is not null) _forallRoots[expected.RejectsValue] = (function, block);
                     foreach (var emitted in expected.EmitsValues ?? []) _forallRoots[emitted] = (function, block);
                     foreach (var item in expected.PatternItems ?? [])
@@ -289,6 +290,11 @@ internal sealed partial class HirTyping
                     _rowComparisons.Add(someVal);
             }
             Own(expected.EqualityValue);
+        }
+        if (expected.Law is not null)
+        {
+            Slot(expected.Law, Boolean(expected.Law));
+            Own(expected.Law);
         }
         if (expected.RejectsValue is not null)
         {

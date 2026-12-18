@@ -22,7 +22,7 @@ _Project: `examples`_
 > Together they extend `verify`'s by-row enumeration to whole
 > input domains without leaving the language.
 
-**Evidence in this build** · source `cfa90f2fac19`
+**Evidence in this build** · source `3768273b7de1`
 
 - **Build:** passed
 - **Examples:** 8 passed ([Double](Examples.PropertyVerification.md#/declarations/function/446f75626c65) 1, [Sum](Examples.PropertyVerification.md#/declarations/function/53756d) 1, [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 1, [ApplyDiscount](Examples.PropertyVerification.md#/declarations/function/4170706c79446973636f756e74) 1, [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74) 4)

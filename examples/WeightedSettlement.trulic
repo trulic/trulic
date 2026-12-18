@@ -46,9 +46,7 @@ pure Entitlement(total: Money, weight: Rational, totalWeight: Rational): Rationa
     (10.0, weight: 1.0, totalWeight: 0.0) rejects AllocationError.ZeroWeight
   }
   verify "variable divisor" forall (total, weight, totalWeight) {
-    (total, weight, totalWeight) is {
-      it(total, weight, totalWeight) * totalWeight == total * weight
-    }
+    assert it(total, weight, totalWeight) * totalWeight == total * weight
   }
 }
 

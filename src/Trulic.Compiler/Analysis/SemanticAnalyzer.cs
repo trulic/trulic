@@ -536,6 +536,7 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(moduleName, RejectionRowAnalyzer.Analyze(hir[moduleIndex]));
             AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.VerifyExpectations(hir[moduleIndex]));
             AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.SubjectKeywords(hir[moduleIndex]));
+            AddModuleDiagnostics(moduleName, RowVacuityAnalyzer.Analyze(hir[moduleIndex]));
             if (HasVerifyOrForallRows(inputs[moduleIndex]))
                 AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.VerifyRowLabels(hir[moduleIndex]));
         }

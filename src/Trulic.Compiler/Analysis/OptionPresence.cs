@@ -237,6 +237,8 @@ internal static class OptionPresence
         var expected = row.Expectation;
         if (expected.Equality is { } eq)
             yield return eq;
+        if (expected.Law is { } law)
+            yield return law;
         if (expected.Rejects is { } rej)
             yield return rej;
         if (expected.Emits is { } emits)

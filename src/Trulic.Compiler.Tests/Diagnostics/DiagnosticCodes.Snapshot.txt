@@ -216,6 +216,9 @@ TRULIC2209	VariantsHolderSpelling
 TRULIC2210	ConstantCycle
 TRULIC2211	ConstantWithoutValue
 TRULIC2212	VerificationBeforeBody
+TRULIC2214	RowLeadingSubject
+TRULIC2215	PatternChecksNothing
+TRULIC2216	LawWithoutSubject
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

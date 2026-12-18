@@ -479,6 +479,16 @@ public static class DiagnosticCodes
 
     public const string VerificationBeforeBody = "TRULIC2212";
 
+    /// <summary>A function's verify row starts with <c>it(…)</c>, where <c>(…)</c> already applies the subject.</summary>
+    public const string RowLeadingSubject = "TRULIC2214";
+
+    /// <summary>An <c>is { … }</c> expectation reads nothing of the result: it has no items, or each item is a
+    /// predicate that reads no field, member or application of the subject.</summary>
+    public const string PatternChecksNothing = "TRULIC2215";
+
+    /// <summary>An <c>assert</c> law does not apply its subject itself, with <c>it(…)</c> or by name.</summary>
+    public const string LawWithoutSubject = "TRULIC2216";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -171,7 +171,12 @@ internal sealed record CoreExpectation(
     CoreExpr? Rejects,
     ImmutableArray<CoreExpr>? Emits,
     ImmutableArray<string>? TaggedWith,
-    bool NotTagged) : CoreNode(Origin);
+    bool NotTagged) : CoreNode(Origin)
+{
+    /// <summary>The Boolean condition of an <c>assert</c> law, which applies the subject itself; null for every
+    /// other row.</summary>
+    public CoreExpr? Law { get; init; }
+}
 
 /// <summary>One item of an <c>is { … }</c> expectation: the field at <see cref="Path"/> equals <see cref="Value"/>, or
 /// <see cref="Predicate"/> holds.</summary>

@@ -403,6 +403,8 @@ public static partial class DocSystemBuilder
 
     private static DocExpected Expected(ModuleScope scope, BoundExpectation expectation, DisclosedRow shown)
     {
+        if (shown.Law is { } law)
+            return new DocExpected.Law(Value(scope, law));
         if (shown.Equality is { } equality)
         {
             var tagged = shown.Tagged is { } tags ? new DocTagExpectation([.. tags], expectation.NotTagged) : null;

@@ -421,6 +421,8 @@ internal static class ExpressionRootEnumerator
                 continue;
             if (expected.EqualityValue is not null)
                 yield return new ExpressionRoot(expected.EqualityValue, scope, types) { Expectation = true };
+            if (expected.Law is not null)
+                yield return new ExpressionRoot(expected.Law, scope, types) { Expectation = true };
             if (expected.RejectsValue is not null && !valueReferencesOnly)
                 yield return new ExpressionRoot(expected.RejectsValue, scope, types) { Expectation = true, PayloadOnly = true };
             if (expected.EmitsValues is not null)

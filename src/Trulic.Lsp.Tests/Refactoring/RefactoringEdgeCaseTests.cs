@@ -1403,7 +1403,7 @@ public class RefactoringEdgeCaseTests
     [Fact]
     public void SubjectKeyword_It_IsRecorded_AsReferenceToTheEnclosingFunction()
     {
-        // ADR-0012: both `it` occurrences in a forall row reference the subject
+        // ADR-0012: both `it` occurrences in a forall law reference the subject
         // function `Sum`, so find-references and rename reach them.
         var source = """
             module Edge.It
@@ -1413,7 +1413,7 @@ public class RefactoringEdgeCaseTests
               return a + b
 
               verify "addition commutes" forall (a, b) {
-                it(a, b) == it(b, a)
+                assert it(a, b) == it(b, a)
               }
             }
             """;
@@ -1439,7 +1439,7 @@ public class RefactoringEdgeCaseTests
               return a + b
 
               verify "addition commutes" forall (a, b) {
-                it(a, b) == it(b, a)
+                assert it(a, b) == it(b, a)
               }
             }
             pure Caller(): Integer {

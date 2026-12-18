@@ -611,6 +611,8 @@ public sealed partial class TypeChecker
                 }
                 CheckNested(equality);
             }
+            if (expected.Law is { } law)
+                CheckNested(law);
 
             if (expected.PatternItems is not { } items)
                 return;

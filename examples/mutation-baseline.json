@@ -4952,7 +4952,7 @@
     },
     "Examples.WeightedSettlement.AllocationError": {
       "Logic": "8c85298ef807e0c4",
-      "Rows": "373936e1a91d778c",
+      "Rows": "d7e00d74fca328a7",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4986,7 +4986,7 @@
     },
     "Examples.WeightedSettlement.Entitlement": {
       "Logic": "b9e85e08f7b3cd99",
-      "Rows": "d4533b1d04dbc7d1",
+      "Rows": "e71892a0f7d16c48",
       "Verdicts": {
         "Variants": 7,
         "ByRow": 3,
@@ -5151,7 +5151,7 @@
     },
     "Examples.WeightedSettlement.Money": {
       "Logic": "e6f10eae03b244a4",
-      "Rows": "e5c45451d5abe396",
+      "Rows": "e1b3143891780056",
       "Verdicts": {
         "Variants": 10,
         "ByRow": 5,

@@ -120,6 +120,35 @@ public sealed class ProofClaimKeyTests : IDisposable
         Assert.Equal(VerificationState.Failed, Run(changed, warm));
     }
 
+    [Fact]
+    public void ALawEdit_InvalidatesTheClaimOnAWarmBuild()
+    {
+        const string source = """
+            module Test.Law
+
+            pure Keep(n: Integer): Integer
+            {
+              return n
+
+              verify "zero" { (0) == 0 }
+              verify "law" forall (n) where n >= 0 && n < 100 { assert it(n) >= 0 }
+            }
+            """;
+
+        VerificationState Run(string text, ProofCache? cache)
+        {
+            var modules = new[] { TrulicParser.Parse(text) };
+            return Assert.Single(ProofConjectureDispatcher.Run(
+                modules, ["Law.trulic"], cache, LogicHasher.ComputeTargetHashes(modules)).Results).State;
+        }
+
+        var warm = ProofCache.ForRoot(_root);
+        Assert.Equal(VerificationState.Verified, Run(source, warm));
+        var changed = source.Replace("assert it(n) >= 0", "assert it(n) > 0", StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Failed, Run(changed, null));
+        Assert.Equal(VerificationState.Failed, Run(changed, warm));
+    }
+
     [Theory]
     [InlineData("forall_Measure_a_receiver_call", 9320553392298365078UL)]
     [InlineData("forall_Measure_a_subject_application_in_a_field_predicate", 10423846335694370767UL)]

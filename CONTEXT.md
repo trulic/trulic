@@ -176,6 +176,10 @@ _Avoid_: TCC (the retired name).
 A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function or in a `transitions` block. Z3 attempts it first; when Z3 refuses, the sampler tries examples, boundaries and random inputs. Its badge is **Proven**, **Sampled(N)**, **Failed**, **Unverified** or **Refused**; see [the discharge states](docs/language-reference.md#693-four-state-outcome).
 _Avoid_: proof, conjecture (removed keywords).
 
+**Law**:
+A row of a function's forall claim written `assert <condition>`: a `Boolean` that must hold for every input, which applies the subject with `it(…)` as often as it needs. It has no row call, so its domain is the bindings and the `where` clause. See [§6.9.8](docs/language-reference.md#698-laws-assert).
+_Avoid_: property row, predicate row.
+
 **Proven**:
 The badge of a forall claim Z3 discharged over the whole domain, defect-freedom included. Each assertion has a reachable input. The written filter must return a Boolean on every input the binding types admit ([§6.9.3](docs/language-reference.md#693-four-state-outcome)). The verification drivers can pass an index of proven claims to module VCs. No module VC asserts those claims ([ADR-0003](docs/adr/0003-whole-module-verification-conditions.md)). [#1260](https://github.com/trulic/trulic/issues/1260) decides whether a callee's proven claims become axioms.
 
@@ -195,7 +199,7 @@ A maintained, copyable `.trulic` module (e.g. Money) scaffolded into a project v
 _Avoid_: stdlib module, library, snippet.
 
 **Subject** (of a verification block):
-The declaration a verification block is attached to. Functions and transitions expose the **`it`** application described in [§6.1.2](docs/language-reference.md#612-the-it-subject-adr-0012). An alias verification exercises construction under [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
+The declaration a verification block is attached to. Functions and transitions expose the **`it`** application described in [§6.1.2](docs/language-reference.md#612-the-it-subject-adr-0012). A function row applies its subject with its leading `(…)`; `it(…)` belongs inside an expectation or a **Law**. An alias verification exercises construction under [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
 _Avoid_: target, receiver, function under test.
 
 **Witness**:

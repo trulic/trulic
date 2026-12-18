@@ -18,6 +18,10 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.60 — `assert` laws (#1672)
+
+- A `forall` claim's assertion can have `expected.kind = "law"`. Its `condition` is the Boolean the law asserts for every input, and the assertion's `inputs` is empty. The condition is redacted the same way as a predicate item.
+
 ## 0.59 — Claims that verify.failOn rejects (#1949)
 
 - A failed `build` has `rejectedClaims`: each verification claim whose result fails the build (an example, a `forall` claim, or a verification condition of a declaration), with its module, target, entry, the rejected `state` (`failed`, `unverified`, `refused` or `sampled`) and the `rule`. The rule `failOn` means that `verify.failOn` lists the result. The rule `greenBaseline` means that a verify row that is not green skipped the mutation analysis of its declaration.

@@ -1736,3 +1736,87 @@ module Test.Orders
     // =========================================================================
 
 }
+
+public class AssertLawParserTests
+{
+    [Theory]
+    [InlineData("verify \"v\" { assert it(1) == 2 }", 5, 16, "an `assert` law states a claim for every input, so it belongs in a `verify … forall` block")]
+    [InlineData("verify \"v\" {\n    (1) == 2\n    assert it(1) == 2\n  }", 7, 5, "an `assert` law states a claim for every input, so it belongs in a `verify … forall` block")]
+    public void ALawOutsideAForallBlock_IsAParseErrorAtAssert(string block, int line, int column, string message)
+    {
+        var (_, diagnostics) = TrulicParser.TryParse($$"""
+            module Test.Law
+            pure Double(n: Integer): Integer
+            {
+              return n + n
+              {{block}}
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticSeverity.Error, line, column, message), (diagnostic.Severity, diagnostic.Location.Line, diagnostic.Location.Column, diagnostic.Message));
+    }
+
+    [Fact]
+    public void ALawInAnAliasVerifyBlock_NamesTheAliasRowForm()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse("""
+            module Test.Law
+            error E { Bad }
+            type Radius: Integer
+              check value > 0 rejects E.Bad
+              verify "b" {
+                (1) == 1
+                assert it(1) == 1
+              }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(
+            (DiagnosticSeverity.Error, 7, 5, "an `assert` law is a claim about a function; an alias's verify rows check its construction"),
+            (diagnostic.Severity, diagnostic.Location.Line, diagnostic.Location.Column, diagnostic.Message));
+    }
+
+    [Fact]
+    public void ALawInATransitionClaim_IsAParseError()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse("""
+            module Test.Law
+            union Light { Off, On }
+            shape Lamp {
+              State: Light
+              transitions on State {
+                Switch(): Off => On
+                verify "on" forall (l: Lamp) { assert Switch(l) == Switch(l) }
+              }
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(
+            (DiagnosticSeverity.Error, 7, 36, "an `assert` law is a claim about a function; a transition claim calls its command"),
+            (diagnostic.Severity, diagnostic.Location.Line, diagnostic.Location.Column, diagnostic.Message));
+    }
+
+    [Fact]
+    public void ALawInAFunctionForall_IsALawRowWithNoInputs()
+    {
+        var (module, _, _) = TrulicParser.TryParseWithTree("""
+            module Test.Law
+            pure Double(n: Integer): Integer
+            {
+              return n + n
+              verify "v" forall (n) {
+                assert it(n) - n == n
+                (n) == n + n
+              }
+            }
+            """);
+
+        var function = Assert.IsType<FunctionDeclarationSyntax>(Assert.Single(module!.Declarations));
+        var rows = Assert.Single(function.ForallBlocks).Assertions;
+        Assert.Equal(
+            [(true, 0, "it(n) - n == n"), (false, 1, null)],
+            rows.Select(row => (row.IsLaw, row.Inputs.Count, row.Expected?.Law?.ToString())));
+    }
+}
