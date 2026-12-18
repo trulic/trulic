@@ -7226,8 +7226,10 @@ before its step and stops at the first rejection. A malformed extern result
 follows the [extern fault contract](#41-function-kinds).
 
 The cost depends on the values a call must inspect. A scalar guard takes
-constant time. A container of records requires a walk of its elements.
-Calls within the generated assembly skip the function entry checks.
+constant time. A list of `n` records requires an O(n) walk for fixed-size records,
+even if the rule only reads `Length`.
+A public method checks .NET callers even in the same assembly.
+Only a generated call to the internal function body skips those checks.
 
 **An untouched .NET slot has no outcome.** For `default(Result<T, E>)`, both
 `IsOk` and `IsError` are false. Neither payload exists. For

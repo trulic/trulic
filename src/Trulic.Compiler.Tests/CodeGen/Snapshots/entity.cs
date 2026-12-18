@@ -686,6 +686,8 @@ public sealed class Order : IBillable, global::System.IEquatable<Order>, global:
             { throw; }
         }
 
+        public static bool CanConfirm(Order self) => Confirm(self).IsOk;
+
         public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay(Order self)
         {
             global::Test.EntitySnapshot.Order.__Verify(self);
@@ -713,6 +715,8 @@ public sealed class Order : IBillable, global::System.IEquatable<Order>, global:
             catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
             { throw; }
         }
+
+        public static bool CanPay(Order self) => Pay(self).IsOk;
 
         public static bool IsTerminal(Order self)
         {

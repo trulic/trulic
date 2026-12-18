@@ -1214,6 +1214,8 @@ public sealed class Crate : global::System.IEquatable<Crate>, global::System.ICo
             { throw; }
         }
 
+        public static bool CanSeal(Crate self) => Seal(self).IsOk;
+
         public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Crate self)
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
@@ -1262,6 +1264,8 @@ public sealed class Crate : global::System.IEquatable<Crate>, global::System.ICo
             catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
             { throw; }
         }
+
+        public static bool CanGuarded(Crate self) => Guarded(self).IsOk;
 
         public static bool IsTerminal(Crate self) => self.Stage is Phase.Variants.Closed;
 

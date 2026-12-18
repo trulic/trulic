@@ -1336,8 +1336,7 @@ internal sealed class TransitionEmitSession
             });
         }
         writer.WriteLine();
-        if (!_emittingInsideOwner)
-            EmitCan(writer, entry, typeParamList, paramStr, capabilities);
+        EmitCan(writer, entry, typeParamList, paramStr, capabilities);
     }
 
     /// <summary>Writes the switch over the state that takes the operation's arms in order, then the sources its

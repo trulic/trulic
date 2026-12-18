@@ -1090,6 +1090,16 @@ public sealed class BoundaryInputCasingJsonTests
               check Count > 0 rejects Refusal.Closed
             }
 
+            pure CountTickets(ts: List<Ticket>): Integer
+              verify "count" { ([]) == 0 }
+            {
+              return ts.Length
+            }
+            pure CountStates(ts: List<State>): Integer
+              verify "states" { ([State.Paid]) == 1 }
+            {
+              return ts.Length
+            }
             pure HasLabel(t: Labelled): Boolean
               verify "label" { (Ticket { State: State.Paid, Label: "a" }) == true }
             {
@@ -1152,6 +1162,10 @@ public sealed class BoundaryInputCasingJsonTests
                         Outcome(() => PayFunctions.Submit(0, Wrap(null!))),
                         Outcome(() => Order.Create(gap, 0)),
                         Outcome(() => PayFunctions.HasLabel(new Labelled(null!))),
+                        Outcome(() => PayFunctions.CountTickets(TrulicList.Of(ticket, gap))),
+                        Outcome(() => PayFunctions.CountStates(TrulicList.Of(State.Paid, (State)2))),
+                        PayFunctions.CountTickets(TrulicList.Of(ticket, closed)).ToString(),
+                        PayFunctions.CountStates(TrulicList.Of(State.Paid, State.Cancelled)).ToString(),
                         PayFunctions.Decide(closed).Error == Refusal.Closed ? "closed" : "wrong error",
                         PayFunctions.Decide(ticket).Value.ToString(),
                         PayFunctions.Submit(1, Wrap(ticket)).Value.ToString(),
@@ -1164,7 +1178,8 @@ public sealed class BoundaryInputCasingJsonTests
         var results = (string[])assembly.GetType("Caller")!.GetMethod("Run")!.Invoke(null, null)!;
         Assert.Equal(["ArgumentOutOfRangeException", "ArgumentNullException", "ArgumentNullException",
             "ArgumentOutOfRangeException", "ArgumentNullException", "ArgumentOutOfRangeException",
-            "ArgumentNullException", "ArgumentOutOfRangeException", "ArgumentNullException", "closed", "True", "1", "closed"], results);
+            "ArgumentNullException", "ArgumentOutOfRangeException", "ArgumentNullException",
+            "ArgumentOutOfRangeException", "ArgumentOutOfRangeException", "2", "2", "closed", "True", "1", "closed"], results);
     }
 
     private static Assembly Compile(string trulicSource, TrulicProjectConfig? config, string extraHostSources, EmitMode mode = EmitMode.Verification)

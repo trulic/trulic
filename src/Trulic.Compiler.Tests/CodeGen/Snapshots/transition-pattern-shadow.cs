@@ -924,6 +924,8 @@ public sealed class Box : global::System.IEquatable<Box>, global::System.ICompar
             { throw; }
         }
 
+        public static bool CanSeal(Box self) => Seal(self).IsOk;
+
         public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Box self)
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
@@ -972,6 +974,8 @@ public sealed class Box : global::System.IEquatable<Box>, global::System.ICompar
             catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
             { throw; }
         }
+
+        public static bool CanGuarded(Box self) => Guarded(self).IsOk;
 
         public static bool IsTerminal(Box self) => self.Stage is Phase.Variants.Closed;
 

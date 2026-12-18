@@ -1443,6 +1443,8 @@ public sealed class Crate : global::System.IEquatable<Crate>, global::System.ICo
             { throw; }
         }
 
+        public static bool CanSeal(Crate self) => Seal(self).IsOk;
+
         public static bool IsTerminal(Crate self) => self.Stage is Phase.Variants.Closed;
 
         /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>

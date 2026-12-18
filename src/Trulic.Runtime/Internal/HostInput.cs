@@ -12,8 +12,33 @@ public interface IHostInput
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class HostInput
 {
+    // A constrained call avoids boxing a container at each typed entry.
+    public static void Require<T>(TrulicList<T> value, string parameter) => CheckHeld(value, parameter);
+
+    public static void Require<TKey, TValue>(TrulicMap<TKey, TValue> value, string parameter) where TKey : notnull =>
+        CheckHeld(value, parameter);
+
+    public static void Require<T>(Option<T> value, string parameter) => CheckHeld(value, parameter);
+
+    public static void Require<T, E>(Result<T, E> value, string parameter) => CheckHeld(value, parameter);
+
+    private static void CheckHeld<T>(T value, string parameter) where T : struct, IHeldValues =>
+        value.ValidateInput(parameter);
+
+    // The netstandard2.0 Enum.IsDefined overload boxes every element of a typed collection.
+    private static class Members<T>
+    {
+        internal static readonly HashSet<T> Defined = new((T[])Enum.GetValues(typeof(T)));
+    }
+
     public static void Require<T>(T value, string parameter)
     {
+        if (typeof(T).IsEnum)
+        {
+            if (!Members<T>.Defined.Contains(value))
+                throw new ArgumentOutOfRangeException(parameter);
+            return;
+        }
         if (value is null)
             throw new ArgumentNullException(parameter);
         if (value is IHostInput input)

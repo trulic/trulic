@@ -585,3 +585,7 @@ Trulic.Runtime.Internal.IHostInput
 Trulic.Runtime.Internal.IHostInput.ValidateInput(string! parameter) -> void
 Trulic.Runtime.Internal.HostInput
 static Trulic.Runtime.Internal.HostInput.Require<T>(T value, string! parameter) -> void
+static Trulic.Runtime.Internal.HostInput.Require<T>(Trulic.Runtime.TrulicList<T> value, string! parameter) -> void
+static Trulic.Runtime.Internal.HostInput.Require<TKey, TValue>(Trulic.Runtime.TrulicMap<TKey, TValue> value, string! parameter) -> void
+static Trulic.Runtime.Internal.HostInput.Require<T>(Trulic.Runtime.Option<T> value, string! parameter) -> void
+static Trulic.Runtime.Internal.HostInput.Require<T, E>(Trulic.Runtime.Result<T, E> value, string! parameter) -> void
