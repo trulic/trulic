@@ -170,6 +170,7 @@ public sealed class FailedBuildDocsTests : IDisposable
             import Audit.Lib as L
             union Ev {
                 Add(Amount: Integer)
+                Set(Amount: Integer, Step: Integer)
                 Copy
             }
             shape View {
@@ -180,16 +181,83 @@ public sealed class FailedBuildDocsTests : IDisposable
                     init { N: 4, Last: 0, Count: 0 }
                     Ev {
                         Add evt: _ => with { N: N + evt.Amount, Count: Count + 1 }
+                        Set evt: _ => with { N: evt.Amount, Count: evt.Step }
                         Copy: _ => with { Last: N }
                     }
                     verify "rows" {
                         [Ev.Add(Item.One.Part.V), Ev.Copy] is { N: 93847166, Last: {{(passes ? 93847166 : 93847165)}}, Count: 1 }
+                        [Ev.Set { Step: 1, Amount: L.Item.One.Hidden.Open }, Ev.Copy] is { N: 93847164, Last: 93847164, Count: 1 }
                         [Ev.Add(20), Ev.Copy] is { N: 24, Last: 24, Count: 1 }
                     }
                 }
             }
             """);
-        AssertTransitionResults(root, passes, ["N=redacted", "Last=redacted", "Count=1", "N=24", "Last=24", "Count=1"]);
+        AssertTransitionResults(CompileExamples(root, passes), passes ? 0 : 1,
+            "N=redacted, Last=redacted, Count=1",
+            "N=redacted, Last=redacted, Count=1",
+            "N=24, Last=24, Count=1");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExampleFields_ProtectFactTargetsAndTheStateASequenceStartsFrom(bool passes)
+    {
+        var root = ExampleLibrary();
+        var expected = passes ? 93847162 : 93847165;
+        File.WriteAllText(Path.Combine(root, "Use.trulic"), $$"""
+            module Audit.Use
+            import Audit.Lib as L
+            union Ev { Pay(Amount: Integer), Post(Amount: Integer) }
+            union Payment {
+                Open
+                Paid(Amount: Integer)
+                Posted(Amount: Integer, Code: Integer)
+                transitions {
+                    init Open
+                    Ev {
+                        Pay(a): _ => Paid(a)
+                        Post(a): _ => Posted { Amount: a, Code: 12 }
+                    }
+                    verify "pay" {
+                        [Ev.Pay(Item.One.Part.V)] == Paid({{expected}})
+                        [Ev.Pay(5)] == Paid(5)
+                        [Ev.Post(Item.One.Part.V)] == Posted { Code: 12, Amount: 93847162 }
+                    }
+                }
+            }
+            union State { Open, Paid(Amount: Integer) }
+            shape Account {
+                Status: State
+                Note: Integer
+                transitions on Status {
+                    init { Status: Open, Note: 0 }
+                    Ev {
+                        Post: _ => unchanged
+                        Pay(a): Open => Paid(a)
+                        Pay: Paid(x) => unchanged with { Note: x }
+                    }
+                    verify "pay" {
+                        [Ev.Pay(Item.One.Part.V)] is { Status: Paid({{expected}}), Note: 0 }
+                        [Ev.Pay(1)] from Paid(L.Item.One.Part.V) is { Status: Paid({{expected}}), Note: {{expected}} }
+                        [Ev.Post(5)] is { Status: Open, Note: 0 }
+                        [Ev.Pay(5)] is { Status: Paid(5), Note: 0 }
+                        [Ev.Pay(1)] from Paid(5) is { Status: Paid(5), Note: 5 }
+                    }
+                }
+            }
+            """);
+        var module = CompileExamples(root, passes);
+        var union = module["unions"]![1]!["transitionGraph"]!;
+        var rows = union["verifications"]![0]!["assertions"]!.AsArray();
+        Assert.Equal(["==", "==", "=="], rows.Select(row => row!["expected"]!["op"]!.GetValue<string>()));
+        Assert.Equal(["Paid([redacted])", "Paid(5)", "Posted { Code: 12, Amount: [redacted] }"],
+            rows.Select(row => row!["expected"]!["value"]!["text"]!.GetValue<string>()));
+        Assert.Equal([passes ? "verified" : "failed", "verified", "verified"],
+            rows.Select(row => row!["example"]!["result"]!["kind"]!.GetValue<string>()));
+        AssertTransitionResults(module, passes ? 0 : 2,
+            "Status=redacted, Note=0", "Status=redacted, Note=redacted",
+            "Status=Open, Note=0", "Status=Paid(5), Note=0", "Status=Paid(5), Note=5");
     }
 
     [Theory]
@@ -215,22 +283,26 @@ public sealed class FailedBuildDocsTests : IDisposable
                 }
             }
             """);
-        AssertTransitionResults(root, passes, ["Count=redacted", "Label=12", "Count=24", "Label=12"]);
+        AssertTransitionResults(CompileExamples(root, passes), passes ? 0 : 1, "Count=redacted, Label=12", "Count=24, Label=12");
     }
 
-    private static void AssertTransitionResults(string root, bool passes, string[] expected)
+    private static void AssertTransitionResults(JsonNode module, int failures, params string[] expected)
     {
-        var graph = CompileExamples(root, passes)["shapes"]![0]!["transitionGraph"]!;
+        var graph = module["shapes"]![0]!["transitionGraph"]!;
         var rows = graph["verifications"]![0]!["assertions"]!.AsArray();
-        Assert.Equal([passes ? "verified" : "failed", "verified"],
-            rows.Select(row => row!["example"]!["result"]!["kind"]!.GetValue<string>()));
-        Assert.Equal(["matches", "matches"], rows.Select(row => row!["expected"]!["kind"]!.GetValue<string>()));
-        Assert.Equal(expected,
-            rows.SelectMany(row => row!["expected"]!["items"]!.AsArray()).Select(item =>
+        Assert.Equal(expected.Length, rows.Count);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i]!;
+            Assert.Equal(i < failures ? "failed" : "verified", row["example"]!["result"]!["kind"]!.GetValue<string>());
+            Assert.Equal("matches", row["expected"]!["kind"]!.GetValue<string>());
+            var items = row["expected"]!["items"]!.AsArray();
+            Assert.Equal(expected[i], string.Join(", ", items.Select(item =>
             {
                 var value = item!["value"]!;
                 return $"{item["path"]}={value["text"] ?? value["kind"]}";
-            }));
+            })));
+        }
     }
 
     [Fact]

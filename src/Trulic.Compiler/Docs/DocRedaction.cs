@@ -87,14 +87,14 @@ internal sealed class DocRedaction
             var index = block.IndexCalledBy(row);
             if (index >= 0 && row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall call)
                 ProtectCommandRow(module, block, record, index, row, call);
-            else if (record is not null && TransitionFacts.SequenceOf(row) is { } sequence)
+            else if (TransitionFacts.SequenceOf(row) is { } sequence)
             {
-                var names = Results.FactFields(module, record, block, sequence, (arrow, flows) =>
+                var result = Results.FactResult(module, record, block, sequence, TransitionFacts.FromStateOf(row), (arrow, flows) =>
                 {
                     ProtectCalls(module, row, arrow, flows);
                     ProtectRejections([row], arrow.Checks.Select(check => check.Rejects), flows);
                 });
-                new WrittenResult(value => Fields.HideResult(row, value), names).Protect(row.Expectation);
+                new WrittenResult(value => Fields.HideResult(row, value), result.Fields, result.Whole).Protect(row.Expectation);
             }
         }
     }
@@ -166,10 +166,10 @@ internal sealed class DocRedaction
         }
     }
 
-    private sealed class WrittenResult(Action<BoundExpr> hide, HashSet<string>? names = null)
+    private sealed class WrittenResult(Action<BoundExpr> hide, HashSet<string>? names = null, bool whole = false)
     {
         private readonly HashSet<string> _names = names ?? new(StringComparer.Ordinal);
-        private bool _whole;
+        private bool _whole = whole;
 
         public void AddWrite(BoundFieldInit field, Func<BoundExpr, bool> flows)
         {

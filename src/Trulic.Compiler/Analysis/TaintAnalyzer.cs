@@ -1450,42 +1450,58 @@ public static class TaintAnalyzer
             return value => InferExpressionTags(value, null, context, locals).Overlaps(_protectedTags);
         }
 
-        public HashSet<string> FactFields(BoundModule module, BoundRecordDecl record, BoundTransitions block, BoundList sequence,
+        public (HashSet<string> Fields, bool Whole) FactResult(
+            BoundModule module, BoundRecordDecl? record, BoundTransitions block, BoundList sequence, BoundExpr? from,
             Action<BoundTransitionArrow, Func<BoundExpr, bool>> visit)
         {
             var context = _modules[module.Name];
             var analysis = module.Analysis;
             if (TransitionFacts.GroupOf(block, sequence, analysis, TransitionFacts.UnionsIn(analysis)) is not { } group)
-                return [];
+                return ([], false);
 
+            var domain = context.Bind(group.Union) is { } union ? context.VariantDomainOf(union) : null;
+            var fields = record?.Fields ?? [];
+            var current = new HashSet<string>();
             var state = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-            foreach (var field in record.Fields)
+            foreach (var field in fields)
                 state[field.Name] = new HashSet<string>(field.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
+            if (from is not null)
+                AddState(from, new LocalScope(), current, state);
+            if (block.TargetField is { } governed && state.TryGetValue(governed, out var initial))
+                current.UnionWith(initial);
             foreach (var element in sequence.Elements)
             {
-                var variant = TransitionFacts.SpelledCase(element) ?? TransitionGraph.ResolveVariantName(element);
+                var variant = TransitionGraph.TargetName(element) ?? TransitionFacts.SpelledCase(element);
+                if (variant is null) continue;
                 var arrows = TransitionFacts.ArrowsOf(group, variant);
+                if (arrows.Count == 0) continue;
+                if (block.TargetField is { } targetField)
+                    state[targetField] = current;
+                var next = new HashSet<string>();
                 var writes = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
                 foreach (var (fact, arrow) in arrows)
                 {
                     var scope = new LocalScope();
-                    foreach (var field in record.Fields)
+                    foreach (var field in fields)
                         scope.Bind(field.Name, state[field.Name], state[field.Name], context.Bind(field.Type));
-                    if (fact.Binding is { } binding)
-                        BindFact(scope, binding, element, context);
+                    foreach (var source in arrow.SourcePatterns)
+                        BindPayloadPattern(scope, source, current, record is null ? state : null, source.Slot, context);
+                    if (fact.HeadPattern is { } head)
+                        BindFact(scope, head, element, domain?.PayloadOf(variant), context);
 
                     visit(arrow, value => InferExpressionTags(value, null, context, scope).Overlaps(_protectedTags));
 
                     // Each update reads the state before this fact. Join the possible arrows before the next fact.
+                    if (arrow.Target is { } target)
+                        AddState(target, scope, next, writes);
+                    else
+                        next.UnionWith(current);
                     foreach (var update in arrow.Updates)
-                    {
-                        if (update.Path.Length == 0) continue;
-                        var name = update.Path[0];
-                        if (!writes.TryGetValue(name, out var tags))
-                            writes[name] = tags = [];
-                        tags.UnionWith(InferExpressionTags(update.Value, null, context, scope));
-                    }
+                        AddWrite(update, scope, writes);
                 }
+                current = next;
+                if (record is null && arrows.All(pair => pair.Arrow.Target is not null))
+                    state.Clear();
                 foreach (var write in writes)
                 {
                     if (arrows.Any(pair => !pair.Arrow.Updates.Any(update => update.Path is [var name] && name == write.Key))
@@ -1494,28 +1510,79 @@ public static class TaintAnalyzer
                     state[write.Key] = write.Value;
                 }
             }
-            return new HashSet<string>(state.Where(pair => pair.Value.Overlaps(_protectedTags)).Select(pair => pair.Key), StringComparer.Ordinal);
+            if (block.TargetField is { } fieldName)
+                state[fieldName] = current;
+            var hidden = new HashSet<string>(state.Where(pair => pair.Value.Overlaps(_protectedTags)).Select(pair => pair.Key), StringComparer.Ordinal);
+            return (hidden, record is null && current.Overlaps(_protectedTags));
+
+            void AddState(BoundExpr value, LocalScope scope, HashSet<string> tags, Dictionary<string, HashSet<string>> writes)
+            {
+                if (record is null && HirBinder.Unwrap(value) is BoundRecord target)
+                    foreach (var field in target.Fields)
+                        AddWrite(field, scope, writes);
+                else
+                    tags.UnionWith(InferExpressionTags(value, null, context, scope));
+            }
+
+            void AddWrite(BoundFieldInit update, LocalScope scope, Dictionary<string, HashSet<string>> writes)
+            {
+                if (update.Path.Length == 0) return;
+                var name = update.Path[0];
+                if (!writes.TryGetValue(name, out var tags))
+                    writes[name] = tags = [];
+                tags.UnionWith(InferExpressionTags(update.Value, null, context, scope));
+            }
         }
 
-        private static void BindFact(LocalScope scope, string binding, BoundExpr element, TaintContext context)
+        private static void BindFact(LocalScope scope, BoundPattern head, BoundExpr element,
+            IReadOnlyList<VariantField>? fields, TaintContext context)
         {
             var input = new LocalScope();
-            var tags = InferExpressionTags(element, null, context, input);
-            if (HirBinder.Unwrap(element) is BoundCall call && context.ProtectedPayload(call) is { } fields)
+            if (fields is not { Count: > 0 })
             {
-                var payload = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-                for (var i = 0; i < fields.Count && i < call.Arguments.Length; i++)
-                {
-                    var field = fields[i];
-                    var value = call.Arguments[i] is BoundFieldInit named ? named.Value : call.Arguments[i];
-                    var carried = InferExpressionTags(value, null, context, input);
-                    carried.UnionWith(field.TagNames.Where(context.IsPropagating));
-                    payload[field.Name] = carried;
-                    tags.UnionWith(carried);
-                }
-                scope.FactPayload = (binding, payload);
+                var tags = InferExpressionTags(element, null, context, input);
+                BindArmPattern(head, tags, tags, element.Type, context, scope);
+                return;
             }
-            scope.Bind(binding, tags, tags, element.Type);
+            var payload = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            for (var i = 0; i < fields.Count; i++)
+            {
+                var field = fields[i];
+                var value = HirBinder.Unwrap(element) switch
+                {
+                    BoundCall call when i < call.Arguments.Length => call.Arguments[i],
+                    BoundRecord record => record.Fields.FirstOrDefault(f => f.Path is [var name] && name == field.Name)?.Value,
+                    _ => null,
+                };
+                var carried = value is null ? [] : InferExpressionTags(value, null, context, input);
+                carried.UnionWith(field.TagNames.Where(context.IsPropagating));
+                payload[field.Name] = carried;
+            }
+            BindPayloadPattern(scope, head, [], payload, element.Type, context);
+        }
+
+        private static void BindPayloadPattern(LocalScope scope, BoundPattern pattern, HashSet<string> direct,
+            Dictionary<string, HashSet<string>>? payload, BoundType? type, TaintContext context)
+        {
+            if (payload is not { Count: > 0 })
+            {
+                BindArmPattern(pattern, direct, direct, type, context, scope);
+                return;
+            }
+            var tags = new HashSet<string>(direct);
+            foreach (var carried in payload.Values)
+                tags.UnionWith(carried);
+            BindArmPattern(pattern, tags, tags, type, context, scope);
+            if (pattern is BoundAsPattern binding)
+                scope.FactPayload = (binding.Name, payload);
+            foreach (var position in pattern.Case.Positions)
+            {
+                if (position.Field is not { } field || !payload.TryGetValue(field.Name, out var carried))
+                    continue;
+                var selected = new HashSet<string>(direct);
+                selected.UnionWith(carried);
+                BindArmPattern(position.Pattern, selected, selected, position.Pattern.Slot, context, scope);
+            }
         }
 
         public bool Contains(BoundFunctionDecl? function) =>
