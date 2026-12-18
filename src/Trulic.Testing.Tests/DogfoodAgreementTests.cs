@@ -49,12 +49,21 @@ public class DogfoodAgreementTests
     /// <summary>The repository's own corpus, all of which discharges.</summary>
     public sealed class Examples() : DogfoodCorpus("examples/Examples.csproj", ".", "examples");
 
-    /// <summary>The negative corpus: one row of it is false on purpose.</summary>
+    /// <summary>
+    /// The negative corpus: one row of it is false on purpose. Its build also
+    /// fails two checks that have no row in Test Explorer (ADR-0002): the
+    /// branch the false row should reach, and the mutation step it blocks.
+    /// </summary>
     public sealed class Broken()
         : DogfoodCorpus(
             "src/Trulic.Testing.Tests/Dogfood/Broken/BrokenCorpus.csproj",
             "src/Trulic.Testing.Tests/Dogfood/Broken",
-            "src/Trulic.Testing.Tests/Dogfood/Broken");
+            "src/Trulic.Testing.Tests/Dogfood/Broken",
+            [UncoveredBranch, SkippedMutation])
+    {
+        public const string UncoveredBranch = "TRULIC3005 Dogfood.BrokenCorpus.Pricing.Fee (18,25)";
+        public const string SkippedMutation = "Mutation skipped Dogfood.BrokenCorpus.Pricing.Fee";
+    }
 
     [Fact]
     public Task The_Examples_Corpus_Reports_Every_Row_The_Cli_Names() =>
@@ -87,6 +96,9 @@ public class DogfoodAgreementTests
         Assert.NotEmpty(run.Executed);
         Assert.NotEmpty(run.Claims);
         Assert.NotEmpty(_examples.CliRows);
+        Assert.Empty(_examples.CliBuildChecks);
+        Assert.Equal("Passed", _examples.CliSummary?.Outcome);
+        AssertCountersMatchRows(_examples);
         Assert.DoesNotContain(run.Executed, row => row.State == "Failed");
         var examplesPrefix = Path.Combine(_examples.RepositoryRoot, "examples") + Path.DirectorySeparatorChar;
         Assert.All(_examples.CliRows, row => Assert.StartsWith(examplesPrefix, row.SourceFile, StringComparison.Ordinal));
@@ -108,8 +120,28 @@ public class DogfoodAgreementTests
         Assert.Single(frameworkFailures);
         Assert.Single(cliFailures);
         Assert.Equal(cliFailures[0], frameworkFailures[0]);
-        Assert.True(_broken.CliExitCode != 0,
+        Assert.True(_broken.CliExitCode == 1,
             "the CLI must fail on a corpus that holds a false row:\n" + _broken.CliLog);
+    }
+
+    /// <summary>
+    /// The build checks sit beside the examples in TRX, and the diffs above
+    /// never see them. Each is pinned here by name, outcome and position, and
+    /// the summary counts them with the two examples.
+    /// </summary>
+    [Fact]
+    public void The_Broken_Corpus_Reports_Two_Build_Failures_Beside_Its_Examples()
+    {
+        var pricing = Path.Combine(_broken.ProjectDirectory, "Pricing.trulic");
+
+        Assert.Equal(
+            [
+                new BuildCheckRow(Broken.UncoveredBranch, "Failed", pricing, 18, 25),
+                new BuildCheckRow(Broken.SkippedMutation, "Failed", pricing, 15, 5),
+            ],
+            _broken.CliBuildChecks);
+        Assert.Equal(new TrxSummary("Failed", Total: 4, Passed: 1, Failed: 3, Error: 0, NotExecuted: 0), _broken.CliSummary);
+        AssertCountersMatchRows(_broken);
     }
 
     /// <summary>
@@ -192,6 +224,26 @@ public class DogfoodAgreementTests
         var run = await FrameworkRunAsync(corpus);
 
         AssertSameRows("verify rows", Named(corpus, run.EntryNames), run.Executed);
+    }
+
+    /// <summary>
+    /// The TRX summary counts the same rows, with the same outcomes, as the
+    /// examples and build checks the reader classified.
+    /// </summary>
+    private static void AssertCountersMatchRows(DogfoodCorpus corpus)
+    {
+        var summary = Assert.IsType<TrxSummary>(corpus.CliSummary);
+        int Count(string outcome) => corpus.CliOutcomes.Count(o => o == outcome);
+
+        Assert.Equal(
+            summary,
+            new TrxSummary(
+                summary.Outcome,
+                corpus.CliOutcomes.Count,
+                Count("Passed"),
+                Count("Failed"),
+                Count("Error"),
+                Count("NotExecuted")));
     }
 
     /// <summary>
