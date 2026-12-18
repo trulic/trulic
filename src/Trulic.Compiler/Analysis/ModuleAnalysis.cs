@@ -3168,14 +3168,14 @@ internal sealed class ModuleAnalysis
     public string BaseTypeName(string typeName, int maxDepth = 32) =>
         BaseTypeName(typeName, _module, maxDepth);
 
-    /// <summary>The spelling of the head <paramref name="type"/> rests on once every alias layer is left, read by
-    /// spelling as <see cref="BaseTypeName(TypeReferenceSyntax, int)"/> reads it.</summary>
-    /// <remarks>Known bug, kept on purpose so behavior does not change (#1651): this re-resolves the head's spelling by
-    /// name, in the module the type was written in or, for a type the compiler made, in this module, instead of
-    /// following the type's own alias chain. A made type whose spelling names another type here, such as an imported
-    /// alias's base shadowed by a local alias, reads that other type. To be fixed separately.</remarks>
+    /// <summary>The spelling of the head <paramref name="type"/> rests on once every alias layer is left. A declared
+    /// alias's chain starts at its declaration, so a same-named type of another module never takes a layer's place.</summary>
     public string BaseTypeName(BoundType type) =>
-        BaseTypeName(type.Name.Head, BoundTypeWrittenScopes.Of(type) ?? _module);
+        type.Identity is BoundTypeIdentity.Declared { ModuleName: var declaring, Name: var name }
+            && ModuleNamed(declaring) is { } scope
+            && DeclarationsOf(scope).OfType<TypeAliasDeclarationSyntax>().Any(alias => alias.Name == name)
+            ? BaseTypeName(name, scope)
+            : BaseTypeName(type.Name.Head, BoundTypeWrittenScopes.Of(type) ?? _module);
 
     public string BaseTypeName(Binding.ScopeType type) => type switch
     {

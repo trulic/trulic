@@ -1608,6 +1608,35 @@ public class CodeGenExecutionTests
             ListSlotElementGridTests.RunRows(
                 [UnrelatedTaxable.Replace("Currency: String", "Total: String"), ImportedTaxable, MappedInvoice]));
 
+    /// <summary>A union converts implicitly from a case type that is a shape, even when another module of the project
+    /// declares a trait of the same name (#1793). A trait case converts from no value, as C# allows no conversion from an
+    /// interface.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnionCase_ConvertsFromItsOwnCaseType_BesideAnUnimportedTraitOfTheSameName(bool collision)
+    {
+        const string billing = """
+            module Billing
+            trait Priced {
+              Total: Integer
+            }
+            shape Owner {
+              Total: Integer
+            }
+            union Holder(Owner, Priced, Integer)
+            """;
+        var assembly = CompileModulesToAssembly(collision
+            ? ["module Other\ntrait Owner {\n  Name: String\n}", billing]
+            : [billing]);
+        var holder = assembly.GetType("Billing.Holder")!;
+        var sources = holder.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(m => m.Name == "op_Implicit" && m.ReturnType == holder)
+            .Select(m => m.GetParameters().Single().ParameterType.Name)
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(["Int64", "Owner"], sources);
+    }
+
     [Fact]
     public void CrossModuleTrait_ShapeFromImportingModule_FlowsThroughTraitTypedFunction()
     {

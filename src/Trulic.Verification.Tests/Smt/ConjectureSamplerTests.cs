@@ -294,12 +294,10 @@ pure DoubleHalf(n: Integer): Rational
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
     }
 
-    /// <summary>Pins a known bug (#1651 review): the range of <c>other</c> is the parameter type of the imported
-    /// alias <c>Amount</c>, made where it is used, and its base is resolved by spelling in the module that uses it,
-    /// so the app's own <c>Basis</c> (a <c>String</c>) stands in for the library's <c>Integer</c> one and the claim
-    /// is refused. Fixing the bug flips this test on purpose.</summary>
+    /// <summary>The range of <c>other</c> is the parameter type of the imported alias <c>Amount</c>, made where it is
+    /// used. Its base is the library's <c>Integer</c>, not the app's own <c>Basis</c>, a <c>String</c> (#1793).</summary>
     [Fact]
-    public void Refuses_AnImportedAliasDomain_WhoseBaseIsShadowedHere_KnownBug()
+    public void Samples_AnImportedAliasDomain_WhoseBaseIsShadowedHere()
     {
         var library = TrulicParser.Parse("""
             module RelocatedLib
@@ -328,7 +326,7 @@ pure DoubleHalf(n: Integer): Rational
         var r = ConjectureSampler.Sample(
             fn.Forall[0], fn, hir, 0xC0FFEE, caseCount: 50);
 
-        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
     }
 
     [Fact]
