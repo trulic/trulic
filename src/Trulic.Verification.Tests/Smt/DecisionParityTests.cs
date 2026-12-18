@@ -278,6 +278,107 @@ public class DecisionParityTests
     }
 
     [Theory]
+    [InlineData("kg")]
+    [InlineData("weight")]
+    public void ARepeatedInputCanShadowTheFallback(string column)
+    {
+        var run = Check(SourceModule.Parse($$"""
+            module Audit.Bands
+            pure Fee(kg: Integer): Integer
+              verify "rates" { (19) == 5
+                (21) == 12 }
+            {
+              if (kg < 0) { return 0 }
+              let weight = kg
+              return table (kg, {{column}}) {
+                (< 20, _) => 5
+                (_, >= 20) => 12
+                (_, _) => 0
+              }
+            }
+            """));
+        AssertShadowedFallback(run);
+    }
+
+    [Fact]
+    public void APayloadCheckCanExcludeTheNecessaryFallback()
+    {
+        var run = Check(SourceModule.Parse("""
+            module Audit.Bands
+            error E { Negative }
+            type Count: Integer
+              check value >= 0 rejects E.Negative
+              verify "counts" {
+                (0) == 0
+                (-1) rejects E.Negative
+              }
+            union Holder {
+              Holds(Slot: Count)
+              Nothing
+            }
+            pure Fee(h: Holder): Integer
+              verify "rates" {
+                (Holder.Holds(0)) == 1
+                (Nothing) == 0
+              }
+            {
+              return match h {
+                Holds(w) => table (w) {
+                  (>= 0) => 1
+                  (_) => 0
+                }
+                _ => 0
+              }
+            }
+            """));
+        var reach = run.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability);
+        Assert.Equal(new[] { (VerificationState.Verified, true), (VerificationState.Verified, false) },
+            reach.Select(r => (r.State, r.Witness is not null)));
+    }
+
+    [Fact]
+    public void APatternBindingCanShadowTheFallback()
+    {
+        var run = Check(SourceModule.Parse("""
+            module Audit.Bands
+            union Holder {
+              Holds(Slot: Integer)
+              Nothing
+            }
+            pure Fee(h: Holder): Integer
+              verify "rates" {
+                (Holder.Holds(19)) == 5
+                (Holder.Holds(21)) == 12
+                (Holder.Holds(20)) == 12
+                (Nothing) == 0
+              }
+            {
+              let v = match h {
+                Holds(x) => x
+                _ => 0
+              }
+              return match h {
+                Holds(w) => table (w, v) {
+                  (< 20, _) => 5
+                  (_, >= 20) => 12
+                  (_, _) => 0
+                }
+                _ => 0
+              }
+            }
+            """));
+        AssertShadowedFallback(run);
+    }
+
+    private static void AssertShadowedFallback(ModuleVcGenerator.Output run)
+    {
+        var reach = run.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability).ToList();
+        Assert.Equal(new[] { VerificationState.Verified, VerificationState.Verified, VerificationState.Failed },
+            reach.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, reach[2].Reason);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void EarlierReturnMakesTheFirstArmUnreachable(bool table)

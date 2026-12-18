@@ -237,6 +237,7 @@ internal static class DecisionTableGenerator
             var constraints = new List<BoolExpr>();
             enc.CollectRefinements(columns, constraints);
             enc.CollectGuards(columns, site.Guards, lets, site.Scope, constraints);
+            var constrained = constraints.Count != 0;
             enc.CollectDomainAxioms(constraints);
             enc.CollectStringLengthFacts(columns, constraints);
             foreach (var c in constraints) solver.Assert(c);
@@ -250,6 +251,14 @@ internal static class DecisionTableGenerator
                     enc.RequireCompleteWitness();
                     return Verified(subject, ModuleVcClaim.DecisionTableReachability) with { Witness = enc.WitnessFrom(solver.Model, columns).Model };
                 case Status.UNSATISFIABLE:
+                    // Closure alone cannot rule out shadowing, for example when two columns read the same input.
+                    if (rowIndex > 0 && row.IsTrue && constrained
+                        && !hir.RemovableRows(table.Expression, [rowIndex]).Contains(rowIndex)
+                        && enc.CanMissEarlierRows(columns, prior))
+                        return Verified(subject, ModuleVcClaim.DecisionTableReachability) with
+                        {
+                            Message = "No admitted input selects this arm. The decision needs it to cover the full input domain.",
+                        };
                     return new VerificationResult(
                         EntryName: subject.EntryName,
                         SourceFile: subject.SourceFile,
@@ -382,6 +391,7 @@ internal static class DecisionTableGenerator
         private readonly BoundModule _hir;
         private readonly SmtExprEncoder _encoder;
         private bool _completeWitness;
+        private List<BoolExpr>? _definitions;
         private readonly List<(Column Column, Expr Value)> _hybridBindings = new();
         private readonly Dictionary<string, Expr> _witnessTerms = new(System.StringComparer.Ordinal);
 
@@ -393,6 +403,19 @@ internal static class DecisionTableGenerator
 
         public Status CheckWitness(BoundedSolver solver, IReadOnlyList<Column> columns) =>
             _encoder.CheckWitness(solver, _encoder.DomainAxioms, WitnessTerms(columns));
+
+        public bool CanMissEarlierRows(IReadOnlyList<Column> columns, BoolExpr prior)
+        {
+            // Drop input restrictions but keep the definitions that relate the columns.
+            var domain = new List<BoolExpr>();
+            if (_definitions is not null) domain.AddRange(_definitions);
+            domain.AddRange(_encoder.DomainWithoutProjectionChecks);
+            CollectStringLengthFacts(columns, domain);
+            using var solver = SolverBounds.NewSolver(_ctx);
+            foreach (var fact in domain) solver.Assert(fact);
+            solver.Assert(_ctx.MkNot(prior));
+            return _completeWitness && _encoder.CheckWitness(solver, domain, WitnessTerms(columns)) == Status.SATISFIABLE;
+        }
 
         public void RequireCompleteWitness()
         {
@@ -728,7 +751,11 @@ internal static class DecisionTableGenerator
                 catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException && !isColumn) { _completeWitness = false; return; }
                 finally { _encoder.TrimPath(depth); }
                 if (encoded.Sort == nameConst.Sort)
-                    into.Add(_ctx.MkEq(nameConst, encoded));
+                {
+                    var definition = _ctx.MkEq(nameConst, encoded);
+                    into.Add(definition);
+                    (_definitions ??= []).Add(definition);
+                }
                 else if (isColumn)
                     throw new EncoderUnknownException(
                         $"decision-table column '{name}' is a let-alias whose initializer encodes to sort " +
@@ -812,15 +839,19 @@ internal static class DecisionTableGenerator
             if (!env.TryGetValue(name, out var subject))
                 throw new EncoderUnknownException($"path subject `{name}` has no encoded input");
             var predicate = _encoder.PatternPredicate(pattern, subject, bindings);
+            var definesName = false;
             if (bind)
                 foreach (var (binding, value) in bindings)
                     if (env.TryGetValue(binding, out var known) && !known.Equals(value))
                     {
+                        definesName = true;
                         if (columns.TryGetValue(binding, out var hybrid) && hybrid.Kind == ColKind.StringHybrid)
                             _hybridBindings.Add((hybrid, value));
                         else
                             predicate = _ctx.MkAnd(predicate, _ctx.MkEq(known, value));
                     }
+            // The payload has this value only on the constructor that binds it.
+            if (definesName) (_definitions ??= []).Add(predicate);
             return predicate;
         }
 

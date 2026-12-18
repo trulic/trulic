@@ -6,6 +6,13 @@ amended: 2026-12-18
 
 # Whole-module verification conditions
 
+> **Amendment 2026-12-18 (#1913).** A check can exclude every input that would take a fallback.
+> The proof of a result still needs the patterns to cover the full domain. Removing the fallback can invalidate that proof.
+> This assumes that claims and mutation equivalence read a decision independently of the conditions on the path.
+> Keep [necessary fallbacks](../language-reference.md#473-semantics--tooling-guarantees) without credit for execution.
+> A blanket exception for wildcards would hide real shadowing, including two columns that read the same value.
+> A second check of first-match order costs a solver query only for a candidate that no admitted input selects.
+
 > **Amendment 2026-12-18 (#1872).** A fee rule with `< 20` and `> 20` could pass at 19 and 21 and throw at 20.
 > The same rule in a table exposed the gap. A witness disproves coverage even when infinitely many inputs have no result.
 > Require coverage of [admitted inputs](../language-reference.md#473-semantics--tooling-guarantees) for either spelling.

@@ -289,6 +289,50 @@ public class DeadOutcomeLiveTests
             """, Apply(DeadElse, edit));
     }
 
+    [Theory]
+    [InlineData("match n", "> 5", "> 3", "_")]
+    [InlineData("table (n)", "(> 5)", "(> 3)", "(_)")]
+    public async Task DeadArmFix_OffersOnlyTheMiddleArm(string decision, string first, string middle, string fallback)
+    {
+        var source = $$"""
+            module M
+
+            error E {
+                Small
+            }
+
+            pure Size(n: Integer): Integer
+                rejects E
+                check n > 10 rejects E.Small
+                verify "sizes" {
+                    (12) == 2
+                    (10) rejects E.Small
+                }
+                verify "always two" forall (n) where n > 10 {
+                    (n) == 2
+                }
+            {
+                return {{decision}} {
+                    {{first}} => 2
+                    {{middle}} => 1
+                    {{fallback}} => 0
+                }
+            }
+
+            """.ReplaceLineEndings("\n");
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+        var diagnostic = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
+            d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
+        Assert.Equal((19, 8), (diagnostic.Range.Start.Line, diagnostic.Range.Start.Character));
+        var action = Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator, Uri, diagnostic));
+        var edit = Assert.Single(action.Edit!.DocumentEdits()[DocumentUri.From(Uri)]);
+        Assert.Equal(source.Replace($"{middle} => 1", "", StringComparison.Ordinal), Apply(source, edit));
+    }
+
     [Fact]
     public async Task QuickFix_RemovesDeadMiddleThen_WithoutNestingTheRemainingChain()
     {

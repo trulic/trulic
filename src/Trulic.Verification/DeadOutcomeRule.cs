@@ -218,6 +218,10 @@ public static class DeadOutcomeRule
     {
         var key = outcome.Key;
         var site = new SourceLocation(key.Line, key.Column);
+        bool Removable(BoundExpr decision) => hir.Owning(decision).RemovableRows(decision,
+            dead.Where(k => k.Kind == key.Kind && k.Line == key.Line && k.Column == key.Column)
+                .Select(k => k.OutcomeId)).Contains(key.OutcomeId);
+
         switch (key.Kind)
         {
             case BranchSiteKind.If when sites.Ifs.TryGetValue(site, out var ifNode):
@@ -257,7 +261,8 @@ public static class DeadOutcomeRule
             {
                 if (key.OutcomeId >= match.Arms.Length
                     || !emitted.Matches.TryGetValue(site, out var normalizedMatch)
-                    || !LiveArms(normalizedMatch, hir).Any(a => a.Index == key.OutcomeId))
+                    || !LiveArms(normalizedMatch, hir).Any(a => a.Index == key.OutcomeId)
+                    || !Removable(match))
                     return null;
                 var arm = match.Arms[key.OutcomeId];
                 return (Report(fn.Name, arm.Location,
@@ -267,11 +272,9 @@ public static class DeadOutcomeRule
             case BranchSiteKind.Table when sites.Tables.TryGetValue(site, out var table):
             {
                 var owning = hir.Owning(table);
-                var deadRows = dead.Where(k => k.Kind == BranchSiteKind.Table && k.Line == key.Line && k.Column == key.Column)
-                    .Select(k => k.OutcomeId);
                 if (key.OutcomeId >= table.Rows.Length
                     || !owning.LiveRows(table).Any(r => r.Index == key.OutcomeId)
-                    || !owning.RemovableRows(table, deadRows).Contains(key.OutcomeId))
+                    || !Removable(table))
                     return null;
                 var row = table.Rows[key.OutcomeId];
                 return (Report(fn.Name, row.Location,

@@ -84,26 +84,32 @@ internal sealed partial class BoundModule
     /// <summary>As <see cref="ClosedByRows(BoundTable)"/>, read off the rows alone, with no analysis to type them.</summary>
     public static bool ClosedByRowsUntyped(BoundTable table) => ClosedByRows(table, analysis: null);
 
-    /// <summary>The rows of <paramref name="deadRows"/> that <paramref name="table"/> can lose while its rows still
-    /// close its inputs (<see cref="ClosedByRows(BoundTable)"/>), each checked in source order with the ones before it
-    /// gone. A row the closure needs stays, since without it a proved claim over the table is no longer read.</summary>
-    public MatchArmSubsumption.ReadOnlyIndexSet RemovableRows(BoundTable table, IEnumerable<int> deadRows)
+    /// <summary>Remove dead arms in source order only while the remaining patterns still close the input
+    /// domain that the proof encoder reads. A later arm can become necessary after an earlier removal.</summary>
+    public MatchArmSubsumption.ReadOnlyIndexSet RemovableRows(BoundExpr decision, IEnumerable<int> deadRows)
     {
         var removable = new HashSet<int>();
-        var closed = ClosedByRows(table);
+        var without = new MatchArmSubsumption.ReadOnlyIndexSet(removable);
+        var closed = ClosedWithout(decision, without);
         foreach (var row in deadRows.OrderBy(row => row))
         {
             removable.Add(row);
-            if (closed && !ClosedWithout(table, removable)) removable.Remove(row);
+            if (closed && !ClosedWithout(decision, without)) removable.Remove(row);
         }
-        return new MatchArmSubsumption.ReadOnlyIndexSet(removable);
+        return without;
     }
 
-    private bool ClosedWithout(BoundTable table, HashSet<int> without) =>
-        !table.Synthesized && SyntaxView.Of(table.Syntax) is TableExpressionSyntax written
-            ? MatchArmSubsumption.CoversResolvedInputs(written, Analysis, new MatchArmSubsumption.ReadOnlyIndexSet(without))
-            : table.Rows.Where((_, index) => !without.Contains(index))
-                .Any(row => row.Patterns.All(pattern => pattern is BoundWildcardPattern));
+    private bool ClosedWithout(BoundExpr decision, MatchArmSubsumption.ReadOnlyIndexSet without) => decision switch
+    {
+        BoundTable { View: TableExpressionSyntax table } =>
+            MatchArmSubsumption.CoversResolvedInputs(table, Analysis, without),
+        BoundTable table => table.Rows.Where((_, index) => !without.Contains(index))
+            .Any(row => row.Patterns.All(pattern => pattern is BoundWildcardPattern)),
+        BoundMatch { Handled: null, View: MatchExpressionSyntax syntax } match when match.Arms.All(a => a.Guard is null) =>
+            MatchArmSubsumption.ClosedByUnguardedArms(syntax, null, false,
+                subjectDomain: match.Decision.Coverage, analysis: Analysis, without: without),
+        _ => false,
+    };
 
     private static bool ClosedByRows(BoundTable table, ModuleAnalysis? analysis) =>
         !table.Synthesized && SyntaxView.Of(table.Syntax) is TableExpressionSyntax written

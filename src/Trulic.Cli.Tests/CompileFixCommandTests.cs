@@ -47,6 +47,62 @@ public sealed class CompileFixCommandTests : IDisposable
         CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
     [Theory]
+    [InlineData("match n", "> 5", "> 3", "_")]
+    [InlineData("table (n)", "(> 5)", "(> 3)", "(_)")]
+    public void DeadArmFix_PreservesTheProofAndPassesTheBuild(string decision, string first, string middle, string fallback)
+    {
+        Write("trulic.json", "{}");
+        var source = $$"""
+            module Example.Size
+
+            error E {
+                Small
+            }
+
+            pure Size(n: Integer): Integer
+                rejects E
+                check n > 10 rejects E.Small
+                verify "sizes" {
+                    (12) == 2
+                    (10) rejects E.Small
+                }
+                verify "always two" forall (n) where n > 10 {
+                    (n) == 2
+                }
+            {
+                return {{decision}} {
+                    {{first}} => 2
+                    {{middle}} => 1
+                    {{fallback}} => 0
+                }
+            }
+
+            """.ReplaceLineEndings("\n");
+        var path = Write("Size.trulic", source);
+        Assert.Equal(0, RunFix().ExitCode);
+        var fixedSource = File.ReadAllText(path);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile", "-v");
+        Assert.True(exit == 0, output);
+        Assert.Equal(["Build passed."], CliCommandHarness.DiagnosticsAndVerdict(output));
+        var lines = output.ReplaceLineEndings("\n").Split('\n');
+        Assert.Equal("  PASS Size.trulic(14,5) forall_Size_always_two",
+            Assert.Single(lines, line => line.Contains("forall_Size_", StringComparison.Ordinal)));
+        Assert.Equal("       No admitted input selects this arm. The decision needs it to cover the full input domain.",
+            Assert.Single(lines, line => line.Contains("No admitted input", StringComparison.Ordinal)));
+        using var report = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
+        var measured = report.RootElement.GetProperty("Declarations").GetProperty("Example.Size.Size");
+        Assert.Equal(3, measured.GetProperty("Variants").GetInt32());
+        Assert.Equal(new[] { "DistinguishedByRowFailure", "DistinguishedByRowFailure", "EquivalentProved" },
+            measured.GetProperty("Details").EnumerateArray().Select(detail => detail.GetProperty("Verdict").GetString()));
+        Assert.Empty(measured.GetProperty("Survivors").EnumerateArray());
+        Assert.Equal(source.Replace($"        {middle} => 1", "", StringComparison.Ordinal), fixedSource);
+        Assert.Equal(0, RunFix().ExitCode);
+        Assert.Equal(fixedSource, File.ReadAllText(path));
+        Assert.Equal(0, RunFix("--check").ExitCode);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]

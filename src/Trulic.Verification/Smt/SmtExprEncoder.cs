@@ -26,6 +26,18 @@ internal sealed class SmtExprEncoder
 
     public IReadOnlyList<BoolExpr> DomainAxioms => _domainAxioms;
 
+    // A check can repeat a representation bound. Omit only the occurrence that came from the check.
+    private HashSet<int>? _projectionCheckIndices;
+
+    internal IEnumerable<BoolExpr> DomainWithoutProjectionChecks => _projectionCheckIndices is { } checks
+        ? _domainAxioms.Where((_, i) => !checks.Contains(i)) : _domainAxioms;
+
+    private void AddProjectionCheck(BoolExpr axiom)
+    {
+        (_projectionCheckIndices ??= []).Add(_domainAxioms.Count);
+        _domainAxioms.Add(axiom);
+    }
+
     private readonly List<ArithExpr> _decimalInputs = new();
     private readonly HashSet<Expr> _decimalInputSeen = new();
 
@@ -1444,11 +1456,11 @@ internal sealed class SmtExprEncoder
                             throw new EncoderUnknownException(
                                 $"`check` on the type of `{describedMember}` did not encode as Boolean");
                         }
-                        _domainAxioms.Add(axiom);
+                        AddProjectionCheck(axiom);
                     }
                     for (int i = checkMark; i < _overflowObligations.Count; i++)
                     {
-                        _domainAxioms.Add(InRange(_overflowObligations[i]));
+                        AddProjectionCheck(InRange(_overflowObligations[i]));
                     }
                 }
                 finally

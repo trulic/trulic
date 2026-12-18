@@ -179,7 +179,7 @@ What establishes that a decision outcome of a reported owner is exercised, stron
 _Avoid_: coverage percentage, proof coverage.
 
 **Dead outcome**:
-A decision outcome Z3 proves no legal input reaches under the [owner and entry-domain rule](docs/language-reference.md#outcome-owners-and-entry-domains). It is reported as `TRULIC3022` and removed by `trulic compile fix` where the result still analyzes. An outcome the solver cannot decide stays owed.
+A decision outcome Z3 proves no legal input reaches under the [owner and entry-domain rule](docs/language-reference.md#outcome-owners-and-entry-domains). The verifier reports `TRULIC3022` and `trulic compile fix` removes the outcome where the result still analyzes. Both keep the [arms a proof needs](docs/language-reference.md#473-semantics--tooling-guarantees). An outcome the solver cannot decide stays owed.
 _Avoid_: unreachable branch (unqualified), unused arm.
 
 **Domain pattern** (also **template**):
