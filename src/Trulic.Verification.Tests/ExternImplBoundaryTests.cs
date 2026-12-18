@@ -346,7 +346,7 @@ public sealed class ExternImplBoundaryTests : IDisposable
             cacheRoot: null,
             config: Trulic.Compiler.Config.TrulicProjectConfig.Empty,
             configDirectory: _tempDir,
-            verifiedProofQuerySink: null,
+            proofClaimSink: null,
             cancellationToken: default,
             execute: false);
 

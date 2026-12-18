@@ -359,16 +359,23 @@ The README module is the smallest worked case: `AmountDue` keeps its two rows, g
 
 ### Checked proof artifacts
 
-Use `trulic compile --report proofs=<DIR>` when an audit needs the exact SMT
-query, the Z3 proof log, and its check result. The report holds artifacts only
-for verified proof claims and bypasses cached proof results. A requested
-artifact failure makes the build fail separately from the verification
-verdict.
+Run `trulic compile --report proofs=proofs` for the canonical SMT query,
+its Z3 proof log and the check result. Keep the export outside `docs/generated/`.
 
-The check is Z3 self-validation. It covers the primary proof query and does not
-cover the separate defect-freedom solve. It does not change the meaning of
-`Verified`. [ADR-0035](adr/0035-opt-in-z3-proof-artifacts.md) defines the format,
-the trust boundary, and the measured cost.
+1. Open `proofs/trulic-proofs/current.json`. Match `buildId` to the ID that the
+   command prints and `sourceDigest` to the guide's revision. Without a match,
+   use no proof for this build.
+2. Check `buildStatus`. A failed build can still prove a different claim.
+   A sampled, skipped, refused, failed or unverified claim has no artifact.
+3. For each artifact, open `<buildId>/<artifact.directory>/` beside the
+   manifest. Check the three files against `artifact.sha256`. Treat all
+   unlisted files as historical or incomplete.
+
+The [manifest schema](spec/proof-manifest.schema.json) describes the fields.
+A request with no eligible proof fails and still lists the outcomes.
+The export bypasses the proof cache. Z3 checks its own log for the primary
+query only. [ADR-0035](adr/0035-opt-in-z3-proof-artifacts.md) explains the
+assumptions, the separate defect-freedom check and the limits of this evidence.
 
 ## 8. State Machines
 

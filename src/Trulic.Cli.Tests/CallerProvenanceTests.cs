@@ -93,8 +93,8 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
                 Assert.Equal(lib, File.ReadAllText(libPath));
                 if (proofs)
                 {
-                    var directory = Assert.Single(Directory.GetDirectories(output));
-                    Assert.Matches(@"^Gate-Proof-Identity-law-[0-9a-f]{16}-[0-9a-f]{32}$", Path.GetFileName(directory));
+                    var manifest = ProofArtifactCommandTests.ReadCurrent(output, "failed");
+                    var directory = Assert.Single(ProofArtifactCommandTests.ArtifactDirectories(output, manifest));
                     var artifacts = Directory.GetFiles(directory).ToDictionary(p => Path.GetFileName(p)!, File.ReadAllText, StringComparer.Ordinal);
                     Assert.Equal(new[] { "check-result.json", "proof.smt2", "query.smt2" }, artifacts.Keys.Order(StringComparer.Ordinal));
                     using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));

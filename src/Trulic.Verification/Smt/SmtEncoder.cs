@@ -194,7 +194,7 @@ internal sealed partial class SmtEncoder : IDisposable
     internal DischargeResult Discharge(
         BoundForall proof,
         bool collectProofEvidence = false,
-        Action<string>? captureVerifiedQuery = null)
+        Action<PrimaryProofQuery>? captureVerifiedQuery = null)
     {
         ArgumentNullException.ThrowIfNull(proof);
 
@@ -274,7 +274,7 @@ internal sealed partial class SmtEncoder : IDisposable
     private DischargeResult DischargeInternal(
         BoundForall proof,
         bool collectProofEvidence,
-        Action<string>? captureVerifiedQuery)
+        Action<PrimaryProofQuery>? captureVerifiedQuery)
     {
         _calleeCheckAssumptions.Clear();
         _calleeCheckEvidence.Clear();
@@ -407,7 +407,7 @@ internal sealed partial class SmtEncoder : IDisposable
         int globalObEnd,
         bool collectProofEvidence,
         string? primaryQuery,
-        Action<string>? captureVerifiedQuery,
+        Action<PrimaryProofQuery>? captureVerifiedQuery,
         Expr[] evaluations,
         Func<RemoteModel, string?, DischargeResult> counterexample)
     {
@@ -431,7 +431,15 @@ internal sealed partial class SmtEncoder : IDisposable
                         r.Column)).ToList()))
                 : null);
         if (primaryQuery is not null)
-            captureVerifiedQuery!(primaryQuery);
+        {
+            static string Digest(BoolExpr expression) =>
+                Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(SmtLib2Emitter.EmitExpr(expression))));
+
+            captureVerifiedQuery!(new PrimaryProofQuery(primaryQuery, new QueryAssumptions(
+                [.. assumptions.Select(Digest)],
+                [.. rows.Select(row => new RowAssumptions(row.Line, row.Column, [.. row.Assumptions.Select(Digest)]))])));
+        }
         return result;
     }
 

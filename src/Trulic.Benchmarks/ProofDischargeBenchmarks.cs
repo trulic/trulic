@@ -68,7 +68,7 @@ public class ProofDischargeBenchmarks : IDisposable
         var pipelineDirectory = Path.Combine(_cacheParentDir, "pipeline");
         Directory.CreateDirectory(pipelineDirectory);
         File.WriteAllText(Path.Combine(pipelineDirectory, "proofs.trulic"), ExportedProofModuleSource);
-        var capturedQueries = new List<VerifiedProofQuery>();
+        var capturedQueries = new List<ProofExportClaim>();
         var captureRun = VerifyRunner.RunWithProofQueries(
             Directory.GetFiles(pipelineDirectory, "*.trulic"), config: null, configDirectory: null,
             capturedQueries.Add, CancellationToken.None);
@@ -80,9 +80,10 @@ public class ProofDischargeBenchmarks : IDisposable
                 $"{result.EntryName}: {result.State}"));
         foreach (var captured in capturedQueries)
         {
+            if (captured.Query is null) continue;
             var key = $"{captured.FunctionName}/{captured.ProofName}";
             var path = Path.Combine(_cacheParentDir, $"query-{captured.ClaimKey:x16}.smt2");
-            File.WriteAllText(path, captured.SmtQuery);
+            File.WriteAllText(path, captured.Query.SmtQuery);
             _exportedQueries.Add(key, path);
         }
         _proofLogGenerator = new ProofLogGenerator(

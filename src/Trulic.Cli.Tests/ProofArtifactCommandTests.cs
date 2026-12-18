@@ -1,3 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
+using Trulic.Cli.Build;
+using Trulic.Verification;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Json.Schema;
@@ -75,7 +79,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.Contains("Checked proof artifacts written", output, StringComparison.Ordinal);
-        var directories = Directory.GetDirectories(outputDirectory);
+        var directories = ArtifactDirectories(outputDirectory, ReadCurrent(outputDirectory, "passed"));
         Assert.Equal(3, directories.Length);
 
         var expectedFunctions = new[] { "DecimalIdentity", "IntegerIdentity", "MultirowIdentity" };
@@ -128,7 +132,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
             _workspace, "compile", "--report", $"proofs={outputDirectory}");
 
         Assert.True(exit == 0, output);
-        var resultPath = Assert.Single(Directory.GetFiles(outputDirectory, "check-result.json", SearchOption.AllDirectories));
+        var resultPath = Path.Combine(Assert.Single(ArtifactDirectories(outputDirectory, ReadCurrent(outputDirectory, "passed"))), "check-result.json");
         var result = JsonNode.Parse(File.ReadAllText(resultPath))!.AsObject();
         Assert.Equal("Checked", result["status"]!.GetValue<string>());
         Assert.Equal("Test.Quarter", result["module"]!.GetValue<string>());
@@ -154,7 +158,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
         // The claims passed; only the artifact failed, and that fails the build.
         Assert.DoesNotContain("FAIL", output, StringComparison.Ordinal);
         Assert.Contains("Build failed.", output, StringComparison.Ordinal);
-        Assert.Empty(Directory.GetDirectories(outputDirectory));
+        Assert.Empty(ReadCurrent(outputDirectory, "failed")["claims"]!.AsArray());
     }
 
     [Fact]
@@ -209,6 +213,281 @@ public sealed class ProofArtifactCommandTests : IDisposable
         var changelog = File.ReadAllText(Path.Combine(
             AppContext.BaseDirectory, "spec", "proof-check-result.CHANGELOG.md"));
         Assert.Contains("## 0.1", changelog, StringComparison.Ordinal);
+    }
+
+    private const string Rates = """
+        module Shipping.Rates
+
+        pure Fee(kg: Integer): Integer
+            verify "rates" {
+                (10) == 5
+                (20) == 5
+                (30) == 12
+            }
+            verify "price" forall (kg) {
+                (kg) == (kg <= 20 ? 5 : 12)
+            }
+        {
+            return kg > 20 ? 12 : 5
+        }
+
+        pure Net(n: Integer): Integer
+            verify "one" {
+                (1) == 1
+            }
+            verify "same" forall (n) {
+                (n) == n
+            }
+        {
+            return n
+        }
+        """;
+
+    [Fact]
+    public void ReusedExportMatchesFreshAfterRefactorFailureAndRemoval()
+    {
+        var reused = Path.Combine(_workspace, "proofs");
+        Directory.CreateDirectory(reused);
+        var other = Path.Combine(reused, "notes.txt");
+        File.WriteAllText(other, "keep");
+
+        File.WriteAllText(Path.Combine(_workspace, "trulic.json"), """{ "docs": { "formats": ["json"] } }""");
+        var builds = new HashSet<string>();
+        var revisions = new HashSet<string>();
+        void Compare(string rates, int exit, params string[] expected)
+        {
+            WriteSource(rates);
+            JsonObject Export(string directory)
+            {
+                var result = CliCommandHarness.RunIn<CompileCommand>(_workspace, "compile", "--report", "proofs=" + directory);
+                Assert.True(result.ExitCode == exit, result.Output);
+                var manifest = ReadCurrent(directory, exit == 0 ? "passed" : "failed");
+                Assert.True(builds.Add(manifest["buildId"]!.GetValue<string>()));
+                manifest.Remove("buildId");
+                var guide = JsonNode.Parse(File.ReadAllText(Path.Combine(_workspace, "docs", "generated", "docs.json")))!;
+                Assert.Equal(guide["revision"]!["sourceDigest"]!.ToString(), manifest["sourceDigest"]!.ToString());
+                Assert.Equal(expected, manifest["claims"]!.AsArray().Select(c => $"{c!["proof"]}:{c["outcome"]!["kind"]}"));
+                return manifest;
+            }
+
+            var fresh = Export(Path.Combine(_workspace, Guid.NewGuid().ToString("N")));
+            Assert.True(revisions.Add(fresh["sourceDigest"]!.ToString()));
+            Assert.Equal(fresh.ToJsonString(), Export(reused).ToJsonString());
+            Assert.Equal("keep", File.ReadAllText(other));
+        }
+
+        Compare(Rates, 0, "price:proven", "same:proven");
+        var first = ReadCurrent(reused, "passed");
+        File.WriteAllText(Path.Combine(_workspace, "Limits.trulic"), """
+            module Shipping.Limits
+
+            pure Limit(): Integer
+                verify "shipping limit" { () == 20 }
+            {
+                return 20
+            }
+            """);
+        var refactor = Rates.Replace("module Shipping.Rates", "module Shipping.Rates\nimport Shipping.Limits", StringComparison.Ordinal)
+            .Replace("kg > 20", "kg > Limit()", StringComparison.Ordinal);
+        Compare(refactor, 0, "price:sampled", "same:proven");
+        var sampled = ReadCurrent(reused, "passed")["claims"]![0]!;
+        Assert.Equal(200, sampled["outcome"]!["cases"]!.GetValue<int>());
+        Compare(refactor.Replace("kg >", "kg >=", StringComparison.Ordinal), 1, "price:skipped", "same:proven");
+        Compare(refactor[..refactor.IndexOf("pure Net", StringComparison.Ordinal)], 1, "price:sampled");
+        Assert.All(ArtifactDirectories(reused, first), path => Assert.True(Directory.Exists(path)));
+        Compare(Rates[..Rates.IndexOf("    verify \"price", StringComparison.Ordinal)] + "{ return kg > 20 ? 12 : 5 }", 1);
+    }
+
+    internal static string[] ArtifactDirectories(string directory, JsonObject manifest) =>
+        [.. manifest["claims"]!.AsArray().Select(c => c!["artifact"]).OfType<JsonObject>()
+            .Select(a => Path.Combine(directory, "trulic-proofs", manifest["buildId"]!.ToString(), a["directory"]!.ToString()))];
+
+    internal static JsonObject ReadCurrent(string directory, string status)
+    {
+        var root = Path.Combine(directory, "trulic-proofs");
+        var bytes = File.ReadAllBytes(Path.Combine(root, "current.json"));
+        var manifest = JsonNode.Parse(bytes)!.AsObject();
+        var schema = JsonSchema.FromText(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "spec", "proof-manifest.schema.json")));
+        var evaluation = schema.Evaluate(manifest, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        Assert.True(evaluation.IsValid, evaluation.ToString());
+        Assert.Equal(status, manifest["buildStatus"]!.ToString());
+        Assert.Equal(TrulicVersion.ProofCacheKey, manifest["toolchain"]!.ToString());
+        Assert.Equal(typeof(Microsoft.Z3.Context).Assembly.GetName().Version!.ToString(), manifest["z3Version"]!.ToString());
+        var run = Path.Combine(root, manifest["buildId"]!.ToString());
+        Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(run, "manifest.json")));
+        Assert.Equal(ArtifactDirectories(directory, manifest), Directory.GetDirectories(run).Order(StringComparer.Ordinal));
+        foreach (var claim in manifest["claims"]!.AsArray())
+        {
+            if (claim!["artifact"] is not JsonObject artifact) continue;
+            var folder = Path.Combine(run, artifact["directory"]!.ToString());
+            Assert.EndsWith("-" + claim["claimKey"], folder, StringComparison.Ordinal);
+            var hashes = artifact["sha256"]!.AsObject();
+            Assert.Equal(hashes.Select(pair => pair.Key).Order(StringComparer.Ordinal),
+                Directory.GetFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+            foreach (var (file, digest) in hashes)
+                Assert.Equal(digest!.ToString(), Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(folder, file)))));
+            var check = JsonNode.Parse(File.ReadAllBytes(Path.Combine(folder, "check-result.json")))!;
+            Assert.Equal("Checked", check["status"]!.ToString());
+            foreach (var field in new[] { "module", "function", "proof" })
+                Assert.Equal(claim[field]!.ToString(), check[field]!.ToString());
+        }
+        return manifest;
+    }
+
+    [Fact]
+    public void InterruptedPublicationAndAbortLeaveNoCurrentProof()
+    {
+        WriteSource(Rates);
+        var directory = Path.Combine(_workspace, "proofs");
+        var current = Path.Combine(directory, "trulic-proofs", "current.json");
+        string[] args = ["--report", "proofs=" + directory];
+        Assert.Equal(0, CliCommandHarness.RunIn<CompileCommand>(_workspace, "compile", args).ExitCode);
+        var history = ReadCurrent(directory, "passed");
+        using var cancellation = new CancellationTokenSource();
+        using (DocsOutput.Override(new DocsOutputHooks(MoveStaging: (from, to) =>
+        {
+            Assert.False(File.Exists(current));
+            Directory.Move(from, to);
+            cancellation.Cancel();
+        })))
+        {
+            var result = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(_workspace, "compile", args, cancellation.Token);
+            Assert.Equal(CompileCommand.CancelledExitCode, result.ExitCode);
+        }
+        Assert.False(File.Exists(current));
+        Assert.All(ArtifactDirectories(directory, history), path => Assert.True(Directory.Exists(path)));
+        Assert.Equal(0, CliCommandHarness.RunIn<CompileCommand>(_workspace, "compile", args).ExitCode);
+        WriteSource("module Broken\npure");
+        Assert.Equal(1, CliCommandHarness.RunIn<CompileCommand>(_workspace, "compile", args).ExitCode);
+        Assert.False(File.Exists(current));
+    }
+
+    [Fact]
+    public void QueryAssumptionsFollowTheirScopesAndCapturePreservesTheVerdict()
+    {
+        const string source = """
+            module Test.Conditions
+
+            error Bad { Negative }
+
+            pure Net(n: Integer): Integer
+                rejects Bad
+                check n >= 0 rejects Bad.Negative
+                verify "rates" {
+                    (0) == 0
+                    (1) == 1
+                    (-1) rejects Bad.Negative
+                }
+                verify "same" forall (n) where n < 99 {
+                    (n) == n
+                }
+            {
+                return n
+            }
+            """;
+        var directory = Path.Combine(_workspace, "proofs");
+        static string Hash(string expression) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(expression)));
+        foreach (var limit in new[] { "99", "98" })
+        {
+            WriteSource(source.Replace("99", limit, StringComparison.Ordinal));
+            var paths = Directory.GetFiles(_workspace, "*.trulic");
+            var plain = VerifyRunner.RunFiles(paths);
+            var captured = VerifyRunner.RunWithProofQueries(paths, null, null, _ => { }, CancellationToken.None);
+            Assert.Equal(plain.Diagnostics, captured.Diagnostics);
+            Assert.Equal(plain.Results, captured.Results);
+            var exported = CliCommandHarness.RunIn<CompileCommand>(_workspace, "compile", "--verbose", "--report", "proofs=" + directory);
+            Assert.True(exported.ExitCode == 0, exported.Output);
+            var manifest = ReadCurrent(directory, "passed");
+            var claim = Assert.Single(manifest["claims"]!.AsArray())!;
+            Assert.Equal(("Test.Conditions", "Net", "same", 13, 5), (claim["module"]!.ToString(), claim["function"]!.ToString(),
+                claim["proof"]!.ToString(), claim["line"]!.GetValue<int>(), claim["column"]!.GetValue<int>()));
+            var assumptions = claim["artifact"]!["assumptions"]!;
+            Assert.Equal(Hash($"(< n {limit})"), Assert.Single(assumptions["global"]!.AsArray())!.ToString());
+            var row = Assert.Single(assumptions["rows"]!.AsArray())!;
+            Assert.Equal((14, 9), (row["line"]!.GetValue<int>(), row["column"]!.GetValue<int>()));
+            Assert.Equal(Hash("(>= n 0)"), Assert.Single(row["digests"]!.AsArray())!.ToString());
+        }
+    }
+
+    [Fact]
+    public void WorkspaceIncludesEveryVerdictAndOnlyCheckedFiles()
+    {
+        File.WriteAllText(Path.Combine(_workspace, "trulic.json"), """
+            { "projects": ["Rates", "Other"], "docs": { "formats": ["json"] } }
+            """);
+        var rates = CliCommandHarness.MakeRoot(Path.Combine(_workspace, "Rates"));
+        var other = CliCommandHarness.MakeRoot(Path.Combine(_workspace, "Other"));
+        File.WriteAllText(Path.Combine(rates, "Rates.trulic"), Rates.Replace("(n) == n", "(n) == 2", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(other, "Other.trulic"), """
+            module Test.Other
+
+            pure Wrap(n: Integer): List<Integer>
+              verify "wraps" { (5) == [5] }
+              verify "a list" forall (n) { (n) == [n] }
+            {
+              return [n]
+            }
+
+            pure Half(n: Decimal, note: String): Rational
+              verify "concrete case" { (11.23, "a") == 5.62 }
+              verify "no draw" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
+                (n, note) == n / 2.0 rounded HalfUp to 2
+              }
+            {
+              return n / 2.0 rounded HalfUp to 2
+            }
+            shape SampleScope { Values: List<Integer> }
+            """);
+        var directory = Path.Combine(_workspace, "proofs");
+        var result = CliCommandHarness.RunIn<CompileCommand>(_workspace, "compile", "--report", "proofs=" + directory);
+        Assert.True(result.ExitCode == 1, result.Output);
+        var manifest = ReadCurrent(directory, "failed");
+        var guide = JsonNode.Parse(File.ReadAllText(Path.Combine(_workspace, "docs", "generated", "docs.json")))!;
+        Assert.Equal(guide["revision"]!["sourceDigest"]!.ToString(), manifest["sourceDigest"]!.ToString());
+        Assert.Equal(new[] { "price:proven", "same:failed", "a list:unverified", "no draw:refused" },
+            manifest["claims"]!.AsArray().Select(c => $"{c!["proof"]}:{c["outcome"]!["kind"]}"));
+        Assert.Single(ArtifactDirectories(directory, manifest));
+    }
+
+    [Fact]
+    public void PublicationFailureDoesNotRestoreThePreviousRunOrReplaceAnUnrelatedFile()
+    {
+        WriteSource(Rates);
+        var directory = Path.Combine(_workspace, "proofs");
+        var current = Path.Combine(directory, "trulic-proofs", "current.json");
+        (int ExitCode, string Output) Export() =>
+            CliCommandHarness.RunIn<CompileCommand>(_workspace, "compile", "--report", "proofs=" + directory);
+
+        Assert.Equal(0, Export().ExitCode);
+        var first = ReadCurrent(directory, "passed");
+        using (DocsOutput.Override(new DocsOutputHooks(MoveStaging: (from, to) =>
+        {
+            Directory.Move(from, to);
+            File.WriteAllText(current, "unrelated");
+        })))
+        {
+            var failure = Export();
+            Assert.Equal(1, failure.ExitCode);
+            Assert.Contains("Proof artifact failed:", failure.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Checked proof artifacts written", failure.Output, StringComparison.Ordinal);
+        }
+        Assert.Equal(1, Export().ExitCode);
+        Assert.Equal("unrelated", File.ReadAllText(current));
+        Assert.All(ArtifactDirectories(directory, first), path => Assert.True(Directory.Exists(path)));
+    }
+
+    [Fact]
+    public void ProofDirectoryCannotBeInsideTheGuideThatTheBuildReplaces()
+    {
+        WriteSource(Rates);
+        var directory = Path.Combine(_workspace, "docs", "generated", "proofs");
+        Directory.CreateDirectory(directory);
+        var notes = Path.Combine(directory, "notes.txt");
+        File.WriteAllText(notes, "keep");
+        var result = CliCommandHarness.RunIn<CompileCommand>(_workspace, "compile", "--report", "proofs=" + directory);
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Proof artifact failed:", result.Output, StringComparison.Ordinal);
+        Assert.Equal("keep", File.ReadAllText(notes));
     }
 
     private void WriteSource(string source) =>

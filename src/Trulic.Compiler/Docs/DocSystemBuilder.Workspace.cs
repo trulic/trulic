@@ -6,6 +6,8 @@ public sealed record DocMemberBuild(string Project, DocBuild Build);
 
 public static partial class DocSystemBuilder
 {
+    public static string WorkspaceSourceDigest(IEnumerable<string> memberDigests) => HashStrings(memberDigests);
+
     /// <summary>The docs of a workspace (ADR-0050): every member's modules as the member's own build rendered them,
     /// each with the member that declares it, and the links one member's modules make to another's. A module name
     /// is unique in a workspace, so a module keys its links.</summary>
@@ -44,7 +46,7 @@ public static partial class DocSystemBuilder
         DocRevision? mergedRevision = revisions.Count == 0
             ? null
             : new DocRevision(
-                HashStrings(revisions.Select(r => r!.SourceDigest)),
+                WorkspaceSourceDigest(revisions.Select(r => r!.SourceDigest)),
                 HashStrings(revisions.Select(r => r!.LogicDigest)),
                 revisions[0]!.Toolchain,
                 revisions.All(r => r!.EvidenceRevision is not null)

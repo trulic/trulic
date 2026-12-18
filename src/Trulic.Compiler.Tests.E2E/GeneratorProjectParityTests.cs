@@ -371,7 +371,7 @@ public sealed class GeneratorProjectParityTests : IDisposable
             .Select(path => ParsedSource.Parse(path, File.ReadAllText(path)))
             .ToList();
         var run = VerifyRunner.RunParsed(
-            sources, cacheRoot: null, root.Config, root.Directory, verifiedProofQuerySink: null,
+            sources, cacheRoot: null, root.Config, root.Directory, proofClaimSink: null,
             CancellationToken.None, execute: false, projects);
         findings.AddRange(TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, root.Config)
             .Select(md => Of(md.Diagnostic, md.ModuleName is not null && run.ModuleFiles.TryGetValue(md.ModuleName, out var file) ? file : null)));

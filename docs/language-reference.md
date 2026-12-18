@@ -9621,8 +9621,9 @@ A `forall` block can supply outcome evidence under §6.6.1. It does not replace 
 ### 6.9.5 Checked proof artifacts
 
 `trulic compile --report proofs=<DIR>` can preserve the canonical primary SMT
-query, its Z3 proof log, and a check result for each proven claim. This opt-in
-artifact covers the claim query. It does not cover the separate defect-freedom
+query, its Z3 proof log, and a check result for each proven claim. Only the
+[manifest for this build](usage-guide.md#checked-proof-artifacts) identifies
+the current proofs. This opt-in artifact covers the claim query. It does not cover the separate defect-freedom
 solve and does not strengthen the `Verified` verdict.
 [ADR-0035](adr/0035-opt-in-z3-proof-artifacts.md) defines the format and trust
 boundary.
