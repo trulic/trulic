@@ -66,7 +66,7 @@ public static class ProofConjectureDispatcher
         CancellationToken cancellationToken = default)
         => RunCore(
             modules, modulePaths, cache, targetHashes, limitToModules,
-            collectProofEvidence, verifiedProofQuerySink: null, maxParallelSmt, skipTargets, cancellationToken);
+            collectProofEvidence, proofClaimSink: null, maxParallelSmt, skipTargets, cancellationToken);
 
     internal static Output RunWithProofQueries(
         IReadOnlyList<ParsedModule> modules,
@@ -74,14 +74,14 @@ public static class ProofConjectureDispatcher
         ProofCache? cache,
         IReadOnlyDictionary<string, ulong>? targetHashes,
         bool collectProofEvidence,
-        Action<VerifiedProofQuery> verifiedProofQuerySink,
+        Action<ProofExportClaim> proofClaimSink,
         int maxParallelSmt = 1,
         IReadOnlySet<string>? skipTargets = null,
         IReadOnlySet<string>? limitToModules = null,
         CancellationToken cancellationToken = default)
         => RunCore(
             modules, modulePaths, cache, targetHashes, limitToModules,
-            collectProofEvidence, verifiedProofQuerySink, maxParallelSmt, skipTargets, cancellationToken);
+            collectProofEvidence, proofClaimSink, maxParallelSmt, skipTargets, cancellationToken);
 
     internal static Output RunForTarget(
         IReadOnlyList<ParsedModule> modules,
@@ -93,7 +93,7 @@ public static class ProofConjectureDispatcher
         => RunCore(
             modules, modulePaths, cache: null, targetHashes,
             limitToModules: new HashSet<string>(StringComparer.Ordinal) { moduleName },
-            collectProofEvidence: false, verifiedProofQuerySink: null, maxParallelSmt: 1,
+            collectProofEvidence: false, proofClaimSink: null, maxParallelSmt: 1,
             skipTargets: null, cancellationToken, limitToTarget: $"{moduleName}.{targetName}");
 
     private static Output RunCore(
@@ -103,7 +103,7 @@ public static class ProofConjectureDispatcher
         IReadOnlyDictionary<string, ulong>? targetHashes,
         IReadOnlySet<string>? limitToModules,
         bool collectProofEvidence,
-        Action<VerifiedProofQuery>? verifiedProofQuerySink,
+        Action<ProofExportClaim>? proofClaimSink,
         int maxParallelSmt,
         IReadOnlySet<string>? skipTargets,
         CancellationToken cancellationToken,
@@ -199,6 +199,9 @@ public static class ProofConjectureDispatcher
                     moduleClaimKeys.Add(claimKey);
                     if (skipTargets?.Contains(targetFunction) == true)
                     {
+                        proofClaimSink?.Invoke(new ProofExportClaim(
+                            hir.Name, owner, source.Name, claimKey, source.Location.Line, source.Location.Column,
+                            new Compiler.Docs.ClaimResult.Skipped(), null));
                         skipped.Add(new SkippedClaim(
                             entryName, targetFunction, RuntimeClaimKind.Forall, sourceFile,
                             source.Location.Line, source.Location.Column));
@@ -206,7 +209,7 @@ public static class ProofConjectureDispatcher
                     }
 
                     CachedClaim? hit = null;
-                    if (verifiedProofQuerySink is null
+                    if (proofClaimSink is null
                         && cache is not null
                         && cache.TryGetClaim(hir.Name, claimKey, out var cached)
                         && (!collectProofEvidence
@@ -239,7 +242,7 @@ public static class ProofConjectureDispatcher
                             capturedSource.Name, VerifiedProofQuery: null, WasMiss: true)
                         : () => DischargeForall(
                             capturedBlock, capturedFn, hir, externTaint,
-                            collectProofEvidence, verifiedProofQuerySink is not null, seed,
+                            collectProofEvidence, proofClaimSink is not null, seed,
                             entryName, sourceFile, targetFunction);
                     work.Add(new ClaimWork(
                         capturedFn,
@@ -305,12 +308,10 @@ public static class ProofConjectureDispatcher
             if (slot.Reached is { } reached)
                 claimOutcomes[VerifyRun.ClaimKey(claim.TargetFunction, claim.EntryName)] = reached;
 
-            if (slot.VerifiedProofQuery is not null)
-            {
-                verifiedProofQuerySink!(new VerifiedProofQuery(
-                    claim.ModuleName, claim.FunctionName, claim.LiveBlockName,
-                    claim.ClaimKey, slot.VerifiedProofQuery));
-            }
+            proofClaimSink?.Invoke(new ProofExportClaim(
+                claim.ModuleName, claim.FunctionName, claim.LiveBlockName, claim.ClaimKey, claim.Line, claim.Column,
+                DocClaimStatusMap.ForallResult(slot.Result.State, slot.Result.SampledCases),
+                VerificationStatePolicy.IsProven(slot.Result) ? slot.VerifiedProofQuery : null));
 
             results.Add(slot.Result);
             var diag = DiagnosticFor(slot.Result, slot.BlockName);
@@ -364,7 +365,7 @@ public static class ProofConjectureDispatcher
     private readonly record struct ClaimSlot(
         VerificationResult Result,
         string BlockName,
-        string? VerifiedProofQuery,
+        PrimaryProofQuery? VerifiedProofQuery,
         bool WasMiss,
         IReadOnlyList<OutcomeKey>? Reached = null,
         bool Cacheable = true);
@@ -381,7 +382,7 @@ public static class ProofConjectureDispatcher
         string sourceFile,
         string targetFunction)
     {
-        string? verifiedProofQuery = null;
+        PrimaryProofQuery? verifiedProofQuery = null;
         var dischargeResult = ProofDischargeEngine.Discharge(
             block, fn, hir, externTaint, collectProofEvidence,
             captureQuery ? query => verifiedProofQuery = query : null);

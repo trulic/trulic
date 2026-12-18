@@ -49,14 +49,14 @@ public static class VerifyRunner
         IReadOnlyList<string> filePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         string? configDirectory,
-        Action<VerifiedProofQuery> verifiedProofQuerySink,
+        Action<ProofExportClaim> proofClaimSink,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
-        ArgumentNullException.ThrowIfNull(verifiedProofQuerySink);
+        ArgumentNullException.ThrowIfNull(proofClaimSink);
 
         return RunFilesCore(
-            filePaths, cacheRoot: null, config, configDirectory, verifiedProofQuerySink, cancellationToken);
+            filePaths, cacheRoot: null, config, configDirectory, proofClaimSink, cancellationToken);
     }
 
     public static VerifyRun RunFiles(
@@ -65,14 +65,14 @@ public static class VerifyRunner
         Trulic.Compiler.Config.TrulicProjectConfig? config = null,
         string? configDirectory = null,
         CancellationToken cancellationToken = default)
-        => RunFilesCore(filePaths, cacheRoot, config, configDirectory, verifiedProofQuerySink: null, cancellationToken);
+        => RunFilesCore(filePaths, cacheRoot, config, configDirectory, proofClaimSink: null, cancellationToken);
 
     private static VerifyRun RunFilesCore(
         IReadOnlyList<string> filePaths,
         string? cacheRoot,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         string? configDirectory,
-        Action<VerifiedProofQuery>? verifiedProofQuerySink,
+        Action<ProofExportClaim>? proofClaimSink,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
@@ -83,7 +83,7 @@ public static class VerifyRunner
             cancellationToken.ThrowIfCancellationRequested();
             sources.Add(ParsedSource.Parse(path, File.ReadAllText(path)));
         }
-        return RunParsedCore(sources, cacheRoot, config, configDirectory, verifiedProofQuerySink, cancellationToken);
+        return RunParsedCore(sources, cacheRoot, config, configDirectory, proofClaimSink, cancellationToken);
     }
 
     internal static VerifyRun RunParsed(
@@ -91,7 +91,7 @@ public static class VerifyRunner
         string? cacheRoot,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         string? configDirectory,
-        Action<VerifiedProofQuery>? verifiedProofQuerySink,
+        Action<ProofExportClaim>? proofClaimSink,
         CancellationToken cancellationToken,
         bool execute = true,
         ProjectBoundaries? projects = null,
@@ -100,7 +100,7 @@ public static class VerifyRunner
         ArgumentNullException.ThrowIfNull(sources);
         return RunParsedCore(
             sources, cacheRoot,
-            config, configDirectory, verifiedProofQuerySink, cancellationToken, execute, projects, claimedSubdirectories);
+            config, configDirectory, proofClaimSink, cancellationToken, execute, projects, claimedSubdirectories);
     }
 
     private static VerifyRun RunParsedCore(
@@ -108,7 +108,7 @@ public static class VerifyRunner
         string? cacheRoot,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         string? configDirectory,
-        Action<VerifiedProofQuery>? verifiedProofQuerySink,
+        Action<ProofExportClaim>? proofClaimSink,
         CancellationToken cancellationToken,
         bool execute = true,
         ProjectBoundaries? projects = null,
@@ -279,9 +279,9 @@ public static class VerifyRunner
             new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
 
         var targetHashes = LogicHasher.ComputeTargetHashes(parsedModules);
-        var cache = cacheRoot is not null && verifiedProofQuerySink is null ? ProofCache.ForRoot(cacheRoot) : null;
+        var cache = cacheRoot is not null && proofClaimSink is null ? ProofCache.ForRoot(cacheRoot) : null;
         var rowsFailed = FunctionsWithFailedRows(results);
-        var propertyOutput = verifiedProofQuerySink is null
+        var propertyOutput = proofClaimSink is null
             ? ProofConjectureDispatcher.Run(
                 parsedModules, modulePaths, cache, targetHashes,
                 limitToModules: ownModules,
@@ -292,7 +292,7 @@ public static class VerifyRunner
             : ProofConjectureDispatcher.RunWithProofQueries(
                 parsedModules, modulePaths, cache, targetHashes,
                 collectProofEvidence: config?.Verify?.CollectProofEvidence ?? false,
-                verifiedProofQuerySink,
+                proofClaimSink,
                 maxParallelSmt,
                 skipTargets: rowsFailed,
                 limitToModules: ownModules,

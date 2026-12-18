@@ -1,15 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Text;
+using System.Security.Cryptography;
 using System.Text.Json;
+using Trulic.Compiler.Docs;
+using Trulic.Verification;
 using Trulic.Verification.Smt;
 
 namespace Trulic.Cli.ProofChecking;
 
 internal sealed record ProofArtifactFailure(string Claim, ProofLogGenerationStatus Status);
-
-internal sealed record ProofArtifactWriteResult(
-    int CheckedCount,
-    IReadOnlyList<ProofArtifactFailure> Failures);
 
 internal sealed record ProofCheckArtifact(
     string SchemaVersion,
@@ -21,72 +19,161 @@ internal sealed record ProofCheckArtifact(
     string? ProofLogFile,
     long ProofLogBytes);
 
-internal static class ProofArtifactWriter
+internal sealed record ProofFiles(string Directory, QueryAssumptions Assumptions, Dictionary<string, string> Sha256);
+
+internal sealed record ProofManifestClaim(
+    string Module, string Function, string Proof, string ClaimKey, int Line, int Column,
+    ClaimResult Outcome, ProofFiles? Artifact);
+
+internal sealed record ProofManifest(
+    string Format, string SchemaVersion, string BuildId, string BuildStatus, string SourceDigest,
+    string Toolchain, string Z3Version, string Scope, IReadOnlyList<ProofManifestClaim> Claims);
+
+internal sealed class ProofArtifactWriter : IDisposable
 {
-    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private const string Format = "trulic-proofs";
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
     };
 
+    private readonly FileStream _lock;
+    private readonly string _staging;
+    private readonly List<ProofManifestClaim> _manifest = [];
+    private readonly List<string> _digests = [];
+    private bool _canPublish;
+
+    public string BuildId { get; } = Guid.NewGuid().ToString("N");
+    public string Root { get; }
+    public string Current => Path.Combine(Root, "current.json");
+    public List<ProofExportClaim> Claims { get; } = [];
+
+    public ProofArtifactWriter(string directory)
+    {
+        Root = Path.Combine(directory, Format);
+        Directory.CreateDirectory(Root);
+        _staging = Path.Combine(Root, ".pending-" + BuildId);
+        _lock = File.Open(Path.Combine(Root, "writer.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+        try
+        {
+            // Invalidate before project discovery. A cancelled build must leave no current proof.
+            if (File.Exists(Current))
+            {
+                if (!IsProofManifest(Current))
+                    throw new IOException($"Unrelated file at {Current}.");
+                File.Delete(Current);
+            }
+        }
+        catch
+        {
+            _lock.Dispose();
+            throw;
+        }
+    }
+
+    private static bool IsProofManifest(string path)
+    {
+        try
+        {
+            using var previous = JsonDocument.Parse(File.ReadAllBytes(path));
+            return previous.RootElement.ValueKind == JsonValueKind.Object
+                && previous.RootElement.TryGetProperty("format", out var format)
+                && format.ValueKind == JsonValueKind.String && format.ValueEquals(Format);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    public void Dispose() => _lock.Dispose();
+
+    public void AddProject(VerifyRun run) => _digests.Add(DocSystemBuilder.SourceDigest(run.Modules));
+
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The deadline source is disposed by its using block after each awaited worker operation.")]
-    public static async Task<ProofArtifactWriteResult> WriteAsync(
-        string artifactDirectory,
-        IReadOnlyList<VerifiedProofQuery> queries,
-        CancellationToken cancellationToken)
+    public async Task<List<ProofArtifactFailure>> PrepareAsync(CancellationToken cancellationToken)
     {
-        var root = Path.GetFullPath(artifactDirectory);
-        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(_staging);
         var generator = new ProofLogGenerator(
             ProofWorkerProcessFactory.ForAssembly(typeof(CliApp).Assembly.Location));
         var failures = new List<ProofArtifactFailure>();
-        var checkedCount = 0;
-
-        foreach (var query in queries)
+        foreach (var claim in Claims.OrderBy(c => c.ModuleName, StringComparer.Ordinal).ThenBy(c => c.Line).ThenBy(c => c.Column))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var claim = $"{query.ModuleName}.{query.FunctionName}/{query.ProofName}";
-            var obligationDirectory = CreateObligationDirectory(root, query);
-            var queryPath = Path.Combine(obligationDirectory, "query.smt2");
-            var proofLogPath = Path.Combine(obligationDirectory, "proof.smt2");
-            File.WriteAllText(queryPath, query.SmtQuery, Utf8NoBom);
-
-            ProofLogGenerationResult result;
-            using (var deadline = CreateDeadline())
+            if (claim.Outcome is ClaimResult.Proven && claim.Query is null)
             {
-                result = await generator.GenerateAndCheckAsync(
-                    queryPath,
-                    proofLogPath,
-                    deadline.Token,
-                    cancellationToken).ConfigureAwait(false);
+                failures.Add(new($"{claim.ModuleName}.{claim.FunctionName}/{claim.ProofName}", ProofLogGenerationStatus.GenerationRejected));
+                continue;
             }
-            var checkedProof = CliPolicyAdapter.ProofArtifactIsChecked(result.Status);
-            if (checkedProof)
-                checkedCount++;
-            else
-                failures.Add(new(claim, result.Status));
 
-            var artifact = new ProofCheckArtifact(
-                SchemaVersion: "0.1",
-                Status: checkedProof ? "Checked" : result.Status.ToString(),
-                Module: query.ModuleName,
-                Function: query.FunctionName,
-                Proof: query.ProofName,
-                QueryFile: "query.smt2",
-                ProofLogFile: checkedProof ? "proof.smt2" : null,
-                ProofLogBytes: checkedProof ? result.ProofLogBytes : 0);
-            File.WriteAllText(
-                Path.Combine(obligationDirectory, "check-result.json"),
-                JsonSerializer.Serialize(artifact, JsonOptions) + Environment.NewLine,
-                Utf8NoBom);
+            ProofFiles? files = null;
+            if (claim.Query is { } query)
+            {
+                var name = $"{_manifest.Count:D4}-{claim.ClaimKey:x16}";
+                var folder = Path.Combine(_staging, name);
+                Directory.CreateDirectory(folder);
+                var input = Path.Combine(folder, "query.smt2");
+                var log = Path.Combine(folder, "proof.smt2");
+                File.WriteAllText(input, query.SmtQuery);
+
+                using var deadline = CreateDeadline();
+                var result = await generator.GenerateAndCheckAsync(input, log, deadline.Token, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!CliPolicyAdapter.ProofArtifactIsChecked(result.Status))
+                {
+                    failures.Add(new($"{claim.ModuleName}.{claim.FunctionName}/{claim.ProofName}", result.Status));
+                    continue;
+                }
+
+                var check = new ProofCheckArtifact("0.1", "Checked", claim.ModuleName, claim.FunctionName,
+                    claim.ProofName, "query.smt2", "proof.smt2", result.ProofLogBytes);
+                var output = Path.Combine(folder, "check-result.json");
+                WriteJson(output, check);
+                files = new ProofFiles(name, query.Assumptions, new(StringComparer.Ordinal)
+                {
+                    ["query.smt2"] = Digest(input),
+                    ["proof.smt2"] = Digest(log),
+                    ["check-result.json"] = Digest(output),
+                });
+            }
+            _manifest.Add(new(claim.ModuleName, claim.FunctionName, claim.ProofName, $"{claim.ClaimKey:x16}",
+                claim.Line, claim.Column, claim.Outcome, files));
         }
 
-        if (queries.Count == 0)
+        _canPublish = failures.Count == 0;
+        if (_canPublish && Claims.All(c => c.Query is null))
             failures.Add(new("verification run", ProofLogGenerationStatus.GenerationRejected));
+        return failures;
+    }
 
-        return new(checkedCount, failures);
+    public bool Publish(bool workspace, bool passed, CancellationToken cancellationToken)
+    {
+        if (!_canPublish) return false;
+
+        var manifest = new ProofManifest(Format, "1.0", BuildId, passed ? "passed" : "failed",
+            workspace ? DocSystemBuilder.WorkspaceSourceDigest(_digests) : _digests.Single(),
+            TrulicVersion.ProofCacheKey, typeof(Microsoft.Z3.Context).Assembly.GetName().Version!.ToString(),
+            "primaryQuery", _manifest);
+        var history = Path.Combine(_staging, "manifest.json");
+        WriteJson(history, manifest);
+        File.Copy(history, Path.Combine(_staging, "pending.json"));
+        cancellationToken.ThrowIfCancellationRequested();
+        var run = Path.Combine(Root, BuildId);
+        Directory.Move(_staging, run);
+        cancellationToken.ThrowIfCancellationRequested();
+        File.Move(Path.Combine(run, "pending.json"), Current);
+        return true;
+    }
+
+    private static void WriteJson<T>(string path, T value) =>
+        File.WriteAllText(path, JsonSerializer.Serialize(value, JsonOptions) + Environment.NewLine);
+
+    private static string Digest(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 
     private static CancellationTokenSource CreateDeadline()
@@ -94,14 +181,5 @@ internal static class ProofArtifactWriter
         var source = new CancellationTokenSource();
         source.CancelAfter(TimeSpan.FromMilliseconds(SolverBounds.BackstopTimeoutMs));
         return source;
-    }
-
-    private static string CreateObligationDirectory(string root, VerifiedProofQuery query)
-    {
-        var stem = string.Concat($"{query.ModuleName}-{query.FunctionName}-{query.ProofName}"
-            .Select(character => char.IsLetterOrDigit(character) ? character : '-'));
-        var directory = Path.Combine(root, $"{stem}-{query.ClaimKey:x16}-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
-        return directory;
     }
 }

@@ -62,7 +62,7 @@ public static class ProofDischargeEngine
         BoundForall proof, BoundFunctionDecl enclosingFunction, BoundModule hir,
         ExternTaintAnalyzer? externTaint = null,
         bool collectProofEvidence = false,
-        Action<string>? captureVerifiedQuery = null,
+        Action<PrimaryProofQuery>? captureVerifiedQuery = null,
         bool resolveRecordWitnesses = false,
         bool compareCalleeRejections = false,
         IReadOnlyList<BoundFunctionDecl>? extraFunctions = null)

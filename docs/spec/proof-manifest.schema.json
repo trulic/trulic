@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trulic.dev/spec/proof-manifest.schema.json",
+  "title": "Trulic proof manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "schemaVersion", "buildId", "buildStatus", "sourceDigest", "toolchain", "z3Version", "scope", "claims"],
+  "properties": {
+    "format": { "const": "trulic-proofs" },
+    "schemaVersion": { "const": "1.0" },
+    "buildId": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+    "buildStatus": { "enum": ["passed", "failed"] },
+    "sourceDigest": { "$ref": "#/$defs/digest" },
+    "toolchain": { "$ref": "#/$defs/name" },
+    "z3Version": { "$ref": "#/$defs/name" },
+    "scope": { "const": "primaryQuery" },
+    "claims": { "type": "array", "items": { "$ref": "#/$defs/claim" } }
+  },
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "digests": { "type": "array", "items": { "$ref": "#/$defs/digest" } },
+    "name": { "type": "string", "minLength": 1 },
+    "position": { "type": "integer", "minimum": 1 },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module", "function", "proof", "claimKey", "line", "column", "outcome", "artifact"],
+      "properties": {
+        "module": { "$ref": "#/$defs/name" },
+        "function": { "$ref": "#/$defs/name" },
+        "proof": { "type": "string" },
+        "claimKey": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "line": { "$ref": "#/$defs/position" },
+        "column": { "$ref": "#/$defs/position" },
+        "outcome": { "type": "object", "required": ["kind"] },
+        "artifact": {}
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "outcome": {
+              "additionalProperties": false,
+              "properties": { "kind": { "const": "proven" }, "assumptions": { "type": "null" } }
+            },
+            "artifact": { "$ref": "#/$defs/artifact" }
+          }
+        },
+        {
+          "properties": {
+            "outcome": {
+              "additionalProperties": false,
+              "required": ["cases"],
+              "properties": { "kind": { "const": "sampled" }, "cases": { "type": "integer", "minimum": 0 } }
+            },
+            "artifact": { "type": "null" }
+          }
+        },
+        {
+          "properties": {
+            "outcome": {
+              "additionalProperties": false,
+              "properties": { "kind": { "enum": ["failed", "unverified", "refused", "skipped"] } }
+            },
+            "artifact": { "type": "null" }
+          }
+        }
+      ]
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["directory", "assumptions", "sha256"],
+      "properties": {
+        "directory": { "type": "string", "pattern": "^[0-9]{4,}-[0-9a-f]{16}$" },
+        "assumptions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["global", "rows"],
+          "properties": {
+            "global": { "$ref": "#/$defs/digests" },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["line", "column", "digests"],
+                "properties": {
+                  "line": { "$ref": "#/$defs/position" },
+                  "column": { "$ref": "#/$defs/position" },
+                  "digests": { "$ref": "#/$defs/digests" }
+                }
+              }
+            }
+          }
+        },
+        "sha256": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["query.smt2", "proof.smt2", "check-result.json"],
+          "properties": {
+            "query.smt2": { "$ref": "#/$defs/digest" },
+            "proof.smt2": { "$ref": "#/$defs/digest" },
+            "check-result.json": { "$ref": "#/$defs/digest" }
+          }
+        }
+      }
+    }
+  }
+}

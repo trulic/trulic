@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Text.Json;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Cli.Build;
@@ -10,7 +11,6 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
-using Trulic.Verification.Smt;
 using ReportKind = Trulic.Cli.CliPolicy.ReportKind;
 using VerificationPolicyFunctions = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
 
@@ -66,26 +66,51 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             return 1;
         }
 
+        ProofArtifactWriter? export;
+        try
+        {
+            export = reports.PathOf(k => k is ReportKind.Variants.Proofs) is { } path
+                ? new ProofArtifactWriter(path) : null;
+        }
+        catch (Exception ex) when (IsProofOutputError(ex))
+        {
+            AnsiConsole.MarkupLine($"[red]Proof artifact failed:[/] {Markup.Escape(ex.Message)}");
+            AnsiConsole.MarkupLine("[red]Build failed.[/]");
+            return 1;
+        }
+        using var proofs = export;
+
         if (CommandInput.FindSystem(out var noRoot) is not { } system)
         {
             ResultOutput.WriteAbortReports(reports, "no trulic.json found", CommandInput.StartDirectory, []);
             return noRoot;
         }
 
+        if (proofs is not null)
+        {
+            var docs = ProjectFolders.Canonical(Path.Combine(system.Directory, DocsOutput.DefaultOutput));
+            var root = ProjectFolders.Canonical(proofs.Root);
+            if (ProjectFolders.IsAtOrBelow(docs, root)
+                || reports.All.Any(r => r.Kind is not ReportKind.Variants.Proofs
+                    && ProjectFolders.IsAtOrBelow(root, ProjectFolders.CanonicalOrParent(r.Path))))
+            {
+                AnsiConsole.MarkupLine("[red]Proof artifact failed:[/] Keep the proof folder separate from generated docs and other report files.");
+                return 1;
+            }
+        }
+
         if (system.IsWorkspace && !system.HasErrors)
-            return await BuildWorkspaceAsync(system, settings, reports, cancellationToken).ConfigureAwait(false);
-        var outcome = await BuildProjectAsync(system, settings, reports, member: null, cancellationToken)
+            return await BuildWorkspaceAsync(system, settings, reports, proofs, cancellationToken).ConfigureAwait(false);
+        var outcome = await BuildProjectAsync(system, settings, reports, proofs, member: null, cancellationToken)
             .ConfigureAwait(false);
         return outcome.Exit;
     }
 
     /// <summary>How a workspace compile runs one member: paths shown from the workspace folder, the member's folder
-    /// relative to the workspace, the proof queries of every member in one list, and the coverage kept for the
-    /// workspace's report.</summary>
+    /// relative to the workspace, and the coverage kept for the workspace's report.</summary>
     private sealed record MemberBuild(
         string DisplayRoot,
         string MemberFolder,
-        List<VerifiedProofQuery>? ProofQueries,
         bool KeepsCoverage);
 
     /// <summary>Why a compile stopped before it verified: the input of an abort report.</summary>
@@ -107,15 +132,12 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
     /// <summary>A workspace compile (ADR-0050): every member in the order of its references, then one set of
     /// reports and one <c>docs/generated/</c> under the workspace folder.</summary>
     private static async Task<int> BuildWorkspaceAsync(
-        TrulicRoot workspace, Settings settings, ReportRequests reports, CancellationToken cancellationToken)
+        TrulicRoot workspace, Settings settings, ReportRequests reports, ProofArtifactWriter? proofs, CancellationToken cancellationToken)
     {
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(workspace.Directory);
         foreach (var diag in workspace.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
 
-        var proofQueries = reports.PathOf(k => k is ReportKind.Variants.Proofs) is null
-            ? null
-            : new List<VerifiedProofQuery>();
         var members = InReferenceOrder(workspace.Members);
         var outcomes = new List<ProjectOutcome>(members.Count);
         foreach (var member in members)
@@ -123,8 +145,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             var folder = MemberFolder(workspace, member);
             AnsiConsole.MarkupLine($"[bold]Member {Markup.Escape(folder)}[/]");
             var build = new MemberBuild(
-                workspace.Directory, folder, proofQueries, reports.PathOf(k => k is ReportKind.Variants.Cobertura) is not null);
-            outcomes.Add(await BuildProjectAsync(member, settings, reports, build, cancellationToken).ConfigureAwait(false));
+                workspace.Directory, folder, reports.PathOf(k => k is ReportKind.Variants.Cobertura) is not null);
+            outcomes.Add(await BuildProjectAsync(member, settings, reports, proofs, build, cancellationToken).ConfigureAwait(false));
         }
 
         var runs = outcomes.Select(o => o.Run).OfType<WorkspaceMemberRun>().ToList();
@@ -157,9 +179,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         }
         else
         {
-            if (proofQueries is not null)
+            if (proofs is not null)
             {
-                proofErrors = await WriteProofArtifactsAsync(reports, proofQueries, cancellationToken).ConfigureAwait(false);
+                proofErrors = await PrepareProofsAsync(proofs, cancellationToken).ConfigureAwait(false);
                 errors += proofErrors;
             }
             ResultOutput.WriteResultReports(reports, [.. runs.SelectMany(r => r.Run.Results)]);
@@ -185,6 +207,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         }
 
         var failed = outcomes.Count(o => o.Exit != 0);
+        errors += PublishProofs(proofs, workspace: true, failed == 0 && errors == 0, cancellationToken);
         if (failed > 0 || errors > 0)
         {
             AnsiConsole.MarkupLine(
@@ -294,7 +317,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
     /// <summary>One project's compile. Alone, it writes the reports, the summary and the docs. As a member of a
     /// workspace compile, it leaves the reports and the docs to the workspace.</summary>
     private static async Task<ProjectOutcome> BuildProjectAsync(
-        TrulicRoot system, Settings settings, ReportRequests reports, MemberBuild? member, CancellationToken cancellationToken)
+        TrulicRoot system, Settings settings, ReportRequests reports, ProofArtifactWriter? proofs, MemberBuild? member,
+        CancellationToken cancellationToken)
     {
         var displayRoot = member?.DisplayRoot ?? system.Directory;
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(displayRoot);
@@ -368,20 +392,18 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             sources.Add(ParsedSource.Parse(path, File.ReadAllText(path)));
         }
 
-        var proofQueries = member is not null
-            ? member.ProofQueries
-            : reports.PathOf(k => k is ReportKind.Variants.Proofs) is null ? null : new List<VerifiedProofQuery>();
         var run = VerifyRunner.RunParsed(
             sources,
             cacheRoot: system.Directory,
             config,
             system.Directory,
-            proofQueries is null ? null : proofQueries.Add,
+            proofs is null ? null : proofs.Claims.Add,
             cancellationToken,
             execute: verifies,
             projects,
             system.ClaimedSubdirectories);
         sw.Stop();
+        proofs?.AddProject(run);
 
         var attributed = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config)
             .Select(m =>
@@ -470,9 +492,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         var proofErrors = 0;
         if (member is null)
         {
-            if (proofQueries is not null)
+            if (proofs is not null)
             {
-                proofErrors = await WriteProofArtifactsAsync(reports, proofQueries, cancellationToken).ConfigureAwait(false);
+                proofErrors = await PrepareProofsAsync(proofs, cancellationToken).ConfigureAwait(false);
                 errors += proofErrors;
             }
 
@@ -582,6 +604,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         }
         var note = clauses.Count == 0 ? "" : $" [yellow]({string.Join("; ", clauses)})[/]";
 
+        if (member is null)
+            errors += PublishProofs(proofs, workspace: false, stateExit == 0 && errors == 0, cancellationToken);
         if (stateExit != 0 || errors > 0)
         {
             AnsiConsole.MarkupLine($"[red]{label} failed[/]{note}.");
@@ -601,29 +625,45 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, "the loader admits no other state"),
     };
 
-    private static async Task<int> WriteProofArtifactsAsync(
-        ReportRequests reports, List<VerifiedProofQuery> queries, CancellationToken cancellationToken)
+    private static async Task<int> PrepareProofsAsync(ProofArtifactWriter proofs, CancellationToken cancellationToken)
     {
-        var directory = reports.PathOf(k => k is ReportKind.Variants.Proofs)!;
         try
         {
-            var result = await ProofArtifactWriter.WriteAsync(directory, queries, cancellationToken)
-                .ConfigureAwait(false);
-            foreach (var failure in result.Failures)
-            {
-                AnsiConsole.MarkupLine(
-                    $"[red]Proof artifact failed:[/] {Markup.Escape(failure.Claim)} ({failure.Status}).");
-            }
-            if (result.CheckedCount > 0)
-                AnsiConsole.MarkupLine($"Checked proof artifacts written to [blue]{Markup.Escape(directory)}[/].");
-            return result.Failures.Count;
+            var failures = await proofs.PrepareAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var failure in failures)
+                AnsiConsole.MarkupLine($"[red]Proof artifact failed:[/] {Markup.Escape(failure.Claim)} ({failure.Status}).");
+            return failures.Count;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (Exception ex) when (IsProofOutputError(ex))
         {
             AnsiConsole.MarkupLine($"[red]Proof artifact failed:[/] {Markup.Escape(ex.Message)}");
             return 1;
         }
     }
+
+    private static int PublishProofs(
+        ProofArtifactWriter? proofs, bool workspace, bool passed, CancellationToken cancellationToken)
+    {
+        if (proofs is null) return 0;
+        try
+        {
+            if (proofs.Publish(workspace, passed, cancellationToken))
+            {
+                var message = proofs.Claims.Any(c => c.Query is not null)
+                    ? "Checked proof artifacts written to" : "Proof manifest written to";
+                AnsiConsole.MarkupLine($"{message} [blue]{Markup.Escape(proofs.Current)}[/] (build {proofs.BuildId}).");
+            }
+            return 0;
+        }
+        catch (Exception ex) when (IsProofOutputError(ex))
+        {
+            AnsiConsole.MarkupLine($"[red]Proof artifact failed:[/] {Markup.Escape(ex.Message)}");
+            return 1;
+        }
+    }
+
+    private static bool IsProofOutputError(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or JsonException;
 
     private sealed class Restore(Action restore) : IDisposable
     {

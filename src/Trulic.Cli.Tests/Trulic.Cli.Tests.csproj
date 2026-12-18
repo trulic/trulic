@@ -30,6 +30,7 @@
     <Content Include="..\Trulic.Cli\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
     <None Update="TestData\ProofLogs\*.smt2" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\docs\spec\proof-check-result.schema.json" LinkBase="spec" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\docs\spec\proof-manifest.schema.json" LinkBase="spec" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\docs\spec\proof-check-result.CHANGELOG.md" LinkBase="spec" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

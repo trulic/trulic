@@ -6,7 +6,9 @@
 
 **Amended:** 2026-10-21 (#922): the option is `trulic compile --report proofs=<DIR>`; it was `compile verify --proof-artifacts <DIR>`.
 
-**Issue:** #892
+**Amended:** 2026-12-18 (#1886) to bind proof artifacts to one build.
+
+**Issues:** #892, #1886
 
 ## Context
 
@@ -20,10 +22,10 @@ a successful check.
 
 ## Decision
 
-`trulic compile --report proofs=<DIR>` writes artifacts for each verified
-`proof` claim. The build bypasses the proof cache to obtain the exact primary
-query. The verifier captures that query only after the claim and its separate
-defect-freedom check succeed.
+`trulic compile --report proofs=<DIR>` bypasses the proof cache to obtain the
+exact primary query. The verifier captures it after the claim and its separate
+defect-freedom check succeed. Only a `forall` claim that remains proven after
+the runtime cross-check can supply a proof.
 
 The separate [caller diagnostic history contract](../language-reference.md#caller-diagnostic-history)
 still applies when this report is selected.
@@ -56,11 +58,45 @@ exists, generation fails, inspection rejects the log, the checker does not
 return, or the deadline expires. Existing verification rows and the four-state
 result schema do not change. An ordinary run creates no proof artifact.
 
+## Publication
+
+A change to a helper can turn a proven claim into a sample. A failed example
+can skip the claim. In either case, a search for checked files can still find
+a proof from an earlier build (#1886).
+
+Reserve `<DIR>/trulic-proofs/` for the export. One writer holds the folder
+lock from before project discovery through publication. It removes the previous
+`current.json` before it reads the project. It stages a whole run under a
+unique build ID. After all checks and the build verdict, it renames the run
+and publishes its [manifest](../spec/proof-manifest.schema.json) as
+`current.json` with one same-volume file move. Readers need a file system
+with exclusive writer locks and atomic rename.
+
+The manifest records the guide's source digest, the verification toolchain
+fingerprint, the Z3 version and the final outcome of each claim. A checked
+claim includes the SHA-256 digest of each file. Assumption digests identify
+the global premises and each row's premises in query order. Each digest
+covers one standalone SMT-LIB expression in UTF-8. These are the encoded
+premises, including those unnecessary for the proof. A digest keeps the
+expression out of the manifest. The query itself can contain sensitive data.
+
+A failed build can still check an unrelated claim. Its manifest says
+`failed`. A run with no eligible query publishes its outcomes and fails the
+request. An abort before verification, a proof worker failure or an interruption
+before publication leaves no current manifest. If the CLI cannot acquire the
+folder or invalidate the old manifest, it rejects the request. Only the build
+ID that the CLI reports at publication identifies that invocation.
+
+The build folder retains `manifest.json` so a reader can finish a previous
+run after a new export starts. This costs disk space. A failed attempt can
+also leave an incomplete folder. Deleting the destination would destroy
+unrelated files. Replacing claim folders individually would mix builds.
+
 ## Trust boundary
 
 The artifact covers the primary claim query. The query includes the claim
 domain and the negated proof goal. The artifact does not cover the separate
-defect-freedom solve, concrete `verify` rows, conjectures, or module conditions.
+defect-freedom solve, concrete `verify` rows, samples, runtime cross-checks or module conditions.
 
 Z3 validates its own proof log. Some theory steps can fall back to a general
 SMT check, so this is not an independent theorem prover. The
