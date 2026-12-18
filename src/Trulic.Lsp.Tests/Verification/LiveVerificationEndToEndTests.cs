@@ -102,6 +102,75 @@ public class LiveVerificationEndToEndTests
         Assert.Null(diag);
     }
 
+    [Theory]
+    [InlineData("match k { < 20 => 5, > 20 => 12 }", ModuleVcClaim.DecisionTableCoverage,
+        "match in `Fee` is not exhaustive: no arm matches k = 20")]
+    [InlineData("table (k) { (< 20) => 5, (> 20) => 12 }", ModuleVcClaim.DecisionTableCoverage,
+        "decision table in `Fee` is not exhaustive: no row matches k = 20")]
+    [InlineData("match k { _ when k < 20 => 5, _ when k > 20 => 12 }", ModuleVcClaim.MatchExhaustivenessUnderGuards,
+        "match in `Fee` has uncovered input under guards (subject: Integer)")]
+    [InlineData("match k { < 20 => 5, > 20 => 12 }", ModuleVcClaim.DecisionTableCoverage, null)]
+    [InlineData("table (k) { (< 20) => 5, (> 20) => 12 }", ModuleVcClaim.DecisionTableCoverage, null)]
+    public async Task DecisionCoverageReachesProblemsUntilRepaired(string decision, ModuleVcClaim kind, string? gap)
+    {
+        const string uri = "e2e-decision.trulic";
+        var source = gap is null ? $$"""
+            module Audit.Bands
+            pure Fees(ks: List<Integer>): List<Integer>
+              verify "rates" { ([19, 21, 20]) == [5, 12] }
+            {
+              return ks.filter(k => k != 20).map(k => {{decision}})
+            }
+            """ : $$"""
+            module Audit.Bands
+            pure Fee(k: Integer): Integer
+              verify "rates" { (19) == 5
+                (21) == 12 }
+            {
+              return {{decision}}
+            }
+            """;
+        var configPath = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(configPath, """
+                { "diagnostics": { "TRULIC2030": "none", "TRULIC3027": "none" }, "verify": { "failOn": [] } }
+                """);
+            var (config, warnings) = TrulicProjectConfigLoader.Load(configPath);
+            Assert.Equal("TRULIC4006", Assert.Single(warnings).Code);
+            var workspace = new TrulicWorkspace { ProjectConfig = config };
+            workspace.OpenDocument(uri, source);
+            using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: () => config);
+            await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
+            await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+            var claim = Assert.Single(coordinator.States.SnapshotForFile(uri), r => r.Claim == kind);
+            Assert.Equal(gap is null ? VerificationState.Refused : VerificationState.Failed, claim.State);
+            var diagnostic = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri),
+                d => d.Code?.String == "TRULIC3027");
+            Assert.Equal("Error", diagnostic.Severity.ToString());
+            Assert.Equal(gap is null ? (4, 42) : (5, 9), (diagnostic.Range.Start.Line, diagnostic.Range.Start.Character));
+            Assert.Equal(gap is null
+                ? "Cannot establish decision coverage. refused by decision-table encoder: a complete witness cannot be validated "
+                    + "because a path constraint or definition was not encoded\nAdd an unguarded wildcard (_) fallback for all inputs."
+                : gap + "\nCover the missing input or restrict the admitted inputs.", diagnostic.Message);
+
+            var repaired = gap is null ? decision.Replace("> 20", "_", StringComparison.Ordinal)
+                : decision.Replace("> 20", ">= 20", StringComparison.Ordinal);
+            workspace.UpdateDocument(uri, source.Replace(decision, repaired, StringComparison.Ordinal));
+            await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
+            await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+            var results = coordinator.States.SnapshotForFile(uri);
+            Assert.Contains(results, r => r.EntryName.Contains("rates", StringComparison.Ordinal)
+                && r.State == VerificationState.Verified);
+            Assert.DoesNotContain(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri),
+                d => d.Code?.String == "TRULIC3027");
+        }
+        finally
+        {
+            File.Delete(configPath);
+        }
+    }
+
     [Fact]
     public async Task ForallFilter_TheProblemsPanelPointsAtTheFailedCalculation()
     {

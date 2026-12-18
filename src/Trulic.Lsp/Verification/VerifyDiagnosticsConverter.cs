@@ -14,6 +14,9 @@ public static class VerifyDiagnosticsConverter
         ArgumentNullException.ThrowIfNull(result);
         if (result.Line <= 0) return null;
 
+        if (ModuleVcGenerator.DecisionCoverageDiagnostic(result) is { } coverage)
+            return coverage;
+
         if (result.Claim == ModuleVcClaim.AliasLanding)
         {
             return result.State == VerificationState.Verified

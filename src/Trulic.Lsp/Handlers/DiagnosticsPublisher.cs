@@ -29,7 +29,8 @@ public static class DiagnosticsPublisher
                 Severity = MapSeverity(d.Severity),
                 Code = d.Code,
                 Source = "trulic",
-                Message = d.Help is { } help && d.Code is DiagnosticCodes.UnhandledRejection or DiagnosticCodes.MissingRejectionVerification
+                Message = d.Help is { } help && d.Code is DiagnosticCodes.UnhandledRejection
+                    or DiagnosticCodes.MissingRejectionVerification or DiagnosticCodes.IncompleteDecision
                     ? d.Message + "\n" + help
                     : d.Message,
                 Data = d.SuggestedRow is { } row ? RowData(row)
