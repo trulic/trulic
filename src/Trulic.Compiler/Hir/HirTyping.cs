@@ -471,7 +471,7 @@ internal sealed partial class HirTyping
         IReadOnlyList<string>? typeParams = null)
     {
         var owner = _analysis.BindTypeNamed(name);
-        Checks(checks, null);
+        Checks(checks, null, aliasMessages: true);
         foreach (var example in examples)
         {
             var exampleType = example.Type is null ? owner : _analysis.BindType(example.Type) ?? owner;

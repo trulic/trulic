@@ -32,15 +32,20 @@ public sealed partial class TypeChecker
         }
 
         foreach (var alias in hir.DeclarationsOf<BoundTypeAliasDecl>())
+        {
             RefuseEffectfulCallsInChecks(alias.Checks, null, $"Alias '{alias.Name}'", hir, functionsByName);
+            RefuseEffectfulCallsInRejections(alias.Checks, $"Alias '{alias.Name}'", hir, functionsByName);
+        }
         foreach (var shape in hir.DeclarationsOf<BoundShapeDecl>())
         {
             RefuseEffectfulCallsInChecks(shape.Checks, null, $"Shape '{shape.Name}'", hir, functionsByName);
+            RefuseEffectfulCallsInRejections(shape.Checks, $"Shape '{shape.Name}'", hir, functionsByName);
             RefuseEffectfulCallsInTransitionChecks(ActiveTransitionsOf(shape, hir), $"shape '{shape.Name}'", hir, functionsByName);
         }
         foreach (var entity in hir.DeclarationsOf<BoundEntityDecl>())
         {
             RefuseEffectfulCallsInChecks(entity.Checks, null, $"Entity '{entity.Name}'", hir, functionsByName);
+            RefuseEffectfulCallsInRejections(entity.Checks, $"Entity '{entity.Name}'", hir, functionsByName);
             RefuseEffectfulCallsInTransitionChecks(ActiveTransitionsOf(entity, hir), $"entity '{entity.Name}'", hir, functionsByName);
         }
         foreach (var union in hir.DeclarationsOf<BoundUnionDecl>())
@@ -234,6 +239,9 @@ public sealed partial class TypeChecker
                 RefuseEffectfulCallsInArrow(arrow, entryHost, hir, functionsByName, calls);
             if (entry.Clauses is { } clauses)
                 RefuseEffectfulCallsInArrow(clauses, entryHost, hir, functionsByName, calls);
+            if (entry.OtherwiseRejects is { } otherwise)
+                RefuseEffectfulCallsInCheck(otherwise, null, anyRejection: true, entryHost, hir, functionsByName,
+                    matchSubject: false, clause: "its rejection", why: ValueWhy);
         }
         foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
         {
@@ -252,6 +260,7 @@ public sealed partial class TypeChecker
                 host, hir, functionsByName, matchSubject: false,
                 clause: "a `when` guard");
         RefuseEffectfulCallsInChecks(arrow.Checks, null, host, hir, functionsByName);
+        RefuseEffectfulCallsInRejections(arrow.Checks, host, hir, functionsByName);
         IEnumerable<BoundNode> code = arrow.Target is null ? []
             : HirBinder.Unwrap(arrow.Target) is BoundCall targetCall
               && HirBinder.Unwrap(targetCall.Callee).IsWrittenName
@@ -283,6 +292,16 @@ public sealed partial class TypeChecker
             RefuseEffectfulCallsInCheck(check.Condition, caller, anyRejection: caller?.RejectsName is null,
                 host, hir, functionsByName, matchSubject: false);
         }
+    }
+
+    /// <summary>The rejection of a record's, an alias's or an arrow's check is lowered as a value.</summary>
+    private void RefuseEffectfulCallsInRejections(
+        ImmutableArray<BoundCheck> checks, string host, BoundModule hir,
+        Dictionary<string, FunctionDeclarationSyntax> functionsByName)
+    {
+        foreach (var check in checks)
+            RefuseEffectfulCallsInCheck(check.Rejects, null, anyRejection: true, host, hir, functionsByName,
+                matchSubject: false, clause: "its rejection", why: ValueWhy);
     }
 
     private void RefuseEffectfulCallsInCheck(

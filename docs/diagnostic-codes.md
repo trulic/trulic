@@ -227,6 +227,7 @@
 | TRULIC2205 | RepeatedBinding |
 | TRULIC2206 | UnreachableStatement |
 | TRULIC2207 | TagAttributeConstant |
+| TRULIC2208 | ChosenConstructionRejection |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

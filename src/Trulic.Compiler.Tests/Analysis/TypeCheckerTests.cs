@@ -27,6 +27,79 @@ public class TypeCheckerTests
     }
 
     [Theory]
+    [InlineData("shape S { X: Integer\n check X > 0 rejects X == 0 ? E.Bad : E.Worse }", "shape 'S'", 4, 22)]
+    [InlineData("shape S { X: Integer\n check X > 0 rejects true ? E.Bad : E.Worse }", "shape 'S'", 4, 22)]
+    [InlineData("shape S { X: Integer\n check X > 0 rejects match X { 0 => E.Bad, _ => E.Worse } }", "shape 'S'", 4, 22)]
+    [InlineData("entity En { Id: Integer\n check Id > 0 rejects Id == 0 ? E.Bad : E.Worse }", "entity 'En'", 4, 23)]
+    [InlineData("type A: Integer\n check value > 0 rejects value == 0 ? E.Bad : E.Worse", "alias 'A'", 4, 26)]
+    public void ConstructionCheck_ReportsAChosenRejection(string declaration, string subject, int line, int column)
+    {
+        var error = Assert.Single(AnalyzeParsed($$"""
+            module Test.Clause
+            error E { Bad, Worse }
+            {{declaration}}
+            """), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("TRULIC2208", line, column), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal($"The check of {subject} chooses between rejections. "
+            + "A check of an alias, a shape or an entity names one rejection.", error.Message);
+        Assert.Equal("Write one check for each rejection, with the condition that selects it: "
+            + "`check … rejects E.Bad`, `check … rejects E.Worse`.", error.Help);
+    }
+
+    [Fact]
+    public void ConstructionCheck_NamesNoValueAmongItsRejections()
+    {
+        var error = Assert.Single(AnalyzeParsed("""
+            module Test.Clause
+            error E { Bad }
+            shape S {
+              X: Integer
+              H: E
+              check X > 0 rejects X == 0 ? H : "negative"
+            }
+            """), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("TRULIC2208", 6, 23), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal("Write one check for each rejection, with the condition that selects it, and name each rejection; "
+            + "a check of an alias, a shape or an entity does not reject with a value.", error.Help);
+    }
+
+    [Fact]
+    public void AliasCheck_RefusesAMessageThatCallsARejectingFunction()
+    {
+        var error = Assert.Single(AnalyzeParsed("""
+            module Test.Clause
+            error F { Far }
+            pure Describe(x: Integer): String
+              rejects F
+              check x > -10 rejects F.Far
+              verify "far" {
+                (0) == "a"
+                (-10) rejects F.Far
+              }
+            { return "a" }
+            type A: Integer check value > 0 rejects value == 0 ? Describe(value) : "negative"
+            """), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("TRULIC2141", 11, 54), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal("Alias 'A' calls 'Describe' (which rejects 'F') in its rejection, which is lowered as a value "
+            + "and cannot carry the call's effect; call a function that neither rejects nor emits", error.Message);
+    }
+
+    [Fact]
+    public void ShapeCheck_RejectsUpdateOfAnErrorValue()
+    {
+        var error = Assert.Single(AnalyzeParsed("""
+            module Test.Clause
+            error E { Bad }
+            shape Amount {
+              Total: Integer
+              check Total > 0 rejects E.Bad with { Total: 1 }
+            }
+            """), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("TRULIC2010", 5, 27), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal("`with` copies a shape or an entity, and `E.Bad` is a `E`, which has no fields to set.", error.Message);
+    }
+
+    [Theory]
     [InlineData("union Box<T, T> { Empty transitions { Create: init => Empty } }")]
     [InlineData("""
         shape Box<T, T> { Item: T }
