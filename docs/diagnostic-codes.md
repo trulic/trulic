@@ -257,6 +257,7 @@
 | TRULIC3023 | ComplexityCeilingExceeded |
 | TRULIC3024 | ToolchainDisagreement |
 | TRULIC3025 | EmptyClaimDomain |
+| TRULIC3026 | ConfirmedDefect |
 
 ## 4xxx — Configuration (trulic.json)
 

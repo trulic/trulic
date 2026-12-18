@@ -95,15 +95,11 @@ public class VerifyDiagnosticsConverterTests
             diag.Message);
     }
 
-    /// <summary>
-    /// A proof over a domain no input satisfies (#1049): Verified, but it
-    /// holds vacuously, so the editor shows the TRULIC3025 error.
-    /// </summary>
     [Fact]
     public void Convert_VacuousForallClaim_ProducesTrulic3025Error()
     {
         var result = new VerificationResult(
-            "forall_F_p", "src.trulic", 7, 1, VerificationState.Verified,
+            "forall_F_p", "src.trulic", 7, 1, VerificationState.Unverified,
             TargetFunction: "M.F",
             CrossCheck: new CrossCheck(CrossCheckKind.EmptyDomain, "no input satisfies the claim's domain"));
 
@@ -113,8 +109,8 @@ public class VerifyDiagnosticsConverterTests
         Assert.Equal(DiagnosticCodes.EmptyClaimDomain, diag.Code);
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
         Assert.Equal(
-            "Forall claim on `M.F` holds vacuously: no input satisfies the claim's domain. "
-            + "Widen the `where` clause or the checks so that some input reaches a row",
+            "Forall claim on `M.F`: no input satisfies the claim's domain. "
+            + "Check the assertion's arguments, the `where` clause and the function's checks",
             diag.Message);
     }
 

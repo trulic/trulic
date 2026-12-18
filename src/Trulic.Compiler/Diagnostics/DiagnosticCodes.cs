@@ -86,6 +86,8 @@ public static class DiagnosticCodes
 
     public const string EmptyClaimDomain = "TRULIC3025";
 
+    public const string ConfirmedDefect = "TRULIC3026";
+
     // v0.3 — Decision table exhaustiveness
     public const string UnreachableTableRow = "TRULIC2013";
     public const string NonExhaustiveTable = "TRULIC2014";

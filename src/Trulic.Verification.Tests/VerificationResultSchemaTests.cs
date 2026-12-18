@@ -101,7 +101,7 @@ public class VerificationResultSchemaTests
         // Mirrors DocArtifactSchemaTests.SchemaVersion_IsTheModelVersionAndHeadsTheChangelog:
         // a version bump without a CHANGELOG entry must be visible in review.
         using var doc = LoadSchemaDoc();
-        Assert.Equal("0.15", doc.RootElement.GetProperty("schemaVersion").GetString());
+        Assert.Equal("0.16", doc.RootElement.GetProperty("schemaVersion").GetString());
     }
 
     // ---- Structural drift: property-name bijections ------------------------
@@ -156,6 +156,7 @@ public class VerificationResultSchemaTests
     [InlineData(typeof(CallCapability), "callCapability")]
     [InlineData(typeof(CallSpan), "callSpan")]
     [InlineData(typeof(CrossCheck), "crossCheck")]
+    [InlineData(typeof(ConfirmedDefect), "confirmedDefect")]
     [InlineData(typeof(ThrownValidation), "thrownValidation")]
     public void NestedRecordProperties_MirrorSchemaDef(Type recordType, string defName)
     {
@@ -194,6 +195,7 @@ public class VerificationResultSchemaTests
     [InlineData(typeof(WitnessKind), "witnessKind")]
     [InlineData(typeof(ProofEvidenceAvailability), "proofEvidenceAvailability")]
     [InlineData(typeof(Trulic.Runtime.Internal.Verification.CallExit), "callExit")]
+    [InlineData(typeof(DefectKind), "defectKind")]
     [InlineData(typeof(CrossCheckKind), "crossCheckKind")]
     public void Enum_MembersMirrorSchema(Type enumType, string defName)
     {
@@ -238,6 +240,11 @@ public class VerificationResultSchemaTests
             Calls: [new CallRecord("check:Items.Item", [], [], exit is null ? 0 : 1, false, 0, exit,
                 exit is null ? null : "False", 0, 0) { CheckClause = clause }], Subject: new CallSpan(0, 1)));
     }
+
+    [Fact]
+    public void ConfirmedFilterDefect_ConformsToSchema() =>
+        AssertConformsToSchema(new VerificationResult("forall_F_all", "F.trulic", 3, 1, VerificationState.Failed,
+            Reason: VerificationFailureReason.ProofDisproven, Defect: new(DefectKind.ArithmeticOverflow, 3, 40)));
 
     [Fact]
     public void FullyPopulatedModuleVcRow_ConformsToSchema()
@@ -322,6 +329,7 @@ public class VerificationResultSchemaTests
     /// </summary>
     [Theory]
     [InlineData(CrossCheckKind.Confirmed, 200)]
+    [InlineData(CrossCheckKind.Confirmed, null)]
     [InlineData(CrossCheckKind.Disputed, null)]
     [InlineData(CrossCheckKind.NotRun, null)]
     [InlineData(CrossCheckKind.EmptyDomain, null)]
@@ -332,7 +340,12 @@ public class VerificationResultSchemaTests
             SourceFile: "Billing.trulic",
             Line: 7,
             Column: 3,
-            State: kind == CrossCheckKind.Disputed ? VerificationState.Failed : VerificationState.Verified,
+            State: kind switch
+            {
+                CrossCheckKind.Disputed => VerificationState.Failed,
+                CrossCheckKind.EmptyDomain => VerificationState.Unverified,
+                _ => VerificationState.Verified,
+            },
             Message: "cross-checked",
             TargetFunction: "Billing.Identity",
             Reason: kind == CrossCheckKind.Disputed ? VerificationFailureReason.ToolchainDisagreement : null,

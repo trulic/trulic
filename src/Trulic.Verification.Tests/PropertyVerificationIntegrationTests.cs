@@ -38,6 +38,280 @@ public class PropertyVerificationIntegrationTests : IDisposable
     private void WriteSource(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 
+    [Fact]
+    public void ForallDomain_OnlyTheMissedAssertionNeedsASolverWitness()
+    {
+        WriteSource("one.trulic", """
+            module Audit.One
+            error E { Invalid }
+            pure One(n: Integer): Integer
+              rejects E
+              check n == 1 rejects E.Invalid
+              verify "works" {
+                (0) rejects E.Invalid
+                (1) == 1
+              }
+              verify "shift" forall (n) where n >= 0 {
+                (n) == 1
+                (n - 1234567) == 1
+              }
+            { return n }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.DoesNotContain(run.Analysis!.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_One_shift");
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.Null(claim.SampledCases);
+        var check = Assert.IsType<CrossCheck>(claim.CrossCheck);
+        Assert.Equal(CrossCheckKind.Confirmed, check.Kind);
+        Assert.Equal("samples per assertion (1: 3, 2: 0); the run confirmed Z3's input for assertion 2", check.Detail);
+        Assert.Null(check.Cases);
+    }
+
+    [Fact]
+    public void ForallDomain_AnIrrationalModelCannotWitnessARationalInput()
+    {
+        WriteSource("root.trulic", """
+            module Test.Irrational
+            pure Keep(x: Rational): Rational
+              verify "works" { (1.0) == 1.0 }
+              verify "root" forall (x) where x * x == 2.0 { (x) == x }
+            { return x }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Keep_root");
+        Assert.Equal(VerificationState.Unverified, claim.State);
+        Assert.Equal(VerificationFailureReason.SolverIncomplete, claim.Reason);
+        Assert.Equal(CrossCheckKind.NotRun, claim.CrossCheck?.Kind);
+        Assert.Null(claim.ProofEvidence);
+        Assert.Null(claim.Witness);
+        Assert.Single(run.Diagnostics, d => d.Code == "TRULIC3007");
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.EmptyClaimDomain);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void ForallFilter_RejectionOnOneInputCannotHideAFailureOnAnother(bool sampled, bool defect)
+    {
+        WriteSource("credit.trulic", $$"""
+            module Audit.Credit
+            error E { Invalid }
+            shape Scope { Values: List<Integer> }
+            pure Dec(n: Integer): Integer
+              rejects E
+              check n > 0 rejects E.Invalid
+              verify "works" {
+                (0) rejects E.Invalid
+                (1) == 0
+              }
+            { return n - 1 }
+            pure Credit(n: Integer): Integer
+              verify "zero" { (0) == 0 }
+              verify "all" forall (n{{(sampled ? ", scope: Scope" : "")}})
+                where n > -5 && n < 5 && Dec(n) >= 0{{(sampled ? " && scope.Values == scope.Values" : "")}} {
+                {{(defect ? "(n + 9223372036854775807) == n + 9223372036854775807" : "(n) == 0")}}
+              }
+            { return n }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.DoesNotContain(run.Analysis!.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Credit_all");
+        Assert.Equal(VerificationState.Failed, claim.State);
+        Assert.Equal(sampled, claim.SampledCases is not null);
+        Assert.Equal(defect, claim.Defect is not null);
+        Assert.Null(claim.Defect?.FilterLine);
+        if (!sampled) Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+    }
+
+    [Theory]
+    [InlineData("Id(n) == n", VerificationState.Unverified)]
+    [InlineData("n >= 0 && Id(n) == n", VerificationState.Verified)]
+    [InlineData("n * n >= 0", VerificationState.Failed)]
+    public void ForallFilter_TheSamplerRequiresADefinedFilterAfterProofRefusal(string filter, VerificationState expected)
+    {
+        WriteSource("sample.trulic", $$"""
+            module Audit.Sample
+            shape Scope { Values: List<Integer> }
+            error E { Negative }
+            pure Id(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Negative
+              verify "works" {
+                (-1) rejects E.Negative
+                (0) == 0
+              }
+            { return n }
+            pure Keep(n: Integer): Integer
+              verify "zero" { (0) == 0 }
+              verify "law" forall (n, scope: Scope) where {{filter}} && scope.Values == scope.Values {
+                (n) == n
+              }
+            { return n }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Keep_law");
+        Assert.Equal(expected, claim.State);
+        Assert.NotNull(claim.SampledCases);
+        Assert.Null(claim.CrossCheck);
+        Assert.Equal(expected == VerificationState.Failed, claim.Defect?.FilterLine is not null);
+        var diagnostic = Assert.Single(run.Diagnostics, d => d.Code is "TRULIC3006" or "TRULIC3007" or "TRULIC3026");
+        Assert.Equal(expected switch
+        {
+            VerificationState.Failed => "TRULIC3026",
+            VerificationState.Unverified => "TRULIC3007",
+            _ => "TRULIC3006",
+        }, diagnostic.Code);
+    }
+
+    [Fact]
+    public void ForallFilter_TheBindingAdmitsOnlyValuesOfItsRefinedType()
+    {
+        WriteSource("refinement.trulic", """
+            module Audit.Refinement
+            type Small: Integer
+              check value >= -10 && value <= 10 rejects Outside
+              verify "limits" {
+                (10) == 10
+                (11) rejects Outside
+              }
+            pure Keep(n: Small): Integer
+              verify "works" { (Small(1)) == 1 }
+              verify "all" forall (n) where n * n >= 0 {
+                (n) == n + 0
+              }
+            { return n }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.DoesNotContain(run.Analysis!.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Keep_all");
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.Null(claim.SampledCases);
+        Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+    }
+
+    [Theory]
+    [InlineData("", false, VerificationState.Unverified)]
+    [InlineData("", true, VerificationState.Unverified)]
+    [InlineData("n >= 0 && ", false, VerificationState.Verified)]
+    [InlineData("n >= 0 && ", true, VerificationState.Verified)]
+    public void ForallFilter_ARejectedCallDoesNotReturnFalse(string guard, bool inBody, VerificationState expected)
+    {
+        WriteSource("checked.trulic", $$"""
+            module Audit.Checked
+            error E { Negative }
+            pure Id(n: Integer): Integer
+              rejects E
+              {{(inBody ? "" : "check n >= 0 rejects E.Negative")}}
+              verify "works" {
+                (-1) rejects E.Negative
+                (0) == 0
+              }
+            {
+              {{(inBody ? "if (n < 0) { reject E.Negative }" : "")}}
+              return n
+            }
+            pure Keep(n: Integer): Integer
+              verify "zero" { (0) == 0 }
+              verify "law" forall (n) where {{guard}}Id(n) == n {
+                (n) >= 0
+              }
+            { return n }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Keep_law");
+        Assert.Equal(expected, claim.State);
+        Assert.Null(claim.SampledCases);
+        Assert.Null(claim.Defect);
+        if (expected == VerificationState.Unverified)
+        {
+            Assert.Contains("`where`", claim.Message, StringComparison.Ordinal);
+            Assert.Contains("reject", claim.Message, StringComparison.Ordinal);
+            Assert.Null(claim.Witness);
+        }
+    }
+
+    [Theory]
+    [InlineData("(n) == n", "(-n) == 42", 2)]
+    [InlineData("(-n) == 42", "(n) == n", 1)]
+    [InlineData("(n) == n", "(-n) == -n", 0)]
+    public void ForallDomain_EachAssertionNeedsItsOwnInput(string first, string second, int empty)
+    {
+        WriteSource("accept.trulic", $$"""
+            module Audit.Amount
+            error E { Invalid }
+            pure Accept(n: Integer): Integer
+              rejects E
+              check n > 0 rejects E.Invalid
+              verify "works" {
+                (0) rejects E.Invalid
+                (1) == 1
+              }
+              verify "discount" forall (n) where {{(empty == 0 ? "n >= -10 && n <= 10" : "n > 0")}} {
+                {{first}}
+                {{second}}
+              }
+            { return n }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Accept_discount");
+        Assert.Equal(empty == 0 ? VerificationState.Verified : VerificationState.Unverified, claim.State);
+        Assert.Equal(empty == 0 ? CrossCheckKind.Confirmed : CrossCheckKind.EmptyDomain, claim.CrossCheck?.Kind);
+        var errors = run.Diagnostics.Where(d => d.Code == DiagnosticCodes.EmptyClaimDomain);
+        if (empty == 0)
+            Assert.Empty(errors);
+        else
+        {
+            var diagnostic = Assert.Single(errors);
+            Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+            Assert.Contains($"assertion {empty}", diagnostic.Message, StringComparison.Ordinal);
+            Assert.Equal((10, 3), (diagnostic.Location.Line, diagnostic.Location.Column));
+        }
+    }
+
+    [Theory]
+    [InlineData("n * n >= 0", VerificationState.Failed)]
+    [InlineData("n >= -10 && n <= 10 && n * n >= 0", VerificationState.Verified)]
+    [InlineData("n == 0 || 1 / n > 0", VerificationState.Verified)]
+    [InlineData("n + 1 > 0 && n < 100", VerificationState.Failed)]
+    public void ForallFilter_ChecksOnlyReachedOperations(string filter, VerificationState expected)
+    {
+        WriteSource("credit.trulic", $$"""
+            module Audit.Amount
+            pure Credit(n: Integer): Integer
+              verify "below" { (-12) == -12 }
+              verify "all" forall (n) where {{filter}} {
+                (n) == n
+              }
+            { return n }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Credit_all");
+        Assert.Equal(expected, claim.State);
+        Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+        if (expected == VerificationState.Failed)
+        {
+            Assert.NotNull(claim.Witness);
+            Assert.Contains("`where`", claim.Message, StringComparison.Ordinal);
+            Assert.Contains("defect", claim.CrossCheck!.Detail, StringComparison.Ordinal);
+        }
+    }
+
     [Theory]
     [InlineData("First + Second == total", VerificationState.Verified, CrossCheckKind.Confirmed)]
     [InlineData("First + Second != total", VerificationState.Failed, CrossCheckKind.Confirmed)]
@@ -638,7 +912,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.NotNull(run.Analysis);
         Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Bounded_no_call_succeeds");
-        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.Equal(VerificationState.Unverified, claim.State);
         Assert.Equal(CrossCheckKind.EmptyDomain, claim.CrossCheck?.Kind);
         var diagnostic = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.EmptyClaimDomain);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);

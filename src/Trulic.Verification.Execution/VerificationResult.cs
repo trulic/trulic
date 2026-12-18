@@ -46,6 +46,8 @@ public enum CrossCheckKind
 
 public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases = null);
 
+public sealed record ConfirmedDefect(DefectKind Kind, int? FilterLine = null, int? FilterColumn = null);
+
 public sealed record ThrownValidation(
     string OwnerName,
     string RejectionKind,
@@ -79,7 +81,9 @@ public sealed record VerificationResult(
     string? Help = null,
     Trulic.Runtime.Internal.Verification.ClaimKind? ClaimKind = null,
     string? SolverRefusal = null,
-    ThrownValidation? ThrownValidation = null)
+    ThrownValidation? ThrownValidation = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ConfirmedDefect? Defect = null)
 {
     public bool Equals(VerificationResult? other)
     {
@@ -105,6 +109,7 @@ public sealed record VerificationResult(
             && ClaimKind == other.ClaimKind
             && SolverRefusal == other.SolverRefusal
             && Equals(ThrownValidation, other.ThrownValidation)
+            && Equals(Defect, other.Defect)
             && TraceHashesEqual(TraceHashes, other.TraceHashes)
             && SequenceEqual(BranchPath, other.BranchPath)
             && TraceEqual(Trace, other.Trace)
@@ -137,6 +142,7 @@ public sealed record VerificationResult(
         hash.Add(ClaimKind);
         hash.Add(SolverRefusal);
         hash.Add(ThrownValidation);
+        hash.Add(Defect);
         if (TraceHashes is not null)
         {
             foreach (var h in TraceHashes)

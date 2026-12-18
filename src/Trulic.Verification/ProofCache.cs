@@ -23,7 +23,8 @@ public sealed record CachedClaim(
     ulong? ProofEvidenceLocationFingerprint = null,
     int? SampledCases = null,
     IReadOnlyList<CachedOutcome>? ReachedOutcomes = null,
-    CrossCheck? CrossCheck = null);
+    CrossCheck? CrossCheck = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConfirmedDefect? Defect = null);
 
 public sealed record CachedOutcome(int Decision, BranchSiteKind Kind, int OutcomeId);
 

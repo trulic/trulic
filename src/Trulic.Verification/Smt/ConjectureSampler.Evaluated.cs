@@ -66,7 +66,7 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        public CaseVerdict Judge(Dictionary<string, object> assignment) => _run.Run(() => JudgeCase(assignment));
+        public CaseVerdict Judge(Dictionary<string, object> assignment, int? assertion = null) => _run.Run(() => JudgeCase(assignment, assertion));
 
         public IReadOnlyList<Coverage.OutcomeKey>? Taken() => _run.Taken(_function);
 
@@ -79,7 +79,54 @@ public sealed partial class ConjectureSampler
                 binder.Type ?? throw new InvalidOperationException($"binding `{binder.SourceName}` has no type"),
                 Module, _scope.Block))];
 
-        private CaseVerdict JudgeCase(Dictionary<string, object> assignment)
+        // An opaque model can omit a field or a payload. A completion counts only if the evaluator
+        // admits every binding and the specific assertion actually runs.
+        public ReplayResult CompleteDomainInput(WitnessModel? witness, int assertion) =>
+            _run.Run(() => ReplayOf(JudgeCase(null, assertion, witness), "the completed input"));
+
+        private object Complete(BoundType type, CoreProgramModule module, WitnessModel? witness, int depth)
+        {
+            if (depth > MaxRecordDepth) throw new InvalidOperationException("the input nests too deeply");
+            var evaluator = _run.Evaluator;
+            var at = _scope.Block;
+            var analysis = module.Analysis;
+            var resolved = analysis.ResolveBaseType(type) ?? throw new InvalidOperationException("unresolved input type");
+            if (resolved.AliasHops > 0)
+                return evaluator.Land(type, Complete(resolved.Base, module, witness, depth + 1), module, at)!;
+            if (type.Identity is BoundTypeIdentity.BuiltIn builtin)
+            {
+                var value = Mutation.EquivalenceWitness.Read(witness?.PrimitiveValue, builtin.Name) ?? builtin.Name switch
+                {
+                    "Integer" => 0L,
+                    "Decimal" => 0m,
+                    "Rational" => default(Rational),
+                    "Boolean" => false,
+                    "String" => "",
+                    "Instant" => DateTimeOffset.UnixEpoch,
+                    "Uuid" => Guid.Empty,
+                    "List" => Array.Empty<object>(),
+                    _ => throw new InvalidOperationException($"cannot complete {builtin.Name}"),
+                };
+                return SampleValues.ToEvaluator(evaluator, value, type, module, at)!;
+            }
+            if (analysis.EffectiveVariantsOf(type.Name.Head) is { Count: > 0 } variants)
+            {
+                var variant = variants.FirstOrDefault(v => v.Name == (witness?.VariantName ?? witness?.PrimitiveValue) && (v.IsPayloadFree || v.Holds is not null))
+                    ?? variants.FirstOrDefault(v => v.IsPayloadFree) ?? variants[0];
+                if (variant.Holds is { } held)
+                {
+                    var value = Complete(analysis.BindType(held)!, module,
+                        witness?.Fields?.GetValueOrDefault("value") ?? witness, depth + 1);
+                    return evaluator.TypeCase(value, type, module, at);
+                }
+                if (!variant.IsPayloadFree) throw new InvalidOperationException("the case needs a payload");
+                return evaluator.Member(type, variant.Name, module, at)!;
+            }
+            return evaluator.Record(type, module, (name, fieldType, owner) =>
+                Complete(fieldType!, owner, witness?.Fields?.GetValueOrDefault(name), depth + 1), at);
+        }
+
+        private CaseVerdict JudgeCase(Dictionary<string, object>? assignment, int? assertion, WitnessModel? witness = null)
         {
             var counted = false;
             try
@@ -88,18 +135,33 @@ public sealed partial class ConjectureSampler
                 try
                 {
                     _run.BeginRow();
-                    bound = _run.Evaluator.Bind(_scope, Binders(assignment));
+                    var values = assignment is not null ? Binders(assignment) : _scope.Block.Binders.Select(binder =>
+                        Complete(binder.Type!, Module, witness?.Fields?.GetValueOrDefault(binder.SourceName), 0)).ToArray();
+                    bound = _run.Evaluator.Bind(_scope, values);
+                }
+                catch (Exception bindingEscape) when (DefectOf(bindingEscape) is not null)
+                {
+                    return new(CaseKind.BindingUnevaluated, Counted: false);
+                }
+
+                try
+                {
                     if (!bound.Where())
                         return new(CaseKind.Excluded, Counted: false);
                 }
-                catch (Exception filterEscape) when (DefectOf(filterEscape) is not null)
+                catch (Exception rejected) when (rejected is SampleCheckRejectedException or SampleLandingRejectedException
+                    or CoreForallRejectionException || _run.LandingOf(rejected) is not null)
                 {
-                    return new(CaseKind.FilterUnevaluated, Counted: false);
+                    return new(CaseKind.FilterRejected, Counted: false);
+                }
+                catch (Exception escaped) when (DefectOf(escaped) is not null)
+                {
+                    return new(CaseKind.FilterDefect, Counted: false, escaped);
                 }
 
                 counted = true;
                 var anyRowEvaluated = false;
-                for (var row = 0; row < _scope.Block.Rows.Length; row++)
+                for (var row = assertion ?? 0; row < (assertion + 1 ?? _scope.Block.Rows.Length); row++)
                 {
                     _run.BeginRow();
                     CoreForallRowOutcome outcome;
@@ -132,6 +194,7 @@ public sealed partial class ConjectureSampler
                     ? new(CaseKind.Excluded, Counted: false)
                     : new(CaseKind.LandingThrew, counted, LandingThrewException.Of(landing));
             }
+            catch (OperationCanceledException) { throw; }
             catch (Exception escaped)
             {
                 return new(CaseKind.Escaped, counted, escaped);

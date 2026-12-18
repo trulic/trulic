@@ -636,15 +636,9 @@ public sealed class CompileCommandTests
     }
 
     private const string VacuousMessage =
-        "Forall claim 'contradictory domain' on `Test.Verify.Vacuous.Identity` holds vacuously: no input satisfies the claim's domain "
-        + "(its `where` clause, its bindings' checks and a row's preconditions). "
-        + "Widen the `where` clause or the checks so that some input reaches a row";
+        "Forall claim 'contradictory domain' on `Test.Verify.Vacuous.Identity`: no input reaches assertion 1. "
+        + "Check the assertion's arguments, the `where` clause and the function's checks";
 
-    /// <summary>
-    /// A forall claim no input reaches holds vacuously (#1049): Z3 proves it
-    /// and checks nothing. The build fails on TRULIC3025 without an opt-in,
-    /// in place of the opt-in TRULIC3018 note it gave before.
-    /// </summary>
     [Fact]
     public void VacuousForallClaim_FailsTheBuild_WithTrulic3025()
     {
@@ -655,10 +649,9 @@ public sealed class CompileCommandTests
             Assert.Equal(1, exit);
             Assert.Contains($"ERR TRULIC3025 Module.trulic(5,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains(
-                "  PASS Module.trulic(5,3) forall_Identity_contradictory_domain"
-                + "       vacuous: no input satisfies the claim's domain (its `where` clause, its bindings' checks and a row's preconditions)",
+                "  UNV  Module.trulic(5,3) forall_Identity_contradictory_domain",
                 Unwrapped(output), StringComparison.Ordinal);
-            Assert.Contains("Cross-check: the run confirmed 0 of 1 Z3 answer(s), found 1 vacuous.", Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains("Cross-check: the run confirmed 0 of 1 Z3 answer(s), found 1 claim(s) with an empty assertion domain.", Unwrapped(output), StringComparison.Ordinal);
             Assert.DoesNotContain("TRULIC3018", output, StringComparison.Ordinal);
             Assert.Contains("Build failed.", output, StringComparison.Ordinal);
         });
@@ -688,7 +681,7 @@ public sealed class CompileCommandTests
             Assert.Equal(0, exit);
             Assert.Contains(
                 "  PASS Module.trulic(5,3) forall_Same_identity"
-                + "       not cross-checked: no sample ran in the claim's domain, and the interpreter cannot judge Z3's input: "
+                + "       not cross-checked: the interpreter cannot judge Z3's input: "
                 + "binding `s` is `String`; raw String is not in the day-one generator set (#279)",
                 Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains(
@@ -697,23 +690,51 @@ public sealed class CompileCommandTests
         });
     }
 
-    /// <summary>A project can lower TRULIC3025 in trulic.json, as it can
-    /// TRULIC3022: a vacuous claim is the author's to fix, not a wrong
-    /// proof.</summary>
-    [Fact]
-    public void VacuousForallClaim_LoweredToAWarning_PassesTheBuild()
+    [Theory]
+    [InlineData("warning")]
+    [InlineData("info")]
+    [InlineData("none")]
+    public void EmptyDomain_CannotBeLowered(string severity)
     {
         InTempWorkspace(VacuousProofModule, dir =>
         {
-            File.WriteAllText(
-                Path.Combine(dir, "trulic.json"),
-                """{ "diagnostics": { "TRULIC3025": "warning" } }""");
-
+            File.WriteAllText(Path.Combine(dir, "trulic.json"),
+                $$"""{ "diagnostics": { "TRULIC3025": "{{severity}}" }, "verify": { "failOn": [] } }""");
             var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Contains($"ERR TRULIC3025 Module.trulic(5,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains("Diagnostic 'TRULIC3025' cannot be overridden", Unwrapped(output), StringComparison.Ordinal);
+        });
+    }
 
-            Assert.Equal(0, exit);
-            Assert.Contains($"WRN TRULIC3025 Module.trulic(5,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
-            Assert.Contains("Build passed.", output, StringComparison.Ordinal);
+    [Theory]
+    [InlineData("warning")]
+    [InlineData("info")]
+    [InlineData("none")]
+    public void ConfirmedFilterDefect_CannotBeLowered(string severity)
+    {
+        const string source = """
+            module Audit.Amount
+            pure Credit(n: Integer): Integer
+              verify "below" { (-12) == -12 }
+              verify "all" forall (n) where n * n >= 0 {
+                (n) != 4000000000
+              }
+            { return n }
+            """;
+        InTempWorkspace(source, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"),
+                $$"""{ "diagnostics": { "TRULIC3026": "{{severity}}" }, "verify": { "failOn": [] } }""");
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                var (exit, output) = RunVerify(dir);
+                Assert.Equal(1, exit);
+                Assert.Contains("Diagnostic 'TRULIC3026' cannot be overridden", Unwrapped(output), StringComparison.Ordinal);
+                Assert.Contains($"ERR TRULIC3026 Module.trulic({4 + attempt},33): Forall claim 'all' on `Audit.Amount.Credit`: arithmetic overflow is reachable in the `where` clause",
+                    Unwrapped(output), StringComparison.Ordinal);
+                File.WriteAllText(Path.Combine(dir, "Module.trulic"), "\n" + source);
+            }
         });
     }
 
@@ -1804,33 +1825,27 @@ public sealed class CompileCommandTests
         });
     }
 
-    // The collection-bearing scope forces sampling; the filter's exact Decimal
-    // conversion excludes boundary draws whose sum is not representable.
+    // A type check can exclude an unrepresentable draw before the written filter runs.
     private const string PartiallyExcludedModule = """
         module Test.Verify.Excluded
 
-        pure Id(a: Decimal): Rational
-          verify "concrete case" {
-            (1.0) == 0.5
+        type Positive: Integer
+          check value + 1 > 1 rejects NonPositive
+          verify "admission" {
+            (1) == 1
+            (0) rejects NonPositive
           }
-          verify "halves" forall (a, scope: SampleScope)
-            where (a + 79228162514264337593543950335.0).toDecimalExact() >= 0.0 && scope.Values == scope.Values {
-            (a) == a / 2.0
+
+        pure Id(a: Integer): Integer
+          verify "concrete case" { (1) == 1 }
+          verify "identity" forall (a, amount: Positive, scope: SampleScope)
+            where amount > 0 && scope.Values == scope.Values {
+            (a) == a
           }
-        {
-          return a / 2.0
-        }
+        { return a }
         shape SampleScope { Values: List<Integer> }
         """;
 
-    /// <summary>
-    /// A row that PASSED while leaving samples out says so on the console. The
-    /// reference justifies the exclusion rule with "a filter that raises on
-    /// every draw cannot read as a clean run over a narrow domain" (§6.10), and
-    /// the console is the surface that claim is read on — the all-excluded case
-    /// is `Refused` and always printed, so the partial case is the one a silent
-    /// `PASS` would hide.
-    /// </summary>
     [Fact]
     public void AVerifiedRowThatLeftSamplesOut_PrintsTheCount()
     {

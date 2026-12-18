@@ -103,6 +103,35 @@ public class LiveVerificationEndToEndTests
     }
 
     [Fact]
+    public async Task ForallFilter_TheProblemsPanelPointsAtTheFailedCalculation()
+    {
+        const string uri = "e2e-filter.trulic";
+        const string source = """
+            module E2E.Filter
+            pure Id(n: Integer): Integer
+              verify "one" { (1) == 1 }
+              verify "all" forall (n) where n * n >= 0 { (n) == n }
+            { return n }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+        using var coordinator = new LiveVerificationCoordinator(
+            new RecordingPublisher(), collectProofEvidence: true, configuredSeverities: null);
+        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
+        await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
+            r.EntryName == "forall_Id_all" && r.CrossCheck is not null));
+
+        var claim = Assert.Single(coordinator.States.SnapshotForFile(uri), r => r.EntryName == "forall_Id_all");
+        Assert.Equal(VerificationState.Failed, claim.State);
+        Assert.Null(claim.ProofEvidence);
+        var diagnostic = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri));
+        Assert.Equal("TRULIC3026", diagnostic.Code?.String);
+        Assert.Equal(OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal((3, 32), (diagnostic.Range.Start.Line, diagnostic.Range.Start.Character));
+        Assert.Equal(claim.Message, diagnostic.Message);
+    }
+
+    [Fact]
     public async Task VacuousProof_ReachesTheProblemsWireAsTrulic3025()
     {
         const string uri = "e2e-vacuous.trulic";
@@ -126,12 +155,12 @@ public class LiveVerificationEndToEndTests
 
         await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
         await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
-            r.EntryName.StartsWith("forall_", StringComparison.Ordinal) && r.ProofEvidence is not null));
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal) && r.CrossCheck is not null));
 
         var proof = Assert.Single(coordinator.States.SnapshotForFile(uri), r =>
             r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Verified, proof.State);
-        Assert.Equal(ProofEvidenceAvailability.Available, proof.ProofEvidence!.Availability);
+        Assert.Equal(VerificationState.Unverified, proof.State);
+        Assert.Null(proof.ProofEvidence);
         // The editor runs the same check of the proof as `trulic compile`
         // (#1049): no input reaches the domain, so the Problems panel shows
         // the error TRULIC3025, in place of the TRULIC3018 note.
@@ -141,14 +170,13 @@ public class LiveVerificationEndToEndTests
         Assert.Equal(OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
             diagnostic.Severity);
         Assert.Equal(
-            "Forall claim on `E2E.Vacuous.Identity` holds vacuously: no input satisfies the claim's domain "
-            + "(its `where` clause, its bindings' checks and a row's preconditions). "
-            + "Widen the `where` clause or the checks so that some input reaches a row",
+            "Forall claim on `E2E.Vacuous.Identity`: no input reaches assertion 1. "
+            + "Check the assertion's arguments, the `where` clause and the function's checks",
             diagnostic.Message);
     }
 
     [Fact]
-    public async Task OptedInVacuousProof_AfterLineShift_RefreshesNestedEvidenceLocations()
+    public async Task OptedInProof_AfterLineShift_RefreshesNestedEvidenceLocations()
     {
         const string uri = "e2e-vacuous-shift.trulic";
         const string source = """
@@ -156,8 +184,8 @@ public class LiveVerificationEndToEndTests
 
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }
-              verify "contradictory domain" forall (n) where n > 0 && n < 0 {
-                (n) == n
+              verify "positive" forall (n) where n > 0 {
+                (n) > 0
               }
             {
               return n
@@ -210,8 +238,8 @@ public class LiveVerificationEndToEndTests
 
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }
-              verify "contradictory domain" forall (n) where n > 0 && n < 0 {
-                (n) == n
+              verify "positive" forall (n) where n > 0 {
+                (n) > 0
               }
             {
               return n
