@@ -251,7 +251,7 @@ trulic compile fix --check
 
 **`verify.failOn` in `trulic.json` selects the failing states.** The default set holds `failed` and `unverified`; `refused` is warning-level. `"verify": { "failOn": ["failed", "unverified", "refused"] }` adds `refused`, `["failed"]` drops `unverified`, `"sampled"` fails a `forall` claim that Z3 refused and sampling held, and `[]` is the explicit empty set. A value outside those states is an error (`TRULIC4001`).
 
-**The verdict names the states it left out.** A state outside the failing set leaves the exit code alone. The verdict names it in `Build passed (1 failed excluded by verify.failOn — see the rows above).` A bare `Build passed.` means the build evaluated verification and ran mutation analysis. With the default severity, it also means no mutation survived on a public declaration.
+**The verdict names the states it left out.** For example, `Build passed (1 refused excluded by the default failing set — see the rows above).` The [minimum evidence rules](language-reference.md#661-contract-verification-obligations) still apply with `[]`. A surviving mutation fails the build, even on a private helper.
 
 **A system with no source is an error.** A `trulic.json` whose root holds no `.trulic` file, or whose `exclude` globs drop every one, is reported as `TRULIC4014` and the build exits 1: a system that a rename emptied is a defect in the pipeline, not a pass.
 
@@ -261,7 +261,7 @@ trulic compile fix --check
 
 **The mutation step shows its progress.** It prints its plan first, then a live display on a terminal or a line in a log when a phase passes into a new tenth; `--verbose` adds each survivor as it is found and the slowest declarations. The first Ctrl+C stops the build, prints what it measured and exits 130; the next build reuses the finished variant runs the outcome cache keeps. See [§6.12](language-reference.md#612-mutation-analysis).
 
-**A declaration whose rows fail is not measured further.** When a function's own `verify` row fails, its `verify … forall` claims are skipped and render as `_[skipped: rows failed]_`, and the mutation step leaves the declaration out. The failed row already fails the build; every other declaration is still verified and mutated.
+**A declaration whose rows fail is not measured further.** When a function's own `verify` row fails, its `verify … forall` claims are skipped and render as `_[skipped: rows failed]_`, and the mutation step leaves the declaration out. A failed or unverified example fails the build even with `verify.failOn` set to `[]`. The build still checks other declarations.
 
 When a verification fails, `trulic compile` re-runs that row and prints the parameter and `let` binding values that produced the failure inline beneath it — a value-level trace, no debugger or breakpoints (see language-reference §6.11). Runtime faults also resolve back to the `.trulic` line via emitted `#line` mapping.
 

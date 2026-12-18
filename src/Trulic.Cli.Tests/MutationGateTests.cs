@@ -50,7 +50,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(5, declaration.GetProperty("Variants").GetInt32());
         Assert.Equal(5, declaration.GetProperty("Details").GetArrayLength());
         Assert.Equal(declaration.GetProperty("Survivors").GetArrayLength() > 0 ? 1 : 0, exit);
-        Assert.DoesNotContain("skipped because their rows failed", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("skipped due to failed or unverified rows", output, StringComparison.Ordinal);
         Assert.DoesNotContain("verify row(s) failed or did not run", output, StringComparison.Ordinal);
     }
 
@@ -578,7 +578,7 @@ public sealed class MutationGateTests : IDisposable
         Write("Guidance.trulic", source.Replace("(11) rejects InvalidSmall",
             $"({smallWitness}) == {smallWitness}\n    (11) rejects InvalidSmall", StringComparison.Ordinal));
         var killed = Compile();
-        Assert.DoesNotContain("skipped because their rows failed", killed.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("skipped due to failed or unverified rows", killed.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("'Probe.OperandGuidance.Small': drop `value > 10 &&`", Flat(killed.Output), StringComparison.Ordinal);
     }
 
@@ -661,7 +661,7 @@ public sealed class MutationGateTests : IDisposable
         Write("Cap.trulic", source.Replace("(1000) rejects CapError.TooBig",
             "(101) rejects CapError.TooBig\n    (1000) rejects CapError.TooBig", StringComparison.Ordinal));
         var killed = Compile();
-        Assert.DoesNotContain("skipped because their rows failed", killed.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("skipped due to failed or unverified rows", killed.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("'Probe.Cap.Outer': drop `n <= 100`", Flat(killed.Output), StringComparison.Ordinal);
     }
 
@@ -714,7 +714,7 @@ public sealed class MutationGateTests : IDisposable
         Write("Partial.trulic", source.Replace("(100) == 100",
             $"(100) == 100\n    ({partialWitness}) rejects E.Bad", StringComparison.Ordinal));
         var killed = Compile();
-        Assert.DoesNotContain("skipped because their rows failed", killed.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("skipped due to failed or unverified rows", killed.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("'Probe.Partial.Foo': drop `&& n <= 100`", Flat(killed.Output), StringComparison.Ordinal);
     }
 
@@ -1580,7 +1580,7 @@ public sealed class MutationGateTests : IDisposable
         var variants = failedAlias ? 0 : 2;
         var declarations = failedAlias ? 0 : 1;
         Assert.Equal(Flat(Plan(variants, declarations) + $"Mutation: {variants} variant(s) from {declarations} changed declaration(s) with variants, "
-            + "0 survivor(s); 1 declaration(s) skipped because their rows failed.\nBuild failed.\n"), Flat(AfterSummary(output)));
+            + $"0 survivor(s); 1 declaration(s) skipped due to failed or unverified rows: {(failedAlias ? "check:" : "")}Examples.SkipOwner.Item.\nBuild failed.\n"), Flat(AfterSummary(output)));
         Assert.Equal(EmptyBaseline, File.ReadAllText(BaselinePath));
     }
 
@@ -1873,7 +1873,7 @@ public sealed class MutationGateTests : IDisposable
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s); "
-            + "1 declaration(s) skipped because their rows failed.\n"
+            + "1 declaration(s) skipped due to failed or unverified rows: Examples.FailingRow.Fee.\n"
             + "Build failed.\n",
             AfterSummary(output));
     }

@@ -169,6 +169,44 @@ public sealed class MutationStatusTests : IDisposable
     }
 
     [Fact]
+    public void AFailedRow_ReplacesTheMeasurementUntilTheRowPasses()
+    {
+        const string broken = """
+            module Test.Limits
+            pure Over(x: Integer): Boolean
+              verify "limit" { (20) == true
+                (0) == false
+                (5) == true }
+            { return x > 10 }
+            """;
+        var weak = broken.Replace("(5) == true", "(5) == false", StringComparison.Ordinal);
+        var covered = weak.Replace("(5) == false", "(5) == false\n    (10) == false", StringComparison.Ordinal);
+        var path = TrulicWorkspace.UriToPath(_uri)!;
+        var workspace = new TrulicWorkspace();
+        File.WriteAllText(path, covered);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "verify": { "failOn": [] } }""");
+        TrulicLanguageServer.OpenFolder(workspace, _root);
+        workspace.OpenDocument(_uri, covered);
+        foreach (var source in new[] { covered, broken, weak, covered })
+        {
+            workspace.UpdateDocument(_uri, source);
+            File.WriteAllText(path, source);
+            for (var build = 0; build < 2; build++)
+            {
+                var run = Trulic.Verification.VerifyRunner.RunFiles([path], config: workspace.ProjectConfig);
+                var outcome = MutationGateRunner.Run(_root, workspace.ProjectConfig!, run, false, false, false);
+                Assert.Equal(source == covered ? 0 : 1, outcome.Errors);
+                var hover = HoverProvider.GetHover(workspace, _uri, 2, 6)?.Markdown;
+                var status = source == broken ? "mutation skipped by build"
+                    : source == weak ? "mutation 1 variants · 1 survivors" : "mutation 1 variants · 1 by rows";
+                Assert.Equal($"```trulic\npure Over(x: Integer): Boolean\n```\n---\n**Status:** {status}\n", hover);
+                Assert.Equal(source == weak ? new[] { "TRULIC3017" } : [],
+                    TrulicLanguageServer.BuildMergedDiagnostics(workspace, null, _uri).Select(d => d.Code?.String));
+            }
+        }
+    }
+
+    [Fact]
     public async Task AFailedAliasRow_LeavesTheSurvivorOnTheSameNamedFunction()
     {
         const string broken = """

@@ -129,9 +129,9 @@ the four-state verification model. This ADR records the native re-derivation.
 > Missing, expired or incomplete live evidence triggers measurement. A survivor fails the build under the
 > [minimum evidence rule](0067-one-verification-standard.md). Re-discharging the mutated declaration's proofs and the equivalence
 > check always run. `VariantsLost` and `NothingAssessed` fail the build.
-> `trulic compile --update-baseline` can record a survivor, which still fails the build. A
-> declaration whose own verify rows did not pass is left out of the step rather
-> than refusing the run (#922 Q48). The **Command**, **Exit codes** and **Docs
+> `trulic compile --update-baseline` can record a survivor, which still fails the build. A failed or unverified
+> verify row fails the build and prevents measurement of its declaration alone
+> (#922 Q48, [ADR-0067](0067-one-verification-standard.md)). The **Command**, **Exit codes** and **Docs
 > artifact** sections below record the original decision; this block is the
 > current one.
 

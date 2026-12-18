@@ -21,6 +21,14 @@ A genuine refusal still states what the verifier could not check.
 This supersedes the severity exception in [ADR-0019](0019-mutation-analysis-native-model.md).
 The assumption is that authors can rely on a passing build without a separate assurance level for each dependency.
 
+A failed or unverified `verify` row prevents measurement of its declaration.
+This also fails the build, even with `verify.failOn` set to `[]`.
+Otherwise a wrong example could hide a survivor.
+We keep the green baseline from [ADR-0019](0019-mutation-analysis-native-model.md).
+A row that already fails cannot distinguish a variant.
+A subset of the rows would measure a different contract.
+Other declarations keep their own results.
+
 A missing outcome fails the build even when the build can measure other variants.
 The build excludes edits that require that outcome and records which outcomes it excluded in the rows hash.
 The editor compares the source inputs to that measurement, including caller evidence.

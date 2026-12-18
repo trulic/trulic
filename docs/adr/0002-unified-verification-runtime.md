@@ -132,7 +132,7 @@ A new project hosts the runtime: Roslyn host, the four-state `VerificationResult
 
 ### CLI surface
 
-- `trulic compile` — the build (amended 2026-10-21, #922): analyze, execute every claim through the verification runtime, render the docs, run the mutation step; exits non-zero on `failed` or `unverified`; `refused` is warning-level by default; `trulic.json` overrides the diagnostics, and its `verify.failOn` replaces the failing set (`CONTEXT.md`, `trulic compile`). Locked errors still stop the build ([ADR-0009](0009-defects-throw-verified-means-defect-free.md)).
+- `trulic compile` — the build (amended 2026-10-21, #922): analyze, execute every claim through the verification runtime, render the docs, run the mutation step; exits non-zero on `failed` or `unverified`; `refused` is warning-level by default; `trulic.json` overrides the diagnostics, and its `verify.failOn` replaces the failing set (`CONTEXT.md`, `trulic compile`). Locked errors and skipped measurements due to failed or unverified examples still stop the build ([ADR-0009](0009-defects-throw-verified-means-defect-free.md), [ADR-0067](0067-one-verification-standard.md)).
 - `compile run` — **removed in the same release.** No alias.
 - `compile check`, `compile verify`, `compile docs` and `compile emit` — removed by #922; `trulic compile` is the one build.
 

@@ -169,7 +169,7 @@
           "items": { "enum": ["failed", "unverified", "refused", "sampled"] },
           "uniqueItems": true,
           "default": ["failed", "unverified"],
-          "description": "The verification states that fail `trulic compile`. The list replaces the default set, so [] fails on no state; a failed, unverified or refused state present but outside the set is still named in the verdict. \"sampled\" fails a forall claim Z3 refused and sampling held."
+          "description": "The verification states that fail `trulic compile`. The list replaces the default set. Even with [], locked errors and failed or unverified examples that prevent mutation analysis fail the build. \"sampled\" fails a forall claim Z3 refused and sampling held."
         }
       }
     },

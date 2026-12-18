@@ -8925,6 +8925,7 @@ or an untaken live outcome (`TRULIC3005`) fails the build.
 The same rule applies to a [surviving mutation](#612-mutation-analysis) (`TRULIC3017`).
 The compiler reports `TRULIC4006` for an override in `trulic.json` and ignores the override.
 Neither `diagnostics` nor `verify.failOn` can waive these errors.
+A failed or unverified `verify` row also blocks the build under the [green baseline rule](#612-mutation-analysis).
 A project can still require more evidence or raise the severity of advice.
 The source generator also rejects missing success and rejection examples.
 
@@ -9716,7 +9717,7 @@ Verification has two instruments beside the contract obligations: the [outcome o
 
 The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
 
-**Green baseline rule.** A variant is judged against the rows of the build it belongs to, so a declaration whose own rows did not pass is not mutated: a `Failed` or `Unverified` verify row leaves its declaration out of the step, and the build says how many it skipped. An untaken outcome fails the build but leaves other variants eligible for measurement. The build skips variants that require that outcome. Other error diagnostics stop mutation analysis. `Refused` rows are permitted but excluded from every oracle; the reported **effective oracle** counts only `Verified` verify rows — honesty applies to the denominator too.
+**Green baseline rule.** A `Failed` or `Unverified` verify row fails the build even with `verify.failOn` set to `[]`. The build reports the row and skips mutation analysis of its declaration. It discards any earlier measurement for that declaration. It still reports survivors on other declarations. An untaken outcome fails the build but leaves other variants eligible for measurement. The build skips variants that require that outcome. Other error diagnostics stop mutation analysis. `Refused` rows are permitted but excluded from every oracle; the reported **effective oracle** counts only `Verified` verify rows — honesty applies to the denominator too.
 
 **Oracle closure.** A row whose input construction or expected side references the edited declaration is disqualified from that variant's oracle (it would judge the edit with the edit); rows whose *subject* is the edited declaration remain — they are the test, not entanglement. A variant whose every candidate row is disqualified reports **no independent oracle**: the mirroring tautology made visible.
 
@@ -10007,7 +10008,7 @@ verify "Order Submission" {
   a record, a type case's value written alone, a `?:` or a `match`, an error's
   case, or a case of a union no function emits. A call of a
   function gives the run nothing to compare, so its row is unverified with that
-  reason, and an unverified row fails the build under the default `verify.failOn`
+  reason, and the unverified row fails the build (§6.12)
 - **Partial Matching**: Omit properties you don't need to verify. An expectation
   states which fields must match, so it owes no field it does not name — the
   rule §3.5.1 states and a `rejects` payload follows too (§6.1.3). Each field it

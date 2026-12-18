@@ -13,7 +13,8 @@ namespace Trulic.Cli.Build;
 internal sealed record MutationGateResult(
     int Errors,
     IReadOnlyDictionary<string, MutationRatchet.Entry>? Evidence,
-    IReadOnlyList<AttributedDiagnostic>? ErrorDiagnostics = null);
+    IReadOnlyList<AttributedDiagnostic>? ErrorDiagnostics = null,
+    IReadOnlyList<VerificationResult>? SkippedRows = null);
 
 internal static class MutationGate
 {
@@ -128,13 +129,15 @@ internal static class MutationGate
             AnsiConsole.MarkupLine($"Mutation baseline written to [blue]{Markup.Escape(outcome.WrittenBaselinePath)}[/].");
 
         var all = outcome.AllVariants ?? [];
-        var skipped = outcome.SkippedTargetCount > 0
-            ? $"; {outcome.SkippedTargetCount} declaration(s) skipped because their rows failed"
+        var targets = (outcome.SkippedRows ?? []).Select(row => row.TargetFunction)
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var skipped = targets.Length > 0
+            ? $"; {targets.Length} declaration(s) skipped due to failed or unverified rows: {Markup.Escape(string.Join(", ", targets))}"
             : "";
         var comparison = outcome.StoredBaselineCount switch
         {
             > 0 => $" (against {BaselineFileName})",
-            0 when !outcome.BaselineExisted && !updateBaseline && !hasFailingStates && outcome.SkippedTargetCount == 0
+            0 when !outcome.BaselineExisted && !updateBaseline && !hasFailingStates && targets.Length == 0
                 => " (use --update-baseline to record a baseline)",
             _ => "",
         };
@@ -155,7 +158,7 @@ internal static class MutationGate
             },
             display?.Slowest() ?? []));
 
-        return new MutationGateResult(outcome.Errors, outcome.Evidence, errorDiagnostics);
+        return new MutationGateResult(outcome.Errors, outcome.Evidence, errorDiagnostics, outcome.SkippedRows);
     }
 
     internal static string StepSummary(

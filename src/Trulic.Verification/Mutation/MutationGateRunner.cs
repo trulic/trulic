@@ -39,7 +39,7 @@ internal sealed record MutationGateOutcome(
     int MeasuredVariants = 0,
     int MeasuredDeclarations = 0,
     int ReusedDeclarations = 0,
-    int SkippedTargetCount = 0,
+    IReadOnlyList<VerificationResult>? SkippedRows = null,
     int StoredBaselineCount = 0,
     bool BaselineExisted = false,
     Func<DocMutationVariant, (MutationVariant Site, string? SourceFile)>? LocateSite = null);
@@ -310,7 +310,7 @@ internal static class MutationGateRunner
 
         return new MutationGateOutcome(
             MutationGateStatus.Completed,
-            Errors: errors,
+            Errors: errors + baseline.SkippedTargets.Count,
             Evidence: evidence,
             Diagnostics: emittedDiagnostics,
             DiagnosticsByKey: diagnosticsByKey,
@@ -320,7 +320,7 @@ internal static class MutationGateRunner
             MeasuredVariants: report.Variants.Count,
             MeasuredDeclarations: measuredDeclarations,
             ReusedDeclarations: reused.Count,
-            SkippedTargetCount: baseline.SkippedTargets.Count,
+            SkippedRows: baseline.SkippedRows,
             StoredBaselineCount: stored.Count,
             BaselineExisted: baselineExists,
             LocateSite: variant => survivorSites[(variant.Subject, variant.Op, variant.Edit, variant.Occurrence)]);

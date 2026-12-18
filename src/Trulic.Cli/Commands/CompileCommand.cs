@@ -587,12 +587,18 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         var memberRun = new WorkspaceMemberRun(system, run, mutation.Evidence, computedCoverage, postExecStatus);
         var label = member is null ? "Build" : "Member";
 
+        var clauses = new List<string>();
+        var skipped = mutation.SkippedRows ?? [];
+        if (skipped.Any(row => !failOn.Contains(row.State)))
+            clauses.Add("verify.failOn cannot waive skipped mutation analysis");
+
         var excluded = new List<string>();
-        if (failed > 0 && !failOn.Contains(VerificationState.Failed)) excluded.Add($"{failed} failed");
-        if (unverified > 0 && !failOn.Contains(VerificationState.Unverified)) excluded.Add($"{unverified} unverified");
+        var otherFailed = failed - skipped.Count(row => row.State == VerificationState.Failed);
+        var otherUnverified = unverified - skipped.Count(row => row.State == VerificationState.Unverified);
+        if (otherFailed > 0 && !failOn.Contains(VerificationState.Failed)) excluded.Add($"{otherFailed} failed");
+        if (otherUnverified > 0 && !failOn.Contains(VerificationState.Unverified)) excluded.Add($"{otherUnverified} unverified");
         if (refused > 0 && !failOn.Contains(VerificationState.Refused)) excluded.Add($"{refused} refused");
 
-        var clauses = new List<string>();
         if (verifies && run.Results.Count == 0)
             clauses.Add(VerificationRunNotes.NoRowsEvaluated);
         if (!verifies)

@@ -1169,7 +1169,7 @@ public sealed class CompileCommandTests
 
     private const string SkippedDeclarationSummary =
         "Mutation: 0 variant(s) from 0 changed declaration(s) with variants, "
-        + "0 survivor(s); 1 declaration(s) skipped because their rows failed.\n";
+        + "0 survivor(s); 1 declaration(s) skipped due to failed or unverified rows: Test.App.Twice.\n";
 
     [Fact]
     public void AMissingExternImpl_WithTRULIC3012Lowered_FailsTheBuild()
@@ -1308,21 +1308,24 @@ public sealed class CompileCommandTests
         });
     }
 
-    [Fact]
-    public void EmptyFailOn_IsTheEmptySet_AndTheVerdictNamesTheFailedRow()
+    [Theory]
+    [InlineData("[]", false)]
+    [InlineData("[]", true)]
+    [InlineData("[\"refused\"]", false)]
+    public void FailOn_CannotWaiveASkippedMeasurement(string failOn, bool overflow)
     {
-        InTempWorkspace(FailingModule, dir =>
+        var source = overflow
+            ? FailingModule.Replace("(3) == 7", "(9223372036854775807) == 7", StringComparison.Ordinal)
+            : FailingModule;
+        InTempWorkspace(source, dir =>
         {
-            WriteFailOn(dir, "[]");
+            WriteFailOn(dir, failOn);
             var (exit, output) = RunVerify(dir);
-            Assert.Equal(0, exit);
-            Assert.Equal(1, Occurrences(output, "FAIL"));
-            // A green line over a red row is the defect this command exists to
-            // remove, so the verdict names every state it left out.
-            Assert.Contains(
-                "Build passed (1 failed excluded by verify.failOn — see the rows above).",
-                output,
-                StringComparison.Ordinal);
+            Assert.Equal(1, exit);
+            Assert.Equal(1, Occurrences(output, overflow ? "UNV " : "FAIL"));
+            Assert.Contains("1 declaration(s) skipped due to failed or unverified rows: Test.Verify.Fail.Double.", output, StringComparison.Ordinal);
+            Assert.Contains("Build failed (verify.failOn cannot waive skipped mutation analysis).", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("TRULIC3017", output, StringComparison.Ordinal);
         });
     }
 
@@ -1360,24 +1363,6 @@ public sealed class CompileCommandTests
             Assert.Equal(0, exit);
             Assert.Contains(
                 "Build passed (1 refused excluded by the default failing set — see the rows above).",
-                output,
-                StringComparison.Ordinal);
-        });
-    }
-
-    [Fact]
-    public void FailOnRefusedOnly_ReplacesTheDefaultSet()
-    {
-        InTempWorkspace(FailingModule, dir =>
-        {
-            // The set replaces the default, so "refused but not failed" stays
-            // expressible, and the verdict still names the failed row it dropped.
-            WriteFailOn(dir, """["refused"]""");
-            var (exit, output) = RunVerify(dir);
-            Assert.Equal(0, exit);
-            Assert.Equal(1, Occurrences(output, "FAIL"));
-            Assert.Contains(
-                "Build passed (1 failed excluded by verify.failOn — see the rows above).",
                 output,
                 StringComparison.Ordinal);
         });
