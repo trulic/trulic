@@ -84,10 +84,7 @@ public sealed class FailedBuildDocsTests : IDisposable
     private static string ReadGenerated(string root, string name) =>
         File.ReadAllText(Path.Combine(root, "docs", "generated", name));
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ExampleFields_ProtectOnlyTheResultsThatDependOnThem(bool passes)
+    private string ExampleLibrary()
     {
         var root = NewRoot();
         File.WriteAllText(Path.Combine(root, "Lib.trulic"), """
@@ -107,6 +104,30 @@ public sealed class FailedBuildDocsTests : IDisposable
                 }
             }
             """);
+        return root;
+    }
+
+    private static JsonNode CompileExamples(string root, bool passes)
+    {
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile",
+            "--report", "junit=cases.xml", "--report", "trx=cases.trx");
+        Assert.True(exit == (passes ? 0 : 1), output);
+        var json = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(json);
+        Assert.DoesNotMatch("9384716[2-6]", output);
+        foreach (var name in GeneratedEntries(root))
+            Assert.DoesNotMatch("9384716[2-6]", ReadGenerated(root, name));
+        foreach (var file in new[] { "cases.xml", "cases.trx" })
+            Assert.DoesNotMatch("9384716[2-6]", File.ReadAllText(Path.Combine(root, file)));
+        return JsonNode.Parse(json)!["modules"]![1]!;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExampleFields_ProtectOnlyTheResultsThatDependOnThem(bool passes)
+    {
+        var root = ExampleLibrary();
         File.WriteAllText(Path.Combine(root, "Use.trulic"), $$"""
             module Audit.Use
             import Audit.Lib as L
@@ -118,33 +139,98 @@ public sealed class FailedBuildDocsTests : IDisposable
                     (L.Item.One.Part.V.Copy()) == 93847162
                     (Copy(L.Item.One.Part.V)) == 93847162
                     (Item.One.Part.Open) == 24
+                    (24) == Item.One.Part.{{(passes ? "Open" : "V")}}
                 }
             { return Copy(n) }
             pure Fixed(n: Integer): Integer
                 verify "fixed" { (L.Item.One.Part.V) == 42 }
             { return 42 }
             """);
-        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile",
-            "--report", "junit=cases.xml", "--report", "trx=cases.trx");
-        Assert.True(exit == (passes ? 0 : 1), output);
-        var json = ReadGenerated(root, "docs.json");
-        AssertConformsToSchema(json);
-        var functions = JsonNode.Parse(json)!["modules"]![1]!["functions"]!.AsArray();
+        var functions = CompileExamples(root, passes)["functions"]!.AsArray();
         var rows = functions.SelectMany(f => f!["verifications"]?.AsArray() ?? [])
             .SelectMany(block => block!["assertions"]!.AsArray()).ToArray();
-        Assert.Equal(["redacted", "redacted", "redacted", "redacted", "24", "42"], rows.Select(row =>
+        Assert.Equal(["redacted", "redacted", "redacted", "redacted", "24", passes ? "Item.One.Part.Open" : "Item.One.Part.V", "42"], rows.Select(row =>
         {
             var value = row!["expected"]!["value"]!;
             return (value["text"] ?? value["kind"])!.GetValue<string>();
         }));
         var result = passes ? "verified" : "failed";
-        Assert.Equal([result, result, "verified", "verified", "verified", "verified"],
+        Assert.Equal([result, result, "verified", "verified", "verified", result, "verified"],
             rows.Select(row => row!["example"]!["result"]!["kind"]!.GetValue<string>()));
-        Assert.DoesNotMatch("9384716[2-6]", output);
-        foreach (var name in GeneratedEntries(root))
-            Assert.DoesNotMatch("9384716[2-6]", ReadGenerated(root, name));
-        foreach (var file in new[] { "cases.xml", "cases.trx" })
-            Assert.DoesNotMatch("9384716[2-6]", File.ReadAllText(Path.Combine(root, file)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExampleFields_ProtectOnlyTheFactsThatDependOnThem(bool passes)
+    {
+        var root = ExampleLibrary();
+        File.WriteAllText(Path.Combine(root, "Use.trulic"), $$"""
+            module Audit.Use
+            import Audit.Lib as L
+            union Ev {
+                Add(Amount: Integer)
+                Copy
+            }
+            shape View {
+                N: Integer
+                Last: Integer
+                Count: Integer
+                transitions {
+                    init { N: 4, Last: 0, Count: 0 }
+                    Ev {
+                        Add evt: _ => with { N: N + evt.Amount, Count: Count + 1 }
+                        Copy: _ => with { Last: N }
+                    }
+                    verify "rows" {
+                        [Ev.Add(Item.One.Part.V), Ev.Copy] is { N: 93847166, Last: {{(passes ? 93847166 : 93847165)}}, Count: 1 }
+                        [Ev.Add(20), Ev.Copy] is { N: 24, Last: 24, Count: 1 }
+                    }
+                }
+            }
+            """);
+        AssertTransitionResults(root, passes, ["N=redacted", "Last=redacted", "Count=1", "N=24", "Last=24", "Count=1"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExampleFields_ProtectOnlyTheCommandWritesThatDependOnThem(bool passes)
+    {
+        var root = ExampleLibrary();
+        File.WriteAllText(Path.Combine(root, "Use.trulic"), $$"""
+            module Audit.Use
+            import Audit.Lib as L
+            private pure Copy(n: Integer): Integer { return n }
+            shape Counter {
+                Count: Integer
+                Label: Integer
+                transitions {
+                    init { Count: 0, Label: 0 }
+                    Set(n: Integer): _ => with { Count: Copy(n), Label: 12 }
+                    verify "set" {
+                        Set(Counter { Count: 0, Label: 0 }, L.Item.One.Part.V) is { Count: {{(passes ? 93847162 : 93847165)}}, Label: 12 }
+                        Set(Counter { Count: 0, Label: 0 }, 24) is { Count: 24, Label: 12 }
+                    }
+                }
+            }
+            """);
+        AssertTransitionResults(root, passes, ["Count=redacted", "Label=12", "Count=24", "Label=12"]);
+    }
+
+    private static void AssertTransitionResults(string root, bool passes, string[] expected)
+    {
+        var graph = CompileExamples(root, passes)["shapes"]![0]!["transitionGraph"]!;
+        var rows = graph["verifications"]![0]!["assertions"]!.AsArray();
+        Assert.Equal([passes ? "verified" : "failed", "verified"],
+            rows.Select(row => row!["example"]!["result"]!["kind"]!.GetValue<string>()));
+        Assert.Equal(["matches", "matches"], rows.Select(row => row!["expected"]!["kind"]!.GetValue<string>()));
+        Assert.Equal(expected,
+            rows.SelectMany(row => row!["expected"]!["items"]!.AsArray()).Select(item =>
+            {
+                var value = item!["value"]!;
+                return $"{item["path"]}={value["text"] ?? value["kind"]}";
+            }));
     }
 
     [Fact]

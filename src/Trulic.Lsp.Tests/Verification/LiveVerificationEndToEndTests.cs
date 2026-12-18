@@ -637,6 +637,7 @@ public class LiveVerificationEndToEndTests
                 verify "read" {
                     (L.Item.One.V) == 93847165
                     (24) == 25
+                    (24) == Item.One.V
                 }
             { return n }
             """));
@@ -645,6 +646,7 @@ public class LiveVerificationEndToEndTests
         Assert.Equal([
             "Read \"read\" row 1 ([redacted]): expected: [redacted] — actual:   [redacted]",
             "Read \"read\" row 2 (n = 24): expected: 25 — actual:   24",
+            "Read \"read\" row 3 ([redacted]): expected: [redacted] — actual:   [redacted]",
         ], failures.OrderBy(d => d.Location.Line).Select(d => d.Message));
     }
 

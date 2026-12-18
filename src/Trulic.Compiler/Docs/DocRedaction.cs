@@ -82,62 +82,74 @@ internal sealed class DocRedaction
         }
 
         var rows = block.Verify.SelectMany(v => v.Rows).Concat(block.Forall.SelectMany(f => f.Rows));
-        foreach (var group in rows.GroupBy(block.IndexCalledBy))
+        foreach (var row in rows)
         {
-            var index = group.Key;
-            if (index < 0)
-                continue;
-            ProtectCommandRows(module, block, record, index, group);
+            var index = block.IndexCalledBy(row);
+            if (index >= 0 && row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall call)
+                ProtectCommandRow(module, block, record, index, row, call);
+            else if (record is not null && TransitionFacts.SequenceOf(row) is { } sequence)
+            {
+                var names = Results.FactFields(module, record, block, sequence, (arrow, flows) =>
+                {
+                    ProtectCalls(module, row, arrow, flows);
+                    ProtectRejections([row], arrow.Checks.Select(check => check.Rejects), flows);
+                });
+                new WrittenResult(value => Fields.HideResult(row, value), names).Protect(row.Expectation);
+            }
         }
     }
 
-    private void ProtectCommandRows(
-        BoundModule module, BoundTransitions block, BoundRecordDecl? record, int index, IEnumerable<BoundVerifyRow> rows)
+    private void ProtectCommandRow(
+        BoundModule module, BoundTransitions block, BoundRecordDecl? record, int index, BoundVerifyRow row, BoundCall call)
     {
         var parameters = block.Decorating ? block.Lent[index].BoundParameters : block.Entries[index].Parameters;
         var creation = !block.Decorating && block.Entries[index].IsCreation;
         var arrows = block.Decorating
             ? block.Lent[index].Clauses is { } clauses ? [clauses] : []
             : block.Entries[index].Arrows;
-        var flows = Results.FlowOf(module, parameters, record);
-        var output = new WrittenResult(Fields, flows);
+        var offset = creation ? 0 : -1;
+        var arguments = new Dictionary<string, BoundExpr>(StringComparer.Ordinal);
+        for (var i = 0; i < call.Arguments.Length; i++)
+        {
+            if (DocRowDisclosure.ParameterAt(call, i, parameters, offset) is not { } parameter)
+                continue;
+            var value = HirBinder.Unwrap(call.Arguments[i]) is BoundFieldInit named ? named.Value : call.Arguments[i];
+            arguments[parameter.Name] = value;
+            if (ShouldRedact(parameter.Tags, Tags))
+                Fields.HideValue(value);
+        }
+        var flows = Results.FlowOf(module, parameters, record, arguments);
+        var output = new WrittenResult(value => Fields.HideResult(row, value));
         var rejections = arrows.SelectMany(a => a.Checks).Select(check => check.Rejects);
         if (!block.Decorating && block.Entries[index].OtherwiseRejects is { } otherwise)
             rejections = rejections.Append(otherwise);
-        ProtectRejections(rows, rejections, flows);
-        var calls = new Dictionary<SyntaxNode, HashSet<int>>();
+        ProtectRejections([row], rejections, flows);
         foreach (var arrow in arrows)
         {
             foreach (var update in arrow.Updates)
-                output.AddWrite(update);
+                output.AddWrite(update, flows);
             if (arrow.Target is { } target)
-                output.Add(target);
-            foreach (var site in HirWalk.DescendantsAndSelf(arrow).OfType<BoundCall>())
-            {
-                if (DocRowDisclosure.CalledFunction(site, module) is not { } function)
-                    continue;
-                var arguments = site.AllArguments;
-                for (var i = 0; i < arguments.Length; i++)
-                {
-                    if (!flows(arguments[i])) continue;
-                    if (!calls.TryGetValue(function.Syntax, out var positions))
-                        calls[function.Syntax] = positions = [];
-                    positions.Add(i);
-                }
-            }
+                output.Add(target, flows);
+            ProtectCalls(module, row, arrow, flows);
         }
-        foreach (var row in rows)
+        output.Protect(row.Expectation);
+    }
+
+    private void ProtectCalls(BoundModule module, BoundVerifyRow row, BoundTransitionArrow arrow, Func<BoundExpr, bool> flows)
+    {
+        foreach (var site in HirWalk.DescendantsAndSelf(arrow).OfType<BoundCall>())
         {
-            if (row.Inputs.Length == 0 || HirBinder.Unwrap(row.Inputs[0].Value) is not BoundCall call)
+            if (DocRowDisclosure.CalledFunction(site, module) is not { } function)
                 continue;
-            foreach (var i in DocRowDisclosure.HiddenCallArguments(call, parameters, creation ? 0 : -1, Tags))
+            var arguments = site.AllArguments;
+            for (var i = 0; i < arguments.Length; i++)
             {
-                var value = call.Arguments[i];
-                Fields.HideValue(HirBinder.Unwrap(value) is BoundFieldInit named ? named.Value : value);
+                if (!flows(arguments[i])) continue;
+                var key = (row.Syntax, function.Syntax);
+                if (!_commandArguments.TryGetValue(key, out var positions))
+                    _commandArguments[key] = positions = [];
+                positions.Add(i);
             }
-            foreach (var pair in calls)
-                _commandArguments[(row.Syntax, pair.Key)] = pair.Value;
-            output.Protect(row.Expectation);
         }
     }
 
@@ -145,32 +157,32 @@ internal sealed class DocRedaction
     {
         foreach (var group in rejections.GroupBy(TransitionGraph.ResolveVariantName))
         {
-            var result = new WrittenResult(Fields, flows);
+            var result = new WrittenResult(Fields.HideValue);
             foreach (var rejection in group)
-                result.Add(rejection);
+                result.Add(rejection, flows);
             foreach (var row in rows)
                 if (row.Expectation.Rejects is { } expected && TransitionGraph.ResolveVariantName(expected) == group.Key)
                     result.Protect(expected);
         }
     }
 
-    private sealed class WrittenResult(DocTaggedFields fields, Func<BoundExpr, bool> flows)
+    private sealed class WrittenResult(Action<BoundExpr> hide, HashSet<string>? names = null)
     {
-        private readonly HashSet<string> _names = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _names = names ?? new(StringComparer.Ordinal);
         private bool _whole;
 
-        public void AddWrite(BoundFieldInit field)
+        public void AddWrite(BoundFieldInit field, Func<BoundExpr, bool> flows)
         {
             if (field.Path.Length > 0 && flows(field.Value))
                 _names.Add(field.Path[0]);
         }
 
-        public void Add(BoundExpr value)
+        public void Add(BoundExpr value, Func<BoundExpr, bool> flows)
         {
             if (HirBinder.Unwrap(value) is BoundRecord record)
             {
                 foreach (var field in record.Fields)
-                    AddWrite(field);
+                    AddWrite(field, flows);
             }
             else
                 _whole |= flows(value);
@@ -179,7 +191,7 @@ internal sealed class DocRedaction
         private void ProtectField(BoundFieldInit field)
         {
             if (_whole || field.Path.Length > 0 && _names.Contains(field.Path[0]))
-                fields.HideValue(field.Value);
+                hide(field.Value);
         }
 
         public void Protect(BoundExpr value)
@@ -194,10 +206,10 @@ internal sealed class DocRedaction
                     break;
                 case BoundCall { Target: BoundVariantSymbol } call:
                     foreach (var argument in call.Arguments)
-                        fields.HideValue(argument);
+                        hide(argument);
                     break;
                 default:
-                    fields.HideValue(value);
+                    hide(value);
                     break;
             }
         }
@@ -213,7 +225,7 @@ internal sealed class DocRedaction
                 if (item.Field is { } field)
                     ProtectField(field);
                 else if (item.Predicate is { } predicate)
-                    fields.HideValue(predicate);
+                    hide(predicate);
             }
         }
     }

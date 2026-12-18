@@ -27,13 +27,16 @@ public sealed class DocDiagnosticRedaction
         foreach (var module in bound)
         {
             var list = new List<ProtectedDecl>();
+            var flows = redaction.Results.IsEmpty ? null : redaction.Results.FlowOf(module, []);
             foreach (var declaration in module.Declarations)
             {
                 if (redaction.Protects(declaration) || redaction.HiddenValues(module, declaration) is not null)
                     list.Add(new ProtectedDecl(declaration.Name, declaration.Location, declaration.End));
-                else if (!redaction.Results.IsEmpty && declaration is BoundFunctionDecl function)
-                    foreach (var row in function.Verify.SelectMany(block => block.Rows))
-                        if (redaction.Results.Arguments(function, row) is not null)
+                else if (flows is not null)
+                    foreach (var row in declaration.VerificationRows())
+                        if (redaction.Fields.HasHiddenResult(row)
+                            || row.Inputs.Any(input => flows(input.Value is BoundFieldInit named ? named.Value : input.Value))
+                            || HirWalk.DescendantsAndSelf(row.Expectation).OfType<BoundExpr>().Any(flows))
                             _protectedRows.Add((module.Name, row.Location));
             }
             if (list.Count > 0)
@@ -88,6 +91,9 @@ public sealed class DocDiagnosticRedaction
 
         if (!CarriesValueText(diagnostic.Code))
             return false;
+
+        if (moduleName is not null && _protectedRows.Contains((moduleName, diagnostic.Location)))
+            return true;
 
         if (moduleName is null || !_protectedByModule.TryGetValue(moduleName, out var protectedDecls))
             return false;

@@ -1121,6 +1121,12 @@ public static class TaintAnalyzer
                 }
                 break;
 
+            case BoundMemberAccess { Object: BoundParameterReference parameter } member
+                when locals.FactPayload is { } payload && payload.Binding == parameter.Name:
+                if (payload.Fields.TryGetValue(member.Member, out var carried))
+                    tags.UnionWith(carried);
+                break;
+
             case BoundMemberAccess member:
                 if (ResolveSubjectType(member.Object, func, ctx, locals) is { } objectType &&
                     ctx.GetFieldTags(objectType) is { } fieldTags)
@@ -1423,7 +1429,8 @@ public static class TaintAnalyzer
 
         public bool IsEmpty => _modules.Count == 0;
 
-        public Func<BoundExpr, bool> FlowOf(BoundModule module, IEnumerable<BoundParameter> parameters, BoundRecordDecl? record = null)
+        public Func<BoundExpr, bool> FlowOf(BoundModule module, IEnumerable<BoundParameter> parameters,
+            BoundRecordDecl? record = null, IReadOnlyDictionary<string, BoundExpr>? arguments = null)
         {
             var context = _modules[module.Name];
             var locals = new LocalScope();
@@ -1436,9 +1443,79 @@ public static class TaintAnalyzer
             foreach (var parameter in parameters)
             {
                 var tags = new HashSet<string>(parameter.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
+                if (arguments is not null && arguments.TryGetValue(parameter.Name, out var value))
+                    tags.UnionWith(InferExpressionTags(value, null, context, new LocalScope()));
                 locals.Bind(parameter.Name, tags, tags, context.Bind(parameter.Type));
             }
             return value => InferExpressionTags(value, null, context, locals).Overlaps(_protectedTags);
+        }
+
+        public HashSet<string> FactFields(BoundModule module, BoundRecordDecl record, BoundTransitions block, BoundList sequence,
+            Action<BoundTransitionArrow, Func<BoundExpr, bool>> visit)
+        {
+            var context = _modules[module.Name];
+            var analysis = module.Analysis;
+            if (TransitionFacts.GroupOf(block, sequence, analysis, TransitionFacts.UnionsIn(analysis)) is not { } group)
+                return [];
+
+            var state = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            foreach (var field in record.Fields)
+                state[field.Name] = new HashSet<string>(field.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
+            foreach (var element in sequence.Elements)
+            {
+                var variant = TransitionFacts.SpelledCase(element) ?? TransitionGraph.ResolveVariantName(element);
+                var arrows = TransitionFacts.ArrowsOf(group, variant);
+                var writes = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+                foreach (var (fact, arrow) in arrows)
+                {
+                    var scope = new LocalScope();
+                    foreach (var field in record.Fields)
+                        scope.Bind(field.Name, state[field.Name], state[field.Name], context.Bind(field.Type));
+                    if (fact.Binding is { } binding)
+                        BindFact(scope, binding, element, context);
+
+                    visit(arrow, value => InferExpressionTags(value, null, context, scope).Overlaps(_protectedTags));
+
+                    // Each update reads the state before this fact. Join the possible arrows before the next fact.
+                    foreach (var update in arrow.Updates)
+                    {
+                        if (update.Path.Length == 0) continue;
+                        var name = update.Path[0];
+                        if (!writes.TryGetValue(name, out var tags))
+                            writes[name] = tags = [];
+                        tags.UnionWith(InferExpressionTags(update.Value, null, context, scope));
+                    }
+                }
+                foreach (var write in writes)
+                {
+                    if (arrows.Any(pair => !pair.Arrow.Updates.Any(update => update.Path is [var name] && name == write.Key))
+                        && state.TryGetValue(write.Key, out var previous))
+                        write.Value.UnionWith(previous);
+                    state[write.Key] = write.Value;
+                }
+            }
+            return new HashSet<string>(state.Where(pair => pair.Value.Overlaps(_protectedTags)).Select(pair => pair.Key), StringComparer.Ordinal);
+        }
+
+        private static void BindFact(LocalScope scope, string binding, BoundExpr element, TaintContext context)
+        {
+            var input = new LocalScope();
+            var tags = InferExpressionTags(element, null, context, input);
+            if (HirBinder.Unwrap(element) is BoundCall call && context.ProtectedPayload(call) is { } fields)
+            {
+                var payload = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+                for (var i = 0; i < fields.Count && i < call.Arguments.Length; i++)
+                {
+                    var field = fields[i];
+                    var value = call.Arguments[i] is BoundFieldInit named ? named.Value : call.Arguments[i];
+                    var carried = InferExpressionTags(value, null, context, input);
+                    carried.UnionWith(field.TagNames.Where(context.IsPropagating));
+                    payload[field.Name] = carried;
+                    tags.UnionWith(carried);
+                }
+                scope.FactPayload = (binding, payload);
+            }
+            scope.Bind(binding, tags, tags, element.Type);
         }
 
         public bool Contains(BoundFunctionDecl? function) =>
@@ -1583,6 +1660,7 @@ public static class TaintAnalyzer
         private readonly Dictionary<string, HashSet<string>> _tags;
         private readonly Dictionary<string, HashSet<string>> _directTags;
         private readonly Dictionary<string, BoundType> _types;
+        public (string Binding, Dictionary<string, HashSet<string>> Fields)? FactPayload { get; set; }
 
         public LocalScope()
         {
@@ -1596,6 +1674,7 @@ public static class TaintAnalyzer
             _tags = new Dictionary<string, HashSet<string>>(parent._tags);
             _directTags = new Dictionary<string, HashSet<string>>(parent._directTags);
             _types = new Dictionary<string, BoundType>(parent._types);
+            FactPayload = parent.FactPayload;
         }
 
         public void Bind(string name, HashSet<string> tags, HashSet<string> directTags, BoundType? declaredType)
