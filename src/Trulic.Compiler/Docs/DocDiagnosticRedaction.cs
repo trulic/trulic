@@ -10,6 +10,7 @@ public sealed class DocDiagnosticRedaction
 {
     private readonly DocTaggedFields? _taggedFields;
     private readonly Dictionary<string, List<ProtectedDecl>> _protectedByModule = new(StringComparer.Ordinal);
+    private readonly HashSet<(string Module, SourceLocation At)> _protectedRows = [];
 
     private sealed record ProtectedDecl(string Name, SourceLocation Start, SourceLocation? End);
 
@@ -27,15 +28,22 @@ public sealed class DocDiagnosticRedaction
         {
             var list = new List<ProtectedDecl>();
             foreach (var declaration in module.Declarations)
+            {
                 if (redaction.Protects(declaration) || redaction.HiddenValues(module, declaration) is not null)
                     list.Add(new ProtectedDecl(declaration.Name, declaration.Location, declaration.End));
+                else if (!redaction.Results.IsEmpty && declaration is BoundFunctionDecl function)
+                    foreach (var row in function.Verify.SelectMany(block => block.Rows))
+                        if (redaction.Results.Arguments(function, row) is not null)
+                            _protectedRows.Add((module.Name, row.Location));
+            }
             if (list.Count > 0)
                 _protectedByModule[module.Name] = list;
         }
     }
 
     internal bool ProtectsResult(string? module, SourceLocation at, string? message, string? actual, string? expected) =>
-        (module is not null && _protectedByModule.TryGetValue(module, out var declarations)
+        (module is not null && _protectedRows.Contains((module, at)))
+        || (module is not null && _protectedByModule.TryGetValue(module, out var declarations)
             && declarations.Any(decl => Contains(decl.Start, decl.End, at)))
         || (message is not null && _taggedFields?.Renders(message) == true)
         || (actual is not null && _taggedFields?.Renders(actual) == true)

@@ -84,6 +84,69 @@ public sealed class FailedBuildDocsTests : IDisposable
     private static string ReadGenerated(string root, string name) =>
         File.ReadAllText(Path.Combine(root, "docs", "generated", name));
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExampleFields_ProtectOnlyTheResultsThatDependOnThem(bool passes)
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Lib.trulic"), """
+            module Audit.Lib
+            tag Secret
+            tag Vault redacts
+            shape Leaf {
+                @Secret V: Integer
+                Open: Integer
+            }
+            shape Item {
+                Part: Leaf
+                @Vault Hidden: Leaf
+                example One {
+                    Part: Leaf { V: 93847162, Open: 24 }
+                    Hidden: Leaf { V: 93847163, Open: 93847164 }
+                }
+            }
+            """);
+        File.WriteAllText(Path.Combine(root, "Use.trulic"), $$"""
+            module Audit.Use
+            import Audit.Lib as L
+            private pure Copy(n: Integer): Integer { return n }
+            pure Read(n: Integer): Integer
+                verify "read" {
+                    (Item.One.Part.V) == {{(passes ? 93847162 : 93847165)}}
+                    (L.Item.One.Hidden.Open) == {{(passes ? 93847164 : 93847166)}}
+                    (L.Item.One.Part.V.Copy()) == 93847162
+                    (Copy(L.Item.One.Part.V)) == 93847162
+                    (Item.One.Part.Open) == 24
+                }
+            { return Copy(n) }
+            pure Fixed(n: Integer): Integer
+                verify "fixed" { (L.Item.One.Part.V) == 42 }
+            { return 42 }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile",
+            "--report", "junit=cases.xml", "--report", "trx=cases.trx");
+        Assert.True(exit == (passes ? 0 : 1), output);
+        var json = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(json);
+        var functions = JsonNode.Parse(json)!["modules"]![1]!["functions"]!.AsArray();
+        var rows = functions.SelectMany(f => f!["verifications"]?.AsArray() ?? [])
+            .SelectMany(block => block!["assertions"]!.AsArray()).ToArray();
+        Assert.Equal(["redacted", "redacted", "redacted", "redacted", "24", "42"], rows.Select(row =>
+        {
+            var value = row!["expected"]!["value"]!;
+            return (value["text"] ?? value["kind"])!.GetValue<string>();
+        }));
+        var result = passes ? "verified" : "failed";
+        Assert.Equal([result, result, "verified", "verified", "verified", "verified"],
+            rows.Select(row => row!["example"]!["result"]!["kind"]!.GetValue<string>()));
+        Assert.DoesNotMatch("9384716[2-6]", output);
+        foreach (var name in GeneratedEntries(root))
+            Assert.DoesNotMatch("9384716[2-6]", ReadGenerated(root, name));
+        foreach (var file in new[] { "cases.xml", "cases.trx" })
+            Assert.DoesNotMatch("9384716[2-6]", File.ReadAllText(Path.Combine(root, file)));
+    }
+
     [Fact]
     public void ReturnTag_HidesTheArgumentOfAnImportedProtectedParameter()
     {

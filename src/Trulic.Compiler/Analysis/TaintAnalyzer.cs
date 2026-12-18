@@ -236,6 +236,18 @@ public static class TaintAnalyzer
 
         public bool HasTag(string tagName) => _tagDecls.ContainsKey(tagName);
 
+        public (BoundType Owner, int Length)? ExampleRoot(BoundPath path)
+        {
+            if (path.Symbol is BoundMemberSymbol { ExampleOwner: { } owner })
+                return (owner, Analysis.ExampleRoot(path.Parts)?.Length ?? 2);
+
+            // A dotted call binds its receiver as a prefix without the call's member symbol.
+            return path.Synthesized && path.Symbol is null
+                && _hir.PathValueRootOf(path) is { Symbol: BoundExampleSymbol example } root
+                ? (example.Owner, root.Parts)
+                : null;
+        }
+
         public Dictionary<string, HashSet<string>>? GetFieldTags(string typeName)
         {
             if (_fieldTagsCache.TryGetValue(typeName, out var cached))
@@ -1094,6 +1106,18 @@ public static class TaintAnalyzer
                             tags.Add(tag.Name);
 
                     tags.UnionWith(ContainmentTags(param.Type.Head, ctx));
+                }
+                break;
+
+            case BoundPath path when ctx.ExampleRoot(path) is { } example:
+                var (owner, start) = example;
+                for (var i = start; i < path.Parts.Length; i++)
+                {
+                    if (ctx.GetFieldTags(owner)?.TryGetValue(path.Parts[i], out var field) == true)
+                        tags.UnionWith(field);
+                    if (i + 1 == path.Parts.Length || ctx.Analysis.MemberTypeOf(owner, path.Parts[i]) is not { } next)
+                        break;
+                    owner = next;
                 }
                 break;
 
