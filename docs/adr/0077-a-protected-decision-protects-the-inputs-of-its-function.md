@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-18
 ---
 
-# ADR-0073. A decision that reads a protected value protects the inputs of its function
+# ADR-0077. A decision that reads a protected value protects the inputs of its function
 
 ## Context
 
