@@ -23,6 +23,8 @@ public class DecisionParityTests
               verify "rates" { (19) == 5
                 (21) == 12 }
             }
+
+            const Threshold: Integer = 20
             """);
     }
 
@@ -94,6 +96,23 @@ public class DecisionParityTests
         var source = Rates(table, "< " + operand, "> -1");
         var gap = Assert.Single(Check(source).Results, r => r.State == VerificationState.Failed);
         Assert.Equal("-1", gap.Witness!.Fields!["kg"].PrimitiveValue);
+        var variants = MutationVariantGenerator.Generate(source.Module, [source.Module], source);
+        Assert.Equal(new[] { ("<", "<="), (">", ">=") }, variants.Select(v => (v.Original, v.Replacement)));
+        Assert.Equal(source.Text.Replace("< " + operand, "<= " + operand), variants[0].Edit!.Text);
+    }
+
+    [Theory]
+    [InlineData(true, "20")]
+    [InlineData(false, "20")]
+    [InlineData(true, "Threshold")]
+    [InlineData(false, "Threshold")]
+    public void ANamedThresholdHasTheSameGapAndEdits(bool table, string operand)
+    {
+        var source = Rates(table, "< " + operand, "> " + operand);
+        var run = Check(source);
+        var gap = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
+        Assert.Equal("20", gap.Witness!.Fields!["kg"].PrimitiveValue);
+        Assert.Equal("TRULIC3027", Assert.Single(run.Diagnostics).Code);
         var variants = MutationVariantGenerator.Generate(source.Module, [source.Module], source);
         Assert.Equal(new[] { ("<", "<="), (">", ">=") }, variants.Select(v => (v.Original, v.Replacement)));
         Assert.Equal(source.Text.Replace("< " + operand, "<= " + operand), variants[0].Edit!.Text);

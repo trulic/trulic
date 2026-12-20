@@ -7000,6 +7000,9 @@ internal sealed partial class HirTyping
                 BinaryPatternSyntax { Left: { } l, Right: { } r } => NotConstant(l) ?? NotConstant(r),
                 NameExpressionSyntax or QualifiedNameExpressionSyntax or NamePatternSyntax or CasePatternSyntax
                     when _typed.SymbolOf(current) is Symbol.Variant => null,
+                NameExpressionSyntax or QualifiedNameExpressionSyntax
+                    when _typed.SymbolOf(current) is Symbol.Declaration declaration
+                        && typer.ConstantNamed(declaration.Module, declaration.Name) is not null => null,
                 // A list is no constant; name the element that is not one either.
                 ListExpressionSyntax list => list.Elements.Select(NotConstant).FirstOrDefault(part => part is not null) ?? list,
                 ListPatternSyntax listPat => listPat.Elements.Select(NotConstant).FirstOrDefault(part => part is not null) ?? listPat,

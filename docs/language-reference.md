@@ -8190,7 +8190,10 @@ public, or `private const` when only its own module reads it. An import
 reaches a public constant by the rules for a function ([§2](#2-file-structure--modules)).
 Constants and functions share one namespace, so a constant cannot have the
 name of a function in the same module. A reader reads a member of a constant
-with a dot, as in `Standard.High` or `L.Standard.High`.
+with a dot, as in `Standard.High` or `L.Standard.High`. A comparison pattern
+compares with a numeric constant as with a literal: `>= FreeShippingFrom` in
+a `match` arm or row ([§4.7.6](#476-predicate-patterns-in-match)). A sign
+or arithmetic on the name takes parentheses, as in `< (-Limit)`.
 
 ```trulic emit
 module Docs.Constants

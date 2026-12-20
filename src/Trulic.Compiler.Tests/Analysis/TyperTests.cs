@@ -836,12 +836,58 @@ public class TyperTests
     }
 
     [Theory]
+    [InlineData("Integer", "match w {\n    >= Limit => 1\n    _ => 0\n  }")]
+    [InlineData("Integer", "match w {\n    >= Test.Pattern.Limit => 1\n    _ => 0\n  }")]
+    [InlineData("Integer", "match w {\n    > (Limit - 1) => 1\n    < (-Limit) => 2\n    _ => 0\n  }")]
+    [InlineData("Integer", "match (w, w) {\n    (>= Limit, _) => 1\n    (_, _) => 0\n  }")]
+    [InlineData("Decimal", "match w {\n    >= Limit => 1\n    _ => 0\n  }")]
+    public void AModuleConstant_IsAPatternOperand(string subject, string decision)
+    {
+        Assert.Empty(Errors($$"""
+            module Test.Pattern
+
+            const Limit: Integer = 10
+
+            pure F(w: {{subject}}): Integer
+            {
+              return {{decision}}
+
+              verify "one" { (11) == 1 }
+            }
+            """));
+    }
+
+    [Fact]
+    public void ADecimalConstant_OverAnIntegerSubject_IsRefused()
+    {
+        var error = Assert.Single(Errors("""
+            module Test.Pattern
+
+            const Rate: Decimal = 1.5
+
+            pure F(w: Integer): Integer
+            {
+              return match w {
+                > Rate => 1
+                _ => 0
+              }
+
+              verify "one" { (2) == 1 }
+            }
+            """));
+        Assert.Equal((DiagnosticCodes.DivisionResultRequiresExactConversion, new SourceLocation(8, 7)), (error.Code, error.Location));
+    }
+
+    [Theory]
     [InlineData("> limits.Heavy => 1", "limits.Heavy")]
     [InlineData("> cap => 1", "cap")]
+    [InlineData("> (Limit + cap) => 1", "cap")]
     public void APatternOperandThatIsNoConstant_IsRefused(string arm, string named)
     {
         var errors = Errors($$"""
             module Test.Pattern
+
+            const Limit: Integer = 1
 
             shape Limits {
               Heavy: Integer

@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>A <c>match</c> over several inputs runs its first matching row in the emitted C# and on the Core-IR evaluator
 /// alike (ADR-0081): a rejecting row rejects with its kind and payload, a success row above it wins where both match, and
-/// a signed literal in a comparison pattern is the boundary it states.</summary>
+/// a signed literal or a module constant in a comparison pattern is the boundary it states.</summary>
 public sealed class MatchOverInputsE2ETests
 {
     private const string Source = """
@@ -89,6 +89,21 @@ public sealed class MatchOverInputsE2ETests
             (-0.5) == 2
           }
         }
+
+        const Floor: Decimal = -0.5
+
+        pure RateNamed(d: Decimal): Integer
+        {
+          return match d {
+            < Floor => 1
+            >= Floor => 2
+          }
+
+          verify "rows" {
+            (-0.6) == 1
+            (-0.5) == 2
+          }
+        }
         """;
 
     [Fact]
@@ -101,13 +116,13 @@ public sealed class MatchOverInputsE2ETests
 
         var emitted = ExecutionStage.Run(modules, paths, null, VerificationPipeline.BuildReferences(), null, default);
         Assert.Empty(emitted.Diagnostics);
-        Assert.Equal(13, emitted.Results.Count);
+        Assert.Equal(15, emitted.Results.Count);
         Assert.All(emitted.Results, row => Assert.Equal(VerificationState.Verified, row.State));
 
         var evaluator = CoreEvaluator.Build(modules, paths, config: null);
         var comparison = CoreEvaluatorParity.Compare(emitted.Results, emitted.BranchTables, evaluator,
             CoreEvaluatorParity.Run(evaluator, filter: null, default));
-        Assert.True(comparison.Compared == 13 && comparison.Mismatches.Count == 0, comparison.Report);
+        Assert.True(comparison.Compared == 15 && comparison.Mismatches.Count == 0, comparison.Report);
     }
 
     [Theory]
@@ -127,6 +142,6 @@ public sealed class MatchOverInputsE2ETests
         var evaluator = CoreEvaluator.Build(modules, paths, config: null);
         var comparison = CoreEvaluatorParity.Compare(emitted.Results, emitted.BranchTables, evaluator,
             CoreEvaluatorParity.Run(evaluator, filter: null, default));
-        Assert.True(comparison.Compared == 13 && comparison.Mismatches.Count == 0, comparison.Report);
+        Assert.True(comparison.Compared == 15 && comparison.Mismatches.Count == 0, comparison.Report);
     }
 }
