@@ -695,13 +695,13 @@ public sealed partial class ConjectureSampler
         _ => [],
     };
 
-    private static (ValueGen? Gen, string? WhyNot) GenFor(BoundType type, BoundModule hir, int depth, IReadOnlyList<BoundLiteral>? equivalenceLiterals = null)
+    private static (ValueGen? Gen, string? WhyNot) GenFor(BoundType type, BoundModule hir, int depth, EquivalenceSeeds? equivalenceSeeds = null)
     {
-        var built = GenForType(type, hir, depth, equivalenceLiterals);
+        var built = GenForType(type, hir, depth, equivalenceSeeds);
         return built.Gen is { } gen ? (gen with { Type = type }, null) : built;
     }
 
-    private static (ValueGen? Gen, string? WhyNot) GenForType(BoundType type, BoundModule hir, int depth, IReadOnlyList<BoundLiteral>? equivalenceLiterals)
+    private static (ValueGen? Gen, string? WhyNot) GenForType(BoundType type, BoundModule hir, int depth, EquivalenceSeeds? equivalenceSeeds)
     {
         var analysis = hir.Analysis;
         if (type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1)
@@ -709,15 +709,15 @@ public sealed partial class ConjectureSampler
             var elementType = type.TypeArguments[0];
             if (RecordDeclarationOf(elementType, hir) is not null && depth >= MaxRecordDepth)
                 return (new ListGen(null) { Type = type }, null);
-            var element = GenFor(elementType, hir, depth, equivalenceLiterals);
+            var element = GenFor(elementType, hir, depth, equivalenceSeeds);
             return element.Gen is null ? element : (new ListGen(element.Gen), null);
         }
         if (analysis.ResolveBaseType(type) is not { } resolved)
             return (null, "for which no generator exists yet");
         var baseName = resolved.Base.Identity is BoundTypeIdentity.BuiltIn builtIn ? builtIn.Name : null;
-        if (baseName == "String" && equivalenceLiterals is not null)
-            return (new FiniteGen(StringBoundaries(equivalenceLiterals), hir.Checks(analysis.AliasChecksOf(type)), FillStrings: true), null);
-        if (equivalenceLiterals is not null && baseName is null
+        if (baseName == "String" && equivalenceSeeds is not null)
+            return (new FiniteGen(StringBoundaries(equivalenceSeeds), hir.Checks(analysis.AliasChecksOf(type)), FillStrings: true), null);
+        if (equivalenceSeeds is not null && baseName is null
             && analysis.EffectiveVariantsOf(resolved.Base.Name.Head) is { Count: > 0 } variants
             && variants.All(variant => variant.IsPayloadFree))
             return (new FiniteGen(variants.Select(variant => (object)new VariantValue(resolved.Base.Name.Head, variant.Name)).ToArray(), hir.Checks(analysis.AliasChecksOf(type))), null);
@@ -726,7 +726,7 @@ public sealed partial class ConjectureSampler
         if (baseName is not null && Generators.ContainsKey(baseName))
         {
             var aliasChecks = hir.Checks(analysis.AliasChecksOf(type));
-            return (new ScalarGen(baseName, aliasChecks, EquivalenceBoundaries(baseName, aliasChecks, equivalenceLiterals)), null);
+            return (new ScalarGen(baseName, aliasChecks, EquivalenceBoundaries(baseName, aliasChecks, equivalenceSeeds)), null);
         }
         var declaration = RecordDeclarationOf(type, hir);
         if (declaration is null)
@@ -742,14 +742,14 @@ public sealed partial class ConjectureSampler
             var fieldType = analysis.MemberTypeOf(resolved.Base, field.Name);
             var fieldGen = fieldType is null
                 ? (null, "for which no generator exists yet")
-                : GenFor(fieldType, hir, depth + 1, equivalenceLiterals);
+                : GenFor(fieldType, hir, depth + 1, equivalenceSeeds);
             if (fieldGen.Gen is null)
             {
                 return (null,
                     $"whose field `{field.Name}` is of type `{fieldType?.Name.Format() ?? field.Type.Spelling}`, {fieldGen.WhyNot}");
             }
             if (fieldGen.Gen is ScalarGen scalar && declaration.Checks.Length > 0)
-                fieldGen = (scalar with { Boundaries = EquivalenceBoundaries(scalar.BaseType, [.. scalar.AliasChecks, .. declaration.Checks], equivalenceLiterals) }, null);
+                fieldGen = (scalar with { Boundaries = EquivalenceBoundaries(scalar.BaseType, [.. scalar.AliasChecks, .. declaration.Checks], equivalenceSeeds) }, null);
             drawnFields.Add((field.Name, fieldGen.Gen!));
         }
         return (new RecordGen(declaration.Name, drawnFields, declaration.Checks, EqualityFieldsOf(declaration), hir.Checks(analysis.AliasChecksOf(type))), null);

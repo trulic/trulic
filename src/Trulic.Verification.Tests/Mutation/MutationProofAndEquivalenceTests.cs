@@ -537,6 +537,39 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
+    public void Equivalence_SamplesTheValueOfANamedThreshold()
+    {
+        // The threshold is an imported constant, so the sample must try the value the build establishes for it.
+        var baseline = Baseline(
+            """
+            module Probe.MutationLimits
+
+            const Limit: Integer = 10
+            """,
+            """
+            module Probe.MutationBands
+
+            import Probe.MutationLimits
+
+            pure Fee(n: Integer): Integer
+            {
+              return match n { < Limit => 1, >= Limit => 2 }
+
+              verify "bands" {
+                (9) == 1
+                (11) == 2
+              }
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(runner.Run(baseline).Variants, v => v.Variant.Original == "<").EquivalenceAssessment!;
+
+        Assert.Equal((EquivalenceVerdict.Disproved, "n = 10", "(10) == 2"),
+            (assessment.Verdict, assessment.Witness, assessment.Row));
+    }
+
+    [Fact]
     public void Equivalence_ThroughAnImportAlias_RunsTheAliasedModule_NotAModuleNamedAsTheAlias()
     {
         // `R.F` names `F` of the module imported as `R`. The module `R`, which
