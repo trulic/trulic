@@ -15,12 +15,16 @@ Language support for Trulic — syntax highlighting, diagnostics, go-to-definiti
 document and applies no fix: it migrates no syntax and adds no `verify` row. A document that does
 not parse, or that the formatter cannot write without moving a comment (`TRULIC9002`), stays as it is.
 
-Format on save is off for Trulic, also when `editor.formatOnSave` is on for other languages. To
-turn it on, add this to your settings:
+Format on save follows `editor.formatOnSave`, which is off by default. To turn it on for Trulic
+alone, add this to your settings:
 
 ```json
 "[trulic]": { "editor.formatOnSave": true }
 ```
+
+The server formats whole documents only. A save formats a Trulic document only when VS Code formats
+the whole file, as with `editor.formatOnSaveMode` `"file"`, the default. It never formats only the
+changed lines.
 
 ### Markdown
 

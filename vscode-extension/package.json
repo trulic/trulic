@@ -117,12 +117,6 @@
         "title": "Trulic: Move Declaration to Another Module"
       }
     ],
-    "configurationDefaults": {
-      "[trulic]": {
-        "editor.formatOnSave": false,
-        "editor.formatOnSaveMode": "file"
-      }
-    },
     "configuration": {
       "title": "Trulic",
       "properties": {
