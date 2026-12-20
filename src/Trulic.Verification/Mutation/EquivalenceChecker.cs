@@ -95,15 +95,30 @@ internal sealed class EquivalenceChecker(
             sampled = ValidateSampledDisproof(sampled, pair);
         var sampling = sampled.Sampling! with
             { ProverDiagnosticCode = assessment.DiagnosticCode, ProverCause = assessment.Cause };
+        if (sampled.Verdict != EquivalenceVerdict.Disproved)
+            sampled = sampled with { Cause = UnresolvedCause(assessment.Cause, premise, sampled.Cause) };
         if (premise == SamplingPremise.Disproof && sampled.Verdict != EquivalenceVerdict.Disproved)
             return sampled.Reason == VerificationFailureReason.OperationalResourceFailure
                 ? sampled with { Sampling = sampling }
-                : assessment with { Verdict = EquivalenceVerdict.Refused, Row = null, Sampling = sampling, EvidenceKind = null };
+                : assessment with
+                {
+                    Verdict = EquivalenceVerdict.Refused, Row = null, Sampling = sampling, EvidenceKind = null,
+                    Cause = sampled.Cause,
+                };
         return sampled with
         {
             EvidenceKind = sampled.Verdict == EquivalenceVerdict.Disproved ? sampled.EvidenceKind : null,
             Sampling = sampling,
         };
+    }
+
+    /// <summary>A survivor names both steps that left it open, the prover's first (§6.12): a moved helper
+    /// can cost the proof while the sample result stays the same.</summary>
+    private static string? UnresolvedCause(string? prover, SamplingPremise premise, string? sampled)
+    {
+        if (string.IsNullOrWhiteSpace(prover)) return sampled;
+        var first = premise == SamplingPremise.Refusal ? $"Z3 did not prove it: {prover}" : prover;
+        return string.IsNullOrWhiteSpace(sampled) ? first : $"{first}; {sampled}";
     }
 
     private EquivalenceAssessment CrossCheckProof(EquivalenceAssessment assessment, ParsedModule originalModule,

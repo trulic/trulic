@@ -14,11 +14,27 @@ public sealed class EvidencePersistenceTests : IDisposable
     {
         CliCommandHarness.MakeRoot(_root);
         File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "docs": { "formats": ["markdown", "json", "html"] } }""");
+    }
+
+    /// <summary>`>` to `>=` cannot change `Adjust`, but Z3 does not see the imported `Floor`, so only samples
+    /// compare the two and the variant survives.</summary>
+    private void WriteSampledSurvivor()
+    {
+        File.WriteAllText(Path.Combine(_root, "Floors.trulic"), """
+            module Probe.Floors
+            pure Floor(n: Decimal): Decimal
+            {
+              return n
+
+              verify "floor" { (3.0) == 3.0 }
+            }
+            """);
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
             module Probe.EvidencePersistence
+            import Probe.Floors
             pure Adjust(n: Decimal): Rational
             {
-              return match n { _ => (n + 0.0) / 3.0 }
+              return Floor(n) > 0.0 ? Floor(n) / 3.0 : 0.0
 
               verify "quotient" {
                 (0.0) == 0.0
@@ -85,6 +101,59 @@ public sealed class EvidencePersistenceTests : IDisposable
         Assert.True(fixedRun.ExitCode == 0, fixedRun.Output);
         Write(">=", boundary);
         Assert.Equal(1, Compile().ExitCode);
+    }
+
+    /// <summary>`>` to `>=` cannot change `Payout`: both return 0 at 0. Z3 proves that while `Floor` is in the same
+    /// module. After the move it sees no body, so the warm build keeps no earlier proof and says why.</summary>
+    [Fact]
+    public void MovingAHelperToAnotherModuleNamesTheProofItCostsTheBuild()
+    {
+        const string floor = """
+            pure Floor(n: Integer): Integer
+            {
+              return n
+
+              verify "floor" { (3) == 3 }
+            }
+            """;
+        void Write(string declaration) => File.WriteAllText(Path.Combine(_root, "Rule.trulic"), $$"""
+            module Pay.Rules
+            {{declaration}}
+            pure Payout(n: Integer): Integer
+            {
+              return Floor(n) > 0 ? Floor(n) : 0
+
+              verify "payout" {
+                (5) == 5
+                (-5) == 0
+              }
+            }
+            """);
+        JsonElement Variant(string file) => JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, file))).RootElement
+            .GetProperty("Declarations").GetProperty("Pay.Rules.Payout").GetProperty(file == "mutation-baseline.json" ? "Variants" : "Details")
+            .EnumerateArray().Single();
+
+        Write(floor);
+        var local = Compile("--update-baseline");
+        Assert.True(local.ExitCode == 0, local.Output);
+        Assert.Equal("EquivalentProved", Variant("mutation-baseline.json").GetProperty("Verdict").GetString());
+
+        File.WriteAllText(Path.Combine(_root, "Floors.trulic"), "module Pay.Floors\n" + floor);
+        Write("import Pay.Floors");
+        var moved = Compile();
+
+        const string cause = "Z3 did not prove it: call to `Floor` reaches a function whose body is not visible in this module; "
+            + "no difference found on 1000 of 1000 sampled inputs (seed 1285); equivalence remains unresolved";
+        Assert.True(moved.ExitCode == 1, moved.Output);
+        Assert.Contains("ERR TRULIC3017 Rule.trulic(5,10): Indistinguishable mutation variant of 'Pay.Rules.Payout': `>` -> `>=` — "
+            + $"2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — {cause}. "
+            + "Add a verify row that pins the intended outcome.",
+            string.Join(' ', moved.Output.Split('\n', StringSplitOptions.TrimEntries)), StringComparison.Ordinal);
+        var measured = Variant(Path.Combine(".trulic", "mutation-results.json"));
+        Assert.Equal("Indistinguishable", measured.GetProperty("Verdict").GetString());
+        Assert.Equal(cause, measured.GetProperty("Cause").GetString());
+        Assert.Contains($"| unresolved comparison | `Payout` | `RelationalSwap > -> >= #1` | {cause}; seed 1285;",
+            File.ReadAllText(Path.Combine(_root, "docs", "generated", "Pay.Rules.md")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -571,6 +640,7 @@ public sealed class EvidencePersistenceTests : IDisposable
     [Fact]
     public void CountsAndSampleEvidence_SurviveAnUnchangedBuildWithoutLocalCache()
     {
+        WriteSampledSurvivor();
         var cold = Compile("--update-baseline");
         Assert.True(cold.ExitCode == 1, cold.Output);
         var baseline = File.ReadAllText(Path.Combine(_root, "mutation-baseline.json"));
@@ -589,7 +659,8 @@ public sealed class EvidencePersistenceTests : IDisposable
         var docs = File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json"));
         using (var rendered = JsonDocument.Parse(docs))
         {
-            var module = rendered.RootElement.GetProperty("modules")[0];
+            var module = Assert.Single(rendered.RootElement.GetProperty("modules").EnumerateArray(),
+                item => item.GetProperty("name").GetString() == "Probe.EvidencePersistence");
             var measured = module.GetProperty("outcomeOwners")[0].GetProperty("evidence");
             Assert.Equal(2, measured.GetProperty("mutation").GetProperty("variants").GetInt32());
             Assert.Equal(1, measured.GetProperty("mutation").GetProperty("survivors").GetInt32());
@@ -622,6 +693,7 @@ public sealed class EvidencePersistenceTests : IDisposable
     [Fact]
     public void PersistedSampling_ReplaysSurvivorWithoutRemeasuring()
     {
+        WriteSampledSurvivor();
         var initial = Compile("--update-baseline");
         Assert.True(initial.ExitCode == 1, initial.Output);
         File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "diagnostics": { "TRULIC3006": "none" } }""");
@@ -636,6 +708,7 @@ public sealed class EvidencePersistenceTests : IDisposable
     [InlineData(".trulic/mutation-results.json", "3")]
     public void ABuildRemeasuresEvidenceFromBeforeSampledCreditRetired(string file, string version)
     {
+        WriteSampledSurvivor();
         Assert.Equal(1, Compile("--update-baseline").ExitCode);
         var path = Path.Combine(_root, file);
         var stored = JsonNode.Parse(File.ReadAllText(path))!;
@@ -651,6 +724,7 @@ public sealed class EvidencePersistenceTests : IDisposable
     [Fact]
     public void AnAcceptedKey_IsExplicitlyRejectedWithTheMigrationIssue()
     {
+        WriteSampledSurvivor();
         var initial = Compile("--update-baseline");
         Assert.True(initial.ExitCode == 1, initial.Output);
         var path = Path.Combine(_root, "mutation-baseline.json");
@@ -668,6 +742,7 @@ public sealed class EvidencePersistenceTests : IDisposable
     [InlineData("missingProverCause")]
     public void DamagedSampleEvidence_RefusesAnUnchangedBuild(string defect)
     {
+        WriteSampledSurvivor();
         var initial = Compile("--update-baseline");
         Assert.True(initial.ExitCode == 1, initial.Output);
         var path = Path.Combine(_root, "mutation-baseline.json");

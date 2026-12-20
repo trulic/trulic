@@ -118,9 +118,9 @@ public sealed class MutationTextEditCompileTests : IDisposable
                 (2.04) == 2.0
               }
             }
-            """, expectedExit: 1);
+            """);
 
         var swap = Assert.Single(variants, v => v["Edit"]!.GetValue<string>() == "* -> /");
-        Assert.Equal("Indistinguishable", swap["Verdict"]!.GetValue<string>());
+        Assert.Equal("EquivalentProved", swap["Verdict"]!.GetValue<string>());
     }
 }
