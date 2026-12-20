@@ -700,6 +700,56 @@ public sealed class MutationGateTests : IDisposable
             AfterSummary(output));
     }
 
+    /// <summary>The survivor's draft leaves the result to the author (#1880): the blank keeps the build red, a wrong
+    /// answer fails its row, and the answer the rule requires kills the variant.</summary>
+    [Fact]
+    public void TheSurvivorsDraft_EarnsNoCredit_UntilTheAuthorStatesTheResultTheRuleRequires()
+    {
+        Write("mutation-baseline.json", EmptyBaseline);
+        string With(string row) => WeakSource.Replace("    (10) == 5", $"    {row}\n    (10) == 5", StringComparison.Ordinal);
+
+        Write("Weak.trulic", With("(20) == ___"));
+        var (blankExit, blank) = Compile();
+        Assert.Equal(1, blankExit);
+        Assert.Equal(
+            "  ERR TRULIC2002 Weak.trulic(9,13): '___' is the blank of a suggested row: state the value this row expects\n"
+            + "       write what the function should give for these inputs, or `rejects` and the error it should reject with; "
+            + "`trulic compile fix` never reads it from the code\n",
+            string.Concat(blank.Split('\n').TakeWhile(line => !line.StartsWith("Docs: ", StringComparison.Ordinal)).Select(line => line + "\n")));
+        using (var skipped = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json"))))
+            Assert.Empty(skipped.RootElement.GetProperty("Declarations").EnumerateObject());
+
+        Write("Weak.trulic", With("(20) == 12"));
+        var (wrongExit, wrong) = Compile();
+        Assert.Equal(1, wrongExit);
+        Assert.Contains(
+            "  FAIL Weak.trulic(9,5) ParcelFee \"Bulk and standard rates\" row 2 (weightKg = 20)\n"
+            + "       expected 12\n"
+            + "       actual   5\n"
+            + "       ParcelFee selected else branch of `weightKg > 20 ? …` at 5:31\n",
+            wrong.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        // The console wraps the long line, so the pin compares the text with its line breaks as spaces.
+        Assert.Equal(
+            Flat("Mutation: 0 variant(s) from 0 changed declaration(s) with variants, 0 survivor(s); 1 declaration(s) skipped due to "
+            + "failed or unverified rows: Examples.MutationUnderConstrained.ParcelFee.\n"
+            + "Build failed.\n"),
+            Flat(AfterSummary(wrong)));
+
+        Write("Weak.trulic", With("(20) == 5"));
+        var (rightExit, right) = Compile();
+        Assert.Equal(0, rightExit);
+        Assert.Equal(
+            Plan(1)
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 0 survivor(s).\n"
+            + "Build passed.\n",
+            AfterSummary(right));
+        using var report = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
+        var declaration = report.RootElement.GetProperty("Declarations").GetProperty("Examples.MutationUnderConstrained.ParcelFee");
+        Assert.Equal(1, declaration.GetProperty("Variants").GetInt32());
+        Assert.Equal(0, declaration.GetProperty("Survivors").GetArrayLength());
+    }
+
     [Fact]
     public void ACheckOperandDrop_RendersTheRemovalAndItsAliasRow()
     {
