@@ -1803,6 +1803,22 @@ internal sealed class ModuleAnalysis
             && BoundTypeOrigins.IsVisible(bound) ? bound : null;
     }
 
+    /// <summary>The case <paramref name="written"/> names as the head of an expected event or rejection, such as
+    /// <c>Ledger.Posted</c>, whose payload the braces' <c>is { … }</c> items read; null for any other name.</summary>
+    internal BoundType? PayloadCaseType(TypeReferenceSyntax written)
+    {
+        if (written.Name is not { } name || name.LastIndexOf('.') is var dot && dot <= 0
+            || VisibleTypeHead(name.Substring(0, dot), written.Location, ScopeOf(written)) is not { } owner)
+            return null;
+        return CaseTypeOf(owner, name.Substring(dot + 1), VariantInjectionScope()) is { Identity: BoundTypeIdentity.Case } @case
+            ? @case
+            : null;
+    }
+
+    /// <summary>The type a predicate subject names: a declared type, or the case of an expected payload.</summary>
+    internal BoundType? BindPredicateSubject(WrittenType subject) =>
+        BindType(subject) ?? (subject.Syntax is { } syntax ? PayloadCaseType(syntax) : null);
+
     public BoundType? BindType(TypeReferenceSyntax type) =>
         _boundTypes.TryGetValue(type.Node, out var bound)
             ? bound

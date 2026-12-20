@@ -202,6 +202,7 @@ internal static class CoreWalk
                 break;
             case CoreCaseConstruct construct:
                 foreach (var child in construct.Payload) yield return child;
+                foreach (var child in construct.Items) yield return child;
                 break;
             case CoreFieldValue field:
                 yield return field.Value;

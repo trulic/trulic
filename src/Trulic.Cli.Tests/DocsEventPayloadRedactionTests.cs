@@ -11,7 +11,8 @@ namespace Trulic.Cli.Tests;
 /// emits, a protected argument, or a protected value that the called function reads itself (#1673). The case, the
 /// other fields, a case with no payload and the checked paths stay shown, and an event that no protected value reaches
 /// stays whole. A failed row can expect a case or a field that no emit produced, such as a case whose name only another
-/// union emits: when a protected value reaches the events, each such field is hidden.
+/// union emits: when a protected value reaches the events, each such field is hidden. An <c>is { … }</c> item that tests
+/// a hidden field is hidden after its path (#1861).
 /// </summary>
 [Collection("CliConsole")]
 public sealed class DocsEventPayloadRedactionTests : IDisposable
@@ -152,10 +153,20 @@ public sealed class DocsEventPayloadRedactionTests : IDisposable
             ("KEY5550014", "PUB5550015") == 1 emits [Other.Coded("PUB5550015"), Audit.Coded("KEY5550014"), Other.Done]
           }
         }
+
+        pure Itemized(token: @Secret String, n: Integer): Integer {
+          emit Audit.Retried { Code: token, Count: n }
+          return n
+
+          verify "items" {
+            ("KEY5550016", 2) == 2 emits [Audit.Retried { Count: > 1, Code: != "KEY5550017" }]
+            ("KEY5550018", 2) == 2 emits [Audit.Retried { Count: 2, Code.Length: 10 }]
+          }
+        }
         """;
 
     private static readonly string[] Protected =
-        ["KEY5550002", "KEY5550003", "KEY5550004", "KEY5550005", "KEY5550006", "KEY5550008", "KEY5550009", "KEY5550010", "KEY5550011", "KEY5550012", "KEY5550014"];
+        ["KEY5550002", "KEY5550003", "KEY5550004", "KEY5550005", "KEY5550006", "KEY5550008", "KEY5550009", "KEY5550010", "KEY5550011", "KEY5550012", "KEY5550014", "KEY5550016", "KEY5550017", "KEY5550018"];
 
     public DocsEventPayloadRedactionTests()
     {
@@ -195,6 +206,8 @@ public sealed class DocsEventPayloadRedactionTests : IDisposable
                 "`2` == 2 emits [Audit.Coded([redacted])] _[verified]_",
                 "`2` == 2 emits [Audit.Coded([redacted])] _[verified]_",
                 "`([redacted], \"PUB5550015\")` == 1 emits [Other.Coded(\"PUB5550015\"), Audit.Coded([redacted]), Other.Done] _[failed]_",
+                "`([redacted], 2)` == 2 emits [Audit.Retried { Count > 1, Code: [redacted] }] _[verified]_",
+                "`([redacted], 2)` == 2 emits [Audit.Retried { Count: 2, Code.Length: [redacted] }] _[verified]_",
             ],
             markdown.Split('\n')
                 .Where(line => line.StartsWith("  - ", StringComparison.Ordinal) && line.Contains(" emits [", StringComparison.Ordinal))
@@ -206,6 +219,12 @@ public sealed class DocsEventPayloadRedactionTests : IDisposable
         Assert.Equal(
             ["result", "events", "events[0].At", "events[0].Count", "events[0].Code"],
             record["verifications"]![0]!["assertions"]![0]!["checks"]!.AsArray().Select(c => c!["path"]!.GetValue<string>()));
+        var itemized = JsonNode.Parse(json)!["modules"]![0]!["functions"]!.AsArray()
+            .Single(f => f!["name"]!.GetValue<string>() == "Itemized")!;
+        Assert.Equal(
+            ["result", "events", "events[0].Count", "events[0].Code", "|", "result", "events", "events[0].Count", "events[0].Code.Length", "|"],
+            itemized["verifications"]![0]!["assertions"]!.AsArray()
+                .SelectMany(a => a!["checks"]!.AsArray().Select(c => c!["path"]!.GetValue<string>()).Append("|")));
 
         foreach (var (name, text) in new[] { ("markdown", markdown), ("html", html), ("docs.json", json) })
         {

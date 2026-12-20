@@ -579,6 +579,26 @@ internal sealed partial class CoreLowerer
 
     private CoreExpr LowerRecord(BoundRecord record)
     {
+        var lowered = LowerConstruction(record);
+        if (record.Items.IsEmpty)
+            return lowered;
+        if (lowered is not CoreCaseConstruct construct)
+            throw new InvalidOperationException("Only an expected event or rejection holds `is { … }` items.");
+        var outer = (_scope.Self, _scope.Subject);
+        _scope.Self = origin => new CoreIt(origin, record.PayloadCase);
+        _scope.Subject = record.PayloadCase;
+        try
+        {
+            return construct with { Items = LowerItems(record.Items) };
+        }
+        finally
+        {
+            (_scope.Self, _scope.Subject) = outer;
+        }
+    }
+
+    private CoreExpr LowerConstruction(BoundRecord record)
+    {
         var origin = CoreOrigin.Of(record);
         var type = record.Type;
         if (_module.WrittenCase(record.Written, type) is { } written)

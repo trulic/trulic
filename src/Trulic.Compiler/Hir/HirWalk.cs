@@ -239,6 +239,7 @@ internal static class HirWalk
             case BoundRecord record:
                 destination.Add(record.Written);
                 AddAll(record.Fields, destination);
+                AddAll(record.Items, destination);
                 break;
             case BoundMap map:
                 destination.Add(map.Written);
@@ -355,6 +356,7 @@ internal static class HirWalk
                 break;
             case BoundRecord record:
                 AddAll(record.Fields, destination);
+                AddAll(record.Items, destination);
                 break;
             case BoundMap map:
                 AddAll(map.Entries, destination);

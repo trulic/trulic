@@ -222,7 +222,12 @@ internal sealed record CoreTransitionCall(
 /// <summary>A construction of a case of a union or an error, with its payload in declaration order or by name.</summary>
 internal sealed record CoreCaseConstruct(
     CoreOrigin Origin, BoundType? Type, BoundType? Owner, string Case, ImmutableArray<CoreFieldValue> Payload)
-    : CoreExpr(Origin, Type);
+    : CoreExpr(Origin, Type)
+{
+    /// <summary>The <c>is { … }</c> items of an expected event or rejection, which read the held case as
+    /// <c>it</c>; empty for every other construction.</summary>
+    public ImmutableArray<CoreExpectationItem> Items { get; init; } = [];
+}
 
 /// <summary>A field of a construction or an update: <see cref="Field"/> takes <see cref="Value"/>. <see cref="Field"/>
 /// is null for a positional payload argument.</summary>

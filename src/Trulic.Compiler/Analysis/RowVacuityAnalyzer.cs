@@ -11,7 +11,7 @@ using Trulic.Compiler.Syntax.Views;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>The rules for how a function's verify row and <c>assert</c> law are written: a row applies its subject
-/// with <c>(…)</c> (TRULIC2214), an <c>is { … }</c> expectation reads the result (TRULIC2215), a law applies its
+/// with <c>(…)</c> (TRULIC2214), an <c>is { … }</c> expectation reads the result or the payload (TRULIC2215), a law applies its
 /// subject (TRULIC2216), and no comparison sets the subject against itself on the same inputs (TRULIC2188). Each rule
 /// reads how the row is written; none of them decides what a predicate can prove.</summary>
 internal static class RowVacuityAnalyzer
@@ -95,6 +95,20 @@ internal static class RowVacuityAnalyzer
             };
         }
 
+        foreach (var payload in expected.ExpectedPayloads)
+            foreach (var item in payload.Items)
+                if (item is { Field: null, BoundPath: null, Predicate: { } predicate } && item.WrittenSyntax?.ColonBound != true
+                    && !ReadsPayload(predicate))
+                    yield return new Diagnostic(
+                        DiagnosticCodes.PatternChecksNothing,
+                        $"the predicate `{SyntaxSpelling.Spell(predicate.Syntax)}` reads no field of `{payload.Written.Spelling}`, "
+                        + "so it checks nothing about it",
+                        DiagnosticSeverity.Error,
+                        predicate.Location)
+                    {
+                        Label = "reads nothing of the payload",
+                        Help = $"name a field of `{payload.Written.Spelling}`, as in `Field: > 0`, or remove the predicate",
+                    };
         if (expected.PatternItems is not { } items)
             yield break;
         if (items.IsEmpty)
@@ -218,6 +232,12 @@ internal static class RowVacuityAnalyzer
 
     /// <summary>Whether <paramref name="predicate"/> reads the result of the row's call: a field or member of it by its
     /// bare name, or an application of the function.</summary>
+    private static bool ReadsPayload(BoundExpr predicate) =>
+        HirWalk.DescendantsAndSelf(predicate).Any(node => node is BoundIt
+            or BoundFieldReference { WrittenWithSelf: false, SelfObject: null }
+            or BoundReference { Symbol: BoundFieldSymbol, SelfObject: null }
+            or BoundPath { Head: BoundFieldSymbol });
+
     private static bool ReadsResult(BoundExpr predicate, BoundDeclarationSymbol subject) =>
         HirWalk.DescendantsAndSelf(predicate).Any(node => node switch
         {

@@ -418,15 +418,26 @@ internal static class ExpressionRootEnumerator
                 foreach (var emitted in expected.EmitsValues)
                     yield return new ExpressionRoot(emitted, scope, types) { Expectation = true };
             if (expected.PatternItems is not null)
-            {
-                foreach (var item in expected.PatternItems)
-                {
-                    if (item.Value is not null)
-                        yield return new ExpressionRoot(item, scope, types) { Expectation = true };
-                    else if (item.Predicate is not null)
-                        yield return new ExpressionRoot(item.Predicate, scope, types, predicateSubject) { Expectation = true };
-                }
-            }
+                foreach (var root in ItemRoots(expected.PatternItems, scope, types, predicateSubject))
+                    yield return root;
+            foreach (var payload in expected.PayloadExpectations)
+                if (!valueReferencesOnly || !ReferenceEquals(payload, expected.RejectsValue))
+                    foreach (var root in ItemRoots(
+                        payload.ExpectationItems, scope, types, payload.Type is { } caseType ? WrittenType.Of(caseType) : null))
+                        yield return root;
+        }
+    }
+
+    private static IEnumerable<ExpressionRoot> ItemRoots(
+        IReadOnlyList<FieldExpectationSyntax> items, IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType>? types, WrittenType? predicateSubject)
+    {
+        foreach (var item in items)
+        {
+            if (item.Value is not null)
+                yield return new ExpressionRoot(item, scope, types) { Expectation = true };
+            else if (item.Predicate is not null)
+                yield return new ExpressionRoot(item.Predicate, scope, types, predicateSubject) { Expectation = true };
         }
     }
 }

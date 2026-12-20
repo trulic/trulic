@@ -244,16 +244,7 @@ internal sealed partial class CoreLowerer
             CoreOrigin.Of(expected),
             expected.Equality is null ? null : LowerExpr(expected.Equality),
             expected.Comparison,
-            expected.PatternItems is { } items
-                ? [.. items.Select(item => new CoreExpectationItem(
-                    CoreOrigin.Of(item),
-                    item.Field is { } field ? field.Path : item.BoundPath ?? ImmutableArray<string>.Empty,
-                    item.Field is null ? null : LowerExpr(item.Field.Value),
-                    item.Predicate is null ? null : LowerExpr(item.Predicate))
-                {
-                    Read = item.Field is { } read ? SubjectRead(CoreOrigin.Of(read), read.Path) : null,
-                })]
-                : null,
+            expected.PatternItems is { } items ? LowerItems(items) : null,
             expected.Rejects is null ? null : LowerExpr(expected.Rejects),
             expected.Emits is { } emits ? [.. emits.Select(LowerExpr)] : null)
         {
@@ -264,6 +255,17 @@ internal sealed partial class CoreLowerer
             Slots = row.Slots,
         };
     }
+
+    /// <summary>The items of an <c>is { … }</c> expectation, each read on the subject <see cref="BodyScope.Self"/> names.</summary>
+    private ImmutableArray<CoreExpectationItem> LowerItems(ImmutableArray<BoundExpectationItem> items) =>
+        [.. items.Select(item => new CoreExpectationItem(
+            CoreOrigin.Of(item),
+            item.Field is { } field ? field.Path : item.BoundPath ?? ImmutableArray<string>.Empty,
+            item.Field is null ? null : LowerExpr(item.Field.Value),
+            item.Predicate is null ? null : LowerExpr(item.Predicate))
+        {
+            Read = item.Field is { } read ? SubjectRead(CoreOrigin.Of(read), read.Path) : null,
+        })];
 
     /// <summary>The read of <paramref name="path"/> on the row's subject, part by part.</summary>
     private CoreExpr? SubjectRead(CoreOrigin origin, ImmutableArray<string> path)
@@ -333,7 +335,7 @@ internal sealed partial class CoreLowerer
         public ChannelSet? Channels { get; }
 
         /// <summary>The value a bare field name reads its field from.</summary>
-        public Func<CoreOrigin, CoreExpr>? Self { get; }
+        public Func<CoreOrigin, CoreExpr>? Self { get; set; }
 
         public int LambdaDepth { get; set; }
 
@@ -341,7 +343,7 @@ internal sealed partial class CoreLowerer
         public object? HandlingSubject { get; set; }
 
         /// <summary>The type of the value a verify row checks, which <c>it</c> names.</summary>
-        public BoundType? Subject { get; init; }
+        public BoundType? Subject { get; set; }
 
         public ImmutableArray<CoreLocal> Locals => [.. _locals];
 

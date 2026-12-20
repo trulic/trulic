@@ -91,18 +91,20 @@ public sealed class EntityExpectationAnalyzerTests
         [.. SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)];
 
     private const string Result = "check the field with a pattern";
-    private const string Payload = "a payload cannot check a field of `Invoice` yet (#1861)";
+    private const string Event = "check the field in the payload's braces, as in `Payment.PaidEvent { Bill.Paid: true }`";
+    private const string Rejection = "check the field in the payload's braces, as in `PayError.Late { Bill.Paid: true }`";
     private const string Contained = "a pattern does not reach into a list, a map, an `Option` or a case";
 
     [Theory]
     [InlineData("pay", "(Invoice.Open) == Invoice { Id: 1, Paid: true } emits [Payment.PaidEvent(Invoice.Open)]", "Paid: true", Result)]
     // The row that passed with the wrong event before this check (#1673 review).
-    [InlineData("pay", "(Invoice.Open) is { Paid: false } emits [Payment.PaidEvent(Invoice { Id: 1, Paid: true })]", "Paid: true", Payload)]
-    [InlineData("pay", "(Invoice.Open with { Id: -1 }) rejects PayError.Late(Invoice { Id: -1, Paid: true })", "Paid: true", Payload)]
+    [InlineData("pay", "(Invoice.Open) is { Paid: false } emits [Payment.PaidEvent(Invoice { Id: 1, Paid: true })]", "Paid: true", Event)]
+    [InlineData("pay", "(Invoice.Open with { Id: -1 }) rejects PayError.Late(Invoice { Id: -1, Paid: true })", "Paid: true", Rejection)]
     [InlineData("pay", "(Invoice.Open) == (Invoice.Open.Paid ? Invoice.Open : Invoice.Open with { Paid: true })", "Paid: true", Result)]
-    [InlineData("pay", "(Invoice.Open) is { Paid: false } emits [Payment.PaidEvent(Invoice.Open.Paid ? Invoice.Open : Invoice.Open with { Paid: true })]", "Paid: true", Payload)]
+    [InlineData("pay", "(Invoice.Open) is { Paid: false } emits [Payment.PaidEvent(Invoice.Open.Paid ? Invoice.Open : Invoice.Open with { Paid: true })]", "Paid: true", Event)]
     [InlineData("pay", "(Invoice.Open) == match Invoice.Open.Paid { true => Invoice.Open, false => Invoice { Id: 1, Paid: true } }", "Paid: true", Result)]
-    [InlineData("pay", "(Invoice.Open) is { Paid: false } emits [Payment.PaidEvent(Invoice { Id: 2, Paid: true } with { Id: 1 })]", "Paid: true", Payload)]
+    [InlineData("pay", "(Invoice.Open) is { Paid: false } emits [Payment.PaidEvent(Invoice { Id: 2, Paid: true } with { Id: 1 })]", "Paid: true", Event)]
+    [InlineData("pay", "(Invoice.Open) is { Paid: false } emits [Payment.PaidEvent { Bill: Invoice { Id: 1, Paid: true } }]", "Paid: true", Event)]
     // The outer `with` decides `Paid`, so only it is reported.
     [InlineData("pay", "(Invoice.Open) == (Invoice { Id: 1, Paid: true } with { Id: 1 }) with { Paid: false }", "Paid: false", Result)]
     [InlineData("wrap", "(Invoice.Open) == Line { Invoice: Invoice { Id: 1, Paid: true }, Qty: 1 }", "Paid: true", Result)]
@@ -135,6 +137,9 @@ public sealed class EntityExpectationAnalyzerTests
     [InlineData("pay", "(Invoice.Open) == (Invoice.Open.Paid ? Invoice.Open : Invoice.Open)")]
     [InlineData("pay", "(Invoice.Open with { Id: -1 }) rejects PayError.Late(Invoice.Open with { Id: -1 })")]
     [InlineData("wrap", "(Invoice.Open) is { Invoice.Paid: false }")]
+    // #1861: an item checks the field the help names.
+    [InlineData("pay", "(Invoice.Open) is { Paid: false } emits [Payment.PaidEvent { Bill.Paid: false }]")]
+    [InlineData("pay", "(Invoice.Open with { Id: -1 }) rejects PayError.Late { Bill.Id: -1, Bill.Paid: false }")]
     [InlineData("find", Find)]
     public void AnIdentityCheckOnPurpose_IsNoError(string function, string row)
     {

@@ -157,6 +157,19 @@ public sealed class VerifyExpectationSyntax : SyntaxView
     public IReadOnlyList<SyntaxView>? EmitsValues =>
         _emitsValues ??= Child(SyntaxKind.EmitsClause) is { } emits ? ListItems(emits) : null;
 
+    /// <summary>The expected event or rejection constructions whose braces hold <c>is { … }</c> items.</summary>
+    public IEnumerable<ConstructExpressionSyntax> PayloadExpectations
+    {
+        get
+        {
+            if (RejectsValue is ConstructExpressionSyntax { ExpectationItems.Count: > 0 } rejected)
+                yield return rejected;
+            foreach (var emitted in EmitsValues ?? [])
+                if (emitted is ConstructExpressionSyntax { ExpectationItems.Count: > 0 } construct)
+                    yield return construct;
+        }
+    }
+
     public string ComparisonOp => Kind switch
     {
         SyntaxKind.IsNotExpectation => "!=",

@@ -1645,7 +1645,7 @@ public sealed partial class Parser
         {
             using var node = Node(SyntaxKind.RejectsExpectation);
             AdvanceContextual(TokenKind.Rejects);
-            _ = ParseExpr();
+            ParseExpectedPayload();
             return;
         }
 
@@ -1868,9 +1868,25 @@ public sealed partial class Parser
         AdvanceContextual(TokenKind.Emits);
         Expect(TokenKind.LBracket, "after `emits` to list the expected events");
         SkipNewlines();
-        _ = ParseCommaSepTrailing(() => _ = ParseExpr(), TokenKind.RBracket);
+        _ = ParseCommaSepTrailing(ParseExpectedPayload, TokenKind.RBracket);
         SkipNewlines();
         Expect(TokenKind.RBracket, "to close the expected event list");
+    }
+
+    /// <summary>An expected event or rejection. Braces after the case hold its expected payload: a <c>Field: value</c>
+    /// item, or any item an <c>is { … }</c> holds, scoped to the case's payload.</summary>
+    private void ParseExpectedPayload()
+    {
+        var outer = _expectedPayloadAt;
+        _expectedPayloadAt = _pos;
+        try
+        {
+            _ = ParseExpr();
+        }
+        finally
+        {
+            _expectedPayloadAt = outer;
+        }
     }
 
     private void ParseForallBlock() =>

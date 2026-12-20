@@ -132,6 +132,11 @@ internal static class FieldNameAnalyzer
                     yield return new FieldList(
                         "this `is { … }`", [.. items.Select(item => Expectation(item, typed)).OfType<Written>()],
                         Paths: false, Reads: true);
+                foreach (var payload in row.Expectation.ExpectedPayloads)
+                    yield return new FieldList(
+                        $"this `{payload.Written.Spelling} {{ … }}`",
+                        [.. payload.Items.Select(item => Expectation(item, typed)).OfType<Written>()],
+                        Paths: false, Reads: true);
                 if (row.Expectation.Rejects is { } rejected)
                     expectations.Add(HirBinder.Unwrap(rejected));
                 if (row.Expectation.Emits is { IsDefaultOrEmpty: false } emits)

@@ -203,6 +203,8 @@ internal sealed class DocRedaction
                 case BoundRecord record:
                     foreach (var field in record.Fields)
                         ProtectField(field);
+                    foreach (var item in record.Items)
+                        ProtectItem(item);
                     break;
                 case BoundCall { Target: BoundVariantSymbol } call:
                     foreach (var argument in call.Arguments)
@@ -229,6 +231,17 @@ internal sealed class DocRedaction
                 else if (item.Predicate is { } predicate)
                     hide(predicate);
             }
+        }
+
+        /// <summary>Hides a payload item that tests a protected field. An item that names no field may read any of
+        /// them.</summary>
+        private void ProtectItem(BoundExpectationItem item)
+        {
+            if (item.Field is { } field)
+                ProtectField(field);
+            else if (item.Predicate is { } predicate
+                && (_whole || item.WrittenSyntax?.Path is not [var head, ..] || _names.Contains(head)))
+                hide(predicate);
         }
     }
 

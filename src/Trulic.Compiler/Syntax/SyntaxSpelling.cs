@@ -213,7 +213,7 @@ internal static class SyntaxSpelling
                     Add(" }");
                     break;
                 case ConstructExpressionSyntax construct:
-                    Construct(construct.Type, construct.Assignments);
+                    Construct(construct.Type, construct.Entries);
                     break;
                 case RecordPatternSyntax record:
                     Construct(record.Type, record.Fields);

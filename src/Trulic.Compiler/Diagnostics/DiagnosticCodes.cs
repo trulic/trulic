@@ -485,7 +485,8 @@ public static class DiagnosticCodes
     public const string RowLeadingSubject = "TRULIC2214";
 
     /// <summary>An <c>is { … }</c> expectation reads nothing of the result: it has no items, or each item is a
-    /// predicate that reads no field, member or application of the subject.</summary>
+    /// predicate that reads no field, member or application of the subject. A predicate in the braces of an
+    /// expected payload that reads no field of the payload is the same defect.</summary>
     public const string PatternChecksNothing = "TRULIC2215";
 
     /// <summary>An <c>assert</c> law does not apply its subject itself, with <c>it(…)</c> or by name.</summary>
