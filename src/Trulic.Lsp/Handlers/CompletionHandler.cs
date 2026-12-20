@@ -1,9 +1,36 @@
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Lsp.Handlers;
 
-public record CompletionItem(string Label, CompletionItemKind Kind, string? Detail = null);
+public record CompletionItem(string Label, CompletionItemKind Kind, string? Detail = null)
+{
+    /// <summary>The text the item writes, when it differs from <see cref="Label"/>.</summary>
+    public string? InsertText { get; init; }
+
+    /// <summary>The order of the item in the list (<see cref="CompletionRank"/>): a lower rank comes first, and items
+    /// of one rank sort by label.</summary>
+    public int Rank { get; init; } = CompletionRank.Other;
+}
+
+/// <summary>The order of the groups in a completion list.</summary>
+public static class CompletionRank
+{
+    /// <summary>A value of the type the position expects, a rejection the subject declares, or a field of its
+    /// result.</summary>
+    public const int Expected = 0;
+
+    /// <summary>A label of a parameter that no argument fills yet.</summary>
+    public const int Label = 1;
+
+    /// <summary>A local or parameter of another type.</summary>
+    public const int Local = 2;
+
+    public const int Other = 3;
+
+    public const int Keyword = 4;
+}
 
 public enum CompletionItemKind
 {
@@ -46,17 +73,34 @@ public static class CompletionProvider
         "rejects", "with", "because", "fulfills", "NotAllowed", "when", "otherwise", "from"
     ];
 
+    private static readonly string[] ValueKeywords = ["match", "not", "true", "false", "Some", "None"];
+
     public static IReadOnlyList<CompletionItem> GetCompletions(
-        TrulicWorkspace workspace, string uri, int line, int column)
+        TrulicWorkspace workspace, string uri, int line, int column) =>
+        GetCompletions(workspace, uri, line, column, CancellationToken.None);
+
+    /// <summary>The items for the cursor at <paramref name="line"/> and <paramref name="column"/>, read from the
+    /// client's latest text (<see cref="EditorDraft"/>). Throws <see cref="OperationCanceledException"/> when the
+    /// request is cancelled or the text changes while it runs.</summary>
+    internal static IReadOnlyList<CompletionItem> GetCompletions(
+        TrulicWorkspace workspace, string uri, int line, int column, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         var completions = new List<CompletionItem>();
+        var draft = EditorDraft.At(workspace, uri, line, column, token);
         // Every step reads this one snapshot, so the tokens, the names and the typed module come from one version.
-        var snapshot = workspace.Snapshot(uri);
+        var snapshot = draft?.Snapshot ?? workspace.Snapshot(uri);
+        if (draft is not null)
+            (line, column) = (draft.Start.Line, draft.Start.Column);
         var tokens = snapshot?.Tokens ?? [];
         var symbolTable = snapshot?.SymbolTable;
         var module = snapshot?.Module;
         var context = DetermineContext(tokens, line, column, module);
+
+        if (context is not (CompletionContext.MemberAccess or CompletionContext.TransitionsBody or CompletionContext.EnumBody)
+            && draft is { Hole: { } hole }
+            && ValueCompletions(draft.Snapshot, hole) is { } values)
+            return values;
 
         switch (context)
         {
@@ -76,7 +120,7 @@ public static class CompletionProvider
                 break;
 
             case CompletionContext.FunctionBody:
-                if (snapshot?.Hir is { } typed && ArmCases(typed, tokens, line, column) is { Count: > 0 } cases)
+                if (snapshot?.Hir is { } typed && ArmCases(typed, tokens, line, column) is { } cases)
                 {
                     completions.AddRange(cases);
                     break;
@@ -119,11 +163,190 @@ public static class CompletionProvider
             || HirBinder.Unwrap(match.Subject).Type is not { } subject
             || analysis.VariantDomainOf(subject, analysis.VariantInjectionScope()) is not { } domain)
             return null;
+        if (SyntaxView.Of(match.Syntax) is not MatchExpressionSyntax written)
+            return null;
+        var covered = MatchArmSubsumption.CoveredVariants(written, payloadOf: null, analysis)
+            .Select(domain.CaseName).ToHashSet(StringComparer.Ordinal);
         return domain.EffectiveVariants
+            .Where(variant => !covered.Contains(variant.Name))
             .Select(variant => domain.TypeCaseOf(variant.Name) is not null
                 ? new CompletionItem(variant.Name, CompletionItemKind.Type, $"type case of {domain.Name}")
                 : new CompletionItem(variant.Name, CompletionItemKind.EnumMember, $"case of {domain.Name}"))
             .ToList();
+    }
+
+    /// <summary>The items for the blank of <paramref name="snapshot"/> at <paramref name="hole"/> when the binder reads
+    /// it as a value: the labels a call or a row still takes, then values ranked by the type the position expects.
+    /// Null when the blank is no value, such as a type.</summary>
+    private static List<CompletionItem>? ValueCompletions(DocumentSnapshot snapshot, SourceLocation hole)
+    {
+        if (snapshot.Hir is not { } module
+            || snapshot.Tree.FindToken(hole) is not { Value: EditorDraft.Blank, Parent: { } blankSyntax })
+            return null;
+        var items = new List<CompletionItem>();
+        // The word at the cursor is the label of an input, so only another label fits there.
+        if (blankSyntax.Kind == SyntaxKind.VerifyLabeledInput)
+        {
+            if (ActiveCall.At(snapshot, hole) is { } labelling)
+                items.AddRange(LabelItems(labelling));
+            return items;
+        }
+        if (module.Expression(blankSyntax) is not { } blank)
+            return null;
+        var parent = blankSyntax.Parent;
+        var labelled = parent?.Kind == SyntaxKind.VerifyLabeledInput;
+        var argument = labelled ? parent!.Parent : parent;
+        BoundType? expected = null;
+        if (argument?.Kind is SyntaxKind.ArgumentList or SyntaxKind.VerifyInputList
+            && ActiveCall.At(snapshot, hole) is { } call)
+        {
+            if (!labelled)
+            {
+                items.AddRange(LabelItems(call));
+                // A value cannot follow a label, so only labels fit there.
+                if (!call.PositionalOpen)
+                    return items;
+            }
+            if (call.Active is { } active && (labelled || !call.Parameters[active].IsCapability))
+                expected = call.Parameters[active].Bound;
+        }
+        else if (ExpectedAt(module, blankSyntax) is { } site)
+        {
+            if (site.Rejections is { } rejections)
+                return rejections;
+            if (site.Fields is { } fields)
+                return fields;
+            expected = site.Type;
+        }
+
+        var analysis = module.Analysis;
+        bool Fits(BoundType? type) =>
+            expected is not null && type is not null && ConversionLattice.Between(type, expected, analysis) is not null;
+
+        if (module.ScopeAt(blank) is { } scope)
+            foreach (var (name, type) in scope.BoundTypes)
+                if (name != EditorDraft.Blank)
+                    items.Add(new CompletionItem(name, CompletionItemKind.Variable, type.Name.Format())
+                    {
+                        Rank = Fits(type) ? CompletionRank.Expected : CompletionRank.Local,
+                    });
+
+        if (expected is not null && analysis.VariantDomainOf(expected, analysis.VariantInjectionScope()) is { } domain)
+            foreach (var variant in domain.EffectiveVariants)
+                if (domain.PayloadOf(variant.Name) is not { Count: > 0 } && domain.TypeCaseOf(variant.Name) is null)
+                    items.Add(new CompletionItem(variant.Name, CompletionItemKind.EnumMember, $"case of {domain.Name}")
+                    {
+                        Rank = CompletionRank.Expected,
+                    });
+
+        foreach (var entry in snapshot.SymbolTable?.AllFunctions ?? [])
+            items.Add(new CompletionItem(
+                entry.Name,
+                entry.Syntax is ConstDeclarationSyntax ? CompletionItemKind.Constant : CompletionItemKind.Function,
+                entry.ModuleName)
+            {
+                Rank = Fits(ResultOf(snapshot, entry)) ? CompletionRank.Expected : CompletionRank.Other,
+            });
+
+        var boolean = expected is not null
+            && analysis.ResolveBaseType(expected) is { Base.Identity: BoundTypeIdentity.BuiltIn { Name: "Boolean" } };
+        foreach (var keyword in ValueKeywords)
+            items.Add(new CompletionItem(keyword, CompletionItemKind.Keyword)
+            {
+                Rank = boolean && keyword is "true" or "false" ? CompletionRank.Expected : CompletionRank.Keyword,
+            });
+        if (blankSyntax.FirstAncestor(SyntaxKind.VerifyBlock) is not null
+            || blankSyntax.FirstAncestor(SyntaxKind.VerifyForallBlock) is not null)
+            items.Add(new CompletionItem("it", CompletionItemKind.Keyword) { Rank = CompletionRank.Keyword });
+
+        var types = new List<CompletionItem>();
+        AddTypeCompletions(types, snapshot.SymbolTable);
+        items.AddRange(types.Select(type => type with { Rank = CompletionRank.Other }));
+        return items;
+    }
+
+    private static IEnumerable<CompletionItem> LabelItems(ActiveCall call) =>
+        call.OpenLabels.Select(open => new CompletionItem(open.Name + ":", CompletionItemKind.Field, open.Type)
+        {
+            InsertText = open.Name + ": ",
+            Rank = CompletionRank.Label,
+        });
+
+    /// <summary>What the position of a blank expects: a type, the fields of a row's result, or the rejections the
+    /// subject or the function declares.</summary>
+    private sealed record ExpectedSite(BoundType? Type, List<CompletionItem>? Fields, List<CompletionItem>? Rejections);
+
+    private static ExpectedSite? ExpectedAt(BoundModule module, SyntaxNode blank)
+    {
+        var parent = blank.Parent;
+        if (parent is null || blank.FirstAncestor(SyntaxKind.FunctionDeclaration) is not { } declaration
+            || module.Node(declaration) is not BoundFunctionDecl function)
+            return null;
+        var result = module.SuccessTypeOf(function);
+        return parent.Kind switch
+        {
+            SyntaxKind.ReturnStatement or SyntaxKind.EqualsExpectation => new ExpectedSite(result, null, null),
+            SyntaxKind.RejectsExpectation or SyntaxKind.RejectStatement =>
+                new ExpectedSite(null, null, Rejections(module, function)),
+            // A bare item of `is { … }` states a field next; after a field's colon its value follows.
+            SyntaxKind.FieldExpectation when result is not null && parent.ChildToken(TokenKind.Colon) is null
+                && parent.Parent?.Kind == SyntaxKind.IsPatternExpectation =>
+                new ExpectedSite(null, Fields(module, result, ExpectedFieldsWritten(parent.Parent)), null),
+            SyntaxKind.FieldExpectation when result is not null
+                && parent.ChildNode(SyntaxKind.FieldPath)?.ChildTokens().ToList() is [{ } field]
+                && parent.Parent?.Kind == SyntaxKind.IsPatternExpectation =>
+                new ExpectedSite(module.MemberTypeOf(result, field.Value), null, null),
+            _ => null,
+        };
+    }
+
+    private static HashSet<string> ExpectedFieldsWritten(SyntaxNode items) =>
+        items.ChildNodes()
+            .Select(item => item.ChildNode(SyntaxKind.FieldPath)?.ChildTokens().FirstOrDefault()?.Value)
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Each field of the result that the <c>is { … }</c> does not state yet.</summary>
+    private static List<CompletionItem> Fields(BoundModule module, BoundType result, HashSet<string> written) =>
+        [.. MemberFieldNames(result, module.Analysis)
+            .Where(name => !written.Contains(name))
+            .Select(name => new CompletionItem(name + ":", CompletionItemKind.Field, module.MemberTypeOf(result, name)?.Name.Format())
+            {
+                InsertText = name + ": ",
+                Rank = CompletionRank.Expected,
+            })];
+
+    /// <summary>Each case of each error the function declares in its <c>rejects</c> clause, written with its
+    /// error.</summary>
+    private static List<CompletionItem> Rejections(BoundModule module, BoundFunctionDecl function)
+    {
+        var items = new List<CompletionItem>();
+        var analysis = module.Analysis;
+        foreach (var channel in function.Rejects)
+        {
+            if (module.BindWritten(channel) is not { } error
+                || analysis.VariantDomainOf(error, analysis.VariantInjectionScope()) is not { } domain)
+                continue;
+            foreach (var variant in domain.EffectiveVariants)
+                items.Add(new CompletionItem($"{channel.Spelling}.{variant.Name}", CompletionItemKind.EnumMember, variant.Doc)
+                {
+                    Rank = CompletionRank.Expected,
+                });
+        }
+        return items;
+    }
+
+    /// <summary>The type a call of the function <paramref name="entry"/> answers, bound in the module that declares
+    /// it.</summary>
+    private static BoundType? ResultOf(DocumentSnapshot snapshot, SymbolEntry entry)
+    {
+        if (entry.Syntax is null)
+            return null;
+        foreach (var scope in snapshot.Scope)
+            if (scope.Bound is { } declaring && declaring.Analysis.Module.Name == entry.ModuleName
+                && declaring.Node(entry.Syntax.Node) is BoundFunctionDecl function)
+                return declaring.SuccessTypeOf(function);
+        return null;
     }
 
     private static bool Within(BoundNode node, int line, int column)

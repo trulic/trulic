@@ -696,6 +696,80 @@ public sealed class TrulicWorkspace
             documents);
     }
 
+    /// <summary>The analysis of <paramref name="draft"/> as the text of <paramref name="uri"/>, read with the modules
+    /// the stored analysis of the document would read. It stores nothing, so the published findings stay those of the
+    /// client's text. Null when the server analyzes no module for the document, such as a module of a referenced
+    /// project or a file outside every project.</summary>
+    internal DocumentSnapshot? AnalyzeDraft(string uri, SourceModule draft, IReadOnlyList<Token> tokens, int? version, CancellationToken token)
+    {
+        var state = new DocumentState(draft.Text, draft, tokens, [], [], null, IsOpen: true, version, DiskContent: null);
+        ProjectRun? planned = null;
+        List<(string Uri, ParsedModule Module, SourceModule Source)>? loose = null;
+        TrulicProjectConfig? config;
+        lock (_gate)
+        {
+            config = _projectConfig;
+            var documents = _documents.Select(d => d.Key == uri ? new KeyValuePair<string, DocumentState>(uri, state) : d).ToList();
+            if (!_documents.ContainsKey(uri))
+                documents.Add(new(uri, state));
+            if (_projects is { } set)
+            {
+                if (UriToPath(uri) is not { } draftPath || set.ProjectAt(draftPath) is not { } project
+                    || !set.Owns(project) || !Admits(project, draftPath))
+                    return null;
+                var byProject = new Dictionary<string, List<ProjectFile>>(ProjectFolders.Comparer);
+                foreach (var (documentUri, documentState) in documents)
+                {
+                    if (UriToPath(documentUri) is { } path && set.ProjectAt(path) is { } holder && Admits(holder, path))
+                    {
+                        if (!byProject.TryGetValue(holder.Directory, out var files))
+                            byProject[holder.Directory] = files = [];
+                        files.Add(new ProjectFile(documentUri, documentState, path));
+                    }
+                }
+                planned = PlanRun(set, project, p => byProject.TryGetValue(p.Directory, out var files) ? files : []);
+            }
+            else
+            {
+                loose = [.. documents.Where(d => d.Value.Module is not null).Select(d => (d.Key, d.Value.Module!, d.Value.Source!))];
+            }
+        }
+        token.ThrowIfCancellationRequested();
+        IReadOnlyList<(string Uri, SourceModule Source)> run;
+        IReadOnlyList<BoundModule> hir;
+        Dictionary<string, SymbolTable> tables;
+        if (planned is not null)
+        {
+            (var analysis, tables) = AnalyzeRun(planned);
+            hir = analysis.Hir;
+            run = [.. planned.Run.Select(f => (f.Uri, f.State.Source!))];
+        }
+        else
+        {
+            var modules = loose!.Select(m => m.Module).ToList();
+            hir = SemanticAnalyzer.Analyze(modules, config).Hir;
+            tables = BuildSymbolTables(modules);
+            run = [.. loose!.Select(m => (m.Uri, m.Source))];
+        }
+        token.ThrowIfCancellationRequested();
+        var index = run.Select(m => m.Uri).ToList().IndexOf(uri);
+        IReadOnlyList<ScopeModule> scope = [.. run.Select((m, i) => new ScopeModule(m.Uri, m.Source, i < hir.Count ? hir[i] : null))];
+        return new DocumentSnapshot(
+            uri,
+            draft.Text,
+            version,
+            draft,
+            () => draft.Tree,
+            tokens,
+            tables.GetValueOrDefault(draft.Name),
+            index >= 0 && index < hir.Count ? hir[index] : null,
+            [],
+            [],
+            isReadOnly: false,
+            scope,
+            scope);
+    }
+
     /// <summary>Reads the typed IR of the document's module from the last analysis, or returns null when the
     /// document has no module.</summary>
     internal T? ReadHir<T>(string uri, Func<BoundModule, T?> read) where T : class =>
@@ -729,7 +803,7 @@ public sealed class TrulicWorkspace
 
     /// <summary>The local path of <paramref name="uri"/>, or null when it names none, such as a path with a null
     /// character.</summary>
-    private static string? LocalPathOrNull(string uri)
+    internal static string? LocalPathOrNull(string uri)
     {
         try
         {
@@ -906,24 +980,12 @@ public sealed class TrulicWorkspace
         var scopes = new Dictionary<string, AnalysisScope>(StringComparer.Ordinal);
         foreach (var project in set.Owned)
         {
-            var references = project.References.Select(r => set.Same(r.Project)).ToList();
-            var own = FilesOf(project).Where(f => f.State.Module is not null).ToList();
-            if (own.Count == 0)
+            if (PlanRun(set, project, FilesOf) is not { } planned)
                 continue;
-            var referenceFiles = references.SelectMany(FilesOf).ToList();
-            var run = own.Concat(referenceFiles.Where(f => f.State.Module is not null)).ToList();
-            var ownCount = own.Count;
-
-            var modules = run.Select(f => f.State.Module!).ToList();
+            var (_, run, ownCount, referenceFiles, boundaries) = planned;
+            var modules = planned.Modules;
             var paths = run.Select(f => f.Path).ToList();
-            ProjectBoundaries.Project Boundary(TrulicRoot p) => new(
-                p.Directory, p.Config, [.. FilesOf(p).Select(f => f.Path)],
-                [.. p.References.Where(r => r.Direct).Select(r => r.Project.Directory)]);
-            var boundaries = references.Count == 0
-                ? null
-                : new ProjectBoundaries([Boundary(project), .. references.Select(Boundary)]);
-            var analysis = SemanticAnalyzer.Analyze(modules, project.Config, paths, project.Directory, boundaries);
-            var tables = BuildSymbolTables(modules);
+            var (analysis, tables) = AnalyzeRun(planned);
             var hir = analysis.Hir;
             IReadOnlyList<(string Uri, SourceModule Source)> analyzedRun = [.. run.Select(f => (f.Uri, f.State.Source!))];
             var ownNames = Enumerable.Range(0, ownCount).Select(i => NameAt(analysis, modules, i)).ToHashSet(StringComparer.Ordinal);
@@ -1000,6 +1062,37 @@ public sealed class TrulicWorkspace
         i < analysis.Modules.Count ? analysis.Modules[i].Name : modules[i].Name;
 
     private readonly record struct ProjectFile(string Uri, DocumentState State, string Path);
+
+    /// <summary>The modules one analysis of <see cref="Project"/> reads: its own files that parse, then those of the
+    /// projects it references, with the boundaries between them when it references any.</summary>
+    private sealed record ProjectRun(
+        TrulicRoot Project, List<ProjectFile> Run, int OwnCount, List<ProjectFile> ReferenceFiles, ProjectBoundaries? Boundaries)
+    {
+        public List<ParsedModule> Modules { get; } = [.. Run.Select(f => f.State.Module!)];
+    }
+
+    /// <summary>The analysis run of <paramref name="project"/> over the files <paramref name="filesOf"/> gives each
+    /// project, or null when no file of its own parses.</summary>
+    private static ProjectRun? PlanRun(ProjectSet set, TrulicRoot project, Func<TrulicRoot, List<ProjectFile>> filesOf)
+    {
+        var references = project.References.Select(r => set.Same(r.Project)).ToList();
+        var own = filesOf(project).Where(f => f.State.Module is not null).ToList();
+        if (own.Count == 0)
+            return null;
+        var referenceFiles = references.SelectMany(filesOf).ToList();
+        var run = own.Concat(referenceFiles.Where(f => f.State.Module is not null)).ToList();
+        ProjectBoundaries.Project Boundary(TrulicRoot p) => new(
+            p.Directory, p.Config, [.. filesOf(p).Select(f => f.Path)],
+            [.. p.References.Where(r => r.Direct).Select(r => r.Project.Directory)]);
+        var boundaries = references.Count == 0
+            ? null
+            : new ProjectBoundaries([Boundary(project), .. references.Select(Boundary)]);
+        return new ProjectRun(project, run, own.Count, referenceFiles, boundaries);
+    }
+
+    private static (AnalysisResult Analysis, Dictionary<string, SymbolTable> Tables) AnalyzeRun(ProjectRun run) =>
+        (SemanticAnalyzer.Analyze(run.Modules, run.Project.Config, [.. run.Run.Select(f => f.Path)], run.Project.Directory, run.Boundaries),
+            BuildSymbolTables(run.Modules));
 
     private bool IsReadOnlyLocked(string uri) =>
         _projects is { } set && UriToPath(uri) is { } path && set.ProjectAt(path) is { } project && !set.Owns(project);
