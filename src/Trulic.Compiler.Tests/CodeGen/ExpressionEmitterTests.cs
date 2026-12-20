@@ -417,7 +417,7 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void UfcsCall_EmitsFunctionCallWithReceiverAsFirstArgument()
+    public void MigratedCall_EmitsFunctionCallWithReceiverAsFirstArgument()
     {
         var source = """
             module Test.Expr
@@ -438,7 +438,7 @@ public class ExpressionEmitterTests
               return order.Submit(user)
             }
             """;
-        var module = TrulicParser.Parse(source);
+        var module = TrulicParser.Parse(Trulic.Compiler.Analysis.QualifierSpellingRewriter.Rewrite(source).Output);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.Contains("return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Order>(__call, __stage, __line, Submit__Body(order, user));", code);
@@ -446,11 +446,8 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void UfcsCall_OnLetBoundResultOfZeroArgFunction_IsRewritten()
+    public void MigratedCall_OnLetBoundResultOfZeroArgFunction_IsRewritten()
     {
-        // Zero-arg pure functions must be part of the type-inference lookup:
-        // otherwise a `let` bound to their result has no type in scope and a
-        // downstream UFCS call leaks into the emitted C#.
         var source = """
             module Test.Expr
 
@@ -466,7 +463,7 @@ public class ExpressionEmitterTests
               return o.GetTotal()
             }
             """;
-        var module = TrulicParser.Parse(source);
+        var module = TrulicParser.Parse(Trulic.Compiler.Analysis.QualifierSpellingRewriter.Rewrite(source).Output);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.Contains("GetTotal__Body(o)", code);
@@ -474,11 +471,8 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void UfcsCall_InsideConstructExpr_IsRewritten()
+    public void MigratedCall_InsideConstructExpr_IsRewritten()
     {
-        // A UFCS call in a `ConstructExpr` field assignment lowers to the
-        // static call; `Shape { Field: x.Method() }` written as a raw
-        // member-access call would fail to compile.
         var source = """
             module Test.Expr
 
@@ -492,7 +486,7 @@ public class ExpressionEmitterTests
               return Order { Total: i.Double() }
             }
             """;
-        var module = TrulicParser.Parse(source);
+        var module = TrulicParser.Parse(Trulic.Compiler.Analysis.QualifierSpellingRewriter.Rewrite(source).Output);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.Contains("Double(i)", code);

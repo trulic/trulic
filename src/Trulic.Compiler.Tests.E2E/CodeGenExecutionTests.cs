@@ -512,7 +512,7 @@ public class CodeGenExecutionTests
             pure ReadSecond(values: List<Rational>): Rational { return match values.get(1) { Some(value) => value, None => 0 } }
             pure Numeric(): Rational { return match [1, 2.5].LastOrNone { Some(value) => value, None => 0.0 } }
             pure NumericReverse(): Rational { return match [2.5, 1].LastOrNone { Some(value) => value, None => 0.0 } }
-            pure NumericUfcs(): Rational { return [1, 2.5].ReadSecond() }
+            pure NumericCall(): Rational { return ReadSecond([1, 2.5]) }
             pure Alias(): Integer {
               let q: Quantity = 2
               let values: List<Quantity> = [1, q]
@@ -527,7 +527,7 @@ public class CodeGenExecutionTests
 
         Assert.Equal(Rational.FromDecimal(2.5m), GetFunction(asm, "Test.ListComposition", "Numeric").Invoke(null, null));
         Assert.Equal(new Rational(1, 1), GetFunction(asm, "Test.ListComposition", "NumericReverse").Invoke(null, null));
-        Assert.Equal(Rational.FromDecimal(2.5m), GetFunction(asm, "Test.ListComposition", "NumericUfcs").Invoke(null, null));
+        Assert.Equal(Rational.FromDecimal(2.5m), GetFunction(asm, "Test.ListComposition", "NumericCall").Invoke(null, null));
         Assert.Equal(2L, GetFunction(asm, "Test.ListComposition", "Alias").Invoke(null, null));
         Assert.Equal(2L, GetFunction(asm, "Test.ListComposition", "Base").Invoke(null, null));
     }
@@ -594,7 +594,7 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
-    public void OwnedOperatorAndWithResultsComposeThroughIntrinsicsAndUserUfcs()
+    public void OwnedOperatorAndWithResultsComposeThroughIntrinsicsAndUserCall()
     {
         var operatorAsm = CompileToAssembly("""
             module Test.OperatorResults
@@ -615,21 +615,21 @@ public class CodeGenExecutionTests
             pure HasPrefix(value: String, prefix: String): Boolean {
               return value.startsWith(prefix)
             }
-            pure UfcsOperator(): Boolean { return ("a" + "b").HasPrefix("a") }
+            pure CallOperator(): Boolean { return HasPrefix("a" + "b", "a") }
             pure DirectWith(): Boolean {
               return (Box { Text: "old" } with { Text: "new" }).Text.startsWith("n")
             }
-            pure UfcsWith(): Boolean {
-              return (Box { Text: "old" } with { Text: "new" }).Text.HasPrefix("n")
+            pure CallWith(): Boolean {
+              return HasPrefix((Box { Text: "old" } with { Text: "new" }).Text, "n")
             }
             """);
 
         Assert.Equal(true, GetFunction(
-            withAsm, "Test.WithResults", "UfcsOperator").Invoke(null, null));
+            withAsm, "Test.WithResults", "CallOperator").Invoke(null, null));
         Assert.Equal(true, GetFunction(
             withAsm, "Test.WithResults", "DirectWith").Invoke(null, null));
         Assert.Equal(true, GetFunction(
-            withAsm, "Test.WithResults", "UfcsWith").Invoke(null, null));
+            withAsm, "Test.WithResults", "CallWith").Invoke(null, null));
     }
 
     public static IEnumerable<object[]> AliasBranchCells() =>
@@ -1130,65 +1130,53 @@ public class CodeGenExecutionTests
     }
 
     // -----------------------------------------------------------------
-    // UFCS — verify a receiver call emits runnable C#, not just
-    // compilable C#. The `CodeGenCompilationTests` suite only checks
-    // that emitted code compiles; these cases pin down argument order
-    // and receiver calls inside nested AST positions.
-    // -----------------------------------------------------------------
-
     [Fact]
-    public void Ufcs_SingleArgument_PassesReceiverAsFirstArg()
+    public void SingleArgument_PassesTheInput()
     {
         var asm = CompileToAssembly("""
-            module Test.Ufcs
+            module Test.Call
             pure Double(n: Integer): Integer { return n * 2 }
             pure Run(x: Integer): Integer {
-              return x.Double()
+              return Double(x)
             }
             """);
 
-        var method = GetFunction(asm, "Test.Ufcs", "Run");
+        var method = GetFunction(asm, "Test.Call", "Run");
         var result = (long)method.Invoke(null, [21])!;
 
         Assert.Equal(42, result);
     }
 
     [Fact]
-    public void Ufcs_ExtraArgument_PreservesArgumentOrder()
+    public void Call_ExtraArgument_PreservesArgumentOrder()
     {
-        // Receiver must become the *first* argument; the explicit `(y)`
-        // argument must follow. Swapping them would still compile but
-        // produce the wrong answer for non-commutative functions.
         var asm = CompileToAssembly("""
-            module Test.Ufcs
+            module Test.Call
             pure Subtract(a: Integer, b: Integer): Integer { return a - b }
             pure Run(x: Integer, y: Integer): Integer {
-              return x.Subtract(y)
+              return Subtract(x, y)
             }
             """);
 
-        var method = GetFunction(asm, "Test.Ufcs", "Run");
+        var method = GetFunction(asm, "Test.Call", "Run");
         var result = (long)method.Invoke(null, [10, 3])!;
 
         Assert.Equal(7, result);
     }
 
     [Fact]
-    public void Ufcs_InsideConstructExpr_RunsCorrectly()
+    public void Call_InsideConstructExpr_RunsCorrectly()
     {
-        // The receiver call inside `Box { Value: i.Triple() }` emits the
-        // static call, so the emitted C# constructs the shape with the
-        // computed value, not with a literal method call on an int.
         var asm = CompileToAssembly("""
-            module Test.Ufcs
+            module Test.Call
             shape Box { Value: Integer }
             pure Triple(n: Integer): Integer { return n * 3 }
             pure Make(i: Integer): Box {
-              return Box { Value: i.Triple() }
+              return Box { Value: Triple(i) }
             }
             """);
 
-        var method = GetFunction(asm, "Test.Ufcs", "Make");
+        var method = GetFunction(asm, "Test.Call", "Make");
         var box = method.Invoke(null, [4])!;
         var value = (long)box.GetType().GetProperty("Value")!.GetValue(box)!;
 
@@ -1938,10 +1926,10 @@ public class CodeGenExecutionTests
               return "alpha".startsWith(flag ? "a" : "z")
             }
             pure DirectInspect(flag: Boolean): Integer {
-              return (flag ? "alpha" : "beta").startsWith("a").Inspect()
+              return Inspect((flag ? "alpha" : "beta").startsWith("a"))
             }
             pure CollectionInspect(values: List<Integer>): Integer {
-              return values.any(value => value > 0).Inspect()
+              return Inspect(values.any(value => value > 0))
             }
             """);
 
@@ -1964,7 +1952,7 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
-    public void MatchAndTableResults_ComposeThroughIntrinsicArgumentsAndUserUfcs()
+    public void MatchAndTableResults_ComposeThroughIntrinsicArgumentsAndUserCall()
     {
         var asm = CompileToAssembly("""
             module Test.BranchResultIntrinsics
@@ -1994,22 +1982,22 @@ public class CodeGenExecutionTests
                 false => right
               })
             }
-            pure ConditionalUfcs(flag: Boolean, left: Settings, right: Settings): Boolean {
-              return match (flag ? left.Read() : right.Read()) {
+            pure ConditionalCall(flag: Boolean, left: Settings, right: Settings): Boolean {
+              return match (flag ? Read(left) : Read(right)) {
                 true => true
                 false => false
               }
             }
-            pure MatchArgumentUfcs(flag: Boolean, left: TextSource, right: TextSource): Boolean {
+            pure MatchArgumentCall(flag: Boolean, left: TextSource, right: TextSource): Boolean {
               return "alpha".startsWith(match flag {
-                true => left.ReadText()
-                false => right.ReadText()
+                true => ReadText(left)
+                false => ReadText(right)
               })
             }
-            pure TableArgumentUfcs(flag: Boolean, left: TextSource, right: TextSource): Boolean {
+            pure TableArgumentCall(flag: Boolean, left: TextSource, right: TextSource): Boolean {
               return "alpha".startsWith(table (flag) {
-                (true) => left.ReadText()
-                (false) => right.ReadText()
+                (true) => ReadText(left)
+                (false) => ReadText(right)
               })
             }
             """);
@@ -2035,21 +2023,21 @@ public class CodeGenExecutionTests
         var settings = EmittedType(asm, "Test.BranchResultIntrinsics.Settings");
         var enabled = Activator.CreateInstance(settings, [true])!;
         var disabled = Activator.CreateInstance(settings, [false])!;
-        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "ConditionalUfcs")
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "ConditionalCall")
             .Invoke(null, [true, enabled, disabled])!);
-        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "ConditionalUfcs")
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "ConditionalCall")
             .Invoke(null, [false, enabled, disabled])!);
 
         var textSource = EmittedType(asm, "Test.BranchResultIntrinsics.TextSource");
         var a = Activator.CreateInstance(textSource, ["a"])!;
         var z = Activator.CreateInstance(textSource, ["z"])!;
-        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "MatchArgumentUfcs")
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "MatchArgumentCall")
             .Invoke(null, [true, a, z])!);
-        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "MatchArgumentUfcs")
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "MatchArgumentCall")
             .Invoke(null, [false, a, z])!);
-        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "TableArgumentUfcs")
+        Assert.True((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "TableArgumentCall")
             .Invoke(null, [true, a, z])!);
-        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "TableArgumentUfcs")
+        Assert.False((bool)GetFunction(asm, "Test.BranchResultIntrinsics", "TableArgumentCall")
             .Invoke(null, [false, a, z])!);
     }
 
@@ -2081,7 +2069,7 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
-    public void LiteralReceiverUfcs_ExecutesInBodyAndRejectionExpectation()
+    public void LiteralArgument_ExecutesInBodyAndRejectionExpectation()
     {
         var asm = CompileToAssembly("""
             module Probe.LiteralReceiverPayload
@@ -2100,13 +2088,13 @@ public class CodeGenExecutionTests
             pure F(n: Integer): Integer
               rejects E
             {
-              if (n == 1) { reject E.Wrap { N: 3.Double() } }
+              if (n == 1) { reject E.Wrap { N: Double(3) } }
               return n
 
-              verify "a call over a literal receiver in a payload" {
+              verify "a call over a literal argument in a payload" {
                 (0) == 0
                 (9) == 9
-                (1) rejects Wrap { N: 3.Double() }
+                (1) rejects Wrap { N: Double(3) }
               }
             }
             """, withManifest: true);

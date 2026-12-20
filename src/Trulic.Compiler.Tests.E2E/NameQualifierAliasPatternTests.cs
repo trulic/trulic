@@ -138,9 +138,9 @@ public class NameQualifierAliasPatternTests
             """);
     }
 
-    // #1516 Form 4: UFCS call on qualified enum value Color.Red.Describe()
+    // #1516 Form 4: Call with qualified enum value Describe(Color.Red)
     [Fact]
-    public void Form4_UfcsCallOnQualifiedEnumMember()
+    public void Form4_QualifiedEnumArgument()
     {
         AssertCompilesClean(
             """
@@ -164,14 +164,14 @@ public class NameQualifierAliasPatternTests
 
             pure Direct(): String
             {
-              return Color.Red.Describe()
+              return Describe(Color.Red)
 
               verify "direct" { () == "red" }
             }
 
             pure ViaAlias(): String
             {
-              return Hue.Red.Describe()
+              return Describe(Hue.Red)
 
               verify "alias" { () == "red" }
             }
@@ -183,14 +183,14 @@ public class NameQualifierAliasPatternTests
 
             pure ViaModuleAlias(): String
             {
-              return L.Color.Red.Describe()
+              return Describe(L.Color.Red)
 
               verify "mod" { () == "red" }
             }
 
             pure ViaSelective(): String
             {
-              return Color.Red.Describe()
+              return Describe(Color.Red)
 
               verify "sel" { () == "red" }
             }

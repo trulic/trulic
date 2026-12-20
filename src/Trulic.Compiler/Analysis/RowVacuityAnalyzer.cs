@@ -151,8 +151,7 @@ internal static class RowVacuityAnalyzer
     }
 
     /// <summary>The inputs <paramref name="expression"/> passes to the function under test, by slot, when it applies
-    /// it: <c>it(…)</c> with optional overrides, a bare <c>it</c> with none, or a call of the function by its name, whose receiver
-    /// is its first input.</summary>
+    /// it: <c>it(…)</c> with optional overrides, a bare <c>it</c> with none, or a call of the function by its name.</summary>
     private static Dictionary<(BoundRowSlotKind, string), string>? Application(
         BoundExpr expression, BoundFunctionDecl function, BoundDeclarationSymbol subject)
     {
@@ -182,8 +181,7 @@ internal static class RowVacuityAnalyzer
         return arguments;
     }
 
-    /// <summary>Whether <paramref name="node"/> calls the function under test by its name, as <c>Max(a, b)</c> or
-    /// as <c>a.Max(b)</c>.</summary>
+    /// <summary>Whether <paramref name="node"/> calls the function under test by its name, as <c>Max(a, b)</c>.</summary>
     private static bool AppliesByName(BoundNode node, BoundDeclarationSymbol subject) =>
         node is BoundCall { Target: BoundDeclarationSymbol target } && target == subject;
 

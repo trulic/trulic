@@ -115,8 +115,7 @@ the type beneath them. A call result takes the callee's declared return type,
 whatever its argument was. An `if`, `match`, or decision-table result carries
 its type only when every branch or row resolves to the same owned type,
 including nested arguments. Each match arm and table row is read in the binding
-environment established by its pattern. A user UFCS call supplies a result only
-when its visible function, arity, and owned receiver slot resolve. The roots the
+environment established by its pattern. The roots the
 binder does not type include an unowned lambda parameter, a match arm payload
 over an untyped subject, a branch join whose types are unknown or different,
 and a qualified value with no owned declaration or example; on one of those no

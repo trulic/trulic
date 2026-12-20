@@ -313,16 +313,8 @@ union RefusalCause {
   /// unfolding with no fixed point this tier builds. Closing the first means
   /// reading a body across the module boundary.
   ///
-  /// A name no function of the module answers lands on the COLLECTION and
-  /// string causes below rather than here, and the split is exact rather than
-  /// a guess. After the UFCS rewrite an imported function and a collection
-  /// intrinsic both arrive as a bare call, but the two name spaces cannot
-  /// meet: a function name is a capitalised identifier — anything else is
-  /// TRULIC1001 at the declaration, "expected a name after `pure` to name the
-  /// function" — while every intrinsic member name is lower case
-  /// (`IntrinsicMemberCalls.CollectionAndStringNames`). So a bare name the
-  /// member table answers IS the member, and no imported function can be
-  /// spelled to look like one.
+  /// A collection or string operation has its own cause below. A declared
+  /// function takes a capitalised name and its arguments follow that name.
   UnencodedCall
   /// The solver cannot establish which rejection values a function can produce.
   UnresolvedRejectionProducibility

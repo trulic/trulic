@@ -146,12 +146,8 @@ public class CompletionHandlerTests
     }
 
     [Fact]
-    public void Handle_AfterDot_UfcsCompletionMatchesGenericTypeArgs()
+    public void Handle_AfterDot_LeavesOutDeclaredFunctions()
     {
-        // UFCS completion must match on the full generic type, not Type.Name
-        // alone: a function taking `List<Integer>` suggested for a
-        // `List<String>` receiver is a "phantom" completion, since lowering
-        // then refuses the call.
         var source = """
             module Test.Generic
 
@@ -174,7 +170,7 @@ public class CompletionHandlerTests
         // Line numbering is 1-based; the `return` line is the 12th line.
         var completions = CompletionProvider.GetCompletions(workspace, "file:///generic.trulic", 12, 18);
 
-        Assert.Contains(completions, c => c.Label == "JoinStrings" && c.Kind == CompKind.Function);
+        Assert.DoesNotContain(completions, c => c.Label == "JoinStrings" && c.Kind == CompKind.Function);
         Assert.DoesNotContain(completions, c => c.Label == "SumIntegers");
     }
 
@@ -190,7 +186,7 @@ public class CompletionHandlerTests
         Assert.Contains(completions, c => c.Label == "Id" && c.Kind == CompKind.Field);
         Assert.Contains(completions, c => c.Label == "Status" && c.Kind == CompKind.Field);
         Assert.Contains(completions, c => c.Label == "Total" && c.Kind == CompKind.Field);
-        Assert.Contains(completions, c => c.Label == "CalculateTotal" && c.Kind == CompKind.Function);
+        Assert.DoesNotContain(completions, c => c.Label == "CalculateTotal" && c.Kind == CompKind.Function);
     }
 
     [Theory]

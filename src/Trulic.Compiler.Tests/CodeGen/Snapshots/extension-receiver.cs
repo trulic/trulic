@@ -26,9 +26,9 @@ public readonly record struct Fahrenheit : global::System.IComparable<Fahrenheit
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCheckCall("check:Test.ExtensionReceiver.Fahrenheit", 0) : -1;
         try
         {
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, 0, 27, global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(0, 0, 1, (((global::Trulic.Runtime.Rational)(value)) > ((global::Trulic.Runtime.Rational)(global::Trulic.Runtime.Rational.ParseExact("-459.67"))))));
+            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, 0, 17, global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(0, 0, 1, (((global::Trulic.Runtime.Rational)(value)) > ((global::Trulic.Runtime.Rational)(global::Trulic.Runtime.Rational.ParseExact("-459.67"))))));
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, 27, __thrown))
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, 17, __thrown))
         { throw; }
     }
     private readonly decimal __value;
@@ -340,16 +340,6 @@ using Trulic.Runtime.Internal;
 
 namespace Test.ExtensionReceiver;
 
-/// <remarks>
-/// <para><strong>Rationale:</strong></para>
-/// <para>The receiver axis of <c>FunctionSurface.EmitsAsExtensionMethod</c>: which first
-/// parameter types make an emitted signature carry <c>this</c>. C# refuses <c>this</c> on
-/// a primitive, so a function over one emits as a plain static method and a
-/// UFCS call to it must be lowered; a user-declared type emits as an extension
-/// method and the member-access spelling is already valid. Both dispositions
-/// appear here for both non-extern kinds, plus the zero-parameter case where
-/// there is no receiver at all.</para>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class ExtensionReceiverFunctions
@@ -365,7 +355,7 @@ public static class ExtensionReceiverFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<decimal>(0, "celsius", celsius);
-            __line = 32;
+            __line = 22;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (((global::Trulic.Runtime.Rational)(celsius)) > ((global::Trulic.Runtime.Rational)(global::Trulic.Runtime.Rational.ParseExact("20.00")))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -391,7 +381,7 @@ public static class ExtensionReceiverFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Reading>(0, "reading", reading);
-            __line = 43;
+            __line = 33;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (((global::Trulic.Runtime.Rational)(reading.Celsius)) <= ((global::Trulic.Runtime.Rational)(global::Trulic.Runtime.Rational.ParseExact("0.00")))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -418,7 +408,7 @@ public static class ExtensionReceiverFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Fahrenheit>(0, "temp", temp);
-            __line = 54;
+            __line = 44;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (((global::Trulic.Runtime.Rational)((temp).Value)) >= ((global::Trulic.Runtime.Rational)(global::Trulic.Runtime.Rational.ParseExact("212.00")))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -438,7 +428,7 @@ public static class ExtensionReceiverFunctions
         long __line = 0;
         try
         {
-            __line = 66;
+            __line = 56;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<decimal>(__call, __stage, __line, global::Trulic.Runtime.Rational.ParseExact("-273.15").ToDecimalExact());
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -447,11 +437,6 @@ public static class ExtensionReceiverFunctions
         }
     }
 
-    /// <summary>
-    /// contextual over a PRIMITIVE receiver. This is the #658 cell: the callee is
-    /// not pure, so purity alone would have left a UFCS call unlowered, but the
-    /// emitted signature has no <c>this</c> for it to bind to.
-    /// </summary>
     /// <param name="moment"><c>Moment</c> capability: the frozen UTC instant for this operation. A required host-supplied value — the domain never reads the clock itself (ADR-0011).</param>
     public static decimal StampCelsius(decimal celsius, global::System.DateTimeOffset moment)
     {
@@ -462,7 +447,7 @@ public static class ExtensionReceiverFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<decimal>(0, "celsius", celsius);
-            __line = 79;
+            __line = 66;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<decimal>(__call, __stage, __line, celsius);
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -471,10 +456,6 @@ public static class ExtensionReceiverFunctions
         }
     }
 
-    /// <summary>
-    /// contextual over a SHAPE receiver: <c>this</c>, so the member-access spelling
-    /// stays valid and needs no lowering.
-    /// </summary>
     /// <param name="moment"><c>Moment</c> capability: the frozen UTC instant for this operation. A required host-supplied value — the domain never reads the clock itself (ADR-0011).</param>
     public static decimal StampReading(this Reading reading, global::System.DateTimeOffset moment)
     {
@@ -491,7 +472,7 @@ public static class ExtensionReceiverFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Reading>(0, "reading", reading);
-            __line = 91;
+            __line = 76;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<decimal>(__call, __stage, __line, reading.Celsius);
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

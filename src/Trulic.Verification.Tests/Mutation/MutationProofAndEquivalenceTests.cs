@@ -489,7 +489,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               rejects UseError
               check n >= 0 rejects UseError.Negative
             {
-              return n.Double()
+              return Double(n)
 
               verify "twice" {
                 (3) == 6

@@ -357,7 +357,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         if (diagnostics is null || snapshot.Version is null) yield break;
         var candidates = diagnostics.Where(d => d.Code?.String is { } code && (IsRejectionFix(code) || code
             is DiagnosticCodes.BinderSpellsCase or DiagnosticCodes.UnusedPatternBinder or DiagnosticCodes.UnusedBinding
-                or DiagnosticCodes.VariantsHolderSpelling or DiagnosticCodes.UndefinedSymbol
+                or DiagnosticCodes.DeclaredMethodCall or DiagnosticCodes.VariantsHolderSpelling or DiagnosticCodes.UndefinedSymbol
                 or DiagnosticCodes.UndefinedType or DiagnosticCodes.VerificationBeforeBody
                 or DiagnosticCodes.RowLeadingSubject or DiagnosticCodes.MissingCapabilityLabel or DiagnosticCodes.CapabilityLabelCaseMismatch)).ToList();
         if (candidates.Count == 0) yield break;

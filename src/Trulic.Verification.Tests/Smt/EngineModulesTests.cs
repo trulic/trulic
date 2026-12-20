@@ -109,32 +109,6 @@ public class EngineModulesTests
     }
 
     [Fact]
-    public void AReceiverCall_NamesTheFunction_WithTheReceiverAsItsFirstArgument()
-    {
-        var hir = Bound("""
-            module Test.A
-
-            pure Double(n: Integer): Integer {
-              return n * 2
-            }
-
-            pure Quadruple(n: Integer): Integer {
-              return n.Double().Double()
-            }
-            """);
-
-        var quadruple = hir.Syntax.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "Quadruple");
-        var outer = Assert.IsType<CallExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(Assert.Single(quadruple.Body!.Statements)).Value);
-        var call = hir.ReceiverFunctionCall(outer);
-        Assert.NotNull(call);
-        Assert.Equal("Double", call.Value.Function.Name);
-        var receiver = Assert.IsType<CallExpressionSyntax>(SyntaxView.Of(Assert.Single(call.Value.Arguments)));
-        var inner = hir.ReceiverFunctionCall(receiver);
-        Assert.NotNull(inner);
-        Assert.Equal("n", Assert.IsType<NameExpressionSyntax>(SyntaxView.Of(Assert.Single(inner.Value.Arguments))).Name);
-    }
-
-    [Fact]
     public void AnImplicitWidening_IsReadFromTheTypedIr()
     {
         var hir = Bound("""
@@ -257,7 +231,7 @@ public class EngineModulesTests
                   Open => Closed(amount)
                     check match Gap(amount - self.Cap) {
                       G.Negative => false
-                      v => v >= self.Cap.Twice()
+                      v => v >= Twice(self.Cap)
                     } rejects G.Negative
                 }
               }
@@ -271,11 +245,9 @@ public class EngineModulesTests
         foreach (var node in Descendants(written).Where(node => node is MatchExpressionSyntax or CallExpressionSyntax or BinaryExpressionSyntax or MemberAccessExpressionSyntax or QualifiedNameExpressionSyntax))
             Assert.NotNull(hir.Node(node));
 
-        var twice = Descendants(written).OfType<CallExpressionSyntax>().Single(call => hir.ReceiverFunctionCall(call) is not null);
-        var receiverCall = hir.ReceiverFunctionCall(twice);
-        Assert.NotNull(receiverCall);
-        Assert.Equal("Twice", receiverCall.Value.Function.Name);
-        Assert.Equal(["Cap"], SelfFieldReads.PathOf(SyntaxView.Of(Assert.Single(receiverCall.Value.Arguments))));
+        var twice = Descendants(written).OfType<CallExpressionSyntax>()
+            .Single(call => call.Target is NameExpressionSyntax { Name: "Twice" });
+        Assert.Equal(["Cap"], SelfFieldReads.PathOf(Assert.Single(twice.Arguments)));
     }
 
     private static FunctionDeclarationSyntax Function(BoundModule hir) => hir.Syntax.Declarations.OfType<FunctionDeclarationSyntax>().Single();

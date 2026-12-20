@@ -8,12 +8,10 @@ _Project: `examples`_
 
 ## Rationale
 
-> Demonstrates cross-module function imports and the two call forms
-> available after importing: direct call and UFCS (Uniform Function Call
-> Syntax), which allows calling a function as if it were a method on its
-> first argument.
+> The import makes Clamp available by name. Shared.Clamp identifies the
+> module that declares the same function.
 
-**Evidence in this build** · source `53be37c1c85a`
+**Evidence in this build** · source `ef8413c9e242`
 
 - **Build:** passed
 - **Examples:** 9 passed ([BoundedValue](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c7565) 5, [BoundedValueQualified](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c75655175616c6966696564) 4)
@@ -28,11 +26,11 @@ _Project: `examples`_
 
 ### `pure BoundedValue`(raw: `Integer`, lo: `Integer`, hi: `Integer`): `Integer`
 
-Restricts a raw integer to a valid range using UFCS syntax.
+Restricts a raw integer to a valid range.
 
 **Rejects:** [ClampError](Examples.Shared.md#/declarations/error/436c616d704572726f72)
 
-**Rule:** `raw.Clamp(lo, hi)`
+**Rule:** `Clamp(raw, lo, hi)`
 
 **Calls:** [Examples.Shared.Clamp](Examples.Shared.md#/declarations/function/436c616d70)
 
@@ -55,8 +53,8 @@ Restricts a raw integer to a valid range using UFCS syntax.
 
 - `(raw: Integer, lo: Integer) -> (lo: Integer, raw: Integer)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["above range is clamped down", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/2/row/1)
 - `(lo: Integer, hi: Integer) -> (hi: Integer, lo: Integer)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["above range is clamped down", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/2/row/1), `Examples.FunctionImports.BoundedValue` ["below range is clamped up", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/1/row/1), `Examples.FunctionImports.BoundedValue` ["crossed bounds are rejected", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/5/row/1), `Examples.FunctionImports.BoundedValue` ["value in range is unchanged", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/3/row/1)
-- `raw.Clamp(lo, hi) -> lo.Clamp(raw, hi)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["above range is clamped down", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/2/row/1)
-- `raw.Clamp(lo, hi) -> raw.Clamp(hi, lo)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["above range is clamped down", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/2/row/1), `Examples.FunctionImports.BoundedValue` ["below range is clamped up", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/1/row/1), `Examples.FunctionImports.BoundedValue` ["crossed bounds are rejected", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/5/row/1), `Examples.FunctionImports.BoundedValue` ["value in range is unchanged", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/3/row/1)
+- `Clamp(raw, lo, hi) -> Clamp(lo, raw, hi)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["above range is clamped down", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/2/row/1)
+- `Clamp(raw, lo, hi) -> Clamp(raw, hi, lo)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["above range is clamped down", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/2/row/1), `Examples.FunctionImports.BoundedValue` ["below range is clamped up", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/1/row/1), `Examples.FunctionImports.BoundedValue` ["crossed bounds are rejected", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/5/row/1), `Examples.FunctionImports.BoundedValue` ["value in range is unchanged", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/3/row/1)
 
 <a id="/declarations/function/426f756e64656456616c75655175616c6966696564"></a>
 

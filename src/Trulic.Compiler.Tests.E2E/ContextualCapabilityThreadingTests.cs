@@ -97,7 +97,7 @@ public class ContextualCapabilityThreadingTests
         contextual Pick(s: Settings): Integer
           using [Moment]
         {
-          return match s.Read() {
+          return match Read(s) {
             true => 1
             false => 2
           }
@@ -135,10 +135,7 @@ public class ContextualCapabilityThreadingTests
                 "Read(n)"),
             [], [], "only the callee's declared capabilities are passed, in its declared order"),
 
-        ["the UFCS spelling, extension-eligible receiver"] = new(
-            ShapeReceiver, [], [],
-            "a contextual callee is not lowered — it emits as an extension method — so the call "
-            + "arrives as a member access and needs the identical threading"),
+        ["a shape argument"] = new(ShapeReceiver, [], [], "the caller passes the clock after the shape"),
 
         ["the callee declares no capabilities (control)"] = new(
             Prog("", "using [Moment]",
@@ -162,29 +159,6 @@ public class ContextualCapabilityThreadingTests
         ["a pure caller of a callee that needs nothing (control)"] = new(
             PureCaller("", "Stamp(s)"),
             [], [], "purity alone refuses nothing; the relation is over the CAPABILITIES"),
-
-        ["a pure caller, UFCS spelling"] = new(
-            PureCaller("using [Moment]", "s.Stamp()"),
-            ["TRULIC2119"], [], "#655's last paragraph — the spelling does not change the relation"),
-
-        // A primitive receiver is not eligible for the `this` modifier, so a
-        // contextual callee over one emits as a plain static method — and the
-        // lowering now asks the emitter that question instead of approximating
-        // it with purity, so the UFCS spelling lowers here and stays a member
-        // access over a shape receiver (#658). Both capability settings are
-        // kept: they are what separated #658 from #655, and threading still has
-        // to happen through the lowered call.
-        ["the UFCS spelling, primitive receiver"] = new(
-            Prog("using [Moment]", "using [Moment]",
-                $"    (1, Moment: \"{Moment}\") == 1\n    (0, Moment: \"{Moment}\") == 2",
-                "n.Read()"),
-            [], [], "lowered to a plain static call, with the caller's capability threaded"),
-
-        ["the UFCS spelling, primitive receiver, no capabilities"] = new(
-            Prog("", "using [Moment]",
-                $"    (1, Moment: \"{Moment}\") == 1\n    (0, Moment: \"{Moment}\") == 2",
-                "n.Read()"),
-            [], [], "lowered to a plain static call; nothing to thread"),
 
         // A pattern head is a binder, not a call site, so a variant that shares
         // a capability-bearing function's name is legal on both sides. The
@@ -349,17 +323,17 @@ public class ContextualCapabilityThreadingTests
         // The RECEIVER SHAPE axis. The answer does not depend on it: the
         // emitter keys its capability map by the member's BARE name, so every
         // row here reads the same.
-        ["a receiver bound by a parameter"] = new(
-            Receiver("  return s.Read();"),
-            ["TRULIC2119"], [], "the shape every other receiver row is compared against"),
+        ["a shape argument from a parameter"] = new(
+            Receiver("  return Read(s);"),
+            ["TRULIC2119"], [], "the caller needs the clock"),
 
-        ["a receiver bound by a let"] = new(
-            Receiver("  let t = s;\n  return t.Read();"),
+        ["a shape argument from a let"] = new(
+            Receiver("  let t = s;\n  return Read(t);"),
             ["TRULIC2119"], [], "an inferred binding carries the type the binder gave it"),
 
-        ["a receiver bound by a call result"] = new(
-            Receiver("  return Echo(s).Read();"),
-            ["TRULIC2119"], [], "probes/979-a-member-call-a-receiver-a-rule-cannot-type"),
+        ["a shape argument from a call result"] = new(
+            Receiver("  return Read(Echo(s));"),
+            ["TRULIC2119"], [], "the caller needs the clock for a nested call"),
 
         ["a receiver whose type the callee does not take"] = new(
             $$"""
@@ -527,12 +501,6 @@ public class ContextualCapabilityThreadingTests
         }
         """;
 
-    /// <summary>
-    /// A pure caller over a contextual callee, which is #655's last paragraph.
-    /// The callee's capability list and the CALL SPELLING are the axes: a UFCS
-    /// spelling reaches the emitter as a member access, and a callee needing
-    /// nothing is the control that keeps the rule off <c>contextual</c> itself.
-    /// </summary>
     private static string PureCaller(string calleeCaps, string call)
     {
         var calleeMoment = calleeCaps.Length > 0 ? $", Moment: \"{Moment}\"" : "";
@@ -667,22 +635,14 @@ public class ContextualCapabilityThreadingTests
         Assert.Equal(cell.Roslyn.OrderBy(c => c, StringComparer.Ordinal).ToArray(), codes);
     }
 
-    /// <summary>
-    /// Compiling is not the claim for a LOWERED call. `n.Read()` becomes
-    /// `Read(n, moment)`, which puts the receiver into an argument list beside
-    /// the threaded capability — an order or a drop that Roslyn cannot see,
-    /// because every parameter after the receiver is a capability of a
-    /// different type only by luck. So the primitive-receiver cell executes and
-    /// checks both answers (#658).
-    /// </summary>
     [Fact]
-    public void TheLoweredPrimitiveReceiverCall_KeepsItsReceiverAndAnswersBothWays()
+    public void TheCallerPassesTheIntegerAndTheClock()
     {
         var modules = new List<ParsedModule>
         {
             TrulicParser.Parse(Prog("using [Moment]", "using [Moment]",
                 $"    (1, Moment: \"{Moment}\") == 1\n    (0, Moment: \"{Moment}\") == 2",
-                "n.Read()")),
+                "Read(n)")),
         };
         Assert.DoesNotContain(
             SemanticAnalyzer.Analyze(modules).Diagnostics,
@@ -696,7 +656,7 @@ public class ContextualCapabilityThreadingTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var pe = new MemoryStream();
-        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "lowered primitive-receiver UFCS call");
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "call with an integer and a clock");
         var assembly = System.Reflection.Assembly.Load(pe.ToArray());
 
         var pick = assembly.GetType("App.AppFunctions")!.GetMethod(

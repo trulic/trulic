@@ -1887,7 +1887,11 @@ public static class UndefinedReferenceAnalyzer
         var members = context.SelfMembers!;
         members.TryGetValue(name, out var resolved);
         if (resolved.HasFlag(required))
+        {
+            if (required == ReceiverResolution.ReceiverMember.Function)
+                context.Diagnostics.Add(DeclaredCallSpelling.OnSelf(name, MemberLocation(receiver)));
             return;
+        }
 
         var host = context.SelfHostName;
         string message;

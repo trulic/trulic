@@ -36,7 +36,7 @@ public class CodeGenCompilationTests
             {{(shadow ? "type Count: Decimal" : "")}}
             pure Rule(_x: Integer): Integer
             {
-              return {{(factory ? "Make(9137).Check()" : "Check(9137)")}}
+              return {{(factory ? "Check(Make(9137))" : "Check(9137)")}}
 
               verify "own" { (Check(9139)) == 1 }
             }
@@ -50,7 +50,7 @@ public class CodeGenCompilationTests
         RoslynCompilationAssert.NoErrors(compilation, emitted, "Foreign parameter fixture must compile");
         var system = Docs.DocSystemBuilder.Build(modules, analysis).System;
         var function = system.Modules[1].Functions.Single();
-        Assert.Equal(new Docs.DocValue.Shown(factory ? "[redacted].Check()" : "Check([redacted])", null), Assert.IsType<Docs.DocRule.Formula>(function.Rule).Text);
+        Assert.Equal(new Docs.DocValue.Shown("Check([redacted])", null), Assert.IsType<Docs.DocRule.Formula>(function.Rule).Text);
         Assert.Equal("Check([redacted])", Assert.IsType<Docs.DocValue.Shown>(function.Verifications.Single().Assertions.Single().Inputs.Single().Value).Text);
         var json = DocumentationJsonEmitter.Emit(system);
         var md = DocumentationMarkdownEmitter.Emit(system, system.Modules[1]);
@@ -1752,7 +1752,7 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
-    public void UfcsPureFunction_EmittedCode_Compiles()
+    public void PureFunctionWithShape_EmittedCode_Compiles()
     {
         AssertEmittedCodeCompiles("""
             module Test.Ufcs
@@ -1776,7 +1776,7 @@ public class CodeGenCompilationTests
 
             pure Process(order: Order): Integer
             {
-              return order.GetTotal()
+              return GetTotal(order)
 
               verify "processes the order" {
                 (Order.Sample) == 7

@@ -187,7 +187,7 @@ public sealed partial class CoreLowererTests
 
         pure Quad(n: Integer): Integer
         {
-          return n.Twice().Twice()
+          return Twice(Twice(n))
 
           verify "quad" {
             (2) == 8
@@ -485,7 +485,7 @@ public sealed partial class CoreLowererTests
 
         var quad = Assert.IsType<CoreCall>(Returned(Function(Decisions, "Quad")));
         Assert.Equal("Twice(Twice(n#0))", CoreText.Of(quad));
-        Assert.Equal(CoreCallForm.Receiver, quad.Form);
+        Assert.Equal(CoreCallForm.Direct, quad.Form);
         Assert.Equal(new BoundDeclarationSymbol("Core.Lowering", "Twice"), quad.Target);
 
         var prefixed = Assert.IsType<CoreIntrinsicCall>(Returned(Function(Decisions, "Prefixed")));

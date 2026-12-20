@@ -141,7 +141,7 @@ public sealed partial class CoreLowererTests
 
         pure DescribeRed(): String
         {
-          return Color.Red.Describe()
+          return Describe(Color.Red)
 
           verify "red" { () == "red" }
         }
@@ -297,11 +297,11 @@ public sealed partial class CoreLowererTests
 
     /// <summary>A function called on an enum member takes the member as its receiver.</summary>
     [Fact]
-    public void CallOnAnEnumMember_CallsTheFunction_WithTheMemberAsReceiver()
+    public void EnumMember_IsTheFirstArgument()
     {
         var call = Assert.IsType<CoreCall>(Returned(Written("DescribeRed")));
         Assert.Equal("Describe", call.Name);
-        Assert.Equal(CoreCallForm.Receiver, call.Form);
+        Assert.Equal(CoreCallForm.Direct, call.Form);
         var receiver = Assert.IsType<CoreSymbolRef>(Assert.Single(call.Arguments));
         Assert.Equal(CoreSymbolKind.EnumMember, receiver.Kind);
     }

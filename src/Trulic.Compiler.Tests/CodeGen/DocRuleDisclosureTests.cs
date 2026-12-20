@@ -67,11 +67,9 @@ public partial class DocRuleDisclosureTests
         /// <summary>A match subject built with a value at a tagged field (C3).</summary>
         ConstructedSubject,
 
-        /// <summary>A literal passed, after a receiver written first, to a callee's <c>@Secret</c> second parameter (C2).</summary>
-        ReceiverLaterSlot,
+        /// <summary>A literal passed to a callee's <c>@Secret</c> second parameter (C2).</summary>
+        LaterSlot,
 
-        /// <summary>A literal written as the receiver of a callee whose first parameter carries <c>@Secret</c> (C2).</summary>
-        ProtectedReceiver,
 
 
         /// <summary>A parameter that carries <c>@PII</c>, which the docs show.</summary>
@@ -89,10 +87,8 @@ public partial class DocRuleDisclosureTests
         /// <summary>A literal passed to an untagged parameter, which the docs show.</summary>
         PlainCall,
 
-        /// <summary>A literal written as the receiver of an untagged first parameter, which the docs show.</summary>
-        PlainReceiver,
 
-        /// <summary>A literal passed, after a receiver, to a <c>@PII</c> second parameter, which the docs show.</summary>
+        /// <summary>A literal passed to a <c>@PII</c> second parameter, which the docs show.</summary>
         PiiLaterSlot,
     }
 
@@ -110,7 +106,7 @@ public partial class DocRuleDisclosureTests
 
     [Fact]
     public void TheGrid_CrossesEveryProtectionWithEveryForm() =>
-        Assert.Equal(22 * 5, Cells().Count);
+        Assert.Equal(20 * 5, Cells().Count);
 
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -135,7 +131,7 @@ public partial class DocRuleDisclosureTests
         Protection.TaggedOuterBinding => ("v: Vault, x: Integer", "Integer"),
         Protection.PiiBinding => ("c: Contact, x: Integer", "Integer"),
         Protection.CallSlot or Protection.PlainCall or Protection.ConstructedSubject
-            or Protection.ReceiverLaterSlot or Protection.ProtectedReceiver or Protection.PlainReceiver or Protection.PiiLaterSlot => ("x: Integer", "Integer"),
+            or Protection.LaterSlot or Protection.PiiLaterSlot => ("x: Integer", "Integer"),
         _ => throw new ArgumentOutOfRangeException(nameof(protection)),
     };
 
@@ -157,10 +153,8 @@ public partial class DocRuleDisclosureTests
     {
         Protection.CallSlot => ("Check(9137)", "Check([redacted])"),
         Protection.PlainCall => ("Plain(9137)", "Plain(9137)"),
-        Protection.ReceiverLaterSlot => ("x.Seal(9137)", "x.Seal([redacted])"),
-        Protection.ProtectedReceiver => ("(9137).Check()", "[redacted].Check()"),
-        Protection.PlainReceiver => ("(9137).Plain()", "9137.Plain()"),
-        Protection.PiiLaterSlot => ("x.Mail(9137)", "x.Mail(9137)"),
+        Protection.LaterSlot => ("Seal(x, 9137)", "Seal(x, [redacted])"),
+        Protection.PiiLaterSlot => ("Mail(x, 9137)", "Mail(x, 9137)"),
         _ => null,
     };
 
@@ -373,7 +367,7 @@ public partial class DocRuleDisclosureTests
             {
               {{Case(protection, form).Body}}
 
-              {{(Call(protection) is var (input, _) ? "verify \"call\" { (x: " + input.Replace("x.", "(1).", StringComparison.Ordinal) + ") == " + (form == Form.Formula ? "2" : "1") + " }" : "")}}
+              {{(Call(protection) is var (input, _) ? "verify \"call\" { (x: " + input.Replace("(x,", "(1,", StringComparison.Ordinal) + ") == " + (form == Form.Formula ? "2" : "1") + " }" : "")}}
             }
             """.Replace("\r\n", "\n");
     }
@@ -465,15 +459,14 @@ public partial class DocRuleDisclosureTests
 
               verify "selected" {
                 (Check(9141)) == 1
-                ((9142).Check()) == 1
-                ((1).Pin(9143)) == 1
-                ((1).Pin(Check(9144))) == 1
+                (Pin(1, 9143)) == 1
+                (Pin(1, Check(9144))) == 1
               }
             }
 
             pure Receiver(x: Integer): Integer
             {
-              return (9140).Check() + x.Pin(9145) + x.Pin(9147 + 1) + Check(9146).Pin(x)
+              return Check(9140) + Pin(x, 9145) + Pin(x, 9147 + 1) + Pin(Check(9146), x)
 
               verify "own" { (1) == 4 }
             }
@@ -503,7 +496,7 @@ public partial class DocRuleDisclosureTests
 
         Assert.Equal($"{{\"kind\":\"formula\",\"text\":{Shown("Lock.Check([redacted]) + Plain(9138)")}}}", Rule("Probe.Qualified", "Both"));
         Assert.Equal($"{{\"kind\":\"formula\",\"text\":{Shown("Check([redacted])")}}}", Rule("Probe.Selective", "Selected"));
-        Assert.Equal($"{{\"kind\":\"formula\",\"text\":{Shown("[redacted].Check() + x.Pin([redacted]) + x.Pin([redacted]) + Check([redacted]).Pin([redacted])")}}}",
+        Assert.Equal($"{{\"kind\":\"formula\",\"text\":{Shown("Check([redacted]) + Pin(x, [redacted]) + Pin(x, [redacted]) + Pin(Check([redacted]), [redacted])")}}}",
             Rule("Probe.Selective", "Receiver"));
 
         Assert.Equal($"{{\"kind\":\"formula\",\"text\":{Shown("Check(9138)")}}}", Rule("Probe.Local", "Local"));
@@ -520,9 +513,8 @@ public partial class DocRuleDisclosureTests
         Assert.Contains("""
             - **selected** _[not run]_
               - `Check([redacted])` == 1
-              - `[redacted].Check()` == 1
-              - `1.Pin([redacted])` == 1
-              - `1.Pin([redacted])` == 1
+              - `Pin(1, [redacted])` == 1
+              - `Pin(1, [redacted])` == 1
 
             """.Replace("\r\n", "\n"), pages[2], StringComparison.Ordinal);
     }
@@ -548,19 +540,19 @@ public partial class DocRuleDisclosureTests
             Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
             var input = system.Modules[0].Functions.Single(f => f.Name == "Rule").Verifications[0].Assertions[0].Inputs.Single();
             Assert.Equal("x", input.Path);
-            Assert.Equal(shown.Replace("x.", "1.", StringComparison.Ordinal), Assert.IsType<DocValue.Shown>(input.Value).Text);
+            Assert.Equal(shown.Replace("(x,", "(1,", StringComparison.Ordinal), Assert.IsType<DocValue.Shown>(input.Value).Text);
         }
 
         var markdown = DocumentationMarkdownEmitter.Emit(system, system.Modules[0]);
         var html = DocumentationHtmlEmitter.Emit(system, [new HtmlDocPage("m-Probe.Hide", "Probe.Hide", markdown, "Probe.Hide")], "");
         var shows = protection is Protection.PiiInput or Protection.PlainInput
             or Protection.SiblingBinding or Protection.PiiBinding or Protection.PlainCall
-            or Protection.PlainReceiver or Protection.PiiLaterSlot;
+            or Protection.PiiLaterSlot;
         foreach (var page in new[] { json, markdown, html })
             Assert.Equal(shows, WithoutDigests(system, page).Contains(Sentinel, StringComparison.Ordinal));
     }
     public enum ParameterScope { LocalBuiltin, AliasVisible, AliasOmitted, AliasShadowed }
-    public enum ParameterRoute { Bare, Qualified, ImportAlias, Receiver, LaterArgument }
+    public enum ParameterRoute { Bare, Qualified, ImportAlias, Nested, LaterArgument }
     public enum ParameterProtection { Secret, Blocking, Pii, Plain }
 
     public static TheoryData<ParameterScope, ParameterRoute, ParameterProtection, Form> DeclaredCells()
@@ -637,15 +629,15 @@ public partial class DocRuleDisclosureTests
         };
         string Call(string value) => "Identity(" + (route switch
         {
-            ParameterRoute.Receiver => local ? $"(Identity({value})).Check()" : $"Make(Identity({value})).Check()",
-            ParameterRoute.LaterArgument => $"x.Later(Identity({value}))",
+            ParameterRoute.Nested => $"Check(Make(Identity({value})))",
+            ParameterRoute.LaterArgument => $"Later(x, Identity({value}))",
             _ => $"{prefix}Check(Identity({value}))",
         }) + ")";
         var hides = protection is ParameterProtection.Secret or ParameterProtection.Blocking;
         string Disclosed(string value) => "Identity(" + (route switch
         {
-            ParameterRoute.Receiver => hides ? "[redacted].Check()" : local ? $"Identity({value}).Check()" : $"Make(Identity({value})).Check()",
-            ParameterRoute.LaterArgument => hides ? "x.Later([redacted])" : $"x.Later(Identity({value}))",
+            ParameterRoute.Nested => hides ? "Check([redacted])" : $"Check(Make(Identity({value})))",
+            ParameterRoute.LaterArgument => hides ? "Later(x, [redacted])" : $"Later(x, Identity({value}))",
             _ => prefix + (hides ? "Check([redacted])" : $"Check(Identity({value}))"),
         }) + ")";
         var call = Call("9137");
@@ -674,7 +666,7 @@ public partial class DocRuleDisclosureTests
             {
               {{body}}
 
-              verify "row" { (x: {{Call("9139").Replace("x.Later", "(1).Later", StringComparison.Ordinal)}}) == {{Call("9140").Replace("x.Later", "(1).Later", StringComparison.Ordinal)}} }
+              verify "row" { (x: {{Call("9139").Replace("Later(x,", "Later(1,", StringComparison.Ordinal)}}) == {{Call("9140").Replace("Later(x,", "Later(1,", StringComparison.Ordinal)}} }
             }
             """;
         var modules = local ? new[] { TrulicParser.Parse(caller) }
@@ -714,8 +706,8 @@ public partial class DocRuleDisclosureTests
         Assert.Equal(expected, JsonSerializer.Serialize(actual, Relaxed));
         var row = function.Verifications.Single().Assertions.Single();
         Assert.Equal("x", row.Inputs.Single().Path);
-        Assert.Equal(Disclosed("9139").Replace("x.Later", "1.Later", StringComparison.Ordinal), Assert.IsType<DocValue.Shown>(row.Inputs.Single().Value).Text);
-        Assert.Equal(Disclosed("9140").Replace("x.Later", "1.Later", StringComparison.Ordinal), Assert.IsType<DocValue.Shown>(Assert.IsType<DocExpected.Compares>(row.Expected).Value).Text);
+        Assert.Equal(Disclosed("9139").Replace("Later(x,", "Later(1,", StringComparison.Ordinal), Assert.IsType<DocValue.Shown>(row.Inputs.Single().Value).Text);
+        Assert.Equal(Disclosed("9140").Replace("Later(x,", "Later(1,", StringComparison.Ordinal), Assert.IsType<DocValue.Shown>(Assert.IsType<DocExpected.Compares>(row.Expected).Value).Text);
         var md = DocumentationMarkdownEmitter.Emit(system, system.Modules[^1]);
         var html = DocumentationHtmlEmitter.Emit(system, [new HtmlDocPage("caller", "Caller", md, "Caller")], "");
         foreach (var output in new[] { json, md, html }.Select(text => WithoutDigests(system, text)))

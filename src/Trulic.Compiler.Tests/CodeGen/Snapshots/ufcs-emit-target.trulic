@@ -1,13 +1,5 @@
 module Test.UfcsEmitTarget
 
-// A UFCS call lowers a member access to a BARE call (`value.Validate()` ->
-// `Validate(value)`), and a bare name resolves only inside the module's own
-// `…Functions` class. Every call below is lowered from a declaration emitted
-// somewhere ELSE — a refined alias struct, a shape record's `Validate`, a
-// `…Transitions` class, a read model's fold — so each one must carry the
-// functions class or the emitted C# names nothing (CS0103), or worse binds to
-// a same-named member of the emitted type itself.
-
 union Phase {
     Open
     Closed
@@ -47,11 +39,9 @@ pure Validate(p: Point): Boolean
     }
 }
 
-/// A UFCS call from one function to a sibling. This body emits INSIDE the
-/// functions class, where a bare call already binds, so it must stay bare.
 pure StrictlyPositive(p: Point): Boolean
 {
-    return p.Validate() && p.X > 1
+    return Validate(p) && p.X > 1
 
     verify "beyond the first quadrant's edge" {
         (Point.Up) == false
@@ -95,13 +85,13 @@ pure Double(n: Integer): Integer
 /// A refined alias whose `check` calls a same-module function on the implicit
 /// subject `value`.
 type PositivePoint: Point
-    check value.Validate() rejects CrateError.Invalid("not in the positive quadrant")
+    check Validate(value) rejects CrateError.Invalid("not in the positive quadrant")
 
 /// A shape `check` calling a same-module function on a field.
 shape Amount {
     V: Integer
 
-    check V.Positive() rejects CrateError.Invalid("must be positive")
+    check Positive(V) rejects CrateError.Invalid("must be positive")
 
     example Good {
         V: 5
@@ -123,7 +113,7 @@ shape Crate {
         Seal {
             Closed => Closed
             Open => Closed
-                check V.BigEnough() rejects CrateError.Invalid("too small")
+                check BigEnough(V) rejects CrateError.Invalid("too small")
         }
     }
 
@@ -151,7 +141,7 @@ shape Counter {
         init { Total: 0 }
 
         Ev {
-            Tick evt: _ => with { Total: Total.Double() + evt.G.Double() }
+            Tick evt: _ => with { Total: Double(Total) + Double(evt.G) }
         }
 
         verify "folds each tick" {

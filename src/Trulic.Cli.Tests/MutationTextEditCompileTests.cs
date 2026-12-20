@@ -71,10 +71,8 @@ public sealed class MutationTextEditCompileTests : IDisposable
         Assert.Equal("DistinguishedByRowFailure", swap["Verdict"]!.GetValue<string>());
     }
 
-    // `Ready.Choose(a)` written bare would call `Choose` of a type named `Ready`, which analysis refuses and records
-    // as distinguished with no row; the variant is `(Ready).Choose(a)`, which the row tells apart.
     [Fact]
-    public void A_case_name_moved_to_the_receiver_is_measured_as_a_call_on_the_case()
+    public void A_row_distinguishes_a_case_name_moved_to_the_first_argument()
     {
         var variants = Measure("""
             module Probe.Transposed
@@ -92,7 +90,7 @@ public sealed class MutationTextEditCompileTests : IDisposable
 
             pure WithReady(a: Status): Status
             {
-              return a.Choose(Ready)
+              return Choose(a, Ready)
 
               verify "with ready" {
                 (Pending) == Pending
@@ -100,7 +98,7 @@ public sealed class MutationTextEditCompileTests : IDisposable
             }
             """);
 
-        var transposition = Assert.Single(variants, v => v["Edit"]!.GetValue<string>() == "a.Choose(Ready) -> Ready.Choose(a)");
+        var transposition = Assert.Single(variants, v => v["Edit"]!.GetValue<string>() == "Choose(a, Ready) -> Choose(Ready, a)");
         Assert.Equal("DistinguishedByRowFailure", transposition["Verdict"]!.GetValue<string>());
     }
 

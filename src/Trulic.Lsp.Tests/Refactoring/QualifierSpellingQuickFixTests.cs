@@ -34,6 +34,7 @@ public class QualifierSpellingQuickFixTests
         """;
 
     [Theory]
+    [InlineData("n.Make()", DiagnosticCodes.DeclaredMethodCall, "Call `Make` by name", "Make(n)")]
     [InlineData("L.Fig.Variants.Circle(n)", DiagnosticCodes.VariantsHolderSpelling, "Drop `.Variants`", "L.Fig.Circle(n)")]
     [InlineData("Lib.Fig.Circle(n)", DiagnosticCodes.UndefinedSymbol, "Write `L.Fig.Circle`", "L.Fig.Circle(n)")]
     public async Task AQualifierSpelling_IsFixedInPlace(string written, string code, string title, string fixedSpelling)

@@ -221,6 +221,7 @@ TRULIC2214	RowLeadingSubject
 TRULIC2215	PatternChecksNothing
 TRULIC2216	LawWithoutSubject
 TRULIC2217	MissingCapabilityLabel
+TRULIC2230	DeclaredMethodCall
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

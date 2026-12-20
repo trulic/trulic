@@ -13,7 +13,7 @@ _Implemented by: `Encoding.impl.cs`_
 > All conversions are pure and deterministic, implemented in
 > Encoding.impl.cs and purity-checked at verify time (ADR-0005).
 
-**Evidence in this build** · source `53be37c1c85a`
+**Evidence in this build** · source `ef8413c9e242`
 
 - **Build:** passed
 - **Examples:** 16 passed ([ToHex](Standard.Encoding.md#/declarations/function/546f486578) 2, [FromHex](Standard.Encoding.md#/declarations/function/46726f6d486578) 2, [ToBase64](Standard.Encoding.md#/declarations/function/546f426173653634) 2, [FromBase64](Standard.Encoding.md#/declarations/function/46726f6d426173653634) 5, [ToUtf8](Standard.Encoding.md#/declarations/function/546f55746638) 3, [FromUtf8](Standard.Encoding.md#/declarations/function/46726f6d55746638) 2)

@@ -70,7 +70,7 @@ public sealed class CoreEvaluatorCapabilityTests(ITestOutputHelper output)
                 (true, Moment: "2026-03-01T10:00:00Z") == it(false)
                 (true) == it(false)
                 (true, Moment: "2026-02-01T10:00:00Z") == Due(false)
-                (true, Moment: "2026-03-01T10:00:00Z") == false.Due()
+                (true, Moment: "2026-03-01T10:00:00Z") == Due(false)
               }
             }
             """;

@@ -3,17 +3,15 @@ module Examples.FunctionImports
 import Examples.Shared as Shared { Clamp, ClampError }
 
 rationale {
-  Demonstrates cross-module function imports and the two call forms
-  available after importing: direct call and UFCS (Uniform Function Call
-  Syntax), which allows calling a function as if it were a method on its
-  first argument.
+  The import makes Clamp available by name. Shared.Clamp identifies the
+  module that declares the same function.
 }
 
-/// Restricts a raw integer to a valid range using UFCS syntax.
+/// Restricts a raw integer to a valid range.
 pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer
   rejects ClampError
 {
-  return raw.Clamp(lo, hi)
+  return Clamp(raw, lo, hi)
 
   verify "below range is clamped up" { (raw: 0, lo: 10, hi: 100) == 10 }
   verify "above range is clamped down" { (raw: 200, lo: 0, hi: 100) == 100 }

@@ -16833,7 +16833,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -16852,7 +16852,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -16871,7 +16871,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -16890,7 +16890,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
@@ -16909,7 +16909,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 4
@@ -16928,7 +16928,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 5
@@ -16947,7 +16947,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 6
@@ -16966,7 +16966,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 7
@@ -16985,7 +16985,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 8
@@ -17004,7 +17004,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 9
@@ -17023,7 +17023,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 10
@@ -17042,7 +17042,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 11
@@ -17061,7 +17061,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 12
@@ -17080,7 +17080,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 13
@@ -17099,7 +17099,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 374,
+          "line": 366,
           "column": 10,
           "kind": "Match",
           "ordinal": 14
@@ -55223,7 +55223,7 @@
           "Examples.FunctionImports.BoundedValue"
         ],
         "op": "ArgumentTransposition",
-        "edit": "raw.Clamp(lo, hi) -> lo.Clamp(raw, hi)",
+        "edit": "Clamp(raw, lo, hi) -> Clamp(lo, raw, hi)",
         "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
@@ -55251,7 +55251,7 @@
           "Examples.FunctionImports.BoundedValue"
         ],
         "op": "ArgumentTransposition",
-        "edit": "raw.Clamp(lo, hi) -> raw.Clamp(hi, lo)",
+        "edit": "Clamp(raw, lo, hi) -> Clamp(raw, hi, lo)",
         "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
@@ -243624,7 +243624,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -243643,7 +243643,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -243662,7 +243662,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -243681,7 +243681,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
@@ -243700,7 +243700,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 4
@@ -243719,7 +243719,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 5
@@ -243738,7 +243738,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 6
@@ -243757,7 +243757,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 7
@@ -243776,7 +243776,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 8
@@ -243795,7 +243795,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 9
@@ -243814,7 +243814,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 10
@@ -243833,7 +243833,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 11
@@ -243852,7 +243852,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 12
@@ -243871,7 +243871,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 13
@@ -243890,7 +243890,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 374,
+              "line": 366,
               "column": 10,
               "kind": "Match",
               "ordinal": 14
@@ -248238,7 +248238,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -248257,7 +248257,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -248276,7 +248276,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -248295,7 +248295,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -248314,7 +248314,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -248333,7 +248333,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -248352,7 +248352,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -248371,7 +248371,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 7
@@ -248390,7 +248390,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 8
@@ -248409,7 +248409,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 9
@@ -248428,7 +248428,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 10
@@ -248447,7 +248447,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 11
@@ -248466,7 +248466,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 12
@@ -248485,7 +248485,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 13
@@ -248504,7 +248504,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 14
@@ -249747,7 +249747,7 @@
             },
             {
               "name": "UnencodedCall",
-              "docs": "A call the encoder cannot inline. A call to a visible same-module\nfunction IS inlined, on every tier, so what remains is a callee whose\nbody this module cannot see — imported, or reached through an extern —\na callee with no body at all, and a recursive one, which is a finite\nunfolding with no fixed point this tier builds. Closing the first means\nreading a body across the module boundary.\n\nA name no function of the module answers lands on the COLLECTION and\nstring causes below rather than here, and the split is exact rather than\na guess. After the UFCS rewrite an imported function and a collection\nintrinsic both arrive as a bare call, but the two name spaces cannot\nmeet: a function name is a capitalised identifier — anything else is\nTRULIC1001 at the declaration, \"expected a name after `pure` to name the\nfunction\" — while every intrinsic member name is lower case\n(`IntrinsicMemberCalls.CollectionAndStringNames`). So a bare name the\nmember table answers IS the member, and no imported function can be\nspelled to look like one."
+              "docs": "A call the encoder cannot inline. A call to a visible same-module\nfunction IS inlined, on every tier, so what remains is a callee whose\nbody this module cannot see — imported, or reached through an extern —\na callee with no body at all, and a recursive one, which is a finite\nunfolding with no fixed point this tier builds. Closing the first means\nreading a body across the module boundary.\n\nA collection or string operation has its own cause below. A declared\nfunction takes a capitalised name and its arguments follow that name."
             },
             {
               "name": "UnresolvedRejectionProducibility",
@@ -249814,7 +249814,7 @@
             {
               "name": "UnencodedCall",
               "kind": "inline",
-              "docs": "A call the encoder cannot inline. A call to a visible same-module\nfunction IS inlined, on every tier, so what remains is a callee whose\nbody this module cannot see — imported, or reached through an extern —\na callee with no body at all, and a recursive one, which is a finite\nunfolding with no fixed point this tier builds. Closing the first means\nreading a body across the module boundary.\n\nA name no function of the module answers lands on the COLLECTION and\nstring causes below rather than here, and the split is exact rather than\na guess. After the UFCS rewrite an imported function and a collection\nintrinsic both arrive as a bare call, but the two name spaces cannot\nmeet: a function name is a capitalised identifier — anything else is\nTRULIC1001 at the declaration, \"expected a name after `pure` to name the\nfunction\" — while every intrinsic member name is lower case\n(`IntrinsicMemberCalls.CollectionAndStringNames`). So a bare name the\nmember table answers IS the member, and no imported function can be\nspelled to look like one."
+              "docs": "A call the encoder cannot inline. A call to a visible same-module\nfunction IS inlined, on every tier, so what remains is a callee whose\nbody this module cannot see — imported, or reached through an extern —\na callee with no body at all, and a recursive one, which is a finite\nunfolding with no fixed point this tier builds. Closing the first means\nreading a body across the module boundary.\n\nA collection or string operation has its own cause below. A declared\nfunction takes a capitalised name and its arguments follow that name."
             },
             {
               "name": "UnresolvedRejectionProducibility",
@@ -253845,7 +253845,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -253862,7 +253862,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -253879,7 +253879,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -253896,7 +253896,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -253913,7 +253913,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -253930,7 +253930,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -253947,7 +253947,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -253964,7 +253964,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 7
@@ -253981,7 +253981,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 8
@@ -253998,7 +253998,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 9
@@ -254015,7 +254015,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 10
@@ -254032,7 +254032,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 11
@@ -254049,7 +254049,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 12
@@ -254066,7 +254066,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 13
@@ -254083,7 +254083,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 374,
+                  "line": 366,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 14
@@ -254123,7 +254123,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -254135,7 +254135,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case1",
                       "kind": "row"
                     },
-                    "line": 393,
+                    "line": 385,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254168,7 +254168,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 3
@@ -254180,7 +254180,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case2",
                       "kind": "row"
                     },
-                    "line": 394,
+                    "line": 386,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254213,7 +254213,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 4
@@ -254225,7 +254225,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case3",
                       "kind": "row"
                     },
-                    "line": 395,
+                    "line": 387,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254258,7 +254258,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 6
@@ -254270,7 +254270,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case4",
                       "kind": "row"
                     },
-                    "line": 396,
+                    "line": 388,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254303,7 +254303,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 5
@@ -254315,7 +254315,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case5",
                       "kind": "row"
                     },
-                    "line": 397,
+                    "line": 389,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254348,7 +254348,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 7
@@ -254360,7 +254360,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case6",
                       "kind": "row"
                     },
-                    "line": 398,
+                    "line": 390,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254401,7 +254401,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 8
@@ -254413,7 +254413,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case1",
                       "kind": "row"
                     },
-                    "line": 401,
+                    "line": 393,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254446,7 +254446,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 9
@@ -254458,7 +254458,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case2",
                       "kind": "row"
                     },
-                    "line": 402,
+                    "line": 394,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254491,7 +254491,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 10
@@ -254503,7 +254503,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case3",
                       "kind": "row"
                     },
-                    "line": 403,
+                    "line": 395,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254536,7 +254536,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 11
@@ -254548,7 +254548,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case4",
                       "kind": "row"
                     },
-                    "line": 404,
+                    "line": 396,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254581,7 +254581,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 12
@@ -254593,7 +254593,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case5",
                       "kind": "row"
                     },
-                    "line": 405,
+                    "line": 397,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254626,7 +254626,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 13
@@ -254638,7 +254638,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case6",
                       "kind": "row"
                     },
-                    "line": 406,
+                    "line": 398,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254671,7 +254671,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 14
@@ -254683,7 +254683,7 @@
                       "entry": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case7",
                       "kind": "row"
                     },
-                    "line": 407,
+                    "line": 399,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254724,7 +254724,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -254736,7 +254736,7 @@
                       "entry": "RefusalOwnershipOf_The_language_intends_an_answer_a_wider_encoder_would_make_wrong_Case1",
                       "kind": "row"
                     },
-                    "line": 410,
+                    "line": 402,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254769,7 +254769,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 374,
+                      "line": 366,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -254781,7 +254781,7 @@
                       "entry": "RefusalOwnershipOf_The_language_intends_an_answer_a_wider_encoder_would_make_wrong_Case2",
                       "kind": "row"
                     },
-                    "line": 411,
+                    "line": 403,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254855,7 +254855,7 @@
                       "entry": "HasDecimalDomain_representation_bounds_Case1",
                       "kind": "row"
                     },
-                    "line": 420,
+                    "line": 412,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254892,7 +254892,7 @@
                       "entry": "HasDecimalDomain_representation_bounds_Case2",
                       "kind": "row"
                     },
-                    "line": 421,
+                    "line": 413,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -254929,7 +254929,7 @@
                       "entry": "HasDecimalDomain_representation_bounds_Case3",
                       "kind": "row"
                     },
-                    "line": 422,
+                    "line": 414,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -255017,7 +255017,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case1",
                       "kind": "row"
                     },
-                    "line": 431,
+                    "line": 423,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -255064,7 +255064,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case2",
                       "kind": "row"
                     },
-                    "line": 432,
+                    "line": 424,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -255111,7 +255111,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case3",
                       "kind": "row"
                     },
-                    "line": 433,
+                    "line": 425,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -255158,7 +255158,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case4",
                       "kind": "row"
                     },
-                    "line": 434,
+                    "line": 426,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -255205,7 +255205,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case5",
                       "kind": "row"
                     },
-                    "line": 435,
+                    "line": 427,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -255252,7 +255252,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case6",
                       "kind": "row"
                     },
-                    "line": 436,
+                    "line": 428,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -255299,7 +255299,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case7",
                       "kind": "row"
                     },
-                    "line": 437,
+                    "line": 429,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -255346,7 +255346,7 @@
                       "entry": "SizeHasHostWidth_size_projection_ownership_Case8",
                       "kind": "row"
                     },
-                    "line": 438,
+                    "line": 430,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -315048,7 +315048,7 @@
               "Examples.FunctionImports.BoundedValue"
             ],
             "op": "ArgumentTransposition",
-            "edit": "raw.Clamp(lo, hi) -> lo.Clamp(raw, hi)",
+            "edit": "Clamp(raw, lo, hi) -> Clamp(lo, raw, hi)",
             "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
@@ -315076,7 +315076,7 @@
               "Examples.FunctionImports.BoundedValue"
             ],
             "op": "ArgumentTransposition",
-            "edit": "raw.Clamp(lo, hi) -> raw.Clamp(hi, lo)",
+            "edit": "Clamp(raw, lo, hi) -> Clamp(raw, hi, lo)",
             "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
@@ -315354,7 +315354,7 @@
                   "Examples.FunctionImports.BoundedValue"
                 ],
                 "op": "ArgumentTransposition",
-                "edit": "raw.Clamp(lo, hi) -> lo.Clamp(raw, hi)",
+                "edit": "Clamp(raw, lo, hi) -> Clamp(lo, raw, hi)",
                 "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
@@ -315382,7 +315382,7 @@
                   "Examples.FunctionImports.BoundedValue"
                 ],
                 "op": "ArgumentTransposition",
-                "edit": "raw.Clamp(lo, hi) -> raw.Clamp(hi, lo)",
+                "edit": "Clamp(raw, lo, hi) -> Clamp(raw, hi, lo)",
                 "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
@@ -315591,7 +315591,7 @@
           "outcomes": 0
         }
       ],
-      "rationale": "Demonstrates cross-module function imports and the two call forms\navailable after importing: direct call and UFCS (Uniform Function Call\nSyntax), which allows calling a function as if it were a method on its\nfirst argument.",
+      "rationale": "The import makes Clamp available by name. Shared.Clamp identifies the\nmodule that declares the same function.",
       "imports": [
         {
           "module": "Examples.Shared",
@@ -315613,7 +315613,7 @@
       "functions": [
         {
           "name": "BoundedValue",
-          "docs": "Restricts a raw integer to a valid range using UFCS syntax.",
+          "docs": "Restricts a raw integer to a valid range.",
           "kind": "pure",
           "visibility": "public",
           "returns": "Integer",
@@ -315646,7 +315646,7 @@
             "kind": "formula",
             "text": {
               "kind": "shown",
-              "text": "raw.Clamp(lo, hi)"
+              "text": "Clamp(raw, lo, hi)"
             }
           },
           "verifications": [
@@ -315719,7 +315719,7 @@
                       "entry": "BoundedValue_below_range_is_clamped_up",
                       "kind": "row"
                     },
-                    "line": 18,
+                    "line": 16,
                     "column": 40,
                     "result": {
                       "kind": "verified"
@@ -315805,7 +315805,7 @@
                       "entry": "BoundedValue_above_range_is_clamped_down",
                       "kind": "row"
                     },
-                    "line": 19,
+                    "line": 17,
                     "column": 42,
                     "result": {
                       "kind": "verified"
@@ -315891,7 +315891,7 @@
                       "entry": "BoundedValue_value_in_range_is_unchanged",
                       "kind": "row"
                     },
-                    "line": 20,
+                    "line": 18,
                     "column": 42,
                     "result": {
                       "kind": "verified"
@@ -315977,7 +315977,7 @@
                       "entry": "BoundedValue_equal_bounds_give_that_bound",
                       "kind": "row"
                     },
-                    "line": 21,
+                    "line": 19,
                     "column": 43,
                     "result": {
                       "kind": "verified"
@@ -316048,7 +316048,7 @@
                       "entry": "BoundedValue_crossed_bounds_are_rejected",
                       "kind": "row"
                     },
-                    "line": 22,
+                    "line": 20,
                     "column": 42,
                     "result": {
                       "kind": "verified"
@@ -316168,7 +316168,7 @@
                       "entry": "BoundedValueQualified_qualified_call_below_range_Case1",
                       "kind": "row"
                     },
-                    "line": 32,
+                    "line": 30,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -316246,7 +316246,7 @@
                       "entry": "BoundedValueQualified_qualified_call_below_range_Case2",
                       "kind": "row"
                     },
-                    "line": 33,
+                    "line": 31,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -316309,7 +316309,7 @@
                       "entry": "BoundedValueQualified_qualified_call_below_range_Case3",
                       "kind": "row"
                     },
-                    "line": 34,
+                    "line": 32,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -316395,7 +316395,7 @@
                       "entry": "BoundedValueQualified_qualified_call_above_range",
                       "kind": "row"
                     },
-                    "line": 36,
+                    "line": 34,
                     "column": 41,
                     "result": {
                       "kind": "verified"
@@ -338900,9 +338900,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "53be37c1c85af15401da6172c82b79af2688593225b08236564b71cc314b271d",
-    "logicDigest": "692624b308c90212c843718e08a345a3e79513905d7359fb209eb08ade25628e",
+    "sourceDigest": "ef8413c9e24292388a885945d2ecc6d0803361bf5fcb76f32655674302754128",
+    "logicDigest": "a00aa778b1b96c06b359818448a5fb6da61c3b6f8e64f13c53167bb1df046838",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "53be37c1c85af15401da6172c82b79af2688593225b08236564b71cc314b271d"
+    "evidenceRevision": "ef8413c9e24292388a885945d2ecc6d0803361bf5fcb76f32655674302754128"
   }
 }

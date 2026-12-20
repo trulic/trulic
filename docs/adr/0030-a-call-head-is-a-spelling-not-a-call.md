@@ -32,11 +32,10 @@ the mirror of the row head above — the synthesized `_Init` head a projection's
 declaration at all. Its type is the projection's state, known at the
 declaration, so it is answerable rather than declinable.
 
-A `CallExpr` also carries one more source spelling than the five: a UFCS or
-intrinsic call (`a.Sink(x)`) is a `CallExpr` over a `MemberAccessExpr`.
-No rewrite lowers that spelling: every consumer sees it as written and asks the
-typing which function a receiver call names (`BoundModule.ReceiverFunctionCall`,
-[ADR-0048](0048-typed-hir-lowered-core-ir-and-runtime-internal-quarantine.md)).
+An intrinsic such as `rows.filter(p)` and a qualified call such as
+`Shared.Clamp(raw, lo, hi)` both have a dotted head. A declared function in
+method form needs a diagnostic and, where possible, a source edit
+([ADR-0082](0082-call-declared-functions-by-name.md)).
 
 ADR-0013 chose *which* of the positional and named-record forms is legal at
 each payload arity. It did not say what a consumer should do when it meets one
