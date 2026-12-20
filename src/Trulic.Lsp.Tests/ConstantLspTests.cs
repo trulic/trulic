@@ -5,7 +5,8 @@ using CompKind = Trulic.Lsp.Handlers.CompletionItemKind;
 namespace Trulic.Lsp.Tests;
 
 /// <summary>A module constant (#1674) in the editor: an outline entry, a hover that prints the declaration, completion
-/// in a body, a value colour where a rule reads it, and go-to-definition from a read.</summary>
+/// in a body, a value colour where a rule reads it, go-to-definition from a read, and a bound that updates the
+/// warnings of the rules that read it (#1987).</summary>
 public class ConstantLspTests
 {
     private const string Uri = "file:///limits.trulic";
@@ -86,5 +87,47 @@ public class ConstantLspTests
         var result = DefinitionResolver.Resolve(Open(), Uri, 9, 20);
 
         Assert.Equal(new DefinitionResult(Uri, 4, 1), result);
+    }
+
+    [Fact]
+    public void AnEditToAnImportedBound_UpdatesTheReadersWarnings()
+    {
+        const string reader = """
+            module Test.Band
+
+            import Test.Bound { Limit }
+
+            pure Band(n: Integer): Integer {
+                return match n {
+                    < 10 => 1
+                    >= Limit => 2
+                }
+            }
+
+            pure Banded(n: Integer): Integer {
+                return match n {
+                    < 10 => 1
+                    >= Limit => 2
+                    _ => 3
+                }
+            }
+            """;
+        static string Bound(int value) => $"module Test.Bound\n\nconst Limit: Integer = {value}\n";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///bound.trulic", Bound(10), version: 1);
+        workspace.OpenDocument("file:///band.trulic", reader, version: 1);
+        (bool Gap, bool Shadowed) Warns()
+        {
+            var codes = workspace.GetDiagnostics("file:///band.trulic").Select(d => d.Code).ToList();
+            return (codes.Contains(Trulic.Compiler.Diagnostics.DiagnosticCodes.NonExhaustiveMatch),
+                codes.Contains(Trulic.Compiler.Diagnostics.DiagnosticCodes.UnreachableMatchArm));
+        }
+
+        var closed = Warns();
+        workspace.UpdateDocument("file:///bound.trulic", Bound(11), version: 2);
+        var open = Warns();
+        workspace.UpdateDocument("file:///bound.trulic", Bound(10), version: 3);
+
+        Assert.Equal(((false, true), (true, false), (false, true)), (closed, open, Warns()));
     }
 }

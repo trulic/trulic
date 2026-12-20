@@ -7850,7 +7850,7 @@ No rule over inferred candidates can accept the first and reject the second, and
 **Analysis of variant and predicate matches.** The build also applies §4.7.3. They report different domains and have different severities:
 
 - `TRULIC2077` (variant) reports a missing union case as a locked, non-overridable error.
-- `TRULIC2030` (predicate) derives numeric intervals over the host range. It warns only when a representable gap remains; `>= 0` beside `< 0` is total, while `> 0` beside `< 0` leaves zero. An arm whose bound is a module constant covers nothing here ([§4.9](#49-module-constants)). It defaults to a warning that strict teams can escalate per project:
+- `TRULIC2030` (predicate) derives numeric intervals over the host range. It warns only when a representable gap remains; `>= 0` beside `< 0` is total, while `> 0` beside `< 0` leaves zero. A bound that names a module constant counts as its value when the constant's source states the value ([§4.9](#49-module-constants)). It defaults to a warning that strict teams can escalate per project:
 
 ```json
 // trulic.json — treat every incomplete predicate match as a build break
@@ -8196,9 +8196,13 @@ arm or row ([§4.7.6](#476-predicate-patterns-in-match)). It compares the
 number itself, so a constant outside the subject's checked type is a boundary
 too. Arithmetic on the name takes parentheses, as in `> (Limit - 1)`. A sign
 makes a `Decimal` a `Rational`, so declare a negative `Decimal` threshold
-negative instead of writing `(-Limit)`. The check for a missing arm reads only
-literal bounds, so `< Limit` and then `>= Limit` warn `TRULIC2030`. Write the
-last arm as `_`; the proof checks the coverage of the arms either way.
+negative instead of writing `(-Limit)`. The checks for a missing arm
+(`TRULIC2030`) and for an unreachable arm (`TRULIC2049`) read a constant bound
+as its literal when the source states the value: a literal, a signed literal,
+or another such constant. So `< Limit` and then `>= Limit` close the subject. A
+constant that the build computes, such as `ApprovalLimit` below, is no bound
+for these checks, so write the last arm as `_`. The proof checks the coverage
+of the arms either way.
 
 ```trulic emit
 module Docs.Constants
