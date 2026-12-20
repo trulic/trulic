@@ -14,11 +14,27 @@ public sealed class EvidencePersistenceTests : IDisposable
     {
         CliCommandHarness.MakeRoot(_root);
         File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "docs": { "formats": ["markdown", "json", "html"] } }""");
+    }
+
+    /// <summary>`>` to `>=` cannot change `Adjust`, but Z3 does not see the imported `Floor`, so only samples
+    /// compare the two and the variant survives.</summary>
+    private void WriteSampledSurvivor()
+    {
+        File.WriteAllText(Path.Combine(_root, "Floors.trulic"), """
+            module Probe.Floors
+            pure Floor(n: Decimal): Decimal
+            {
+              return n
+
+              verify "floor" { (3.0) == 3.0 }
+            }
+            """);
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
             module Probe.EvidencePersistence
+            import Probe.Floors
             pure Adjust(n: Decimal): Rational
             {
-              return match n { _ => (n + 0.0) / 3.0 }
+              return Floor(n) > 0.0 ? Floor(n) / 3.0 : 0.0
 
               verify "quotient" {
                 (0.0) == 0.0
@@ -624,6 +640,7 @@ public sealed class EvidencePersistenceTests : IDisposable
     [Fact]
     public void CountsAndSampleEvidence_SurviveAnUnchangedBuildWithoutLocalCache()
     {
+        WriteSampledSurvivor();
         var cold = Compile("--update-baseline");
         Assert.True(cold.ExitCode == 1, cold.Output);
         var baseline = File.ReadAllText(Path.Combine(_root, "mutation-baseline.json"));
@@ -642,7 +659,8 @@ public sealed class EvidencePersistenceTests : IDisposable
         var docs = File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json"));
         using (var rendered = JsonDocument.Parse(docs))
         {
-            var module = rendered.RootElement.GetProperty("modules")[0];
+            var module = Assert.Single(rendered.RootElement.GetProperty("modules").EnumerateArray(),
+                item => item.GetProperty("name").GetString() == "Probe.EvidencePersistence");
             var measured = module.GetProperty("outcomeOwners")[0].GetProperty("evidence");
             Assert.Equal(2, measured.GetProperty("mutation").GetProperty("variants").GetInt32());
             Assert.Equal(1, measured.GetProperty("mutation").GetProperty("survivors").GetInt32());
@@ -675,6 +693,7 @@ public sealed class EvidencePersistenceTests : IDisposable
     [Fact]
     public void PersistedSampling_ReplaysSurvivorWithoutRemeasuring()
     {
+        WriteSampledSurvivor();
         var initial = Compile("--update-baseline");
         Assert.True(initial.ExitCode == 1, initial.Output);
         File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "diagnostics": { "TRULIC3006": "none" } }""");
@@ -689,6 +708,7 @@ public sealed class EvidencePersistenceTests : IDisposable
     [InlineData(".trulic/mutation-results.json", "3")]
     public void ABuildRemeasuresEvidenceFromBeforeSampledCreditRetired(string file, string version)
     {
+        WriteSampledSurvivor();
         Assert.Equal(1, Compile("--update-baseline").ExitCode);
         var path = Path.Combine(_root, file);
         var stored = JsonNode.Parse(File.ReadAllText(path))!;
@@ -704,6 +724,7 @@ public sealed class EvidencePersistenceTests : IDisposable
     [Fact]
     public void AnAcceptedKey_IsExplicitlyRejectedWithTheMigrationIssue()
     {
+        WriteSampledSurvivor();
         var initial = Compile("--update-baseline");
         Assert.True(initial.ExitCode == 1, initial.Output);
         var path = Path.Combine(_root, "mutation-baseline.json");
@@ -721,6 +742,7 @@ public sealed class EvidencePersistenceTests : IDisposable
     [InlineData("missingProverCause")]
     public void DamagedSampleEvidence_RefusesAnUnchangedBuild(string defect)
     {
+        WriteSampledSurvivor();
         var initial = Compile("--update-baseline");
         Assert.True(initial.ExitCode == 1, initial.Output);
         var path = Path.Combine(_root, "mutation-baseline.json");

@@ -85,7 +85,7 @@ internal sealed class SmtExprEncoder
         _overflowObligations.Add(new OverflowObligation(realDivisor, new RuntimeRange(0, 0, "divisor"), guard,
             Condition: nonzero, Kind: DefectKind.DivisionByZero, CheckRange: false));
         var result = (ArithExpr)_ctx.MkDiv(realNumerator, realDivisor);
-        SeedBaseType(result, "Rational");
+        SeedArithmeticResult(result);
         return result;
     }
 
@@ -314,8 +314,15 @@ internal sealed class SmtExprEncoder
         }
 
         if (result is ArithExpr { IsReal: true })
-            SeedBaseType(result, "Rational");
+            SeedArithmeticResult(result);
         return result;
+    }
+
+    /// <summary>Tags a real arithmetic result `Rational`. Z3 can fold `n + 0.0` back to the input `n`, and that
+    /// term keeps the type of its input, so a `Decimal` parameter still fills a `Decimal` slot.</summary>
+    private void SeedArithmeticResult(Expr result)
+    {
+        if (!_baseTypeName.ContainsKey(result)) SeedBaseType(result, "Rational");
     }
 
     public BoolExpr HeldExactly(ArithExpr term) => _ctx.MkHeldExactly(term);

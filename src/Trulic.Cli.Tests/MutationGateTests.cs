@@ -2201,25 +2201,35 @@ public sealed class MutationGateTests : IDisposable
     public void SampleAgreementReportsASurvivorOnEveryBuild(string severity)
     {
         Write("trulic.json", $$"""{ "diagnostics": { "TRULIC3017": "{{severity}}" } }""");
+        Write("Floors.trulic", """
+            module Probe.Floors
+            pure Floor(n: Integer): Integer
+            {
+              return n
+
+              verify "floor" { (3) == 3 }
+            }
+            """);
         Write("Sample.trulic", """
             module Probe.SampledGate
-            pure Adjust(n: Decimal): Rational
+            import Probe.Floors
+            pure Payout(n: Integer): Integer
             {
-              return match n { _ => (n + 0.0) / 3.0 }
+              return Floor(n) > 0 ? Floor(n) : 0
 
-              verify "quotient" {
-                (0.0) == 0.0
-                (3.0) == 1.0
+              verify "payout" {
+                (5) == 5
+                (-5) == 0
               }
             }
             """);
         var result = Compile("--update-baseline");
         Assert.Equal(1, result.ExitCode);
-        const string diagnostic = "  ERR TRULIC3017 Sample.trulic(4,26): Indistinguishable mutation variant of 'Probe.SampledGate.Adjust': `+` -> `-` — 2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — Z3 did not prove it: argument 1 to `__TrulicEquivalenceCandidate` is `Rational` and parameter `n` requires `Decimal`; use an explicit exact representation conversion; no difference found on 1000 of 1000 sampled inputs (seed 1285); equivalence remains unresolved. Add a verify row that pins the intended outcome.\n";
+        const string diagnostic = "  ERR TRULIC3017 Sample.trulic(5,10): Indistinguishable mutation variant of 'Probe.SampledGate.Payout': `>` -> `>=` — 2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — Z3 did not prove it: call to `Floor` reaches a function whose body is not visible in this module; no difference found on 1000 of 1000 sampled inputs (seed 1285); equivalence remains unresolved. Add a verify row that pins the intended outcome.\n";
         var measured = "changed declaration(s)";
         const string verdict = "Build failed.\n";
-        var summary = $"Mutation: 2 variant(s) from 1 {measured} with variants, 1 survivor(s).\n";
-        Assert.Equal(Flat(Plan(2) + diagnostic + $"Mutation baseline written to {Path.Combine("ROOT", "mutation-baseline.json")}.\n" + summary + verdict),
+        var summary = $"Mutation: 1 variant(s) from 1 {measured} with variants, 1 survivor(s).\n";
+        Assert.Equal(Flat(Plan(1) + diagnostic + $"Mutation baseline written to {Path.Combine("ROOT", "mutation-baseline.json")}.\n" + summary + verdict),
             Flat(AfterSummary(result.Output).Replace(_dir, "ROOT", StringComparison.Ordinal)));
         var unchanged = Compile();
         Assert.Equal(1, unchanged.ExitCode);

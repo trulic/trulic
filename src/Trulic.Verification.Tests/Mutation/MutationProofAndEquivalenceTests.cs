@@ -252,6 +252,33 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(1, report.DenominatorSize);
     }
 
+    /// <summary>`n + 0.0` and `n - 0.0` are both `n`. Z3 folds the sum to `n` itself, and `n` stays the `Decimal`
+    /// that the parameter of the variant requires.</summary>
+    [Fact]
+    public void Equivalence_ProvesAZeroStepOnADecimalParameter()
+    {
+        var baseline = Baseline("""
+            module Probe.MutationDecimalStep
+
+            pure Third(n: Decimal): Rational
+            {
+              return (n + 0.0) / 3.0
+
+              verify "third" {
+                (0.0) == 0.0
+                (3.0) == 1.0
+              }
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline, new MutationRunOptions { CheckEquivalence = true });
+
+        var step = Assert.Single(report.Variants, v => v.Variant.Original == "+");
+        Assert.Equal(MutationVariantOutcome.EquivalentProved, step.Outcome);
+        Assert.Equal(EquivalenceVerdict.Proved, step.EquivalenceAssessment?.Verdict);
+    }
+
     [Fact]
     public void Equivalence_OptedIn_ProvesAnEquivalentVariant_AndExcludesItFromTheDenominator()
     {
