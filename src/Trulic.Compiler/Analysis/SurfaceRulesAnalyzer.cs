@@ -270,7 +270,7 @@ internal static class SurfaceRulesAnalyzer
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DoubleUnderscoreIdentifier,
-                    $"Identifier '{site.Name}' may not start with a double underscore: `{site.Name}` is only the blank of a suggested row's expected value",
+                    $"Identifier '{site.Name}' may not start with a double underscore: `{site.Name}` is only the blank that a draft leaves",
                     DiagnosticSeverity.Error,
                     site.Location)
                 {

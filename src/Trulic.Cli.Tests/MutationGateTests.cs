@@ -712,9 +712,9 @@ public sealed class MutationGateTests : IDisposable
         var (blankExit, blank) = Compile();
         Assert.Equal(1, blankExit);
         Assert.Equal(
-            "  ERR TRULIC2002 Weak.trulic(9,13): '___' is the blank of a suggested row: state the value this row expects\n"
-            + "       write what the function should give for these inputs, or `rejects` and the error it should reject with; "
-            + "`trulic compile fix` never reads it from the code\n",
+            "  ERR TRULIC2002 Weak.trulic(9,13): '___' is a blank that a draft left: state the value the rule requires\n"
+            + "       a row that should fail takes `rejects` and the error in place of `== ___`; "
+            + "`trulic compile fix` and the editor never read the value from the code\n",
             string.Concat(blank.Split('\n').TakeWhile(line => !line.StartsWith("Docs: ", StringComparison.Ordinal)).Select(line => line + "\n")));
         using (var skipped = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json"))))
             Assert.Empty(skipped.RootElement.GetProperty("Declarations").EnumerateObject());
@@ -872,7 +872,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains("Whole-subject sampling compared 1000 input(s) and found no outcome difference", Flat(output), StringComparison.Ordinal);
-        Assert.DoesNotContain("add the row", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("add the row `(0, 1, 0) == ___`", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1472,7 +1472,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains("Whole-subject sampling compared 1000 input(s) and found no outcome difference", Flat(output), StringComparison.Ordinal);
-        Assert.DoesNotContain("add the row", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("add the row `(-0.1) == ___`", output, StringComparison.Ordinal);
         Assert.Equal(
             "ERR TRULIC3017 Ratio.trulic(4,9): Indistinguishable mutation variant of 'Probe.Ratio.Ratio': "
             + "drop `value >= 0.0 &&` from its check — 4 oracle row(s) ran and passed. Whole-subject sampling compared 1000 input(s) "

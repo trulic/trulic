@@ -541,7 +541,7 @@ public sealed class CompileFixCommandTests : IDisposable
         var (after, afterOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
         Assert.Equal(1, after);
         Assert.Equal(new[] {
-            $"  ERR TRULIC2002 a.trulic(7,{blankCol}): '___' is the blank of a suggested row: state the value this row expects",
+            $"  ERR TRULIC2002 a.trulic(7,{blankCol}): '___' is a blank that a draft left: state the value the rule requires",
             "Build aborted due to compilation errors.",
         }, CliCommandHarness.DiagnosticsAndVerdict(afterOutput));
     }
@@ -573,8 +573,8 @@ public sealed class CompileFixCommandTests : IDisposable
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
         Assert.Equal(1, exit);
         Assert.Equal(new[] {
-            $"  ERR TRULIC2002 a.trulic(6,{falseBlankCol}): '___' is the blank of a suggested row: state the value this row expects",
-            $"  ERR TRULIC2002 a.trulic(7,{trueBlankCol}): '___' is the blank of a suggested row: state the value this row expects",
+            $"  ERR TRULIC2002 a.trulic(6,{falseBlankCol}): '___' is a blank that a draft left: state the value the rule requires",
+            $"  ERR TRULIC2002 a.trulic(7,{trueBlankCol}): '___' is a blank that a draft left: state the value the rule requires",
             "Build aborted due to compilation errors.",
         }, CliCommandHarness.DiagnosticsAndVerdict(output));
     }
@@ -1184,7 +1184,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(1, compiled);
         Assert.Equal(
             [
-                $"  ERR TRULIC2002 a.trulic(12,{blankCol}): '___' is the blank of a suggested row: state the value this row expects",
+                $"  ERR TRULIC2002 a.trulic(12,{blankCol}): '___' is a blank that a draft left: state the value the rule requires",
                 "Build aborted due to compilation errors.",
             ],
             CliCommandHarness.DiagnosticsAndVerdict(compileOutput));

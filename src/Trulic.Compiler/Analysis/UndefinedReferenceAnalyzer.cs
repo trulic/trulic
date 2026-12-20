@@ -1879,12 +1879,12 @@ public static class UndefinedReferenceAnalyzer
 
     internal static Diagnostic SuggestedRowBlank(SourceLocation location) => new(
         DiagnosticCodes.UndefinedSymbol,
-        $"'{TrulicIdentifier.RowBlank}' is the blank of a suggested row: state the value this row expects",
+        $"'{TrulicIdentifier.RowBlank}' is a blank that a draft left: state the value the rule requires",
         DiagnosticSeverity.Error, location)
     {
-        Label = "the expected value is yours to state",
-        Help = "write what the function should give for these inputs, or `rejects` and the error it should reject with; "
-            + "`trulic compile fix` never reads it from the code",
+        Label = "this value is yours to state",
+        Help = "a row that should fail takes `rejects` and the error in place of `== ___`; "
+            + "`trulic compile fix` and the editor never read the value from the code",
     };
 
     private static void CheckValueReference(BoundReference reference, HashSet<string> scope, Context context)
