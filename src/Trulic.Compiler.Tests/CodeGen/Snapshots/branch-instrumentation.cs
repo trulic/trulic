@@ -15,7 +15,7 @@ public static class BranchInstrumentationFunctions
 {
     /// <summary>
     /// Instrumented decision points without guards: an <c>if</c>, a <c>match</c>, and a
-    /// <c>table</c>. The golden pins the emitted <c>RecordBranch</c> ids and outcomes, so
+    /// decision table. The golden pins the emitted <c>RecordBranch</c> ids and outcomes, so
     /// any change to trace fingerprinting for guard-free code — which would
     /// invalidate every cached trace and proof — shows up as a golden diff.
     /// </summary>

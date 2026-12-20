@@ -1,7 +1,7 @@
 module Test.BranchInstrumentation
 
 /// Instrumented decision points without guards: an `if`, a `match`, and a
-/// `table`. The golden pins the emitted `RecordBranch` ids and outcomes, so
+/// decision table. The golden pins the emitted `RecordBranch` ids and outcomes, so
 /// any change to trace fingerprinting for guard-free code — which would
 /// invalidate every cached trace and proof — shows up as a golden diff.
 pure Classify(n: Integer): String

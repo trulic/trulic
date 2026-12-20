@@ -140,7 +140,7 @@ pure Wrap(s: Shape): Box
     }
 }
 
-/// A `table` row dispatches on a variant with the same pattern grammar a match
+/// A decision-table row dispatches on a variant with the same pattern grammar a match
 /// arm uses, so destructuring must lower identically there — and the payload it
 /// binds must be readable from the row RESULT. The rows bind rather than
 /// discard on purpose: a discarding row (`Circle(_)`) exercises the emitted

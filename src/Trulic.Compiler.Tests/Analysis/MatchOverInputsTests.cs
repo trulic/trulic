@@ -2,6 +2,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -59,6 +60,17 @@ public sealed class MatchOverInputsTests
     {
         var (_, diagnostics) = TrulicParser.TryParse($"module M\npure F(a: Integer, b: Integer): Integer\n{{\n{body}\n}}\n");
         Assert.Equal(message, Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error).Message);
+    }
+
+    [Fact]
+    public void AnUnclosedInputListInAStatement_KeepsTheNextDeclaration()
+    {
+        const string source = "module M\npure F(a: Integer, b: Integer): Integer\n{\n  match (a, b\n  return 1\n}\n\npure G(): Integer\n{\n  return 1\n}\n";
+        var tree = TrulicParser.ParseSyntaxTree(source);
+        Assert.Equal(source, tree.Root.ToFullString());
+        Assert.Equal(["pure F", "pure G"], tree.Root.DescendantNodes()
+            .Where(node => node.Kind == SyntaxKind.FunctionDeclaration)
+            .Select(node => node.ToFullString().Trim()[..6]));
     }
 
     [Fact]
