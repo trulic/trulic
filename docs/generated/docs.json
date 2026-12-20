@@ -1,10 +1,10 @@
 {
-  "version": "0.62",
+  "version": "0.63",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 910,
+    "cc": 913,
     "coverage": {
-      "byExample": 925,
+      "byExample": 928,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,10 +12,10 @@
       "none": 2
     },
     "mutation": {
-      "variants": 1039,
-      "byRow": 954,
+      "variants": 1042,
+      "byRow": 956,
       "byDefect": 7,
-      "byAnalysis": 45,
+      "byAnalysis": 46,
       "byProof": 0,
       "equivalentZ3": 22,
       "equivalentExhaustive": 11,
@@ -19818,8 +19818,70 @@
       },
       {
         "id": {
+          "owner": "Commerce.Shipping.ShippingFee",
+          "line": 31,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Commerce.Shipping.ShippingFee",
+            "entry": "ShippingFee_the_fee_follows_the_amount_due_Case4",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Commerce.Shipping.ShippingFee",
+          "line": 31,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Commerce.Shipping.ShippingFee",
+            "entry": "ShippingFee_the_fee_follows_the_amount_due_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Commerce.Shipping.ShippingFee",
+            "entry": "ShippingFee_the_fee_follows_the_amount_due_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Commerce.Shipping.ShippingFee",
+          "line": 31,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 2
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Commerce.Shipping.ShippingFee",
+            "entry": "ShippingFee_the_fee_follows_the_amount_due_Case1",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
           "owner": "Examples.AdvancedPatterns.DiscountTier",
-          "line": 85,
+          "line": 84,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -19838,7 +19900,7 @@
       {
         "id": {
           "owner": "Examples.AdvancedPatterns.DiscountTier",
-          "line": 85,
+          "line": 84,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -19857,7 +19919,7 @@
       {
         "id": {
           "owner": "Examples.AdvancedPatterns.DiscountTier",
-          "line": 85,
+          "line": 84,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -19876,7 +19938,7 @@
       {
         "id": {
           "owner": "check:Examples.AdvancedPatterns.UserId",
-          "line": 103,
+          "line": 102,
           "column": 9,
           "kind": "Check",
           "ordinal": 0
@@ -19895,7 +19957,7 @@
       {
         "id": {
           "owner": "check:Examples.AdvancedPatterns.UserId",
-          "line": 103,
+          "line": 102,
           "column": 9,
           "kind": "Check",
           "ordinal": 1
@@ -53190,6 +53252,83 @@
         "executedRows": 0,
         "siteReached": false,
         "inDenominator": false
+      },
+      {
+        "subject": "Commerce.Shipping.ShippingFee",
+        "owners": [
+          "Commerce.Shipping.ShippingFee"
+        ],
+        "op": "ArithmeticSwap",
+        "edit": "* -> /",
+        "occurrence": 1,
+        "verdict": "DistinguishedByAnalysis",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 0,
+        "siteReached": false,
+        "inDenominator": false
+      },
+      {
+        "subject": "Commerce.Shipping.ShippingFee",
+        "owners": [
+          "Commerce.Shipping.ShippingFee"
+        ],
+        "op": "ArithmeticSwap",
+        "edit": "- -> +",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Commerce.Shipping.ShippingFee",
+            "entry": "ShippingFee_the_fee_follows_the_amount_due_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Commerce.Shipping.ShippingFee",
+        "owners": [
+          "Commerce.Shipping.ShippingFee"
+        ],
+        "op": "RelationalSwap",
+        "edit": ">= -> >",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Commerce.Shipping.ShippingFee",
+            "entry": "ShippingFee_the_fee_follows_the_amount_due_Case2",
+            "kind": "row"
+          }
+        ]
       },
       {
         "subject": "Examples.AdvancedPatterns.DiscountTier",
@@ -302344,7 +302483,7 @@
           {
             "id": {
               "owner": "Examples.AdvancedPatterns.DiscountTier",
-              "line": 85,
+              "line": 84,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -302363,7 +302502,7 @@
           {
             "id": {
               "owner": "Examples.AdvancedPatterns.DiscountTier",
-              "line": 85,
+              "line": 84,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -302382,7 +302521,7 @@
           {
             "id": {
               "owner": "Examples.AdvancedPatterns.DiscountTier",
-              "line": 85,
+              "line": 84,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -302401,7 +302540,7 @@
           {
             "id": {
               "owner": "check:Examples.AdvancedPatterns.UserId",
-              "line": 103,
+              "line": 102,
               "column": 9,
               "kind": "Check",
               "ordinal": 0
@@ -302420,7 +302559,7 @@
           {
             "id": {
               "owner": "check:Examples.AdvancedPatterns.UserId",
-              "line": 103,
+              "line": 102,
               "column": 9,
               "kind": "Check",
               "ordinal": 1
@@ -302617,7 +302756,7 @@
               {
                 "id": {
                   "owner": "Examples.AdvancedPatterns.DiscountTier",
-                  "line": 85,
+                  "line": 84,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -302636,7 +302775,7 @@
               {
                 "id": {
                   "owner": "Examples.AdvancedPatterns.DiscountTier",
-                  "line": 85,
+                  "line": 84,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -302655,7 +302794,7 @@
               {
                 "id": {
                   "owner": "Examples.AdvancedPatterns.DiscountTier",
-                  "line": 85,
+                  "line": 84,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -302765,7 +302904,7 @@
               {
                 "id": {
                   "owner": "check:Examples.AdvancedPatterns.UserId",
-                  "line": 103,
+                  "line": 102,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 0
@@ -302784,7 +302923,7 @@
               {
                 "id": {
                   "owner": "check:Examples.AdvancedPatterns.UserId",
-                  "line": 103,
+                  "line": 102,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 1
@@ -302988,7 +303127,7 @@
                   "taken": [
                     {
                       "owner": "check:Examples.AdvancedPatterns.UserId",
-                      "line": 103,
+                      "line": 102,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -303000,7 +303139,7 @@
                       "entry": "type_UserId_not_empty_Case1",
                       "kind": "row"
                     },
-                    "line": 105,
+                    "line": 104,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -303039,7 +303178,7 @@
                   "taken": [
                     {
                       "owner": "check:Examples.AdvancedPatterns.UserId",
-                      "line": 103,
+                      "line": 102,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -303051,7 +303190,7 @@
                       "entry": "type_UserId_not_empty_Case2",
                       "kind": "row"
                     },
-                    "line": 106,
+                    "line": 105,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -303363,7 +303502,7 @@
                 },
                 "outcome": {
                   "owner": "Examples.AdvancedPatterns.DiscountTier",
-                  "line": 85,
+                  "line": 84,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -303380,7 +303519,7 @@
                 },
                 "outcome": {
                   "owner": "Examples.AdvancedPatterns.DiscountTier",
-                  "line": 85,
+                  "line": 84,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -303397,7 +303536,7 @@
                 },
                 "outcome": {
                   "owner": "Examples.AdvancedPatterns.DiscountTier",
-                  "line": 85,
+                  "line": 84,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -303437,7 +303576,7 @@
                   "taken": [
                     {
                       "owner": "Examples.AdvancedPatterns.DiscountTier",
-                      "line": 85,
+                      "line": 84,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -303449,7 +303588,7 @@
                       "entry": "DiscountTier_Discount_tiers_Case1",
                       "kind": "row"
                     },
-                    "line": 92,
+                    "line": 91,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -303492,7 +303631,7 @@
                   "taken": [
                     {
                       "owner": "Examples.AdvancedPatterns.DiscountTier",
-                      "line": 85,
+                      "line": 84,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -303504,7 +303643,7 @@
                       "entry": "DiscountTier_Discount_tiers_Case2",
                       "kind": "row"
                     },
-                    "line": 93,
+                    "line": 92,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -303547,7 +303686,7 @@
                   "taken": [
                     {
                       "owner": "Examples.AdvancedPatterns.DiscountTier",
-                      "line": 85,
+                      "line": 84,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -303559,7 +303698,7 @@
                       "entry": "DiscountTier_Discount_tiers_Case3",
                       "kind": "row"
                     },
-                    "line": 94,
+                    "line": 93,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -303664,7 +303803,7 @@
                       "entry": "CreateAuditStamp_Audit_stamp",
                       "kind": "row"
                     },
-                    "line": 115,
+                    "line": 114,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -303776,7 +303915,7 @@
                       "entry": "FirstPage_First_page_envelope",
                       "kind": "row"
                     },
-                    "line": 128,
+                    "line": 127,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -340836,6 +340975,954 @@
       ]
     },
     {
+      "name": "Commerce.Shipping",
+      "isExtern": false,
+      "evidence": {
+        "cc": 3,
+        "coverage": {
+          "byExample": 3,
+          "byProofOnly": 0,
+          "sampledOnly": 0,
+          "unverifiedOnly": 0,
+          "dead": 0,
+          "none": 0
+        },
+        "mutation": {
+          "variants": 3,
+          "byRow": 2,
+          "byDefect": 0,
+          "byAnalysis": 1,
+          "byProof": 0,
+          "equivalentZ3": 0,
+          "equivalentExhaustive": 0,
+          "survivors": 0,
+          "noIndependentOracle": 0,
+          "unassessed": 0
+        },
+        "outcomes": [
+          {
+            "id": {
+              "owner": "Commerce.Shipping.ShippingFee",
+              "line": 31,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Commerce.Shipping.ShippingFee",
+                "entry": "ShippingFee_the_fee_follows_the_amount_due_Case4",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Commerce.Shipping.ShippingFee",
+              "line": 31,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Commerce.Shipping.ShippingFee",
+                "entry": "ShippingFee_the_fee_follows_the_amount_due_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Commerce.Shipping.ShippingFee",
+                "entry": "ShippingFee_the_fee_follows_the_amount_due_Case3",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Commerce.Shipping.ShippingFee",
+              "line": 31,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 2
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Commerce.Shipping.ShippingFee",
+                "entry": "ShippingFee_the_fee_follows_the_amount_due_Case1",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          }
+        ],
+        "variants": [
+          {
+            "subject": "Commerce.Shipping.ShippingFee",
+            "owners": [
+              "Commerce.Shipping.ShippingFee"
+            ],
+            "op": "ArithmeticSwap",
+            "edit": "* -> /",
+            "occurrence": 1,
+            "verdict": "DistinguishedByAnalysis",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 0,
+            "siteReached": false,
+            "inDenominator": false
+          },
+          {
+            "subject": "Commerce.Shipping.ShippingFee",
+            "owners": [
+              "Commerce.Shipping.ShippingFee"
+            ],
+            "op": "ArithmeticSwap",
+            "edit": "- -> +",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Commerce.Shipping.ShippingFee",
+                "entry": "ShippingFee_the_fee_follows_the_amount_due_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Commerce.Shipping.ShippingFee",
+            "owners": [
+              "Commerce.Shipping.ShippingFee"
+            ],
+            "op": "RelationalSwap",
+            "edit": ">= -> >",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Commerce.Shipping.ShippingFee",
+                "entry": "ShippingFee_the_fee_follows_the_amount_due_Case2",
+                "kind": "row"
+              }
+            ]
+          }
+        ]
+      },
+      "outcomeOwners": [
+        {
+          "target": "Commerce.Shipping.ShippingFee",
+          "kind": "function",
+          "declaration": "Commerce.Shipping.ShippingFee",
+          "cc": 3,
+          "evidence": {
+            "cc": 3,
+            "coverage": {
+              "byExample": 3,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 3,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 1,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Commerce.Shipping.ShippingFee",
+                  "line": 31,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Commerce.Shipping.ShippingFee",
+                    "entry": "ShippingFee_the_fee_follows_the_amount_due_Case4",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Commerce.Shipping.ShippingFee",
+                  "line": 31,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Commerce.Shipping.ShippingFee",
+                    "entry": "ShippingFee_the_fee_follows_the_amount_due_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Commerce.Shipping.ShippingFee",
+                    "entry": "ShippingFee_the_fee_follows_the_amount_due_Case3",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Commerce.Shipping.ShippingFee",
+                  "line": 31,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 2
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Commerce.Shipping.ShippingFee",
+                    "entry": "ShippingFee_the_fee_follows_the_amount_due_Case1",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Commerce.Shipping.ShippingFee",
+                "owners": [
+                  "Commerce.Shipping.ShippingFee"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "* -> /",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false
+              },
+              {
+                "subject": "Commerce.Shipping.ShippingFee",
+                "owners": [
+                  "Commerce.Shipping.ShippingFee"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "- -> +",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Commerce.Shipping.ShippingFee",
+                    "entry": "ShippingFee_the_fee_follows_the_amount_due_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Commerce.Shipping.ShippingFee",
+                "owners": [
+                  "Commerce.Shipping.ShippingFee"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Commerce.Shipping.ShippingFee",
+                    "entry": "ShippingFee_the_fee_follows_the_amount_due_Case2",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 6,
+          "outcomes": 3
+        }
+      ],
+      "rationale": "An order ships for a flat fee and ships free from a threshold on the\namount due after its discount. A cancelled order does not ship.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "ShipmentStatus",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "Open"
+            },
+            {
+              "name": "Cancelled",
+              "fields": [
+                {
+                  "name": "Reason",
+                  "type": "String"
+                }
+              ]
+            }
+          ],
+          "cases": [
+            {
+              "name": "Open",
+              "kind": "inline"
+            },
+            {
+              "name": "Cancelled",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "Reason",
+                  "type": "String"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "enums": [],
+      "errors": [
+        {
+          "name": "ShippingError",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "NotShippable"
+            }
+          ]
+        }
+      ],
+      "shapes": [
+        {
+          "name": "Parcel",
+          "visibility": "public",
+          "fields": [
+            {
+              "name": "Status",
+              "type": "ShipmentStatus"
+            },
+            {
+              "name": "Total",
+              "type": "Decimal"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        }
+      ],
+      "entities": [],
+      "functions": [
+        {
+          "name": "ShippingFee",
+          "docs": "The fee to ship a parcel: a cancelled parcel does not ship, and an amount due at or above the threshold ships free.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Decimal",
+          "obligations": {
+            "summary": "Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "ShippingError.NotShippable"
+            ],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "parcel",
+              "type": "Parcel"
+            },
+            {
+              "name": "discount",
+              "type": "Decimal"
+            }
+          ],
+          "rejects": "ShippingError.NotShippable",
+          "rejectsChannels": [
+            "ShippingError.NotShippable"
+          ],
+          "rule": {
+            "kind": "source",
+            "body": {
+              "kind": "shown",
+              "text": "{\n    let due = parcel.Total * (1.0 - discount)\n    let shipsFree = due >= FreeShippingFrom\n    return match (parcel.Status, shipsFree) {\n        (Cancelled(_), _) => reject ShippingError.NotShippable\n        (_, true) => 0.00\n        (_, false) => 4.90\n    }\n}"
+            }
+          },
+          "verifications": [
+            {
+              "name": "the fee follows the amount due",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "Parcel { Status: ShipmentStatus.Open, Total: 110.00 }",
+                        "type": "Parcel"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "0.10",
+                        "type": "Decimal"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Parcel",
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "4.90",
+                      "type": "Decimal"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Commerce.Shipping.ShippingFee",
+                      "line": 31,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 2
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Commerce.Shipping.ShippingFee",
+                      "entry": "ShippingFee_the_fee_follows_the_amount_due_Case1",
+                      "kind": "row"
+                    },
+                    "line": 38,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "Parcel { Status: ShipmentStatus.Open, Total: 100.00 }",
+                        "type": "Parcel"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "0.00",
+                        "type": "Decimal"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Parcel",
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "0.00",
+                      "type": "Decimal"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Commerce.Shipping.ShippingFee",
+                      "line": 31,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Commerce.Shipping.ShippingFee",
+                      "entry": "ShippingFee_the_fee_follows_the_amount_due_Case2",
+                      "kind": "row"
+                    },
+                    "line": 39,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "Parcel { Status: ShipmentStatus.Open, Total: 120.00 }",
+                        "type": "Parcel"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "0.10",
+                        "type": "Decimal"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Parcel",
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "0.00",
+                      "type": "Decimal"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Commerce.Shipping.ShippingFee",
+                      "line": 31,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Commerce.Shipping.ShippingFee",
+                      "entry": "ShippingFee_the_fee_follows_the_amount_due_Case3",
+                      "kind": "row"
+                    },
+                    "line": 40,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "Parcel { Status: ShipmentStatus.Cancelled(\"late\"), Total: 20.00 }",
+                        "type": "Parcel"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "0.00",
+                        "type": "Decimal"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Parcel",
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": {
+                      "kind": "shown",
+                      "text": "ShippingError.NotShippable",
+                      "type": "ShippingError"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Commerce.Shipping.ShippingFee",
+                      "line": 31,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Commerce.Shipping.ShippingFee",
+                      "entry": "ShippingFee_the_fee_follows_the_amount_due_Case4",
+                      "kind": "row"
+                    },
+                    "line": 41,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "rejected"
+                  },
+                  "checks": [
+                    {
+                      "path": "rejection",
+                      "by": "member"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "constants": [
+        {
+          "name": "FreeShippingFrom",
+          "visibility": "public",
+          "docs": "The amount due from which shipping is free.",
+          "type": "Decimal",
+          "definition": {
+            "kind": "shown",
+            "text": "100.00",
+            "type": "Decimal"
+          },
+          "value": {
+            "kind": "shown",
+            "text": "100",
+            "type": "Decimal"
+          }
+        }
+      ],
+      "trust": [],
+      "badge": "verified",
+      "usedBy": [],
+      "summary": {
+        "examples": [
+          {
+            "declaration": {
+              "module": "Commerce.Shipping",
+              "kind": "function",
+              "name": "ShippingFee",
+              "anchor": "/declarations/function/5368697070696e67466565"
+            },
+            "label": "the fee follows the amount due",
+            "row": 1,
+            "reference": {
+              "target": "Commerce.Shipping.ShippingFee",
+              "entry": "ShippingFee_the_fee_follows_the_amount_due_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Commerce.Shipping",
+              "kind": "function",
+              "name": "ShippingFee",
+              "anchor": "/declarations/function/5368697070696e67466565"
+            },
+            "label": "the fee follows the amount due",
+            "row": 2,
+            "reference": {
+              "target": "Commerce.Shipping.ShippingFee",
+              "entry": "ShippingFee_the_fee_follows_the_amount_due_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Commerce.Shipping",
+              "kind": "function",
+              "name": "ShippingFee",
+              "anchor": "/declarations/function/5368697070696e67466565"
+            },
+            "label": "the fee follows the amount due",
+            "row": 3,
+            "reference": {
+              "target": "Commerce.Shipping.ShippingFee",
+              "entry": "ShippingFee_the_fee_follows_the_amount_due_Case3",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Commerce.Shipping",
+              "kind": "function",
+              "name": "ShippingFee",
+              "anchor": "/declarations/function/5368697070696e67466565"
+            },
+            "label": "the fee follows the amount due",
+            "row": 4,
+            "reference": {
+              "target": "Commerce.Shipping.ShippingFee",
+              "entry": "ShippingFee_the_fee_follows_the_amount_due_Case4",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          }
+        ],
+        "forallClaims": []
+      },
+      "project": "examples",
+      "sourceFile": "Shipping.trulic",
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Commerce.Shipping",
+            "kind": "const",
+            "name": "FreeShippingFrom",
+            "anchor": "/declarations/const/467265655368697070696e6746726f6d"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Decimal",
+              "parts": [
+                {
+                  "text": "Decimal"
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Commerce.Shipping",
+            "kind": "error",
+            "name": "ShippingError",
+            "anchor": "/declarations/error/5368697070696e674572726f72"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Commerce.Shipping",
+            "kind": "function",
+            "name": "ShippingFee",
+            "anchor": "/declarations/function/5368697070696e67466565"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Decimal",
+              "parts": [
+                {
+                  "text": "Decimal"
+                }
+              ]
+            },
+            {
+              "text": "Parcel",
+              "parts": [
+                {
+                  "text": "Parcel",
+                  "target": {
+                    "module": "Commerce.Shipping",
+                    "kind": "shape",
+                    "name": "Parcel",
+                    "anchor": "/declarations/shape/50617263656c"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "ShippingError.NotShippable",
+              "parts": [
+                {
+                  "text": "ShippingError.NotShippable"
+                }
+              ]
+            }
+          ],
+          "reads": [
+            {
+              "module": "Commerce.Shipping",
+              "kind": "const",
+              "name": "FreeShippingFrom",
+              "anchor": "/declarations/const/467265655368697070696e6746726f6d"
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Commerce.Shipping",
+            "kind": "shape",
+            "name": "Parcel",
+            "anchor": "/declarations/shape/50617263656c"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Decimal",
+              "parts": [
+                {
+                  "text": "Decimal"
+                }
+              ]
+            },
+            {
+              "text": "ShipmentStatus",
+              "parts": [
+                {
+                  "text": "ShipmentStatus",
+                  "target": {
+                    "module": "Commerce.Shipping",
+                    "kind": "union",
+                    "name": "ShipmentStatus",
+                    "anchor": "/declarations/union/536869706d656e74537461747573"
+                  }
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Commerce.Shipping",
+            "kind": "union",
+            "name": "ShipmentStatus",
+            "anchor": "/declarations/union/536869706d656e74537461747573"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ],
+          "reads": []
+        }
+      ]
+    },
+    {
       "name": "Examples.TrustEntries",
       "isExtern": false,
       "evidence": {
@@ -348042,9 +349129,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "0f7aa9f752918bf325f318f3ffe59b8de1c9c20d818d13989cad77be0a48a5a5",
-    "logicDigest": "504d75d86b4eb456b81cce0cf1e1c2f5ca41e899dd7ee19810580e9bf80f4d45",
+    "sourceDigest": "cc38ff5df119d5d81e7324465a81e5f1802e5cc26b9d8553b1e1ec58e377d3e5",
+    "logicDigest": "250a25a63937dd40fd410ef25fc11d5a7d098387eedad7fab90ee3bf15692379",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "0f7aa9f752918bf325f318f3ffe59b8de1c9c20d818d13989cad77be0a48a5a5"
+    "evidenceRevision": "cc38ff5df119d5d81e7324465a81e5f1802e5cc26b9d8553b1e1ec58e377d3e5"
   }
 }

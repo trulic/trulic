@@ -11,7 +11,7 @@ _Project: `src/Trulic.Compiler`_
 > The C# seam translates these domain rows to TypeRef operations and diagnostics.
 > The compiler uses the checked-in bootstrap snapshot from ADR-0018.
 
-**Evidence in this build** · source `0f7aa9f75291`
+**Evidence in this build** · source `cc38ff5df119`
 
 - **Build:** passed
 - **Examples:** 127 passed ([Lookup](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/4c6f6f6b7570) 17, [CollectionOperationOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/436f6c6c656374696f6e4f7065726174696f6e4f66) 21, [IsCollatedSort](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/4973436f6c6c61746564536f7274) 3, [ArgumentsOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/417267756d656e74734f66) 39, [ResultOf](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/526573756c744f66) 21, [HostSpelling](Trulic.Compiler.Analysis.IntrinsicCallPolicy.md#/declarations/function/486f73745370656c6c696e67) 26)

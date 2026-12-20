@@ -11,7 +11,7 @@ _Project: `examples`_
 > The import makes Clamp available by name. Shared.Clamp identifies the
 > module that declares the same function.
 
-**Evidence in this build** · source `0f7aa9f75291`
+**Evidence in this build** · source `cc38ff5df119`
 
 - **Build:** passed
 - **Examples:** 9 passed ([BoundedValue](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c7565) 5, [BoundedValueQualified](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c75655175616c6966696564) 4)
