@@ -48,7 +48,7 @@ public class TypeUnionLspTests
     }
 
     [Fact]
-    public void AnArmHead_CompletesToTheSubjectsCases_TypeCasesByTheirPatternName()
+    public void AnArmHead_CompletesToTheRemainingCases_TypeCasesByTheirPatternName()
     {
         var (workspace, line, column) = Open("""
                 Card c => c.Number
@@ -58,8 +58,9 @@ public class TypeUnionLspTests
 
         var completions = CompletionProvider.GetCompletions(workspace, Uri, line, column);
 
+        // An earlier arm takes `Card`, so only the remaining cases are offered.
         Assert.Equal(
-            ["Card:Type", "List<Integer>:Type", "Cash:EnumMember"],
+            ["List<Integer>:Type", "Cash:EnumMember"],
             completions.Select(c => $"{c.Label}:{c.Kind}"));
         Assert.Equal("type case of Tender", completions[0].Detail);
     }
@@ -103,7 +104,7 @@ public class TypeUnionLspTests
     }
 
     [Fact]
-    public void AnArmBody_IsNoArmHead_AndCompletesAsABody()
+    public void AnArmBody_IsNoArmHead_AndCompletesAsAValue()
     {
         var (workspace, line, column) = Open("""
                 Card c => ‸c.Number
@@ -113,7 +114,8 @@ public class TypeUnionLspTests
         var completions = CompletionProvider.GetCompletions(workspace, Uri, line, column);
 
         Assert.DoesNotContain(completions, c => c.Label == "List<Integer>");
-        Assert.Contains(completions, c => c.Label == "let" && c.Kind == CompKind.Keyword);
+        Assert.Contains(completions, c => c.Label == "t" && c.Kind == CompKind.Variable && c.Detail == "Tender");
+        Assert.DoesNotContain(completions, c => c.Label == "let");
     }
 
     [Fact]

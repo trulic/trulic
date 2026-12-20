@@ -1,6 +1,6 @@
 # Trulic VS Code Extension
 
-Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, document symbols, semantic tokens, formatting, live verification, and a refactoring suite.
+Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, signature help, document symbols, semantic tokens, formatting, live verification, and a refactoring suite.
 
 ## Using the Extension
 

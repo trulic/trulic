@@ -102,6 +102,7 @@ public static class TrulicLanguageServer
                 .WithHandler<TrulicInlayHintsHandler>()
                 .WithHandler<TrulicDocumentSymbolHandler>()
                 .WithHandler<TrulicCompletionHandler>()
+                .WithHandler<TrulicSignatureHelpHandler>()
                 .WithHandler<TrulicSemanticTokensHandler>()
                 .WithHandler<TrulicCodeLensHandler>()
                 .WithHandler<TrulicReferencesHandler>()
