@@ -130,6 +130,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(SuggestedRowActions(snapshot, parsed, diagnostics));
         actions.AddRange(MissingCaseActions(snapshot, diagnostics));
         actions.AddRange(BlankRowActions(snapshot, diagnostics));
+        actions.AddRange(BoundaryRowActions(snapshot, parsed.Name, request.Range.Start));
 
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
@@ -281,6 +282,33 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 + (kind is null ? ", then state its inputs and result" : ", then state its inputs");
             yield return QuickFix(snapshot, title, [diagnostic], [LspTextEdits.From(snapshot.Tree.Lines, edit)]);
         }
+    }
+
+    /// <summary>Rows at a threshold a parameter is compared with, and one grid step to each side
+    /// (<see cref="BoundaryRows"/>). A function whose evidence a protected value decides gets none, since a row there
+    /// would state the value.</summary>
+    private IEnumerable<CommandOrCodeAction> BoundaryRowActions(DocumentSnapshot snapshot, string moduleName, Position at)
+    {
+        if (snapshot.Hir is not { } module || snapshot.Module is not { } syntax)
+            yield break;
+        var offset = snapshot.Tree.GetOffset(new Trulic.Compiler.Syntax.SourceLocation(at.Line + 1, at.Character + 1));
+        if (module.DeclarationsOf<BoundFunctionDecl>().FirstOrDefault(f => f.Syntax.Span.Start <= offset && offset <= f.Syntax.Span.End)
+                is not { } function
+            || BoundaryRows.At(module, function, offset) is not { } plan
+            || syntax.Declarations.OfType<FunctionDeclarationSyntax>().FirstOrDefault(f => f.Node == function.Syntax) is not { } declaration
+            || new Trulic.Compiler.Docs.DocDiagnosticRedaction(_workspace.GetAnalyzedScope(moduleName)).ProtectsEvidenceAt(moduleName, function.Location)
+            || VerifyRowInsertion.For(snapshot.Tree, declaration, plan.Rows, "boundary") is not { } edit)
+            yield break;
+        yield return new CommandOrCodeAction(new CodeAction
+        {
+            Title = $"Add rows for `{plan.Parameter}` at {string.Join(", ", plan.Values)} around `{plan.Threshold}`, then state their results",
+            Kind = CodeActionKind.RefactorRewrite,
+            Edit = new WorkspaceEdit
+            {
+                DocumentChanges = new Container<WorkspaceEditDocumentChange>(
+                    DocumentEdit(snapshot.Uri, snapshot.Version, [LspTextEdits.From(snapshot.Tree.Lines, edit)])),
+            },
+        });
     }
 
     private static readonly System.Text.RegularExpressions.Regex MissingRejection =
