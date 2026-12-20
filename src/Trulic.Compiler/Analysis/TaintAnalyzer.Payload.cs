@@ -241,6 +241,7 @@ public static partial class TaintAnalyzer
             switch (statement)
             {
                 case BoundLet let:
+                    CollectValuePayload(let.Value, kind, function, ctx, locals, flow, reached);
                     locals.Bind(let.Name,
                         InferExpressionTags(let.Value, function, ctx, locals),
                         InferDirectTags(let.Value, function, ctx, locals),
@@ -259,10 +260,31 @@ public static partial class TaintAnalyzer
                     if (branch.Else is { } otherwise)
                         CollectPayload(otherwise, kind, function, ctx, new LocalScope(locals), flow, reached);
                     break;
-                case BoundExpressionStatement expression when HirBinder.Unwrap(expression.Expression) is BoundMatch match:
-                    CollectMatchPayload(match, kind, function, ctx, locals, flow, reached);
+                case BoundReturn returned:
+                    CollectValuePayload(returned.Value, kind, function, ctx, locals, flow, reached);
+                    break;
+                case BoundExpressionStatement expression:
+                    CollectValuePayload(expression.Expression, kind, function, ctx, locals, flow, reached);
                     break;
             }
+        }
+    }
+
+    /// <summary>The payloads in the arms of a <c>match</c> on one or more inputs that <paramref name="value"/> is.</summary>
+    private static void CollectValuePayload(
+        BoundExpr value, PayloadKind kind, BoundFunctionDecl function, TaintContext ctx, LocalScope locals,
+        Dictionary<string, HashSet<string>> flow, HashSet<SyntaxNode> reached)
+    {
+        switch (HirBinder.Unwrap(value))
+        {
+            case BoundMatch match:
+                CollectMatchPayload(match, kind, function, ctx, locals, flow, reached);
+                break;
+            case BoundTable table:
+                var columns = InferTableColumns(table, function, ctx, locals);
+                foreach (var row in table.Rows)
+                    CollectArmPayload(row.Result, kind, function, ctx, RowScope(columns, row, ctx, locals), flow, reached);
+                break;
         }
     }
 
@@ -272,18 +294,24 @@ public static partial class TaintAnalyzer
     {
         var subject = InferMatchSubject(match, function, ctx, locals);
         foreach (var arm in match.Arms)
+            CollectArmPayload(arm.Body, kind, function, ctx, ArmScope(subject, arm, ctx, locals), flow, reached);
+    }
+
+    private static void CollectArmPayload(
+        BoundExpr body, PayloadKind kind, BoundFunctionDecl function, TaintContext ctx, LocalScope scope,
+        Dictionary<string, HashSet<string>> flow, HashSet<SyntaxNode> reached)
+    {
+        switch (HirBinder.Unwrap(body))
         {
-            var scope = ArmScope(subject, arm, ctx, locals);
-            switch (HirBinder.Unwrap(arm.Body))
-            {
-                case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } inner }
-                    when HirBinder.Unwrap(inner) is BoundMatch nested:
-                    CollectMatchPayload(nested, kind, function, ctx, scope, flow, reached);
-                    break;
-                case BoundBlock { Form: BoundBlockForm.Block or BoundBlockForm.Statement } body:
-                    CollectPayload(body, kind, function, ctx, scope, flow, reached);
-                    break;
-            }
+            case BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } inner }:
+                CollectValuePayload(inner, kind, function, ctx, scope, flow, reached);
+                break;
+            case BoundBlock { Form: BoundBlockForm.Block or BoundBlockForm.Statement } block:
+                CollectPayload(block, kind, function, ctx, scope, flow, reached);
+                break;
+            case var value:
+                CollectValuePayload(value, kind, function, ctx, scope, flow, reached);
+                break;
         }
     }
 
