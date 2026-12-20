@@ -729,7 +729,7 @@ public sealed class CompileFixCommandTests : IDisposable
 
     [Theory]
     [InlineData("Status", "Draft", "Paid")]
-    [InlineData("Integer", "1.Double()", "2.Double()")]
+    [InlineData("Integer", "Double(1)", "Double(2)")]
     public void RowLabelFix_PreservesGroupedReplacementInputs_AndIsIdempotent(string type, string left, string right)
     {
         var source = $$"""

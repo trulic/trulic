@@ -14,7 +14,7 @@ internal static class DeclaredCallSpelling
             DiagnosticSeverity.Error, at)
         {
             Length = name.Length,
-            Help = "Change the helper to take the fields it needs. For example, a helper that reads only Note can take that field in Summarize(self.Note).",
+            Help = $"Change '{name}' to take the fields it needs. Pass each field as 'self.<field>'.",
         };
 
     internal static Diagnostic? Diagnose(BoundCall call, BoundDeclarationSymbol function, BoundModule hir)

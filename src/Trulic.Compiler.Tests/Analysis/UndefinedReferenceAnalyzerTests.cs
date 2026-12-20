@@ -1372,11 +1372,11 @@ public class UndefinedReferenceAnalyzerTests
     [InlineData("Cancelled(self.Summarize().Describe())")]
     public void TransitionArrow_WholeHostCallHasNoAutomaticEdit(string target)
     {
-        var source = TargetModule(target);
-        var diagnostic = Assert.Single(Analyze(source), d => d.Code == "TRULIC2230" && d.Message.Contains("Summarize"));
+        var source = TargetModule(target).Replace("Summarize", "DescribeOrder").Replace("Note", "Memo");
+        var diagnostic = Assert.Single(Analyze(source), d => d.Code == "TRULIC2230" && d.Message.Contains("DescribeOrder"));
         Assert.Null(diagnostic.Fix);
-        Assert.Contains("Summarize(self.Note)", diagnostic.Help);
-        Assert.DoesNotContain("Summarize(self)", QualifierSpellingRewriter.Rewrite(source).Output);
+        Assert.Equal("Change 'DescribeOrder' to take the fields it needs. Pass each field as 'self.<field>'.", diagnostic.Help);
+        Assert.DoesNotContain("DescribeOrder(self)", QualifierSpellingRewriter.Rewrite(source).Output);
     }
 
     /// <summary>

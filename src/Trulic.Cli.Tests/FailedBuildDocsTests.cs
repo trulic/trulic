@@ -1089,7 +1089,7 @@ public sealed class FailedBuildDocsTests : IDisposable
             }
             pure Echo(x: @Secret String): String
             {
-              return x.Copy()
+              return Copy(x)
 
               verify "copy" { ("CANARY47") == "CANARY47" }
             }
