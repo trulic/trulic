@@ -10745,8 +10745,10 @@ non-configurable policy:
   value. Other fields stay visible. An event that a row expects hides each
   payload field that an emit of the function fills from a protected value,
   directly, through a `let` or in a branch. The case and the other fields
-  stay visible. When the function calls a function that emits, every field
-  of each expected event hides if the function reads a protected value.
+  stay visible. For calls to functions that emit and for other `emit`
+  positions, the guide checks the whole function. If it receives or reads a
+  protected value, or a called function emits one, the guide hides every
+  field of every expected event.
   The same rule applies to checks,
   caller quotes, search and failed builds. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
   A module constant follows the same rule, and so does a constant whose value
