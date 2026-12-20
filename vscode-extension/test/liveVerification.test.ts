@@ -5,7 +5,9 @@ import {
   buildHoverModel,
   codeFenceFor,
   diffPayloadId,
+  failureValueLines,
   hasDiff,
+  HOVER_VALUE_LIMIT,
   LiveDecoration,
   LiveDecorationState,
   obligationSummary,
@@ -18,11 +20,11 @@ import {
 
 function row(over: Partial<LiveDecoration> = {}): LiveDecoration {
   return {
-    EntryName: "F_basic",
-    TargetFunction: "M.F",
-    Line: 1,
-    Column: 1,
-    State: "Verified",
+    entryName: "F_basic",
+    targetFunction: "M.F",
+    line: 1,
+    column: 1,
+    state: "Verified",
     ...over,
   };
 }
@@ -46,24 +48,62 @@ describe("state styles", () => {
 });
 
 describe("hasDiff", () => {
-  it("is true only for a Failed row carrying expected/actual", () => {
-    expect(hasDiff(row({ State: "Failed", Expected: "1", Actual: "2" }))).toBe(true);
-    expect(hasDiff(row({ State: "Failed", Actual: "2" }))).toBe(true);
-    expect(hasDiff(row({ State: "Failed" }))).toBe(false);
-    expect(hasDiff(row({ State: "Verified", Expected: "1", Actual: "2" }))).toBe(false);
+  it("is true only for a Failed row with two different values", () => {
+    expect(hasDiff(row({ state: "Failed", expected: "1", actual: "2" }))).toBe(true);
+    expect(hasDiff(row({ state: "Failed", expected: "", actual: "2" }))).toBe(true);
+    expect(hasDiff(row({ state: "Failed", actual: "2" }))).toBe(false);
+    expect(hasDiff(row({ state: "Failed", expected: "1" }))).toBe(false);
+    expect(hasDiff(row({ state: "Failed", expected: "2", actual: "2" }))).toBe(false);
+    expect(hasDiff(row({ state: "Failed" }))).toBe(false);
+    expect(hasDiff(row({ state: "Verified", expected: "1", actual: "2" }))).toBe(false);
+  });
+});
+
+describe("failureValueLines", () => {
+  it("shows each value of a failed row as the server sent it", () => {
+    expect(failureValueLines(row({ state: "Failed", expected: "5", actual: "4" }))).toEqual([
+      "expected: 5",
+      "actual  : 4",
+    ]);
+    expect(failureValueLines(row({ state: "Failed", expected: "[redacted]", actual: "4" }))).toEqual([
+      "expected: [redacted]",
+      "actual  : 4",
+    ]);
+    expect(failureValueLines(row({ state: "Failed", expected: "" }))).toEqual(["expected: "]);
+    expect(failureValueLines(row({ state: "Failed" }))).toEqual([]);
+  });
+
+  it("cuts a long value and keeps each of its lines", () => {
+    const long = "x".repeat(HOVER_VALUE_LIMIT + 1);
+    expect(failureValueLines(row({ state: "Failed", actual: long }))).toEqual([
+      `actual  : ${"x".repeat(HOVER_VALUE_LIMIT)}…`,
+    ]);
+    expect(failureValueLines(row({ state: "Failed", expected: "a\nb" }))).toEqual(["expected: a", "b"]);
+    const emoji = `${"x".repeat(HOVER_VALUE_LIMIT - 1)}😀y`;
+    expect(failureValueLines(row({ state: "Failed", actual: emoji }))).toEqual([
+      `actual  : ${"x".repeat(HOVER_VALUE_LIMIT - 1)}😀…`,
+    ]);
+  });
+
+  it("keeps a value with backticks inside its fence", () => {
+    const m = buildHoverModel(
+      row({ state: "Failed", expected: "```\n[x](command:evil)", actual: "1" }),
+      "file:///a.trulic",
+    );
+    expect(m.markdown.split("\n\n")[1]).toBe("````\nexpected: ```\n[x](command:evil)\nactual  : 1\n````");
   });
 });
 
 describe("buildHoverModel", () => {
   it("leaves a non-diff hover untrusted (no command can run from it)", () => {
-    const m = buildHoverModel(row({ State: "Verified" }), "file:///a.trulic");
+    const m = buildHoverModel(row({ state: "Verified" }), "file:///a.trulic");
     expect(m.isTrusted).toBe(false);
     expect(m.commandArgs).toBeUndefined();
   });
 
   it("trusts ONLY the diff command for a failed row, never the whole body", () => {
     const m = buildHoverModel(
-      row({ State: "Failed", Expected: "1", Actual: "2" }),
+      row({ state: "Failed", expected: "1", actual: "2" }),
       "file:///a.trulic",
     );
     // Scoped trust object, not `true` — source-derived text can't smuggle a
@@ -75,7 +115,7 @@ describe("buildHoverModel", () => {
   it("never embeds the payload in the command args — only entry + id", () => {
     const big = "X".repeat(100_000);
     const m = buildHoverModel(
-      row({ State: "Failed", Expected: big, Actual: big }),
+      row({ state: "Failed", expected: big, actual: `${big}Y` }),
       "file:///a.trulic",
     );
     expect(m.commandArgs).toBeDefined();
@@ -88,7 +128,7 @@ describe("buildHoverModel", () => {
 
   it("does not crash on markdown-special characters in the message", () => {
     const m = buildHoverModel(
-      row({ State: "Failed", ShortMessage: "a]b)c", Expected: "1", Actual: "2" }),
+      row({ state: "Failed", shortMessage: "a]b)c", expected: "1", actual: "2" }),
       "file:///a.trulic",
     );
     expect(m.markdown).toContain("a]b)c");
@@ -96,7 +136,7 @@ describe("buildHoverModel", () => {
 
   it("renders the #344 value trace as a fenced code block in the hover", () => {
     const m = buildHoverModel(
-      row({ State: "Failed", Trace: ["values:", "  amount = 90", "  total = 100"] }),
+      row({ state: "Failed", trace: ["values:", "  amount = 90", "  total = 100"] }),
       "file:///a.trulic",
     );
     expect(m.markdown).toContain("```");
@@ -107,7 +147,7 @@ describe("buildHoverModel", () => {
 
   it("includes the trace alongside the diff link for a failed row with both", () => {
     const m = buildHoverModel(
-      row({ State: "Failed", Expected: "100", Actual: "90", Trace: ["values:", "  amount = 90"] }),
+      row({ state: "Failed", expected: "100", actual: "90", trace: ["values:", "  amount = 90"] }),
       "file:///a.trulic",
     );
     expect(m.markdown).toContain("amount = 90");
@@ -120,10 +160,10 @@ describe("buildHoverModel", () => {
     // into a trusted (diff-bearing) hover.
     const m = buildHoverModel(
       row({
-        State: "Failed",
-        Expected: "1",
-        Actual: "2",
-        Trace: ["values:", "  s = ```injected [x](command:evil)"],
+        state: "Failed",
+        expected: "1",
+        actual: "2",
+        trace: ["values:", "  s = ```injected [x](command:evil)"],
       }),
       "file:///a.trulic",
     );
@@ -184,8 +224,8 @@ describe("diff URI round-trip", () => {
 
 describe("obligation matching", () => {
   const decorationsByUri = new Map<string, LiveDecoration[]>([
-    ["file:///a.trulic", [row({ TargetFunction: "M.F", EntryName: "F_a" }), row({ TargetFunction: "check:M.F", EntryName: "type_F_a" })]],
-    ["file:///b.trulic", [row({ TargetFunction: "Other.M.F", EntryName: "OF_a" }), row({ TargetFunction: "check:Other.M.F", EntryName: "type_OF_a" })]],
+    ["file:///a.trulic", [row({ targetFunction: "M.F", entryName: "F_a" }), row({ targetFunction: "check:M.F", entryName: "type_F_a" })]],
+    ["file:///b.trulic", [row({ targetFunction: "Other.M.F", entryName: "OF_a" }), row({ targetFunction: "check:Other.M.F", entryName: "type_OF_a" })]],
   ]);
 
   it.each([
@@ -194,7 +234,7 @@ describe("obligation matching", () => {
     ["Other.M.F", ["OF_a"]],
     ["check:Other.M.F", ["type_OF_a"]],
   ])("matches the exact owner %s", (target, expected) => {
-    expect(rowsForTarget(decorationsByUri, target as string).map((r) => r.EntryName)).toEqual(expected);
+    expect(rowsForTarget(decorationsByUri, target as string).map((r) => r.entryName)).toEqual(expected);
   });
 
   it("returns nothing for an unknown target", () => {
@@ -209,8 +249,8 @@ describe("obligation matching", () => {
 
   it("obligationSummary lists each row's state and entry", () => {
     const summary = obligationSummary([
-      row({ State: "Failed", EntryName: "F_a", ShortMessage: "boom" }),
-      row({ State: "Verified", EntryName: "F_b" }),
+      row({ state: "Failed", entryName: "F_a", shortMessage: "boom" }),
+      row({ state: "Verified", entryName: "F_b" }),
     ]);
     expect(summary).toContain("Failed");
     expect(summary).toContain("F_a — boom");

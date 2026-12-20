@@ -10,6 +10,9 @@ import {
   ALL_STATES,
   buildDiffUris,
   buildHoverModel,
+  decodeLiveDecorations,
+  decorationPosition,
+  diffPayload,
   diffPayloadId,
   LIVE_DECORATIONS_METHOD,
   LiveDecoration,
@@ -28,7 +31,9 @@ import {
   groupReferences,
   ReferenceGroup,
   referenceLabel,
+  referenceSelection,
   referencesTitle,
+  decodeReferences,
   TrulicReference,
   TrulicReferencesResponse,
   TRULIC_REFERENCES_METHOD,
@@ -132,9 +137,8 @@ function applyDecorationsToEditor(editor: vscode.TextEditor): void {
   const groups = {} as Record<LiveDecorationState, vscode.DecorationOptions[]>;
   for (const state of ALL_STATES) groups[state] = [];
   for (const row of rows) {
-    const line = Math.max(0, row.Line - 1);
-    const column = Math.max(0, row.Column - 1);
-    const range = new vscode.Range(line, column, line, column);
+    const { line, character } = decorationPosition(row);
+    const range = new vscode.Range(line, character, line, character);
 
     // All hover content + trust + diff-payload decisions are pure logic in
     // ./liveVerification (unit-tested). Here we only build the MarkdownString
@@ -142,13 +146,11 @@ function applyDecorationsToEditor(editor: vscode.TextEditor): void {
     const model = buildHoverModel(row, uri);
     const hover = new vscode.MarkdownString(model.markdown);
     hover.isTrusted = model.isTrusted;
-    if (model.commandArgs !== undefined) {
-      verifyDiffPayloads.set(diffPayloadId(uri, row.EntryName), {
-        expected: row.Expected ?? "",
-        actual: row.Actual ?? "",
-      });
+    const payload = diffPayload(row);
+    if (payload !== undefined) {
+      verifyDiffPayloads.set(diffPayloadId(uri, row.entryName), payload);
     }
-    groups[row.State].push({ range, hoverMessage: hover });
+    groups[row.state].push({ range, hoverMessage: hover });
   }
   for (const [state, decos] of Object.entries(groups) as [
     LiveDecorationState,
@@ -159,10 +161,10 @@ function applyDecorationsToEditor(editor: vscode.TextEditor): void {
 }
 
 function handleLiveDecorations(params: LiveDecorationsParams): void {
-  if (params.Decorations.length === 0) {
-    pruneDocumentLiveState(params.Uri);
+  if (params.decorations.length === 0) {
+    pruneDocumentLiveState(params.uri);
   } else {
-    liveDecorationsByUri.set(params.Uri, params.Decorations);
+    liveDecorationsByUri.set(params.uri, params.decorations);
   }
   applyDecorationsToVisibleEditors();
 }
@@ -258,7 +260,11 @@ function createClient(): LanguageClient {
 }
 
 async function startClient(c: LanguageClient): Promise<void> {
-  c.onNotification(LIVE_DECORATIONS_METHOD, handleLiveDecorations);
+  c.onNotification(LIVE_DECORATIONS_METHOD, (raw: unknown) => {
+    const params = decodeLiveDecorations(raw);
+    if (params) handleLiveDecorations(params);
+    else outputChannel.appendLine("Trulic: ignored a live verification payload of an unknown shape.");
+  });
   await c.start();
 }
 
@@ -377,6 +383,7 @@ class TrulicReferencesProvider implements vscode.TreeDataProvider<ReferenceTreeN
     }
 
     const reference = node.reference;
+    const selection = referenceSelection(reference);
     const item = new vscode.TreeItem(
       referenceLabel(reference),
       vscode.TreeItemCollapsibleState.None,
@@ -385,13 +392,13 @@ class TrulicReferencesProvider implements vscode.TreeDataProvider<ReferenceTreeN
       command: "vscode.open",
       title: "Open",
       arguments: [
-        vscode.Uri.parse(reference.Uri),
+        vscode.Uri.parse(reference.uri),
         {
           selection: new vscode.Range(
-            reference.Line,
-            reference.Character,
-            reference.Line,
-            reference.Character + reference.Length,
+            selection.line,
+            selection.start,
+            selection.line,
+            selection.end,
           ),
         },
       ],
@@ -419,14 +426,14 @@ async function findAllReferences(
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.document.languageId !== "trulic" || !client) return;
 
-  const response = await client.sendRequest<TrulicReferencesResponse | null>(
+  const response = decodeReferences(await client.sendRequest<unknown>(
     TRULIC_REFERENCES_METHOD,
     {
       uri: editor.document.uri.toString(),
       line: editor.selection.active.line,
       character: editor.selection.active.character,
     },
-  );
+  ));
 
   provider.setResult(response);
   if (response) {

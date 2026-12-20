@@ -30,6 +30,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Trulic.Compiler.Tests\Testing\HangGuard.cs" Link="Testing\HangGuard.cs" />
+    <Compile Include="..\Trulic.Compiler.Tests\Testing\GoldenFile.cs" Link="Testing\GoldenFile.cs" />
+    <Compile Include="..\Trulic.Compiler.Tests\Testing\TestRepo.cs" Link="Testing\TestRepo.cs" />
     <Compile Include="..\Trulic.Compiler.Tests\Analysis\PreconditionRefusalCases.cs" Link="Testing\PreconditionRefusalCases.cs" />
   </ItemGroup>
 </Project>
