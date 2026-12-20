@@ -18,8 +18,10 @@ namespace Trulic.Runtime;
 /// </para>
 /// </summary>
 /// <typeparam name="T">The function's declared return type.</typeparam>
-public sealed record DomainOutcome<T>(T Result, IReadOnlyList<IDomainIntent> Intents)
+public sealed record DomainOutcome<T>(T Result, IReadOnlyList<IDomainIntent> Intents) : IDomainOutcome
 {
+    object? IDomainOutcome.Result => Result;
+
     private readonly IReadOnlyList<IDomainIntent> _intents = Snapshot(Intents)!;
 
     /// <summary>
@@ -78,4 +80,10 @@ public sealed record DomainOutcome<T>(T Result, IReadOnlyList<IDomainIntent> Int
         }
         return hash;
     }
+}
+
+/// <summary>The returned value of a <see cref="DomainOutcome{T}"/>, whatever its type argument.</summary>
+internal interface IDomainOutcome
+{
+    object? Result { get; }
 }
