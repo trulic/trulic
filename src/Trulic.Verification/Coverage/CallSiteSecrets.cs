@@ -131,7 +131,7 @@ internal sealed class CallSiteSecrets
         return module?.Declaration<BoundFunctionDecl>(fqn[(dot + 1)..]);
     }
 
-    private sealed class Flow(CallSiteSecrets owner, Func<BoundExpr, bool> handledRead)
+    private sealed class Flow(CallSiteSecrets owner, Func<BoundExpr, BoundMemberAccess?, bool> handledRead)
     {
         private readonly Dictionary<string, HashSet<string>> _boundFrom = new(StringComparer.Ordinal);
 
@@ -208,11 +208,11 @@ internal sealed class CallSiteSecrets
             Visit(node);
             return names;
 
-            void Visit(BoundNode n)
+            void Visit(BoundNode n, BoundMemberAccess? memberRead = null)
             {
                 if (n is BoundExpr expr)
                     n = HirBinder.Unwrap(expr);
-                if (n is BoundExpr read && handledRead(read))
+                if (n is BoundExpr read && handledRead(read, memberRead))
                     names.Add(Tagged);
                 switch (n)
                 {
@@ -234,7 +234,7 @@ internal sealed class CallSiteSecrets
                         names.Add(Tagged);
                         break;
                 }
-                foreach (var child in HirWalk.Children(n)) Visit(child);
+                foreach (var child in HirWalk.Children(n)) Visit(child, n as BoundMemberAccess);
             }
         }
 

@@ -1489,10 +1489,10 @@ public static partial class TaintAnalyzer
 
         /// <summary>Reads of handled rejections in arguments to other calls. The binder identifies each name
         /// even when another arm uses the same spelling.</summary>
-        public Func<BoundExpr, bool> HandledReads(BoundFunctionDecl function)
+        public Func<BoundExpr, BoundMemberAccess?, bool> HandledReads(BoundFunctionDecl function)
         {
             if (function.Body is null || !_contexts.TryGetValue(function, out var context))
-                return _ => false;
+                return (_, _) => false;
             var scopes = new Dictionary<SyntaxNode, LocalScope>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
             foreach (var match in HirWalk.DescendantsAndSelf(function.Body).OfType<BoundMatch>())
             {
@@ -1507,9 +1507,9 @@ public static partial class TaintAnalyzer
                         scopes[binder.Syntax] = scope;
                 }
             }
-            return value => (value is BoundPath path ? path.Head : BoundModule.SymbolOf(value)) is BoundPatternBinderSymbol binder
+            return (value, member) => (value is BoundPath path ? path.Head : BoundModule.SymbolOf(value)) is BoundPatternBinderSymbol binder
                 && scopes.TryGetValue(binder.Binder, out var scope)
-                && InferExpressionTags(value, function, context, scope).Overlaps(_protectedTags);
+                && InferExpressionTags(member ?? value, function, context, scope).Overlaps(_protectedTags);
         }
 
         public (HashSet<string> Fields, bool Whole) FactResult(

@@ -156,10 +156,13 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    [Fact]
-    public void HandledRejection_ProtectsTheBoundFieldInResultsAndNewRejections()
+    [Theory]
+    [InlineData("Code", "KEY5550001", "[redacted]", "[redacted]")]
+    [InlineData("Note", "OPEN555", "OPEN555", "\"OPEN555\"")]
+    public void HandledRejection_ProtectsTheBoundFieldInResultsAndNewRejections(
+        string field, string expected, string observed, string shown)
     {
-        File.WriteAllText(Path.Combine(_root, "Probe.trulic"), """
+        File.WriteAllText(Path.Combine(_root, "Probe.trulic"), $$"""
             module Probe.Quotes
             tag Secret
             @Secret
@@ -180,12 +183,12 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
             pure Read(n: Integer): String
             {
               return match Check(n) {
-                Pair pair => Pass(pair.Code)
+                Pair pair => Pass(pair.{{field}})
                 _ => "ok"
               }
 
               verify "read" {
-                (0) == "KEY5550001"
+                (0) == "{{expected}}"
                 (1) == "ok"
               }
             }
@@ -212,14 +215,14 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
         var docs = Path.Combine(_root, "docs", "generated");
         var markdown = File.ReadAllText(Path.Combine(docs, "Probe.Quotes.md"));
         Assert.Equal([
-            """- `Check(0) → rejects Fault.Pair { Code: [redacted], Note: "OPEN555" } (via Read "read": (0) == [redacted])`""",
+            $$"""- `Check(0) → rejects Fault.Pair { Code: [redacted], Note: "OPEN555" } (via Read "read": (0) == {{shown}})`""",
             """- `Check(0) → rejects Fault.Pair { Code: [redacted], Note: "OPEN555" } (via Relay "relay": (0) rejects Refusal.Wrap { Code: [redacted], Note: "OPEN555" })`""",
         ], markdown.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("- `Check(0)", StringComparison.Ordinal)));
         Assert.Equal([
             "  FAIL Probe.trulic(40,5) Relay \"relay\" row 1 ([redacted])",
             "  FAIL Probe.trulic(41,5) Relay \"relay\" row 2 ([redacted])",
         ], output.ReplaceLineEndings("\n").Split('\n').Where(line => line.Contains("FAIL ", StringComparison.Ordinal)));
-        Assert.Equal(["""- `Pass([redacted]) → [redacted] (via Read "read": (0) == [redacted])`"""],
+        Assert.Equal([$$"""- `Pass({{observed}}) → {{observed}} (via Read "read": (0) == {{shown}})`"""],
             markdown.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("- `Pass(", StringComparison.Ordinal)));
         foreach (var text in new[] { output, markdown, File.ReadAllText(Path.Combine(docs, "docs.json")),
             File.ReadAllText(Path.Combine(docs, "index.html")), File.ReadAllText(Path.Combine(_root, "cases.xml")),
