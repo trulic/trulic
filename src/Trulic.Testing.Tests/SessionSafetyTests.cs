@@ -39,8 +39,19 @@ public class SessionSafetyTests : IDisposable
         Assert.False(result.IsSuccess,
             "a session that found no verification manifest must fail: reporting zero rows "
             + "and exiting clean is indistinguishable from a passing run");
-        Assert.Contains(_emptyDirectory, result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Equal(ExpectedNoManifestMessage(_emptyDirectory), result.ErrorMessage);
     }
+
+    /// <summary>
+    /// The framework cannot tell a missing domain reference from a production
+    /// build of the domain, so the message gives the fix for each.
+    /// </summary>
+    internal static string ExpectedNoManifestMessage(string directory) =>
+        $"No assembly in '{directory}' carries a Trulic verification manifest, so this session "
+        + "has no rows to report. Check two causes. A missing reference: add a ProjectReference "
+        + "to the domain project that holds the .trulic modules. A production build: the domain "
+        + "project omits the manifest when TrulicProductionEmit is true, the default in Release. "
+        + "For a verification run, rebuild with -c Debug, or with -p:TrulicProductionEmit=false.";
 
     [Fact]
     public async Task Session_That_Found_Nothing_Reports_No_Row_At_All()

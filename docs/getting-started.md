@@ -141,7 +141,7 @@ To list the files yourself, set `<EnableDefaultTrulicItems>false</EnableDefaultT
 
 3. Build your project — the generator parses each `.trulic` file, runs semantic analysis, and emits:
    - **Domain code** — C# classes implementing your types, shapes, and functions
-   - **Verification manifest** — the per-module metadata the verification runtime executes for your `verify` blocks, with and without `forall`
+   - **Verification manifest** — the per-module metadata the verification runtime executes for your `verify` blocks, with and without `forall`. A Release build omits it by default (see [Verify rows in a Release build](#verify-rows-in-a-release-build))
 
 `dotnet build` emits code and the manifest; it does **not** run your verifications (ADR-0016). Verification reaches you through three verification surfaces: the LSP as you edit (see [IDE Integration](#ide-integration)), `dotnet test` and Test Explorer (see [Verify rows as tests](#verify-rows-as-tests)), and `trulic compile` in CI (see [Standalone CLI](#standalone-cli)). Only `trulic compile` runs every claim, so only it is the gate.
 
@@ -193,6 +193,17 @@ The props set `OutputType` only when they are imported before the SDK sets its `
 ```
 
 In this mode every test project in the solution must use the platform: `dotnet test` names each VSTest project and runs nothing. Move each one to the platform runner of its test framework. For MSTest, that is `<EnableMSTestRunner>true</EnableMSTestRunner>` and `<OutputType>Exe</OutputType>`. Until the whole solution moves, keep VSTest mode, keep the rows' project out of the solution that `dotnet test` runs, and run the project as a separate step: `dotnet run --project path/to/YourDomain.Verify.csproj` exits non-zero when a row fails.
+
+#### Verify rows in a Release build
+
+In Release, `TrulicProductionEmit` is `true` by default, and the domain project then emits no verification manifest. A verify project that finds no manifest fails with exit code 10. It cannot tell this cause from a missing `ProjectReference` to the domain project, so its message gives the fix for both. To run the rows, build in Debug, or keep Release and set the property to `false` on the command line:
+
+```sh
+dotnet run --project path/to/YourDomain.Verify.csproj -c Debug
+dotnet run --project path/to/YourDomain.Verify.csproj -c Release -p:TrulicProductionEmit=false
+```
+
+`dotnet test` takes the same `-c` and `-p` options. The property reaches the domain project through its `ProjectReference`. A later `dotnet build -c Release` of your application builds the domain project again without the manifest.
 
 ### IDE Integration
 

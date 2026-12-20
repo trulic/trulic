@@ -54,8 +54,11 @@ public sealed class TrulicTestFramework : ITestFramework, IDataProducer
             ErrorMessage = string.Format(
                 CultureInfo.InvariantCulture,
                 "No assembly in '{0}' carries a Trulic verification manifest, so this session "
-                + "has no rows to report. Add a ProjectReference to the domain project that "
-                + "holds the .trulic modules.",
+                + "has no rows to report. Check two causes. A missing reference: add a "
+                + "ProjectReference to the domain project that holds the .trulic modules. A "
+                + "production build: the domain project omits the manifest when "
+                + "TrulicProductionEmit is true, the default in Release. For a verification run, "
+                + "rebuild with -c Debug, or with -p:TrulicProductionEmit=false.",
                 sweep.Directory),
         });
     }
