@@ -1,5 +1,5 @@
 {
-  "version": "0.63",
+  "version": "0.64",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 913,
@@ -318625,11 +318625,56 @@
             }
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "cases",
+            "subject": {
               "kind": "shown",
-              "text": "{\n    let candidates = couriers.filter(c => c.Free && c.DistanceKm <= radiusKm)\n    return match candidates.min(c => c.DistanceKm) {\n        Some(c) => Dispatch.Assigned(c.Id)\n        None => Dispatch.Unassigned\n    }\n}"
-            }
+              "text": "candidates.min(c => c.DistanceKm)"
+            },
+            "arms": [
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Some(c)"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "Dispatch.Assigned(c.Id)"
+                },
+                "outcome": {
+                  "owner": "Examples.CourierDispatch.Nearest",
+                  "line": 35,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "None"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "Dispatch.Unassigned"
+                },
+                "outcome": {
+                  "owner": "Examples.CourierDispatch.Nearest",
+                  "line": 35,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                }
+              }
+            ],
+            "steps": [
+              {
+                "name": "candidates",
+                "value": {
+                  "kind": "shown",
+                  "text": "couriers.filter(c => c.Free && c.DistanceKm <= radiusKm)"
+                }
+              }
+            ]
           },
           "verifications": [
             {
@@ -327939,11 +327984,20 @@
             }
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "formula",
+            "text": {
               "kind": "shown",
-              "text": "{\n    let counting = rows.filter(r => Counts(r))\n    return counting.fold(Map<String, Integer> { }, (acc, r) => Accumulate(acc, r))\n}"
-            }
+              "text": "counting.fold(Map<String, Integer> { }, (acc, r) => Accumulate(acc, r))"
+            },
+            "steps": [
+              {
+                "name": "counting",
+                "value": {
+                  "kind": "shown",
+                  "text": "rows.filter(r => Counts(r))"
+                }
+              }
+            ]
           },
           "verifications": [
             {
@@ -328101,11 +328155,20 @@
             }
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "formula",
+            "text": {
               "kind": "shown",
-              "text": "{\n    let totals = Totals(rows)\n    return totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n)\n}"
-            }
+              "text": "totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n)"
+            },
+            "steps": [
+              {
+                "name": "totals",
+                "value": {
+                  "kind": "shown",
+                  "text": "Totals(rows)"
+                }
+              }
+            ]
           },
           "verifications": [
             {
@@ -341422,11 +341485,104 @@
             "ShippingError.NotShippable"
           ],
           "rule": {
-            "kind": "source",
-            "body": {
-              "kind": "shown",
-              "text": "{\n    let due = parcel.Total * (1.0 - discount)\n    let shipsFree = due >= FreeShippingFrom\n    return match (parcel.Status, shipsFree) {\n        (Cancelled(_), _) => reject ShippingError.NotShippable\n        (_, true) => 0.00\n        (_, false) => 4.90\n    }\n}"
-            }
+            "kind": "table",
+            "columns": [
+              {
+                "kind": "shown",
+                "text": "parcel.Status"
+              },
+              {
+                "kind": "shown",
+                "text": "shipsFree"
+              }
+            ],
+            "rows": [
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "Cancelled(_)"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "reject ShippingError.NotShippable"
+                },
+                "outcome": {
+                  "owner": "Commerce.Shipping.ShippingFee",
+                  "line": 31,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 0
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "true"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "0.00"
+                },
+                "outcome": {
+                  "owner": "Commerce.Shipping.ShippingFee",
+                  "line": 31,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 1
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "false"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "4.90"
+                },
+                "outcome": {
+                  "owner": "Commerce.Shipping.ShippingFee",
+                  "line": 31,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 2
+                }
+              }
+            ],
+            "steps": [
+              {
+                "name": "due",
+                "value": {
+                  "kind": "shown",
+                  "text": "parcel.Total * (1.0 - discount)"
+                }
+              },
+              {
+                "name": "shipsFree",
+                "value": {
+                  "kind": "shown",
+                  "text": "due >= FreeShippingFrom"
+                }
+              }
+            ]
           },
           "verifications": [
             {

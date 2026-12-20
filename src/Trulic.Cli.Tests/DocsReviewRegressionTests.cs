@@ -330,10 +330,16 @@ public sealed class DocsReviewRegressionTests : IDisposable
             module Rental.Rates
 
             pure Total(days: Integer): Integer {
-              let base = days * 2
+              let base = match days {
+                1 => 2
+                _ => 4
+              }
               return base + 1
 
-              verify "totals" { (1) == 3 }
+              verify "totals" {
+                (1) == 3
+                (2) == 5
+              }
             }
 
             pure Charge(days: Integer): Integer {

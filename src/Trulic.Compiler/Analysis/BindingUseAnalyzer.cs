@@ -27,12 +27,25 @@ internal static class BindingUseAnalyzer
         Func<string, HashSet<SourceLocation>> unreachableIn)
     {
         var scope = hir.Analysis.VariantInjectionScope();
+        var unreachable = new HashSet<SourceLocation>(errorsAt.Where(location => !errors.Contains(location)));
+        var hasEffect = LetEffects(hir, analyses.TryFor, unreachable, unreachableIn);
+        foreach (var decl in hir.Declarations)
+        {
+            if (decl is BoundProjectionDecl) continue;
+            foreach (var diagnostic in Analyze(decl, hir, scope, errorsAt, errors, hasEffect))
+                yield return diagnostic;
+        }
+    }
+
+    internal static Func<BoundLet, bool> LetEffects(BoundModule hir, Func<ParsedModule, ModuleAnalysis?> analysisOf,
+        HashSet<SourceLocation> unreachable, Func<string, HashSet<SourceLocation>> unreachableIn)
+    {
         var conversions = new Lazy<TemporalRejectionSites.Sites>(() => TemporalRejectionSites.Collect(hir.Analysis.Module, hir.Analysis));
-        var failing = new FailingCalls(hir.Analysis, analyses, unreachableIn);
+        var failing = new FailingCalls(hir.Analysis, analysisOf, unreachableIn);
         // A `let` runs its value whether or not the name is read: a call that can reject, fail or emit, or a landing
         // on a checked type, is an effect.
         // An arm or a row that cannot match never runs, so what it holds is no effect.
-        var unreachable = new HashSet<SourceLocation>(errorsAt.Where(location => !errors.Contains(location)));
+        return HasEffect;
         bool HasEffect(BoundLet let)
         {
             var nodes = Reachable(let.Value, unreachable).ToList();
@@ -43,12 +56,6 @@ internal static class BindingUseAnalyzer
             return nodes.OfType<BoundCall>().Any(call => IfRejectPreconditionAnalyzer.CanRejectOrEmit(
                     call, hir, conversions, handled.Contains(call.Syntax), failing.MayFail, failing.Emits))
                 || LandingSites.In(let.Syntax, hir.Analysis).Any(landing => !Under(landing.Node, dead));
-        }
-        foreach (var decl in hir.Declarations)
-        {
-            if (decl is BoundProjectionDecl) continue;
-            foreach (var diagnostic in Analyze(decl, hir, scope, errorsAt, errors, HasEffect))
-                yield return diagnostic;
         }
     }
 
@@ -75,7 +82,7 @@ internal static class BindingUseAnalyzer
     /// take, or calls a function that escapes, or that fails with no <c>rejects</c> clause, without handling it. A
     /// rejection that a function does not declare propagates as a throw, so both facts are transitive. What an arm or
     /// a row that cannot match holds never runs.</summary>
-    private sealed class FailingCalls(ModuleAnalysis home, ModuleAnalysisSet analyses, Func<string, HashSet<SourceLocation>> unreachableIn)
+    private sealed class FailingCalls(ModuleAnalysis home, Func<ParsedModule, ModuleAnalysis?> analysisOf, Func<string, HashSet<SourceLocation>> unreachableIn)
     {
         private readonly Dictionary<FunctionDeclarationSyntax, (bool Fails, bool Escapes)> _known = new();
         private readonly Dictionary<string, HashSet<SourceLocation>> _unreachable = new(StringComparer.Ordinal);
@@ -168,7 +175,7 @@ internal static class BindingUseAnalyzer
         {
             if (_modules.TryGetValue(name, out var cached)) return cached;
             var analysis = string.Equals(name, home.Module.Name, StringComparison.Ordinal) ? home
-                : home.ModuleNamed(name) is { } parsed ? analyses.TryFor(parsed) : null;
+                : home.ModuleNamed(name) is { } parsed ? analysisOf(parsed) : null;
             var found = analysis is null ? ((ModuleAnalysis, SymbolTable, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member>)?)null
                 : (analysis, SymbolTable.ForModule(analysis.Module, analysis.ModuleLookup),
                     TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode);

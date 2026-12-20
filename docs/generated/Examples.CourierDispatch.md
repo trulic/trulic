@@ -32,21 +32,16 @@ _Project: `examples`_
 The nearest free courier within the radius; of two equally near, the one
 listed first. Nobody qualifying leaves the job unassigned.
 
-**Rule:**
+**Calculations**
 
-<details><summary>Source</summary>
+- `candidates` = `couriers.filter(c => c.Free && c.DistanceKm <= radiusKm)`
 
-```trulic
-{
-    let candidates = couriers.filter(c => c.Free && c.DistanceKm <= radiusKm)
-    return match candidates.min(c => c.DistanceKm) {
-        Some(c) => Dispatch.Assigned(c.Id)
-        None => Dispatch.Unassigned
-    }
-}
-```
+**Rule:** cases of `candidates.min(c => c.DistanceKm)`
 
-</details>
+| case | result | shown by |
+|---|---|---|
+| `Some(c)` | `Dispatch.Assigned(c.Id)` | ["a busy courier does not qualify, however near", row 1](Examples.CourierDispatch.md#/functions/Nearest/verify/2/row/1), ["a courier on the radius qualifies", row 1](Examples.CourierDispatch.md#/functions/Nearest/verify/5/row/1), ["a tie goes to the courier listed first", row 1](Examples.CourierDispatch.md#/functions/Nearest/verify/4/row/1), ["the nearer of two that qualify", row 1](Examples.CourierDispatch.md#/functions/Nearest/verify/3/row/1) |
+| `None` | `Dispatch.Unassigned` | ["a free courier outside the radius does not qualify", row 1](Examples.CourierDispatch.md#/functions/Nearest/verify/1/row/1) |
 
 **Verified behaviors:**
 
@@ -55,9 +50,9 @@ listed first. Nobody qualifying leaves the job unassigned.
 - **a busy courier does not qualify, however near** _[verified]_ — listed examples checked
   - <a id="/functions/Nearest/verify/2/row/1"></a>`([CourierAt("busy", 1, false), CourierAt("free", 2, true)], 5)` == Dispatch.Assigned("free") — inferred: `[CourierAt("busy", 1, false), CourierAt("free", 2, true)]: List<Courier>` _[verified]_ — returned a value
 - **the nearer of two that qualify** _[verified]_ — listed examples checked
-  - `([CourierAt("b", 4, true), CourierAt("a", 1, true)], 5)` == Dispatch.Assigned("a") — inferred: `[CourierAt("b", 4, true), CourierAt("a", 1, true)]: List<Courier>` _[verified]_ — returned a value
+  - <a id="/functions/Nearest/verify/3/row/1"></a>`([CourierAt("b", 4, true), CourierAt("a", 1, true)], 5)` == Dispatch.Assigned("a") — inferred: `[CourierAt("b", 4, true), CourierAt("a", 1, true)]: List<Courier>` _[verified]_ — returned a value
 - **a tie goes to the courier listed first** _[verified]_ — listed examples checked
-  - `([CourierAt("a", 3, true), CourierAt("b", 3, true)], 5)` == Dispatch.Assigned("a") — inferred: `[CourierAt("a", 3, true), CourierAt("b", 3, true)]: List<Courier>` _[verified]_ — returned a value
+  - <a id="/functions/Nearest/verify/4/row/1"></a>`([CourierAt("a", 3, true), CourierAt("b", 3, true)], 5)` == Dispatch.Assigned("a") — inferred: `[CourierAt("a", 3, true), CourierAt("b", 3, true)]: List<Courier>` _[verified]_ — returned a value
 - **a courier on the radius qualifies** _[verified]_ — listed examples checked
   - <a id="/functions/Nearest/verify/5/row/1"></a>`([CourierAt("edge", 5, true)], 5)` == Dispatch.Assigned("edge") — inferred: `[CourierAt("edge", 5, true)]: List<Courier>` _[verified]_ — returned a value
 

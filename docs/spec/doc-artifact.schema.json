@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.63",
+      "const": "0.64",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -3246,6 +3246,13 @@
             "text": {
               "$ref": "#/$defs/value",
               "description": "The returned expression as canonical source."
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ruleStep"
+              },
+              "description": "The named calculations before this result, in source order. A source rule includes them in its body instead."
             }
           }
         },
@@ -3288,6 +3295,13 @@
             "test": {
               "$ref": "#/$defs/parameterTest",
               "description": "A disclosed comparison with a numeric or Boolean literal, with the parameter on the left. The condition retains the exact expression."
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ruleStep"
+              },
+              "description": "The named calculations before this result, in source order. A source rule includes them in its body instead."
             }
           }
         },
@@ -3318,6 +3332,13 @@
               },
               "minItems": 1,
               "description": "Every row the source writes, in source order, a row no run can reach included."
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ruleStep"
+              },
+              "description": "The named calculations before this result, in source order. A source rule includes them in its body instead."
             }
           }
         },
@@ -3345,12 +3366,19 @@
               },
               "minItems": 1,
               "description": "Every case the source writes, in source order, a case no run can reach included."
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ruleStep"
+              },
+              "description": "The named calculations before this result, in source order. A source rule includes them in its body instead."
             }
           }
         },
         {
           "type": "object",
-          "description": "Any other body: a binding, more than one statement, or an effect. The docs do not inline or simplify it.",
+          "description": "The whole body when the guide cannot separate its calculations from one result.",
           "required": [
             "kind",
             "body"
@@ -3363,6 +3391,13 @@
             "body": {
               "$ref": "#/$defs/value",
               "description": "The whole body as canonical source, braces included."
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ruleStep"
+              },
+              "description": "The named calculations before this result, in source order. A source rule includes them in its body instead."
             }
           }
         }
@@ -3418,6 +3453,27 @@
         "outcome": {
           "$ref": "#/$defs/outcomeId",
           "description": "The outcome the row selects."
+        }
+      }
+    },
+    "ruleStep": {
+      "type": "object",
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "description": "The type annotation, if the author wrote one."
+        },
+        "value": {
+          "$ref": "#/$defs/value",
+          "description": "The expression that computes the value, as canonical source."
         }
       }
     },
