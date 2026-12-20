@@ -4,7 +4,7 @@
 
 _Project: `src/Trulic.Compiler`_
 
-**Evidence in this build** · source `7c1409e4f302`
+**Evidence in this build** · source `53be37c1c85a`
 
 - **Build:** passed
 - **Examples:** 10 passed ([RulesOutRejection](Trulic.Compiler.TemporalRejectionPolicy.md#/declarations/function/52756c65734f757452656a656374696f6e) 10)

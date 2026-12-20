@@ -13,7 +13,7 @@ _Project: `patterns`_
 > marked DECISION below. The verification travels with the source, so
 > your own build discharges it from the moment of copy.
 
-**Evidence in this build** · source `7c1409e4f302`
+**Evidence in this build** · source `53be37c1c85a`
 
 - **Build:** passed
 - **Examples:** 32 passed ([Add](Patterns.Money.md#/declarations/function/416464) 2, [Subtract](Patterns.Money.md#/declarations/function/5375627472616374) 2, [Multiply](Patterns.Money.md#/declarations/function/4d756c7469706c79) 1, [LessThan](Patterns.Money.md#/declarations/function/4c6573735468616e) 3, [GreaterThan](Patterns.Money.md#/declarations/function/477265617465725468616e) 3, [Allocate](Patterns.Money.md#/declarations/function/416c6c6f63617465) 9, [AllocateEvenly](Patterns.Money.md#/declarations/function/416c6c6f636174654576656e6c79) 3, [AllocationDrift](Patterns.Money.md#/declarations/function/416c6c6f636174696f6e4472696674) 9)
@@ -211,12 +211,7 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
     let totalMinor = total.Amount * unitsPerMajor
 
     // Pass 1: floor every part's exact share to the minor-unit grid.
-    // `List.Repeat(_, 0)` seeds the fold with a typed empty list.
-    let shares = weights.fold(List.Repeat(AllocationShare {
-        Index: 0
-        Weight: 0.0
-        BaseMinor: 0.0
-    }, 0), (acc, x) => acc.add(AllocationShare {
+    let shares: List<AllocationShare> = weights.fold([], (acc, x) => acc.add(AllocationShare {
         Index: acc.Length
         Weight: x
         BaseMinor: totalMinor * x / weightSum rounded Floor to 0
