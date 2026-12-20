@@ -10,7 +10,7 @@ _Project: `src/Trulic.Compiler`_
 > literal. This policy refuses a literal the runtime cannot represent and
 > retains advisory diagnostics for representable dead constraints.
 
-**Evidence in this build** · source `53be37c1c85a`
+**Evidence in this build** · source `ef8413c9e242`
 
 - **Build:** passed
 - **Examples:** 4 passed ([Judge](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/declarations/function/4a75646765) 4)

@@ -4,7 +4,7 @@
 
 _Project: `src/Trulic.Compiler`_
 
-**Evidence in this build** · source `53be37c1c85a`
+**Evidence in this build** · source `ef8413c9e242`
 
 - **Build:** passed
 - **Examples:** 12 passed ([IsImportable](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/4973496d706f727461626c65) 3, [EmitsPublic](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/456d6974735075626c6963) 3, [CSharpAccessibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/4353686172704163636573736962696c697479) 3, [DocName](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/446f634e616d65) 3)
