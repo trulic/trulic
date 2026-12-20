@@ -933,7 +933,7 @@
       ]
     },
     "Examples.CodedDispatch.FinalTag": {
-      "Logic": "604db1fd56ab3d74",
+      "Logic": "726fe2c28320d8a9",
       "Rows": "cc44f76a640d6234",
       "Verdicts": {
         "Variants": 1,
@@ -954,7 +954,7 @@
             "Examples.CodedDispatch.FinalTag"
           ],
           "Op": "IntrinsicCallReplacement",
-          "Edit": "tags.Last -> tags.Head",
+          "Edit": "tags.LastOrNone -> tags.FirstOrNone",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -2317,7 +2317,7 @@
     },
     "Examples.CourierDispatch.Courier": {
       "Logic": "36a7a6a76a45ee7a",
-      "Rows": "4555e61daf8ff17b",
+      "Rows": "39361f542714a983",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2351,7 +2351,7 @@
     },
     "Examples.CourierDispatch.Dispatch": {
       "Logic": "b2316720a33e53a1",
-      "Rows": "20bc219262af184a",
+      "Rows": "db3e2d84ce3a8249",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2367,7 +2367,7 @@
       "Variants": []
     },
     "Examples.CourierDispatch.FirstInQueue": {
-      "Logic": "a94edeab8ed0575d",
+      "Logic": "09c7b2b2cf6771fa",
       "Rows": "29b0271c4d1fb000",
       "Verdicts": {
         "Variants": 1,
@@ -2388,7 +2388,7 @@
             "Examples.CourierDispatch.FirstInQueue"
           ],
           "Op": "IntrinsicCallReplacement",
-          "Edit": "queue.filter(c => c.Free).Head -> queue.filter(c => c.Free).Last",
+          "Edit": "queue.filter(c => c.Free).FirstOrNone -> queue.filter(c => c.Free).LastOrNone",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,

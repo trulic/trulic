@@ -10,7 +10,7 @@ _Project: `examples`_
 > data. The rules keep tag batches ordered while they remove duplicates and
 > expose the final tag as an optional value.
 
-**Evidence in this build** · source `3768273b7de1`
+**Evidence in this build** · source `23a3725bc441`
 
 - **Build:** passed
 - **Examples:** 9 passed ([IsInternalSwedish](Examples.CodedDispatch.md#/declarations/function/4973496e7465726e616c53776564697368) 2, [CountryField](Examples.CodedDispatch.md#/declarations/function/436f756e7472794669656c64) 1, [FinalTag](Examples.CodedDispatch.md#/declarations/function/46696e616c546167) 2, [UniqueTags](Examples.CodedDispatch.md#/declarations/function/556e6971756554616773) 1, [AllTags](Examples.CodedDispatch.md#/declarations/function/416c6c54616773) 1, [WithoutDestination](Examples.CodedDispatch.md#/declarations/function/576974686f757444657374696e6174696f6e) 2)
@@ -69,7 +69,7 @@ The two-code-point country field at the start of a dispatch code.
 
 The final tag, when the route has any tags.
 
-**Rule:** `tags.Last`
+**Rule:** `tags.LastOrNone`
 
 **Verified behaviors:**
 
@@ -82,7 +82,7 @@ The final tag, when the route has any tags.
 
 **Mutation:** 1 variants · 1 by rows
 
-- `tags.Last -> tags.Head` (occurrence 1) caught by `Examples.CodedDispatch.FinalTag` ["returns the final tag", row 1](Examples.CodedDispatch.md#/functions/FinalTag/verify/1/row/1)
+- `tags.LastOrNone -> tags.FirstOrNone` (occurrence 1) caught by `Examples.CodedDispatch.FinalTag` ["returns the final tag", row 1](Examples.CodedDispatch.md#/functions/FinalTag/verify/1/row/1)
 
 <a id="/declarations/function/556e6971756554616773"></a>
 
