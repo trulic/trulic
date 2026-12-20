@@ -299,7 +299,7 @@ npm ci
 
 ## Releasing
 
-1. Push a `v*` tag. [Release](.github/workflows/release.yml) prepares a draft with the packages, VS Code extension, docs and website.
+1. Push a `v*` tag. [Release](.github/workflows/release.yml) prepares a draft with the packages, VS Code extension, docs, website and agent skill.
    The workflow requires all seven .NET suites and the extension type check, tests and bundle.
    It reuses successful CI steps for the same commit and runs each missing check before it packs the CLI.
    A pull request can test a merge commit, so only pushes and manual CI runs qualify.

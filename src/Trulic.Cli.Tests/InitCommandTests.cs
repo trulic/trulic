@@ -55,13 +55,13 @@ public sealed class InitCommandTests : IDisposable
         var (exit, _) = RunInit(_dir, "--name", "Acme.Domain");
 
         Assert.Equal(0, exit);
-        Assert.True(File.Exists(PathOf(Path.Combine("domain", "Sample.trulic"))), "starter module missing");
-        Assert.True(File.Exists(PathOf("trulic.json")), "starter trulic.json missing");
-        Assert.True(File.Exists(PathOf("Acme.Domain.csproj")), "host csproj missing");
-        Assert.True(File.Exists(PathOf(Path.Combine(".config", "dotnet-tools.json"))), "tool manifest missing");
-        Assert.True(File.Exists(PathOf(".gitignore")), ".gitignore missing");
-        // No CI workflow: `trulic compile` is the gate wherever it runs.
-        Assert.False(Directory.Exists(PathOf(".github")));
+        // No CI workflow and no agent configuration: `trulic compile` is the gate
+        // wherever it runs, and an agent skill is installed only on request.
+        Assert.Equal(
+            [".config/dotnet-tools.json", ".gitignore", "Acme.Domain.csproj", "domain/Sample.trulic", "trulic.json"],
+            Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories)
+                .Select(f => Path.GetRelativePath(_dir, f).Replace('\\', '/'))
+                .Order(StringComparer.Ordinal));
     }
 
     [Fact]

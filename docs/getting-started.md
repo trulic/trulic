@@ -388,6 +388,21 @@ If you try to lower a required check, `TRULIC4006` identifies the ignored settin
 
 A module imports only from its own project and the projects its project references (`TRULIC2195`), and only what they export: a declaration that is not `private` and not a bare `extern` (`TRULIC2196`). `trulic compile` in the project reads the referenced modules to resolve names, but reports, verifies and documents only its own, and `trulic compile fix` changes only its own files; a reference that does not analyze clean under its own settings is one `TRULIC4018`, an error no setting lowers. A folder that holds no other project is `TRULIC4015`, and a cycle is `TRULIC4016`. `dotnet build` compiles each project the same way: the source generator reads the modules of the `<ProjectReference>` projects whose folder holds a `trulic.json`, emits only the project's own modules, and reports `TRULIC4020`, an error no setting lowers, where `references` and those `<ProjectReference>` items disagree. A `<ProjectReference>` with `ReferenceOutputAssembly="false"`, such as one that loads a project as an analyzer, is not one of them. A `trulic.json` with `projects` is a workspace: it lists member folders below it, owns no module (`TRULIC4019`), and gives its settings to every member. A member may sit inside another member, and the outer member then leaves the inner member's folder alone. A member's `diagnostics` and `trackers` merge with the workspace's entry by entry, and any other key the member writes replaces the workspace's value. `trulic compile` in the workspace folder compiles every member in the order of its references, writes one set of `--report` files with paths from the workspace folder, and writes one `docs/generated/` under the workspace folder, with the formats of the workspace's `docs`, the docs of every member and the links between them. It writes no docs under the members. Each member keeps its own `mutation-baseline.json`. A module name is unique across the members and the projects they reference (`TRULIC2060`), and two members that link one tracker prefix to different URLs is `TRULIC4021`. `trulic compile fix` in the workspace folder fixes every member. `trulic init --workspace` writes a workspace whose `projects` are the folders below that hold a `trulic.json`, and `trulic init` in a folder below a workspace that does not list it says to add the folder.
 
+## Agent Skill (Optional)
+
+Each release attaches one skill for AI coding agents, `trulic-skill-v<version>.zip`. The skill tells an agent how to model a rule, choose rows that tell policies apart, read the build output, name the evidence for a claim and call the generated C#. It describes one release, so install the archive whose version `dotnet trulic --version` prints. `trulic init` does not install it.
+
+At the root of your repository, unpack the archive into the folder where your agent reads skills, such as `.claude/skills` for Claude Code or `.agents/skills` for Codex. Set `version` to the output of `dotnet trulic --version`, which you run in the folder that holds the tool manifest:
+
+```bash
+version=0.4.0
+mkdir -p .claude/skills
+curl -fLO "https://github.com/trulic/trulic/releases/download/v$version/trulic-skill-v$version.zip"
+unzip "trulic-skill-v$version.zip" -d .claude/skills
+```
+
+The archive holds one folder, `trulic/`, with its `SKILL.md`. After you upgrade the CLI, delete that folder and unpack the archive of the new release.
+
 ## Curated Examples
 
 The repository includes focused examples in the `examples/` directory:

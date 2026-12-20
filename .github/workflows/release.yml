@@ -93,6 +93,12 @@ jobs:
           dotnet tool install Trulic.Cli --version "${GITHUB_REF_NAME#v}"
           --source "$PWD/artifacts/release" --tool-path "$RUNNER_TEMP/cli"
 
+      - name: Package the agent skill for the release CLI
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test "$("$RUNNER_TEMP/cli/trulic" --version)" = "$version"
+          bash eng/skill/package.sh "$version" artifacts/release
+
       - uses: ./.github/actions/verify-workspace
         env:
           TRULIC_CLI: ${{ runner.temp }}/cli/trulic
@@ -140,7 +146,7 @@ jobs:
             echo "::error::The tag no longer points to the checked commit $GITHUB_SHA."
             exit 1
           fi
-          assets=(artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix artifacts/trulic-docs-*.html artifacts/trulic-site-*.zip)
+          assets=(artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix artifacts/trulic-docs-*.html artifacts/trulic-site-*.zip artifacts/trulic-skill-*.zip)
           if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
             if [ "$draft" != true ]; then
               echo "::error::Cannot replace assets on a published release."
