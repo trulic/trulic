@@ -7850,7 +7850,7 @@ No rule over inferred candidates can accept the first and reject the second, and
 **Analysis of variant and predicate matches.** The build also applies §4.7.3. They report different domains and have different severities:
 
 - `TRULIC2077` (variant) reports a missing union case as a locked, non-overridable error.
-- `TRULIC2030` (predicate) derives numeric intervals over the host range. It warns only when a representable gap remains; `>= 0` beside `< 0` is total, while `> 0` beside `< 0` leaves zero. It defaults to a warning that strict teams can escalate per project:
+- `TRULIC2030` (predicate) derives numeric intervals over the host range. It warns only when a representable gap remains; `>= 0` beside `< 0` is total, while `> 0` beside `< 0` leaves zero. An arm whose bound is a module constant covers nothing here ([§4.9](#49-module-constants)). It defaults to a warning that strict teams can escalate per project:
 
 ```json
 // trulic.json — treat every incomplete predicate match as a build break
@@ -8190,7 +8190,15 @@ public, or `private const` when only its own module reads it. An import
 reaches a public constant by the rules for a function ([§2](#2-file-structure--modules)).
 Constants and functions share one namespace, so a constant cannot have the
 name of a function in the same module. A reader reads a member of a constant
-with a dot, as in `Standard.High` or `L.Standard.High`.
+with a dot, as in `Standard.High` or `L.Standard.High`. A comparison pattern
+compares with a numeric constant, as in `>= FreeShippingFrom` in a `match`
+arm or row ([§4.7.6](#476-predicate-patterns-in-match)). It compares the
+number itself, so a constant outside the subject's checked type is a boundary
+too. Arithmetic on the name takes parentheses, as in `> (Limit - 1)`. A sign
+makes a `Decimal` a `Rational`, so declare a negative `Decimal` threshold
+negative instead of writing `(-Limit)`. The check for a missing arm reads only
+literal bounds, so `< Limit` and then `>= Limit` warn `TRULIC2030`. Write the
+last arm as `_`; the proof checks the coverage of the arms either way.
 
 ```trulic emit
 module Docs.Constants

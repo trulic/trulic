@@ -5,7 +5,8 @@ namespace Trulic.Cli.Tests;
 
 /// <summary>An edit to the limit that a module constant derives from (#1674), in another module than the rule that
 /// reads it: the next <c>trulic compile</c> runs the reader's rows again, measures its variants again, and shows the
-/// new value in the guide. A declaration that does not read the constant keeps its evidence.</summary>
+/// new value in the guide, whether the rule reads the constant in an expression or as a comparison pattern operand
+/// (#1965). A declaration that does not read the constant keeps its evidence.</summary>
 [Collection("CliConsole")]
 public sealed class ConstantThresholdEditTests : IDisposable
 {
@@ -43,14 +44,14 @@ public sealed class ConstantThresholdEditTests : IDisposable
 
         """;
 
-    private const string Policy = """
+    private static string Policy(string reader) => $$"""
         module Demo.Policy
 
         import Demo.Limits as L { ApprovalLimit }
 
         pure NeedsApproval(total: Integer): Boolean
         {
-          return total > L.ApprovalLimit
+          return {{reader}}
 
           verify "the limit" {
             (19) == false
@@ -70,12 +71,17 @@ public sealed class ConstantThresholdEditTests : IDisposable
         }
         """;
 
-    [Fact]
-    public void An_edit_to_a_constants_source_reaches_the_readers_rows_variants_and_guide()
+    [Theory]
+    [InlineData("total > L.ApprovalLimit", 1)]
+    [InlineData("match total {\n    > L.ApprovalLimit => true\n    _ => false\n  }", 3)]
+    [InlineData("match total {\n    > ApprovalLimit => true\n    _ => false\n  }", 3)]
+    public void An_edit_to_a_constants_source_reaches_the_readers_rows_variants_and_guide(string reader, int variants)
     {
+        var policy = Policy(reader);
+        var rowLine = policy.ReplaceLineEndings("\n").Split('\n').ToList().FindIndex(line => line.Contains("(21) == true")) + 1;
         Write("trulic.json", """{ "docs": { "formats": ["markdown"] } }""");
         Write("Limits.trulic", Limits(10));
-        Write("Policy.trulic", Policy);
+        Write("Policy.trulic", policy);
 
         var cold = Compile("--update-baseline");
         var warm = Compile();
@@ -86,18 +92,18 @@ public sealed class ConstantThresholdEditTests : IDisposable
 
         Assert.Equal((0, 0, 0, 1), (cold.ExitCode, warm.ExitCode, redefined.ExitCode, edited.ExitCode));
         Assert.Equal(
-            "Mutation: 2 variant(s) from 2 changed declaration(s) with variants, 0 survivor(s).",
+            $"Mutation: {variants + 1} variant(s) from 2 changed declaration(s) with variants, 0 survivor(s).",
             MutationSummary(cold.Output));
         Assert.Equal(
             "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).",
             MutationSummary(warm.Output));
         Assert.Equal(
-            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).",
+            $"Mutation: {variants} variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).",
             MutationSummary(redefined.Output));
-        Assert.Contains("  Demo.Policy.NeedsApproval, 1 variant(s)", redefined.Output, StringComparison.Ordinal);
+        Assert.Contains($"  Demo.Policy.NeedsApproval, {variants} variant(s)", redefined.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("Demo.Policy.Unrelated", redefined.Output, StringComparison.Ordinal);
         Assert.Contains(
-            "  FAIL Policy.trulic(12,5) NeedsApproval \"the limit\" row 3 (total = 21)\n       expected true\n       actual   false\n",
+            $"  FAIL Policy.trulic({rowLine},5) NeedsApproval \"the limit\" row 3 (total = 21)\n       expected true\n       actual   false\n",
             edited.Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.Contains(
             "**Reads constants:** [Demo.Limits.ApprovalLimit](Demo.Limits.md#/declarations/const/417070726f76616c4c696d6974) = `22`\n",
