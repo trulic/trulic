@@ -133,8 +133,8 @@ contextual IsLate(promisedBy: Instant): Boolean
   `rejects` row covers the precondition.
 - The `forall` claim states a bound for every subtotal. The build proves it, and
   the page shows `[proven]`.
-- `Money` verifies its own check. A function row with an input that fails an
-  alias check is `TRULIC2173`, because the function never runs.
+- `Money` verifies its own check. A function row whose input fails an alias
+  check never runs the function, so test each check on its alias.
 - `IsLate` never reads the clock. Each row supplies `Moment`, and the host
   supplies it in production.
 
@@ -143,9 +143,9 @@ contextual IsLate(promisedBy: Instant): Boolean
 | Code | What it means | What to do |
 |------|---------------|------------|
 | `TRULIC3005` | No row reaches an outcome, such as a branch or the false side of a check. `compile fix` adds the row with `___` | State the expected value from the rule |
-| `TRULIC3017` | A mutation variant survives: no row tells it apart from the code. The message can offer a row whose expected value it read from the code | Check that value against the rule. When they differ, you found a defect or a question for the author |
-| `TRULIC2002` on `___` | A drafted row has no expected value yet | State it, or keep the question open |
-| `TRULIC2173` | A literal fails its alias check, also as a row input | Test the check in the verify block of the alias |
+| `TRULIC3017` | A mutation variant survives: no row tells it apart from the code. The message can name an input that tells them apart | Add a row at that input, and take its expected value from the rule, not from the result of the code. When the rule does not decide, leave `___` and ask the author |
+| `TRULIC2002` on `___` | A draft left a blank for a value | State the value the rule requires, or keep the question open |
+| `TRULIC2173` | A literal fails its alias check | Test the check in the verify block of the alias |
 | `TRULIC2222` | An entity compares by identity, so the expected value does not check the field it names | Write `is { Field: value }` |
 
 Then read `docs/generated/<Module>.md`. Each page starts with the build verdict
