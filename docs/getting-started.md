@@ -204,6 +204,7 @@ The VS Code extension provides language server support for `.trulic` files:
 - **Document symbols** — outline view of shapes, unions, functions, and tags
 - **Completions** — suggestions for the unsaved text, with the values that fit the expected type first: in a call or a `verify` row, the parameters and the labels still open; after `rejects`, the declared errors; in a `match`, the cases that no arm covers yet
 - **Signature help** — the parameters of the call or `verify` row at the cursor, with the active parameter marked, also after a label in any order
+- **Editor actions** — quick fixes and code actions that draft what is missing: `match` cases, a verify block, a row for a declared rejection, boundary rows on the grid a type declares, and argument names. Each draft leaves `___` where you state the result, and the build stays red until you do
 - **Semantic tokens** — rich syntax highlighting beyond TextMate grammar
 - **Format Document** — the layout of `trulic compile fix`, with the `formatting` settings of `trulic.json`, for the unsaved text of one document. It applies no fix and formats whole documents only. Format on save follows `editor.formatOnSave`; `"[trulic]": { "editor.formatOnSave": true }` turns it on for Trulic alone
 

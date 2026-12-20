@@ -41,9 +41,12 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     {
         var uri = request.TextDocument.Uri.ToString();
         // Every action reads this one snapshot, so each finds, plans and converts ranges on one version.
+        var sent = _workspace.LatestVersion(uri);
         var snapshot = _workspace.Snapshot(uri);
-        // A referenced project's module is read-only (ADR-0050): it offers no fix and no refactor.
-        if (snapshot is not { Source: { } parsed, IsReadOnly: false, Module: { } module })
+        // A referenced project's module is read-only (ADR-0050): it offers no fix and no refactor. A client applies an
+        // action's edit without checking its version, so an action waits until the analysis reads the client's text.
+        if (snapshot is not { Source: { } parsed, IsReadOnly: false, Module: { } module }
+            || sent is not null && snapshot.Version is not null && sent != snapshot.Version)
             return Task.FromResult<CommandOrCodeActionContainer?>(new CommandOrCodeActionContainer());
 
         var actions = new List<CommandOrCodeAction>();
@@ -128,6 +131,20 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(RowLabelActions(snapshot, diagnostics));
         actions.AddRange(DeadOutcomeActions(snapshot, parsed, diagnostics));
         actions.AddRange(SuggestedRowActions(snapshot, parsed, diagnostics));
+        actions.AddRange(MissingCaseActions(snapshot, diagnostics));
+        actions.AddRange(BlankRowActions(snapshot, diagnostics));
+        actions.AddRange(BoundaryRowActions(snapshot, parsed.Name, request.Range.Start));
+        if (Handlers.ActiveCall.PositionalLabels(snapshot, new Trulic.Compiler.Syntax.SourceLocation(startLine, startColumn)) is var (callee, labels))
+            actions.Add(new CommandOrCodeAction(new CodeAction
+            {
+                Title = $"Name the arguments of `{callee}`",
+                Kind = CodeActionKind.RefactorRewrite,
+                Edit = new WorkspaceEdit
+                {
+                    DocumentChanges = new Container<WorkspaceEditDocumentChange>(DocumentEdit(snapshot.Uri, snapshot.Version,
+                        labels.Select(label => LspTextEdits.From(snapshot.Tree.Lines, TextChange.Insert(label.Offset, label.Label + ": "))))),
+                },
+            }));
 
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
@@ -201,6 +218,115 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             }
         }
     }
+
+    /// <summary>Adds the cases a <c>match</c> does not cover after its last arm, in the order the union declares
+    /// them, each with the blank for its result. The arms already written, and their guards, stay as they are.</summary>
+    private static IEnumerable<CommandOrCodeAction> MissingCaseActions(
+        DocumentSnapshot snapshot, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null || snapshot.Hir is not { } module)
+            yield break;
+        var analysis = module.Analysis;
+        var lineBreak = snapshot.Tree.Lines.LineBreak;
+        foreach (var group in diagnostics.Where(d => d.Code?.String == DiagnosticCodes.NonExhaustiveVariantMatch)
+                     .GroupBy(d => (d.Range.Start.Line, d.Range.Start.Character)))
+        {
+            var (line, column) = LspPositionConverter.ToTrulic(group.Key.Line, group.Key.Character);
+            var match = module.AllNodes().OfType<BoundMatch>().FirstOrDefault(candidate =>
+                SyntaxView.Of(candidate.Syntax) is MatchExpressionSyntax { Location: var at } && at.Line == line && at.Column == column);
+            if (match is null || SyntaxView.Of(match.Syntax) is not MatchExpressionSyntax written
+                || HirBinder.Unwrap(match.Subject).Type is not { } subject
+                || analysis.VariantDomainOf(subject, analysis.VariantInjectionScope()) is not { } domain
+                || written.Node.LastToken() is not { Kind: TokenKind.RBrace } close
+                || !SyntaxEdits.StartsLine(close) || !SyntaxEdits.EndsLine(close))
+                continue;
+            var covered = MatchArmSubsumption.CoveredVariants(written, payloadOf: null, analysis)
+                .Select(domain.CaseName).ToHashSet(StringComparer.Ordinal);
+            var missing = domain.EffectiveVariants.Where(variant => !covered.Contains(variant.Name)).ToList();
+            if (missing.Count == 0)
+                continue;
+            var indent = written.Arms.Count > 0 ? SyntaxEdits.Indentation(written.Arms[^1].Node) : SyntaxEdits.Indentation(close) + "  ";
+            // ADR-0013: a case with one payload field is matched by position, and one with more names each field.
+            var arms = missing.Select(variant =>
+                (domain.TypeCaseOf(variant.Name) is not null ? variant.Name : domain.PayloadOf(variant.Name) switch
+                {
+                    { Count: 1 } => $"{variant.Name}(_)",
+                    { Count: > 1 } fields => $"{variant.Name} {{ {string.Join(", ", fields.Select(field => $"{field.Name}: _"))} }}",
+                    _ => variant.Name,
+                }) + $" => {TrulicIdentifier.RowBlank}");
+            var names = string.Join(", ", missing.Select(variant => $"`{variant.Name}`"));
+            yield return QuickFix(snapshot,
+                missing.Count == 1 ? $"Add the missing case {names}, then state its result" : $"Add the missing cases {names}, then state their results",
+                group,
+                [LspTextEdits.From(snapshot.Tree.Lines,
+                    SyntaxEdits.InsertLineBefore(close, string.Join(lineBreak + indent, arms), indent)!.Value)]);
+        }
+    }
+
+    /// <summary>A row for a function with no happy-path row (TRULIC3001) or no row for a rejection it raises
+    /// (TRULIC3002). The row names each parameter and declared capability and leaves every value blank: the
+    /// contract names the rejection, but only the author knows an input that should meet it.</summary>
+    private static IEnumerable<CommandOrCodeAction> BlankRowActions(DocumentSnapshot snapshot, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null || snapshot.Module is not { } module)
+            yield break;
+        foreach (var diagnostic in diagnostics)
+        {
+            string? kind = null;
+            if (diagnostic.Code?.String == DiagnosticCodes.MissingRejectionVerification)
+            {
+                // The message spells the kind as a row's `rejects` names it.
+                if (MissingRejection.Match(diagnostic.Message) is not { Success: true } found)
+                    continue;
+                kind = found.Groups[1].Value;
+            }
+            else if (diagnostic.Code?.String != DiagnosticCodes.MissingHappyPathVerification)
+                continue;
+            var (line, column) = LspPositionConverter.ToTrulic(diagnostic.Range.Start.Line, diagnostic.Range.Start.Character);
+            if (module.Declarations.OfType<FunctionDeclarationSyntax>()
+                    .FirstOrDefault(f => f.Location.Line == line && f.Location.Column == column) is not { Name: { } name } function
+                || function.Params.Any(p => p.Name is null))
+                continue;
+            var blank = TrulicIdentifier.RowBlank;
+            var inputs = function.Params.Select(p => p.Name!).Concat(function.Capabilities).Select(label => $"{label}: {blank}");
+            var row = $"({string.Join(", ", inputs)}) " + (kind is null ? $"== {blank}" : $"rejects {kind}");
+            if (VerifyRowInsertion.For(snapshot.Tree, function, row, name) is not { } edit)
+                continue;
+            var title = (function.VerifyBlocks.Count == 0 ? $"Add a verify block to {name} with the row `{row}`" : $"Add verify row `{row}` to {name}")
+                + (kind is null ? ", then state its inputs and result" : ", then state its inputs");
+            yield return QuickFix(snapshot, title, [diagnostic], [LspTextEdits.From(snapshot.Tree.Lines, edit)]);
+        }
+    }
+
+    /// <summary>Rows at a threshold a parameter is compared with, and one grid step to each side
+    /// (<see cref="BoundaryRows"/>). A function whose evidence a protected value decides gets none, since a row there
+    /// would state the value.</summary>
+    private IEnumerable<CommandOrCodeAction> BoundaryRowActions(DocumentSnapshot snapshot, string moduleName, Position at)
+    {
+        if (snapshot.Hir is not { } module || snapshot.Module is not { } syntax)
+            yield break;
+        var offset = snapshot.Tree.GetOffset(new Trulic.Compiler.Syntax.SourceLocation(at.Line + 1, at.Character + 1));
+        if (module.DeclarationsOf<BoundFunctionDecl>().FirstOrDefault(f => f.Syntax.Span.Start <= offset && offset <= f.Syntax.Span.End)
+                is not { } function
+            || BoundaryRows.At(module, function, offset) is not { } plan
+            || syntax.Declarations.OfType<FunctionDeclarationSyntax>().FirstOrDefault(f => f.Node == function.Syntax) is not { } declaration
+            || new Trulic.Compiler.Docs.DocDiagnosticRedaction(_workspace.GetAnalyzedScope(moduleName)).ProtectsEvidenceAt(moduleName, function.Location)
+            || VerifyRowInsertion.For(snapshot.Tree, declaration, plan.Rows, "boundary") is not { } edit)
+            yield break;
+        yield return new CommandOrCodeAction(new CodeAction
+        {
+            Title = $"Add rows for `{plan.Parameter}` at {string.Join(", ", plan.Values)} around `{plan.Threshold}`, then state their results",
+            Kind = CodeActionKind.RefactorRewrite,
+            Edit = new WorkspaceEdit
+            {
+                DocumentChanges = new Container<WorkspaceEditDocumentChange>(
+                    DocumentEdit(snapshot.Uri, snapshot.Version, [LspTextEdits.From(snapshot.Tree.Lines, edit)])),
+            },
+        });
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex MissingRejection =
+        new("^Rejection '([^']+)' is used in function '[^']+' but has no verification$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static IEnumerable<TransitionsBlockSyntax> TransitionBlocks(ModuleSyntax module) =>
         module.Declarations.Select(declaration => declaration switch
@@ -611,7 +737,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (PlanSuggestedRowEdit(tree, module.Module, name, row, _workspace.ProjectConfig?.Formatting) is not { } textEdit)
                 continue;
             yield return QuickFix(snapshot,
-                $"Add verify row `{row}` to {Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(name)}",
+                $"Add verify row `{row}` to {Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(name)}, then state the result",
                 [diagnostic], [textEdit], isPreferred: true);
             yield break;
         }
@@ -684,8 +810,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 && p.Diagnostic.Location.Line - 1 == diagnostic.Range.Start.Line
                 && p.Diagnostic.Location.Column - 1 == diagnostic.Range.Start.Character
                 && string.Equals(p.Diagnostic.Message, diagnostic.Message, StringComparison.Ordinal));
-            if (match is null) continue;
-            var row = match.Survivor.Row!;
+            // The survivor's row states what the code does; the author completes its draft with the rule's result.
+            if (match is null || Trulic.Verification.RowSuggestion.Draft(match.Survivor.Row!) is not { } row) continue;
             var module = snapshot.Module!;
             var function = match.SubjectKind == MutationSubjectKind.Function
                 ? module.Declarations.OfType<FunctionDeclarationSyntax>()
@@ -711,7 +837,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     _workspace.ProjectConfig?.Formatting) is not { } aliasEdit) continue;
                 textEdit = aliasEdit;
             }
-            yield return QuickFix(snapshot, $"Add verify row `{row}` to {ownerName}", [diagnostic], [textEdit]);
+            yield return QuickFix(snapshot, $"Add verify row `{row}` to {ownerName}, then state the result", [diagnostic], [textEdit]);
         }
     }
 }

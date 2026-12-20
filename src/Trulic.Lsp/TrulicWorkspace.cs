@@ -386,6 +386,10 @@ public sealed class TrulicWorkspace
             new LatestText(content, version),
             (_, held) => version is null || held.Version is null || version >= held.Version ? new LatestText(content, version) : held);
 
+    /// <summary>The version of the text the client sent last for <paramref name="uri"/>, read without the hook of a
+    /// document read, so a request can compare it with the snapshot it reads next.</summary>
+    internal int? LatestVersion(string uri) => _latest.TryGetValue(uri, out var held) ? held.Version : null;
+
     /// <summary>The text the client sent last for the open document <paramref name="uri"/>, or null when it is not
     /// open. It runs <see cref="AfterRead"/> as a read of the document does.</summary>
     public LatestText? Latest(string uri)

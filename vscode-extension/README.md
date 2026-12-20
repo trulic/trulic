@@ -45,6 +45,10 @@ when you open a Trulic document or run **Trulic: Restart Language Server**.
 | **Extract type alias** | Code action on a function `check` clause | Turns the check into a named `type` alias, retypes the parameter, and replaces every structurally identical check in the module |
 | **Extract function** | Code action on a selected expression | Creates a named function from the selection; free variables become parameters; the kind (pure/contextual) follows the selection's capability use |
 | **Remove dead outcome** | Quick fix (lightbulb) on a `TRULIC3022` diagnostic | Removes the `else`, match arm or `then` that Z3 proved no input reaches, as `trulic compile fix` does. Offered only while the function is unchanged since Z3 answered and the result still analyzes. The dead code itself is faded (the diagnostic spans the branch body, arm or guard condition and is tagged *Unnecessary*), with the squiggle at the severity `trulic.json` gives the code |
+| **Add missing cases** | Quick fix on a `TRULIC2077` diagnostic | Adds one arm per missing case after the written arms, each with `___` for its result. It keeps every guard and never adds a catch-all |
+| **Draft a row** | Quick fix on `TRULIC3001`, `TRULIC3002`, `TRULIC3005` or `TRULIC3017` | Adds a row with the inputs the tool knows and `___` for each value you state: a block for a function with no row, a row that names a declared rejection, or the input that reaches an outcome or tells a surviving mutation apart. The blank keeps the build red until you state the result |
+| **Add boundary rows** | Code action on a comparison of a parameter with a number or a named constant | Adds rows at the threshold and one step to each side on the grid the parameter's type declares, such as 99.99, 100.00 and 100.01 for an alias rounded by 0.01. A number type without a declared grid gets no rows |
+| **Name arguments** | Code action in the arguments of a call | Puts the parameter name before each positional argument and leaves each argument in place, so they still run in the order written |
 
 `fulfills` spec IDs are findable (grouped under *Fulfilled by*) but never renameable — they belong to external systems.
 

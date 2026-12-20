@@ -132,6 +132,21 @@ public sealed class RequestSnapshotTests : IDisposable
         Assert.Equal(expected.Select(Describe), actual.Select(Describe));
     }
 
+    /// <summary>A client applies a code action's edit without checking its version (#1880). While the analysis has not
+    /// yet read the text the client sent last, the server offers no action, since its edits would land on that text at
+    /// the places of the older one.</summary>
+    [Fact]
+    public async Task TakeFact_BeforeTheAnalysisReadsTheClientsNewestText_OffersNoEdit()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(LampUri, Lamp, Read);
+        var diagnostics = ProjectionDiagnostics(workspace);
+        Assert.NotEmpty(diagnostics);
+        workspace.ReceiveText(LampUri, Lamp.Replace("Surge: _ => Broken\n", "Surge: _ => Broken\n\n\n\n", StringComparison.Ordinal), Read + 1);
+
+        Assert.Empty(await QuickFixesAsync(workspace, LampUri, diagnostics));
+    }
+
     private const string ChecksUri = "file:///checks.trulic";
 
     private const string Withdraw =

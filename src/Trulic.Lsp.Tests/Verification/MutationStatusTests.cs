@@ -45,7 +45,7 @@ public sealed class MutationStatusTests : IDisposable
     private const string WeakMessage =
         "Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — "
         + "2 oracle row(s) ran and passed. Z3 found an input that tells it apart (weightKg = 20): add the row "
-        + "`(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.";
+        + "`(20) == ___` to a verify block of `ParcelFee`, and state the result the rule requires.";
 
     // The results file the build writes for WeakSource, as
     // MutationGateTests.TheBuildRecordsItsResults_ForTheEditor pins it.
@@ -521,7 +521,7 @@ public sealed class MutationStatusTests : IDisposable
         foreach (var survivor in survivors)
             titles.AddRange((await ActionsAtAsync(workspace, _uri, survivor.Range.Start.Line, survivor)).Select(action => action.Title));
         Assert.Equal(
-            tag.Length == 0 ? ["Add verify row `(3) == true` to Check", "Add verify row `(917328) == false` to Check"] : [],
+            tag.Length == 0 ? ["Add verify row `(3) == ___` to Check, then state the result", "Add verify row `(917328) == ___` to Check, then state the result"] : [],
             titles.Order(StringComparer.Ordinal));
     }
 
@@ -626,13 +626,13 @@ public sealed class MutationStatusTests : IDisposable
     }
 
     [Fact]
-    public async Task TheQuickFix_OnTheSurvivorsDiagnostic_InsertsTheRowZ3Found_IntoTheLastVerifyBlock()
+    public async Task TheQuickFix_OnTheSurvivorsDiagnostic_InsertsTheInputZ3Found_WithABlankResult()
     {
         var workspace = Load();
 
         var action = Assert.Single(await ActionsAtAsync(workspace, _uri, lspLine: 5, Survivor()));
 
-        Assert.Equal("Add verify row `(20) == 5` to ParcelFee", action.Title);
+        Assert.Equal("Add verify row `(20) == ___` to ParcelFee, then state the result", action.Title);
         Assert.Equal(CodeActionKind.QuickFix, action.Kind);
         Assert.Equal(Describe(Survivor()), Describe(Assert.Single(action.Diagnostics!)));
         var (uri, edits) = Assert.Single(action.Edit!.DocumentEdits());
@@ -650,7 +650,7 @@ public sealed class MutationStatusTests : IDisposable
               verify "Bulk and standard rates" {
                 (30) == 12
                 (10) == 5
-                (20) == 5
+                (20) == ___
               }
             }
             """.ReplaceLineEndings("\n"),
@@ -658,7 +658,7 @@ public sealed class MutationStatusTests : IDisposable
     }
 
     [Fact]
-    public async Task TheQuickFix_OnAnAliasOperandDrop_InsertsTheConstructorRow()
+    public async Task TheQuickFix_OnAnAliasOperandDrop_InsertsTheConstructorInput_WithABlankResult()
     {
         var source = """
             module Probe.AliasQuickFix
@@ -730,7 +730,7 @@ public sealed class MutationStatusTests : IDisposable
                 Message = message,
             }));
 
-        Assert.Equal("Add verify row `(1.1) rejects InvalidPercentage` to Percentage", action.Title);
+        Assert.Equal("Add verify row `(1.1) == ___` to Percentage, then state the result", action.Title);
         var (_, edits) = Assert.Single(action.Edit!.DocumentEdits());
         Assert.Equal(
             """
@@ -740,7 +740,7 @@ public sealed class MutationStatusTests : IDisposable
               check value >= 0.0 && value <= 1.0 rejects InvalidPercentage
               verify "range" {
                 (0.0) == 0.0
-                (1.1) rejects InvalidPercentage
+                (1.1) == ___
               }
 
             pure Percentage(n: Integer): Integer

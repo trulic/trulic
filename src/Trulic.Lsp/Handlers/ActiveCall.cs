@@ -112,6 +112,37 @@ internal sealed record ActiveCall(
             LabelledParameters: !subjectCall);
     }
 
+    /// <summary>The labels that name each positional argument of the call whose parentheses hold
+    /// <paramref name="position"/>: where each goes and the parameter it names. The arguments stay where they are, so
+    /// they still run in the order written (ADR-0083). Null when the call resolves to no declared function, is an
+    /// <c>it(…)</c> call, or has no positional argument.</summary>
+    public static (string Function, IReadOnlyList<(int Offset, string Label)> Labels)? PositionalLabels(
+        DocumentSnapshot snapshot, SourceLocation position)
+    {
+        if (snapshot.Hir is not { } module || snapshot.Source is null)
+            return null;
+        var offset = snapshot.Tree.GetOffset(position);
+        var list = snapshot.Tree.Root.DescendantNodes()
+            .Where(node => node.Kind == SyntaxKind.ArgumentList && Encloses(node, offset))
+            .OrderByDescending(node => node.Span.Start)
+            .FirstOrDefault();
+        if (list?.Parent is not { Kind: SyntaxKind.CallExpression } owner
+            || CalleeOf(snapshot, module, owner) is not ({ } function, { } declaring, false, var receiver))
+            return null;
+        var parameters = ParametersOf(function, declaring, withCapabilities: false, skipReceiver: receiver);
+        var labels = new List<(int Offset, string Label)>();
+        var index = 0;
+        foreach (var argument in list.Children.OfType<SyntaxNode>())
+        {
+            if (argument.Kind == SyntaxKind.VerifyLabeledInput)
+                break;
+            if (index >= parameters.Count || argument.FirstToken() is not { } first)
+                return null;
+            labels.Add((first.Span.Start, parameters[index++].Name));
+        }
+        return labels.Count == 0 ? null : (function.Name, labels);
+    }
+
     private static bool Encloses(SyntaxNode list, int offset)
     {
         var tokens = list.ChildTokens().ToList();

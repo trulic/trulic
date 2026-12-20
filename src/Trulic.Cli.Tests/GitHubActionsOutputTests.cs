@@ -100,8 +100,8 @@ public sealed class GitHubActionsOutputTests : IDisposable
             .Where(l => !l.StartsWith("Docs: ", StringComparison.Ordinal) && !l.StartsWith(_dir[..10], StringComparison.Ordinal))
             .ToList();
         const string message = "Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — "
-            + "2 oracle row(s) ran and passed. An input tells it apart (weightKg = 20): add the row `(20) == 5` to a verify block of "
-            + "`ParcelFee`. Its expected side is read from the code, so check it against the rule first.";
+            + "2 oracle row(s) ran and passed. An input tells it apart (weightKg = 20): add the row `(20) == ___` to a verify block of "
+            + "`ParcelFee`, and state the result the rule requires.";
         Assert.Equal(
         [
             "::group::Mutation analysis",
@@ -110,7 +110,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
             // The console wraps the diagnostic at 200 columns; the annotation is one line.
             "  ERR TRULIC3017 Weak.trulic(5,10): Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': "
                 + "`>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart (weightKg",
-            "= 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.",
+            "= 20): add the row `(20) == ___` to a verify block of `ParcelFee`, and state the result the rule requires.",
             "::error file=Weak.trulic,line=5,col=10,title=TRULIC3017::" + message,
             "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).",
             "Build failed.",

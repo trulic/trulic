@@ -447,6 +447,13 @@ internal static class MutationGateRunner
     /// <summary>Whether <paramref name="text"/> is a value the guide hides (<see cref="DocMutationRedaction"/>).</summary>
     private static bool Hidden(string? text) => text == DocRedaction.Placeholder;
 
+    /// <summary>The advice for a validated distinguishing row: the row's inputs with the blank for the result, which
+    /// the author states.</summary>
+    private static string DraftAdvice(string row, string function, MutationVariant variant) =>
+        RowSuggestion.Draft(row) is { } draft
+            ? $"add the row `{draft}` to a verify block of `{function}`, and state the result the rule requires."
+            : "no row could be drafted at that input." + NeutralActions(variant);
+
     private static string Disproof(EquivalenceAssessment assessment, MutationVariant variant)
     {
         var function = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
@@ -457,11 +464,11 @@ internal static class MutationGateRunner
             return assessment.Row is null
                 ? $" Sampling found an input that tells it apart ({assessment.Witness}), but no row could be written at that input."
                     + NeutralActions(variant)
-                : $" Sampling found an input that tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first.";
+                : $" Sampling found an input that tells it apart ({assessment.Witness}): {DraftAdvice(assessment.Row, function, variant)}";
         return (assessment.Witness, assessment.Row) switch
         {
             (not null, not null) =>
-                $" An input tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first.",
+                $" An input tells it apart ({assessment.Witness}): {DraftAdvice(assessment.Row, function, variant)}",
             (not null, null) =>
                 $" An input tells it apart ({assessment.Witness}), but no row could be written at that input."
                 + NeutralActions(variant),

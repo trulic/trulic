@@ -7,25 +7,30 @@ namespace Trulic.Lsp.Refactoring;
 internal static class VerifyRowInsertion
 {
     /// <summary>The insertion that adds <paramref name="row"/> to the last verify block of
-    /// <paramref name="function"/>, or a new <c>boundary</c> block with it last in the body.</summary>
-    public static TextChange? For(SyntaxTree tree, FunctionDeclarationSyntax function, string row)
+    /// <paramref name="function"/>, or a new block named <paramref name="block"/> with it last in the body.</summary>
+    public static TextChange? For(SyntaxTree tree, FunctionDeclarationSyntax function, string row, string block = "boundary") =>
+        For(tree, function, [row], block);
+
+    /// <summary>The insertion that adds <paramref name="rows"/>, in order, as <see cref="For(SyntaxTree, FunctionDeclarationSyntax, string, string)"/> adds one.</summary>
+    public static TextChange? For(SyntaxTree tree, FunctionDeclarationSyntax function, IReadOnlyList<string> rows, string block)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(function);
-        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(rows);
         var newline = tree.Lines.LineBreak;
         var functionIndent = IndentationAt(tree, function.Location);
 
         if (function.VerifyBlocks.Count > 0)
         {
-            var block = function.VerifyBlocks[^1];
-            var node = block.Node;
+            var last = function.VerifyBlocks[^1];
+            var node = last.Node;
             if (node.LastToken() is not { Kind: TokenKind.RBrace } close)
                 return null;
             var blockIndent = SyntaxEdits.Indentation(node.ChildToken(TokenKind.Verify)!);
-            var rowIndent = block.Assertions.Count > 0 && block.Assertions[^1].Location.Line != block.Location.Line
-                ? IndentationAt(tree, block.Assertions[^1].Location)
+            var rowIndent = last.Assertions.Count > 0 && last.Assertions[^1].Location.Line != last.Location.Line
+                ? IndentationAt(tree, last.Assertions[^1].Location)
                 : blockIndent + Unit(blockIndent, functionIndent);
+            var row = string.Join(newline + rowIndent, rows);
             if (SyntaxEdits.StartsLine(close))
                 return TextChange.Insert(SyntaxEdits.LineStart(close), $"{rowIndent}{row}{newline}");
             // A block on one line opens onto its own lines.
@@ -42,7 +47,7 @@ internal static class VerifyRowInsertion
         var unit = function.Body?.Statements is [var first, ..] && SyntaxEdits.StartsLine(first.Node.FirstToken()!)
             ? Unit(IndentationAt(tree, first.Location), functionIndent)
             : "  ";
-        return VerificationLayout.AppendBlock(function, ["verify \"boundary\" {", unit + row, "}"], unit);
+        return VerificationLayout.AppendBlock(function, [$"verify \"{block}\" {{", .. rows.Select(row => unit + row), "}"], unit);
     }
 
     /// <summary>Replaces the spaces and tabs right before <paramref name="brace"/> with <paramref name="text"/>.</summary>
