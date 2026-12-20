@@ -1019,8 +1019,8 @@ internal static class SurfaceRulesAnalyzer
     {
         var patternLists = AllVerifyBlocks(hir)
             .SelectMany(b => b.Rows)
-            .Where(r => r.Expectation.PatternItems is not null)
-            .Select(r => r.Expectation.PatternItems!.Value)
+            .SelectMany(r => (r.Expectation.PatternItems is { } items ? [items] : Enumerable.Empty<ImmutableArray<BoundExpectationItem>>())
+                .Concat(r.Expectation.ExpectedPayloads.Select(payload => payload.Items)))
             .ToList();
 
         foreach (var items in patternLists)

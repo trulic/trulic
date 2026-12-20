@@ -1803,6 +1803,92 @@ internal sealed class ModuleAnalysis
             && BoundTypeOrigins.IsVisible(bound) ? bound : null;
     }
 
+    /// <summary>The case <paramref name="written"/> names as the head of an expected event or rejection, such as
+    /// <c>Ledger.Posted</c>, or the member alone in an expected rejection, whose payload the braces' <c>is { … }</c>
+    /// items read; null for any other name.</summary>
+    internal BoundType? PayloadCaseType(TypeReferenceSyntax written)
+    {
+        if (written.Name is not { } name)
+            return null;
+        var dot = name.LastIndexOf('.');
+        var owner = dot > 0
+            ? VisibleTypeHead(name.Substring(0, dot), written.Location, ScopeOf(written))
+            : BareRejectionChannel(written) ?? BareEventUnion(written, name);
+        return owner is not null
+            && CaseTypeOf(owner, name.Substring(dot + 1), VariantInjectionScope()) is { Identity: BoundTypeIdentity.Case } @case
+                ? @case
+                : null;
+    }
+
+    /// <summary>The one union of this module that declares the case an expected event names alone, as a bare case
+    /// resolves elsewhere; null when no union or more than one declares it.</summary>
+    private BoundType? BareEventUnion(TypeReferenceSyntax written, string name)
+    {
+        var inEmits = false;
+        for (var node = written.Node.Parent?.Parent; node is not null && !inEmits; node = node.Parent)
+            inEmits = node.Kind == SyntaxKind.EmitsClause;
+        if (!inEmits
+            || VariantDomains.BuildIndex([_module], _module).CaseCandidates(name) is not { Domains: [{ IsError: false } union] })
+            return null;
+        return BindTypeNamedIn(union.Name, union.DeclaringModule);
+    }
+
+    /// <summary>The error that the member alone in an expected rejection of a function's row names: the function's
+    /// rejection channel resolves it (§6.1.3).</summary>
+    private BoundType? BareRejectionChannel(TypeReferenceSyntax written)
+    {
+        if (written.Node.Parent is not { } construct
+            || construct.Parent?.Kind != SyntaxKind.RejectsExpectation
+            || RejectionForms.Resolve(construct) is not { Owner: null } rejection)
+            return null;
+        VerifyRowSyntax? row = null;
+        for (var node = construct.Parent; node is not null; node = node.Parent)
+        {
+            switch (SyntaxView.Of(node))
+            {
+                case VerifyRowSyntax verifyRow:
+                    row ??= verifyRow;
+                    break;
+                case FunctionDeclarationSyntax function:
+                    return RejectionHeads.Judge(rejection, RejectionChannels.Of(function, RejectionDomains), RejectionScope)
+                        is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
+                        ? BindTypeNamedIn(group.Name, group.DeclaringModule)
+                        : null;
+                // A row of facts rejects into the channel of the group that folds its facts, apart from the commands.
+                case TransitionsBlockSyntax block when row is not null && TransitionFacts.SequenceOf(row) is { } sequence:
+                    return TransitionFacts.GroupOf(block, sequence, this, TransitionFacts.UnionsIn(this)) is { } folding
+                        ? WrittenErrorDeclaring(rejection.Variant, TransitionRejections.FactPayloads(folding), lent: null)
+                        : null;
+                case TransitionsBlockSyntax block:
+                    return WrittenErrorDeclaring(
+                        rejection.Variant, TransitionRejections.RejectionPayloads(block), TransitionRejections.LentError(block, this));
+            }
+        }
+        return null;
+    }
+
+    /// <summary>The one error that declares <paramref name="member"/> among those a block's checks name by their
+    /// written owner, and the error it lends. A check that rejects with a value names its error only once the block is
+    /// typed, so it does not count here.</summary>
+    private BoundType? WrittenErrorDeclaring(string member, IEnumerable<SyntaxView> payloads, VariantDomain? lent)
+    {
+        var errors = new List<VariantDomain>();
+        foreach (var error in payloads
+                     .Select(payload => RejectionForms.Resolve(payload) is { Owner: not null } form
+                         ? RejectionForms.WrittenOwner(form, RejectionScope)
+                         : null)
+                     .Append(lent))
+        {
+            if (error is { IsAliasRejection: false } && error.Declares(member) && !errors.Any(known => known.SameAs(error)))
+                errors.Add(error);
+        }
+        return errors is [var only] ? BindTypeNamedIn(only.Name, only.DeclaringModule) : null;
+    }
+
+    /// <summary>The type a predicate subject names: a declared type, or the case of an expected payload.</summary>
+    internal BoundType? BindPredicateSubject(WrittenType subject) =>
+        BindType(subject) ?? (subject.Syntax is { } syntax ? PayloadCaseType(syntax) : null);
+
     public BoundType? BindType(TypeReferenceSyntax type) =>
         _boundTypes.TryGetValue(type.Node, out var bound)
             ? bound

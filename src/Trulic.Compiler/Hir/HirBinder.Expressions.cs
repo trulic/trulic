@@ -318,7 +318,14 @@ internal sealed partial class HirBinder
                         SynthesizedAt = construct.Location,
                         SynthesizedEnd = new SourceLocation(construct.Location.Line, construct.Location.Column + 1),
                     };
-                return new BoundRecord(syntax, type, written, BindFieldInits(construct.Assignments), construct.Bare);
+                var payloadCase = construct.ExpectationItems.Count > 0 && construct.Type is { } caseType
+                    ? _analysis.PayloadCaseType(caseType)
+                    : null;
+                return new BoundRecord(syntax, type, written, BindFieldInits(construct.Assignments), construct.Bare)
+                {
+                    Items = BindPayloadItems(construct.ExpectationItems, payloadCase),
+                    PayloadCase = payloadCase,
+                };
             }
             case SomeExpressionSyntax some:
                 return new BoundSome(syntax, type, some.Value is null ? MissingExpr(some.Location) : BindExpr(some.Value));

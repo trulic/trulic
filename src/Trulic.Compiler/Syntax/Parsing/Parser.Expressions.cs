@@ -1361,6 +1361,8 @@ public sealed partial class Parser
     {
         acceptsPayloadAfterBinder = false;
         var start = Checkpoint();
+        var expectedPayload = _expectedPayloadAt == _pos;
+        _expectedPayloadAt = -1;
         var firstName = Advance();
         var partCount = 1;
 
@@ -1422,13 +1424,14 @@ public sealed partial class Parser
         }
 
         var isMapLiteral = isMapConstructor && typeArgCount > 0;
-        if (LooksLikeConstructorBlock(isMapLiteral))
+        // The braces after an expected case always hold its payload, so an item may open them with a bare predicate.
+        if (LooksLikeConstructorBlock(isMapLiteral) || expectedPayload && Kind == TokenKind.LBrace)
         {
             WrapFrom(start, SyntaxKind.TypeReference);
             OpenAt(start, ExprOrPattern(SyntaxKind.ConstructExpression));
             SkipNewlines();
             var allSimpleBinders = ParseConstructFieldList(
-                isMapLiteral, "to close the constructor", "constructor fields");
+                isMapLiteral, "to close the constructor", "constructor fields", expectedPayload && !isMapLiteral);
             CloseNode();
             return !isMapLiteral && typeArgCount == 0 && partCount == 1 && allSimpleBinders
                 && firstName.Value.Length > 0 && char.IsUpper(firstName.Value[0])
@@ -1474,6 +1477,16 @@ public sealed partial class Parser
         return TokenAt(i).Kind == TokenKind.Colon;
     }
 
+    /// <summary>A one-name <c>Field: value</c> item of an expected payload, which compares the field as a construction
+    /// states it; a path, a comparison, a nested block or a bare predicate is an expectation item instead.</summary>
+    private bool LooksLikePlainField()
+    {
+        if (!IsAnyName(Kind) || Peek().Kind != TokenKind.Colon)
+            return false;
+        var after = NextNonNewlineToken(_pos + 2).Kind;
+        return !IsPatternComparisonOp(after) && after != TokenKind.LBrace;
+    }
+
     private void ParseBareConstruction()
     {
         using var node = Node(ExprOrPattern(SyntaxKind.BareConstructExpression));
@@ -1481,7 +1494,7 @@ public sealed partial class Parser
     }
 
     /// <summary>A constructor's or a record pattern's braced fields, opening at the current <c>{</c>.</summary>
-    private bool ParseConstructFieldList(bool isMap, string closeContext, string itemNoun)
+    private bool ParseConstructFieldList(bool isMap, string closeContext, string itemNoun, bool expectedPayload = false)
     {
         var savedCanFollow = _canFollowWithMatchGuard;
         _canFollowWithMatchGuard = false;
@@ -1491,7 +1504,7 @@ public sealed partial class Parser
             using var node = Node(SyntaxKind.ConstructFieldList);
             Advance(); // {
             SkipNewlines();
-            var allSimpleBinders = ParseConstructFields(isMap);
+            var allSimpleBinders = ParseConstructFields(isMap, expectedPayload);
             SkipNewlines();
             ExpectMemberListClose(TokenKind.RBrace, closeContext, itemNoun);
             return allSimpleBinders;
@@ -1502,7 +1515,7 @@ public sealed partial class Parser
         }
     }
 
-    private bool ParseConstructFields(bool isMap)
+    private bool ParseConstructFields(bool isMap, bool expectedPayload = false)
     {
         var total = 0;
         var mapEntries = 0;
@@ -1517,6 +1530,11 @@ public sealed partial class Parser
             {
                 ParseMapEntry();
                 mapEntries++;
+                allSimpleBinders = false;
+            }
+            else if (expectedPayload && !LooksLikePlainField())
+            {
+                InPatternContext(ParseVerifyPatternItem);
                 allSimpleBinders = false;
             }
             else

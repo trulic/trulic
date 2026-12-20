@@ -186,7 +186,19 @@ internal sealed record BoundTableRow(SyntaxNode Syntax, ImmutableArray<BoundPatt
 
 /// <summary>A construction <c>Type { Field: value }</c>. <see cref="Bare"/> holds when the type is left to the slot.</summary>
 internal sealed record BoundRecord(SyntaxNode Syntax, BoundType? Type, BoundTypeRef Written, ImmutableArray<BoundFieldInit> Fields, bool Bare)
-    : BoundExpr(Syntax, Type);
+    : BoundExpr(Syntax, Type)
+{
+    /// <summary>The <c>is { … }</c> items of an expected event or rejection, checked on the held case after
+    /// <see cref="Fields"/>; empty for every other construction.</summary>
+    public ImmutableArray<BoundExpectationItem> Items { get; init; } = [];
+
+    /// <summary>The case <see cref="Items"/> read, as their subject; null when there are none.</summary>
+    public BoundType? PayloadCase { get; init; }
+
+    /// <summary>The <c>is { … }</c> items of the expected event or rejection <paramref name="expected"/>.</summary>
+    public static ImmutableArray<BoundExpectationItem> ItemsOf(BoundExpr? expected) =>
+        expected is not null && HirBinder.Unwrap(expected) is BoundRecord record ? record.Items : [];
+}
 
 /// <summary>A map literal <c>Map&lt;K, V&gt; { key: value }</c>.</summary>
 internal sealed record BoundMap(SyntaxNode Syntax, BoundType? Type, BoundTypeRef Written, ImmutableArray<BoundFieldInit> Entries)

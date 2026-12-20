@@ -130,7 +130,7 @@ internal sealed partial class HirTyping
                     if (expected.Law is not null) _forallRoots[expected.Law] = (function, block);
                     if (expected.RejectsValue is not null) _forallRoots[expected.RejectsValue] = (function, block);
                     foreach (var emitted in expected.EmitsValues ?? []) _forallRoots[emitted] = (function, block);
-                    foreach (var item in expected.PatternItems ?? [])
+                    foreach (var item in (expected.PatternItems ?? []).Concat(expected.PayloadExpectations.SelectMany(p => p.ExpectationItems)))
                     {
                         if (item.Value is not null) _forallRoots[item] = (function, block);
                         else if (item.Predicate is not null) _forallRoots[item.Predicate] = (function, block);
@@ -310,19 +310,26 @@ internal sealed partial class HirTyping
         }
         if (expected.EmitsValues is not null)
             foreach (var emitted in expected.EmitsValues) Own(emitted);
-        if (expected.PatternItems is null) return;
-        foreach (var item in expected.PatternItems)
+        foreach (var payload in expected.PayloadExpectations)
+            Items(payload.ExpectationItems, payload.Type is { } caseType ? _analysis.PayloadCaseType(caseType) : null);
+        if (expected.PatternItems is not null)
+            Items(expected.PatternItems, result);
+
+        void Items(IReadOnlyList<FieldExpectationSyntax> items, BoundType? subject)
         {
-            if (item.Value is { } itemValue)
+            foreach (var item in items)
             {
-                _typed.RecordFieldOwner(item.Node, result);
-                _variantTests.Add(itemValue);
-                Own(item);
-            }
-            else if (item.Predicate is { } predicate)
-            {
-                Slot(predicate, Boolean(predicate));
-                Own(predicate);
+                if (item.Value is { } itemValue)
+                {
+                    _typed.RecordFieldOwner(item.Node, subject);
+                    _variantTests.Add(itemValue);
+                    Own(item);
+                }
+                else if (item.Predicate is { } predicate)
+                {
+                    Slot(predicate, Boolean(predicate));
+                    Own(predicate);
+                }
             }
         }
     }
@@ -1129,7 +1136,7 @@ internal sealed partial class HirTyping
         _root = root.Node;
         _reach = Walker.Reach(root.Node);
         _subjectMembers = root.PredicateSubject is null ? null : subjectFields;
-        _predicateSubjectType = root.PredicateSubject is null ? null : _analysis.BindType(root.PredicateSubject);
+        _predicateSubjectType = root.PredicateSubject is null ? null : _analysis.BindPredicateSubject(root.PredicateSubject);
         var pins = new Dictionary<LetStatementSyntax, BoundType>();
         var written = new HashSet<LetStatementSyntax>();
         var settled = new HashSet<LetStatementSyntax>();

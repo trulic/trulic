@@ -36,16 +36,7 @@ internal static class DocRowChecks
                 checks.Add(new DocRowCheck("result", DocRowCheckKind.Value));
         }
         foreach (var item in expected.PatternItems ?? [])
-        {
-            if (item.Field is { } field)
-                Expand(Path("result", field.Path), field.Value.Type, analysis, checks, 0);
-            else if (item.BoundPath is { } bound)
-                checks.Add(new DocRowCheck(Path("result", bound), DocRowCheckKind.Predicate));
-            else if (item.WrittenSyntax?.Nested is not null && item.Predicate is { } nested)
-                Nested(nested, analysis, checks);
-            else
-                checks.Add(new DocRowCheck("result", DocRowCheckKind.Predicate));
-        }
+            Item(item, "result", analysis, checks);
         if (expected.Emits is { } emits)
         {
             checks.Add(new DocRowCheck("events", DocRowCheckKind.Events));
@@ -61,9 +52,22 @@ internal static class DocRowChecks
 
     private static string Path(string root, IEnumerable<string> path) => string.Join(".", path.Prepend(root));
 
+    /// <summary>The checks of one <c>is { … }</c> item on the value <paramref name="root"/> names.</summary>
+    private static void Item(BoundExpectationItem item, string root, ModuleAnalysis analysis, List<DocRowCheck> checks)
+    {
+        if (item.Field is { } field)
+            Expand(Path(root, field.Path), field.Value.Type, analysis, checks, 0);
+        else if (item.BoundPath is { } bound)
+            checks.Add(new DocRowCheck(Path(root, bound), DocRowCheckKind.Predicate));
+        else if (item.WrittenSyntax?.Nested is not null && item.Predicate is { } nested)
+            Nested(nested, root, analysis, checks);
+        else
+            checks.Add(new DocRowCheck(root, DocRowCheckKind.Predicate));
+    }
+
     /// <summary>The checks of a nested item <c>F: { G: v, H: &gt; 0 }</c>, which the binder writes as a conjunction of
     /// comparisons.</summary>
-    private static void Nested(BoundExpr conjunction, ModuleAnalysis analysis, List<DocRowCheck> checks)
+    private static void Nested(BoundExpr conjunction, string root, ModuleAnalysis analysis, List<DocRowCheck> checks)
     {
         foreach (var node in HirWalk.DescendantsAndSelf(conjunction).OfType<BoundExpr>())
         {
@@ -74,13 +78,14 @@ internal static class DocRowChecks
                 if (SyntaxView.Of(parent) is FieldExpectationSyntax { Path: { } outer })
                     path.InsertRange(0, outer);
             if (item.Value is not null && node is BoundBinary { Operator: "==" } binary)
-                Expand(Path("result", path), binary.Right.Type, analysis, checks, 0);
+                Expand(Path(root, path), binary.Right.Type, analysis, checks, 0);
             else if (item.Value is null)
-                checks.Add(new DocRowCheck(Path("result", path), DocRowCheckKind.Predicate));
+                checks.Add(new DocRowCheck(Path(root, path), DocRowCheckKind.Predicate));
         }
     }
 
-    /// <summary>The payload fields an event or a rejection names: each compared under its declared equality.</summary>
+    /// <summary>The payload fields an event or a rejection names, each compared under its declared equality, then its
+    /// <c>is { … }</c> items.</summary>
     private static void Payload(BoundExpr head, string root, ModuleAnalysis analysis, List<DocRowCheck> checks)
     {
         switch (HirBinder.Unwrap(head))
@@ -88,6 +93,8 @@ internal static class DocRowChecks
             case BoundRecord record:
                 foreach (var stated in record.Fields)
                     Expand(Path(root, stated.Path), stated.Value.Type, analysis, checks, 0);
+                foreach (var item in record.Items)
+                    Item(item, root, analysis, checks);
                 break;
             case BoundCall { Target: BoundVariantSymbol variant, Arguments: [var only] }:
                 var fields = analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name);

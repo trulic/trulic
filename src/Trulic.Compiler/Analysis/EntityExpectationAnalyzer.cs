@@ -33,10 +33,10 @@ internal static class EntityExpectationAnalyzer
         }
     }
 
-    /// <summary>Where an ignored field sits: the row's result, at <see cref="Path"/> from it, or a payload, which a
-    /// pattern does not reach. <see cref="Reachable"/> holds while the path runs through record fields only, so an
-    /// <c>is { … }</c> pattern can name it.</summary>
-    private sealed record Site(string Kind, ImmutableArray<string> Path, bool Reachable)
+    /// <summary>Where an ignored field sits: the row's result, or the payload of the expected case <see cref="Case"/>,
+    /// at <see cref="Path"/> from it. <see cref="Reachable"/> holds while the path runs through record fields only, so
+    /// an <c>is { … }</c> item can name it.</summary>
+    private sealed record Site(string Kind, ImmutableArray<string> Path, bool Reachable, string? Case = null)
     {
         public bool Payload => Kind is "event" or "rejection";
 
@@ -66,15 +66,11 @@ internal static class EntityExpectationAnalyzer
                         foreach (var ignored in Walk(nested.Right, new Site("result", NestedPath(nested.Syntax, path), true), analysis))
                             found.Add((ignored, null));
         }
-        var index = 0;
         foreach (var emitted in expected.Emits ?? [])
-        {
-            foreach (var ignored in Payload(emitted, new Site("event", [$"events[{index}]"], false), analysis))
+            foreach (var ignored in Payload(emitted, "event", analysis))
                 found.Add((ignored, null));
-            index++;
-        }
         if (expected.Rejects is { } rejects)
-            foreach (var ignored in Payload(rejects, new Site("rejection", [], false), analysis))
+            foreach (var ignored in Payload(rejects, "rejection", analysis))
                 found.Add((ignored, null));
 
         foreach (var (ignored, root) in found)
@@ -92,24 +88,32 @@ internal static class EntityExpectationAnalyzer
         return [.. path];
     }
 
-    /// <summary>The fields an event or a rejection payload writes: its own fields are compared as the payload names
-    /// them, and each value is walked for the entities it writes.</summary>
-    private static IEnumerable<Ignored> Payload(BoundExpr head, Site site, ModuleAnalysis analysis)
+    /// <summary>The fields an event or a rejection payload writes: its own fields and its <c>is { … }</c> items are
+    /// compared as the payload names them, and each value is walked for the entities it writes.</summary>
+    private static IEnumerable<Ignored> Payload(BoundExpr head, string kind, ModuleAnalysis analysis)
     {
         switch (HirBinder.Unwrap(head))
         {
             case BoundRecord record when !IsEntity(record.Type, analysis, out _):
-                foreach (var field in record.Fields)
+            {
+                var site = new Site(kind, [], true, record.Written.Spelling);
+                foreach (var field in record.Fields.Concat(record.Items.Select(item => item.Field).OfType<BoundFieldInit>()))
                     foreach (var ignored in Walk(field.Value, site.Into(string.Join(".", field.Path)), analysis))
                         yield return ignored;
                 break;
+            }
             case BoundCall { Target: BoundVariantSymbol variant } call:
-                foreach (var argument in call.Arguments)
-                    foreach (var ignored in Walk(argument, site, analysis))
+            {
+                var site = new Site(kind, [], true, SyntaxSpelling.Spell(call.Callee.Syntax));
+                var declared = analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name);
+                for (var i = 0; i < call.Arguments.Length; i++)
+                    foreach (var ignored in Walk(
+                        call.Arguments[i], declared is not null && i < declared.Count ? site.Into(declared[i].Name) : site.Contained(), analysis))
                         yield return ignored;
                 break;
+            }
             default:
-                foreach (var ignored in Walk(head, site, analysis))
+                foreach (var ignored in Walk(head, new Site(kind, [], false), analysis))
                     yield return ignored;
                 break;
         }
@@ -260,8 +264,9 @@ internal static class EntityExpectationAnalyzer
         var first = ignored.Fields[0];
         var byIdentity = $"name an example of `{ignored.Entity}` to compare by identity alone";
         string help;
-        if (site.Payload)
-            help = $"a payload cannot check a field of `{ignored.Entity}` yet (#1861); {byIdentity}";
+        if (site is { Payload: true, Reachable: true, Case: { } expectedCase })
+            help = $"check the field in the payload's braces, as in `{expectedCase} {{ {string.Join(".", site.Path.Append(first.Field))}: {first.Value} }}`; "
+                + $"check only {identity} there, or {byIdentity}";
         else if (site.Reachable)
             help = $"check the field with a pattern, as in `is {{ {string.Join(".", site.Path.Append(first.Field))}: {first.Value} }}`; "
                 + $"check only {identity} in the pattern, or {byIdentity}";

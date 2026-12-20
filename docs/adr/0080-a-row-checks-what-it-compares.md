@@ -45,8 +45,7 @@ A reader of the guide could not tell which fields a row compared.
    but that states no `emits`, says that its events are not checked. The list holds paths only, so it shows no
    protected value.
 
-A pattern inside an event or a rejection payload is the next step (#1861). Until then, the help for a payload
-field names an example to compare by identity.
+A pattern inside an event or a rejection payload follows in [ADR-0087](0087-a-payload-holds-pattern-items.md).
 
 This rests on one assumption: an author who writes a field in an expected entity value means to check that field.
 

@@ -128,6 +128,7 @@ internal static class DocRowDisclosure
                 foreach (var field in record.Fields)
                     if (fields.Hides(recordCase, field.Path[0]))
                         hidden.Add(field.Value.Syntax);
+                HidePayloadItems(record, recordCase, caseName, fields, analysis, hidden);
                 break;
             case BoundCall { Target: BoundVariantSymbol variant } call
                 when TaintAnalyzer.PayloadCaseKey(variant.Owner, variant.Name) is { } callCase:
@@ -146,6 +147,30 @@ internal static class DocRowDisclosure
             default:
                 hidden.Add(value.Syntax);
                 break;
+        }
+    }
+
+    /// <summary>Adds the <c>is { … }</c> items of <paramref name="record"/> that test a hidden field. An item that names
+    /// no field may read any of them, so it is hidden when the case hides one.</summary>
+    private static void HidePayloadItems(
+        BoundRecord record, string recordCase, string caseName, TaintAnalyzer.HiddenPayloadFields fields, ModuleAnalysis analysis,
+        HashSet<SyntaxNode> hidden)
+    {
+        if (record.Items.IsEmpty)
+            return;
+        var anyHidden = (record.PayloadCase is { } payloadCase && analysis.UnionOfCase(payloadCase) is { } union
+                ? analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.PayloadFieldNames(caseName)
+                : null) is not { } declared
+            || declared.Any(name => fields.Hides(recordCase, name));
+        foreach (var item in record.Items)
+        {
+            var head = item.Field is { Path: [var first, ..] } ? first : item.WrittenSyntax?.Path is [var written, ..] ? written : null;
+            if (head is null ? !anyHidden : !fields.Hides(recordCase, head))
+                continue;
+            if (item.Field is { } stated)
+                hidden.Add(stated.Value.Syntax);
+            else if (item.Predicate is { } predicate)
+                hidden.Add(predicate.Syntax);
         }
     }
 

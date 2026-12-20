@@ -59,6 +59,9 @@ internal static class SyntaxSpelling
     /// <summary>Leaves the field that the matching <see cref="EnterField"/> entered.</summary>
     private sealed record LeaveField(int Count);
 
+    /// <summary>Starts or ends an item that the writer spells as written, with its colon and braces.</summary>
+    private sealed record AsWritten(bool Enter);
+
     /// <summary>Writes a node from an explicit stack of work: text to append, a node to expand, or a field to enter
     /// or leave. Expanding a node adds its parts to the stack in order, so a chain never recurses. The path of the
     /// field is one buffer of names, written out only where a comparison reads it.</summary>
@@ -68,6 +71,7 @@ internal static class SyntaxSpelling
         private readonly Stack<object> _work = new();
         private readonly List<object> _parts = [];
         private readonly List<string> _fieldPath = fieldPath;
+        private int _asWritten;
 
         public string Write(SyntaxNode root)
         {
@@ -84,6 +88,9 @@ internal static class SyntaxSpelling
                         break;
                     case LeaveField leave:
                         _fieldPath.RemoveRange(_fieldPath.Count - leave.Count, leave.Count);
+                        break;
+                    case AsWritten written:
+                        _asWritten += written.Enter ? 1 : -1;
                         break;
                     case var node:
                         _parts.Clear();
@@ -150,12 +157,29 @@ internal static class SyntaxSpelling
                     // The Ast compares a made-up `_` subject.
                     Binary(null, comparison.Operator, comparison.Right?.Node, leftText: "_");
                     break;
+                case FieldComparisonExpectationSyntax comparison when _asWritten > 0:
+                    Add(comparison.Operator + " ");
+                    Add(comparison.Right);
+                    break;
                 case FieldComparisonExpectationSyntax comparison:
                     // The Ast compares a made-up read of the field the expectation names.
                     Binary(null, comparison.Operator, comparison.Right?.Node, leftText: FieldPath([]));
                     break;
+                case FieldExpectationSyntax field when _asWritten > 0 || field.Node.Parent?.Kind == SyntaxKind.ConstructFieldList:
+                    WrittenFieldExpectation(field);
+                    break;
                 case FieldExpectationSyntax field:
                     FieldExpectation(field);
+                    break;
+                case NestedFieldExpectationSyntax nested when _asWritten > 0:
+                    Add("{ ");
+                    for (var i = 0; i < nested.Items.Count; i++)
+                    {
+                        if (i > 0)
+                            Add(", ");
+                        Add(nested.Items[i]);
+                    }
+                    Add(" }");
                     break;
                 case NestedFieldExpectationSyntax nested:
                     // The Ast keeps a sole item as it is, and joins more with made-up `&&`s, the first item
@@ -213,7 +237,7 @@ internal static class SyntaxSpelling
                     Add(" }");
                     break;
                 case ConstructExpressionSyntax construct:
-                    Construct(construct.Type, construct.Assignments);
+                    Construct(construct.Type, construct.Entries);
                     break;
                 case RecordPatternSyntax record:
                     Construct(record.Type, record.Fields);
@@ -370,6 +394,21 @@ internal static class SyntaxSpelling
                 Add(predicate);
                 _parts.Add(new LeaveField(names.Count));
             }
+        }
+
+        // An item in the braces of an expected payload, spelled as the author writes it, so that the text compiles
+        // back to the same item.
+        private void WrittenFieldExpectation(FieldExpectationSyntax field)
+        {
+            _parts.Add(new AsWritten(Enter: true));
+            if (field.Path is { } names)
+            {
+                Add(string.Join(".", names));
+                Add(": ");
+            }
+            Add(field.Value);
+            Add(field.Predicate);
+            _parts.Add(new AsWritten(Enter: false));
         }
 
         // The field a comparison reads: the fields entered so far, then the names of its own item.

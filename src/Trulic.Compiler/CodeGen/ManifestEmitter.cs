@@ -774,11 +774,15 @@ internal sealed class ManifestEmitSession
     // ---------------------------------------------------------------- is { … }
 
     /// <remarks>With <paramref name="more"/>, a mismatch fails the row and returns, and a match falls through.</remarks>
+    /// <param name="tag">Names this check's locals apart from another check's in the same row.</param>
+    /// <param name="at">Leads the mismatch label, such as <c>events[0].</c>.</param>
     private void EmitPatternItems(
-        ImmutableArray<CoreExpectationItem> items, ImmutableArray<BoundExpectationItem> written, string subject, bool more = false)
+        ImmutableArray<CoreExpectationItem> items, ImmutableArray<BoundExpectationItem> written, string subject, bool more = false,
+        string tag = "", string at = "")
     {
         using var named = Expressions.ReadingSubject(subject);
-        Line("string? __mismatch = null;");
+        var mismatch = $"__mismatch{tag}";
+        Line($"string? {mismatch} = null;");
         for (var index = 0; index < items.Length; index++)
         {
             var item = items[index];
@@ -787,15 +791,15 @@ internal sealed class ManifestEmitSession
             {
                 var label = string.Join(".", item.Path);
                 var fieldType = read.Type;
-                var expectation = ExpectationOf(value, writtenItem?.ValueSpelling, fieldType, $"__patExp{index}");
+                var expectation = ExpectationOf(value, writtenItem?.ValueSpelling, fieldType, $"__patExp{tag}{index}");
                 var expectedCode = expectation.Raw;
                 string? refused = null;
                 if (expectation.Lifts)
                 {
-                    expectedCode = $"__patExp{index}";
+                    expectedCode = $"__patExp{tag}{index}";
                     refused = EmitExpectationLocal(expectedCode, expectation);
                 }
-                var actual = ComparisonActual(Value(read), fieldType, expectation, $"__patActual{index}");
+                var actual = ComparisonActual(Value(read), fieldType, expectation, $"__patActual{tag}{index}");
                 var declared = expectation.ComparisonType ?? fieldType;
                 var castType = expectation.ComparisonType is { } common ? Common.ResolveType(common) : LiteralCastType(value, fieldType);
                 string actualCast, expectedCast;
@@ -809,29 +813,29 @@ internal sealed class ManifestEmitSession
                     actualCast = $"(object?){actual}";
                     expectedCast = OrRaw(refused, $"(object?){expectedCode}", $"(object?){expectedCode}Raw");
                 }
-                Line($"if (__mismatch is null && !{CommonEmitter.RuntimeEquality}.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))");
+                Line($"if ({mismatch} is null && !{CommonEmitter.RuntimeEquality}.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))");
                 using (_w.Indent())
-                    Line($"__mismatch = \"{Escape(label)}\";");
+                    Line($"{mismatch} = \"{Escape(at + label)}\";");
             }
             else if (item.Predicate is { } predicate)
             {
                 var label = writtenItem?.PredicateSpelling ?? string.Join(".", item.Path);
-                Line($"if (__mismatch is null && !({Value(predicate)}))");
+                Line($"if ({mismatch} is null && !({Value(predicate)}))");
                 using (_w.Indent())
-                    Line($"__mismatch = \"{Escape(label)}\";");
+                    Line($"{mismatch} = \"{Escape(at + label)}\";");
             }
         }
         if (more)
         {
-            using (Open("if (__mismatch is not null)"))
+            using (Open($"if ({mismatch} is not null)"))
             {
-                Line("ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
+                Line($"ctx.Fail($\"mismatch at {{{mismatch}}}\", \"<pattern>\");");
                 Line("return;");
             }
             return;
         }
-        Line("if (__mismatch is null) ctx.Pass();");
-        Line("else ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
+        Line($"if ({mismatch} is null) ctx.Pass();");
+        Line($"else ctx.Fail($\"mismatch at {{{mismatch}}}\", \"<pattern>\");");
     }
 
     // ---------------------------------------------------------------- emits
@@ -894,9 +898,10 @@ internal sealed class ManifestEmitSession
                 Line("return;");
             }
 
+            var eventItems = events[i] is CoreCaseConstruct { Items: var written } ? written : [];
             if (emitted.Held is { } held)
             {
-                if (emitted.Stated is not [{ } whole])
+                if (emitted.Stated is not [{ } whole] || !eventItems.IsEmpty)
                 {
                     Line($"ctx.Unverified(\"{Escape($"the `emits` expectation {i + 1} names a type case without the one value it holds")}\");");
                     Line("return;");
@@ -916,6 +921,8 @@ internal sealed class ManifestEmitSession
                 EmitPayloadFieldCheck(
                     $"__evt{i}.{CSharpSpelling.EscapeCSharpIdentifier(name)}", stated.Value, fieldType, $"__evtExp{i}_{f}", $"events[{i}].{name}");
             }
+            if (!eventItems.IsEmpty)
+                EmitPatternItems(eventItems, BoundRecord.ItemsOf(expected.Emits?[i]), $"__evt{i}", more: true, $"Evt{i}_", $"events[{i}].");
         }
 
         Line("ctx.Pass();");
@@ -1017,7 +1024,13 @@ internal sealed class ManifestEmitSession
         return items;
     }
 
-    private void EmitPayloadChecks(List<(string Field, CoreExpr Value)>? payload, VariantDomain domain, string variant, string module)
+    /// <summary>The <c>is { … }</c> items of the expected rejection <paramref name="rejects"/>.</summary>
+    private static ImmutableArray<CoreExpectationItem> RejectionItems(CoreExpr rejects) =>
+        rejects is CoreCaseConstruct { Items: var items } ? items : [];
+
+    private void EmitPayloadChecks(
+        List<(string Field, CoreExpr Value)>? payload, VariantDomain domain, string variant, string module, BoundExpectation written,
+        CoreExpr rejects)
     {
         if (payload is null)
             return;
@@ -1027,6 +1040,8 @@ internal sealed class ManifestEmitSession
             EmitPayloadFieldCheck(
                 $"__rejected.{field}", value, _analysis.PayloadFieldTypeIn(domain, variant, field, module), $"__rejExp{i}", $"{variant}.{field}");
         }
+        if (RejectionItems(rejects) is { IsEmpty: false } items)
+            EmitPatternItems(items, BoundRecord.ItemsOf(written.Rejects), "__rejected", more: true, "Rej", $"{variant}.");
     }
 
     private void EmitRejectsCheck(
@@ -1054,14 +1069,14 @@ internal sealed class ManifestEmitSession
         var form = target.Form;
         var domain = target.Domain!;
         var payload = PayloadItems(form, domain, rejects);
-        var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
+        var binding = payload is { Count: > 0 } || !RejectionItems(rejects).IsEmpty ? " __rejected" : string.Empty;
         var qualified = $"{Common.ResolveDeclaredTypeName(domain.DeclaringModule!, domain.Name)}.{form.Variant}";
         using (Open($"if ({errorAccess} is not {CommonEmitter.VariantBackingType(qualified)}{binding})"))
         {
             Line($"ctx.Fail({ActualRejection(errorAccess)}, \"{Escape(form.Variant)}\");");
             Line("return;");
         }
-        EmitPayloadChecks(payload, domain, form.Variant, domain.DeclaringModule!);
+        EmitPayloadChecks(payload, domain, form.Variant, domain.DeclaringModule!, written, rejects);
         Line("ctx.Pass();");
     }
 
@@ -1081,19 +1096,19 @@ internal sealed class ManifestEmitSession
             Line($"ctx.Fail(({ActualRejection("__result.Error")}), \"{Escape(form.Spelling)}\", \"{Escape(message)}\");");
             return;
         }
-        EmitResolvedRejectionCheck(form, kind, rejects, errorAccess);
+        EmitResolvedRejectionCheck(written, form, kind, rejects, errorAccess);
     }
 
-    private void EmitResolvedRejectionCheck(RejectionForm form, RejectionKind kind, CoreExpr rejects, string errorAccess)
+    private void EmitResolvedRejectionCheck(BoundExpectation written, RejectionForm form, RejectionKind kind, CoreExpr rejects, string errorAccess)
     {
         var payload = PayloadItems(form, kind.Group, rejects);
-        var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
+        var binding = payload is { Count: > 0 } || !RejectionItems(rejects).IsEmpty ? " __rejected" : string.Empty;
         using (Open($"if ({errorAccess} is not {Expressions.KindPatternType(kind)}{binding})"))
         {
             Line($"ctx.Fail(({errorAccess})?.GetType().Name ?? \"<null>\", \"{Escape(form.Variant)}\");");
             Line("return;");
         }
-        EmitPayloadChecks(payload, kind.Group, form.Variant, kind.Group.DeclaringModule ?? _analysis.Module.Name);
+        EmitPayloadChecks(payload, kind.Group, form.Variant, kind.Group.DeclaringModule ?? _analysis.Module.Name, written, rejects);
         Line("ctx.Pass();");
     }
 

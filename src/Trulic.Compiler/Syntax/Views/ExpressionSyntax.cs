@@ -262,6 +262,7 @@ public sealed class ListExpressionSyntax : ExpressionSyntax
 public sealed class ConstructExpressionSyntax : ExpressionSyntax
 {
     private IReadOnlyList<FieldAssignmentSyntax>? _assignments;
+    private IReadOnlyList<FieldExpectationSyntax>? _expectationItems;
 
     internal ConstructExpressionSyntax(SyntaxNode node) : base(node) { }
 
@@ -271,6 +272,15 @@ public sealed class ConstructExpressionSyntax : ExpressionSyntax
 
     public IReadOnlyList<FieldAssignmentSyntax> Assignments =>
         _assignments ??= [.. ItemsOf(SyntaxKind.ConstructFieldList).OfType<FieldAssignmentSyntax>()];
+
+    /// <summary>The <c>is { … }</c> items in the braces of an expected event or rejection, such as
+    /// <c>Bill.Paid: false</c>; empty everywhere else. A plain <c>Field: value</c> stays in <see cref="Assignments"/>.</summary>
+    public IReadOnlyList<FieldExpectationSyntax> ExpectationItems =>
+        _expectationItems ??= [.. ItemsOf(SyntaxKind.ConstructFieldList).OfType<FieldExpectationSyntax>()];
+
+    /// <summary>Every item in the braces, in written order: the <see cref="Assignments"/> and the
+    /// <see cref="ExpectationItems"/>.</summary>
+    public IReadOnlyList<SyntaxView> Entries => ItemsOf(SyntaxKind.ConstructFieldList);
 
     public bool TrailingComma => Child(SyntaxKind.ConstructFieldList) is { } list && TrailingCommaBefore(list, TokenKind.RBrace);
 

@@ -430,6 +430,9 @@ public static partial class LogicHasher
                     Node(record.Written);
                     Nodes(record.Fields);
                     _out.Flag(record.Bare);
+                    // Only an expected payload holds items; any other record keeps the hash of an earlier build.
+                    if (!record.Items.IsEmpty)
+                        Nodes(record.Items);
                     break;
                 case BoundMap map:
                     _out.Open("construct");

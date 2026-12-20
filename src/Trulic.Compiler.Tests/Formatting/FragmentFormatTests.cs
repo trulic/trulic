@@ -85,6 +85,9 @@ public class FragmentFormatTests
                 case SyntaxKind.Block:
                     yield return new("block", node, FragmentKind.Block);
                     break;
+                // Pattern items make an expected payload a part of its row, which the row fragment lays out.
+                case SyntaxKind.ConstructExpression when SyntaxView.Of(node) is ConstructExpressionSyntax { ExpectationItems.Count: > 0 }:
+                    break;
                 default:
                     if (IsExpressionKind(node.Kind))
                         yield return new("expression", node, FragmentKind.Expression);

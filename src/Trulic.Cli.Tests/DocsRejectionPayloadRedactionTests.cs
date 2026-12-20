@@ -246,6 +246,19 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
             (token: "KEY6660027", code: "PUB6660009") == 10
           }
         }
+
+        pure Gatekeep(token: @Secret String, n: Integer): Integer
+          rejects Bad.Pair
+          check n > 0 rejects Bad.Pair { Code: token, N: n }
+        {
+          return 1
+
+          verify "items" {
+            ("KEY6660028", 0) rejects Bad.Pair { N: <= 0, Code: != "KEY6660029" }
+            ("KEY6660030", 0) rejects Bad.Pair { Code.Length: 10 }
+            ("KEY6660031", 1) == 1
+          }
+        }
         """;
 
     private static readonly string[] Protected =
@@ -253,7 +266,7 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
         "KEY6660001", "KEY6660002", "KEY6660004", "KEY6660006", "KEY6660007", "KEY6660008", "KEY6660011", "KEY6660013",
         "KEY6660014", "K61", "KEY6660015", "KEY6660016", "K62", "KEY6660017", "KEY6660018", "KEY6660019", "KEY6660020",
         "KEY6660021", "KEY6660022", "KEY6660023",
-        "KEY6660025", "KEY6660026", "K64", "KEY6660027",
+        "KEY6660025", "KEY6660026", "K64", "KEY6660027", "KEY6660028", "KEY6660029", "KEY6660030",
     ];
 
     public DocsRejectionPayloadRedactionTests()
@@ -300,6 +313,8 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
                 "`(token: [redacted], code: \"PUB6660006\", open: false)` rejects Bad.Pair { Code: \"PUB6660006\", N: 2 } _[verified]_",
                 "`(token: [redacted], code: \"PUB6660008\", n: 0)` rejects Bad.Leak([redacted]) _[verified]_",
                 "`(token: [redacted], code: \"PUB6660009\")` rejects Size.Short([redacted]) _[verified]_",
+                "`([redacted], 0)` rejects Bad.Pair { N: <= 0, Code: [redacted] } _[verified]_",
+                "`([redacted], 0)` rejects Bad.Pair { Code.Length: [redacted] } _[verified]_",
             ],
             markdown.Split('\n')
                 .Where(line => line.StartsWith("  - ", StringComparison.Ordinal) && line.Contains("` rejects ", StringComparison.Ordinal))

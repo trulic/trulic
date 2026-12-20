@@ -57,6 +57,10 @@ public sealed partial class Parser
 
     private int _verifyBlockDepth;
 
+    // The token where an expected event or rejection starts: the braces of the case written there hold expectation
+    // items, as an `is { … }` does. -1 outside such a value.
+    private int _expectedPayloadAt = -1;
+
     private string? _bindingPatternRole;
 
     private int _lastErrorPos = -1;

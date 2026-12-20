@@ -463,6 +463,14 @@ internal sealed record BoundExpectation(
     /// row. A law has no inputs and no compared value.</summary>
     public BoundExpr? Law { get; init; }
 
+    /// <summary>The expected rejection and events whose braces hold <c>is { … }</c> items.</summary>
+    public IEnumerable<BoundRecord> ExpectedPayloads =>
+        (Rejects is { } rejects ? [rejects] : Enumerable.Empty<BoundExpr>())
+            .Concat(Emits ?? [])
+            .Select(HirBinder.Unwrap)
+            .OfType<BoundRecord>()
+            .Where(record => !record.Items.IsEmpty);
+
     /// <summary>The rejection a <c>rejects</c> expectation names, or null when it names none.</summary>
     public RejectionForm? RejectsForm => Rejects is { } rejects ? RejectionForms.Resolve(rejects) : null;
 

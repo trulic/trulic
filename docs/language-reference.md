@@ -3255,11 +3255,13 @@ event (§7.5) both follow. A PATTERN over a variant builds nothing either, but i
 not partial: it names each field, and writes `Field: _` for a field it does not
 read (`TRULIC2070` names the pattern and that spelling), so adding a field to the
 variant flags every by-name pattern over it. What being partial does NOT license, on either
-surface: a field the variant does not declare and a path through a field
-(`Info.Code: 7`) are `TRULIC2070`, in the same words, and a field named twice
-is `TRULIC2036`, as in every list of field names (§5.6), because the run pairs
-each written field with one declared field — a condition it cannot pair would
-be dropped in silence while the row still reported a verdict.
+surface: a plain field the variant does not declare is `TRULIC2070`, in the same
+words, and a field named twice is `TRULIC2036`, as in every list of field names
+(§5.6), because the run pairs each written field with one declared field — a
+condition it cannot pair would be dropped in silence while the row still
+reported a verdict. A path through a field (`Info.Code: 7`), a comparison
+(`Code: > 7`) or a nested block in those braces is an `is { … }` item, which the
+row checks on the case it holds (§6.1.3).
 
 **A type and a function or an entry of one name.** A `type`, `shape`,
 `entity`, `union`, `error` or `enum` may share its name with a function or a
@@ -8808,8 +8810,9 @@ does not compare is **`TRULIC2222`**. A condition or a call argument in the
 expected value is not compared, so the compiler does not report it. To check
 the field, name it in a pattern, `is { Paid: true }`, or read it through
 `it(…)` in a predicate (§6.3.1). To compare by identity on purpose, name an
-example of the entity, or check only its identity fields in a pattern. A
-pattern does not reach into an event or a rejection payload yet. For a `==` row whose expected
+example of the entity, or check only its identity fields in a pattern. In an
+event or a rejection payload, name the field in the payload's braces,
+`rejects Late { Bill.Paid: true }` (§6.1.3). For a `==` row whose expected
 value constructs the function's own entity result and writes every identity
 field, the editor offers an opt-in action that writes `is { … }` with the
 same fields.
@@ -8912,6 +8915,7 @@ Alias construction rejections follow [§6.1.4](#614-alias-construction-verificat
 | Qualified member | `(11) rejects LimitError.TooBig` | the same claim, with the error type written out |
 | Positional payload | `(11) rejects TooBig(10)` | `TooBig`, and its payload field equals `10` |
 | Braced payload | `(11) rejects TooBig { Max: 10 }` | `TooBig`, and its `Max` field equals `10` |
+| Payload pattern | `(11) rejects TooBig { Max: >= 10 }` | `TooBig`, and its `Max` field is at least `10` |
 
 ```trulic emit
 module Docs.Verify.Limit
@@ -8957,6 +8961,19 @@ must match, so it owes no field it does not name. A braced payload that names
 NO field — `rejects TooBig { }` — states the member alone, and a field named
 twice is refused, because an expectation states one value per field.
 
+**A pattern in the braces (#1861).** The braces of an expected rejection or
+event also hold the items of an `is { … }` pattern (§6.3.1), which read the
+case the call produced: a path (`Holder.Label: "main"`), a comparison chain
+(`Max: >= 10`), a nested block (`Holder: { Label: "main" }`) and a bare
+predicate over the payload's fields. So a row checks a field of an entity
+payload by naming it. A plain `Field: value` keeps its declared equality. The
+row checks the member first, then each plain field, then each item, so an item
+never reads another member's payload. An item follows the rules of §6.3.1: a
+name the payload does not hold is `TRULIC2010` or `TRULIC2002`, a colon-less
+comparison of a field is `TRULIC2068`, and a predicate that reads no field of
+the payload is `TRULIC2215`. A failing item reports the site
+`<Member>.<path>` for a rejection and `events[i].<path>` for an event.
+
 Declared equality is the whole rule, so an ENTITY payload compares by identity
 (§3.7.5, ADR-0021). A row that names one example passes against a different
 example with the same identity, and says nothing about the other fields. The
@@ -8973,7 +8990,7 @@ rejection channel. Analysis refuses these rows:
 | --- | --- |
 | An owner no visible declaration names, or one behind a qualifier the module does not bind | **TRULIC2001** |
 | A member the channel does not carry | **TRULIC3004** |
-| A payload field the member does not declare, or reaches through by a path | **TRULIC2070** |
+| A plain payload field the member does not declare | **TRULIC2070** |
 | A payload field named twice | **TRULIC2036** |
 | A member applied to more than one argument list — `TooBig(9)(10)` | **TRULIC2070** |
 | A positional payload over a member of two or more fields | **TRULIC2067** |
@@ -9040,6 +9057,8 @@ pure Clamp(n: Integer): Integer
     // `Renamed` differs from the rejected `Main` in `Label` only, and an
     // entity compares by identity — so this row holds.
     (11) rejects TooBig { Holder: Account.Renamed }
+    // An item names the field the identity leaves out, so this row checks it.
+    (11) rejects TooBig { Max: >= 10, Holder.Label: "main" }
   }
 }
 ```
@@ -9173,7 +9192,9 @@ nothing: `TRULIC2188`.
 An expectation must read the result. An `is { }` with no item, and a predicate
 item that reads no field or member of the result and applies no `it(…)`
 (`is { true }`, `is { 2 > 1 }`), check nothing: **`TRULIC2215`** at the empty
-pattern or at the item. The rule reads how the item is written; it does not
+pattern or at the item. The same items in the braces of an expected event or
+rejection read its payload (§6.1.3), and a predicate there that reads no field
+of the payload is `TRULIC2215` too. The rule reads how the item is written; it does not
 try to prove that a predicate can fail. A value expectation such as `== 0`,
 a field item, an `emits` list and a `rejects` row keep their meaning.
 
@@ -10397,12 +10418,14 @@ verify "Order Submission" {
   states which fields must match, so it owes no field it does not name — the
   rule §3.5.1 states and a `rejects` payload follows too (§6.1.3). Each field it
   does name is compared under that field's declared equality (§3.7.5)
-- **What it may still not do**: name a field the event does not declare, name one
-  field twice, or reach through a field by a path (`Info.Code: 7`). An
-  expectation states one value per declared field; a condition the run cannot
-  pair with one field would be dropped in silence while the row still reported a
-  verdict. All three are **TRULIC2070**, in the same words a `rejects` payload
-  draws them (§6.1.3)
+- **Payload Pattern**: the braces also hold the items of an `is { … }` pattern,
+  `emits [OrderEvent.Paid { Amount: > 0, Order.Id: 7 }]`, which read the event the
+  call emitted, after its case and its plain fields (§6.1.3, #1861)
+- **What it may still not do**: name a plain field the event does not declare
+  (**TRULIC2070**) or name one field twice (**TRULIC2036**), in the same words a
+  `rejects` payload draws them (§6.1.3). An expectation states one value per
+  declared field; a condition the run cannot pair with one field would be
+  dropped in silence while the row still reported a verdict
 - **Empty Events**: `emits []` asserts no events were emitted
 - **Combined Assertions**: a success row checks its result with `==`, another
   comparison or `is { … }`, then its events with `emits [...]`. The row fails
@@ -10812,7 +10835,10 @@ non-configurable policy:
   function puts one in its payload, the guide hides every payload field of
   each expected event, or of each error that such a call raises. The
   evidence of a private function hides the same fields in the rejection
-  that a run observed.
+  that a run observed. A pattern item that reads a tagged field hides its
+  condition, as a `check` condition does, in a result pattern and in an
+  expected payload. In a payload the item keeps its path:
+  `Bill.Token: != "…"` shows `Bill.Token: [redacted]`.
   The same rule applies to checks,
   caller quotes, search and failed builds. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
   A module constant follows the same rule, and so does a constant whose value

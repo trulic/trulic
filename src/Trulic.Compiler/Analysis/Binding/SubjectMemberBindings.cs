@@ -14,15 +14,29 @@ internal sealed class SubjectMemberBindings
     /// <summary>The members a predicate over <paramref name="subject"/> reads by name, each at its type.</summary>
     public static IReadOnlyDictionary<string, ScopeType> FieldTypes(WrittenType? subject, ModuleAnalysis analysis)
     {
-        var bound = subject is null ? null : analysis.BindType(subject);
+        var bound = subject is null ? null : analysis.BindPredicateSubject(subject);
         var fields = RecordFields(bound, analysis);
         var members = DeclaredFields(fields, bound, analysis);
+        var payload = PayloadFields(bound, analysis);
+        foreach (var (name, type) in payload ?? [])
+            members[name] = ScopeType.Of(type);
         if (bound is not null)
-            foreach (var name in BuiltInMemberNames(bound, fields is not null, analysis))
+            foreach (var name in BuiltInMemberNames(bound, fields is not null || payload is not null, analysis))
                 if (!members.ContainsKey(name)
                     && ScalarMemberPatterns.MemberTypeOf(bound, name, bound.Location, analysis) is { } type)
                     members[name] = ScopeType.Of(type);
         return members;
+    }
+
+    private static List<(string Name, BoundType Type)>? PayloadFields(BoundType? bound, ModuleAnalysis analysis)
+    {
+        if (bound?.Identity is not BoundTypeIdentity.Case @case || analysis.UnionOfCase(bound) is not { } union
+            || analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.PayloadOf(@case.CaseName) is not { } payload)
+            return null;
+        return [.. payload
+            .Select(field => (field.Name, Type: analysis.MemberTypeOf(bound, field.Name)))
+            .Where(field => field.Type is not null)
+            .Select(field => (field.Name, field.Type!))];
     }
 
     private static IReadOnlyList<FieldDeclarationSyntax>? RecordFields(BoundType? bound, ModuleAnalysis analysis) =>

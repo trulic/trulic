@@ -423,7 +423,7 @@ public class DocsSnippetsCompilationTests
         // §7.4 (#1374): a caller emits its callee's events in order.
         ("docs/language-reference.md#Docs.Propagation", 2),
         ("docs/language-reference.md#Docs.ReadModel", 2),
-        ("docs/language-reference.md#Docs.RejectsRows", 7),
+        ("docs/language-reference.md#Docs.RejectsRows", 8),
         ("docs/language-reference.md#Docs.Rounding", 5),
         // §4.7.6's field pattern over a built-in scalar (#1249): a string's
         // `Length` counts code points.

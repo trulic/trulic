@@ -125,16 +125,21 @@ internal sealed class DocTaggedFields
             case BoundFieldInit field:
                 if (field.Key is not null)
                     Collect(field.Key, protectedArguments, ref redacted);
-                if (!field.IsMapEntry && field.Path.Length > 0 && _names.Contains(field.Path[field.Path.Length - 1]))
+                // A path through a protected field, such as `Card.Number`, reads a part of its value.
+                if (!field.IsMapEntry && field.Path.Any(_names.Contains))
                     AddRedacted(ref redacted, field.Value.Syntax);
                 else
                     Collect(field.Value, protectedArguments, ref redacted);
                 return;
             case BoundRecordPatternField field:
-                if (field.Path.Length > 0 && _names.Contains(field.Path[field.Path.Length - 1]))
+                if (field.Path.Any(_names.Contains))
                     AddRedacted(ref redacted, field.Pattern.Syntax);
                 else
                     Collect(field.Pattern, protectedArguments, ref redacted);
+                return;
+            // A predicate item compares a protected field with the value it states, as a check condition does.
+            case BoundExpectationItem { Field: null, Predicate: { } predicate } when ReadsTaggedField(predicate):
+                AddRedacted(ref redacted, predicate.Syntax);
                 return;
             case BoundVariantPattern variant:
             {
@@ -185,6 +190,11 @@ internal sealed class DocTaggedFields
                 return;
         }
     }
+
+    private bool ReadsTaggedField(BoundExpr predicate) =>
+        HirWalk.DescendantsAndSelf(predicate).Any(node =>
+            node is BoundFieldReference field && _names.Contains(field.Name)
+            || node is BoundPath path && path.Parts.Any(_names.Contains));
 
     private static void AddRedacted(ref HashSet<SyntaxNode>? redacted, SyntaxNode node) =>
         (redacted ??= new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance)).Add(node);

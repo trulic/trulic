@@ -250,10 +250,27 @@ internal static class DocBoundSpelling
     private static string FormatRecord(BoundRecord record, ISet<SyntaxNode>? redacted)
     {
         var typeName = record.Bare || record.Written.Spelling.Length == 0 ? "" : record.Written.Spelling + " ";
-        if (record.Fields.Length == 0)
+        if (record.Fields.Length == 0 && record.Items.Length == 0)
             return typeName + "{}";
-        var fields = string.Join(", ", record.Fields.Select(f => Format(f, redacted)));
-        return typeName + "{ " + fields + " }";
+        var entries = record.Fields.Select(field => (Node: (BoundNode)field, Text: Format(field, redacted)))
+            .Concat(record.Items.Select(item => (Node: (BoundNode)item, Text: FormatItem(item, redacted))))
+            .OrderBy(entry => entry.Node.Location.Line)
+            .ThenBy(entry => entry.Node.Location.Column);
+        return typeName + "{ " + string.Join(", ", entries.Select(entry => entry.Text)) + " }";
+    }
+
+    /// <summary>An <c>is { … }</c> item of an expected payload. A predicate that reads a hidden value is hidden whole,
+    /// after the field it tests.</summary>
+    private static string FormatItem(BoundExpectationItem item, ISet<SyntaxNode>? redacted)
+    {
+        if (item.Field is { } field)
+            return Format(field, redacted);
+        var path = item.WrittenSyntax?.Path is { Count: > 0 } written ? string.Join(".", written) + ": " : "";
+        if (item.Predicate is not { } predicate)
+            return path + DocRedaction.Placeholder;
+        if (redacted is not null && HirWalk.DescendantsAndSelf(predicate).Any(node => IsRedacted(node, redacted)))
+            return path + DocRedaction.Placeholder;
+        return TrySpellSyntax(item) ?? path + Format(predicate, redacted);
     }
 
     private static string FormatMap(BoundMap mapExpr, ISet<SyntaxNode>? redacted)

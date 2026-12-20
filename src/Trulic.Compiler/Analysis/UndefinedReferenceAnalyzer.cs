@@ -544,6 +544,16 @@ public static class UndefinedReferenceAnalyzer
                         yield return new ValueRoot(predicate, scopeNames, predicateSubject);
                 }
             }
+            foreach (var payload in expected.ExpectedPayloads)
+            {
+                foreach (var item in payload.Items)
+                {
+                    if (item.Field is { } field)
+                        yield return new ValueRoot(field, scopeNames);
+                    if (item.Predicate is { } predicate)
+                        yield return new ValueRoot(predicate, scopeNames, payload.Written);
+                }
+            }
         }
     }
 

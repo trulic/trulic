@@ -451,6 +451,16 @@ internal sealed partial class HirBinder
         Law = expected.Law is null ? null : BindExpr(expected.Law),
     });
 
+    /// <summary>The <c>is { … }</c> items of an expected event or rejection, each read against the case
+    /// <paramref name="caseType"/>.</summary>
+    private ImmutableArray<BoundExpectationItem> BindPayloadItems(IReadOnlyList<FieldExpectationSyntax> items, BoundType? caseType)
+    {
+        if (items.Count == 0)
+            return [];
+        using var predicateScope = WithPredicateSubject(caseType);
+        return [.. items.Select(BindExpectationItem)];
+    }
+
     private BoundExpectationItem BindExpectationItem(FieldExpectationSyntax item)
     {
         if (item.Value is { } val)

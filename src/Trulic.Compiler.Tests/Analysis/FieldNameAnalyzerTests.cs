@@ -542,4 +542,23 @@ public class FieldNameAnalyzerTests
             }
             """));
     }
+
+    /// <summary>#1861: the items in the braces of an expected event read the fields of its case, and name each once.</summary>
+    [Theory]
+    [InlineData("Ev.Moved { Its.In.Z: 1 }", "TRULIC2010@17:94 Field 'Z' does not exist on 'Inner'.")]
+    [InlineData("Ev.Moved { Its.Qty: 1, Its.Qty: > 0 }", "TRULIC2036@17:106 This `Ev.Moved { … }` names 'Its.Qty' twice; the first is at line 17, column 94.")]
+    [InlineData("Ev.Moved { Its.In.A: 1, Its.Qty: > 0 }", "")]
+    public void APayloadItem_NamesAFieldOfTheCaseOnce(string expected, string diagnostic)
+    {
+        var found = FieldDiagnostics($$"""
+            union Ev { Moved(Its: Item) }
+            pure F(i: Item): Integer {
+              emit Ev.Moved { Its: i }
+              return 1
+              verify "v" { (Item { Qty: 1, In: Inner { A: 1, B: 2 }, Lines: [] }) == 1 emits [{{expected}}] }
+            }
+            """).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column} {d.Message}");
+
+        Assert.Equal(diagnostic.Length == 0 ? [] : [diagnostic], found);
+    }
 }

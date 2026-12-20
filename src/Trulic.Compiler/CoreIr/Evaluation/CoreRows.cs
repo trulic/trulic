@@ -533,7 +533,7 @@ internal sealed partial class CoreInterpreter
     /// row, or with <paramref name="more"/> leaves it to the checks that follow.</summary>
     private bool PatternItems(
         IVerificationRunContext ctx, ImmutableArray<CoreExpectationItem> items, ImmutableArray<BoundExpectationItem> written, object? subject,
-        Frame frame, bool more = false)
+        Frame frame, bool more = false, string at = "")
     {
         var (outerIt, outerHas) = (frame.It, frame.HasIt);
         frame.It = subject;
@@ -579,7 +579,7 @@ internal sealed partial class CoreInterpreter
             }
             if (mismatch is not null)
             {
-                ctx.Fail($"mismatch at {mismatch}", "<pattern>");
+                ctx.Fail($"mismatch at {at}{mismatch}", "<pattern>");
                 return false;
             }
             if (!more)
@@ -648,6 +648,9 @@ internal sealed partial class CoreInterpreter
                 if (!PayloadFieldHolds(ctx, held.Field(name), stated.Value, fieldType, $"events[{i}].{name}", frame))
                     return;
             }
+            if (events[i] is CoreCaseConstruct { Items: { IsEmpty: false } eventItems }
+                && !PatternItems(ctx, eventItems, BoundRecord.ItemsOf(written.Emits?[i]), held, frame, more: true, $"events[{i}]."))
+                return;
         }
         ctx.Pass();
     }
@@ -776,7 +779,7 @@ internal sealed partial class CoreInterpreter
             ctx.Fail(Actual(), form.Variant);
             return;
         }
-        if (!PayloadHolds(ctx, form, domain, rejects, error, domain.DeclaringModule!, frame))
+        if (!PayloadHolds(ctx, form, domain, written, rejects, error, domain.DeclaringModule!, frame))
             return;
         ctx.Pass();
     }
@@ -806,14 +809,16 @@ internal sealed partial class CoreInterpreter
             ctx.Fail(HostTypeNames.NameOf(error) ?? "<null>", form.Variant);
             return;
         }
-        if (!PayloadHolds(ctx, form, kind.Group, rejects, error, kind.Group.DeclaringModule ?? frame.Module.Name, frame))
+        if (!PayloadHolds(ctx, form, kind.Group, written, rejects, error, kind.Group.DeclaringModule ?? frame.Module.Name, frame))
             return;
         ctx.Pass();
     }
 
-    /// <summary>Whether each payload field a <c>rejects</c> expectation states equals the field of the rejection.</summary>
+    /// <summary>Whether each payload field a <c>rejects</c> expectation states equals the field of the rejection, and
+    /// then each of its <c>is { … }</c> items holds on the rejection.</summary>
     private bool PayloadHolds(
-        IVerificationRunContext ctx, RejectionForm form, VariantDomain domain, CoreExpr rejects, object? rejected, string module, Frame frame)
+        IVerificationRunContext ctx, RejectionForm form, VariantDomain domain, BoundExpectation written, CoreExpr rejects, object? rejected,
+        string module, Frame frame)
     {
         if (!form.HasPayload)
             return true;
@@ -828,7 +833,8 @@ internal sealed partial class CoreInterpreter
             if (field is not null)
                 items.Add((field, stated[i].Value));
         }
-        if (items.Count == 0)
+        var patternItems = rejects is CoreCaseConstruct { Items: var held } ? held : [];
+        if (items.Count == 0 && patternItems.IsEmpty)
             return true;
         if (rejected is not EvaluatedCase @case)
             throw Refuse(rejects, "a rejection payload of a value that is no case");
@@ -838,7 +844,8 @@ internal sealed partial class CoreInterpreter
             if (!PayloadFieldHolds(ctx, @case.Field(field), value, fieldType, $"{form.Variant}.{field}", frame))
                 return false;
         }
-        return true;
+        return patternItems.IsEmpty
+            || PatternItems(ctx, patternItems, BoundRecord.ItemsOf(written.Rejects), @case, frame, more: true, $"{form.Variant}.");
     }
 
     // ── Aliases ─────────────────────────────────────────────────────────────────────────────────────────────────

@@ -156,5 +156,35 @@ public class RowVacuityAnalyzerTests
         Assert.NotEmpty(predicate);
         Assert.Equal(predicate, law);
     }
-}
 
+    /// <summary>#1861: a predicate in the braces of an expected event or rejection reads a field of that payload, or it
+    /// checks nothing about it.</summary>
+    [Theory]
+    [InlineData("== 1 emits [Ev.Seen { true }]", "TRULIC2215@10:42 the predicate `true` reads no field of `Ev.Seen`, so it checks nothing about it")]
+    [InlineData("== 1 emits [Ev.Seen { N: 1, 2 > 1 }]", "TRULIC2215@10:48 the predicate `2 > 1` reads no field of `Ev.Seen`, so it checks nothing about it")]
+    [InlineData("rejects Low.Under { true }", "TRULIC2215@10:41 the predicate `true` reads no field of `Low.Under`, so it checks nothing about it")]
+    [InlineData("== 1 emits [Ev.Seen { N: > 0 }]", "")]
+    [InlineData("== 1 emits [Ev.Seen { it == Ev.Seen(1) }]", "")]
+    [InlineData("rejects Low.Under { N: < 0 && > -9 }", "")]
+    public void APayloadPredicate_ReadsThePayload(string expectation, string expected)
+    {
+        var source = $$"""
+            module Test.Payload
+            union Ev { Seen(N: Integer) }
+            error Low { Under(N: Integer) }
+            pure Count(n: Integer): Integer
+              rejects Low
+              check n > 0 rejects Low.Under { N: n }
+            {
+              emit Ev.Seen { N: n }
+              return n
+              verify "v" { ({{(expectation.StartsWith("rejects", StringComparison.Ordinal) ? "-1" : "1")}}) {{expectation}} }
+            }
+            """;
+        var found = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => Codes.Contains(d.Code))
+            .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column} {d.Message}");
+
+        Assert.Equal(expected.Length == 0 ? [] : [expected], found);
+    }
+}

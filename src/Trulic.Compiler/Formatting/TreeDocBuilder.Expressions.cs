@@ -244,7 +244,8 @@ internal sealed partial class TreeDocBuilder
             ? TypeText(head.ChildNode(SyntaxKind.TypeReference)!)
             : string.Join(".", head.ChildTokens().Where(t => t.Kind != TokenKind.Dot).Select(t => t.Value));
 
-    private Doc ConstructFields(SyntaxNode list) => BraceFields(list, list.ChildNodes(), BuildFieldAssignment);
+    private Doc ConstructFields(SyntaxNode list) => BraceFields(
+        list, list.ChildNodes(), item => item.Kind == SyntaxKind.FieldExpectation ? BuildPatternItem(item) : BuildFieldAssignment(item));
 
     private Doc BuildTernaryExpression(SyntaxNode ternary)
     {
