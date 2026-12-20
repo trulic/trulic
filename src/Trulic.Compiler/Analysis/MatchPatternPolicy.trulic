@@ -155,7 +155,7 @@ pure ClassOfLiteral(kind: String): ScalarClass {
 /// literal outside the subject's host range is a second question with a
 /// second answer, rather than per-width classes squaring this table.
 pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): LiteralPatternFit {
-  return table (literal, subject) {
+  return match (literal, subject) {
     (Unclassified, _) => LiteralPatternFit.Undetermined
     (_, Unclassified) => LiteralPatternFit.Undetermined
     (Bool, Bool) => LiteralPatternFit.Compatible

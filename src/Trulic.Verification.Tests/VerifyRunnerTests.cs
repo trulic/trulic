@@ -890,11 +890,11 @@ public class VerifyRunnerTests : IDisposable
 
             pure ShippingFee(zip: Integer): Decimal
             {
-              return table (zip) {
-                (90210) => 15.00
-                (10001) => 0.00
-                (30301) => 10.00
-                (_) => 5.00
+              return match (zip, zip) {
+                (90210, _) => 15.00
+                (10001, _) => 0.00
+                (30301, _) => 10.00
+                (_, _) => 5.00
               }
 
               verify "premium" {

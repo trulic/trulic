@@ -346,7 +346,7 @@ pure SplitBill(totalBill: Money, guestCount: Quantity): Money {
 // -----------------------------------------------------------------------------
 
 pure ShippingFee(zip: ZipCode, subtotal: Money): Money {
-  return table (zip, subtotal) {
+  return match (zip, subtotal) {
     ("90210", _) => 15.00
     ("10001", >= 100.00) => 0.00
     ("10001", _) => 8.00

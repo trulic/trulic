@@ -226,7 +226,7 @@ pure DocBadge(state: VerificationState): ClaimBadge {
 /// Proven when Z3 proved it and Sampled when Z3 refused and the sampler
 /// held; the doc model carries the case count beside Sampled.
 pure ForallDocBadge(state: VerificationState, sampled: Boolean): ClaimBadge {
-  return table (state, sampled) {
+  return match (state, sampled) {
     (Verified, false) => ClaimBadge.Proven
     (Verified, true) => ClaimBadge.Sampled
     (_, _) => DocBadge(state)
@@ -380,7 +380,7 @@ pure DiagnosticFor(
   sampled: Boolean,
   crossCheck: CrossCheckFinding
 ): DiagnosticChoice {
-  return table (kind, state, externTaint, transient, defectReachable, assumptionEvidence, sampled, crossCheck) {
+  return match (kind, state, externTaint, transient, defectReachable, assumptionEvidence, sampled, crossCheck) {
     (Forall, _, _, _, _, _, _, Disputed) => DiagnosticChoice.Emit {
       Code: "TRULIC3024"
       Severity: DiagnosticSeverity.Error
@@ -539,7 +539,7 @@ pure RejectionVerdict(
   handedOn: Boolean,
   prod: Producibility
 ): RejectionDischarge {
-  return table (hasWitness, hasSite, handedOn, prod) {
+  return match (hasWitness, hasSite, handedOn, prod) {
     (true, _, _, _) => RejectionDischarge.Witnessed
     (_, false, true, _) => RejectionDischarge.HandedOnUnwitnessed
     (_, false, _, _) => RejectionDischarge.DeadNoSite

@@ -1,8 +1,0 @@
-module Test.Exprs
-
-pure Fn(x: String): Decimal
-{
-  return table {
-    ("a") => 1.00
-  };
-}

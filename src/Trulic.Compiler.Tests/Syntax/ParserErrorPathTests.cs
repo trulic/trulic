@@ -447,9 +447,9 @@ public class ParserErrorPathTests
 
             pure Fn(x: Decimal): Integer
             {
-              return table (x) {
+              return match x {
                 {{row}}
-                (_) => 0
+                _ => 0
               }
             }
             """);
@@ -460,7 +460,7 @@ public class ParserErrorPathTests
     public void ComparisonPattern_CompoundExpressionOperand_Fails()
     {
         // match / table / if are not primary atoms — invalid after a comparison operator.
-        var errors = ParseErrors(WrapInFunction("  return table (a) {\n    (>= match b { _ => 1 }) => 1\n  };"));
+        var errors = ParseErrors(WrapInFunction("  return match a {\n    >= match b { _ => 1 } => 1\n  };"));
         AssertMessageContains(errors, "comparison operator");
     }
 
@@ -526,21 +526,14 @@ public class ParserErrorPathTests
     [Fact]
     public void Table_Empty_FailsWithRowHelp()
     {
-        var errors = ParseErrors(WrapInFunction("  return table (a) { };"));
-        AssertMessageContains(errors, "at least one row");
-    }
-
-    [Fact]
-    public void Table_UppercaseInputColumn_Fails()
-    {
-        // Table inputs are lowercase identifiers (function parameters).
-        ParseErrors(WrapInFunction("  return table (A) {\n    (_) => 1\n  };"));
+        var errors = ParseErrors(WrapInFunction("  return match (a, b) { };"));
+        AssertMessageContains(errors, "at least one arm");
     }
 
     [Fact]
     public void Table_SecondInputMissing_Fails()
     {
-        ParseErrors(WrapInFunction("  return table (a, ) {\n    (_, _) => 1\n  };"));
+        ParseErrors(WrapInFunction("  return match (a, ) {\n    (_, _) => 1\n  };"));
     }
 
     // =========================================================================

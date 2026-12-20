@@ -119,7 +119,7 @@ public class CallSiteEffectLoweringE2ETests
         new("and-right-operand", "let ok = n > 0 && CALL(n) > 0\n  return ok ? 1 : 0", 1, 0, Conditional: true),
         new("or-right-operand", "let ok = n < 0 || CALL(n) > 0\n  return ok ? 1 : 0", 1, 0, Conditional: true),
         new("lambda-body", "let ys = [n].map(x => CALL(x))\n  return ys.Length", 1, 1, Conditional: true),
-        new("table-row", "return table (n) {\n    (> 0) => CALL(n)\n    (_) => 0\n  }", 4, 0, Conditional: true),
+        new("table-row", "return match (n, n) {\n    (> 0, _) => CALL(n)\n    (_, _) => 0\n  }", 4, 0, Conditional: true),
 
         // --- unconditional: hoisted ----------------------------------------
         new("if-statement-condition", "if (CALL(n) > 0) {\n    return 1\n  }\n  return 0", 1, 0, Conditional: false),

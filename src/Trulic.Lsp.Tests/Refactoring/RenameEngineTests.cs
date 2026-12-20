@@ -1147,7 +1147,7 @@ public class RenameEngineTests
               transitions on Phase {
                 Finish(next: Outcome) {
                   Pending => Done(ProductId)
-                    check (table (next) { (Done(ProductId)) => true, (_) => false }) rejects TErr.Bad
+                    check (match next { Done(ProductId) => true, _ => false }) rejects TErr.Bad
                 }
               }
             }
@@ -1419,9 +1419,9 @@ public class RenameEngineTests
         }
 
         pure Five(t: Tender): Integer {
-          return table (t) {
-            (Cash { Amount: 5 }) => 1,
-            (_) => 0
+          return match (t, t) {
+            (Cash { Amount: 5 }, _) => 1,
+            (_, _) => 0
           }
         }
         """;
@@ -1437,9 +1437,9 @@ public class RenameEngineTests
     /// </summary>
     [Theory]
     [InlineData(4, 3, "Digits", new[] { "Card { Digits: n } => n + o.Number", "Holder { Inner: Card { Digits: m } }", "  Digits: Integer\n}\n\nshape Other {\n  Number: Integer" })]
-    [InlineData(16, 8, "Sum", new[] { "Cash { Sum: a } => a", "(Cash { Sum: 5 }) => 1", "Cash(Sum: Integer)" })]
+    [InlineData(16, 8, "Sum", new[] { "Cash { Sum: a } => a", "(Cash { Sum: 5 }, _) => 1", "Cash(Sum: Integer)" })]
     [InlineData(12, 3, "Held", new[] { "Holder { Held: Card { Number: m } }", "  Held: Card" })]
-    [InlineData(16, 3, "Coins", new[] { "Coins { Amount: a } => a", "(Coins { Amount: 5 }) => 1", "Coins(Amount: Integer)" })]
+    [InlineData(16, 3, "Coins", new[] { "Coins { Amount: a } => a", "(Coins { Amount: 5 }, _) => 1", "Coins(Amount: Integer)" })]
     public void Rename_Field_RewritesItWhereAPatternWritesIt(int line, int column, string newName, string[] expected)
     {
         const string uri = "file:///patternfields.trulic";
@@ -1549,9 +1549,9 @@ public class RenameEngineTests
             Wrap.Boxed(Box { In.A: 4 }) => 2
             _ => 0
           }
-          return table (b) {
-            (Box { In.A: 5 }) => s + p,
-            (_) => 0
+          return match (b, b) {
+            (Box { In.A: 5 }, _) => s + p,
+            (_, _) => 0
           }
         }
         """;

@@ -476,9 +476,9 @@ public class RecursionAnalyzerTests
             }
             pure Ready(s: Signal): Decimal
             {
-              return table (s) {
-                (Ready(a)) => a
-                (_) => 0.0
+              return match s {
+                Ready(a) => a
+                _ => 0.0
               }
             }
             """));

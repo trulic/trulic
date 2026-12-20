@@ -659,7 +659,7 @@ public class CodeGenExecutionTests
         {
             "ternary" => "flag ? left : right",
             "match" => "match flag { true => left, false => right }",
-            "table" => "table (flag) { (true) => left, (false) => right }",
+            "table" => "match (flag, flag) { (true, _) => left, (false, _) => right }",
             _ => throw new ArgumentOutOfRangeException(nameof(branch)),
         };
         var (one, two) = scalar switch
@@ -710,7 +710,7 @@ public class CodeGenExecutionTests
     [Theory]
     [InlineData("n == 0 ? Copy(E.Bad(0)) : E.Bad(n)")]
     [InlineData("match n { 0 => Copy(E.Bad(0)), _ => E.Bad(n) }")]
-    [InlineData("table (n) {\n    (0) => Copy(E.Bad(0))\n    (_) => E.Bad(n)\n  }")]
+    [InlineData("match (n, n) {\n    (0, _) => Copy(E.Bad(0))\n    (_, _) => E.Bad(n)\n  }")]
     public void AJoinedCheckHeadReturnsTheRejectionItBuilds(string head)
     {
         var asm = CompileToAssembly($$"""
@@ -1971,9 +1971,9 @@ public class CodeGenExecutionTests
               })
             }
             pure TableArgument(flag: Boolean): Boolean {
-              return "alpha".startsWith(table (flag) {
-                (true) => "a"
-                (false) => "z"
+              return "alpha".startsWith(match (flag, flag) {
+                (true, _) => "a"
+                (false, _) => "z"
               })
             }
             pure AliasArgument(flag: Boolean, left: WorkPrefix, right: WorkPrefix): Boolean {
@@ -1995,9 +1995,9 @@ public class CodeGenExecutionTests
               })
             }
             pure TableArgumentCall(flag: Boolean, left: TextSource, right: TextSource): Boolean {
-              return "alpha".startsWith(table (flag) {
-                (true) => ReadText(left)
-                (false) => ReadText(right)
+              return "alpha".startsWith(match (flag, flag) {
+                (true, _) => ReadText(left)
+                (false, _) => ReadText(right)
               })
             }
             """);

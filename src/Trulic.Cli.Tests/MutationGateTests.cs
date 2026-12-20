@@ -386,7 +386,7 @@ public sealed class MutationGateTests : IDisposable
             "if" => $"if (n == {pin} + 5) {{\n        return n + 1\n    }}\n    return 0",
             "conditional" => $"return n == {pin} + 5 ? n + 1 : 0",
             "guard" => $"return match n {{\n        _ when n == {pin} + 5 => n + 1\n        _ => 0\n    }}",
-            "table" => $"let k = n - {pin}\n    return table (k) {{\n        (5) => n + 1\n        (_) => 0\n    }}",
+            "table" => $"let k = n - {pin}\n    return match (k, k) {{\n        (5, _) => n + 1\n        (_, _) => 0\n    }}",
             "helper" => "if (IsPin(n - 5)) {\n        return n + 1\n    }\n    return 0",
             _ => throw new ArgumentOutOfRangeException(nameof(form)),
         };
@@ -2203,7 +2203,7 @@ public sealed class MutationGateTests : IDisposable
             module Probe.SampledGate
             pure Adjust(n: Decimal): Rational
             {
-              return table (n) { (_) => (n + 0.0) / 3.0 }
+              return match n { _ => (n + 0.0) / 3.0 }
 
               verify "quotient" {
                 (0.0) == 0.0
@@ -2213,7 +2213,7 @@ public sealed class MutationGateTests : IDisposable
             """);
         var result = Compile("--update-baseline");
         Assert.Equal(1, result.ExitCode);
-        const string diagnostic = "  ERR TRULIC3017 Sample.trulic(4,30): Indistinguishable mutation variant of 'Probe.SampledGate.Adjust': `+` -> `-` — 2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — no difference found on 1000 of 1000 sampled inputs (seed 1285); equivalence remains unresolved. Add a verify row that pins the intended outcome.\n";
+        const string diagnostic = "  ERR TRULIC3017 Sample.trulic(4,26): Indistinguishable mutation variant of 'Probe.SampledGate.Adjust': `+` -> `-` — 2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — no difference found on 1000 of 1000 sampled inputs (seed 1285); equivalence remains unresolved. Add a verify row that pins the intended outcome.\n";
         var measured = "changed declaration(s)";
         const string verdict = "Build failed.\n";
         var summary = $"Mutation: 2 variant(s) from 1 {measured} with variants, 1 survivor(s).\n";

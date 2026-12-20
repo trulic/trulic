@@ -16,7 +16,7 @@ union RangeJudgment {
 /// (ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a
 /// representable literal can only make a boundary comparison dead.
 pure Judge(outsideHostRange: Boolean, deadBoundary: Boolean): RangeJudgment {
-  return table (outsideHostRange, deadBoundary) {
+  return match (outsideHostRange, deadBoundary) {
     (true, _) => RangeJudgment.Unrepresentable
     (false, true) => RangeJudgment.DeadBoundary
     (_, _) => RangeJudgment.Accepted

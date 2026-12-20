@@ -299,7 +299,7 @@ public class RefactoringEdgeCaseTests
               White
             }
             pure F(l: Light, urgent: Boolean): Integer {
-              return table (l, urgent) {
+              return match (l, urgent) {
                 (Red, true) => 2
                 (Green, _) => 1
                 (_, _) => 0

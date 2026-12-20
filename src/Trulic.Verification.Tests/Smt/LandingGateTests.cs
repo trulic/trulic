@@ -159,9 +159,9 @@ public class LandingGateTests
 
         pure Fee(zip: String, base: Money): Money
         {
-          return table (zip) {
-            ("1") => base
-            (_) => base.Value - 1.00
+          return match (zip, zip) {
+            ("1", _) => base
+            (_, _) => base.Value - 1.00
           }
 
           verify "rows" {
@@ -179,9 +179,9 @@ public class LandingGateTests
 
         pure Tiered(n: Integer): WireId
         {
-          return table (n) {
-            (< 0) => 0
-            (_) => n
+          return match (n, n) {
+            (< 0, _) => 0
+            (_, _) => n
           }
 
           verify "rows" {
@@ -558,7 +558,7 @@ public class LandingGateTests
         Assert.Equal(
             "`base.Value - 1.00` may not be a valid Money: Z3 found that for base = 0 it is -1, "
             + "which fails `value >= 0.0` (MoneyError.Negative).",
-            UnprovenAt(114, 12).Message);
+            UnprovenAt(114, 15).Message);
         Assert.DoesNotContain(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == 108);
     }
 
@@ -687,7 +687,7 @@ public class LandingGateTests
     public void ATableLeafTheRowsAboveItGuard_Proves()
     {
         // `n` is reached only where `n < 0` fails, so it is a valid WireId.
-        Assert.Equal(VerificationState.Verified, LandingAt("Tiered", 134, 12).State);
+        Assert.Equal(VerificationState.Verified, LandingAt("Tiered", 134, 15).State);
         Assert.DoesNotContain(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == 127);
     }
 

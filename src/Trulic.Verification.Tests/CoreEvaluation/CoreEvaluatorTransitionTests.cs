@@ -14,7 +14,7 @@ public sealed class CoreEvaluatorTransitionTests(ITestOutputHelper output)
     [Theory]
     [InlineData("x == 0 ? E.Bad : E.Worse")]
     [InlineData("match x { 0 => E.Bad, _ => E.Worse }")]
-    [InlineData("table (x) { (0) => E.Bad, (_) => E.Worse }")]
+    [InlineData("match (x, x) { (0, _) => E.Bad, (_, _) => E.Worse }")]
     public void ConditionalRejection_SelectsTheSameCaseAsEmittedCode(string rejection)
     {
         var source = $$"""

@@ -26,7 +26,7 @@ public class InferredTypeHoverTests
         { nameof(MemberAccessExpressionSyntax), "let v = m‸.Amount;", "Decimal" },
         { nameof(WithExpressionSyntax), "let v = m ‸with { Amount: 2.5 };", "Money" },
         { nameof(MatchExpressionSyntax), "let v = ‸match s {\n    Pending => 1\n    Done => 2\n  };", "Integer" },
-        { nameof(TableExpressionSyntax), "let v = ‸table (n) {\n    (0) => \"zero\"\n    (_) => \"some\"\n  };", "String" },
+        { nameof(TableExpressionSyntax), "let v = ‸match (n, n) {\n    (0, _) => \"zero\"\n    (_, _) => \"some\"\n  };", "String" },
         { nameof(ConstructExpressionSyntax), "let v = Money ‸{ Amount: 1.5, Currency: \"SEK\" };", "Money" },
         { nameof(SomeExpressionSyntax), "let v = ‸Some(n);", "Option<Integer>" },
         { nameof(NoneExpressionSyntax), "let v: Option<Integer> = ‸None;", "Option<Integer>" },

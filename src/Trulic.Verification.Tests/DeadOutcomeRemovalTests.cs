@@ -424,10 +424,10 @@ public sealed class DeadOutcomeRemovalTests
               rejects E
               check n > 10 rejects E.Small
             {
-              return table (n) {
-                (> 5) => 2
-                (> 3) => 1
-                (_) => 0
+              return match n {
+                > 5 => 2
+                > 3 => 1
+                _ => 0
               }
 
               verify "sizes" {
@@ -452,10 +452,10 @@ public sealed class DeadOutcomeRemovalTests
               rejects E
               check n > 10 rejects E.Small
             {
-              return table (n) {
-                (> 5) => 2
+              return match n {
+                > 5 => 2
 
-                (_) => 0
+                _ => 0
               }
 
               verify "sizes" {

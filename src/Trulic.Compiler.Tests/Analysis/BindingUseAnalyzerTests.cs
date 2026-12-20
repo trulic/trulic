@@ -726,9 +726,9 @@ public sealed class BindingUseAnalyzerTests
 
             pure Row(s: State): Integer
             {
-              return table (s) {
-                (Draft) => 1
-                (draft) => 2
+              return match (s, s) {
+                (Draft, _) => 1
+                (draft, _) => 2
               }
 
               verify "draft" {
@@ -1895,7 +1895,7 @@ public sealed class BindingUseAnalyzerTests
     [InlineData("match s {\n    _ => true\n    (other) => false\n  }", DiagnosticCodes.UnreachableMatchArm)]
     [InlineData("match s {\n    _ => true\n    _ => match s {\n      other => false\n    }\n  }", DiagnosticCodes.UnreachableMatchArm)]
     [InlineData("match s {\n    _ => true\n    draft => false\n  }", DiagnosticCodes.UnreachableMatchArm)]
-    [InlineData("table (s) {\n    (_) => true\n    (padi) => false\n  }", DiagnosticCodes.UnreachableTableRow)]
+    [InlineData("match (s, s) {\n    (_, _) => true\n    (padi, _) => false\n  }", DiagnosticCodes.UnreachableTableRow)]
     public void ABinderInAnArmThatCannotMatch_GetsOnlyTheReachabilityReport(string body, string code)
     {
         var diagnostics = All(Status + $$"""

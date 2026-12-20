@@ -88,7 +88,7 @@ union RowSignal {
 /// a Refused row, which declined rather than judged — is evidence of
 /// nothing.
 pure SignalOf(state: RowState, reason: RowReason): RowSignal {
-  return table (state, reason) {
+  return match (state, reason) {
     (Failed, _) => RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
     (Unverified, Defect) => RowSignal.Distinguishes(DistinguishedBy.ByDefect)
     (Unverified, _) => RowSignal.NoEvidence

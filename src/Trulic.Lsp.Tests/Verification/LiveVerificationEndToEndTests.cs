@@ -68,7 +68,7 @@ public class LiveVerificationEndToEndTests
 
     [Theory]
     [InlineData("match n { < 0 => true, _ => false }", "arm `< 0 => true`", 20)]
-    [InlineData("table (n) { (< 0) => true, (_) => false }", "table row `(< 0) => true`", 22)]
+    [InlineData("match (n, n) { (< 0, _) => true, (_, _) => false }", "table row `(< 0, _) => true`", 25)]
     public async Task FailedBoundary_FollowsPrivateDecisionAcrossEdits(string decision, string arm, int column)
     {
         const string uri = "rates.trulic";
@@ -110,7 +110,7 @@ public class LiveVerificationEndToEndTests
 
     [Theory]
     [InlineData("match s { Status.Open => 1, _ => 4 }", 38)]
-    [InlineData("table (s) { (Status.Open) => 1, (_) => 4 }", 42)]
+    [InlineData("match (s, s) { (Status.Open, _) => 1, (_, _) => 4 }", 48)]
     public async Task EnumFallback_FollowsTheCheckAcrossEdits(string decision, int column)
     {
         const string uri = "score.trulic";
@@ -151,7 +151,7 @@ public class LiveVerificationEndToEndTests
 
     [Theory]
     [InlineData("match s { Stat.Open => 1, Stat.Closed => 3, _ => 4 }", 54)]
-    [InlineData("table (s) { (Stat.Open) => 1, (Stat.Closed) => 3, (_) => 4 }", 60)]
+    [InlineData("match (s, s) { (Stat.Open, _) => 1, (Stat.Closed, _) => 3, (_, _) => 4 }", 69)]
     public async Task NestedCheck_FollowsTheAliasAcrossImportAndRowEdits(string decision, int column)
     {
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
@@ -279,12 +279,12 @@ public class LiveVerificationEndToEndTests
     [Theory]
     [InlineData("match k { < 20 => 5, > 20 => 12 }", ModuleVcClaim.DecisionTableCoverage,
         "match in `Fee` is not exhaustive: no arm matches k = 20")]
-    [InlineData("table (k) { (< 20) => 5, (> 20) => 12 }", ModuleVcClaim.DecisionTableCoverage,
-        "decision table in `Fee` is not exhaustive: no row matches k = 20")]
+    [InlineData("match (k, k) { (< 20, _) => 5, (> 20, _) => 12 }", ModuleVcClaim.DecisionTableCoverage,
+        "decision table in `Fee` is not exhaustive: no row matches k = 20, k = 20")]
     [InlineData("match k { _ when k < 20 => 5, _ when k > 20 => 12 }", ModuleVcClaim.MatchExhaustivenessUnderGuards,
         "match in `Fee` has uncovered input under guards (subject: Integer)")]
     [InlineData("match k { < 20 => 5, > 20 => 12 }", ModuleVcClaim.DecisionTableCoverage, null)]
-    [InlineData("table (k) { (< 20) => 5, (> 20) => 12 }", ModuleVcClaim.DecisionTableCoverage, null)]
+    [InlineData("match (k, k) { (< 20, _) => 5, (> 20, _) => 12 }", ModuleVcClaim.DecisionTableCoverage, null)]
     public async Task DecisionCoverageReachesProblemsUntilRepaired(string decision, ModuleVcClaim kind, string? gap)
     {
         const string uri = "e2e-decision.trulic";

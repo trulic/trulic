@@ -197,9 +197,9 @@ public class CompileVerifyDischargeBenchmarks
         }
 
         pure Tier(x: Integer): String {
-          return table (x) {
-            (>= 100) => "hi"
-            (< 100) => "lo"
+          return match x {
+            >= 100 => "hi"
+            < 100 => "lo"
           }
         }
         """;

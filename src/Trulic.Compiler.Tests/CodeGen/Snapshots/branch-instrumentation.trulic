@@ -24,10 +24,10 @@ pure Classify(n: Integer): String
 
 pure Bucket(n: Integer): Integer
 {
-  return table (n) {
-    (0) => 0
-    (1) => 1
-    (_) => -1
+  return match (n, n) {
+    (0, _) => 0
+    (1, _) => 1
+    (_, _) => -1
   }
 
   verify "rows" {

@@ -130,7 +130,7 @@ pure Later(s: Shape): Integer
 /// enclosing binding is renamed; the fall-through row reads the outer name.
 pure Score(s: Shape, r: Integer): Integer
 {
-    return table (s, r) {
+    return match (s, r) {
         (Circle(r), _) => r * 2
         (_, _) => r
     }
@@ -236,7 +236,7 @@ union Pairing {
 /// the RIGHT column here, so a first-wins lowering changes the answer.
 pure Rightward(a: Pairing, b: Pairing): Integer
 {
-    return table (a, b) {
+    return match (a, b) {
         (Both { Left: r, Right: _ }, Both { Left: r, Right: _ }) => r
         (_, _) => 0
     }

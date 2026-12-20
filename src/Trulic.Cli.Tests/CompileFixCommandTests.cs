@@ -48,7 +48,7 @@ public sealed class CompileFixCommandTests : IDisposable
 
     [Theory]
     [InlineData("match n", "> 5", "> 3", "_")]
-    [InlineData("table (n)", "(> 5)", "(> 3)", "(_)")]
+    [InlineData("match (n, n)", "(> 5, _)", "(> 3, _)", "(_, _)")]
     public void DeadArmFix_PreservesTheProofAndPassesTheBuild(string decision, string first, string middle, string fallback)
     {
         Write("trulic.json", "{}");

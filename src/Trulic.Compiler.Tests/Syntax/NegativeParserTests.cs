@@ -882,10 +882,10 @@ module Test.Orders
     {
         AssertParseFailure("""
             module Test.Bad
-            pure Fn(x: String): Decimal
+            pure Fn(x: String, y: String): Decimal
             {
-              return table (x) {
-                ("a") 1.00
+              return match (x, y) {
+                ("a", _) 1.00
               };
             }
             """);
@@ -1133,9 +1133,9 @@ module Test.Orders
         AssertParseFailure("""
             module Test.Bad
             pure Classify(x: Decimal): String {
-              return table (x) {
-                (> ) => "high"
-                (_)  => "low"
+              return match (x, x) {
+                (> , _) => "high"
+                (_, _)  => "low"
               };
             }
             """);

@@ -18,7 +18,7 @@ public sealed class EvidencePersistenceTests : IDisposable
             module Probe.EvidencePersistence
             pure Adjust(n: Decimal): Rational
             {
-              return table (n) { (_) => (n + 0.0) / 3.0 }
+              return match n { _ => (n + 0.0) / 3.0 }
 
               verify "quotient" {
                 (0.0) == 0.0

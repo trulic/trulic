@@ -1,0 +1,7 @@
+error[TRULIC1001]: a `match` needs at least one input
+  --> expr-match-no-inputs.trulic:5:17
+  |
+5 |   return match () {
+  |                 ^
+  |
+help: list the values it decides on, as in `match (zip, total)`; a decision with no input is its result

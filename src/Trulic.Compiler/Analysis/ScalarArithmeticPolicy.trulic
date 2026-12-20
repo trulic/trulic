@@ -190,7 +190,7 @@ pure OrdersOnTimeline(name: String): Boolean {
 /// temporal operand is refused: Duration + Instant has no meaning, and
 /// Duration / Integer would round with no rounding mode named.
 pure TemporalResult(op: String, left: String, right: String): ArithmeticResult {
-  return table (op, left, right) {
+  return match (op, left, right) {
     ("+", "Instant", "Duration") => ArithmeticResult.Denotes("Instant")
     ("-", "Instant", "Duration") => ArithmeticResult.Denotes("Instant")
     ("+", "Duration", "Duration") => ArithmeticResult.Denotes("Duration")

@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected `=>` between the arm's patterns and its result, found `1.00`
+  --> expr-match-inputs-missing-arrow.trulic:6:14
+  |
+6 |     ("a", _) 1.00
+  |              ^^^^ expected `=>` here
+  |
+help: an arm over several inputs is written `(pattern, ...) => result`

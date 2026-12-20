@@ -22,7 +22,7 @@ namespace Trulic.Verification.Tests;
 public sealed class OutcomeObligationTests : IDisposable
 {
     public static System.Collections.Generic.IEnumerable<object[]> StructuralRoleCases =>
-        from condition in new[] { "value ? true : false", "match value { true => true\n false => false }", "table (value) { (true) => true\n (false) => false }" }
+        from condition in new[] { "value ? true : false", "match value { true => true\n false => false }", "match (value, value) { (true, _) => true\n (false, _) => false }" }
         from role in new[] { "Check", "Guard", "Condition" }
         from taken in new[] { false, true }
         select new object[] { condition, role, taken };
@@ -32,7 +32,7 @@ public sealed class OutcomeObligationTests : IDisposable
     {
         ["value ? true : false"] = "value ? true : false",
         ["match value { true => true\n false => false }"] = "match value {\n    true => true\n    false => false\n}",
-        ["table (value) { (true) => true\n (false) => false }"] = "table (value) {\n    (true) => true\n    (false) => false\n}",
+        ["match (value, value) { (true, _) => true\n (false, _) => false }"] = "match (value, value) {\n    (true, _) => true\n    (false, _) => false\n}",
     };
 
     [Theory]
@@ -502,7 +502,7 @@ public sealed class OutcomeObligationTests : IDisposable
 
     [Theory]
     [InlineData("match s { L.Variants.Open => 1, _ => 4 }")]
-    [InlineData("table (s) { (L.Variants.Open) => 1, (_) => 4 }")]
+    [InlineData("match (s, s) { (L.Variants.Open, _) => 1, (_, _) => 4 }")]
     public void AnAliasNamedVariants_UsesTheSameEnumInTheCheckAndTheDecision(string decision)
     {
         var lib = Path.Combine(_dir, "Lib.trulic");
@@ -559,7 +559,7 @@ public sealed class OutcomeObligationTests : IDisposable
             type Stat: Status
             """);
         var decision = table
-            ? "table (s) { (Stat.Open) => 1, (Stat.Closed) => 3, (_) => 4 }"
+            ? "match (s, s) { (Stat.Open, _) => 1, (Stat.Closed, _) => 3, (_, _) => 4 }"
             : "match s { Stat.Open => 1, Stat.Closed => 3, _ => 4 }";
         VerifyRun Score(string contract, string lastRow)
         {
@@ -589,9 +589,9 @@ public sealed class OutcomeObligationTests : IDisposable
         Assert.Equal(table ? 1 : 0, excluded.Results.Count(r => r.Claim == ModuleVcClaim.DecisionTableCoverage));
         var reach = excluded.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability)
             .OrderBy(r => r.Line).ThenBy(r => r.Column);
-        var column = table ? 60 : 54;
-        Assert.Equal([(5, 29, true), (5, 52, true), (7, table ? 22 : 20, true),
-            (7, table ? 40 : 36, true), (7, column, false)], reach.Select(r => (r.Line, r.Column, r.Witness is not null)));
+        var column = table ? 69 : 54;
+        Assert.Equal([(5, 29, true), (5, 52, true), (7, table ? 25 : 20, true),
+            (7, table ? 46 : 36, true), (7, column, false)], reach.Select(r => (r.Line, r.Column, r.Witness is not null)));
         FallbackEvidence(excluded, "Hf.App.Score", CoverageEvidence.Dead);
         var evaluator = CoreEvaluator.Build(excluded.Modules, excluded.ModulePaths, config: null);
         var rows = excluded.Results.Where(r => r.Subject is not null).ToArray();
@@ -600,7 +600,7 @@ public sealed class OutcomeObligationTests : IDisposable
         Assert.True(comparison.Compared == 3 && comparison.Mismatches.Count == 0, comparison.Report);
 
         var missing = Score("", "");
-        var fallback = table ? "table row `(_) => 4`" : "arm `_ => 4`";
+        var fallback = table ? "table row `(_, _) => 4`" : "arm `_ => 4`";
         var member = imports == "Stat" ? "Stat.Pending" : "Status.Pending";
         Assert.Equal([$"TRULIC3005 7:{column} Score: {fallback} (line 7) is reached by no verify row. "
             + $"The inputs (s = {member}) reach it: `trulic compile fix` adds the row "
@@ -614,7 +614,7 @@ public sealed class OutcomeObligationTests : IDisposable
 
     [Theory]
     [InlineData("match s { Status.Open => 1, Status.Pending => 2, _ => 4 }", "arm `_ => 4`", 59)]
-    [InlineData("table (s) { (Status.Open) => 1, (Status.Pending) => 2, (_) => 4 }", "table row `(_) => 4`", 65)]
+    [InlineData("match (s, s) { (Status.Open, _) => 1, (Status.Pending, _) => 2, (_, _) => 4 }", "table row `(_, _) => 4`", 74)]
     public void EnumFallback_OwesARowOnlyWhenAdmitted(string decision, string fallback, int column)
     {
         VerifyRun Score(string contract, string lastRow) => Run($$"""
@@ -670,7 +670,7 @@ public sealed class OutcomeObligationTests : IDisposable
               check n > 10 rejects E.Small
             {
               return {{(form == "table"
-                  ? "table (n) {\n    (> 5) => 1\n    (> 3) => (n > 100 ? 2 : 3)\n    (_) => 4\n  }"
+                  ? "match (n, n) {\n    (> 5, _) => 1\n    (> 3, _) => (n > 100 ? 2 : 3)\n    (_, _) => 4\n  }"
                   : "match n {\n    > 5 => 1\n    > 3 => (n > 100 ? 2 : 3)\n    _ => 4\n  }")}}
 
               verify "rows" {
@@ -748,9 +748,9 @@ public sealed class OutcomeObligationTests : IDisposable
 
             pure Fee(zone: Integer, rush: Boolean, vip: Boolean): Integer
             {
-              let base = table (zone) {
-                (1) => 10
-                (_) => 20
+              let base = match (zone, zone) {
+                (1, _) => 10
+                (_, _) => 20
               }
               let extra = rush ? 3 : 0
               return match zone {
@@ -766,7 +766,7 @@ public sealed class OutcomeObligationTests : IDisposable
 
         Assert.Equal(
             [
-                "TRULIC3005 7:5 Fee: table row `(_) => 20` (line 7) is reached by no verify row. The inputs (zone = 2, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(2, false, false) == ___`, and the expected value is yours to state",
+                "TRULIC3005 7:5 Fee: table row `(_, _) => 20` (line 7) is reached by no verify row. The inputs (zone = 2, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(2, false, false) == ___`, and the expected value is yours to state",
                 "TRULIC3005 9:26 Fee: else branch of `rush ? …` (line 9) is reached by no verify row. The inputs (zone = 0, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(0, false, false) == ___`, and the expected value is yours to state",
                 "TRULIC3005 11:5 Fee: arm `_ when rush && vip => 0` (line 11) is reached by no verify row. The inputs (zone = 0, rush = true, vip = true) reach it: `trulic compile fix` adds the row `(0, true, true) == ___`, and the expected value is yours to state",
                 "TRULIC3005 11:12 Fee: the false side of guard `rush` (line 11) is reached by no verify row. The inputs (zone = 0, rush = false, vip = false) reach it: `trulic compile fix` adds the row `(0, false, false) == ___`, and the expected value is yours to state",

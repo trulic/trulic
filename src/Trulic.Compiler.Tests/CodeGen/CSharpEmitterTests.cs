@@ -686,9 +686,9 @@ public class CSharpEmitterTests
             module Test.Tbl
             type Money: Decimal
             pure Fee(amount: Money): Decimal {
-              return table (amount) {
-                (>= 100.00) => 0.00
-                (_) => 5.00
+              return match amount {
+                >= 100.00 => 0.00
+                _ => 5.00
               }
             }
             """);
@@ -840,9 +840,9 @@ public class CSharpEmitterTests
         var output = EmitCombined("""
             module Test.Tables
             pure Classify(amount: Decimal): String {
-              return table (amount) {
-                (> 100.00) => "high"
-                (_)        => "low"
+              return match (amount, amount) {
+                (> 100.00, _) => "high"
+                (_, _)        => "low"
               }
             }
             """);
@@ -1564,7 +1564,7 @@ public class CSharpEmitterTests
             type Band: Integer check value >= 1 rejects Invalid("band")
 
             pure TableDirect(band: Integer, code: String): Boolean {
-              return table (band, code) {
+              return match (band, code) {
                 (1, _)           => false
                 (2, "KEEP")      => true
                 (-5, _)          => true
@@ -1586,10 +1586,10 @@ public class CSharpEmitterTests
             }
 
             pure AliasTable(b: Band): Boolean {
-              return table (b) {
-                (1)    => true
-                (>= 2) => false
-                (_)    => false
+              return match (b, b) {
+                (1, _)    => true
+                (>= 2, _) => false
+                (_, _)    => false
               }
             }
             """);
@@ -1617,7 +1617,7 @@ public class CSharpEmitterTests
             module Test.MixedNumericPatterns
 
             pure MixedTable(band: Integer, rate: Decimal): Boolean {
-              return table (band, rate) {
+              return match (band, rate) {
                 (1, >= 0.5) => true
                 (2, 1)      => true
                 (_, _)      => false

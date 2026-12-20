@@ -536,7 +536,7 @@ public class TransitionAnalyzerTests
             module Test.Tables
 
             pure Classify(active: Boolean, premium: Boolean): String {
-              return table (active, premium) {
+              return match (active, premium) {
                 (true,  true)  => "VIP"
                 (true,  false) => "Regular"
                 (false, true)  => "Dormant VIP"
@@ -556,7 +556,7 @@ public class TransitionAnalyzerTests
             module Test.Tables
 
             pure Classify(active: Boolean, premium: Boolean): String {
-              return table (active, premium) {
+              return match (active, premium) {
                 (true,  true)  => "VIP"
                 (true,  false) => "Regular"
                 (false, true)  => "Dormant VIP"
@@ -602,9 +602,9 @@ public class TransitionAnalyzerTests
             module Test.Tables
 
             pure Classify(amount: Decimal): String {
-              return table (amount) {
-                (_)        => "default"
-                (> 100.00) => "high"
+              return match (amount, amount) {
+                (_, _)        => "default"
+                (> 100.00, _) => "high"
               }
             }
             """);
@@ -1143,9 +1143,9 @@ public class TransitionAnalyzerTests
             module Test.Match
             union Status { Draft, Active, Archived }
             pure Classify(s: Status, flag: Boolean): String {
-              return table (flag) {
-                (true)  => match s { Draft => "d", Active => "a" }
-                (false) => "none"
+              return match (flag, flag) {
+                (true, _)  => match s { Draft => "d", Active => "a" }
+                (false, _) => "none"
               }
             }
             """);
@@ -2544,9 +2544,9 @@ public class TransitionAnalyzerTests
             union Kind { Simple, Fancy }
             pure Price(k: Kind, flag: Boolean): String {
               return match k {
-                Simple => table (flag) {
-                  (_)    => "any"
-                  (true) => "yes"
+                Simple => match (flag, flag) {
+                  (_, _)    => "any"
+                  (true, _) => "yes"
                 }
                 Fancy => "fancy"
               }
@@ -2567,9 +2567,9 @@ public class TransitionAnalyzerTests
         var diags = TableRules("""
             module Test.Table
             pure Price(cond: Boolean, flag: Boolean): String {
-              return cond ? table (flag) {
-                  (_)    => "any"
-                  (true) => "yes"
+              return cond ? match (flag, flag) {
+                  (_, _)    => "any"
+                  (true, _) => "yes"
                 } : "no"
             }
             """);
@@ -2585,9 +2585,9 @@ public class TransitionAnalyzerTests
         var diags = TableRules("""
             module Test.Table
             pure Keep(ns: List<Integer>): List<Integer> {
-              return ns.filter(x => table (x) {
-                (_) => true
-                (2) => false
+              return ns.filter(x => match (x, x) {
+                (_, _) => true
+                (2, _) => false
               })
             }
             """);
@@ -2615,7 +2615,7 @@ public class TransitionAnalyzerTests
               B
             }
             pure Pick(s: {{column}}, flag: Boolean): Integer {
-              return table (s, flag) {
+              return match (s, flag) {
                 {{covering}}
                 {{dead}}
               };
@@ -2642,7 +2642,7 @@ public class TransitionAnalyzerTests
               B
             }
             pure Pick(s: Choice, flag: Boolean): Integer {
-              return table (s, flag) {
+              return match (s, flag) {
                 (Choice.A, _) => 1
                 (Choice.B, _) => 2
                 (_, _) => 3
@@ -2664,9 +2664,9 @@ public class TransitionAnalyzerTests
             module Test.Table
             pure Pick(x: Integer): Integer {
               return match x {
-                table (x) {
-                  (_) => 1
-                  (2) => 2
+                match (x, x) {
+                  (_, _) => 1
+                  (2, _) => 2
                 } => 1
                 _ => 0
               }
@@ -2684,7 +2684,7 @@ public class TransitionAnalyzerTests
             module Test.Table
             error Limits { TooBig }
             pure Guard(a: Boolean, b: Boolean): Boolean
-              check table (a, b) { (true, true) => true } rejects Limits.TooBig
+              check match (a, b) { (true, true) => true } rejects Limits.TooBig
             { return a }
             """);
         var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveTable);
@@ -2737,9 +2737,9 @@ public class TransitionAnalyzerTests
             union Kind { Simple, Fancy }
             pure Price(k: Kind, flag: Boolean): String {
               return match k {
-                Simple => table (flag) {
-                  (_)    => "any"
-                  (true) => "yes"
+                Simple => match (flag, flag) {
+                  (_, _)    => "any"
+                  (true, _) => "yes"
                 }
                 Fancy => "fancy"
                 _ => "other"

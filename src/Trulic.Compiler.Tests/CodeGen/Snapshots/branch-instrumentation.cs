@@ -66,6 +66,7 @@ public static class BranchInstrumentationFunctions
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
             __line = 27;
             long @__trulic_match_column1 = ((long)(n));
+            long @__trulic_match_column2 = ((long)(n));
             {
                 if (@__trulic_match_column1 is 0L)
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 0 : default!));

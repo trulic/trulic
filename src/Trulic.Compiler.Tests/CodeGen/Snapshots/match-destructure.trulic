@@ -147,7 +147,7 @@ pure Wrap(s: Shape): Box
 /// pattern but not the binding, which is what let the row-scope defect hide.
 pure Score(s: Shape, urgent: Boolean): Integer
 {
-    return table (s, urgent) {
+    return match (s, urgent) {
         (Circle(r), true) => r * 2
         (Circle(r), false) => r
         (Rect { Width: w, Height: h }, _) => w * h

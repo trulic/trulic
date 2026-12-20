@@ -14,7 +14,7 @@ union Signal {
 
 pure Advice(signal: Signal, urgent: Boolean): String
 {
-  return table (signal, urgent) {
+  return match (signal, urgent) {
     (Green, _) => "go"
     (Amber, true) => "go"
     (_, _) => "stop"

@@ -56,7 +56,7 @@ public class PatternFieldRenameGridTests
     private static readonly (string Id, string Body)[] Contexts =
     [
         ("arm", "return match b {\n    «P» => 1\n    _ => 0\n  };"),
-        ("table-cell", "return table (b) {\n    («P») => 1,\n    (_) => 0\n  };"),
+        ("table-cell", "return match (b, b) {\n    («P», _) => 1,\n    (_, _) => 0\n  };"),
         ("record-field", "return match h {\n    Holder { Bx: «P» } => 1\n    _ => 0\n  };"),
         ("some", "return match o {\n    Some(«P») => 1\n    _ => 0\n  };"),
         ("union-payload", "return match w {\n    Boxed(«P») => 1\n    _ => 0\n  };"),

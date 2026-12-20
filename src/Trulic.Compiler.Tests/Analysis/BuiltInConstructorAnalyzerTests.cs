@@ -308,7 +308,7 @@ public class BuiltInConstructorAnalyzerTests
     /// </summary>
     [Theory]
     [InlineData("return match s {\n    Zone.Named(\"x\") => true\n    _ => false\n  };")]
-    [InlineData("return table (s) {\n    (Zone.Utc.Id) => true\n    (_) => false\n  };")]
+    [InlineData("return match (s, s) {\n    (Zone.Utc.Id, _) => true\n    (_, _) => false\n  };")]
     public void ARefusedPathInAPattern_IsRefused(string body)
     {
         var module = Scoped(body);
@@ -336,7 +336,7 @@ public class BuiltInConstructorAnalyzerTests
     [InlineData("return match s {\n    Ready(Zone) => false\n"
         + "    Idle => Zone.Utc.Text == \"UTC\"\n  };")]
     // A SIBLING table row names the case too.
-    [InlineData("return table (s) {\n    (Ready(Zone)) => false\n"
+    [InlineData("return match (s, s) {\n    (Ready(Zone), _) => false\n"
         + "    (Idle) => Zone.Utc.Text == \"UTC\"\n  };")]
     // A lambda parameter binds the name inside the lambda alone.
     [InlineData("return [1].map(Zone => Zone + 1).Length == 1 && Zone.Utc.Text == \"UTC\";")]

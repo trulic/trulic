@@ -1998,9 +1998,9 @@ pure Greet(user: User): String
         var module = Parse("""
             module Test.Tables
             pure Classify(amount: Decimal): String {
-              return table (amount) {
-                (> 100.00) => "high"
-                (_)        => "low"
+              return match (amount, amount) {
+                (> 100.00, _) => "high"
+                (_, _)        => "low"
               }
             }
             """);
@@ -2014,9 +2014,9 @@ pure Greet(user: User): String
         var module = Parse("""
             module Test.Tables
             pure Classify(amount: Decimal): String {
-              return table (amount) {
-                (<= 50.00) => "low"
-                (_)        => "high"
+              return match (amount, amount) {
+                (<= 50.00, _) => "low"
+                (_, _)        => "high"
               }
             }
             """);
@@ -2030,7 +2030,7 @@ pure Greet(user: User): String
         var module = Parse("""
             module Test.Tables
             pure Shipping(zip: String, weight: Decimal): Decimal {
-              return table (zip, weight) {
+              return match (zip, weight) {
                 ("90210", _)         => 50.00
                 (_, > 50.00)         => 100.00
                 (_, _)               => 10.00

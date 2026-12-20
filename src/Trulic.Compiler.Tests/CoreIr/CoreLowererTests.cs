@@ -143,7 +143,7 @@ public sealed partial class CoreLowererTests
 
         pure Fee(zip: String, subtotal: Decimal): Decimal
         {
-          return table (zip, subtotal) {
+          return match (zip, subtotal) {
             ("90210", _) => 15.00
             ("10001", >= 100.00) => 0.00
             ("10001", _) => 8.00
@@ -1310,7 +1310,7 @@ public sealed partial class CoreLowererTests
 
             pure Pick(column0: Integer, n: Integer): Integer
             {
-              return table (n, n) {
+              return match (n, n) {
                 (_, _) => column0
               }
 

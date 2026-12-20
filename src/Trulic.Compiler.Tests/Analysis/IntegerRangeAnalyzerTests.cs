@@ -400,7 +400,7 @@ type Price: Decimal
         var cells = new TheoryData<string, string, string, string, string, bool>();
         foreach (var type in new[] { "Integer", "Count" })
         foreach (var operand in new[] { "v", "(v > 0 ? v : v)", "(match v { _ => v })",
-                     "(table (v) { (_) => v })", "(v + 0)", "Read(v)" })
+                     "(match (v, v) { (_, _) => v })", "(v + 0)", "Read(v)" })
         foreach (var surface in new[] { "check", "body" })
         foreach (var op in new[] { "<", "<=", ">", ">=", "==", "!=" })
         foreach (var literal in new[] { "9223372036854775808", "-9223372036854775809" })

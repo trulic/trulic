@@ -1240,7 +1240,7 @@ public class TyperTests
     /// </summary>
     [Theory]
     [InlineData("match c {\n    0 => 1\n    _ => 0\n  }", 10, 5)]
-    [InlineData("table (c, n) {\n    (0, 1) => 1\n    (_, _) => 0\n  }", 10, 6)]
+    [InlineData("match (c, n) {\n    (0, 1) => 1\n    (_, _) => 0\n  }", 10, 6)]
     public void AZeroOverAnEnum_IsRefusedInAnArmAndATableCell(string decision, int line, int column)
     {
         var errors = Errors($$"""

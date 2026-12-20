@@ -1,0 +1,8 @@
+module Test.Exprs
+
+pure Fn(x: String, y: String): Decimal
+{
+  return match (x, y) {
+    ("a", _) 1.00
+  };
+}
