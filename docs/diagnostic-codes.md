@@ -18,7 +18,6 @@
 | TRULIC1002 | UnterminatedString |
 | TRULIC1003 | InvalidLiteral |
 | TRULIC1004 | ExpectedDeclaration |
-| TRULIC1005 | TagOnComparisonExpectation |
 | TRULIC1006 | UnexpectedCharacter |
 | TRULIC1007 | InvalidStringEscape |
 | TRULIC1008 | DoubleUnderscoreIdentifier |
@@ -75,7 +74,6 @@
 | TRULIC2045 | CrossModuleTypeCollision |
 | TRULIC2046 | TagDeclassificationViolation |
 | TRULIC2047 | UnknownTagReference |
-| TRULIC2048 | TagAssertionImpossible |
 | TRULIC2049 | UnreachableMatchArm |
 | TRULIC2050 | NonExpressionMatchArm |
 | TRULIC2051 | ExamplesImportRestriction |
@@ -238,6 +236,9 @@
 | TRULIC2215 | PatternChecksNothing |
 | TRULIC2216 | LawWithoutSubject |
 | TRULIC2217 | MissingCapabilityLabel |
+| TRULIC2220 | RetiredIsComparison |
+| TRULIC2221 | RowTagClaim |
+| TRULIC2222 | IgnoredEntityField |
 | TRULIC2230 | DeclaredMethodCall |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
