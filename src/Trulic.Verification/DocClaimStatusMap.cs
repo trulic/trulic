@@ -77,6 +77,8 @@ public static class DocClaimStatusMap
         };
     }
 
+    internal static bool SubjectRejected(VerificationResult row) => SubjectCall(row)?.Exit == CallExit.Rejected;
+
     private static CallRecord? SubjectCall(VerificationResult row)
     {
         if (row.Subject is not { } span || row.Calls is not { } calls

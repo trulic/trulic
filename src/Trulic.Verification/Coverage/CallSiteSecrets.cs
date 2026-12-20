@@ -77,7 +77,7 @@ internal sealed class CallSiteSecrets
     {
         var anyHeld = held is null || held.Count > 0;
         if (caller?.Body is null) return anyHeld ? null : [];
-        var flow = new Flow(this);
+        var flow = new Flow(this, Results.HandledReads(caller));
         for (var i = 0; i < caller.Parameters.Length; i++)
             if (held is null || held.Contains(i))
                 flow.Secret.Add(caller.Parameters[i].Name);
@@ -131,7 +131,7 @@ internal sealed class CallSiteSecrets
         return module?.Declaration<BoundFunctionDecl>(fqn[(dot + 1)..]);
     }
 
-    private sealed class Flow(CallSiteSecrets owner)
+    private sealed class Flow(CallSiteSecrets owner, Func<BoundExpr, bool> handledRead)
     {
         private readonly Dictionary<string, HashSet<string>> _boundFrom = new(StringComparer.Ordinal);
 
@@ -212,6 +212,8 @@ internal sealed class CallSiteSecrets
             {
                 if (n is BoundExpr expr)
                     n = HirBinder.Unwrap(expr);
+                if (n is BoundExpr read && handledRead(read))
+                    names.Add(Tagged);
                 switch (n)
                 {
                     case BoundFieldReference field:

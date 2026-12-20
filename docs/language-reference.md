@@ -10785,7 +10785,10 @@ non-configurable policy:
   expects hides each payload field that the function fills from a protected
   value, directly, through a `let`, in a branch or in a `check … rejects`
   clause. A rejection that a called function forwards follows the rule of
-  that function, with each argument in place of its parameter. A value that
+  that function, with each argument in place of its parameter. A name that
+  a `match` arm binds from a rejection keeps the protection of its field.
+  This applies when the arm returns the value, passes it to another function
+  or raises a new rejection. A value that
   lands at a type with checks can raise each error those checks name, so a
   protected value there hides every payload field of those errors. A row
   that expects such an error for a protected argument that fails the checks

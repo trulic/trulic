@@ -72,7 +72,7 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
                 continue;
             var module = names[row.SourceFile].FirstOrDefault();
             var hide = redaction.ProtectsResult(module, new SourceLocation(row.Line, row.Column),
-                row.Message, row.Actual, row.Expected);
+                row.Message, row.Actual, row.Expected, DocClaimStatusMap.SubjectRejected(row));
             var message = hide ? DocRedaction.Placeholder : row.Message;
             if (row.State is VerificationState.Failed or VerificationState.Unverified
                 && VerificationStatePolicy.ClaimKindOf(row) != ClaimKind.Verify)

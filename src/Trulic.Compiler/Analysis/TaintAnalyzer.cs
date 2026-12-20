@@ -7,6 +7,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
@@ -233,6 +234,22 @@ public static partial class TaintAnalyzer
 
         public VariantDomain? VariantDomainOf(BoundType type) =>
             _hir.Analysis.VariantDomainOf(type, _injectionScope ??= _hir.Analysis.VariantInjectionScope());
+
+        private Dictionary<BoundFunctionDecl, Dictionary<string, HashSet<string>>>[]? _payloads;
+
+        public Dictionary<string, HashSet<string>>? ProtectedFlow(BoundFunctionDecl function, PayloadKind kind)
+        {
+            if (_protectedTags is null)
+                return null;
+            _payloads ??= [new(SameSyntax.Instance), new(SameSyntax.Instance)];
+            var cache = _payloads[(int)kind];
+            if (cache.TryGetValue(function, out var cached))
+                return cached;
+
+            // A recursive handler can read the same summary before the walk reaches a protected rejection.
+            cache[function] = new() { [AnyPayload] = new(_protectedTags) };
+            return cache[function] = PayloadFlow(function, this, kind);
+        }
 
         public bool IsPropagating(string tagName) =>
             _protectedTags?.Contains(tagName) ?? (_tagDecls.TryGetValue(tagName, out var propagates) && propagates);
@@ -638,7 +655,7 @@ public static partial class TaintAnalyzer
         HashSet<string> DirectTags,
         BoundType? Type,
         RejectionHandling? Handled = null,
-        HashSet<string>? RejectionTags = null);
+        Dictionary<string, HashSet<string>>? RejectionTags = null);
 
     private static MatchSubject InferMatchSubject(
         BoundMatch match,
@@ -654,22 +671,27 @@ public static partial class TaintAnalyzer
             handling is null ? null : InferRejectionTags(match.Subject, func, ctx, locals));
     }
 
-    private static HashSet<string> InferRejectionTags(
+    private static Dictionary<string, HashSet<string>> InferRejectionTags(
         BoundExpr subject,
         BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals)
     {
-        var tags = new HashSet<string>();
         if (HirBinder.Unwrap(subject) is not BoundCall call)
-            return tags;
+            return [];
+        if (AppliedCallee(call, ctx) is { Callee.IsExtern: false } applied
+            && applied.Context.ProtectedFlow(applied.Callee, PayloadKind.Rejection) is { Count: > 0 } flow)
+            return flow.ToDictionary(pair => pair.Key,
+                pair => ExpandSummaryAtCallSite(pair.Value, applied.Arguments, func, ctx, locals), StringComparer.Ordinal);
+
+        var tags = new HashSet<string>();
         if (call.Receiver is { } receiver)
             tags.UnionWith(InferExpressionTags(receiver, func, ctx, locals));
         else if (HirBinder.Unwrap(call.Callee) is BoundMemberAccess member)
             tags.UnionWith(InferExpressionTags(member.Object, func, ctx, locals));
         foreach (var argument in call.Arguments)
             tags.UnionWith(InferExpressionTags(argument, func, ctx, locals));
-        return tags;
+        return new() { [AnyPayload] = tags };
     }
 
     private static LocalScope ArmScope(
@@ -686,17 +708,17 @@ public static partial class TaintAnalyzer
                     new HashSet<string>(subject.Tags),
                     new HashSet<string>(subject.DirectTags),
                     subject.Type ?? handling.SuccessType(ctx.Analysis));
-            else if (arm.Pattern.Case.WrittenName is null)
+            else if (arm.Pattern is BoundAsPattern || arm.Pattern.Case.WrittenName is null)
             {
-                // A kind followed by a name binds the rejection whole (D16).
-                if (arm.Pattern is BoundAsPattern { Binder: var kindValue })
-                    scope.Bind(kindValue.Name,
-                        new HashSet<string>(subject.RejectionTags ?? new HashSet<string>()),
-                        new HashSet<string>(),
-                        ctx.Bind(handling.Errors));
-                BindVariantPattern(
-                    arm.Pattern.Case, subject.RejectionTags ?? new HashSet<string>(),
-                    ctx.Bind(handling.Errors), ctx, scope, ctx.Analysis.ErrorDomainOf(handling));
+                var owner = RejectionSites.ArmOwner(handling, arm.Pattern.Syntax) ?? handling;
+                var domain = ctx.Analysis.ErrorDomainOf(owner);
+                var fields = RejectionFields(arm.Pattern, domain, subject.RejectionTags!, ctx);
+                var tags = new HashSet<string>();
+                foreach (var carried in fields.Values)
+                    tags.UnionWith(carried);
+                if (arm.Pattern is BoundAsPattern binding)
+                    scope.Bind(binding.Name, tags, tags, binding.Binder.Type ?? ctx.Bind(owner.Errors), fields);
+                BindVariantPattern(arm.Pattern.Case, tags, ctx.Bind(owner.Errors), ctx, scope, domain, fields);
             }
             return scope;
         }
@@ -817,7 +839,8 @@ public static partial class TaintAnalyzer
         BoundType? subjectType,
         TaintContext ctx,
         LocalScope scope,
-        VariantDomain? errors = null)
+        VariantDomain? errors = null,
+        Dictionary<string, HashSet<string>>? payload = null)
     {
         var variant = pattern switch
         {
@@ -861,6 +884,11 @@ public static partial class TaintAnalyzer
         var tagContext = declaringModule is { } declaring ? ctx.ContextForModule(declaring) : ctx;
         foreach (var (field, subPattern) in positions)
         {
+            if (field is not null && payload?.TryGetValue(field.Name, out var carried) == true)
+            {
+                BindArmPattern(subPattern, carried, carried, tagContext.Bind(field.Type), ctx, scope);
+                continue;
+            }
             var tags = subjectTags;
             BoundType? fieldType = null;
             if (field is not null)
@@ -1080,6 +1108,11 @@ public static partial class TaintAnalyzer
                 }
                 break;
 
+            case BoundPath { Head: BoundPatternBinderSymbol, Parts: [var binding, var name, ..] }
+                when locals.RejectionField(binding, name) is { } pathTags:
+                tags.UnionWith(pathTags);
+                break;
+
             case BoundPath path when ctx.ExampleRoot(path) is { } example:
                 var (owner, start) = example;
                 for (var i = start; i < path.Parts.Length; i++)
@@ -1090,6 +1123,11 @@ public static partial class TaintAnalyzer
                         break;
                     owner = next;
                 }
+                break;
+
+            case BoundMemberAccess { Object: BoundBinderReference binder } member
+                when locals.RejectionField(binder.Name, member.Member) is { } rejectionTags:
+                tags.UnionWith(rejectionTags);
                 break;
 
             case BoundMemberAccess { Object: BoundParameterReference parameter } member
@@ -1409,8 +1447,6 @@ public static partial class TaintAnalyzer
         private readonly Dictionary<BoundFunctionDecl, TaintContext> _contexts = new(SameSyntax.Instance);
         private readonly Dictionary<string, TaintContext> _modules = new(StringComparer.Ordinal);
         private readonly IReadOnlyCollection<string> _protectedTags;
-        private readonly Dictionary<BoundFunctionDecl, Dictionary<string, HashSet<string>>>[] _payloads =
-            [new(SameSyntax.Instance), new(SameSyntax.Instance)];
 
         public ProtectedResults(IReadOnlyList<BoundModule> modules, IReadOnlyCollection<string> protectedTags, bool protectedFields)
         {
@@ -1449,6 +1485,31 @@ public static partial class TaintAnalyzer
                 locals.Bind(parameter.Name, tags, tags, context.Bind(parameter.Type));
             }
             return value => InferExpressionTags(value, null, context, locals).Overlaps(_protectedTags);
+        }
+
+        /// <summary>Reads of handled rejections in arguments to other calls. The binder identifies each name
+        /// even when another arm uses the same spelling.</summary>
+        public Func<BoundExpr, bool> HandledReads(BoundFunctionDecl function)
+        {
+            if (function.Body is null || !_contexts.TryGetValue(function, out var context))
+                return _ => false;
+            var scopes = new Dictionary<SyntaxNode, LocalScope>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+            foreach (var match in HirWalk.DescendantsAndSelf(function.Body).OfType<BoundMatch>())
+            {
+                if (match.Handled is null)
+                    continue;
+                var locals = ParameterScope(function, context);
+                var subject = InferMatchSubject(match, function, context, locals);
+                foreach (var arm in match.Arms)
+                {
+                    var scope = ArmScope(subject, arm, context, locals);
+                    foreach (var binder in arm.Pattern.Binders)
+                        scopes[binder.Syntax] = scope;
+                }
+            }
+            return value => (value is BoundPath path ? path.Head : BoundModule.SymbolOf(value)) is BoundPatternBinderSymbol binder
+                && scopes.TryGetValue(binder.Binder, out var scope)
+                && InferExpressionTags(value, function, context, scope).Overlaps(_protectedTags);
         }
 
         public (HashSet<string> Fields, bool Whole) FactResult(
@@ -1638,9 +1699,7 @@ public static partial class TaintAnalyzer
         {
             if (function is null || !_contexts.TryGetValue(function, out var context))
                 return null;
-            var cache = _payloads[(int)kind];
-            if (!cache.TryGetValue(function, out var flow))
-                cache[function] = flow = PayloadFlow(function, context, kind);
+            var flow = context.ProtectedFlow(function, kind)!;
             IReadOnlyCollection<int>? arguments = null;
             var argumentsRead = false;
             var hidden = new HashSet<string>(StringComparer.Ordinal);
@@ -1785,6 +1844,7 @@ public static partial class TaintAnalyzer
         private readonly Dictionary<string, HashSet<string>> _tags;
         private readonly Dictionary<string, HashSet<string>> _directTags;
         private readonly Dictionary<string, BoundType> _types;
+        private Dictionary<string, Dictionary<string, HashSet<string>>>? _rejections;
         public (string Binding, Dictionary<string, HashSet<string>> Fields)? FactPayload { get; set; }
 
         public LocalScope()
@@ -1800,10 +1860,20 @@ public static partial class TaintAnalyzer
             _directTags = new Dictionary<string, HashSet<string>>(parent._directTags);
             _types = new Dictionary<string, BoundType>(parent._types);
             FactPayload = parent.FactPayload;
+            if (parent._rejections is not null)
+                _rejections = new(parent._rejections);
         }
 
-        public void Bind(string name, HashSet<string> tags, HashSet<string> directTags, BoundType? declaredType)
+        public HashSet<string>? RejectionField(string name, string field) =>
+            _rejections?.TryGetValue(name, out var fields) == true && fields.TryGetValue(field, out var tags) ? tags : null;
+
+        public void Bind(string name, HashSet<string> tags, HashSet<string> directTags, BoundType? declaredType,
+            Dictionary<string, HashSet<string>>? rejection = null)
         {
+            if (rejection is null)
+                _rejections?.Remove(name);
+            else
+                (_rejections ??= new())[name] = rejection;
             _tags[name] = tags;
             _directTags[name] = directTags;
             if (declaredType is not null)
