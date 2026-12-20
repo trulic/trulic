@@ -1524,8 +1524,8 @@ internal static class MatchArmSubsumption
     }
 
     /// <summary>The value of the module constant that <paramref name="name"/> reads, where its declaration states it
-    /// as a number or as another such constant. The build computes the same value, so a bound it gives is exact.
-    /// </summary>
+    /// exactly as a number or as another such constant. A stated number that a <see cref="decimal"/> would round is no
+    /// bound, as its literal in the pattern would be (<see cref="InsideRationalBounds"/>).</summary>
     private static decimal? StatedConstant(SyntaxView name, ModuleAnalysis? analysis, int depth)
     {
         if (analysis is not { IsTyping: false } || depth >= 8
@@ -1536,7 +1536,10 @@ internal static class MatchArmSubsumption
                 .FirstOrDefault(declared => string.Equals(declared.Name, constant, System.StringComparison.Ordinal))
                 is not { Value: { } value })
             return null;
-        return NumericConstant(value, analysis.InModule(declaring), depth + 1);
+        return NumericConstant(value, analysis.InModule(declaring), depth + 1) is { } stated
+            && InsideRationalBounds(CoverageKind.Rational, value, stated)
+            ? stated
+            : null;
     }
 
     private static decimal CanonicalNumericZero(decimal value) => value == 0m ? 0m : value;

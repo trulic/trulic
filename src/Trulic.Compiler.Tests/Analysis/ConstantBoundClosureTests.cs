@@ -31,6 +31,8 @@ public sealed class ConstantBoundClosureTests
 
             const Rate: Decimal = 10.00
 
+            const Third: Rational = 0.3333333333333333333333333333333333
+
             pure Band(n: {{subject}}): Integer
             {
               return match n {
@@ -83,5 +85,13 @@ public sealed class ConstantBoundClosureTests
     public void AComputedConstant_IsNoBound()
     {
         Assert.Equal([DiagnosticCodes.NonExhaustiveMatch], Codes("< Doubled", ">= Doubled"));
+    }
+
+    /// <summary>`Third` has more digits than a <see cref="decimal"/> holds. Read as a rounded bound, it would shadow the
+    /// second arm, and lowering would drop an arm that 0.33333333333333333333333333331 takes.</summary>
+    [Fact]
+    public void AConstantADecimalWouldRound_IsNoBound()
+    {
+        Assert.Empty(Codes("> Third", "> 0.3333333333333333333333333333", "_", subject: "Rational"));
     }
 }
