@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -92,11 +93,17 @@ public static partial class TaintAnalyzer
         var reached = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
         var roots = new List<BoundNode>();
         if (kind == PayloadKind.Rejection)
+        {
+            foreach (var parameter in function.Parameters)
+                if (parameters.TryGetTags(parameter.Name, out var tags))
+                    foreach (var error in ParameterLandingErrors(parameter.Type.Type, ctx.Analysis))
+                        Add(flow, error, tags);
             foreach (var check in function.Checks)
             {
                 AddPayload(check.Rejects, function, ctx, new LocalScope(parameters), flow);
                 roots.Add(check.Rejects);
             }
+        }
         if (function.Body is { } body)
         {
             CollectPayload(body, kind, function, ctx, new LocalScope(parameters), flow, reached);
@@ -196,6 +203,42 @@ public static partial class TaintAnalyzer
             }
         }
         return keys;
+    }
+
+    /// <summary>The keys of each error that a type with checks on the alias path of <paramref name="type"/>, or of one
+    /// of its type arguments, raises with the argument before the function runs.</summary>
+    private static List<string> ParameterLandingErrors(BoundType? type, ModuleAnalysis analysis)
+    {
+        var errors = new List<string>();
+        var pending = new Stack<BoundType>();
+        var seen = new HashSet<BoundType>();
+        if (type is not null)
+            pending.Push(type);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (!seen.Add(current))
+                continue;
+            var path = analysis.ResolveBaseType(current) is { } resolved
+                ? resolved.AliasPath.Append(resolved.Base)
+                : [current];
+            foreach (var step in path)
+            {
+                foreach (var argument in step.TypeArguments)
+                    pending.Push(argument);
+                if (analysis.DeclarationOf(step) is not { } declaration)
+                    continue;
+                var checkedType = declaration.Declaration is TypeAliasDeclarationSyntax { Checks.Count: > 0 } alias
+                    ? CheckedType.Of(alias)
+                    : CheckedType.OfRecord(declaration.Declaration);
+                if (checkedType is null)
+                    continue;
+                errors.AddRange(RejectionChannels.LandingKinds(
+                        checkedType, declaration.Module.Name, RejectionChannels.ScopeOf(declaration.Module, analysis))
+                    .Select(raised => PayloadUnionKey(raised.Group) is { } union ? union + "|*" : AnyPayload));
+            }
+        }
+        return errors;
     }
 
     /// <summary>Whether every name <paramref name="value"/> reads is bound in <paramref name="scope"/>.</summary>

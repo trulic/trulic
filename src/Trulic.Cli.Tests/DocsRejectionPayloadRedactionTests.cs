@@ -7,7 +7,7 @@ namespace Trulic.Cli.Tests;
 /// <summary>
 /// An expected rejection shows each payload field that a protected value fills as <c>[redacted]</c> in every format,
 /// on a passed row and on a failed row (#1966). The value can come from a <c>reject</c>, also in the arm of a
-/// <c>match</c> on two inputs, a <c>check … rejects</c> clause, a called function that forwards its rejection, also
+/// <c>match</c> on two inputs in a <c>return</c> or a <c>let</c>, a parameter whose type checks it, a <c>check … rejects</c> clause, a called function that forwards its rejection, also
 /// through labels in another order, or a value that lands at a type whose checks reject with it. The case, the other
 /// fields, a case with no payload, a case of another error with the same name, and a value built by a type with no
 /// checks stay shown. A private helper's evidence hides the same fields in the rejection the run observed and in the
@@ -190,12 +190,51 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
             (token: "KEY6660017") == 1
           }
         }
+        pure Sort(token: @Secret String, code: String, open: Boolean): Integer
+          rejects Bad.Leak | Bad.Pair
+        {
+          let n = match (code, open) {
+            ("x", false) => reject Bad.Leak(token)
+            (_, false) => reject Bad.Pair { Code: code, N: 2 }
+            (_, true) => 2
+          }
+          return n
+
+          verify "match in a let" {
+            (token: "KEY6660021", code: "x", open: false) rejects Bad.Leak("KEY6660021")
+            (token: "KEY6660022", code: "PUB6660006", open: false) rejects Bad.Pair { Code: "PUB6660006", N: 2 }
+            (token: "KEY6660023", code: "z", open: true) == 2
+          }
+        }
+
+        pure Take(token: @Secret Token): Integer
+          rejects Size.Short
+        {
+          return token.Length
+
+          verify "checked parameter" {
+            (token: "K63") rejects Size.Short("K63")
+            (token: "KEY6660024") == 10
+          }
+        }
+
+        pure Pass(code: Token): Integer
+          rejects Size.Short
+        {
+          return code.Length
+
+          verify "public checked parameter" {
+            (code: "PB7") rejects Size.Short("PB7")
+            (code: "PUB6660007") == 10
+          }
+        }
         """;
 
     private static readonly string[] Protected =
     [
         "KEY6660001", "KEY6660002", "KEY6660004", "KEY6660006", "KEY6660007", "KEY6660008", "KEY6660011", "KEY6660013",
         "KEY6660014", "K61", "KEY6660015", "KEY6660016", "K62", "KEY6660017", "KEY6660018", "KEY6660019", "KEY6660020",
+        "KEY6660021", "KEY6660022", "KEY6660023", "K63", "KEY6660024",
     ];
 
     public DocsRejectionPayloadRedactionTests()
@@ -238,6 +277,11 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
                 "`(token: [redacted], code: \"x\")` rejects Size.Short([redacted]) _[verified]_",
                 "`(token: [redacted], code: \"PUB6660004\")` rejects Bad.Leak(\"PUB6660004\") _[verified]_",
                 "`token: [redacted]` rejects Size.Short([redacted]) _[verified]_",
+                "`(token: [redacted], code: \"x\", open: false)` rejects Bad.Leak([redacted]) _[verified]_",
+                "`(token: [redacted], code: \"PUB6660006\", open: false)` rejects Bad.Pair { Code: \"PUB6660006\", N: 2 } _[verified]_",
+                // The run does not yet check a rejection of a parameter type (#1983).
+                "`token: [redacted]` rejects Size.Short([redacted]) _[unverified]_",
+                "`code: \"PB7\"` rejects Size.Short(\"PB7\") _[unverified]_",
             ],
             markdown.Split('\n')
                 .Where(line => line.StartsWith("  - ", StringComparison.Ordinal) && line.Contains("` rejects ", StringComparison.Ordinal))
@@ -265,7 +309,7 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
         {
             foreach (var value in Protected)
                 Assert.False(text.Contains(value, StringComparison.Ordinal), $"{name} shows {value}");
-            foreach (var value in new[] { "PUB6660001", "PUB6660002", "PUB6660003", "PUB6660004", "PUB6660005" })
+            foreach (var value in new[] { "PUB6660001", "PUB6660002", "PUB6660003", "PUB6660004", "PUB6660005", "PUB6660006", "PB7" })
                 Assert.True(text.Contains(value, StringComparison.Ordinal), $"{name} hides the public {value}");
         }
     }
