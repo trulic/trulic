@@ -1780,10 +1780,8 @@ public static class NumericNarrowingAnalyzer
                 when UnwrapExpr(application.Callee) is BoundIt { Applied: BoundDeclarationSymbol subject }
                      && ctx.Analysis.FunctionsByName.TryGetValue(subject.Name, out var underTest):
             {
-                for (var i = 0; i < application.Arguments.Length; i++)
-                    if (HirTyping.PositionalRowSlot(underTest, i) is ({ } type, var name, var kind))
-                        CheckValue(application.Arguments[i], type, ctx,
-                            RowSlot.SourceIn(kind, name, $"function '{underTest.Name}'"));
+                foreach (var (value, type, source) in HirTyping.SubjectArguments(underTest, application))
+                    CheckValue(value, type, ctx, source);
                 break;
             }
 

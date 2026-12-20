@@ -637,7 +637,9 @@ internal sealed record BoundTransitions(
 
     /// <summary>The operation index in this block (and <see cref="CoreIr.CoreStateMachine.Operations"/>)
     /// that <paramref name="row"/> calls, or -1 when the row calls no transition of this block.</summary>
-    public int IndexCalledBy(BoundVerifyRow row)
+    public int IndexCalledBy(BoundVerifyRow row) => IndexCalledBy(row, fallback: true);
+
+    internal int IndexCalledBy(BoundVerifyRow row, bool fallback)
     {
         if (row.CalledTransition is null)
             return -1;
@@ -652,7 +654,7 @@ internal sealed record BoundTransitions(
                 row.CalledTransition,
                 positional,
                 caps.Length);
-            return idx >= 0 ? idx : FirstIndexNamed(Lent.Length, i => Lent[i].Name, row.CalledTransition);
+            return idx >= 0 || !fallback ? idx : FirstIndexNamed(Lent.Length, i => Lent[i].Name, row.CalledTransition);
         }
         var entryIdx = MatchIndex(
             Entries.Length,
@@ -661,7 +663,7 @@ internal sealed record BoundTransitions(
             row.CalledTransition,
             positional,
             caps.Length);
-        return entryIdx >= 0 ? entryIdx : FirstIndexNamed(Entries.Length, i => Entries[i].Name, row.CalledTransition);
+        return entryIdx >= 0 || !fallback ? entryIdx : FirstIndexNamed(Entries.Length, i => Entries[i].Name, row.CalledTransition);
     }
 
     /// <summary>The lent transition called by <paramref name="call"/> in a verify or forall row.</summary>

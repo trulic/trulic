@@ -13,8 +13,7 @@ rationale {
   Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 }
 
-/// Every capability a `using [...]` clause may declare, in declaration order —
-/// which is the order a row's positional capability inputs pair against.
+/// Every capability a `using [...]` clause may declare.
 pure DeclaredCapabilities(): List<String> {
   return ["Moment", "CauseId", "Collation"]
 

@@ -24,7 +24,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.60";
+    public const string ArtifactVersion = "0.61";
 
     [DocOptional]
     [Description("Optional wording of disclosed rules. The rules and their evidence stand on their own.")]
@@ -707,10 +707,19 @@ public sealed record DocAssertion(
     [Description("Evidence for this concrete row only. A forall assertion has no individual run.")]
     public DocExampleEvidence? Example { get; init; }
 
-    internal IReadOnlyList<DocExampleCapability> Capabilities { get; init; } = [];
+    [DocOptional]
+    [Description("The capabilities shared by a concrete function row and its expectation, in declaration order.")]
+    public IReadOnlyList<DocExampleCapability> Capabilities { get; init; } = [];
 }
 
-internal sealed record DocExampleCapability(string Name, int? Input, string? VerificationDefault);
+public sealed record DocExampleCapability(
+    string Name,
+    [property: DocOptional]
+    [property: Description("Zero-based index in inputs when the row supplies this capability.")]
+    int? Input,
+    [property: DocOptional]
+    [property: Description("The verification default when the row omits this capability and the run reports its value.")]
+    string? VerificationDefault);
 
 public sealed record DocExampleEvidence(
     DocEvidenceReference Reference,

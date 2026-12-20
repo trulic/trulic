@@ -19,8 +19,8 @@ internal sealed record CoreLocalRef(CoreOrigin Origin, BoundType? Type, CoreLoca
 /// <summary>The value of the declaration a check or a record-level rule reads its fields from.</summary>
 internal sealed record CoreSelf(CoreOrigin Origin, BoundType? Type) : CoreExpr(Origin, Type);
 
-/// <summary><c>it</c>: the subject of a verify row, applied to <see cref="Applied"/>.</summary>
-internal sealed record CoreIt(CoreOrigin Origin, BoundType? Type, BoundSymbol? Applied) : CoreExpr(Origin, Type);
+/// <summary>The subject value of a row. A function application lowers to a <see cref="CoreCall"/>.</summary>
+internal sealed record CoreIt(CoreOrigin Origin, BoundType? Type) : CoreExpr(Origin, Type);
 
 /// <summary>A capability the enclosing function or transition block takes.</summary>
 internal sealed record CoreCapabilityRef(CoreOrigin Origin, BoundType? Type, string Name) : CoreExpr(Origin, Type);
@@ -182,6 +182,14 @@ internal sealed record CoreCall(
 {
     /// <summary>What the called function takes and answers, or null when the target declares no function.</summary>
     public CoreCallee? Callee { get; init; }
+
+    public ImmutableArray<string> CapabilityLabels { get; init; } = [];
+
+    public IEnumerable<(string Name, CoreExpr Value)> Overrides()
+    {
+        for (var i = 0; i < CapabilityLabels.Length; i++)
+            yield return (CapabilityLabels[i], Arguments[Arguments.Length - CapabilityLabels.Length + i]);
+    }
 }
 
 /// <summary>A call whose target is no declared function: a value of function type, such as a lambda parameter.</summary>

@@ -273,9 +273,7 @@ internal sealed partial class CoreInterpreter
                 return Eval(narrowed.Value, frame);
             case CorePayload payload:
                 return PayloadValue(payload, frame);
-            case CoreIt it:
-                if (it.Applied is not null)
-                    throw Refuse(value, "`it` applies a function");
+            case CoreIt:
                 return frame.HasIt ? frame.It : throw Refuse(value, "`it` is read outside a row");
             case CoreUnresolved unresolved:
                 throw Refuse(value, $"the core IR has no form: {unresolved.Reason}");

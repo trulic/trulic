@@ -30,7 +30,7 @@ public static class CapabilitiesFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<string>(0, "label", label);
-            __line = 19;
+            __line = 6;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<string>(__call, __stage, __line, label);
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

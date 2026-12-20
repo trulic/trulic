@@ -227,7 +227,7 @@ internal static class MemberCallAnalyzer
         var current = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
         if (current is BoundCall { Callee: var callee } application && HirBinder.Unwrap(callee) is BoundIt)
         {
-            var written = application.Arguments.Length;
+            var written = application.Arguments.Count(argument => HirBinder.Unwrap(argument) is not BoundFieldInit);
             if (written < underTest.Parameters.Length
                 || written > underTest.Parameters.Length + underTest.Capabilities.Length)
                 diagnostics.Add(new Diagnostic(

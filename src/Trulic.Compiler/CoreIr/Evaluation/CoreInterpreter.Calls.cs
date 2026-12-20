@@ -21,7 +21,7 @@ internal sealed partial class CoreInterpreter
     {
         if (call.Target is not { } target)
             throw Refuse(call, $"the call of {call.Name} names no function");
-        if (frame.InRow)
+        if (frame.InRow || (frame.UnwrapsCalls && call.Callee is { Capabilities.Length: > 0 }))
             return RowCallValue(call, target, frame);
         var function = _program.Function(target.Module, target.Name)
             ?? throw Refuse(call, $"the function {target.Module}.{target.Name} has no core IR");

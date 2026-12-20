@@ -62,7 +62,8 @@ public static partial class DocSystemBuilder
                 ClaimResult result = run?.Result ?? (claims is null ? new ClaimResult.NotRun() : new ClaimResult.NoResult());
                 return assertion with
                 {
-                    Capabilities = ExampleCapabilities(row, host, run is null ? null : scope.Context.Run.VerificationDefaults),
+                    Capabilities = ExampleCapabilities(row, host, run is { Execution: not DocExecution.Unknown }
+                        ? scope.Context.Run.VerificationDefaults : null),
                     Example = new DocExampleEvidence(reference, location.Line, location.Column, result,
                         run?.Execution ?? DocExecution.Unknown, Observed(host, assertion, run)),
                 };

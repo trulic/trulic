@@ -125,7 +125,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(MissingImportActions(snapshot, parsed, diagnostics));
         actions.AddRange(SourceFixActions(snapshot, diagnostics));
         actions.AddRange(ValueNameActions(uri, diagnostics));
-        actions.AddRange(RowLabelActions(snapshot, module, diagnostics));
+        actions.AddRange(RowLabelActions(snapshot, diagnostics));
         actions.AddRange(DeadOutcomeActions(snapshot, parsed, diagnostics));
         actions.AddRange(SuggestedRowActions(snapshot, parsed, diagnostics));
 
@@ -156,7 +156,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         Task.FromResult(request);
 
     private static IEnumerable<CommandOrCodeAction> RowLabelActions(
-        DocumentSnapshot snapshot, ModuleSyntax module, Container<LspDiagnostic>? diagnostics)
+        DocumentSnapshot snapshot, Container<LspDiagnostic>? diagnostics)
     {
         if (diagnostics is null)
             yield break;
@@ -164,29 +164,10 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         foreach (var diagnostic in diagnostics)
         {
             var code = diagnostic.Code?.String;
-            if (code is not (DiagnosticCodes.CapabilityLabelCaseMismatch
-                or DiagnosticCodes.SameTypedRowInputsShouldBeLabelled))
+            if (code != DiagnosticCodes.SameTypedRowInputsShouldBeLabelled)
                 continue;
             var line = (int)diagnostic.Range.Start.Line + 1;
             var column = (int)diagnostic.Range.Start.Character + 1;
-            if (code == DiagnosticCodes.CapabilityLabelCaseMismatch)
-            {
-                foreach (var (named, capabilities) in CapabilityInputs(module))
-                {
-                    if (named.Location.Line != line || named.Location.Column != column
-                        || named.PathTokens is not [var written])
-                        continue;
-                    var spelling = capabilities.FirstOrDefault(
-                        candidate => string.Equals(candidate, written.Value, StringComparison.OrdinalIgnoreCase));
-                    if (spelling is null)
-                        continue;
-                    yield return QuickFix(snapshot, $"Use capability label `{spelling}`", [diagnostic],
-                        [LspTextEdits.From(tree.Lines, SyntaxEdits.Replace(written, spelling))], isPreferred: true);
-                    yield break;
-                }
-                continue;
-            }
-
             if (snapshot.Hir is not { } typed)
                 continue;
             var typedActions = Labelled(typed);
@@ -217,30 +198,6 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     }
                 }
                 return result;
-            }
-        }
-    }
-
-    private static IEnumerable<(FieldAssignmentSyntax Input, IReadOnlyList<string> Capabilities)> CapabilityInputs(
-        ModuleSyntax module)
-    {
-        foreach (var function in module.Declarations.OfType<FunctionDeclarationSyntax>())
-        {
-            foreach (var row in function.VerifyBlocks.SelectMany(block => block.Assertions)
-                .Concat(function.ForallBlocks.SelectMany(block => block.Assertions)))
-                foreach (var input in row.Inputs.OfType<FieldAssignmentSyntax>())
-                    yield return (input, function.Capabilities);
-        }
-        foreach (var transitions in TransitionBlocks(module))
-        {
-            foreach (var row in transitions.VerifyBlocks.SelectMany(block => block.Assertions)
-                .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions)))
-            {
-                // A transition row's call: its head names the transition.
-                if (row.Inputs is not [CallExpressionSyntax { Target: NameExpressionSyntax } call, ..])
-                    continue;
-                foreach (var input in call.Arguments.OfType<FieldAssignmentSyntax>())
-                    yield return (input, transitions.Capabilities);
             }
         }
     }
@@ -402,7 +359,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             is DiagnosticCodes.BinderSpellsCase or DiagnosticCodes.UnusedPatternBinder or DiagnosticCodes.UnusedBinding
                 or DiagnosticCodes.VariantsHolderSpelling or DiagnosticCodes.UndefinedSymbol
                 or DiagnosticCodes.UndefinedType or DiagnosticCodes.VerificationBeforeBody
-                or DiagnosticCodes.RowLeadingSubject)).ToList();
+                or DiagnosticCodes.RowLeadingSubject or DiagnosticCodes.MissingCapabilityLabel or DiagnosticCodes.CapabilityLabelCaseMismatch)).ToList();
         if (candidates.Count == 0) yield break;
         var tree = snapshot.Tree;
         var offered = new HashSet<SourceFix>();

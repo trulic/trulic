@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-07-15
-amended: 2026-12-18
+amended: 2026-12-20
 ---
 
 # Verification rows: `it` subject keyword with tuple sugar; colon is the `is { }` field binder
@@ -85,6 +85,20 @@ can fail.**
   (`Total == Total + 0`) is not caught.
 - Each rule is an error, so a row it rejects stops the run and earns no
   evidence.
+
+**Amendment (#1863). A row fixes each capability once.**
+
+A February deadline could fail a comparison with the current time because
+`it` read the January default. The assumption is that a row describes one
+invocation context. Calls in its expectation inherit the subject's declared
+capabilities, including any [verification defaults](../language-reference.md#handling-contextual-logic-in-verifications).
+A label on `it(…)` changes only that call. The self-comparison rule accounts
+for inherited values.
+
+A positional capability would tie a check to the order of the `using` list
+and prevent a call from changing only the second capability. Require labels
+for explicit capabilities. Keep ordinary parameters positional in `it(…)`.
+The host still supplies all capabilities ([ADR-0011](0011-capabilities-required-host-supplied.md)).
 
 ## Consequences
 

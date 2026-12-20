@@ -20,7 +20,7 @@ _Project: `src/Trulic.Verification`_
 > the mapping (datatype encodings for unions, an element-typed sequence)
 > means changing this file.
 
-**Evidence in this build** · source `23a3725bc441`
+**Evidence in this build** · source `7c1409e4f302`
 
 - **Build:** passed
 - **Examples:** 86 passed ([SortFamily](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/536f727446616d696c79) 17, [EqualityEncodingFor](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/457175616c697479456e636f64696e67466f72) 7, [UndeclaredEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/556e6465636c61726564457175616c697479) 21, [PrimitiveEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5072696d6974697665457175616c697479) 5, [CanCarrySlotObligation](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/43616e4361727279536c6f744f626c69676174696f6e) 10, [RefusalOwnershipOf](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5265667573616c4f776e6572736869704f66) 15, [HasDecimalDomain](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/486173446563696d616c446f6d61696e) 3, [SizeHasHostWidth](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/53697a65486173486f73745769647468) 8)

@@ -137,37 +137,12 @@ internal sealed partial class CoreInterpreter
             || expectation.NotTagged)
             throw Refuse(row, "a forall row that expects a rejection, events or tags");
         var function = scope.Function;
-        var arguments = new List<object?>();
-        var capabilities = new Dictionary<string, object?>(StringComparer.Ordinal);
-        var owned = new List<Collation>();
+        var ctx = VerificationContext.Current ?? throw Refuse(row, "a sample outside a run");
         try
         {
-            foreach (var (slot, input) in WrittenSlots(row))
-            {
-                var value = Eval(input, frame);
-                switch (slot.Kind)
-                {
-                    case BoundRowSlotKind.Parameter:
-                        arguments.Add(value);
-                        break;
-                    case BoundRowSlotKind.Capability when CapabilityName(slot.Name) == "Collation" && value is string identifier:
-                        var collation = Collation.For(identifier);
-                        owned.Add(collation);
-                        capabilities["Collation"] = collation;
-                        break;
-                    default:
-                        throw Refuse(input, $"a forall row that fills the {slot.Kind} {slot.Name}");
-                }
-            }
-            if (arguments.Count != function.Core.Parameters.Length)
-                throw Refuse(row, $"a forall row that passes {arguments.Count} of {function.Core.Parameters.Length} arguments");
-            foreach (var name in function.Core.Capabilities.Select(CapabilityName))
-            {
-                if (!capabilities.ContainsKey(name) && name == "Collation")
-                    capabilities[name] = CanonicalCapabilityDefaults.Collation;
-            }
-
-            var result = InvokeBody(function, [.. arguments], capabilities);
+            using var inputs = new RowValues();
+            var arguments = PrepareRow(ctx, function, row, frame, inputs);
+            var result = InvokeBody(function, arguments, frame.Capabilities);
             var returnsResult = function.Declared.Synthesized ? function.Rejects : function.Declared.ReturnsResult;
             if (returnsResult)
             {
@@ -201,8 +176,7 @@ internal sealed partial class CoreInterpreter
         }
         finally
         {
-            foreach (var collation in owned)
-                collation.Dispose();
+            frame.Capabilities = null;
         }
     }
 

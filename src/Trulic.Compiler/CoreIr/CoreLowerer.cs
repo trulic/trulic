@@ -232,7 +232,7 @@ internal sealed partial class CoreLowerer
     /// <summary>The scope of a row whose subject is a value of <paramref name="subject"/>: a bare field name in its
     /// <c>is { … }</c> expectation reads that field of the subject.</summary>
     private static BodyScope RowScope(BoundType? subject) =>
-        new(null, origin => new CoreIt(origin, subject, null)) { Subject = subject };
+        new(null, origin => new CoreIt(origin, subject)) { Subject = subject };
 
     private CoreVerifyRow LowerRow(BoundVerifyRow row)
     {

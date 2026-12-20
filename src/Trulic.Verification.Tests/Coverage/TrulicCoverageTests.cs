@@ -1981,7 +1981,7 @@ public class TrulicCoverageTests : IDisposable
           return ["b", "a"].sort(s => x / 2.0 > 50.0 ? s : "z", Collation)
 
           verify "a small amount" {
-            (1.0, "en") == ["b", "a"]
+            (1.0, Collation: "en") == ["b", "a"]
           }
           verify "a large amount sorts the names" forall (x: Decimal, scope: SampleScope) where (x > 100.0) && scope.Values == scope.Values {
             (x) == ["a", "b"]
@@ -2019,7 +2019,7 @@ public class TrulicCoverageTests : IDisposable
         var source = SampledLambdaSource
             .Replace(sort, "  return Sorted(x)\n", StringComparison.Ordinal)
             .Replace("}\nshape SampleScope", "}\n\ncontextual Sorted(x: Decimal): List<String>\n  using [Collation]\n{\n" + sort
-                + "\n  verify \"sorted\" {\n    (1.0, \"en\") == [\"b\", \"a\"]\n  }\n}\nshape SampleScope", StringComparison.Ordinal);
+                + "\n  verify \"sorted\" {\n    (1.0, Collation: \"en\") == [\"b\", \"a\"]\n  }\n}\nshape SampleScope", StringComparison.Ordinal);
         var run = RunSource("CalleeLambda.trulic", source);
         AssertErrorsAreTheUntakenOutcomes(
             run,

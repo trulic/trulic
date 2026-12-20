@@ -585,7 +585,7 @@ public sealed class StringSemanticsE2ETests
             {
               return items.sort(item => item, Collation)
 
-              verify "Swedish" { (["Zed", "aron"], "sv-SE") == ["aron", "Zed"] }
+              verify "Swedish" { (["Zed", "aron"], Collation: "sv-SE") == ["aron", "Zed"] }
             }
             """);
         var sorted = assembly.GetType("Test.CollatedSort.CollatedSortFunctions")!

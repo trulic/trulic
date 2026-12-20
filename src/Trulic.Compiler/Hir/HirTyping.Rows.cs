@@ -8,7 +8,27 @@ namespace Trulic.Compiler.Hir;
 
 internal sealed partial class HirTyping
 {
-    internal static (WrittenType? Type, string Name, RowSlotKind Kind)? PositionalRowSlot(
+    internal static IEnumerable<(BoundExpr Value, WrittenType Type, string Source)> SubjectArguments(
+        FunctionDeclarationSyntax fn, BoundCall call)
+    {
+        for (var i = 0; i < call.Arguments.Length; i++)
+        {
+            var argument = call.Arguments[i];
+            var named = argument as BoundFieldInit;
+            if (SubjectSlot(fn, i, named?.Path is [var label] ? label : null) is ({ } type, var name, var kind))
+                yield return (named?.Value ?? argument, type, Analysis.Binding.RowSlot.SourceIn(kind, name, $"function '{fn.Name}'"));
+        }
+    }
+
+    private static (WrittenType? Type, string Name, RowSlotKind Kind)? SubjectSlot(
+        FunctionDeclarationSyntax fn, int position, string? label)
+    {
+        if (label is null)
+            return PositionalRowSlot(fn, position);
+        return CapabilityRowSlot(fn.Capabilities, IndexOf(fn.Capabilities, label));
+    }
+
+    private static (WrittenType? Type, string Name, RowSlotKind Kind)? PositionalRowSlot(
         FunctionDeclarationSyntax fn, int position)
     {
         if (position < fn.Params.Count)

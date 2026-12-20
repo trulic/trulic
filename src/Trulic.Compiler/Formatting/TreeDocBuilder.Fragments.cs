@@ -46,7 +46,7 @@ internal sealed partial class TreeDocBuilder
         const string head = "module Fragment\n\npure F(): Integer";
         return kind switch
         {
-            FragmentKind.Expression => $"{head} {{\n  return f({text});\n}}\n",
+            FragmentKind.Expression => $"{head} {{\n  return 0\n  verify \"v\" {{ () == f({text}) }}\n}}\n",
             FragmentKind.Pattern => $"{head} {{\n  return match x {{\n    {text} => 0\n  }};\n}}\n",
             FragmentKind.Block => $"{head} {text}\n",
             FragmentKind.ArmBody => $"{head} {{\n  return match x {{\n    _ => {text}\n  }};\n}}\n",

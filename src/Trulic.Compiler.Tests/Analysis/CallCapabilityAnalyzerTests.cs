@@ -1286,18 +1286,11 @@ public class CallCapabilityAnalyzerTests
         """;
 
     private const string RowHolder =
-        "A row holds no capability: the run passes capabilities only to the subject the row applies.";
+        "This part of the row holds no capability.";
 
     private const string RowHelp =
         "Write the value the call returns, or state the claim with `it(…)` in a verify row of the function it calls.";
 
-    /// <summary>
-    /// A verify row and an example value hold no capability (#1374): the
-    /// manifest passes capabilities only to the subject a row applies, and an
-    /// example is built in a static initializer. Each is refused at the call,
-    /// with the place named; the generated code reached the host as CS7036
-    /// before.
-    /// </summary>
     [Theory]
     [MemberData(nameof(PlacesThatHoldNoCapability))]
     public void ACallFromAPlaceThatHoldsNoCapability_IsRefusedAtTheCall(
@@ -1313,13 +1306,8 @@ public class CallCapabilityAnalyzerTests
         Assert.Equal((line, column), (error.Location.Line, error.Location.Column));
     }
 
-    /// <summary>
-    /// Another module's function of the subject's name is not the subject:
-    /// an imported <c>L.Bump(1)</c> in the local <c>Bump</c>'s own row gets
-    /// the help for a call of another function, not the <c>it(…)</c> help.
-    /// </summary>
     [Fact]
-    public void AnImportedNamesakeOfTheSubject_GetsTheHelpForAnotherFunction()
+    public void AnInputCannotInheritTheRowsCapability()
     {
         var error = Assert.Single(Analyze("""
             module Probe
@@ -1332,7 +1320,7 @@ public class CallCapabilityAnalyzerTests
               return n + 1
 
               verify "bump" {
-                (1) == L.Bump(1)
+                (L.Bump(1)) == 1
               }
             }
             """, $$"""
@@ -1345,7 +1333,7 @@ public class CallCapabilityAnalyzerTests
             $"A verify row of function 'Bump' calls contextual function 'Bump', which requires capability 'Moment'. {RowHolder}",
             error.Message);
         Assert.Equal(RowHelp, error.Help);
-        Assert.Equal((11, 12), (error.Location.Line, error.Location.Column));
+        Assert.Equal((11, 6), (error.Location.Line, error.Location.Column));
     }
 
     public static TheoryData<string, string, string, string, string, int, int> PlacesThatHoldNoCapability()
@@ -1381,54 +1369,6 @@ public class CallCapabilityAnalyzerTests
               }
             }
             """, "A verify row of function 'Id' calls", RowHolder, RowHelp, 14, 6);
-
-        data.Add("the subject named in its own row", """
-            module Probe
-
-            contextual Bump(n: Integer): Integer
-              using [Moment]
-            {
-              return n + 1
-
-              verify "bump" {
-                (1) == Bump(1)
-              }
-            }
-            """, "A verify row of function 'Bump' calls", RowHolder,
-            "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
-            + "and a capability it leaves out takes the run's default.", 9, 12);
-
-        data.Add("the subject named in its own row through its module", """
-            module Probe
-
-            contextual Bump(n: Integer): Integer
-              using [Moment]
-            {
-              return n + 1
-
-              verify "bump" {
-                (1) == Probe.Bump(1)
-              }
-            }
-            """, "A verify row of function 'Bump' calls", RowHolder,
-            "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
-            + "and a capability it leaves out takes the run's default.", 9, 12);
-
-        data.Add("the subject named in its own row as a receiver call", """
-            module Probe
-
-            contextual Bump(n: Integer): Integer
-              using [Moment]
-            {
-              return n + 1
-
-              verify "bump" {
-                (2) == 1.Bump()
-              }
-            }
-            """, "A verify row of function 'Bump' calls", RowHolder,
-            "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
-            + "and a capability it leaves out takes the run's default.", 9, 12);
 
         data.Add("a rejects row's payload", $$"""
             module Probe
@@ -1528,7 +1468,7 @@ public class CallCapabilityAnalyzerTests
     /// A <c>verify … forall</c> row is not emitted, and runs on the frozen
     /// capability values (language reference §4.4), so a call there stays
     /// outside the rule. So does a capability-free callee, and the subject
-    /// applied with <c>it(…)</c>, which takes its capability by position.
+    /// applied with <c>it(…)</c>, which names its capability.
     /// </summary>
     [Theory]
     [MemberData(nameof(RowCallsTheRuleLeavesAlone))]
@@ -1600,7 +1540,7 @@ public class CallCapabilityAnalyzerTests
               return n + 1
 
               verify "bump" {
-                (1) == it(1, "2026-01-01T00:00:00Z")
+                (1) == it(1, Moment: "2026-01-01T00:00:00Z")
               }
             }
             """);

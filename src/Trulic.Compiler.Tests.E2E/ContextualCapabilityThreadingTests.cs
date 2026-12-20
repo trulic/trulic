@@ -240,10 +240,7 @@ public class ContextualCapabilityThreadingTests
                 """),
             ["TRULIC2119"], [], "probes/979-a-contextual-call-in-a-read-model-fact"),
 
-        // A verify row and an example value hold no capability (#1374):
-        // the manifest passes capabilities only to the subject a row applies,
-        // and an example is built in a static initializer. Both reached the
-        // host as CS7036 before.
+        // A pure subject and a static example supply no capabilities.
         ["a verify row's expectation"] = new(
             OutsideAFunction("""
                 pure Id(n: Integer): Integer
