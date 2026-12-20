@@ -1327,7 +1327,7 @@ public sealed class ContextualKeywordsAndTernaryTests
     }
 
     [Fact]
-    public void SyntaxSpellingAndDocBoundSpelling_PreserveIndexParensAndSpellRedactedTernaries()
+    public void SyntaxSpellingAndDocBoundSpelling_PreserveReceiverParensAndSpellRedactedTernaries()
     {
         const string source = """
             module Probe.SpellingTernary
@@ -1339,12 +1339,12 @@ public sealed class ContextualKeywordsAndTernaryTests
               Pin: Integer
             }
 
-            pure PickItem(flag: Boolean, xs: List<Integer>, ys: List<Integer>): Integer
+            pure PickItem(flag: Boolean, xs: List<Integer>, ys: List<Integer>): Option<Integer>
             {
-              return (flag ? xs : ys)[0]
+              return (flag ? xs : ys).get(0)
 
-              verify "indexed ternary" {
-                (true, [1], [2]) == (true ? [1] : [2])[0]
+              verify "lookup on a ternary" {
+                (true, [1], [2]) == (true ? [1] : [2]).get(0)
               }
             }
 
@@ -1362,8 +1362,8 @@ public sealed class ContextualKeywordsAndTernaryTests
         var (module, parseDiags) = TrulicParser.TryParse(source);
         Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
         var pickFn = module!.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "PickItem");
-        var indexExpr = Assert.IsType<ReturnStatementSyntax>(pickFn.Body!.Statements.Single()).Value!;
-        Assert.Equal("(flag ? xs : ys)[0]", SyntaxSpelling.Spell(indexExpr.Node));
+        var lookup = Assert.IsType<ReturnStatementSyntax>(pickFn.Body!.Statements.Single()).Value!;
+        Assert.Equal("(flag ? xs : ys).get(0)", SyntaxSpelling.Spell(lookup.Node));
 
         var analysis = SemanticAnalyzer.Analyze([module]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);

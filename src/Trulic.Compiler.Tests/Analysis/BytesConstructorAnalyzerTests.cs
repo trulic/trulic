@@ -313,17 +313,12 @@ public class BytesConstructorAnalyzerTests
     }
 
     [Fact]
-    public void ConstructorsNestedInListAndIndex_AreReached()
+    public void ConstructorsNestedInListLookup_AreReached()
     {
-        // Exercises the walker's descent through list and index nodes: the one
-        // invalid hex nested in the list must still be found, proving those
-        // nodes are traversed.
         var diags = Analyze("""
             module Test.App
-            pure F(xs: List<Bytes>, i: Integer): Bytes {
-              let idx = xs[i]
-              let lst = [Bytes.FromHex("00"), Bytes.FromString("x"), Bytes.FromHex("zz")]
-              return Bytes.Empty
+            pure F(i: Integer): Option<Bytes> {
+              return [Bytes.FromHex("00"), Bytes.FromString("x"), Bytes.FromHex("zz")].get(i)
             }
             """);
         var d = Assert.Single(diags);

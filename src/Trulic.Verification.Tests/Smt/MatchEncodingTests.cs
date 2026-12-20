@@ -471,11 +471,11 @@ public class MatchEncodingTests
     /// <summary>A rejection's payload runs before the path leaves, so Z3 proves no claim over a payload it cannot
     /// read, in a `match` arm and in an `if` alike. It refuses the claim, and the sampler answers it.</summary>
     [Theory]
-    [InlineData("match n {\n    7 => reject Fault.Bad([0][n])\n    -1 => reject Fault.Bad(n)\n    _ => return 1\n  }", VerificationState.Verified, true)]
-    [InlineData("if (n == 7) {\n    reject Fault.Bad([0][n])\n  }\n  if (n == -1) {\n    reject Fault.Bad(n)\n  }\n  return 1", VerificationState.Verified, true)]
-    [InlineData("if (n == 7 || n == -1) {\n    reject n == 7 ? Fault.Bad([0][n]) : Fault.Bad(n)\n  }\n  return 1", VerificationState.Verified, true)]
-    [InlineData("if (n == 7 || n == -1) {\n    reject Make(n)\n  }\n  return 1", VerificationState.Failed, true)]
-    public void ARejectionPayload_IsReadOnItsPath(string body, VerificationState expected, bool sampled)
+    [InlineData("match n {\n    0 => reject Fault.Bad([0].set(n + 1, 0).Length)\n    -1 => reject Fault.Bad(n)\n    _ => return 1\n  }")]
+    [InlineData("if (n == 0) {\n    reject Fault.Bad([0].set(n + 1, 0).Length)\n  }\n  if (n == -1) {\n    reject Fault.Bad(n)\n  }\n  return 1")]
+    [InlineData("if (n == 0 || n == -1) {\n    reject n == 0 ? Fault.Bad([0].set(n + 1, 0).Length) : Fault.Bad(n)\n  }\n  return 1")]
+    [InlineData("if (n == 0 || n == -1) {\n    reject Make(n)\n  }\n  return 1")]
+    public void ARejectionPayload_IsReadOnItsPath(string body)
     {
         var run = Verify($$"""
             module Match.Payload
@@ -484,7 +484,7 @@ public class MatchEncodingTests
 
             pure Make(n: Integer): Fault
             {
-              return n == 7 ? Fault.Bad([0][n]) : Fault.Bad(n)
+              return n == 0 ? Fault.Bad([0].set(n + 1, 0).Length) : Fault.Bad(n)
 
               verify "made" {
                 (-1) == Fault.Bad(-1)
@@ -506,21 +506,21 @@ public class MatchEncodingTests
             """);
 
         var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
-        Assert.Equal((expected, sampled), (result.State, result.SampledCases is not null));
+        Assert.Equal((VerificationState.Failed, true), (result.State, result.SampledCases is not null));
     }
 
     [Theory]
     [InlineData(true, "N >= 9", "(N == 7 ? 9223372036854775807 : 0) + N", "", VerificationState.Failed, false)]
     [InlineData(false, "value >= 9", "(value == 7 ? 9223372036854775807 : 0) + value", "", VerificationState.Failed, false)]
     [InlineData(false, "value >= 9", "(value == 7 ? 9223372036854775807 : 0) + value", "", VerificationState.Failed, false, true)]
-    [InlineData(true, "N >= 9", "[0][8 - N]", "", VerificationState.Failed, true)]
-    [InlineData(false, "value >= 9", "[0][8 - value]", "where n >= 9", VerificationState.Verified, false)]
-    [InlineData(true, "N != 7 rejects Gap.Bad(0)\n  check N >= 9", "N == 7 ? [0][N] : 0", "", VerificationState.Verified, false)]
-    [InlineData(true, "N >= 9", "[0][0]", "", VerificationState.Verified, true)]
+    [InlineData(true, "N >= 9", "[0].set(8 - N, 0).Length", "", VerificationState.Failed, true)]
+    [InlineData(false, "value >= 9", "[0].set(8 - value, 0).Length", "where n >= 9", VerificationState.Verified, false)]
+    [InlineData(true, "N != 7 rejects Gap.Bad(0)\n  check N >= 9", "N == 7 ? [0].set(N, 0).Length : 0", "", VerificationState.Verified, false)]
+    [InlineData(true, "N >= 9", "[0].set(0, 0).Length", "", VerificationState.Verified, true)]
     [InlineData(false, "value >= 9", "value + 1", "", VerificationState.Verified, false)]
     [InlineData(true, "N >= 9", "(N == 7 ? 9223372036854775807 : 0) + N", "", VerificationState.Failed, false, false, "assert it(n) == 1")]
-    [InlineData(true, "N >= 9", "[0][8 - N]", "", VerificationState.Failed, true, false, "assert it(n) == 1")]
-    [InlineData(true, "N != 7 rejects Gap.Bad(0)\n  check N >= 9", "N == 7 ? [0][N] : 0", "", VerificationState.Verified, false, false, "assert it(n) == 1")]
+    [InlineData(true, "N >= 9", "[0].set(8 - N, 0).Length", "", VerificationState.Failed, true, false, "assert it(n) == 1")]
+    [InlineData(true, "N != 7 rejects Gap.Bad(0)\n  check N >= 9", "N == 7 ? [0].set(N, 0).Length : 0", "", VerificationState.Verified, false, false, "assert it(n) == 1")]
     [InlineData(false, "value >= 9", "value + 1", "", VerificationState.Verified, false, false, "assert it(n) == 1")]
     public void ALandingReadsOnlyTheFailedChecksPayload(
         bool record, string condition, string payload, string where, VerificationState expected, bool sampled,
@@ -727,12 +727,12 @@ public class MatchEncodingTests
     /// pass and that check fails, for the function's own checks and for the checks of a function it calls, also from
     /// a payload. A defect that the run confirms fails the claim.</summary>
     [Theory]
-    [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5][n])", "Bad(n)", "", "1", VerificationState.Failed, true)]
-    [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5][n])", "Bad(n)", "where n < 5", "1", VerificationState.Verified, false)]
+    [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5].set(n, 0).Length)", "Bad(n)", "", "1", VerificationState.Failed, true)]
+    [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5].set(n, 0).Length)", "Bad(n)", "where n < 5", "1", VerificationState.Verified, false)]
     [InlineData("n < 5", "Bad(n * 4000000000000)", "Bad(n)", "", "1", VerificationState.Failed, false)]
-    [InlineData("n < 9", "Bad(n)", "Bad([0, 1, 2, 3, 4, 5][n])", "", "Help(n)", VerificationState.Failed, true)]
-    [InlineData("n < 5", "Bad(n)", "Bad([0, 1, 2, 3, 4, 5][n])", "", "Help(n)", VerificationState.Verified, false)]
-    [InlineData("n < 5", "Bad(Help(n - 5))", "Bad([0, 1, 2, 3, 4, 5][n])", "", "1", VerificationState.Failed, true)]
+    [InlineData("n < 9", "Bad(n)", "Bad((n == 7 ? 9223372036854775807 : 0) + n)", "", "Help(n)", VerificationState.Failed, false)]
+    [InlineData("n < 5", "Bad(n)", "Bad([0, 1, 2, 3, 4, 5].set(n, 0).Length)", "", "Help(n)", VerificationState.Verified, false)]
+    [InlineData("n < 5", "Bad(Help(n - 5))", "Bad([0, 1, 2, 3, 4, 5].set(n, 0).Length)", "", "1", VerificationState.Failed, true)]
     [InlineData("n < 5", "Bad(Scale(n))", "Bad(n)", "", "1", VerificationState.Verified, false)]
     public void ACheckPayload_IsReadOnItsPath(
         string condition, string payload, string helpPayload, string where, string result, VerificationState expected,
@@ -787,7 +787,7 @@ public class MatchEncodingTests
     /// <summary>A callee in a claim's input rejects with its own payload where its check fails, so Z3 reads that
     /// payload too. A check condition cannot call a function that rejects (TRULIC2141).</summary>
     [Theory]
-    [InlineData("n < 9", "[0][n + 1]", "0", "9", "Guard(n) ? 1 : n", VerificationState.Failed, true)]
+    [InlineData("n < 9", "[0].set(n + 1, 0).Length", "0", "9", "Guard(n) ? 1 : n", VerificationState.Failed, true)]
     public void ACalleeInAnInput_HasItsPayloadRead(
         string condition, string guardPayload, string payload, string rejected, string input,
         VerificationState expected, bool sampled)
@@ -917,7 +917,7 @@ public class MatchEncodingTests
             }
 
             pure Index(n: Integer): Integer rejects Fault
-              check n >= 0 rejects Fault.Bad([31][n + 1])
+              check n >= 0 rejects Fault.Bad([31].set(n + 1, 0).Length)
             {
               return 1
 
@@ -963,7 +963,7 @@ public class MatchEncodingTests
             }
 
             pure Guard(n: Integer): Integer rejects Gap
-              check n >= 0 rejects Gap.Bad([0][n + 1])
+              check n >= 0 rejects Gap.Bad([0].set(n + 1, 0).Length)
             {
               return 1
 
@@ -1035,9 +1035,9 @@ public class MatchEncodingTests
     /// cannot read on a path that no input of the claim reaches.</summary>
     [Theory]
     [InlineData("if (n < 0) {\n    reject n == -1 ? Fault.Low(\"one\") : Fault.Low(\"low: \" + \"n\")\n  }\n  return 1")]
-    [InlineData("if (n == 7) {\n    reject Fault.Low([\"a\"][n])\n  }\n  if (n < 0) {\n    reject Fault.Low(\"low\")\n  }\n  return 1")]
-    [InlineData("if (n < 0 || n == 7) {\n    reject n == 7 ? Fault.Low([\"a\"][n]) : Fault.Low(\"low\")\n  }\n  return 1")]
-    [InlineData("if (n < 0 || n == 7) {\n    reject Fault.Low(n == 7 ? [\"a\"][n] : \"low\")\n  }\n  return 1")]
+    [InlineData("if (n == 7) {\n    reject Fault.Low([\"a\"].set(n, \"b\").join(\"\"))\n  }\n  if (n < 0) {\n    reject Fault.Low(\"low\")\n  }\n  return 1")]
+    [InlineData("if (n < 0 || n == 7) {\n    reject n == 7 ? Fault.Low([\"a\"].set(n, \"b\").join(\"\")) : Fault.Low(\"low\")\n  }\n  return 1")]
+    [InlineData("if (n < 0 || n == 7) {\n    reject Fault.Low(n == 7 ? [\"a\"].set(n, \"b\").join(\"\") : \"low\")\n  }\n  return 1")]
     public void APayloadThatCannotFailHere_KeepsTheProof(string body)
     {
         var run = Verify($$"""
@@ -1076,7 +1076,7 @@ public class MatchEncodingTests
             pure Pick(n: Integer): Integer rejects Fault
             {
               if (n < 0) {
-                reject Fault.Low(["a"][n])
+                reject Fault.Low(["a"].set(n, "b").join(""))
               }
               return n * 4000000000000
 

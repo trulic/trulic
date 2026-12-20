@@ -1058,14 +1058,14 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     [Fact]
-    public void IndexedAndCollectionLambdaReceivers_UseTheirElementTypes()
+    public void LookupAndCollectionLambdaReceivers_UseTheirElementTypes()
     {
         var diagnostics = Errors("""
             module Test.IntrinsicElements
 
             pure Indexed(rows: List<Integer>): Option<Integer>
             {
-              return rows[0].LastOrNone
+              return match rows.get(0) { Some(n) => n.LastOrNone, None => None }
 
               verify "sample" { ([1]) == Some(1) }
             }
@@ -1093,7 +1093,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 // member, so the fault is TRULIC2122 alone (#1133).
                 Assert.Equal("TRULIC2122", indexed.Code);
                 Assert.Equal("'LastOrNone' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.", indexed.Message);
-                Assert.Equal(new SourceLocation(5, 10), indexed.Location);
+                Assert.Equal(new SourceLocation(5, 41), indexed.Location);
                 Assert.Equal(1, indexed.Length);
             });
     }

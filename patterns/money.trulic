@@ -177,12 +177,7 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
   let totalMinor = total.Amount * unitsPerMajor
 
   // Pass 1: floor every part's exact share to the minor-unit grid.
-  // `List.Repeat(_, 0)` seeds the fold with a typed empty list.
-  let shares = weights.fold(List.Repeat(AllocationShare {
-    Index: 0
-    Weight: 0.0
-    BaseMinor: 0.0
-  }, 0), (acc, x) => acc.add(AllocationShare {
+  let shares: List<AllocationShare> = weights.fold([], (acc, x) => acc.add(AllocationShare {
     Index: acc.Length
     Weight: x
     BaseMinor: totalMinor * x / weightSum rounded Floor to 0

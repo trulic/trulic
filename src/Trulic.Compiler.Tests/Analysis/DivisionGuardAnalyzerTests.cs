@@ -440,7 +440,7 @@ public class DivisionGuardAnalyzerTests
             """));
     }
 
-    // --- Structural divisor matching (member / index / sum / call) -----------
+    // --- Structural divisor matching (member / lookup / sum / call) -----------
 
     [Fact]
     public void StructuralDivisors_GuardedByMatchingCheck_AreAccepted()
@@ -451,10 +451,11 @@ public class DivisionGuardAnalyzerTests
               rejects MathError
               check cfg.size != 0 rejects MathError.DivideByZero
             { return a / cfg.size }
-            pure ByIndex(weights: List<Integer>, a: Integer): Rational
+            pure ByLookup(weights: List<Integer>, a: Integer): Rational
               rejects MathError
-              check weights[0] != 0 rejects MathError.DivideByZero
-            { return a / weights[0] }
+              check weights.get(0) != None rejects MathError.Missing
+              check weights.get(0).Value != 0 rejects MathError.DivideByZero
+            { return a / weights.get(0).Value }
             pure BySum(a: Integer, b: Integer, c: Integer): Rational
               rejects MathError
               check (a + b) != 0 rejects MathError.DivideByZero
@@ -481,10 +482,12 @@ public class DivisionGuardAnalyzerTests
               rejects MathError
               check cfg.width != 0 rejects MathError.DivideByZero
             { return a / cfg.size }
-            pure ByIndex(weights: List<Integer>, a: Integer): Rational
+            pure ByLookup(weights: List<Integer>, a: Integer): Rational
               rejects MathError
-              check weights[0] != 0 rejects MathError.DivideByZero
-            { return a / weights[1] }
+              check weights.get(0) != None rejects MathError.Missing
+              check weights.get(1) != None rejects MathError.Missing
+              check weights.get(0).Value != 0 rejects MathError.DivideByZero
+            { return a / weights.get(1).Value }
             pure BySum(a: Integer, b: Integer, c: Integer): Rational
               rejects MathError
               check (a + c) != 0 rejects MathError.DivideByZero

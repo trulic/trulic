@@ -1796,6 +1796,21 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     [Fact]
+    public void Fix_RenamesTheReceiverAndLeavesTheMissingElementDecisionToTheAuthor()
+    {
+        const string source = """
+            module M
+
+            pure Pick(xs: List<Integer>, i: Integer): Integer {
+                return xs.reverse()[i]
+            }
+            """;
+        var path = Write("a.trulic", source);
+        Assert.Equal(0, RunFix().ExitCode);
+        Assert.Equal(source.Replace("reverse()", "Reverse") + "\n", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void Fix_RewritesAMembersOldSpelling_AndAValueWrittenAsACall()
     {
         var path = Write("a.trulic", """

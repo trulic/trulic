@@ -317,10 +317,10 @@ public sealed class SourceOrderTests
           B: Integer
 
           transitions {
-            Bump(n: Integer): _ => with { A.X: 0, B: n + 9223372036854775800, A.Y: Xs[n] }
+            Bump(n: Integer): _ => with { A.X: 0, B: n + 9223372036854775800, A.Y: Xs.set(n, 5).Length }
 
             verify "bump" {
-              Bump(Box { A: Inner { X: 0, Y: 0 }, Xs: [4, 5], B: 0 }, 1) == Box { A: Inner { X: 0, Y: 5 }, Xs: [4, 5], B: 9223372036854775801 }
+              Bump(Box { A: Inner { X: 0, Y: 0 }, Xs: [4, 5], B: 0 }, 1) == Box { A: Inner { X: 0, Y: 2 }, Xs: [4, 5], B: 9223372036854775801 }
               Bump(Box { A: Inner { X: 0, Y: 0 }, Xs: [4], B: 0 }, 8) == Box { A: Inner { X: 0, Y: 0 }, Xs: [4], B: 0 }
             }
           }
@@ -328,7 +328,7 @@ public sealed class SourceOrderTests
         """;
 
     /// <summary>A transition arrow's <c>with</c> runs its values in written order too: at 8 the sum written before
-    /// <c>A.Y</c> overflows, and the read of <c>Xs[8]</c> does not run.</summary>
+    /// <c>A.Y</c> overflows, and the out-of-bounds update of <c>Xs</c> does not run.</summary>
     [Fact]
     public void AnArrowUpdate_RunsItsValuesInWrittenOrder_OnTheEmittedCSharpAndTheEvaluator()
     {

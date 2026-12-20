@@ -1794,7 +1794,7 @@ shape Account {
     }
   }
 
-  check [Balance, 0][0] >= 0 rejects InvalidBalance(""negative"")
+  check [Balance].all(x => x >= 0) rejects InvalidBalance(""negative"")
 }
 ");
         // Not short-circuited: the row is Z3's, never an Instant Verified.
@@ -1803,7 +1803,7 @@ shape Account {
         Assert.Equal(VerificationState.Refused, vc.State);
         Assert.Equal(VcTier.Background, vc.Tier);
         var error = Assert.Single(output.Diagnostics, d => d.Code == DiagnosticCodes.UnprovenLanding);
-        Assert.StartsWith("cannot prove that `Activate`'s `with { Balance: 0 }` is a valid Account: Z3 does not read `[Balance, 0][0] >= 0`",
+        Assert.StartsWith("cannot prove that `Activate`'s `with { Balance: 0 }` is a valid Account: Z3 does not read `[Balance].all(x => x >= 0)`",
             error.Message, StringComparison.Ordinal);
     }
 

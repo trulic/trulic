@@ -72,7 +72,7 @@ internal static class ListLandingFixture
             type BA: B
               {{(element ? "check value.N >= 0 rejects E.Element\n  verify \"element failure\" { (B { N: -1 }) rejects E.Element }" : "")}}
             type Prices: List<BA>
-              {{(outer ? "check value.Length > 1 && value[0].N > 0 rejects E.Bad\n  verify \"outer failure\" { ([BA(B { N: 0 }), BA(B { N: 7 })]) rejects E.Bad }\n  verify \"outer short\" { ([BA(B { N: 3 })]) rejects E.Bad }" : "")}}
+              {{(outer ? "check value.Length > 1 && (match value.FirstOrNone { Some(b) => b.N > 0, None => false }) rejects E.Bad\n  verify \"outer failure\" { ([BA(B { N: 0 }), BA(B { N: 7 })]) rejects E.Bad }\n  verify \"outer short\" { ([BA(B { N: 3 })]) rejects E.Bad }" : "")}}
             union Box<T> { Full(V: T) }
             union Later<T> { Full(Seed: T, V: T) }
             shape Holder<T> { V: T }

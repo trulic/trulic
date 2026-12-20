@@ -9,6 +9,7 @@ namespace Trulic.Lsp.Tests;
 public class HoverHandlerTests
 {
     [Theory]
+    [InlineData("get(0)", "get(index: Integer): Option<Integer>")]
     [InlineData("FirstOrNone", "FirstOrNone: Option<Integer>")]
     [InlineData("LastOrNone", "LastOrNone: Option<Integer>")]
     [InlineData("any(x => x > 0)", "any(predicate): Boolean")]

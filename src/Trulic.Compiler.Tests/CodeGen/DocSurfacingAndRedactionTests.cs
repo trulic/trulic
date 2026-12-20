@@ -619,7 +619,7 @@ public class DocSurfacingAndRedactionTests
     [InlineData("1 + User { Pin: 987654, N: 20 }.N", "1 + User { Pin: [redacted], N: 20 }.N", 21)]
     [InlineData("-User { Pin: 987654, N: 20 }.N", "-User { Pin: [redacted], N: 20 }.N", -20)]
     [InlineData("User { Pin: 987654, N: 20 }.Read()", "User { Pin: [redacted], N: 20 }.Read()", 20)]
-    [InlineData("[User { Pin: 987654, N: 20 }][0].N", "[User { Pin: [redacted], N: 20 }][0].N", 20)]
+    [InlineData("[User { Pin: 987654, N: 20 }].sum(u => u.N)", "[User { Pin: [redacted], N: 20 }].sum(u => u.N)", 20)]
     public void CompositeRows_RedactTaggedFields_InBothDocFormats(string input, string redacted, int expected)
     {
         var expectedText = expected.ToString(System.Globalization.CultureInfo.InvariantCulture);

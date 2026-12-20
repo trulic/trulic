@@ -147,37 +147,13 @@ public class CollectionMapIntrinsicsE2ETests
         var method = GetFunction(asm, "Test.Coll", "Lookup");
         var input = TrulicList.Of<long>(10, 20, 30);
 
-        var hit = (Option<long>)method.Invoke(null, [input, 1L])!;
-        var missHigh = (Option<long>)method.Invoke(null, [input, 3L])!;
-        var missNegative = (Option<long>)method.Invoke(null, [input, -1L])!;
+        Option<long> Get(TrulicList<long> items, long i) => (Option<long>)method.Invoke(null, [items, i])!;
 
-        Assert.True(hit.IsSome);
-        Assert.Equal(20, hit.Value);
-        Assert.False(missHigh.IsSome);
-        Assert.False(missNegative.IsSome);
-    }
-
-    [Fact]
-    public void ListIndex_ReturnsElement_AndThrowsOnOutOfRange()
-    {
-        // `[i]` stays the checked-throw defect path (§3.11): a hit returns the
-        // element directly; an out-of-bounds index throws rather than reject.
-        var asm = CompileToAssembly("""
-            module Test.Coll
-            pure At(items: List<Integer>, i: Integer): Integer
-            {
-              return items[i]
-            }
-            """);
-
-        var method = GetFunction(asm, "Test.Coll", "At");
-        var input = TrulicList.Of<long>(10, 20, 30);
-
-        Assert.Equal(20, (long)method.Invoke(null, [input, 1L])!);
-
-        var thrown = Assert.Throws<TargetInvocationException>(
-            () => method.Invoke(null, [input, 3L]));
-        Assert.IsType<ArgumentOutOfRangeException>(thrown.InnerException);
+        Assert.False(Get(TrulicList.Of<long>(), 0).IsSome);
+        Assert.False(Get(input, -1).IsSome);
+        Assert.Equal(10, Get(input, 0).Value);
+        Assert.Equal(30, Get(input, 2).Value);
+        Assert.False(Get(input, 3).IsSome);
     }
 
     [Fact]

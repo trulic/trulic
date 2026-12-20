@@ -3153,8 +3153,8 @@
       ]
     },
     "Examples.Governance.ExtractEmailDomain": {
-      "Logic": "c3ce5ae76a28f261",
-      "Rows": "f1b302ec466a009a",
+      "Logic": "f971bfb410847f05",
+      "Rows": "c2d513bb25721997",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4223,7 +4223,7 @@
     },
     "Examples.Shared.Email": {
       "Logic": "f8c0aa3feeb2bb2c",
-      "Rows": "f399bd0f031c45c0",
+      "Rows": "550bcc52c57bf579",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 1,

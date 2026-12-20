@@ -509,7 +509,7 @@ public class CodeGenExecutionTests
             module Test.ListComposition
             type Quantity: Integer
 
-            pure ReadSecond(values: List<Rational>): Rational { return values[1] }
+            pure ReadSecond(values: List<Rational>): Rational { return match values.get(1) { Some(value) => value, None => 0 } }
             pure Numeric(): Rational { return match [1, 2.5].LastOrNone { Some(value) => value, None => 0.0 } }
             pure NumericReverse(): Rational { return match [2.5, 1].LastOrNone { Some(value) => value, None => 0.0 } }
             pure NumericUfcs(): Rational { return [1, 2.5].ReadSecond() }
@@ -521,7 +521,7 @@ public class CodeGenExecutionTests
             pure Base(): Integer {
               let q: Quantity = 2
               let values: List<Integer> = [1, q]
-              return values[1]
+              return match values.get(1) { Some(value) => value, None => 0 }
             }
             """);
 
@@ -545,12 +545,12 @@ public class CodeGenExecutionTests
             pure Valid(): Integer {
               let q: Positive = 2
               let values: List<Positive> = [1, q]
-              return values[0].Value
+              return match values.get(0) { Some(value) => value.Value, None => 0 }
             }
             pure Invalid(): Integer {
               let q: Positive = 2
               let values: List<Positive> = [0, q]
-              return values[0].Value
+              return match values.get(0) { Some(value) => value.Value, None => 0 }
             }
             """);
 

@@ -483,39 +483,27 @@ public sealed class CompileCommandTests
         });
     }
 
-    /// <summary>
-    /// The #745 collection suggestions go through the same severity policy
-    /// as every band-6 code: <c>info</c> with no entry, silent at
-    /// <c>none</c>, and at <c>error</c> a failed build. The other code's
-    /// default is unchanged by the entry. The assertion is the whole
-    /// diagnostic list, so a second report of either code, at any severity,
-    /// fails it.
-    /// </summary>
     [Theory]
-    [InlineData("TRULIC6007", null, 0, "INF TRULIC6007|INF TRULIC6008", "Build passed")]
-    [InlineData("TRULIC6007", "info", 0, "INF TRULIC6007|INF TRULIC6008", "Build passed")]
-    [InlineData("TRULIC6007", "none", 0, "INF TRULIC6008", "Build passed")]
-    [InlineData("TRULIC6007", "error", 1, "ERR TRULIC6007|INF TRULIC6008", "Build failed")]
-    [InlineData("TRULIC6008", null, 0, "INF TRULIC6007|INF TRULIC6008", "Build passed")]
-    [InlineData("TRULIC6008", "info", 0, "INF TRULIC6007|INF TRULIC6008", "Build passed")]
-    [InlineData("TRULIC6008", "none", 0, "INF TRULIC6007", "Build passed")]
-    [InlineData("TRULIC6008", "error", 1, "INF TRULIC6007|ERR TRULIC6008", "Build failed")]
+    [InlineData(null, 0, "INF TRULIC6008", "Build passed")]
+    [InlineData("info", 0, "INF TRULIC6008", "Build passed")]
+    [InlineData("none", 0, "", "Build passed")]
+    [InlineData("error", 1, "ERR TRULIC6008", "Build failed")]
     public void CollectionSpellingSuggestions_RespectConfiguredSeverity(
-        string code, string? severity, int expectedExit, string expected, string verdict)
+        string? severity, int expectedExit, string expected, string verdict)
     {
         InTempWorkspace("""
             module Test.Spelling
 
-            pure FirstPlusCount(xs: List<Integer>): Integer {
-                return xs.filter(x => x > 0)[0] + xs.filter(x => x > 0).Length
+            pure CountPositive(xs: List<Integer>): Integer {
+                return xs.filter(x => x > 0).Length
 
-                verify "row" { ([0, 1, -1, 2]) == 3 }
+                verify "row" { ([0, 1, -1, 2]) == 2 }
             }
             """.ReplaceLineEndings("\n") + "\n", dir =>
         {
             if (severity is not null)
                 File.WriteAllText(Path.Combine(dir, "trulic.json"),
-                    $$"""{ "diagnostics": { "{{code}}": "{{severity}}" } }""");
+                    $$"""{ "diagnostics": { "TRULIC6008": "{{severity}}" } }""");
 
             var (exit, output) = RunVerify(dir);
             var (diagnostics, rendered) = CliCommandHarness.AllDiagnosticsAndVerdict(output);

@@ -233,6 +233,7 @@
 | TRULIC2210 | ConstantCycle |
 | TRULIC2211 | ConstantWithoutValue |
 | TRULIC2212 | VerificationBeforeBody |
+| TRULIC2213 | DirectListRead |
 | TRULIC2214 | RowLeadingSubject |
 | TRULIC2215 | PatternChecksNothing |
 | TRULIC2216 | LawWithoutSubject |
@@ -326,7 +327,6 @@
 | TRULIC6004 | IfRejectChainShouldBePreconditions |
 | TRULIC6005 | FilenameDoesNotMatchModuleLeaf |
 | TRULIC6006 | SameTypedRowInputsShouldBeLabelled |
-| TRULIC6007 | FirstMatchByIndex |
 | TRULIC6008 | CountByFilteredLength |
 
 ## 8xxx — Tool-internal errors
