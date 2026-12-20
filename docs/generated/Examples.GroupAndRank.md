@@ -167,18 +167,11 @@ absent because an entry is a key beside a value and Trulic has no tuple
 type, so the two projections are read separately and stay aligned by
 sharing one key order.
 
-**Rule:**
+**Calculations**
 
-<details><summary>Source</summary>
+- `counting` = `rows.filter(r => Counts(r))`
 
-```trulic
-{
-    let counting = rows.filter(r => Counts(r))
-    return counting.fold(Map<String, Integer> { }, (acc, r) => Accumulate(acc, r))
-}
-```
-
-</details>
+**Rule:** `counting.fold(Map<String, Integer> { }, (acc, r) => Accumulate(acc, r))`
 
 **Calls:** [Examples.GroupAndRank.Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465), [Examples.GroupAndRank.Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473)
 
@@ -208,18 +201,11 @@ ascending by code point (§3.1.2) and is what makes a tie between two media
 deterministic rather than arbitrary. `take` is total, so a request for more
 than there are yields everything rather than a defect.
 
-**Rule:**
+**Calculations**
 
-<details><summary>Source</summary>
+- `totals` = `Totals(rows)`
 
-```trulic
-{
-    let totals = Totals(rows)
-    return totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n)
-}
-```
-
-</details>
+**Rule:** `totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n)`
 
 **Calls:** [Examples.GroupAndRank.TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72), [Examples.GroupAndRank.Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73)
 

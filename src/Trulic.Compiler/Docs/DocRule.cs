@@ -15,6 +15,9 @@ public abstract record DocRule
 {
     private DocRule() { }
 
+    [DocOptional, Description("The named calculations before this result, in source order. A source rule includes them in its body instead.")]
+    public IReadOnlyList<DocRuleStep> Steps { get; init; } = [];
+
     [Description("A body that returns one expression other than a conditional or a `match`: the expression.")]
     public sealed record Formula(
         [property: Description("The returned expression as canonical source.")]
@@ -56,11 +59,18 @@ public abstract record DocRule
         [property: Description("Every case the source writes, in source order, a case no run can reach included.")]
         IReadOnlyList<DocRuleCase> Arms) : DocRule;
 
-    [Description("Any other body: a binding, more than one statement, or an effect. The docs do not inline or simplify it.")]
+    [Description("The whole body when the guide cannot separate its calculations from one result.")]
     public sealed record Source(
         [property: Description("The whole body as canonical source, braces included.")]
         DocValue Body) : DocRule;
 }
+
+public sealed record DocRuleStep(
+    string Name,
+    [property: DocOptional, Description("The type annotation, if the author wrote one.")]
+    string? Type,
+    [property: Description("The expression that computes the value, as canonical source.")]
+    DocValue Value);
 
 public sealed record DocParameterTest(string Parameter, DocComparison Operator,
     [property: Description("Canonical literal without digit separators. Numeric precision and trailing zeros are preserved.")] string Literal);

@@ -93,7 +93,7 @@ public partial class DocRuleDisclosureTests
     }
 
     /// <summary>The rule forms.</summary>
-    public enum Form { Formula, Conditional, Table, Cases, Source }
+    public enum Form { Formula, Conditional, Table, Cases, WithLet }
 
     public static TheoryData<Protection, Form> Cells()
     {
@@ -111,6 +111,9 @@ public partial class DocRuleDisclosureTests
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static string Shown(string text) => $"{{\"kind\":\"shown\",\"text\":{JsonSerializer.Serialize(text, Relaxed)}}}";
+
+    private static string WithStep(string rule, string name, string value) =>
+        rule[..^1] + $",\"steps\":[{{\"name\":\"{name}\",\"value\":{value}}}]}}";
 
     private const string Hidden = "{\"kind\":\"redacted\"}";
 
@@ -205,7 +208,7 @@ public partial class DocRuleDisclosureTests
                     at => Table(at, (Shown("1"), Shown(shown)), (Shown("_"), Shown("2")))),
                 Form.Cases => ($"return match x {{\n    1 => {call}\n    _ => 2\n  }}",
                     at => Cases(at, Shown("x"), (Shown("1"), null, Shown(shown)), (Shown("_"), null, Shown("2")))),
-                _ => ($"let c = {call}\n  return c", _ => Source(Shown($"{{\n    let c = {shown}\n    return c\n}}"))),
+                _ => ($"let c = {call}\n  return c", _ => WithStep(Formula(Shown("c")), "c", Shown(shown))),
             };
         if (protection == Protection.ConstructedSubject)
             return form switch
@@ -233,7 +236,7 @@ public partial class DocRuleDisclosureTests
                     at => Cases(at, Shown("x"), (hides ? Hidden : Shown("9137"), null, Shown("1")),
                         (hides ? Hidden : Shown("n"), hides ? Hidden : Shown("n > 9137"), Shown("2")), (Shown("_"), null, Shown("3")))),
                 _ => ("let y = x\n  if (y == 9137) {\n    return 1\n  }\n  return 2",
-                    _ => Source(hides ? Hidden : Shown("{\n    let y = x\n    if (y == 9137) {\n        return 1\n    }\n    return 2\n}"))),
+                    at => WithStep(Conditional(at, hides ? Hidden : Shown("y == 9137"), Shown("1"), Shown("2"), ""), "y", hides ? Hidden : Shown("x"))),
             };
         return (protection, form) switch
         {
@@ -244,7 +247,7 @@ public partial class DocRuleDisclosureTests
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Hidden))),
             (Protection.SecretReturn, Form.Cases) => ("return match x {\n    1 => 9137\n    _ => 2\n  }",
                 at => Cases(at, Shown("x"), (Shown("1"), null, Hidden), (Shown("_"), null, Hidden))),
-            (Protection.SecretReturn, _) => ("let y = x + 9137\n  return y", _ => Source(Hidden)),
+            (Protection.SecretReturn, _) => ("let y = x + 9137\n  return y", _ => WithStep(Formula(Hidden), "y", Hidden)),
 
             (Protection.NamedField, Form.Formula) => ("return User { Pin: 9137, N: x }", _ => Formula(Shown("User { Pin: [redacted], N: x }"))),
             (Protection.NamedField, Form.Conditional) => ("return x > 0 ? User { Pin: 9137, N: 1 } : User { Pin: 0, N: x }",
@@ -254,7 +257,7 @@ public partial class DocRuleDisclosureTests
             (Protection.NamedField, Form.Cases) => ("return match x {\n    1 => User { Pin: 9137, N: 1 }\n    _ => User { Pin: 0, N: x }\n  }",
                 at => Cases(at, Shown("x"), (Shown("1"), null, Shown("User { Pin: [redacted], N: 1 }")), (Shown("_"), null, Shown("User { Pin: [redacted], N: x }")))),
             (Protection.NamedField, _) => ("let u = User { Pin: 9137, N: x }\n  return u",
-                _ => Source(Shown("{\n    let u = User { Pin: [redacted], N: x }\n    return u\n}"))),
+                _ => WithStep(Formula(Shown("u")), "u", Shown("User { Pin: [redacted], N: x }"))),
 
             (Protection.PositionalField, Form.Formula) => ("return Payment.Card(9137)", _ => Formula(Shown("Payment.Card([redacted])"))),
             (Protection.PositionalField, Form.Conditional) => ("return x > 0 ? Payment.Card(9137) : Payment.Cash",
@@ -264,7 +267,7 @@ public partial class DocRuleDisclosureTests
             (Protection.PositionalField, Form.Cases) => ("return match x {\n    1 => Payment.Card(9137)\n    _ => Payment.Cash\n  }",
                 at => Cases(at, Shown("x"), (Shown("1"), null, Shown("Payment.Card([redacted])")), (Shown("_"), null, Shown("Payment.Cash")))),
             (Protection.PositionalField, _) => ("let p = Payment.Card(9137)\n  return p",
-                _ => Source(Shown("{\n    let p = Payment.Card([redacted])\n    return p\n}"))),
+                _ => WithStep(Formula(Shown("p")), "p", Shown("Payment.Card([redacted])"))),
 
             (Protection.FieldRead, Form.Formula) => ("return u.Pin + 9137", _ => Formula(Hidden)),
             (Protection.FieldRead, Form.Conditional) => ("return u.Pin == 9137 ? 1 : 2",
@@ -273,7 +276,7 @@ public partial class DocRuleDisclosureTests
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Shown("2")))),
             (Protection.FieldRead, Form.Cases) => ("return match u.Pin {\n    9137 => 1\n    _ => 2\n  }",
                 at => Cases(at, Shown("u.Pin"), (Hidden, null, Shown("1")), (Shown("_"), null, Shown("2")))),
-            (Protection.FieldRead, _) => ("let k = 9137\n  if (u.Pin == k) {\n    return 1\n  }\n  return 2", _ => Source(Hidden)),
+            (Protection.FieldRead, _) => ("let k = 9137\n  if (u.Pin == k) {\n    return 1\n  }\n  return 2", at => WithStep(Conditional(at, Hidden, Shown("1"), Shown("2"), ""), "k", Hidden)),
 
             (Protection.HiddenCall, Form.Formula) => ("return Token(x) == 9137", _ => Formula(Hidden)),
             (Protection.HiddenCall, Form.Conditional) => ("return Token(x) == 9137 ? 1 : 2",
@@ -282,7 +285,7 @@ public partial class DocRuleDisclosureTests
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Shown("2")))),
             (Protection.HiddenCall, Form.Cases) => ("return match Token(x) {\n    9137 => 1\n    _ => 2\n  }",
                 at => Cases(at, Hidden, (Hidden, null, Shown("1")), (Shown("_"), null, Shown("2")))),
-            (Protection.HiddenCall, _) => ("let t = Token(x)\n  if (t == 9137) {\n    return 1\n  }\n  return 2", _ => Source(Hidden)),
+            (Protection.HiddenCall, _) => ("let t = Token(x)\n  if (t == 9137) {\n    return 1\n  }\n  return 2", at => WithStep(Conditional(at, Hidden, Shown("1"), Shown("2"), ""), "t", Hidden)),
             _ => throw new ArgumentOutOfRangeException(nameof(protection)),
         };
     }
@@ -379,6 +382,7 @@ public partial class DocRuleDisclosureTests
             Form.Conditional => "?",
             Form.Table => "match (x, x)",
             Form.Cases => "match ",
+            Form.WithLet when IsInput(protection) || protection is Protection.FieldRead or Protection.HiddenCall => "if (",
             _ => null,
         };
         var at = (Line: 0, Column: 0);
@@ -391,7 +395,7 @@ public partial class DocRuleDisclosureTests
         }
         var kind = form switch
         {
-            Form.Conditional => "If",
+            Form.Conditional or Form.WithLet => "If",
             Form.Table => "Table",
             _ => "Match",
         };
@@ -551,6 +555,54 @@ public partial class DocRuleDisclosureTests
         foreach (var page in new[] { json, markdown, html })
             Assert.Equal(shows, WithoutDigests(system, page).Contains(Sentinel, StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("@Secret ", "true", false)]
+    [InlineData("@Secret ", "code > 0", false)]
+    [InlineData("@PII ", "true", false)]
+    [InlineData("", "code > 0", true)]
+    public void NamedValues_PassedToAProtectedParameter_StayHidden(string tag, string condition, bool visible)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Probe.Codes
+            tag Secret
+            tag PII redacts
+
+            pure Accept(code: {{tag}}Integer): Boolean {
+              return {{condition}}
+
+              verify "positive" { (1) == true }
+            }
+
+            pure Submit(total: Integer): Boolean {
+              let due = total + 5
+              let first = 9137123
+              let code = first
+              let accepted = Accept(code)
+              return match (accepted, due) {
+                (true, > 1) => true
+                (_, _) => false
+              }
+
+              verify "accepted" {
+                (1) == true
+                (-4) == false
+              }
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var system = DocSystemBuilder.Build([module], analysis).System;
+        var rule = Assert.IsType<DocRule.Table>(system.Modules.Single().Functions.Single(f => f.Name == "Submit").Rule);
+        Assert.Equal(["total + 5", visible ? "9137123" : null, visible ? "first" : null,
+                visible ? "Accept(code)" : condition == "true" ? "Accept([redacted])" : null],
+            rule.Steps.Select(step => (step.Value as DocValue.Shown)?.Text));
+        var mark = DocumentationHtmlEmitter.NewBadgeMark();
+        var html = DocumentationHtmlEmitter.Emit(system, [.. DocumentationMarkdownEmitter.ModulePages(system, mark)], "", mark);
+        foreach (var page in new[] { DocumentationJsonEmitter.Emit(system), DocumentationMarkdownEmitter.Emit(system, system.Modules.Single()), html })
+            Assert.Equal(visible, WithoutDigests(system, page).Contains("9137123", StringComparison.Ordinal));
+    }
+
     public enum ParameterScope { LocalBuiltin, AliasVisible, AliasOmitted, AliasShadowed }
     public enum ParameterRoute { Bare, Qualified, ImportAlias, Nested, LaterArgument }
     public enum ParameterProtection { Secret, Blocking, Pii, Plain }
@@ -701,7 +753,7 @@ public partial class DocRuleDisclosureTests
             Form.Conditional => $"{{\"kind\":\"conditional\",\"condition\":{Shown("x > 0")},\"then\":{Shown(shown)},\"else\":{Shown("0")},\"thenOutcome\":{Outcome(1)},\"elseOutcome\":{Outcome(0)}{PositiveTest}}}",
             Form.Table => $"{{\"kind\":\"table\",\"columns\":[{Shown("x")},{Shown("x")}],\"rows\":[{{\"cells\":[{Shown("1")},{Shown("_")}],\"result\":{Shown(shown)},\"outcome\":{Outcome(0)}}},{{\"cells\":[{Shown("_")},{Shown("_")}],\"result\":{Shown("0")},\"outcome\":{Outcome(1)}}}]}}",
             Form.Cases => $"{{\"kind\":\"cases\",\"subject\":{Shown("x")},\"arms\":[{{\"pattern\":{Shown("1")},\"result\":{Shown(shown)},\"outcome\":{Outcome(0)}}},{{\"pattern\":{Shown("_")},\"result\":{Shown("0")},\"outcome\":{Outcome(1)}}}]}}",
-            _ => $"{{\"kind\":\"source\",\"body\":{Shown("{\n    let v = " + shown + "\n    return v\n}")}}}",
+            _ => WithStep($"{{\"kind\":\"formula\",\"text\":{Shown("v")}}}", "v", Shown(shown)),
         };
         Assert.Equal(expected, JsonSerializer.Serialize(actual, Relaxed));
         var row = function.Verifications.Single().Assertions.Single();

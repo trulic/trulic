@@ -265,7 +265,7 @@ public static partial class DocSystemBuilder
         /// modules when the build holds no such module.</summary>
         public BoundModule HirOfDeclaring(BoundTypeDeclaration declaration) => HirOf(declaration.Module);
 
-        private BoundModule HirOf(ParsedModule module) =>
+        public BoundModule HirOf(ParsedModule module) =>
             _hirOf.TryGetValue(module, out var known) ? known : _hirOf[module] = HirBinder.Bind(module, _modules);
 
         /// <summary>The union a <c>transitions</c> block over a field of <paramref name="owner"/> moves, as the module
@@ -290,6 +290,11 @@ public static partial class DocSystemBuilder
         public BoundModule Hir { get; } = hir;
         public ModuleAnalysis Analysis => Hir.Analysis;
         public string Name => Hir.Name;
+
+        private Func<BoundLet, bool>? _hasEffect;
+
+        public bool HasEffect(BoundLet step) =>
+            (_hasEffect ??= BindingUseAnalyzer.LetEffects(Hir, module => Context.HirOf(module).Analysis, [], _ => []))(step);
 
         public List<int>? ProtectedArguments(BoundCall call) =>
             DocRowDisclosure.ProtectedArguments(call, Hir, Context.Redaction.Tags);

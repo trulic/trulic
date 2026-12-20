@@ -1125,7 +1125,7 @@ public static partial class DocumentationMarkdownEmitter
             if (f.Rule is { } rule)
             {
                 var owner = page.Module + "." + f.Name;
-                var compact = f.Capabilities.Count == 0 && rule is DocRule.Conditional { Test: not null } decision && page.Labels(owner) is not null
+                var compact = f.Capabilities.Count == 0 && rule is DocRule.Conditional { Steps.Count: 0, Test: not null } decision && page.Labels(owner) is not null
                     && page.Reader?.Decision(sb.Length, decision, f, page.Owners[(true, owner)], ruleAnchor) == true;
                 listedRule = page.HasListing && rule is DocRule.Source;
                 // A listing that is the only rule stands where the rule stands, before the examples (#1946).
@@ -1136,7 +1136,7 @@ public static partial class DocumentationMarkdownEmitter
                     WriteRule(page, rule, owner);
                     if (rule is DocRule.Table or DocRule.Cases or DocRule.Conditional)
                         page.Part(start, "decision", (ruleAnchor, "Rule"));
-                    else if (rule is DocRule.Formula && f.Verifications.Count > 0 && !page.HasListing)
+                    else if (rule is DocRule.Formula { Steps.Count: 0 } && f.Verifications.Count > 0 && !page.HasListing)
                         page.Reader?.Fold(start, sb.Length, "Exact formula", passage: (ruleAnchor, "Rule"));
                     else
                         page.Part(start, "rule", (ruleAnchor, "Rule"));
@@ -1179,6 +1179,16 @@ public static partial class DocumentationMarkdownEmitter
         var sb = page.Builder;
         var measured = page.Links.Measured(owner);
         var labels = rule is DocRule.Conditional { Test: not null } ? page.Labels(owner) : null;
+        if (rule.Steps.Count > 0)
+        {
+            sb.Append("**Calculations**\n\n");
+            foreach (var step in rule.Steps)
+            {
+                var name = step.Type is null ? step.Name : step.Name + ": " + step.Type;
+                sb.Append("- ").Append(InlineCode(name)).Append(" = ").Append(CodeSpan(step.Value)).Append('\n');
+            }
+            sb.Append('\n');
+        }
         switch (rule)
         {
             case DocRule.Formula { Text: var text } when !ValueText(text).Contains('\n'):

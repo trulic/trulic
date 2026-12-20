@@ -249,11 +249,34 @@ internal sealed class DocRedaction
             DocRowDisclosure.ReadsHiddenAt(node, parameters, Results, module, Fields)
             || node is BoundFieldReference field && Fields.Contains(field.Name));
 
+    public HashSet<SyntaxNode>? HiddenExpressions(BoundModule module, BoundNode root)
+    {
+        var hidden = Fields.CollectRedacted(root, call => DocRowDisclosure.ProtectedArguments(call, module, Tags));
+        if (hidden is not null) HideCalculations(module, hidden);
+        return hidden;
+    }
+
+    public static void HideCalculations(BoundModule module, HashSet<SyntaxNode> hidden)
+    {
+        // A protected argument or field can name a calculation. Follow the binding back to its value.
+        var pending = new Stack<SyntaxNode>(hidden);
+        while (pending.Count > 0)
+        {
+            if (module.Node(pending.Pop()) is not { } expression) continue;
+            foreach (var read in HirWalk.DescendantsAndSelf(expression))
+            {
+                var symbol = read is BoundPath path ? path.Head : BoundModule.SymbolOf(read);
+                if (symbol is BoundLocalSymbol local && module.Node(local.Declaration) is BoundLet step && hidden.Add(step.Value.Syntax))
+                    pending.Push(step.Value.Syntax);
+            }
+        }
+    }
+
     public HashSet<SyntaxNode>? HiddenValues(BoundModule module, BoundDecl declaration)
     {
         if (Results.IsEmpty)
             return null;
-        var hidden = Fields.CollectRedacted(declaration, call => DocRowDisclosure.ProtectedArguments(call, module, Tags));
+        var hidden = HiddenExpressions(module, declaration);
         foreach (var check in HirWalk.DescendantsAndSelf(declaration).OfType<BoundCheck>())
             if (HidesCondition(module, declaration as BoundFunctionDecl, check))
                 (hidden ??= []).Add(check.Condition.Syntax);

@@ -18693,30 +18693,22 @@ the room left stays behind.</p>
 </tbody>
 </table>
 </details>
-<details class="fold listing" id="m-Examples.CourierDispatch/functions/Nearest/rule" data-passage="Rule"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Nearest</em>(couriers: <b>List</b>&lt;<em>Courier</em>&gt;, radiusKm: <em>Integer</em>): <em>Dispatch</em> {
-  <b>let</b> candidates = couriers.filter(c =&gt; c.<em>Free</em> &amp;&amp; c.<em>DistanceKm</em> &lt;= radiusKm)
-  <b>return</b> <b>match</b> candidates.min(c =&gt; c.<em>DistanceKm</em>) {
-    <b>Some</b>(c) =&gt; <em>Dispatch</em>.<em>Assigned</em>(c.<em>Id</em>)
-    <b>None</b> =&gt; <em>Dispatch</em>.<em>Unassigned</em>
-  }<span class="verify-block">
-
-  <b>verify</b> <i>"a free courier outside the radius does not qualify"</i> {
-    ([<em>CourierAt</em>(<i>"far"</i>, <span>9</span>, <b>true</b>)], <span>5</span>) == <em>Dispatch</em>.<em>Unassigned</em>
-  }
-  <b>verify</b> <i>"a busy courier does not qualify, however near"</i> {
-    ([<em>CourierAt</em>(<i>"busy"</i>, <span>1</span>, <b>false</b>), <em>CourierAt</em>(<i>"free"</i>, <span>2</span>, <b>true</b>)], <span>5</span>) == <em>Dispatch</em>.<em>Assigned</em>(<i>"free"</i>)
-  }
-  <b>verify</b> <i>"the nearer of two that qualify"</i> {
-    ([<em>CourierAt</em>(<i>"b"</i>, <span>4</span>, <b>true</b>), <em>CourierAt</em>(<i>"a"</i>, <span>1</span>, <b>true</b>)], <span>5</span>) == <em>Dispatch</em>.<em>Assigned</em>(<i>"a"</i>)
-  }
-  <b>verify</b> <i>"a tie goes to the courier listed first"</i> {
-    ([<em>CourierAt</em>(<i>"a"</i>, <span>3</span>, <b>true</b>), <em>CourierAt</em>(<i>"b"</i>, <span>3</span>, <b>true</b>)], <span>5</span>) == <em>Dispatch</em>.<em>Assigned</em>(<i>"a"</i>)
-  }
-  <b>verify</b> <i>"a courier on the radius qualifies"</i> {
-    ([<em>CourierAt</em>(<i>"edge"</i>, <span>5</span>, <b>true</b>)], <span>5</span>) == <em>Dispatch</em>.<em>Assigned</em>(<i>"edge"</i>)
-  }</span>
-}</code></pre></details>
-<table class="business checked"><thead><tr><th>Input</th><th>Verified expectation</th></tr></thead><tbody><tr><td><a href="#m-Examples.CourierDispatch/functions/Nearest/verify/1/row/1"><span>Couriers</span> [CourierAt("far", 9, true)]<br><span>Radius km</span> 5</a></td><td>Dispatch.Unassigned</td></tr><tr><td><a href="#m-Examples.CourierDispatch/functions/Nearest/verify/2/row/1"><span>Couriers</span> [CourierAt("busy", 1, false), CourierAt("free", 2, true)]<br><span>Radius km</span> 5</a></td><td>Dispatch.Assigned("free")</td></tr><tr><td><a href="#m-Examples.CourierDispatch/functions/Nearest/verify/3/row/1"><span>Couriers</span> [CourierAt("b", 4, true), CourierAt("a", 1, true)]<br><span>Radius km</span> 5</a></td><td>Dispatch.Assigned("a")</td></tr></tbody></table>
+<section class="decision" id="m-Examples.CourierDispatch/functions/Nearest/rule" data-passage="Rule">
+<p><strong>Calculations</strong></p>
+<ul>
+<li><code>candidates</code> = <code>couriers.filter(c =&gt; c.Free &amp;&amp; c.DistanceKm &lt;= radiusKm)</code></li>
+</ul>
+<p><strong>Rule:</strong> cases of <code>candidates.min(c =&gt; c.DistanceKm)</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Some(c)</code></td><td><code>Dispatch.Assigned(c.Id)</code></td><td><div class="shown-by"><a class="example-link verified" href="#m-Examples.CourierDispatch/functions/Nearest/verify/2/row/1" title="([CourierAt(&quot;busy&quot;, 1, false), CourierAt(&quot;free&quot;, 2, true)], 5)" aria-description="Examples.CourierDispatch.Nearest · Example 2.1 · verified"><span>Couriers</span> [CourierAt("busy", 1, false), CourierAt("free", 2, true)] · <span>Radius km</span> 5 → <strong>Dispatch.Assigned("free")</strong></a><a class="example-link verified" href="#m-Examples.CourierDispatch/functions/Nearest/verify/3/row/1" title="([CourierAt(&quot;b&quot;, 4, true), CourierAt(&quot;a&quot;, 1, true)], 5)" aria-description="Examples.CourierDispatch.Nearest · Example 3.1 · verified"><span>Couriers</span> [CourierAt("b", 4, true), CourierAt("a", 1, true)] · <span>Radius km</span> 5 → <strong>Dispatch.Assigned("a")</strong></a><a class="example-link verified" href="#m-Examples.CourierDispatch/functions/Nearest/verify/4/row/1" title="([CourierAt(&quot;a&quot;, 3, true), CourierAt(&quot;b&quot;, 3, true)], 5)" aria-description="Examples.CourierDispatch.Nearest · Example 4.1 · verified"><span>Couriers</span> [CourierAt("a", 3, true), CourierAt("b", 3, true)] · <span>Radius km</span> 5 → <strong>Dispatch.Assigned("a")</strong></a><details><summary>1 more verified example</summary><a class="example-link verified" href="#m-Examples.CourierDispatch/functions/Nearest/verify/5/row/1" title="([CourierAt(&quot;edge&quot;, 5, true)], 5)" aria-description="Examples.CourierDispatch.Nearest · Example 5.1 · verified"><span>Couriers</span> [CourierAt("edge", 5, true)] · <span>Radius km</span> 5 → <strong>Dispatch.Assigned("edge")</strong></a></details></div></td></tr>
+<tr><td><code>None</code></td><td><code>Dispatch.Unassigned</code></td><td><div class="shown-by"><a class="example-link verified" href="#m-Examples.CourierDispatch/functions/Nearest/verify/1/row/1" title="([CourierAt(&quot;far&quot;, 9, true)], 5)" aria-description="Examples.CourierDispatch.Nearest · Example 1.1 · verified"><span>Couriers</span> [CourierAt("far", 9, true)] · <span>Radius km</span> 5 → <strong>Dispatch.Unassigned</strong></a></div></td></tr>
+</tbody>
+</table>
+</section>
 <details class="fold examples"><summary>All 5 examples</summary>
 <p><strong>Examples</strong></p>
 <ul>
@@ -18752,6 +18744,29 @@ the room left stays behind.</p>
 <p><strong>Mutation:</strong> 2 changes · 2 caught by examples</p>
 </details>
 <section class="catches"><h4>Which changes did the checks catch?</h4><p class="summary">Trulic tests one deliberate change at a time on a copy of the rule.</p><p>2 changes · 2 caught by examples</p><article class="change"><strong>Require either condition instead of both <code>&amp;&amp; -&gt; ||</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Examples.CourierDispatch/functions/Nearest/verify/2/row/1">([CourierAt("busy", 1, false), CourierAt("free", 2, true)], 5)</a> · expected <strong>Dispatch.Assigned("free")</strong></li><li>Input <a href="#m-Examples.CourierDispatch/functions/Nearest/verify/1/row/1">([CourierAt("far", 9, true)], 5)</a> · expected <strong>Dispatch.Unassigned</strong></li></ul></article><article class="change"><strong>Exclude the boundary <code>&lt;= -&gt; &lt;</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Examples.CourierDispatch/functions/Nearest/verify/5/row/1">([CourierAt("edge", 5, true)], 5)</a> · expected <strong>Dispatch.Assigned("edge")</strong></li></ul></article></section>
+<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Nearest</em>(couriers: <b>List</b>&lt;<em>Courier</em>&gt;, radiusKm: <em>Integer</em>): <em>Dispatch</em> {
+  <b>let</b> candidates = couriers.filter(c =&gt; c.<em>Free</em> &amp;&amp; c.<em>DistanceKm</em> &lt;= radiusKm)
+  <b>return</b> <b>match</b> candidates.min(c =&gt; c.<em>DistanceKm</em>) {
+    <b>Some</b>(c) =&gt; <em>Dispatch</em>.<em>Assigned</em>(c.<em>Id</em>)
+    <b>None</b> =&gt; <em>Dispatch</em>.<em>Unassigned</em>
+  }<span class="verify-block">
+
+  <b>verify</b> <i>"a free courier outside the radius does not qualify"</i> {
+    ([<em>CourierAt</em>(<i>"far"</i>, <span>9</span>, <b>true</b>)], <span>5</span>) == <em>Dispatch</em>.<em>Unassigned</em>
+  }
+  <b>verify</b> <i>"a busy courier does not qualify, however near"</i> {
+    ([<em>CourierAt</em>(<i>"busy"</i>, <span>1</span>, <b>false</b>), <em>CourierAt</em>(<i>"free"</i>, <span>2</span>, <b>true</b>)], <span>5</span>) == <em>Dispatch</em>.<em>Assigned</em>(<i>"free"</i>)
+  }
+  <b>verify</b> <i>"the nearer of two that qualify"</i> {
+    ([<em>CourierAt</em>(<i>"b"</i>, <span>4</span>, <b>true</b>), <em>CourierAt</em>(<i>"a"</i>, <span>1</span>, <b>true</b>)], <span>5</span>) == <em>Dispatch</em>.<em>Assigned</em>(<i>"a"</i>)
+  }
+  <b>verify</b> <i>"a tie goes to the courier listed first"</i> {
+    ([<em>CourierAt</em>(<i>"a"</i>, <span>3</span>, <b>true</b>), <em>CourierAt</em>(<i>"b"</i>, <span>3</span>, <b>true</b>)], <span>5</span>) == <em>Dispatch</em>.<em>Assigned</em>(<i>"a"</i>)
+  }
+  <b>verify</b> <i>"a courier on the radius qualifies"</i> {
+    ([<em>CourierAt</em>(<i>"edge"</i>, <span>5</span>, <b>true</b>)], <span>5</span>) == <em>Dispatch</em>.<em>Assigned</em>(<i>"edge"</i>)
+  }</span>
+}</code></pre></details>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Examples.CourierDispatch/declarations/function/4e656172657374/description" data-passage="Author’s description">
 <p>The nearest free courier within the radius; of two equally near, the one
 listed first. Nobody qualifying leaves the job unassigned.</p>
@@ -20330,19 +20345,13 @@ must not be the placeholder.</p>
 <p><a id="m-Examples.GroupAndRank/declarations/function/546f74616c73"></a></p>
 <h3><code>pure Totals</code>(rows: List&lt;<a href="#m-Examples.GroupAndRank/declarations/shape/4d65646961496d7072657373696f6e">MediaImpression</a>&gt;): <code>Map&lt;String, Integer&gt;</code></h3>
 <h4 class="rule-name"><small>Examples.GroupAndRank · Totals</small>Totals</h4>
-<details class="fold listing" id="m-Examples.GroupAndRank/functions/Totals/rule" data-passage="Rule"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Totals</em>(rows: <b>List</b>&lt;<em>MediaImpression</em>&gt;): <b>Map</b>&lt;<em>String</em>, <em>Integer</em>&gt; {
-  <b>let</b> counting = rows.filter(r =&gt; <em>Counts</em>(r))
-  <b>return</b> counting.fold(<b>Map</b>&lt;<em>String</em>, <em>Integer</em>&gt; { }, (acc, r) =&gt; <em>Accumulate</em>(acc, r))<span class="verify-block">
-
-  <b>verify</b> <i>"sums the two spellings into one entry"</i> {
-    ([<em>Row</em>(<i>"Aftonbladet.se"</i>, <span>40</span>), <em>Row</em>(<i>"AFTONBLADET.SE"</i>, <span>60</span>)]) == <b>Map</b>&lt;<em>String</em>, <em>Integer</em>&gt; {
-      <i>"aftonbladet.se"</i>: <span>100</span>
-    }
-  }
-  <b>verify</b> <i>"drops the rows that do not count"</i> {
-    ([<em>Row</em>(<i>"expressen.se"</i>, <span>0</span>), <em>Row</em>(<i>"long tail"</i>, <span>500</span>)]) == <b>Map</b>&lt;<em>String</em>, <em>Integer</em>&gt; { }
-  }</span>
-}</code></pre></details>
+<section class="rule" id="m-Examples.GroupAndRank/functions/Totals/rule" data-passage="Rule">
+<p><strong>Calculations</strong></p>
+<ul>
+<li><code>counting</code> = <code>rows.filter(r =&gt; Counts(r))</code></li>
+</ul>
+<p><strong>Rule:</strong> <code>counting.fold(Map&lt;String, Integer&gt; { }, (acc, r) =&gt; Accumulate(acc, r))</code></p>
+</section>
 <section class="contract">
 <p><strong>Calls:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/416363756d756c617465">Examples.GroupAndRank.Accumulate</a>, <a href="#m-Examples.GroupAndRank/declarations/function/436f756e7473">Examples.GroupAndRank.Counts</a></p>
 <p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/546f704d65646961">Examples.GroupAndRank.TopMedia</a></p>
@@ -20367,6 +20376,19 @@ must not be the placeholder.</p>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
 <p><strong>Mutation:</strong> No changes tested</p>
 </details>
+<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Totals</em>(rows: <b>List</b>&lt;<em>MediaImpression</em>&gt;): <b>Map</b>&lt;<em>String</em>, <em>Integer</em>&gt; {
+  <b>let</b> counting = rows.filter(r =&gt; <em>Counts</em>(r))
+  <b>return</b> counting.fold(<b>Map</b>&lt;<em>String</em>, <em>Integer</em>&gt; { }, (acc, r) =&gt; <em>Accumulate</em>(acc, r))<span class="verify-block">
+
+  <b>verify</b> <i>"sums the two spellings into one entry"</i> {
+    ([<em>Row</em>(<i>"Aftonbladet.se"</i>, <span>40</span>), <em>Row</em>(<i>"AFTONBLADET.SE"</i>, <span>60</span>)]) == <b>Map</b>&lt;<em>String</em>, <em>Integer</em>&gt; {
+      <i>"aftonbladet.se"</i>: <span>100</span>
+    }
+  }
+  <b>verify</b> <i>"drops the rows that do not count"</i> {
+    ([<em>Row</em>(<i>"expressen.se"</i>, <span>0</span>), <em>Row</em>(<i>"long tail"</i>, <span>500</span>)]) == <b>Map</b>&lt;<em>String</em>, <em>Integer</em>&gt; { }
+  }</span>
+}</code></pre></details>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Examples.GroupAndRank/declarations/function/546f74616c73/description" data-passage="Author’s description">
 <p>Impressions summed per grouping key.</p>
 <p>The fold seeds an empty map and reads it back through <code>keys</code>. <code>entries</code> is
@@ -20391,16 +20413,13 @@ sharing one key order.</p>
 </tbody>
 </table>
 </details>
-<details class="fold listing" id="m-Examples.GroupAndRank/functions/TopMedia/rule" data-passage="Rule"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>TopMedia</em>(rows: <b>List</b>&lt;<em>MediaImpression</em>&gt;, n: <em>Integer</em>): <b>List</b>&lt;<em>String</em>&gt; {
-  <b>let</b> totals = <em>Totals</em>(rows)
-  <b>return</b> totals.<em>Keys</em>.sort(k =&gt; <em>TotalFor</em>(totals, k)).<em>Reverse</em>.take(n)<span class="verify-block">
-
-  <b>verify</b> <i>"ranks descending and cuts to the top n"</i> {
-    ([<em>Row</em>(<i>"sv"</i>, <span>10</span>), <em>Row</em>(<i>"Ab"</i>, <span>40</span>), <em>Row</em>(<i>"AB"</i>, <span>60</span>), <em>Row</em>(<i>"ex"</i>, <span>50</span>)], <span>2</span>) == [<i>"ab"</i>, <i>"ex"</i>]
-  }
-  <b>verify</b> <i>"a cut past the end keeps everything"</i> { ([<em>Row</em>(<i>"sv"</i>, <span>10</span>)], <span>99</span>) == [<i>"sv"</i>] }
-  <b>verify</b> <i>"a cut at zero keeps nothing"</i> { ([<em>Row</em>(<i>"sv"</i>, <span>10</span>)], <span>0</span>) == [] }</span>
-}</code></pre></details>
+<section class="rule" id="m-Examples.GroupAndRank/functions/TopMedia/rule" data-passage="Rule">
+<p><strong>Calculations</strong></p>
+<ul>
+<li><code>totals</code> = <code>Totals(rows)</code></li>
+</ul>
+<p><strong>Rule:</strong> <code>totals.Keys.sort(k =&gt; TotalFor(totals, k)).Reverse.take(n)</code></p>
+</section>
 <section class="contract">
 <p><strong>Calls:</strong> <a href="#m-Examples.GroupAndRank/declarations/function/546f74616c466f72">Examples.GroupAndRank.TotalFor</a>, <a href="#m-Examples.GroupAndRank/declarations/function/546f74616c73">Examples.GroupAndRank.Totals</a></p>
 </section>
@@ -20429,6 +20448,16 @@ sharing one key order.</p>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
 <p><strong>Mutation:</strong> No changes tested</p>
 </details>
+<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>TopMedia</em>(rows: <b>List</b>&lt;<em>MediaImpression</em>&gt;, n: <em>Integer</em>): <b>List</b>&lt;<em>String</em>&gt; {
+  <b>let</b> totals = <em>Totals</em>(rows)
+  <b>return</b> totals.<em>Keys</em>.sort(k =&gt; <em>TotalFor</em>(totals, k)).<em>Reverse</em>.take(n)<span class="verify-block">
+
+  <b>verify</b> <i>"ranks descending and cuts to the top n"</i> {
+    ([<em>Row</em>(<i>"sv"</i>, <span>10</span>), <em>Row</em>(<i>"Ab"</i>, <span>40</span>), <em>Row</em>(<i>"AB"</i>, <span>60</span>), <em>Row</em>(<i>"ex"</i>, <span>50</span>)], <span>2</span>) == [<i>"ab"</i>, <i>"ex"</i>]
+  }
+  <b>verify</b> <i>"a cut past the end keeps everything"</i> { ([<em>Row</em>(<i>"sv"</i>, <span>10</span>)], <span>99</span>) == [<i>"sv"</i>] }
+  <b>verify</b> <i>"a cut at zero keeps nothing"</i> { ([<em>Row</em>(<i>"sv"</i>, <span>10</span>)], <span>0</span>) == [] }</span>
+}</code></pre></details>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Examples.GroupAndRank/declarations/function/546f704d65646961/description" data-passage="Author’s description">
 <p>The top <code>n</code> media keys by impressions, best first.</p>
 <p><code>sort</code> is ascending, and <code>reverse</code> exists because there is no descending
@@ -21725,7 +21754,46 @@ amount due after its discount. A cancelled order does not ship.</p>
 </table>
 </details>
 <p><strong>Rejects:</strong> <code>ShippingError.NotShippable</code></p>
-<details class="fold listing" id="m-Commerce.Shipping/functions/ShippingFee/rule" data-passage="Rule"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>ShippingFee</em>(parcel: <em>Parcel</em>, discount: <em>Decimal</em>): <em>Decimal</em>
+<section class="decision" id="m-Commerce.Shipping/functions/ShippingFee/rule" data-passage="Rule">
+<p><strong>Calculations</strong></p>
+<ul>
+<li><code>due</code> = <code>parcel.Total * (1.0 - discount)</code></li>
+<li><code>shipsFree</code> = <code>due &gt;= FreeShippingFrom</code></li>
+</ul>
+<p><strong>Rule:</strong> decision table</p>
+<table>
+<thead>
+<tr><th><code>parcel.Status</code></th><th><code>shipsFree</code></th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Cancelled(_)</code></td><td><code>_</code></td><td><code>reject ShippingError.NotShippable</code></td><td><div class="shown-by"><a class="example-link verified" href="#m-Commerce.Shipping/functions/ShippingFee/verify/1/row/4" title="(Parcel { Status: ShipmentStatus.Cancelled(&quot;late&quot;), Total: 20.00 }, 0.00)" aria-description="Commerce.Shipping.ShippingFee · Example 1.4 · verified"><span>Parcel</span> Parcel { Status: ShipmentStatus.Cancelled("late"), Total: 20.00 } · <span>Discount</span> 0.00 · rejects ShippingError.NotShippable</a></div></td></tr>
+<tr><td><code>_</code></td><td><code>true</code></td><td><code>0.00</code></td><td><div class="shown-by"><a class="example-link verified" href="#m-Commerce.Shipping/functions/ShippingFee/verify/1/row/2" title="(Parcel { Status: ShipmentStatus.Open, Total: 100.00 }, 0.00)" aria-description="Commerce.Shipping.ShippingFee · Example 1.2 · verified"><span>Parcel</span> Parcel { Status: ShipmentStatus.Open, Total: 100.00 } · <span>Discount</span> 0.00 → <strong>0.00</strong></a><a class="example-link verified" href="#m-Commerce.Shipping/functions/ShippingFee/verify/1/row/3" title="(Parcel { Status: ShipmentStatus.Open, Total: 120.00 }, 0.10)" aria-description="Commerce.Shipping.ShippingFee · Example 1.3 · verified"><span>Parcel</span> Parcel { Status: ShipmentStatus.Open, Total: 120.00 } · <span>Discount</span> 0.10 → <strong>0.00</strong></a></div></td></tr>
+<tr><td><code>_</code></td><td><code>false</code></td><td><code>4.90</code></td><td><div class="shown-by"><a class="example-link verified" href="#m-Commerce.Shipping/functions/ShippingFee/verify/1/row/1" title="(Parcel { Status: ShipmentStatus.Open, Total: 110.00 }, 0.10)" aria-description="Commerce.Shipping.ShippingFee · Example 1.1 · verified"><span>Parcel</span> Parcel { Status: ShipmentStatus.Open, Total: 110.00 } · <span>Discount</span> 0.10 → <strong>4.90</strong></a></div></td></tr>
+</tbody>
+</table>
+</section>
+<section class="contract">
+<p><strong>Reads constants:</strong> <a href="#m-Commerce.Shipping/declarations/const/467265655368697070696e6746726f6d">Commerce.Shipping.FreeShippingFrom</a> = <code>100</code></p>
+</section>
+<details class="fold examples"><summary>All 4 examples</summary>
+<p><strong>Examples</strong></p>
+<ul>
+<li><a id="m-Commerce.Shipping/functions/ShippingFee/verify/1" data-passage="Examples" data-verdict="verified"></a>Author label · <strong>the fee follows the amount due</strong> <span class="badge verified">verified</span> — listed examples checked
+<ul>
+<li><a id="m-Commerce.Shipping/functions/ShippingFee/verify/1/row/1" data-input="(Parcel { Status: ShipmentStatus.Open, Total: 110.00 }, 0.10)" data-result="verified"></a><code>(Parcel { Status: ShipmentStatus.Open, Total: 110.00 }, 0.10)</code> == 4.90 <span class="badge verified">verified</span> — returned a value</li>
+<li><a id="m-Commerce.Shipping/functions/ShippingFee/verify/1/row/2" data-input="(Parcel { Status: ShipmentStatus.Open, Total: 100.00 }, 0.00)" data-result="verified"></a><code>(Parcel { Status: ShipmentStatus.Open, Total: 100.00 }, 0.00)</code> == 0.00 <span class="badge verified">verified</span> — returned a value</li>
+<li><a id="m-Commerce.Shipping/functions/ShippingFee/verify/1/row/3" data-input="(Parcel { Status: ShipmentStatus.Open, Total: 120.00 }, 0.10)" data-result="verified"></a><code>(Parcel { Status: ShipmentStatus.Open, Total: 120.00 }, 0.10)</code> == 0.00 <span class="badge verified">verified</span> — returned a value</li>
+<li><a id="m-Commerce.Shipping/functions/ShippingFee/verify/1/row/4" data-input="(Parcel { Status: ShipmentStatus.Cancelled(&quot;late&quot;), Total: 20.00 }, 0.00)" data-result="verified"></a><code>(Parcel { Status: ShipmentStatus.Cancelled("late"), Total: 20.00 }, 0.00)</code> rejects ShippingError.NotShippable <span class="badge verified">verified</span> — rejected</li>
+</ul>
+</li>
+</ul>
+</details>
+<details class="fold coverage"><summary>Coverage and complexity</summary>
+<p><strong>Evidence:</strong> 3 outcomes · 3 by rows · CC 3</p>
+<p><strong>Mutation:</strong> 3 changes · 2 caught by examples · 1 rejected by the compiler</p>
+</details>
+<section class="catches"><h4>Which changes did the checks catch?</h4><p class="summary">Trulic tests one deliberate change at a time on a copy of the rule.</p><p>3 changes · 2 caught by examples · 1 rejected by the compiler</p><article class="change"><strong>Change the arithmetic <code>* -&gt; /</code></strong><p class="change-result">The compiler rejected the change.</p></article><details class="fold more-changes"><summary>Show 2 more changes</summary><article class="change"><strong>Change the arithmetic <code>- -&gt; +</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Commerce.Shipping/functions/ShippingFee/verify/1/row/1">(Parcel { Status: ShipmentStatus.Open, Total: 110.00 }, 0.10)</a> · expected <strong>4.90</strong></li></ul></article><article class="change"><strong>Exclude the boundary <code>&gt;= -&gt; &gt;</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Commerce.Shipping/functions/ShippingFee/verify/1/row/2">(Parcel { Status: ShipmentStatus.Open, Total: 100.00 }, 0.00)</a> · expected <strong>0.00</strong></li></ul></article></details></section>
+<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>ShippingFee</em>(parcel: <em>Parcel</em>, discount: <em>Decimal</em>): <em>Decimal</em>
   <b>rejects</b> <em>ShippingError</em>.<em>NotShippable</em>
 {
   <b>let</b> due = parcel.<em>Total</em> * (<span>1.0</span> - discount)
@@ -21746,28 +21814,6 @@ amount due after its discount. A cancelled order does not ship.</p>
     }, <span>0.00</span>) <b>rejects</b> <em>ShippingError</em>.<em>NotShippable</em>
   }</span>
 }</code></pre></details>
-<section class="contract">
-<p><strong>Reads constants:</strong> <a href="#m-Commerce.Shipping/declarations/const/467265655368697070696e6746726f6d">Commerce.Shipping.FreeShippingFrom</a> = <code>100</code></p>
-</section>
-<table class="business checked"><thead><tr><th>Input</th><th>Verified expectation</th></tr></thead><tbody><tr><td><a href="#m-Commerce.Shipping/functions/ShippingFee/verify/1/row/1"><span>Parcel</span> Parcel { Status: ShipmentStatus.Open, Total: 110.00 }<br><span>Discount</span> 0.10</a></td><td>4.90</td></tr><tr><td><a href="#m-Commerce.Shipping/functions/ShippingFee/verify/1/row/2"><span>Parcel</span> Parcel { Status: ShipmentStatus.Open, Total: 100.00 }<br><span>Discount</span> 0.00</a></td><td>0.00</td></tr><tr><td><a href="#m-Commerce.Shipping/functions/ShippingFee/verify/1/row/3"><span>Parcel</span> Parcel { Status: ShipmentStatus.Open, Total: 120.00 }<br><span>Discount</span> 0.10</a></td><td>0.00</td></tr></tbody></table>
-<details class="fold examples"><summary>All 4 examples</summary>
-<p><strong>Examples</strong></p>
-<ul>
-<li><a id="m-Commerce.Shipping/functions/ShippingFee/verify/1" data-passage="Examples" data-verdict="verified"></a>Author label · <strong>the fee follows the amount due</strong> <span class="badge verified">verified</span> — listed examples checked
-<ul>
-<li><a id="m-Commerce.Shipping/functions/ShippingFee/verify/1/row/1" data-input="(Parcel { Status: ShipmentStatus.Open, Total: 110.00 }, 0.10)" data-result="verified"></a><code>(Parcel { Status: ShipmentStatus.Open, Total: 110.00 }, 0.10)</code> == 4.90 <span class="badge verified">verified</span> — returned a value</li>
-<li><a id="m-Commerce.Shipping/functions/ShippingFee/verify/1/row/2" data-input="(Parcel { Status: ShipmentStatus.Open, Total: 100.00 }, 0.00)" data-result="verified"></a><code>(Parcel { Status: ShipmentStatus.Open, Total: 100.00 }, 0.00)</code> == 0.00 <span class="badge verified">verified</span> — returned a value</li>
-<li><a id="m-Commerce.Shipping/functions/ShippingFee/verify/1/row/3" data-input="(Parcel { Status: ShipmentStatus.Open, Total: 120.00 }, 0.10)" data-result="verified"></a><code>(Parcel { Status: ShipmentStatus.Open, Total: 120.00 }, 0.10)</code> == 0.00 <span class="badge verified">verified</span> — returned a value</li>
-<li><a id="m-Commerce.Shipping/functions/ShippingFee/verify/1/row/4" data-input="(Parcel { Status: ShipmentStatus.Cancelled(&quot;late&quot;), Total: 20.00 }, 0.00)" data-result="verified"></a><code>(Parcel { Status: ShipmentStatus.Cancelled("late"), Total: 20.00 }, 0.00)</code> rejects ShippingError.NotShippable <span class="badge verified">verified</span> — rejected</li>
-</ul>
-</li>
-</ul>
-</details>
-<details class="fold coverage"><summary>Coverage and complexity</summary>
-<p><strong>Evidence:</strong> 3 outcomes · 3 by rows · CC 3</p>
-<p><strong>Mutation:</strong> 3 changes · 2 caught by examples · 1 rejected by the compiler</p>
-</details>
-<section class="catches"><h4>Which changes did the checks catch?</h4><p class="summary">Trulic tests one deliberate change at a time on a copy of the rule.</p><p>3 changes · 2 caught by examples · 1 rejected by the compiler</p><article class="change"><strong>Change the arithmetic <code>* -&gt; /</code></strong><p class="change-result">The compiler rejected the change.</p></article><details class="fold more-changes"><summary>Show 2 more changes</summary><article class="change"><strong>Change the arithmetic <code>- -&gt; +</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Commerce.Shipping/functions/ShippingFee/verify/1/row/1">(Parcel { Status: ShipmentStatus.Open, Total: 110.00 }, 0.10)</a> · expected <strong>4.90</strong></li></ul></article><article class="change"><strong>Exclude the boundary <code>&gt;= -&gt; &gt;</code></strong><p class="change-result">An example passed on the original rule and caught this change.</p><ul class="caught-examples"><li>Input <a href="#m-Commerce.Shipping/functions/ShippingFee/verify/1/row/2">(Parcel { Status: ShipmentStatus.Open, Total: 100.00 }, 0.00)</a> · expected <strong>0.00</strong></li></ul></article></details></section>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Commerce.Shipping/declarations/function/5368697070696e67466565/description" data-passage="Author’s description">
 <p>The fee to ship a parcel: a cancelled parcel does not ship, and an amount due at or above the threshold ships free.</p>
 </aside></details>

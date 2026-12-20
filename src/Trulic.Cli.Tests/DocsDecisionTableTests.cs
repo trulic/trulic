@@ -95,6 +95,76 @@ public sealed class DocsDecisionTableTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NamedCalculations_KeepTheResultAndItsExamples(bool named)
+    {
+        var source = Source + """
+
+            pure Net(total: Integer): Integer {
+              return total - 1
+
+              verify "discount" { (5) == 4 }
+            }
+            """;
+        if (named)
+            source = source
+                .Replace("return total - 1", "let due: Integer = total - 1\n  return due", StringComparison.Ordinal)
+                .Replace("return match total", "let amount = total\n  return match amount", StringComparison.Ordinal)
+                .Replace("return match (order.Zip, order.Total)", "let due = order.Total\n  let amount = due\n  return match (order.Zip, amount)", StringComparison.Ordinal)
+                .Replace("return match (order.PostCode, order.Total)", "let code = order.PostCode\n  let zip = code\n  return match (zip, order.Total)", StringComparison.Ordinal);
+        File.WriteAllText(Path.Combine(_root, "Probe.trulic"), source);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(exit == 0, output);
+        var generated = Path.Combine(_root, "docs", "generated");
+        var json = File.ReadAllText(Path.Combine(generated, "docs.json"));
+        var markdown = File.ReadAllText(Path.Combine(generated, "Probe.Fees.md")).ReplaceLineEndings("\n");
+        var html = File.ReadAllText(Path.Combine(generated, "index.html"));
+        var rules = JsonNode.Parse(json)!["modules"]![0]!["functions"]!.AsArray().Select(f => f!["rule"]!).ToList();
+        Assert.Equal(["table", "table", "cases", "formula"], rules.Select(r => r["kind"]!.GetValue<string>()));
+        Assert.Equal(["reject ShippingError.UnsupportedZip", "3", "5"],
+            rules[0]["rows"]!.AsArray().Select(row => row!["result"]!["text"]!.GetValue<string>()));
+        Assert.Equal("redacted", rules[1]["rows"]![0]!["cells"]![0]!["kind"]!.GetValue<string>());
+        Assert.Equal(named ? "amount" : "total", rules[2]["subject"]!["text"]!.GetValue<string>());
+        Assert.Equal(named ? "due" : "total - 1", rules[3]["text"]!["text"]!.GetValue<string>());
+        foreach (var page in new[] { json, markdown, html })
+            Assert.DoesNotContain("94731", page, StringComparison.Ordinal);
+        if (!named)
+        {
+            Assert.All(rules, rule => Assert.Null(rule["steps"]));
+            return;
+        }
+
+        Assert.Equal("""[{"name":"due","value":{"kind":"shown","text":"order.Total"}},{"name":"amount","value":{"kind":"shown","text":"due"}}]""",
+            rules[0]["steps"]!.ToJsonString(Relaxed));
+        Assert.Equal("""[{"name":"due","type":"Integer","value":{"kind":"shown","text":"total - 1"}}]""",
+            rules[3]["steps"]!.ToJsonString(Relaxed));
+        Assert.Contains("""
+            **Calculations**
+
+            - `due` = `order.Total`
+            - `amount` = `due`
+
+            **Rule:** decision table
+
+            | `order.Zip` | `amount` | result | shown by |
+            |---|---|---|---|
+            | `"00000"` | `_` | `reject ShippingError.UnsupportedZip` | ["rows", row 1](Probe.Fees.md#/functions/Fee/verify/1/row/1) |
+            | `_` | `< -1` | `3` | ["rows", row 2](Probe.Fees.md#/functions/Fee/verify/1/row/2) |
+            | `_` | `_` | `5` | ["rows", row 3](Probe.Fees.md#/functions/Fee/verify/1/row/3) |
+            """, markdown, StringComparison.Ordinal);
+        Assert.Contains("""
+            <section class="rule" id="m-Probe.Fees/functions/Net/rule" data-passage="Rule">
+            <p><strong>Calculations</strong></p>
+            <ul>
+            <li><code>due: Integer</code> = <code>total - 1</code></li>
+            </ul>
+            <p><strong>Rule:</strong> <code>due</code></p>
+            </section>
+            """, html.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AMatchOverSeveralInputs_IsATableOfItsFieldPaths_WithItsRejectionAndEvidence_InEveryFormat()
     {

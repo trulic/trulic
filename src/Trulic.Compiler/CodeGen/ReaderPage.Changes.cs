@@ -71,7 +71,7 @@ internal sealed partial class ReaderPage
     private static string? BoundaryEffect(DocFunction? function, DocMutationVariant variant)
     {
         if (function is not { Params.Count: 1, Checks.Count: 0, Rule: DocRule.Conditional
-            { HasLiteralBranches: true, Test: { } test, Then: DocValue.Shown yes, Else: DocValue.Shown no } }
+            { Steps.Count: 0, HasLiteralBranches: true, Test: { } test, Then: DocValue.Shown yes, Else: DocValue.Shown no } }
             || variant is not { Op: "RelationalSwap", Occurrence: 1 } || yes.Text == no.Text) return null;
         var n = Text(test.Literal);
         var changed = (test.Operator, variant.Edit) switch

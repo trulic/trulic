@@ -57,6 +57,18 @@ public sealed class DocRuleShapeTests
           }
         }
 
+        pure Add(flag: Boolean): Integer
+          rejects E
+        {
+          let value = MatchWithReject(flag)
+          return value + 1
+
+          verify "v" {
+            (true) == 2
+            (false) rejects E.Off
+          }
+        }
+
         pure Chain(n: Integer): Integer
         {
           if (n == 1) {
@@ -102,6 +114,19 @@ public sealed class DocRuleShapeTests
         var rule = Assert.IsType<DocRule.Cases>(RuleOf("MatchWithReject"));
 
         Assert.Equal(["1", "reject E.Off"], rule.Arms.Select(arm => Assert.IsType<DocValue.Shown>(arm.Result).Text));
+    }
+
+    [Fact]
+    public void ACalculationThatCanReject_KeepsTheWholeSource()
+    {
+        var rule = Assert.IsType<DocRule.Source>(RuleOf("Add"));
+        Assert.Empty(rule.Steps);
+        Assert.Equal("""
+            {
+                let value = MatchWithReject(flag)
+                return value + 1
+            }
+            """, Assert.IsType<DocValue.Shown>(rule.Body).Text);
     }
 
     [Fact]

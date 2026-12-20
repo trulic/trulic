@@ -13,6 +13,24 @@ public static partial class DocSystemBuilder
         if (function.Body is not { } body)
             return null;
         var disclosure = new RuleDisclosure(scope, function);
+        var count = 0;
+        while (count < body.Statements.Length && body.Statements[count] is BoundLet step)
+        {
+            if (HirWalk.DescendantsAndSelf(step.Value).Any(node => node is BoundMatch or BoundTable or BoundConditional or BoundBlock)
+                || scope.HasEffect(step))
+                return new DocRule.Source(disclosure.Result(body, [], ModuleScope.FormatBlock));
+            disclosure.Bind(step);
+            count++;
+        }
+        var tail = count == 0 ? body : body with { Statements = body.Statements.RemoveRange(0, count) };
+        var result = ResultRule(tail, disclosure, target);
+        if (result is null)
+            return new DocRule.Source(disclosure.Result(body, [], ModuleScope.FormatBlock));
+        return count == 0 ? result : result with { Steps = disclosure.Steps(body, count) };
+    }
+
+    private static DocRule? ResultRule(BoundBlock body, RuleDisclosure disclosure, string target)
+    {
         var returned = body switch
         {
             { Statements.Length: 0, Result: { } trailing } => trailing,
@@ -60,7 +78,7 @@ public static partial class DocSystemBuilder
             {
                 var hidden = disclosure.Reads(match.Subject, []);
                 return new DocRule.Cases(
-                    hidden && !IsNamePath(match.Subject) ? new DocValue.Redacted() : disclosure.Shown(match.Subject, ModuleScope.FormatExpression),
+                    hidden && !IsNamePath(match.Subject) ? disclosure.Hide(match.Subject) : disclosure.Shown(match.Subject, ModuleScope.FormatExpression),
                     [.. match.Arms.Select((arm, ordinal) =>
                     {
                         var bound = new HashSet<string>(StringComparer.Ordinal);
@@ -73,7 +91,7 @@ public static partial class DocSystemBuilder
                     })]);
             }
             case null:
-                return new DocRule.Source(disclosure.Result(body, [], ModuleScope.FormatBlock));
+                return null;
             default:
                 return new DocRule.Formula(disclosure.Result(returned!, [], ModuleScope.FormatExpression));
         }
@@ -154,11 +172,39 @@ public static partial class DocSystemBuilder
     {
         private readonly DocRedaction _redaction = scope.Context.Redaction;
         private readonly ModuleScope _scope = scope;
-        private readonly HashSet<string> _parameters = DocRowDisclosure.RedactingParameters(function, scope.Context.Redaction.Tags);
+        private HashSet<SyntaxNode>? _redacted = scope.Context.Redaction.HiddenExpressions(scope.Hir, function.Body!);
+        private readonly HashSet<string> _hidden = DocRowDisclosure.RedactingParameters(function, scope.Context.Redaction.Tags);
         private readonly bool _result = DocRedaction.ShouldRedact(function.ReturnTags, scope.Context.Redaction.Tags);
 
+        public void Bind(BoundLet step)
+        {
+            if (!Reads(step.Value, [])) return;
+            _hidden.Add(step.Name);
+            (_redacted ??= []).Add(step.Value.Syntax);
+        }
+
+        public DocValue.Redacted Hide(BoundNode node)
+        {
+            (_redacted ??= []).Add(node.Syntax);
+            return new DocValue.Redacted();
+        }
+
+        public List<DocRuleStep> Steps(BoundBlock body, int count)
+        {
+            // A public literal can supply the other side of a protected comparison.
+            if (_redacted is not null)
+                DocRedaction.HideCalculations(_scope.Hir, _redacted);
+            var steps = new List<DocRuleStep>(count);
+            for (var i = 0; i < count; i++)
+            {
+                var step = (BoundLet)body.Statements[i];
+                steps.Add(new(step.Name, step.Annotation?.Spelling, Shown(step.Value, ModuleScope.FormatExpression)));
+            }
+            return steps;
+        }
+
         public bool Reads(BoundNode node, HashSet<string> bound) =>
-            ReadsUnder(node, bound.Count == 0 ? _parameters : new HashSet<string>(_parameters.Concat(bound), StringComparer.Ordinal));
+            ReadsUnder(node, bound.Count == 0 ? _hidden : new HashSet<string>(_hidden.Concat(bound), StringComparer.Ordinal));
 
         private bool ReadsUnder(BoundNode node, HashSet<string> hidden)
         {
@@ -247,17 +293,14 @@ public static partial class DocSystemBuilder
         }
 
         public DocValue Result(BoundNode node, HashSet<string> bound, Func<BoundNode, ISet<SyntaxNode>?, string> format) =>
-            _result ? new DocValue.Redacted() : Value(node, bound, format);
+            _result ? Hide(node) : Value(node, bound, format);
 
         public DocValue Value(BoundNode node, HashSet<string> bound, Func<BoundNode, ISet<SyntaxNode>?, string> format) =>
-            Reads(node, bound) ? new DocValue.Redacted() : Shown(node, format);
+            Reads(node, bound) ? Hide(node) : Shown(node, format);
 
         public DocValue Shown(BoundNode node, Func<BoundNode, ISet<SyntaxNode>?, string> format)
-        {
-            var redacted = _redaction.Fields.CollectRedacted(node, _scope.ProtectedArguments);
-            return redacted is not null && redacted.Contains(node.Syntax)
+            => _redacted?.Contains(node.Syntax) == true
                 ? new DocValue.Redacted()
-                : new DocValue.Shown(format(node, redacted), null);
-        }
+                : new DocValue.Shown(format(node, _redacted), null);
     }
 }

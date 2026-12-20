@@ -28,23 +28,18 @@ The fee to ship a parcel: a cancelled parcel does not ship, and an amount due at
 
 **Rejects:** `ShippingError.NotShippable`
 
-**Rule:**
+**Calculations**
 
-<details><summary>Source</summary>
+- `due` = `parcel.Total * (1.0 - discount)`
+- `shipsFree` = `due >= FreeShippingFrom`
 
-```trulic
-{
-    let due = parcel.Total * (1.0 - discount)
-    let shipsFree = due >= FreeShippingFrom
-    return match (parcel.Status, shipsFree) {
-        (Cancelled(_), _) => reject ShippingError.NotShippable
-        (_, true) => 0.00
-        (_, false) => 4.90
-    }
-}
-```
+**Rule:** decision table
 
-</details>
+| `parcel.Status` | `shipsFree` | result | shown by |
+|---|---|---|---|
+| `Cancelled(_)` | `_` | `reject ShippingError.NotShippable` | ["the fee follows the amount due", row 4](Commerce.Shipping.md#/functions/ShippingFee/verify/1/row/4) |
+| `_` | `true` | `0.00` | ["the fee follows the amount due", row 2](Commerce.Shipping.md#/functions/ShippingFee/verify/1/row/2), ["the fee follows the amount due", row 3](Commerce.Shipping.md#/functions/ShippingFee/verify/1/row/3) |
+| `_` | `false` | `4.90` | ["the fee follows the amount due", row 1](Commerce.Shipping.md#/functions/ShippingFee/verify/1/row/1) |
 
 **Reads constants:** [Commerce.Shipping.FreeShippingFrom](Commerce.Shipping.md#/declarations/const/467265655368697070696e6746726f6d) = `100`
 
@@ -53,8 +48,8 @@ The fee to ship a parcel: a cancelled parcel does not ship, and an amount due at
 - **the fee follows the amount due** _[verified]_ — listed examples checked
   - <a id="/functions/ShippingFee/verify/1/row/1"></a>`(Parcel { Status: ShipmentStatus.Open, Total: 110.00 }, 0.10)` == 4.90 _[verified]_ — returned a value
   - <a id="/functions/ShippingFee/verify/1/row/2"></a>`(Parcel { Status: ShipmentStatus.Open, Total: 100.00 }, 0.00)` == 0.00 _[verified]_ — returned a value
-  - `(Parcel { Status: ShipmentStatus.Open, Total: 120.00 }, 0.10)` == 0.00 _[verified]_ — returned a value
-  - `(Parcel { Status: ShipmentStatus.Cancelled("late"), Total: 20.00 }, 0.00)` rejects ShippingError.NotShippable _[verified]_ — rejected
+  - <a id="/functions/ShippingFee/verify/1/row/3"></a>`(Parcel { Status: ShipmentStatus.Open, Total: 120.00 }, 0.10)` == 0.00 _[verified]_ — returned a value
+  - <a id="/functions/ShippingFee/verify/1/row/4"></a>`(Parcel { Status: ShipmentStatus.Cancelled("late"), Total: 20.00 }, 0.00)` rejects ShippingError.NotShippable _[verified]_ — rejected
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
