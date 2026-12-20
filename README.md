@@ -295,7 +295,7 @@ Trulic is also built with Trulic. The toolchain's own decision logic, such as ve
 
 Not guaranteed, on purpose:
 
-- Defects throw. Overflow, division by zero, and out-of-bounds indexing are programmer errors, not domain outcomes.
+- Defects such as overflow, division by zero and out-of-bounds list updates throw. A list lookup outside the bounds returns `None`.
 - I/O, persistence, retries, and raw input validation belong to the host.
 
 0.x does not meet all of this yet. A gap between this list and the shipped behaviour is a bug, not a scope decision.

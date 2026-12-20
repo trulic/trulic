@@ -751,12 +751,12 @@ Verify tag propagation in verification blocks:
 ```trulic
 type Email: String
 
-pure ExtractEmailDomain(email: @PII Email): String
+pure ExtractEmailDomain(email: @PII Email): Option<String>
 {
-  return email.split("@")[1]
+  return email.split("@").get(1)
 
   verify "Propagates PII tag" {
-    ("alice@example.com") is "example.com" tagged [@PII]
+    ("alice@example.com") is Some("example.com") tagged [@PII]
   }
 }
 ```

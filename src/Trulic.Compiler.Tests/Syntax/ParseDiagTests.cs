@@ -287,14 +287,9 @@ public class ParseDiagTests
             """);
     }
 
-    // =========================================================================
-    // Indexing syntax (NOT in v0.2 scope - expect failure)
-    // =========================================================================
-
     [Fact]
-    public void Diag_IndexingSyntax_NotSupported()
+    public void DirectRead_ParsesForTheMigrationDiagnostic()
     {
-        // Indexing: expr[1] — now supported via IndexOp
         AssertParsesCleanly("""
             module Test.Diag
             pure Fn(s: String): String

@@ -515,7 +515,7 @@ public sealed class ArmTestExecutionTests
               }
 
               verify "predicates" {
-                ("12345") is { Home.Zip == "12345" && Extras[0].Zip == "12345" && Tags.Length == 2 }
+                ("12345") is { Home.Zip == "12345" && Extras.map(a => a.Zip).get(0) == Some("12345") && Tags.Length == 2 }
               }
             }
             """;
