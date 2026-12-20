@@ -14,10 +14,12 @@ public class BoundaryRowActionTests
 {
     private const string Uri = "file:///boundary.trulic";
 
+    private const int Version = 7;
+
     private static async Task<List<CodeAction>> ActionsAtAsync(string source, string marker)
     {
         var workspace = new TrulicWorkspace();
-        workspace.OpenDocument(Uri, source);
+        workspace.OpenDocument(Uri, source, Version);
         var offset = source.IndexOf(marker, StringComparison.Ordinal);
         Assert.True(offset >= 0, marker);
         var line = source[..offset].Count(c => c == '\n');
@@ -37,6 +39,8 @@ public class BoundaryRowActionTests
 
     private static string Apply(string source, CodeAction action)
     {
+        // The edit names the version it was planned against, so a client that holds a later one refuses it.
+        Assert.Equal(Version, Assert.Single(action.Edit!.DocumentVersions()).Value);
         var edit = Assert.Single(Assert.Single(action.Edit!.DocumentEdits()).Value);
         var lines = source.Split('\n');
         int Offset(Position p) => lines.Take(p.Line).Sum(l => l.Length + 1) + p.Character;
