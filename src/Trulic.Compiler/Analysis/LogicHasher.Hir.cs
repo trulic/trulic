@@ -508,6 +508,7 @@ public static partial class LogicHasher
                 case BoundCall call:
                     _out.Open("call");
                     Node(call.Callee);
+                    foreach (var input in call.Inputs) _out.Number(input.Slot);
                     Nodes(call.Arguments);
                     if (!_structural)
                     {

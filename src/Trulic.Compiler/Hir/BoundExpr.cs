@@ -111,6 +111,8 @@ internal sealed record BoundBinary(SyntaxNode Syntax, BoundType? Type, BoundExpr
 
 internal sealed record BoundUnary(SyntaxNode Syntax, BoundType? Type, string Operator, BoundExpr Operand) : BoundExpr(Syntax, Type);
 
+internal readonly record struct CallInput(int Slot, string? Label, SourceLocation Location);
+
 /// <summary>A call. For a receiver call (<c>x.F(y)</c> calling <c>F(x, y)</c>), <see cref="Receiver"/> is <c>x</c>,
 /// <see cref="ReceiverType"/> its type, and <see cref="Arguments"/> holds only the written arguments.</summary>
 internal sealed record BoundCall(
@@ -122,6 +124,15 @@ internal sealed record BoundCall(
     BoundExpr? Receiver,
     BoundType? ReceiverType) : BoundExpr(Syntax, Type)
 {
+    /// <summary>Arguments are in parameter order. For labelled calls this maps each written input to its parameter.</summary>
+    public ImmutableArray<CallInput> Inputs { get; init; } = [];
+
+    public int SlotAt(int position) => Inputs.IsEmpty ? position : Inputs[position].Slot;
+
+    public ImmutableArray<BoundExpr> WrittenArguments => Inputs.IsEmpty ? Arguments :
+        [.. Inputs.Select(input => input.Label is null ? Arguments[input.Slot] :
+            new BoundFieldInit(Synthesis.NoSyntax, null, [input.Label], null, Arguments[input.Slot]) { Synthesized = true })];
+
     public bool IsReceiverCall => Receiver is not null;
 
     public ImmutableArray<BoundExpr> AllArguments => Receiver is null ? Arguments : Arguments.Insert(0, Receiver);

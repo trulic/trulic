@@ -29,6 +29,24 @@ namespace Trulic.Verification.Tests.Smt;
 /// </remarks>
 public class MatchEncodingTests
 {
+    [Theory]
+    [InlineData("Pick(n, 0)")]
+    [InlineData("Pick(other: 0, selected: n)")]
+    public void TheProofBindsEachInputToItsParameter(string call)
+    {
+        var run = Verify($$"""
+            module Check.Call
+            private pure Pick(selected: Integer, other: Integer): Integer { return selected }
+            pure Identity(n: Integer): Integer {
+              return {{call}}
+              verify "rows" { (2) == 2 }
+              verify "law" forall (n) { assert it(n) == n }
+            }
+            """);
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((VerificationState.Verified, false), (claim.State, claim.SampledCases is not null));
+    }
+
     // ---- through the real pipeline -----------------------------------------
 
     /// <summary>A match over a scalar subject with a literal arm discharges.</summary>

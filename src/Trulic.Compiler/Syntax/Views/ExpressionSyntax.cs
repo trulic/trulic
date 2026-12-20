@@ -167,7 +167,7 @@ public sealed class CallExpressionSyntax : ExpressionSyntax
 
     public SyntaxView? Target => ValueAt(0);
 
-    /// <summary>The arguments; a labeled input of a <c>verify</c> row is a
+    /// <summary>The arguments; a labelled argument is a
     /// <see cref="FieldAssignmentSyntax"/>.</summary>
     public IReadOnlyList<SyntaxView> Arguments =>
         _arguments ??= Child(SyntaxKind.ArgumentList) is { } list ? ListItems(list) : ItemsOf(SyntaxKind.VerifyInputList);

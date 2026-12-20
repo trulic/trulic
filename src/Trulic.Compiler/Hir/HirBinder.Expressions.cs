@@ -570,7 +570,15 @@ internal sealed partial class HirBinder
             ? Register(new BoundMemberAccess(
                 dotted.Node, TypeOf(dotted), head, dotted.Parts[dotted.Parts.Count - 1], MemberSymbolOf(dotted)))
             : call.Target is null ? MissingExpr(call.Location) : BindExpr(call.Target);
+        var inputs = _facts.CallInputs(call);
         var arguments = call.Arguments.Select(BindExpr).ToImmutableArray();
+        if (!inputs.IsEmpty)
+        {
+            var ordered = new BoundExpr[inputs.Length];
+            for (var i = 0; i < inputs.Length; i++)
+                ordered[inputs[i].Slot] = Unwrap(arguments[i]) is BoundFieldInit field ? field.Value : arguments[i];
+            arguments = [.. ordered];
+        }
         var receiver = receiverType is not null && Unwrap(callee) is BoundMemberAccess member ? member.Object : null;
         var target = onCase ?? SymbolOf(call) ?? SymbolFrom(_facts.ReceiverFunctionOf(call)) ?? BoundModule.SymbolOf(Unwrap(callee));
         if (target is BoundVariantSymbol variant && WrittenErrorOwner(variant, call, _analysis) is { } errorOwner)
@@ -588,7 +596,7 @@ internal sealed partial class HirBinder
                 _bySyntax[method.Syntax] = named;
             callee = ReferenceEquals(callee, method) ? named : callee;
         }
-        return new BoundCall(call.Node, OwnedType(type, target), callee, arguments, Imported(target), receiver, receiverType);
+        return new BoundCall(call.Node, OwnedType(type, target), callee, arguments, Imported(target), receiver, receiverType) { Inputs = inputs };
     }
 
     /// <summary>The symbol the last part of a dotted receiver call names. A built-in name spelled by the whole path, such

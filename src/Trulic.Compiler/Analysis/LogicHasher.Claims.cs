@@ -314,11 +314,13 @@ public static partial class LogicHasher
                     _out.Open("id");
                     _out.Text(_claim.Subject);
                     _out.Close();
+                    foreach (var input in application.Inputs) _out.Number(input.Slot);
                     Nodes(application.Arguments);
                     break;
                 case BoundCall call:
                     _out.Open("call");
                     Node(call.Callee);
+                    foreach (var input in call.Inputs) _out.Number(input.Slot);
                     Nodes(call.Arguments);
                     break;
                 case BoundFieldReference { WrittenWithSelf: true } selfField:

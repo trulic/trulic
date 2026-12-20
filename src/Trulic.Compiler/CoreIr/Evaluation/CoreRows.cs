@@ -902,7 +902,10 @@ internal sealed partial class CoreInterpreter
             if (name == "Collation")
                 capabilities.Add(name, values.Supply(name, Eval(input, frame)));
         for (var i = 0; i < arguments.Length; i++)
-            arguments[i] = Eval(call.Arguments[i], frame);
+        {
+            var slot = call.SlotAt(i);
+            arguments[slot] = Eval(call.Arguments[slot], frame);
+        }
         foreach (var (name, input) in call.Overrides())
             if (name != "Collation")
                 capabilities.Add(name, Eval(input, frame));

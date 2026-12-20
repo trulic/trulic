@@ -5509,6 +5509,17 @@ internal sealed partial class HirTyping
                     : null);
                 return subjectSlots.Select(slot => slot?.Type is { } type ? _analysis.BindType(type) : null).ToList();
             }
+            if (call.Arguments.Any(a => a is FieldAssignmentSyntax))
+            {
+                var symbol = _typed.SymbolOf(callTarget) as Symbol.Declaration;
+                var function = symbol is null ? null : typer.FunctionNamed(symbol.Module, symbol.Name);
+                var inputs = CallInputs(call, function, _typed);
+                if (inputs.IsEmpty) return null;
+                var callParameters = function!.Params;
+                Sources(call, i => $"parameter '{callParameters[inputs[i].Slot].Name}' of {CalleeSpelled(callTarget, "function")}");
+                return inputs.Select(input => callParameters[input.Slot].Type is { } t
+                    ? _analysis.BindTypeIn(t, symbol!.Module) : null).ToList();
+            }
             if (callTarget is QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] } && call.Arguments.Count == 2)
                 return [Argument(expected, "List", 0, 1), _analysis.BuiltInType("Integer", call.Location)];
             if (ListBuilders.AddedTo(call) is { Receiver: var addedReceiver }

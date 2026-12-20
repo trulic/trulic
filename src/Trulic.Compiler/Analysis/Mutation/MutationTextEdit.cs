@@ -1148,8 +1148,11 @@ internal sealed class MutationSource
     /// access (<see cref="Receiver"/>); <paramref name="plainName"/> says it is the name of a parameter or local.</summary>
     public IReadOnlyList<TextChange>? Swap(BoundNode first, BoundNode second, bool firstIsReceiver = false, bool plainName = false)
     {
-        if (Written(first) is not { } a || Written(second) is not { } b || a.Span.End > b.Span.Start)
+        if (Written(first) is not { } a || Written(second) is not { } b)
             return null;
+        if (!firstIsReceiver && b.Span.End <= a.Span.Start)
+            (a, b) = (b, a);
+        if (a.Span.End > b.Span.Start) return null;
         return [new TextChange(a.Span, firstIsReceiver ? Receiver(b, plainName) : Text(b)), new TextChange(b.Span, Text(a))];
     }
 

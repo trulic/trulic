@@ -53,6 +53,40 @@ public sealed class CoreEvaluatorCapabilityTests(ITestOutputHelper output)
         }
         """;
 
+    [Theory]
+    [InlineData("Less(Left(a), Right(b))", "Left")]
+    [InlineData("Less(cost: Right(b), sales: Left(a))", "Right")]
+    [InlineData("Less(sales: Left(a), cost: Right(b))", "Left")]
+    public void ArgumentsBindByParameterAndRejectInWrittenOrder(string call, string first)
+    {
+        var source = $$"""
+            module Probe.Calls
+            error Bad { Left, Right }
+            private pure Left(n: Integer): Integer rejects Bad.Left
+              check n != 0 rejects Bad.Left
+            {
+              return n
+            }
+            private pure Right(n: Integer): Integer rejects Bad.Right
+              check n != 0 rejects Bad.Right
+            {
+              return n
+            }
+            private pure Less(sales: Integer, cost: Integer): Integer { return sales - cost }
+            pure Net(a: Integer, b: Integer): Integer rejects Bad {
+              return {{call}}
+              verify "net" {
+                (a: 7, b: 3) == 4
+                (a: 0, b: 0) rejects Bad.{{first}}
+                (a: 7, b: 0) rejects Bad.Right
+                (a: 0, b: 3) rejects Bad.Left
+              }
+            }
+            """;
+        CheckRows(source, VerificationState.Verified, VerificationState.Verified,
+            VerificationState.Verified, VerificationState.Verified);
+    }
+
     [Fact]
     public void ExpectationUsesTheRowsClock()
     {
@@ -71,11 +105,13 @@ public sealed class CoreEvaluatorCapabilityTests(ITestOutputHelper output)
                 (true) == it(false)
                 (true, Moment: "2026-02-01T10:00:00Z") == Due(false)
                 (true, Moment: "2026-03-01T10:00:00Z") == Due(false)
+                (true, Moment: "2026-02-01T10:00:00Z") == Due(fixedDate: false)
+                (true, Moment: "2026-03-01T10:00:00Z") == Due(fixedDate: false)
               }
             }
             """;
         CheckRows(source, VerificationState.Verified, VerificationState.Failed, VerificationState.Failed,
-            VerificationState.Verified, VerificationState.Failed);
+            VerificationState.Verified, VerificationState.Failed, VerificationState.Verified, VerificationState.Failed);
     }
 
     [Fact]

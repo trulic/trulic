@@ -14,7 +14,7 @@ _Project: `examples`_
 > is loaded from the parcel list in order, and a parcel that does not fit in
 > the room left stays behind.
 
-**Evidence in this build** · source `ef8413c9e242`
+**Evidence in this build** · source `0f83d92ff15a`
 
 - **Build:** passed
 - **Examples:** 19 passed ([Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 5, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 3, [ByDistance](Examples.CourierDispatch.md#/declarations/function/427944697374616e6365) 1, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 4, [Staffed](Examples.CourierDispatch.md#/declarations/function/53746166666564) 4, [MostlyFree](Examples.CourierDispatch.md#/declarations/function/4d6f73746c7946726565) 2)

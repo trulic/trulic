@@ -618,6 +618,7 @@ public class DocSurfacingAndRedactionTests
     [InlineData("User { Pin: 987654, N: 20 }.N + 1", "User { Pin: [redacted], N: 20 }.N + 1", 21)]
     [InlineData("1 + User { Pin: 987654, N: 20 }.N", "1 + User { Pin: [redacted], N: 20 }.N", 21)]
     [InlineData("-User { Pin: 987654, N: 20 }.N", "-User { Pin: [redacted], N: 20 }.N", -20)]
+    [InlineData("Read(u: User { Pin: 987654, N: 20 })", "Read(u: User { Pin: [redacted], N: 20 })", 20)]
     [InlineData("Read(User { Pin: 987654, N: 20 })", "Read(User { Pin: [redacted], N: 20 })", 20)]
     [InlineData("[User { Pin: 987654, N: 20 }].sum(u => u.N)", "[User { Pin: [redacted], N: 20 }].sum(u => u.N)", 20)]
     public void CompositeRows_RedactTaggedFields_InBothDocFormats(string input, string redacted, int expected)

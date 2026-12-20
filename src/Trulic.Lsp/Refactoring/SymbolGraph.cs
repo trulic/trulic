@@ -1477,6 +1477,11 @@ internal sealed class DocumentSymbolWalker
                 break;
         }
 
+        if (call.Target is BoundDeclarationSymbol target)
+            foreach (var input in call.Inputs)
+                if (input.Label is { } parameter)
+                    AddRefAt(new SymbolKey(SymbolKind.Local, target.Module, target.Name, parameter),
+                        input.Location, parameter, Effective(UsageKind.ValuePosition));
         foreach (var arg in call.Arguments)
             WalkExpr(arg);
     }

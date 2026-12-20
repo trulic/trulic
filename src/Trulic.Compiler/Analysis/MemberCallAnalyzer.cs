@@ -209,7 +209,8 @@ internal static class MemberCallAnalyzer
                 _ => null,
             };
         var written = call.Arguments.Length + (isMemberAccess ? 1 : 0);
-        if (declared is null || declared.Count == written) return;
+        if (declared is null || declared.Count == written
+            || call.Arguments.Any(argument => argument is BoundFieldInit)) return;
 
         var name = callee.WrittenName
             ?? (callee.WrittenPath is { Count: > 0 } parts ? parts[parts.Count - 1] : null)

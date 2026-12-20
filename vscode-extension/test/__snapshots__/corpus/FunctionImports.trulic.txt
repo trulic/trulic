@@ -40,8 +40,8 @@
    | "rejects"→keyword.control.trulic  "ClampError"→entity.name.type.custom.trulic
 26 | {
    | "{"→-
-27 |   return Shared.Clamp(raw, lo, hi)
-   | "return"→keyword.control.trulic  "Shared"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Clamp"→variable.other.member.trulic  "(raw, lo, hi)"→-
+27 |   return Shared.Clamp(raw, max: hi, min: lo)
+   | "return"→keyword.control.trulic  "Shared"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Clamp"→variable.other.member.trulic  "(raw,"→-  "max"→variable.parameter.trulic  ":"→punctuation.separator.keyvalue.trulic  " hi,"→-  "min"→variable.parameter.trulic  ":"→punctuation.separator.keyvalue.trulic  " lo)"→-
 29 |   verify "qualified call below range" {
    | "verify"→keyword.declaration.verify.trulic  "\"qualified call below range\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 30 |     (raw: 0, lo: 10, hi: 100) == 10

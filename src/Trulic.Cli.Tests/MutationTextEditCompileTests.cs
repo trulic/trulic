@@ -71,10 +71,12 @@ public sealed class MutationTextEditCompileTests : IDisposable
         Assert.Equal("DistinguishedByRowFailure", swap["Verdict"]!.GetValue<string>());
     }
 
-    [Fact]
-    public void A_row_distinguishes_a_case_name_moved_to_the_first_argument()
+    [Theory]
+    [InlineData("Choose(a, Ready)", "Choose(Ready, a)")]
+    [InlineData("Choose(b: Ready, a: a)", "Choose(b: a, a: Ready)")]
+    public void A_row_distinguishes_a_case_name_moved_to_the_first_argument(string before, string after)
     {
-        var variants = Measure("""
+        var variants = Measure($$"""
             module Probe.Transposed
 
             enum Status { Ready, Pending }
@@ -90,7 +92,7 @@ public sealed class MutationTextEditCompileTests : IDisposable
 
             pure WithReady(a: Status): Status
             {
-              return Choose(a, Ready)
+              return {{before}}
 
               verify "with ready" {
                 (Pending) == Pending
@@ -98,7 +100,7 @@ public sealed class MutationTextEditCompileTests : IDisposable
             }
             """);
 
-        var transposition = Assert.Single(variants, v => v["Edit"]!.GetValue<string>() == "Choose(a, Ready) -> Choose(Ready, a)");
+        var transposition = Assert.Single(variants, v => v["Edit"]!.GetValue<string>() == $"{before} -> {after}");
         Assert.Equal("DistinguishedByRowFailure", transposition["Verdict"]!.GetValue<string>());
     }
 

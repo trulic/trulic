@@ -55360,7 +55360,7 @@
           "Examples.FunctionImports.BoundedValueQualified"
         ],
         "op": "ArgumentTransposition",
-        "edit": "Shared.Clamp(raw, lo, hi) -> Shared.Clamp(lo, raw, hi)",
+        "edit": "Shared.Clamp(raw, max: hi, min: lo) -> Shared.Clamp(lo, max: hi, min: raw)",
         "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
@@ -55388,7 +55388,7 @@
           "Examples.FunctionImports.BoundedValueQualified"
         ],
         "op": "ArgumentTransposition",
-        "edit": "Shared.Clamp(raw, lo, hi) -> Shared.Clamp(raw, hi, lo)",
+        "edit": "Shared.Clamp(raw, max: hi, min: lo) -> Shared.Clamp(raw, max: lo, min: hi)",
         "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
@@ -315185,7 +315185,7 @@
               "Examples.FunctionImports.BoundedValueQualified"
             ],
             "op": "ArgumentTransposition",
-            "edit": "Shared.Clamp(raw, lo, hi) -> Shared.Clamp(lo, raw, hi)",
+            "edit": "Shared.Clamp(raw, max: hi, min: lo) -> Shared.Clamp(lo, max: hi, min: raw)",
             "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
@@ -315213,7 +315213,7 @@
               "Examples.FunctionImports.BoundedValueQualified"
             ],
             "op": "ArgumentTransposition",
-            "edit": "Shared.Clamp(raw, lo, hi) -> Shared.Clamp(raw, hi, lo)",
+            "edit": "Shared.Clamp(raw, max: hi, min: lo) -> Shared.Clamp(raw, max: lo, min: hi)",
             "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
@@ -315525,7 +315525,7 @@
                   "Examples.FunctionImports.BoundedValueQualified"
                 ],
                 "op": "ArgumentTransposition",
-                "edit": "Shared.Clamp(raw, lo, hi) -> Shared.Clamp(lo, raw, hi)",
+                "edit": "Shared.Clamp(raw, max: hi, min: lo) -> Shared.Clamp(lo, max: hi, min: raw)",
                 "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
@@ -315553,7 +315553,7 @@
                   "Examples.FunctionImports.BoundedValueQualified"
                 ],
                 "op": "ArgumentTransposition",
-                "edit": "Shared.Clamp(raw, lo, hi) -> Shared.Clamp(raw, hi, lo)",
+                "edit": "Shared.Clamp(raw, max: hi, min: lo) -> Shared.Clamp(raw, max: lo, min: hi)",
                 "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
@@ -316095,7 +316095,7 @@
             "kind": "formula",
             "text": {
               "kind": "shown",
-              "text": "Shared.Clamp(raw, lo, hi)"
+              "text": "Shared.Clamp(raw, max: hi, min: lo)"
             }
           },
           "verifications": [
@@ -338900,9 +338900,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "ef8413c9e24292388a885945d2ecc6d0803361bf5fcb76f32655674302754128",
-    "logicDigest": "a00aa778b1b96c06b359818448a5fb6da61c3b6f8e64f13c53167bb1df046838",
+    "sourceDigest": "0f83d92ff15a8ff2449b51067bfcd2959f73ac7e6373130ca324570230f06d1f",
+    "logicDigest": "504d75d86b4eb456b81cce0cf1e1c2f5ca41e899dd7ee19810580e9bf80f4d45",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "ef8413c9e24292388a885945d2ecc6d0803361bf5fcb76f32655674302754128"
+    "evidenceRevision": "0f83d92ff15a8ff2449b51067bfcd2959f73ac7e6373130ca324570230f06d1f"
   }
 }

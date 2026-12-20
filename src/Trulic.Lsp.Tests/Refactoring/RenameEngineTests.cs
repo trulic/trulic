@@ -1865,6 +1865,28 @@ public class RenameEngineTests
         Assert.Equal(Occurrences(ValueTargetModule, "Build"), outcome.Edits.Select(e => (e.Line, e.Column)).Order());
     }
 
+    [Fact]
+    public void Rename_FromAnImportedLabel_ChangesOnlyTheParameterAndItsUses()
+    {
+        const string app = """
+            module Rn.Purchase
+            import Rn.Lib as P { Discount, Money }
+            pure Net(amount: Money): Money {
+              return P.Discount(rate: 0.1, amount: amount)
+            }
+            """;
+        const string uri = "file:///purchase.trulic";
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument(uri, app);
+        var (line, column) = Occurrences(app, "amount").Skip(1).First();
+        var outcome = RenameEngine.Rename(workspace, uri, line, column, "gross");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(Occurrences(LibModule, "amount"),
+            outcome.Edits.Where(e => e.Uri == "file:///lib.trulic").Select(e => (e.Line, e.Column)).Order());
+        Assert.Equal([(line, column)], outcome.Edits.Where(e => e.Uri == uri).Select(e => (e.Line, e.Column)));
+    }
+
     private const string ComputedTargetModule = """
         module Rn.ComputedTargets
 

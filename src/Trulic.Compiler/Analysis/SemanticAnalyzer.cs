@@ -535,6 +535,7 @@ public sealed class SemanticAnalyzer
                 hir[moduleIndex], eventUnions, eventUnionsKnown));
             AddModuleDiagnostics(moduleName, RejectionRowAnalyzer.Analyze(hir[moduleIndex]));
             AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.VerifyExpectations(hir[moduleIndex]));
+            AddModuleDiagnostics(moduleName, hir[moduleIndex].Facts.CallLabelErrors);
             AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.SubjectKeywords(hir[moduleIndex]));
             AddModuleDiagnostics(moduleName, RowVacuityAnalyzer.Analyze(hir[moduleIndex]));
             if (HasVerifyOrForallRows(inputs[moduleIndex]))

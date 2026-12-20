@@ -348,12 +348,28 @@ rename the import or the type. The message offers no spelling for a case of a ge
 union, because the case takes its type arguments from the slot.
 
 Call a declared function by name, as in `Clamp(raw, lo, hi)`. An import also
-permits a qualifier, as in `Shared.Clamp(raw, lo, hi)`. A wrong argument count
+permits a qualifier, as in `Shared.Clamp(raw, lo, hi)`. A wrong positional argument count
 gives **`TRULIC2128`**. The method form `raw.Clamp(lo, hi)` gives **`TRULIC2230`**.
 When the function is unambiguous, `trulic compile fix` and the editor move
 the value before the dot to the first argument. The arguments keep their
 evaluation order. Built-in calls such as `rows.filter(p)` and value members
 such as `rows.Length` keep their spelling. See [ADR-0082](adr/0082-call-declared-functions-by-name.md).
+
+A call can name its arguments, as in `Shared.Clamp(raw, max: hi, min: lo)`.
+Use the exact parameter names. Start with any positional arguments, then
+supply the other parameters by name in any order. The rules for
+[function rows](#61-the-verify-block) also apply to these labels.
+A positional argument after a label gives `TRULIC2179`. A parameter that
+the call omits gives `TRULIC2180`. A duplicate gives `TRULIC2181` and an
+unknown label gives `TRULIC2182`.
+
+Trulic evaluates each argument once, from left to right, and stops at the
+first failure. In `Margin(cost: Cost(expense), revenue: Revenue(sale))`,
+`Cost` runs first even if the function declares `revenue` first.
+The call inherits capabilities from the caller. Only a row or its `it(…)`
+call can supply a capability by name. Built-ins keep positional arguments.
+A variant with several fields still takes a record literal.
+See [ADR-0083](adr/0083-bind-call-arguments-by-name.md).
 
 A built-in's compile-time constructor, such as `Bytes.FromHex("00ff")`, applies
 only when the head is the built-in. A value named `Bytes` takes the value-headed

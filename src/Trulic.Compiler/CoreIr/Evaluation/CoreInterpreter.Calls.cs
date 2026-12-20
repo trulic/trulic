@@ -27,7 +27,10 @@ internal sealed partial class CoreInterpreter
             ?? throw Refuse(call, $"the function {target.Module}.{target.Name} has no core IR");
         var arguments = new object?[call.Arguments.Length];
         for (var i = 0; i < arguments.Length; i++)
-            arguments[i] = Eval(call.Arguments[i], frame);
+        {
+            var slot = call.SlotAt(i);
+            arguments[slot] = Eval(call.Arguments[slot], frame);
+        }
         Dictionary<string, object?>? capabilities = null;
         if (call.Callee is { Capabilities.Length: > 0 } callee)
         {

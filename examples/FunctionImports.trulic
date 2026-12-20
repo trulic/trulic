@@ -24,7 +24,7 @@ pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer
 pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer
   rejects ClampError
 {
-  return Shared.Clamp(raw, lo, hi)
+  return Shared.Clamp(raw, max: hi, min: lo)
 
   verify "qualified call below range" {
     (raw: 0, lo: 10, hi: 100) == 10

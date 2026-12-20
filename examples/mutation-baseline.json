@@ -3051,7 +3051,7 @@
       ]
     },
     "Examples.FunctionImports.BoundedValueQualified": {
-      "Logic": "15f04c440c0488a7",
+      "Logic": "551f5bc10e54d107",
       "Rows": "c882179ec0aa79c7",
       "Verdicts": {
         "Variants": 4,
@@ -3114,7 +3114,7 @@
             "Examples.FunctionImports.BoundedValueQualified"
           ],
           "Op": "ArgumentTransposition",
-          "Edit": "Shared.Clamp(raw, lo, hi) -> Shared.Clamp(lo, raw, hi)",
+          "Edit": "Shared.Clamp(raw, max: hi, min: lo) -> Shared.Clamp(lo, max: hi, min: raw)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -3135,7 +3135,7 @@
             "Examples.FunctionImports.BoundedValueQualified"
           ],
           "Op": "ArgumentTransposition",
-          "Edit": "Shared.Clamp(raw, lo, hi) -> Shared.Clamp(raw, hi, lo)",
+          "Edit": "Shared.Clamp(raw, max: hi, min: lo) -> Shared.Clamp(raw, max: lo, min: hi)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -3936,7 +3936,7 @@
     },
     "Examples.Shared.Clamp": {
       "Logic": "36603dc9b0abe738",
-      "Rows": "d93ed2fedd9cdd32",
+      "Rows": "e5e17c9b235339f1",
       "Verdicts": {
         "Variants": 8,
         "ByRow": 6,
@@ -4206,7 +4206,7 @@
     },
     "Examples.Shared.ClampError": {
       "Logic": "3a9bffa6520a0c2b",
-      "Rows": "823dc631588bb2f1",
+      "Rows": "4652489f7ba8dc15",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

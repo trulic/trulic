@@ -11,7 +11,7 @@ _Project: `examples`_
 > The import makes Clamp available by name. Shared.Clamp identifies the
 > module that declares the same function.
 
-**Evidence in this build** · source `ef8413c9e242`
+**Evidence in this build** · source `0f83d92ff15a`
 
 - **Build:** passed
 - **Examples:** 9 passed ([BoundedValue](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c7565) 5, [BoundedValueQualified](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c75655175616c6966696564) 4)
@@ -64,7 +64,7 @@ Same semantics using the qualified call form (module alias prefix).
 
 **Rejects:** [ClampError](Examples.Shared.md#/declarations/error/436c616d704572726f72)
 
-**Rule:** `Shared.Clamp(raw, lo, hi)`
+**Rule:** `Shared.Clamp(raw, max: hi, min: lo)`
 
 **Calls:** [Examples.Shared.Clamp](Examples.Shared.md#/declarations/function/436c616d70)
 
@@ -83,8 +83,8 @@ Same semantics using the qualified call form (module alias prefix).
 
 - `(raw: Integer, lo: Integer) -> (lo: Integer, raw: Integer)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1)
 - `(lo: Integer, hi: Integer) -> (hi: Integer, lo: Integer)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 3](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/3)
-- `Shared.Clamp(raw, lo, hi) -> Shared.Clamp(lo, raw, hi)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1)
-- `Shared.Clamp(raw, lo, hi) -> Shared.Clamp(raw, hi, lo)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 3](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/3)
+- `Shared.Clamp(raw, max: hi, min: lo) -> Shared.Clamp(lo, max: hi, min: raw)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1)
+- `Shared.Clamp(raw, max: hi, min: lo) -> Shared.Clamp(raw, max: lo, min: hi)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 3](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/3)
 
 <a id="/evidence"></a>
 

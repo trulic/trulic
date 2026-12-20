@@ -183,6 +183,10 @@ internal sealed record CoreCall(
     /// <summary>What the called function takes and answers, or null when the target declares no function.</summary>
     public CoreCallee? Callee { get; init; }
 
+    public ImmutableArray<CallInput> Inputs { get; init; } = [];
+
+    public int SlotAt(int position) => Inputs.IsEmpty ? position : Inputs[position].Slot;
+
     public ImmutableArray<string> CapabilityLabels { get; init; } = [];
 
     public IEnumerable<(string Name, CoreExpr Value)> Overrides()
