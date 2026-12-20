@@ -8791,8 +8791,12 @@ arguments.
 A row fixes the [declared capabilities](#available-capabilities) once, from
 the labels on the row and the [verification defaults](#handling-contextual-logic-in-verifications).
 A bare `it`, an `it(…)` call and a named function call in the expectation
-inherit those values. In `it(x, Moment: t)`, only this call uses `t` for
-`Moment`. It inherits the other capabilities. A comparison of the same
+inherit those values. For a function `Net` with parameters `x` and `y`,
+`it(9, 1)` and `Net(y: 1, x: 9)` pass the same values. Supply ordinary
+parameters by position in `it(…)`. Use the function name for parameter
+labels. Only `it(…)` accepts a capability override in an expectation.
+In `it(x, Moment: t)`, only this call uses `t` for `Moment`. It inherits
+the other capabilities. A comparison of the same
 call with the same inputs after inheritance gives `TRULIC2188`.
 
 An explicit capability requires its exact label on a function row, a

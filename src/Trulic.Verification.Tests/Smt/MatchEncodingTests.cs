@@ -30,6 +30,30 @@ namespace Trulic.Verification.Tests.Smt;
 public class MatchEncodingTests
 {
     [Theory]
+    [InlineData("Apply(m, n)")]
+    [InlineData("Apply(p: n, base: m)")]
+    public void TheProofChecksOnlyTheValueAtAnAliasParameter(string call)
+    {
+        var run = Verify($$"""
+            module Check.Call
+            error PctError { TooHigh }
+            type Pct: Integer
+              check value <= 100 rejects PctError.TooHigh
+            private pure Apply(base: Integer, p: Pct): Integer { return base + p }
+            pure Use(n: Integer, m: Integer): Integer {
+              return n <= 100 ? {{call}} : 0
+              verify "bound" {
+                (n: 100, m: 1) == 101
+                (n: 101, m: 1) == 0
+              }
+            }
+            """);
+        var landing = Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.AliasLanding);
+        Assert.Equal(VerificationState.Verified, landing.State);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3020");
+    }
+
+    [Theory]
     [InlineData("Pick(n, 0)")]
     [InlineData("Pick(other: 0, selected: n)")]
     public void TheProofBindsEachInputToItsParameter(string call)

@@ -4924,7 +4924,8 @@ internal sealed partial class HirTyping
                         foreach (var item in call.Arguments) Inherit(item);
                     var alias = _analysis.AliasCall(callTarget, _current?.Binders);
                     if (CalledFunction(call) is not null)
-                        foreach (var argument in call.Arguments) _functionArguments.Add(argument);
+                        for (var i = 0; i < call.Arguments.Count; i++)
+                            _functionArguments.Add(call.ArgumentValue(i));
                     var intrinsic = IntrinsicMember(callTarget);
                     if (callTarget is MemberAccessExpressionSyntax { Object: { } dependency } && HoleBeneath(dependency)
                         && _typed.HasSiblingRefusalBelow(dependency, _analysis))
@@ -5042,7 +5043,9 @@ internal sealed partial class HirTyping
                                 Parameterised(callback, 1, sourceDeclared);
                             }
                         }
-                        Value(call.Arguments[i], env, slot, i == 0 ? alias?.AliasType : null);
+                        var argument = call.Arguments[i] is FieldAssignmentSyntax && !_typed.CallInputs(call).IsEmpty
+                            ? call.ArgumentValue(i) : call.Arguments[i];
+                        Value(argument, env, slot, i == 0 ? alias?.AliasType : null);
                     }
                     return;
                 }
@@ -5516,7 +5519,8 @@ internal sealed partial class HirTyping
                 var inputs = CallInputs(call, function, _typed);
                 if (inputs.IsEmpty) return null;
                 var callParameters = function!.Params;
-                Sources(call, i => $"parameter '{callParameters[inputs[i].Slot].Name}' of {CalleeSpelled(callTarget, "function")}");
+                for (var i = 0; i < inputs.Length; i++)
+                    typer.Source(call.ArgumentValue(i), $"parameter '{callParameters[inputs[i].Slot].Name}' of {CalleeSpelled(callTarget, "function")}");
                 return inputs.Select(input => callParameters[input.Slot].Type is { } t
                     ? _analysis.BindTypeIn(t, symbol!.Module) : null).ToList();
             }

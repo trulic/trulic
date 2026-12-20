@@ -1868,23 +1868,35 @@ public class RenameEngineTests
     [Fact]
     public void Rename_FromAnImportedLabel_ChangesOnlyTheParameterAndItsUses()
     {
+        const string library = """
+            module Rn.Rates
+            pure Margin(amount: Integer, cost: Integer): Integer {
+              return amount - cost
+              verify "margin" { (amount: 7, cost: 3) == 4 }
+            }
+            """;
         const string app = """
             module Rn.Purchase
-            import Rn.Lib as P { Discount, Money }
-            pure Net(amount: Money): Money {
-              return P.Discount(rate: 0.1, amount: amount)
+            import Rn.Rates as P { Margin }
+            private pure Net(amount: Integer): Integer {
+              return P.Margin(cost: 2, amount: amount)
             }
             """;
         const string uri = "file:///purchase.trulic";
-        var workspace = CreateWorkspace();
+        const string rates = "file:///rates.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(rates, library);
         workspace.OpenDocument(uri, app);
         var (line, column) = Occurrences(app, "amount").Skip(1).First();
         var outcome = RenameEngine.Rename(workspace, uri, line, column, "gross");
 
         Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
-        Assert.Equal(Occurrences(LibModule, "amount"),
-            outcome.Edits.Where(e => e.Uri == "file:///lib.trulic").Select(e => (e.Line, e.Column)).Order());
+        Assert.Equal(Occurrences(library, "amount"),
+            outcome.Edits.Where(e => e.Uri == rates).Select(e => (e.Line, e.Column)).Order());
         Assert.Equal([(line, column)], outcome.Edits.Where(e => e.Uri == uri).Select(e => (e.Line, e.Column)));
+        var (declarationLine, declarationColumn) = Occurrences(library, "amount").First();
+        Assert.Equal(new Handlers.DefinitionResult(rates, declarationLine, declarationColumn),
+            Handlers.DefinitionResolver.Resolve(workspace, uri, line, column));
     }
 
     private const string ComputedTargetModule = """

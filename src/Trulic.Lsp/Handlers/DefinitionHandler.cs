@@ -1,5 +1,6 @@
 namespace Trulic.Lsp.Handlers;
 
+using Trulic.Compiler.Hir;
 using Trulic.Lsp.Refactoring;
 
 public record DefinitionResult(string Uri, int Line, int Column);
@@ -31,11 +32,10 @@ public static class DefinitionResolver
     {
         var graph = workspace.GetSymbolGraph();
         var key = graph.FindSymbolAt(uri, line, column);
-        if (key is not { Kind: SymbolKind.Module or SymbolKind.Variant or SymbolKind.Field })
+        if (key is null || graph.GetDefinition(key) is not { } definition)
             return null;
-
-        var definition = graph.GetDefinition(key);
-        if (definition is null)
+        if (key.Kind is not (SymbolKind.Module or SymbolKind.Variant or SymbolKind.Field)
+            && definition.BoundDeclaration is not BoundParameter)
             return null;
 
         return new DefinitionResult(

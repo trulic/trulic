@@ -571,12 +571,14 @@ internal sealed partial class HirBinder
                 dotted.Node, TypeOf(dotted), head, dotted.Parts[dotted.Parts.Count - 1], MemberSymbolOf(dotted)))
             : call.Target is null ? MissingExpr(call.Location) : BindExpr(call.Target);
         var inputs = _facts.CallInputs(call);
-        var arguments = call.Arguments.Select(BindExpr).ToImmutableArray();
-        if (!inputs.IsEmpty)
+        ImmutableArray<BoundExpr> arguments;
+        if (inputs.IsEmpty)
+            arguments = call.Arguments.Select(BindExpr).ToImmutableArray();
+        else
         {
             var ordered = new BoundExpr[inputs.Length];
             for (var i = 0; i < inputs.Length; i++)
-                ordered[inputs[i].Slot] = Unwrap(arguments[i]) is BoundFieldInit field ? field.Value : arguments[i];
+                ordered[inputs[i].Slot] = BindExpr(call.ArgumentValue(i));
             arguments = [.. ordered];
         }
         var receiver = receiverType is not null && Unwrap(callee) is BoundMemberAccess member ? member.Object : null;

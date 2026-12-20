@@ -872,7 +872,14 @@ internal sealed class DocumentSymbolWalker
         }
 
         foreach (var input in assertion.Inputs)
+        {
+            if (input.Slot is { Kind: BoundRowSlotKind.Parameter } parameter
+                && HirBinder.Unwrap(input.Value) is BoundFieldInit { Path: [var label] } named
+                && label == parameter.Name)
+                AddRefAt(new SymbolKey(SymbolKind.Local, _hir.Name, _containerFunction, label),
+                    named.Location, label, UsageKind.InVerify);
             WalkExpr(input.Value);
+        }
 
         var expected = assertion.Expectation;
         if (expected.Equality is not null)
