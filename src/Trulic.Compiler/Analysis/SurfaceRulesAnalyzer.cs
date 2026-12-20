@@ -1132,7 +1132,13 @@ internal static class SurfaceRulesAnalyzer
         foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
         {
             foreach (var row in fn.Verify.SelectMany(b => b.Rows).Concat(fn.Forall.SelectMany(b => b.Rows)))
+            {
                 foreach (var d in AnalyzeVerifyRow(fn, row)) yield return d;
+                foreach (var call in HirWalk.EvaluatedDescendantsAndSelf(row).OfType<BoundCall>())
+                    if (HirBinder.Unwrap(call.Callee) is BoundIt)
+                        foreach (var d in CapabilityArguments(call, fn.Capabilities, fn.Parameters.Length, fn.Name))
+                            yield return d;
+            }
         }
         foreach (var t in module.Declarations.Select(d => d switch
             { BoundRecordDecl record => record.Transitions, BoundUnionDecl union => union.Transitions, _ => null })
@@ -1141,11 +1147,66 @@ internal static class SurfaceRulesAnalyzer
             foreach (var row in t.Verify.SelectMany(b => b.Rows).Concat(t.Forall.SelectMany(b => b.Rows)))
                 if (row.CalledTransition is not null && row.Inputs.Length > 0
                     && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall headCall)
-                    foreach (var arg in headCall.Arguments)
-                        if (HirBinder.Unwrap(arg) is BoundFieldInit { Path: [var label] } named
-                            && !t.CapabilitiesInForce.Contains(label, StringComparer.Ordinal)
-                            && t.CapabilitiesInForce.FirstOrDefault(c => string.Equals(c, label, StringComparison.OrdinalIgnoreCase)) is { } cap)
+                {
+                    var index = t.IndexCalledBy(row, fallback: false);
+                    if (index < 0) continue;
+                    var count = t.Decorating ? 1 + t.Lent[index].Parameters.Length
+                        : (t.Entries[index].IsCreation ? 0 : 1) + t.Entries[index].Parameters.Length;
+                    foreach (var d in CapabilityArguments(headCall, t.CapabilitiesInForce, count, row.CalledTransition))
+                        yield return d;
+                }
+        }
+
+        static IEnumerable<Diagnostic> CapabilityArguments(
+            BoundCall call, ImmutableArray<string> capabilities, int parameters, string owner)
+        {
+            var filled = new HashSet<string>(StringComparer.Ordinal);
+            var labelled = false;
+            var position = 0;
+            foreach (var arg in call.Arguments)
+            {
+                if (HirBinder.Unwrap(arg) is BoundFieldInit { Path: [var label] } named)
+                {
+                    labelled = true;
+                    if (!capabilities.Contains(label, StringComparer.Ordinal))
+                    {
+                        if (capabilities.FirstOrDefault(c => string.Equals(c, label, StringComparison.OrdinalIgnoreCase)) is { } cap)
                             yield return CapabilityCaseMismatch(label, cap, named.Location);
+                        else
+                            yield return new Diagnostic(DiagnosticCodes.UnknownRowLabel,
+                                $"'{label}' is not a capability of '{owner}'", DiagnosticSeverity.Error, named.Location)
+                            { Length = LabelWidth(named, label), Label = "unknown capability label" };
+                    }
+                    else if (!filled.Add(label))
+                        yield return DuplicateRow(label, named.Location, LabelWidth(named, label));
+                    continue;
+                }
+                if (labelled)
+                    yield return PositionalAfterLabel(arg);
+                var offset = position++ - parameters;
+                if (offset >= 0 && offset < capabilities.Length)
+                {
+                    var name = capabilities[offset];
+                    if (!filled.Add(name)) yield return DuplicateRow(name, arg.Location, InputWidth(arg));
+                    else if (!labelled && Capabilities.Resolve(name) is not null) yield return MissingLabel(arg, name);
+                }
+            }
+        }
+
+        static Diagnostic PositionalAfterLabel(BoundNode input) =>
+            new(DiagnosticCodes.PositionalRowInputAfterLabel,
+                "A positional verify-row input cannot follow a labelled input", DiagnosticSeverity.Error, input.Location)
+            { Label = "label this input", Help = "move positional inputs before labels, or label this input" };
+
+        static Diagnostic MissingLabel(BoundNode input, string name)
+        {
+            var start = input.Syntax.FirstToken()!.Location;
+            return new Diagnostic(DiagnosticCodes.MissingCapabilityLabel,
+                $"Supply the capability '{name}' by name", DiagnosticSeverity.Error, start)
+            {
+                Expected = [name], Label = $"write `{name}:` before this value",
+                Fix = new SourceFix($"Name the capability `{name}`", [new SourceChange(start, start, name + ": ")]),
+            };
         }
 
         static IEnumerable<Diagnostic> AnalyzeVerifyRow(BoundFunctionDecl fn, BoundVerifyRow bound)
@@ -1187,9 +1248,7 @@ internal static class SurfaceRulesAnalyzer
                     continue;
                 }
                 if (labelled)
-                    yield return new Diagnostic(DiagnosticCodes.PositionalRowInputAfterLabel,
-                        "A positional verify-row input cannot follow a labelled input", DiagnosticSeverity.Error, input.Location)
-                    { Label = "label this input", Help = "move positional inputs before labels, or label this input" };
+                    yield return PositionalAfterLabel(input);
 
                 var slot = PositionalSlot(fn, positional);
                 if (slot is null)
@@ -1203,6 +1262,8 @@ internal static class SurfaceRulesAnalyzer
                 }
                 else if (slot.Value.Kind == RowSlotKind.Capability && !filledCaps.Add(slot.Value.Name))
                     yield return DuplicateRow(slot.Value.Name, input.Location, InputWidth(input));
+                else if (!labelled && input.Slot is { Kind: BoundRowSlotKind.Capability, Declared: not null } capability)
+                    yield return MissingLabel(input, capability.Name);
                 positional++;
             }
 
@@ -1257,6 +1318,9 @@ internal static class SurfaceRulesAnalyzer
         static int InputWidth(BoundNode input) => input.End is { } e && e.Line == input.Location.Line ? e.Column - input.Location.Column : 1;
         static Diagnostic CapabilityCaseMismatch(string label, string cap, SourceLocation loc) => new(
             DiagnosticCodes.CapabilityLabelCaseMismatch, $"Capability label '{label}' does not match the declared spelling '{cap}'", DiagnosticSeverity.Error, loc)
-        { Length = label.Length, Label = $"write `{cap}`", Help = $"replace `{label}` with `{cap}`", Expected = [cap], Found = label };
+        {
+            Length = label.Length, Label = $"write `{cap}`", Help = $"replace `{label}` with `{cap}`", Expected = [cap], Found = label,
+            Fix = new SourceFix($"Use capability label `{cap}`", [new SourceChange(loc, new SourceLocation(loc.Line, loc.Column + label.Length), cap)]),
+        };
     }
 }

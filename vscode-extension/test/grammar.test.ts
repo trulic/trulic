@@ -269,6 +269,11 @@ describe("grammar coverage (drift regression)", () => {
     expect(keyword!.scopes).toContain("keyword.control.trulic");
   });
 
+  it("highlights a capability label inside a subject call", () => {
+    const tokens = tokenize('verify "clock" { (1) != it(1, Moment: "2026-02-01T10:00:00Z") }').flat();
+    expect(tokens.find((t) => t.text.trim() === "Moment")?.scopes).toContain("variable.language.capability.trulic");
+  });
+
   it.each(["Zone", "DayOfWeek", "Instant"])(
     "keeps '%s' a primitive type in a type position",
     (name) => {

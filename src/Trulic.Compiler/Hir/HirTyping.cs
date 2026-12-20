@@ -5502,7 +5502,8 @@ internal sealed partial class HirTyping
                 return null;
             if (callTarget is ItExpressionSyntax && rowOwner is not null && _typed.SubjectReadByName(callTarget) is null)
             {
-                var subjectSlots = call.Arguments.Select((_, i) => PositionalRowSlot(rowOwner, i)).ToList();
+                var subjectSlots = call.Arguments.Select((arg, i) => SubjectSlot(rowOwner, i,
+                    arg is FieldAssignmentSyntax { Path: [var label] } ? label : null)).ToList();
                 Sources(call, i => subjectSlots[i] is var (_, name, kind)
                     ? Analysis.Binding.RowSlot.SourceIn(kind, name, $"function '{rowOwner.Name}'")
                     : null);

@@ -102,7 +102,7 @@ public sealed partial class CoreLowererTests
         {
           return names.sort(name => name, Collation)
 
-          verify "v" { (["b", "a"], "en") == ["a", "b"] }
+          verify "v" { (["b", "a"], Collation: "en") == ["a", "b"] }
         }
 
         contextual SortedTwice(names: List<String>): List<String>
@@ -110,7 +110,7 @@ public sealed partial class CoreLowererTests
         {
           return Sorted(Sorted(names))
 
-          verify "v" { (["b", "a"], "en") == ["a", "b"] }
+          verify "v" { (["b", "a"], Collation: "en") == ["a", "b"] }
         }
 
         pure Positive(n: Integer): Integer

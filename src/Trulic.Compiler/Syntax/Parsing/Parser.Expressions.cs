@@ -24,7 +24,7 @@ public sealed partial class Parser
         int DivLeftStart,
         int DivLeftEnd,
         bool IsLeafBinderOrWildcard,
-        string? BindingStateName)
+        string? BindingStateName, bool IsSubject = false)
     {
         public static ExprInfo UnsignedNumeric =>
             new(NumericLiteralSign.Unsigned, false, null, false, 0, 0, false, null);
@@ -575,7 +575,7 @@ public sealed partial class Parser
             else if (Kind == TokenKind.LParen)
             {
                 OpenAt(start, ExprOrPattern(SyntaxKind.CallExpression));
-                _ = ParseArgumentList("to close the argument list");
+                _ = ParseArgumentList("to close the argument list", expr.IsSubject);
                 CloseNode();
                 expr = default;
             }
@@ -616,7 +616,7 @@ public sealed partial class Parser
         };
 
     /// <summary>A parenthesized argument list, opening at the current <c>(</c>.</summary>
-    private bool ParseArgumentList(string closeContext)
+    private bool ParseArgumentList(string closeContext, bool subject = false)
     {
         var savedCanFollow = _canFollowWithMatchGuard;
         _canFollowWithMatchGuard = false;
@@ -629,7 +629,12 @@ public sealed partial class Parser
             var allBinders = true;
             _ = ParseCommaSep(() =>
             {
-                if (!ParseCallArg().IsLeafBinderOrWildcard)
+                if (subject && IsAnyName(Kind) && Peek().Kind == TokenKind.Colon)
+                {
+                    ParseVerifyInput();
+                    allBinders = false;
+                }
+                else if (!ParseCallArg().IsLeafBinderOrWildcard)
                     allBinders = false;
             }, TokenKind.RParen);
             SkipNewlines();
@@ -917,7 +922,7 @@ public sealed partial class Parser
                     {
                         using var itNode = Node(SyntaxKind.ItExpression);
                         AdvanceContextual(TokenKind.It);
-                        return default;
+                        return new ExprInfo { IsSubject = true };
                     }
                     var tok = AdvanceAs(NameKind());
                     return SyntaxPatternHelpers.IsValueName(tok.Value) ? ExprInfo.LeafBinder : default;
@@ -1306,7 +1311,7 @@ public sealed partial class Parser
                 {
                     using var itNode = Node(SyntaxKind.ItExpression);
                     AdvanceContextual(TokenKind.It);
-                    return default;
+                    return new ExprInfo { IsSubject = true };
                 }
                 AdvanceAs(NameKind());
                 return default;

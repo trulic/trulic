@@ -537,6 +537,7 @@ internal sealed partial class CoreInterpreter
         if (lowered.Type is { TypeArguments.Count: > 0 })
             throw Refuse(row, "a row that pins the type arguments of a transition");
 
+        using var inputs = new RowValues();
         object? Call()
         {
             var begun = VerificationContext.BeginSubject(null);
@@ -549,12 +550,12 @@ internal sealed partial class CoreInterpreter
                 if (argumentNames[i] is { } named)
                 {
                     var capability = Capabilities.Resolve(named) ?? named;
-                    capabilities[capability] = OwnedCapability(capability, value, frame);
+                    capabilities[capability] = inputs.Supply(capability, Eval(value, frame));
                     continue;
                 }
                 var slot = block.PositionalCallSlot(machine.Core.Owner, written, position++);
                 if (slot is { Kind: Analysis.Binding.RowSlotKind.Capability } held)
-                    capabilities[held.Name] = OwnedCapability(held.Name, value, frame);
+                    capabilities[held.Name] = inputs.Supply(held.Name, Eval(value, frame));
                 else
                     positional.Add(Eval(value, frame));
             }
@@ -566,6 +567,7 @@ internal sealed partial class CoreInterpreter
             }
             if (requiredCapabilities.Any(capability => !capabilities.ContainsKey(capability)))
                 throw Refuse(row, "a row of transitions that leaves a capability with no value");
+            frame.Capabilities = capabilities;
             var creation = operation.Kind == CoreOperationKind.Creation;
             if (positional.Count != operation.Parameters.Length + (creation ? 0 : 1))
                 throw Refuse(row, $"the row calls {operation.Name} with {positional.Count} arguments");
@@ -627,12 +629,6 @@ internal sealed partial class CoreInterpreter
         return -1;
     }
 
-    /// <summary>The value a row gives a capability it states.</summary>
-    private object? OwnedCapability(string capability, CoreExpr value, Frame frame) =>
-        capability is "Moment" or "CauseId"
-            ? Eval(value, frame)
-            : throw Refuse(value, $"a row that states the capability {capability}");
-
     /// <summary>The value the run gives a capability a row leaves out, or null when the run gives it none.</summary>
     private static Box? ContextCapability(IVerificationRunContext ctx, string capability, CoreNode at) =>
         ManifestSurface.CapabilityContextAccess(capability) switch
@@ -640,6 +636,7 @@ internal sealed partial class CoreInterpreter
             null => null,
             "ctx.Now" => new Box(ctx.Now),
             "ctx.CauseId" => new Box(ctx.CauseId),
+            "ctx.Collation" => new Box(ctx.Collation),
             var access => throw Refuse(at, $"a capability the run gives as {access}"),
         };
 

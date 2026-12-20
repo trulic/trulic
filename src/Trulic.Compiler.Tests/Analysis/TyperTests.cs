@@ -1665,13 +1665,6 @@ public class TyperTests
         Assert.Equal(type, Name(typed.TypeOf(plus)));
     }
 
-    /// <summary>
-    /// A subject application's arguments fill the slots a row's inputs fill
-    /// (<see cref="HirTyping.PositionalRowSlot(FunctionDeclarationSyntax, int)"/>): the
-    /// parameter, then each capability in <c>using</c> order. A text there is
-    /// the capability's value, an <c>Instant</c> and a <c>Uuid</c>; past the
-    /// capabilities there is no slot.
-    /// </summary>
     [Fact]
     public void ASubjectApplication_TypesItsCapabilityArguments()
     {
@@ -1684,7 +1677,7 @@ public class TyperTests
               return n
 
               verify "rows" {
-                (1) == it(1, "2026-03-01T00:00:00Z", "00000000-0000-0000-0000-000000000002")
+                (1) == it(1, CauseId: "00000000-0000-0000-0000-000000000002", Moment: "2026-03-01T00:00:00Z")
               }
             }
             """);
@@ -1692,10 +1685,10 @@ public class TyperTests
         var (typed, module) = Table(result, "Test.Stamp");
         var application = Nodes(module).OfType<CallExpressionSyntax>().Single(call => call.Target is ItExpressionSyntax);
         Assert.Equal(
-            ["Integer", "Instant", "Uuid"],
+            ["Integer", "Uuid", "Instant"],
             application.Arguments.Select(argument => Name(typed.SlotAt(argument))));
         Assert.Equal(
-            ["Integer", "Instant", "Uuid"],
+            ["Integer", "Uuid", "Instant"],
             application.Arguments.Select(argument => Name(typed.TypeOf(argument))));
     }
 

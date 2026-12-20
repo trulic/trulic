@@ -191,6 +191,28 @@ public class DocSurfacingAndRedactionTests
     }
 
     [Fact]
+    public void ARowReportsItsOwnClockAndKeepsAnOverrideOnItsCall()
+    {
+        const string source = """
+            module Test.Clock
+            contextual Read(n: Integer): Instant using [Moment] {
+              return Moment
+              verify "shared" { (1, Moment: "2026-02-01T10:00:00Z") == it(2) }
+              verify "override" { (1) != it(1, Moment: "2026-02-01T10:00:00Z") }
+            }
+            """;
+        using var doc = JsonDocument.Parse(EmitJson(source));
+        var module = doc.RootElement.GetProperty("modules")[0];
+        var rows = module.GetProperty("functions")[0].GetProperty("verifications")
+            .EnumerateArray().Select(block => block.GetProperty("assertions")[0]).ToList();
+        Assert.Equal(["[{\"name\":\"Moment\",\"input\":1}]", "[{\"name\":\"Moment\"}]"],
+            rows.Select(row => JsonSerializer.Serialize(row.GetProperty("capabilities"))));
+        Assert.Equal(["it(2)", "it(1, Moment: \"2026-02-01T10:00:00Z\")"],
+            rows.Select(row => row.GetProperty("expected").GetProperty("value").GetProperty("text").GetString()));
+        Assert.Equal("override", Assert.Single(module.GetProperty("trust").EnumerateArray()).GetProperty("subject").GetString());
+    }
+
+    [Fact]
     public void Collation_IsSurfacedForFunctionsAndTransitions()
     {
         const string source = """
@@ -378,12 +400,12 @@ public class DocSurfacingAndRedactionTests
 
             tag Secret propagates redacts
 
-            pure Same(plain: String, secret: @Secret String): Boolean
+            contextual Same(plain: String, secret: @Secret String): Boolean using [Moment]
             {
               return plain == secret
 
               verify "labelled" {
-                (secret: "leak-me-not", plain: "shown") == true
+                (secret: "leak-me-not", Moment: "2026-02-01T10:00:00Z", plain: "shown") == false
               }
             }
             """;
@@ -391,12 +413,16 @@ public class DocSurfacingAndRedactionTests
         var markdown = EmitMarkdown(source);
         var json = EmitJson(source);
 
-        Assert.Contains("(secret: [redacted], plain: \"shown\")", markdown, StringComparison.Ordinal);
+        Assert.Contains("(secret: [redacted], Moment: \"2026-02-01T10:00:00Z\", plain: \"shown\")", markdown, StringComparison.Ordinal);
         using var doc = JsonDocument.Parse(json);
-        var inputs = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("verifications")[0]
-            .GetProperty("assertions")[0].GetProperty("inputs");
+        var row = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("verifications")[0]
+            .GetProperty("assertions")[0];
+        var inputs = row.GetProperty("inputs");
+        var capability = Assert.Single(row.GetProperty("capabilities").EnumerateArray());
+        var index = capability.GetProperty("input").GetInt32();
+        Assert.Equal((1, "Moment", "Moment"), (index, capability.GetProperty("name").GetString(), inputs[index].GetProperty("path").GetString()));
         Assert.Equal(
-            """[{"path":"secret","value":{"kind":"redacted"}},{"path":"plain","value":{"kind":"shown","text":"\"shown\"","type":"String"}}]""",
+            """[{"path":"secret","value":{"kind":"redacted"}},{"path":"Moment","value":{"kind":"shown","text":"\"2026-02-01T10:00:00Z\"","type":"Instant"}},{"path":"plain","value":{"kind":"shown","text":"\"shown\"","type":"String"}}]""",
             JsonSerializer.Serialize(inputs, Relaxed));
         Assert.DoesNotContain("leak-me-not", markdown, StringComparison.Ordinal);
         Assert.DoesNotContain("leak-me-not", json, StringComparison.Ordinal);

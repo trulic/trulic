@@ -147,8 +147,27 @@ public class RowLabelQuickFixTests
         }
     }
 
-    [Fact]
-    public async Task CapabilityFix_UsesExactDeclaredSpelling()
+    [Theory]
+    [InlineData("(1, @) == 1")]
+    [InlineData("(1) == it(2, @)")]
+    public async Task CapabilityFix_NamesOnlyTheResolvedValue(string row)
+    {
+        const string clock = "\"2026-02-01T10:00:00Z\"";
+        var source = $$"""
+            module Test.Clock
+            contextual Read(n: Integer): Integer using [Moment] {
+              return n
+              verify "reads" { {{row.Replace("@", clock, StringComparison.Ordinal)}} }
+            }
+            """;
+        var fixedSource = await ApplyOnlyFixAsync(source, DiagnosticCodes.MissingCapabilityLabel);
+        Assert.Equal(source.Replace(clock, "Moment: " + clock, StringComparison.Ordinal), fixedSource);
+    }
+
+    [Theory]
+    [InlineData("(n: 1, moment: @) == @")]
+    [InlineData("(n: 1) != it(2, moment: @)")]
+    public async Task CapabilityFix_UsesExactDeclaredSpelling(string row)
     {
         const string source = """
             module Test.Labels
@@ -157,13 +176,13 @@ public class RowLabelQuickFixTests
             {
               return Moment
 
-              verify "row" { (n: 1, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
+              verify "row" { ROW }
             }
             """;
 
-        var fixedSource = await ApplyOnlyFixAsync(source, DiagnosticCodes.CapabilityLabelCaseMismatch);
-
-        Assert.Contains("Moment: \"2026-01-01T00:00:00Z\"", fixedSource, StringComparison.Ordinal);
+        var original = source.Replace("ROW", row, StringComparison.Ordinal).Replace("@", "\"2026-01-01T00:00:00Z\"", StringComparison.Ordinal);
+        var fixedSource = await ApplyOnlyFixAsync(original, DiagnosticCodes.CapabilityLabelCaseMismatch);
+        Assert.Equal(original.Replace("moment:", "Moment:", StringComparison.Ordinal), fixedSource);
     }
 
     [Fact]
@@ -199,7 +218,7 @@ public class RowLabelQuickFixTests
     private static async Task<string> ApplyOnlyFixAsync(string source, string code)
     {
         var workspace = new TrulicWorkspace();
-        workspace.OpenDocument(Uri, source);
+        workspace.OpenDocument(Uri, source, 1);
         var diagnostic = Assert.Single(workspace.GetDiagnostics(Uri), d => d.Code == code);
         var lsp = new LspDiagnostic
         {

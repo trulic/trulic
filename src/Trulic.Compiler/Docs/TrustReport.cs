@@ -44,9 +44,7 @@ internal static class TrustReport
                 var provided = new HashSet<string>(
                     row.Slots.Where(slot => slot.Kind == BoundRowSlotKind.Capability).Select(slot => slot.Name),
                     StringComparer.Ordinal);
-                foreach (var capability in function.Capabilities
-                             .Where(capability => !provided.Contains(capability))
-                             .Concat(Analysis.Binding.SubjectApplications.CapabilitiesLeftOut(row, function)))
+                foreach (var capability in function.Capabilities.Where(capability => !provided.Contains(capability)))
                 {
                     if (ManifestSurface.CapabilityContextAccess(capability) is not null)
                         defaulted.Add(capability);
@@ -57,7 +55,7 @@ internal static class TrustReport
                     TrustKind.ContextualDefault,
                     function.Name,
                     block.Name,
-                    $"a row observes the canonical {string.Join(", ", defaulted)} default");
+                    $"a row omits {string.Join(", ", defaulted)}");
         }
     }
 }

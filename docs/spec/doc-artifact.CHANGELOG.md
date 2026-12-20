@@ -18,6 +18,10 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.61 — Capabilities shared by a function row (#1863)
+
+- A concrete function assertion lists its `capabilities` in declaration order. Each entry gives the `name` and the zero-based `input` index in the written row for an explicit value. An omitted value has `verificationDefault` when the run reports it. A name alone means the row omits the input and has no recorded default. An override in the expectation stays with the call that names it.
+
 ## 0.60 — `assert` laws (#1672)
 
 - A `forall` claim's assertion can have `expected.kind = "law"`. Its `condition` is the Boolean the law asserts for every input, and the assertion's `inputs` is empty. The condition is redacted the same way as a predicate item.

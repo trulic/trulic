@@ -672,6 +672,29 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     [Fact]
+    public void RowLabelFix_PreservesPositionalParametersAndNamesEachOldCapability()
+    {
+        var path = Write("clock.trulic", """
+            module M
+
+            contextual Due(fixedDate: Boolean): Instant
+                using [Moment]
+            {
+                return Moment
+
+                verify "row" {
+                    (true, "2026-02-01T00:00:00Z") != it(false, "2026-03-01T00:00:00Z")
+                }
+            }
+            """);
+        var before = File.ReadAllText(path);
+        Assert.Equal(0, RunFix().Item1);
+        Assert.Equal(before.Replace(", \"2026", ", Moment: \"2026", StringComparison.Ordinal).TrimEnd(),
+            File.ReadAllText(path).TrimEnd());
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
+    }
+
+    [Fact]
     public void RowLabelFix_LabelsBeforeGroupedArguments_AndIsCleanAndIdempotent()
     {
         var path = Write("grouped.trulic", """

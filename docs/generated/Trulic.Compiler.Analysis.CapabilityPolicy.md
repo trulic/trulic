@@ -17,7 +17,7 @@ _Project: `src/Trulic.Compiler`_
 > collide. Compiled into
 > Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 
-**Evidence in this build** · source `23a3725bc441`
+**Evidence in this build** · source `7c1409e4f302`
 
 - **Build:** passed
 - **Examples:** 19 passed ([DeclaredCapabilities](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c6974696573) 1, [DeclaredCapability](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c697479) 9, [SlotType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/536c6f7454797065) 5, [IsCapabilityOnlyType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/49734361706162696c6974794f6e6c7954797065) 4)
@@ -32,8 +32,7 @@ _Project: `src/Trulic.Compiler`_
 
 ### `pure DeclaredCapabilities`(): `List<String>`
 
-Every capability a `using [...]` clause may declare, in declaration order —
-which is the order a row's positional capability inputs pair against.
+Every capability a `using [...]` clause may declare.
 
 **Rule:** `["Moment", "CauseId", "Collation"]`
 

@@ -22,6 +22,7 @@ internal sealed partial class ExpressionEmitSession
     private sealed class RowValues(string? subject)
     {
         public string? Subject { get; set; } = subject;
+        public Dictionary<string, string> Capabilities { get; } = new(StringComparer.Ordinal);
     }
 
     /// <summary>Writes values as a row's until the result is disposed: <c>it</c> reads <paramref name="subject"/>.</summary>
@@ -41,59 +42,34 @@ internal sealed partial class ExpressionEmitSession
         return new Restore(() => row.Subject = outer);
     }
 
-    private string ItValue(CoreIt it)
-    {
-        if (it.Applied is BoundDeclarationSymbol applied)
-            return $"{FunctionTarget(applied.Module, applied.Name)}({string.Join(", ", RowCapabilities(applied, []))})";
-        return _row?.Subject ?? throw new InvalidOperationException("`it` is read outside a verify row");
-    }
+    internal void HoldCapability(string name, string local) =>
+        (_row ?? throw new InvalidOperationException()).Capabilities.Add(name, local);
 
-    /// <summary>A call written in a row: through the function's own entry, with each capability it takes stated or
-    /// read from the run.</summary>
     private string RowCallValue(CoreCall call, BoundDeclarationSymbol target)
     {
-        var parameters = FunctionOf(target)?.ParameterCount ?? call.Arguments.Length;
-        var arguments = call.Arguments.Take(parameters).Select(Value).ToList();
-        var stated = call.Arguments.Skip(parameters).ToList();
-        var written = $"{FunctionTarget(target.Module, target.Name)}({string.Join(", ", arguments.Concat(RowCapabilities(target, stated, out var opened)))})";
-        foreach (var (collation, name) in opened)
-            written = $"{EmittedTypeNames.VerificationContext}.Disposing({collation}, {name} => {written})";
-        return written;
-    }
-
-    private List<string> RowCapabilities(BoundDeclarationSymbol target, IReadOnlyList<CoreExpr> stated) =>
-        RowCapabilities(target, stated, out _);
-
-    /// <summary>The named capability arguments of a call of <paramref name="target"/>: each one <paramref name="stated"/>
-    /// gives in order, a collation through a name of its own that <paramref name="opened"/> disposes around the call,
-    /// and each other one from the run.</summary>
-    private List<string> RowCapabilities(
-        BoundDeclarationSymbol target, IReadOnlyList<CoreExpr> stated, out List<(string Collation, string Name)> opened)
-    {
-        opened = [];
-        var capabilities = FunctionOf(target)?.Capabilities ?? [];
-        var arguments = new List<string>();
-        for (var i = 0; i < capabilities.Count; i++)
+        var function = FunctionOf(target);
+        var arguments = call.Arguments.Take(function?.ParameterCount ?? call.Arguments.Length).Select(Value).ToList();
+        string? collation = null;
+        string? held = null;
+        foreach (var (name, input) in call.Overrides())
         {
-            var capability = Capabilities.Resolve(capabilities[i]) ?? capabilities[i];
-            var name = CSharpSpelling.ToCamelCase(capability);
-            if (i < stated.Count)
+            var value = CapabilityArgument(name, input);
+            if (name == "Collation")
             {
-                var value = CapabilityArgument(capability, stated[i]);
-                if (string.Equals(capability, "Collation", StringComparison.Ordinal))
-                {
-                    var held = $"__collationArg{_rowCollations++}";
-                    opened.Add((value, held));
-                    value = held;
-                }
-                arguments.Add($"{name}: {value}");
+                collation = value;
+                value = held = $"__collationArg{_rowCollations++}";
             }
-            else if (ManifestSurface.CapabilityContextAccess(capability) is { } run)
-            {
-                arguments.Add($"{name}: {run}");
-            }
+            arguments.Add($"{CSharpSpelling.ToCamelCase(name)}: {value}");
         }
-        return arguments;
+        foreach (var name in function?.Capabilities ?? [])
+        {
+            if (call.CapabilityLabels.Contains(name)) continue;
+            var value = _row!.Capabilities.TryGetValue(name, out var local) ? local : ManifestSurface.CapabilityContextAccess(name);
+            if (value is not null)
+                arguments.Add($"{CSharpSpelling.ToCamelCase(name)}: {value}");
+        }
+        var written = $"{FunctionTarget(target.Module, target.Name)}({string.Join(", ", arguments)})";
+        return collation is null ? written : $"{EmittedTypeNames.VerificationContext}.Disposing({collation}, {held} => {written})";
     }
 
     /// <summary>A capability a row states: a collation from the locale text it names, any other as its value.</summary>

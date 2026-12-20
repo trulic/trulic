@@ -236,6 +236,7 @@
 | TRULIC2214 | RowLeadingSubject |
 | TRULIC2215 | PatternChecksNothing |
 | TRULIC2216 | LawWithoutSubject |
+| TRULIC2217 | MissingCapabilityLabel |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

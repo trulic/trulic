@@ -54,7 +54,8 @@ public class RowVacuityAnalyzerTests
     [InlineData("""verify "v" forall (n) { (n) is { n.Double() == n.Double() } }""", "", "TRULIC2188@6:36")]
     [InlineData("""verify "v" forall (n) { assert n.Double() == it(n) }""", "", "TRULIC2188@6:34")]
     [InlineData("""verify "v" { it(10) == 20 }""", "", "TRULIC2214@6:16")]
-    [InlineData("", """verify "v" { (10, Moment: "2026-01-01T00:00:00Z") == it(10, "2026-01-01T00:00:00Z") }""", "TRULIC2188@11:56")]
+    [InlineData("", """verify "v" { (10, Moment: "2026-01-01T00:00:00Z") == it(10, Moment: "2026-01-01T00:00:00Z") }""", "TRULIC2188@11:56")]
+    [InlineData("", """verify "v" { (10, Moment: "2026-01-01T00:00:00Z") == it(10) }""", "TRULIC2188@11:56")]
     // Stays silent.
     [InlineData("""verify "v" { (10) == 0 }""", "", "")]
     [InlineData("""verify "v" { (10) == it(5) * 2 }""", "", "")]
@@ -65,8 +66,8 @@ public class RowVacuityAnalyzerTests
     [InlineData("""verify "v" forall (n) { (n) is { n.Double() == it(n + 0) } }""", "", "")]
     [InlineData("", """verify "v" { (10) is { Total: 10 } }""", "")]
     [InlineData("", """verify "v" { (10) is { Total > 0 } }""", "")]
-    [InlineData("", """verify "v" { (10) == it(10, "2026-01-01T00:00:00Z") }""", "")]
-    [InlineData("", """verify "v" { (10, Moment: "2026-01-01T00:00:00Z") == it(10) }""", "")]
+    [InlineData("", """verify "v" { (10) == it(10, Moment: "2026-01-01T00:00:00Z") }""", "")]
+    [InlineData("", """verify "v" { (10, Moment: "2026-02-01T00:00:00Z") == it(10, Moment: "2026-01-01T00:00:00Z") }""", "")]
     public void EachRule_FiresOnlyOnTheRowsItNames(string doubleBlock, string chargeBlock, string expected)
     {
         var found = Analyze(doubleBlock, chargeBlock)
@@ -74,6 +75,42 @@ public class RowVacuityAnalyzerTests
             .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}");
 
         Assert.Equal(expected.Length == 0 ? [] : expected.Split(' '), found);
+    }
+
+    [Fact]
+    public void BareAndNamedCallsInheritTheClockForSelfComparison()
+    {
+        const string source = """
+            module Probe.Clock
+            contextual Now(): Instant using [Moment] {
+              return Moment
+              verify "time" {
+                (Moment: "2026-02-01T10:00:00Z") == it
+                (Moment: "2026-02-01T10:00:00Z") == Now()
+                (Moment: "2026-02-01T10:00:00Z") != it(Moment: "2026-03-01T10:00:00Z")
+              }
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal([(DiagnosticCodes.SelfComparison, 5), (DiagnosticCodes.SelfComparison, 6)],
+            errors.Select(d => (d.Code, d.Location.Line)));
+    }
+
+    [Theory]
+    [InlineData("it(2, Missing: 3)", DiagnosticCodes.UnknownRowLabel, "Missing")]
+    [InlineData("it(2, moment: t)", DiagnosticCodes.CapabilityLabelCaseMismatch, "moment")]
+    [InlineData("it(2, Moment: t, Moment: t)", DiagnosticCodes.DuplicateRowInput, "Moment")]
+    [InlineData("it(2, t)", DiagnosticCodes.MissingCapabilityLabel, "t")]
+    public void SubjectCallsRequireDeclaredCapabilityLabels(string application, string code, string token)
+    {
+        const string prefix = "  verify \"clock\" forall (n, t: Instant) { (n) == ";
+        var error = Assert.Single(Analyze("", prefix.TrimStart() + application + " }"),
+            d => d.Code is DiagnosticCodes.UnknownRowLabel or DiagnosticCodes.CapabilityLabelCaseMismatch
+                or DiagnosticCodes.DuplicateRowInput or DiagnosticCodes.MissingCapabilityLabel);
+        Assert.Equal((code, 11, prefix.Length + application.LastIndexOf(token, StringComparison.Ordinal) + 1),
+            (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Contains(token == "t" ? "Moment" : token, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -399,7 +399,7 @@ Start at `verify` and climb only when a claim earns it.
 2. **Add a `verify … forall` block when the property is a law over a domain.** A proof covers every assertion and the filter. An identity such as `(order, 0.0) == order.Total`, commutativity, monotonicity, an upper or lower bound. When the claim is not one call compared with one value, write it as a law: `assert it(total, weight, totalWeight) * totalWeight == total * weight` ([§6.9.8](language-reference.md#698-laws-assert)). Exact Rational arithmetic, guarded division, grids, comparisons, `if`, shape and entity equality, and timeline differences can discharge. A proof also discharges modeled defects: checked Integer overflow and explicit bounded conversion failures remain obligations.
 3. **When a defect stops the proof, bound the claim before you accept a sample.** A defect Z3 reaches fails the claim with the input where it happens, once the run meets it there. `TRULIC3016` names the range a term left when Z3 cannot show such an input. A `where` clause or a `check` precondition usually lands the claim back in the tier, and a bound the code already writes counts too: a term on the right of `&&` is discharged under the left operand, and one on the right of `||` under its negation, so `x >= -1000 && x <= 1000 && x * x < 1000000` protects the product. [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) shows `Double` proven with a bound.
 4. **Accept `sampled(N)` only when the body is outside the tier for good.** An unsupported collection fold or civil calendar component. Exact division and grid selection may prove; refusal describes the actual unsupported obligation. The sampler keeps the claim written down and machine-checked. It is where a claim lands, never where it starts, and it is not a cheaper proof: a pass over a few hundred samples of an infinite domain is evidence, and the badge says `sampled(N)` so nobody reads it as more.
-5. **Know what neither tier can state yet.** A `rejects` row inside `forall` is a parse error; a rejection belongs in a `verify` block without `forall`. A claim on a function that reaches an `extern` is `unverified` (`TRULIC3013`) and is not sampled. A raw `String` or `Bytes` field can prevent the sampler from drawing a record. Neither tier can quantify a capability such as `Moment`, so a contextual function's claims stay in `verify`.
+5. **Know what neither tier can state yet.** A `rejects` row inside `forall` is a parse error; a rejection belongs in a `verify` block without `forall`. A claim on a function that reaches an `extern` is `unverified` (`TRULIC3013`) and is not sampled. A raw `String` or `Bytes` field can prevent the sampler from drawing a record. A sample can use a fixed `Moment`. It gives no proof for every clock value.
 
 The README module is the smallest worked case: `AmountDue` keeps its two rows, gains one identity claim Z3 proves for every `Order`. A proof can cover a record even when the sampler lacks a generator for a field.
 
@@ -546,7 +546,7 @@ contextual RecordPayment(order: Order, amount: Money): Order
   }
 
   verify "Records payment timestamp" {
-    (Order.Confirmed, 50.00, Moment: "2026-01-15T10:00:00Z", CauseId: "abc-123")
+    (Order.Confirmed, 50.00, Moment: "2026-01-15T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001")
       is { Status: OrderStatus.Paid }
   }
 }
@@ -555,7 +555,7 @@ contextual RecordPayment(order: Order, amount: Money): Order
 - `Moment` provides a frozen timestamp (not a live clock)
 - `CauseId` provides a correlation identifier
 - Capabilities are supplied by the host at the call boundary
-- In verification blocks, capability values are supplied by label (`Moment: "..."`) or positionally, past the declared parameters in `using` order; a row that supplies neither observes the canonical defaults
+- Name a capability on the row with a label such as `Moment:`. Calls in the expectation inherit the [row values and defaults](language-reference.md#612-the-it-subject-adr-0012).
 
 Contextual functions remain deterministic — the same inputs always produce the same outputs.
 

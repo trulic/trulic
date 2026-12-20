@@ -80,7 +80,7 @@ internal static class RowVacuityAnalyzer
 
         if (expected.Equality is { } equality
             && Application(equality, function, subject) is { } applied
-            && Same(RowArguments(row), applied))
+            && Same(RowArguments(row), Inherit(applied, row)))
         {
             var op = expected.SpelledIs ? (expected.Comparison == "!=" ? "is not" : "is") : expected.Comparison;
             yield return new Diagnostic(
@@ -126,17 +126,17 @@ internal static class RowVacuityAnalyzer
                     Label = "reads nothing of the result",
                     Help = "name a field of the result, as in `Total: > 0`, or state the claim as an `assert` law",
                 };
-            else if (SelfComparison(predicate, function, subject) is { } self)
+            else if (SelfComparison(predicate, function, subject, row) is { } self)
                 yield return self;
         }
     }
 
-    private static Diagnostic? SelfComparison(BoundExpr condition, BoundFunctionDecl function, BoundDeclarationSymbol subject)
+    private static Diagnostic? SelfComparison(BoundExpr condition, BoundFunctionDecl function, BoundDeclarationSymbol subject, BoundVerifyRow? row = null)
     {
         if (HirBinder.Unwrap(condition) is not BoundBinary { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } comparison
             || Application(comparison.Left, function, subject) is not { } left
             || Application(comparison.Right, function, subject) is not { } right
-            || !Same(left, right))
+            || !Same(Inherit(left, row), Inherit(right, row)))
             return null;
         return new Diagnostic(
             DiagnosticCodes.SelfComparison,
@@ -151,7 +151,7 @@ internal static class RowVacuityAnalyzer
     }
 
     /// <summary>The inputs <paramref name="expression"/> passes to the function under test, by slot, when it applies
-    /// it: <c>it(…)</c> by position, a bare <c>it</c> with none, or a call of the function by its name, whose receiver
+    /// it: <c>it(…)</c> with optional overrides, a bare <c>it</c> with none, or a call of the function by its name, whose receiver
     /// is its first input.</summary>
     private static Dictionary<(BoundRowSlotKind, string), string>? Application(
         BoundExpr expression, BoundFunctionDecl function, BoundDeclarationSymbol subject)
@@ -167,6 +167,11 @@ internal static class RowVacuityAnalyzer
         var arguments = new Dictionary<(BoundRowSlotKind, string), string>();
         for (var i = 0; i < written.Length; i++)
         {
+            if (HirBinder.Unwrap(written[i]) is BoundFieldInit { Path: [var label] } named)
+            {
+                arguments[(BoundRowSlotKind.Capability, label)] = SyntaxSpelling.Spell(named.Value.Syntax);
+                continue;
+            }
             (BoundRowSlotKind, string) slot = i < function.Parameters.Length
                 ? (BoundRowSlotKind.Parameter, function.Parameters[i].Name)
                 : i - function.Parameters.Length < function.Capabilities.Length
@@ -195,8 +200,19 @@ internal static class RowVacuityAnalyzer
         return arguments;
     }
 
-    /// <summary>Whether two applications pass the same written value to each slot; a capability one of them leaves
-    /// to its default and the other writes is a different input.</summary>
+    private static Dictionary<(BoundRowSlotKind, string), string> Inherit(
+        Dictionary<(BoundRowSlotKind, string), string> arguments, BoundVerifyRow? row)
+    {
+        if (row is null) return arguments;
+        foreach (var input in row.Inputs)
+            if (input.Slot is { Kind: BoundRowSlotKind.Capability } slot && !arguments.ContainsKey((slot.Kind, slot.Name)))
+            {
+                var value = HirBinder.Unwrap(input.Value) is BoundFieldInit named ? named.Value : input.Value;
+                arguments[(slot.Kind, slot.Name)] = SyntaxSpelling.Spell(value.Syntax);
+            }
+        return arguments;
+    }
+
     private static bool Same(Dictionary<(BoundRowSlotKind, string), string>? left, Dictionary<(BoundRowSlotKind, string), string> right) =>
         left is not null
         && left.Count == right.Count

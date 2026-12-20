@@ -489,6 +489,8 @@ public static class DiagnosticCodes
     /// <summary>An <c>assert</c> law does not apply its subject itself, with <c>it(…)</c> or by name.</summary>
     public const string LawWithoutSubject = "TRULIC2216";
 
+    public const string MissingCapabilityLabel = "TRULIC2217";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

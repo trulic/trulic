@@ -929,11 +929,8 @@ public sealed partial class TypeChecker
                 when analysis.FunctionsByName.TryGetValue(subject.Name, out var underTest):
                 WithRules(ValueRules.All, () =>
                 {
-                    for (var i = 0; i < call.Arguments.Length; i++)
-                        if (HirTyping.PositionalRowSlot(underTest, i) is ({ } type, var slotName, var kind))
-                            CheckValueAgainst(
-                                call.Arguments[i], type,
-                                Binding.RowSlot.SourceIn(kind, slotName, $"function '{underTest.Name}'"), scope);
+                    foreach (var (value, type, source) in HirTyping.SubjectArguments(underTest, call))
+                        CheckValueAgainst(value, type, source, scope);
                 });
                 return;
             default:

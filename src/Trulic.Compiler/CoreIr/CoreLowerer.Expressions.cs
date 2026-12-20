@@ -32,8 +32,10 @@ internal sealed partial class CoreLowerer
             }
             case BoundLiteral literal:
                 return new CoreLiteral(origin, type, literal.Kind, literal.Value);
-            case BoundIt it:
-                return new CoreIt(origin, type ?? (it.Applied is null ? _scope.Subject : null), it.Applied);
+            case BoundIt { Applied: BoundDeclarationSymbol applied }:
+                return new CoreCall(origin, type, applied, applied.Name, [], CoreCallForm.Direct) { Callee = CalleeOf(applied) };
+            case BoundIt:
+                return new CoreIt(origin, type ?? _scope.Subject);
             case BoundReference reference:
                 return LowerReference(reference);
             case BoundPath path:
@@ -439,6 +441,9 @@ internal sealed partial class CoreLowerer
                 return new CoreCall(origin, type, declaration, declaration.Name, PresentReceiver(call, [.. call.AllArguments.Select(LowerExpr)]), form)
                 {
                     Callee = CalleeOf(declaration),
+                    CapabilityLabels = HirBinder.Unwrap(call.Callee) is BoundIt
+                        ? [.. call.Arguments.OfType<BoundFieldInit>().Select(input => input.Path[0])]
+                        : [],
                 };
             case BoundIntrinsicSymbol intrinsic when HirBinder.Unwrap(call.Callee) is BoundMemberAccess { Symbol: BoundIntrinsicSymbol } method:
             {

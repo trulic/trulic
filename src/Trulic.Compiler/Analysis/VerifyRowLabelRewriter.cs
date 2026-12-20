@@ -60,11 +60,11 @@ public static class VerifyRowLabelRewriter
         var edits = new SortedDictionary<int, TextChange>();
         foreach (var diagnostic in diagnostics)
         {
-            if (diagnostic.Code == DiagnosticCodes.CapabilityLabelCaseMismatch
-                && diagnostic.Expected is [var spelling])
+            if (diagnostic.Code is DiagnosticCodes.CapabilityLabelCaseMismatch or DiagnosticCodes.MissingCapabilityLabel
+                && diagnostic.Fix?.Changes is [var change])
             {
-                if (tree.FindToken(diagnostic.Location) is { } label)
-                    edits[label.Span.Start] = SyntaxEdits.Replace(label, spelling);
+                var start = tree.GetOffset(change.Start);
+                edits[start] = new TextChange(new SourceSpan(start, tree.GetOffset(change.End) - start), change.Replacement);
                 continue;
             }
 

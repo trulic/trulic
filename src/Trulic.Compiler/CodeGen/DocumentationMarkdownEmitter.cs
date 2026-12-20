@@ -1355,10 +1355,11 @@ public static partial class DocumentationMarkdownEmitter
                 var anchor = DocEvidenceLinks.RowAnchor(anchorBase, block, row);
                 sb.Append("  - ").Append(page.Reader?.Example(anchor, assertion) ?? page.AnchorAt(anchor));
                 sb.Append(FormatVerifyAssertion(assertion)).Append(startBadge);
-                if (page.Reader is not null)
-                    foreach (var cap in assertion.Capabilities)
-                        if (cap.VerificationDefault is { } value)
-                            sb.Append(" · ").Append(InlineCode(cap.Name)).Append(" verification default ").Append(InlineCode(value));
+                foreach (var cap in assertion.Capabilities)
+                    if (cap.VerificationDefault is { } value)
+                        sb.Append(" · ").Append(InlineCode(cap.Name)).Append(" verification default ").Append(InlineCode(value));
+                    else if (cap.Input is null)
+                        sb.Append(" · ").Append(InlineCode(cap.Name)).Append(" omitted");
                 if (assertion.Example is { Result: not ClaimResult.NotRun } example)
                 {
                     sb.Append(" _[").Append(page.BadgeMark).Append(example.Result.Label()).Append("]_");

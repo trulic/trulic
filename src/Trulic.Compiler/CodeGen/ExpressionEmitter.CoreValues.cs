@@ -108,7 +108,7 @@ internal sealed partial class ExpressionEmitSession
             CoreRejectionKind kind => $"{ReceiverValue(kind.Rejection)}.Kind",
             CoreNarrowed narrowed => Value(narrowed.Value),
             CorePayload payload => PayloadValue(payload),
-            CoreIt it => ItValue(it),
+            CoreIt => _row?.Subject ?? throw new InvalidOperationException("`it` is read outside a verify row"),
             CoreUnresolved unresolved => throw new InvalidOperationException(
                 $"the core IR at {unresolved.Origin.Location} has no form to write: {unresolved.Reason}"),
             _ => throw new InvalidOperationException($"a {value.GetType().Name} is no value the C# writer writes"),

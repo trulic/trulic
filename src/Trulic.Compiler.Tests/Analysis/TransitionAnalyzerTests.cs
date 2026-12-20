@@ -4634,6 +4634,20 @@ public class TransitionAnalyzerTests
         }
         """;
 
+    [Theory]
+    [InlineData("", "Go(Off, 1, Moment: \"2026-02-01T10:00:00Z\") == On")]
+    [InlineData("Go(x: Integer, at: Instant): Off => Dim", "Go(Off, 1, \"2026-02-01T10:00:00Z\") == On")]
+    [InlineData("Go(y: Integer): Off => Dim", "Go(Off, 1, \"2026-02-01T10:00:00Z\") == On")]
+    public void OnlyAnUnambiguousTransitionCapabilityGetsALabel(string second, string expected)
+    {
+        const string row = """Go(Off, 1, "2026-02-01T10:00:00Z") == On""";
+        var source = Overloaded.Replace("{{using}}", "using [Moment]", StringComparison.Ordinal)
+            .Replace("{{second}}", second, StringComparison.Ordinal)
+            .Replace("{{row}}", row, StringComparison.Ordinal);
+        var result = Assert.Single(VerifyRowLabelRewriter.Rewrite([source]));
+        Assert.Equal(source.Replace(row, expected, StringComparison.Ordinal), result.Output);
+    }
+
     private static List<Diagnostic> RowErrors(string row, string second = "", string usingLine = "") =>
         [.. SemanticAnalyzer.Analyze([TrulicParser.Parse(Overloaded
                 .Replace("{{row}}", row, StringComparison.Ordinal)

@@ -539,6 +539,31 @@ public class VerifyRunnerTests : IDisposable
         Assert.Contains("Total > 50.00", run.Results[0].Actual);
     }
 
+    [Theory]
+    [InlineData("2026-02-01T10:00:00Z", VerificationState.Verified)]
+    [InlineData("2026-03-01T10:00:00Z", VerificationState.Failed)]
+    public void SampledClockClaimsUseEachRowsOwnValue(string clock, VerificationState expected)
+    {
+        WriteSource("test.trulic", $$"""
+            module Test.Clock
+            contextual Due(fixedDate: Boolean): Instant using [Moment] {
+              if (fixedDate) {
+                return "2026-02-01T10:00:00Z"
+              }
+              return Moment
+
+              verify "deadline" { (true) == "2026-02-01T10:00:00Z" }
+              verify "deadline is now" forall (fixedDate) {
+                (fixedDate, Moment: "{{clock}}") == it(!fixedDate)
+                (true) == it(false, Moment: "2026-02-01T10:00:00Z")
+              }
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((expected, true), (claim.State, claim.SampledCases is not null));
+    }
+
     [Fact]
     public void A_Failed_Row_Skips_Its_Functions_Forall_Claims_And_No_Others()
     {

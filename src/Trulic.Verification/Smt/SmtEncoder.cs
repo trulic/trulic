@@ -1093,15 +1093,17 @@ internal sealed partial class SmtEncoder : IDisposable
     /// <summary>A row input and the parameter it fills.</summary>
     private sealed record ParameterInput(BoundExpr Input, string Name);
 
+    private static EncoderRefusalException CapabilityRefusal() =>
+        new EncoderRefusalException(
+            "capability-bearing verify rows are not encoded", VerificationFailureReason.RefusedOperator);
+
     private List<ParameterInput> ParameterInputsOf(BoundVerifyRow assertion)
     {
         var paramCount = Function.Parameters.Length;
         var rowInputs = assertion.InputsBySlot().ToList();
         if (rowInputs.Any(input => input.Slot!.Kind == BoundRowSlotKind.Capability))
         {
-            throw new EncoderRefusalException(
-                "capability-bearing verify rows are not encoded",
-                VerificationFailureReason.RefusedOperator);
+            throw CapabilityRefusal();
         }
         var typedInputs = rowInputs
             .Where(input => input.Slot!.Kind == BoundRowSlotKind.Parameter)
@@ -2151,6 +2153,9 @@ internal sealed partial class SmtEncoder : IDisposable
                 $"call to `{name}` is not encoded by the SMT expression encoder: no function of "
                 + "this module answers that name");
         }
+
+        if (call is BoundCall { Callee: BoundIt } && arguments.Any(argument => argument is BoundFieldInit))
+            throw CapabilityRefusal();
 
         if (callee.Parameters.Length != arguments.Count)
         {

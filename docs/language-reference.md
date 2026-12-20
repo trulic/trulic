@@ -493,7 +493,7 @@ The following capabilities can be declared:
 | `CauseId`  | `Uuid`      | `Guid`           | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
 | `Collation` | `Collation` | `Trulic.Runtime.Collation` | Host-supplied linguistic text order |
 
-The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause and a verify-row capability label use the exact declared spelling (`Moment:`, not `moment:`). A row may also supply a capability **positionally**: inputs past the declared parameters pair with the capability list in declaration order, and answer to the same declared type as the labelled form — so `("u", "2026-01-20T12:00:00")` on a `using [Moment]` function is refused by `TRULIC2105` exactly as `("u", Moment: "2026-01-20T12:00:00")` is. No Trulic value has the type `Collation`, so a `Collation` slot takes a literal locale text (`"sv-SE"`), or a `?:` or `match` whose every result is one, and nothing else: a number, a computed `String` such as `"e" + "n"`, or a name bound to a text is `TRULIC2115`, at the leading inputs and in an `it(…)` alike.
+The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause and a verify-row capability label use the exact declared spelling (`Moment:`, not `moment:`). An explicit capability always needs its label ([§6.1.2](#612-the-it-subject-adr-0012)). No Trulic value has the type `Collation`, so a `Collation` slot takes a literal locale text (`"sv-SE"`), or a `?:` or `match` whose every result is one, and nothing else: a number, a computed `String` such as `"e" + "n"`, or a name bound to a text is `TRULIC2115`, at the leading inputs and in an `it(…)` alike.
 
 Capabilities are:
 
@@ -505,28 +505,28 @@ Only a `contextual` function declares capabilities, because only its capabilitie
 
 ### Handling Contextual Logic in Verifications
 
-Verifications must be deterministic, so a row observes frozen capability values rather than a live clock. A row supplies them by **label** or **positionally**, both described above.
+A row fixes each declared capability once. The subject and the calls in its expectation share those values.
+
+For each concrete function row, `docs.json` lists the `capabilities` in declaration order. An explicit value has a zero-based `input` index in the written `inputs` list, including any redacted inputs. An omitted value has a `verificationDefault` if the build recorded the call. A name alone indicates an omission with no recorded value.
 
 - **Implicit injection:** a row that supplies nothing observes the canonical defaults — `Moment` is `2026-01-01T00:00:00Z`, `CauseId` is `00000000-0000-0000-0000-000000000001`, and `Collation` is the Unicode code-point order. `CanonicalCapabilityDefaultsTests` pins them, and changing one changes a shipped verification outcome.
-- **Explicit override:** a labelled input, or an input past the declared parameters, replaces the default for that application alone: the row's leading inputs, or one `it(…)` in the row ([§6.1.2](#612-the-it-subject-adr-0012)).
+- **Explicit override:** a label on the row replaces the default. A label inside `it(…)` replaces the value for that call alone ([§6.1.2](#612-the-it-subject-adr-0012)).
 
 ```trulic emit
 module Docs.ContextualVerification
 
-contextual Process(label: String): Instant
+contextual Due(fixedDate: Boolean): Instant
   using [Moment]
 {
+  if (fixedDate) {
+    return "2026-02-01T10:00:00Z"
+  }
   return Moment
 
-  verify "time-dependent processing" {
-    // No capability input: the canonical default.
-    ("standard") == "2026-01-01T00:00:00Z"
-
-    // By label.
-    ("standard", Moment: "2025-01-01T00:00:00Z") == "2025-01-01T00:00:00Z"
-
-    // Positionally, past the declared parameters, in `using` order.
-    ("standard", "2025-01-01T00:00:00Z") == "2025-01-01T00:00:00Z"
+  verify "the deadline is now" {
+    (true, Moment: "2026-02-01T10:00:00Z") == it(false)
+    (false) == "2026-01-01T00:00:00Z"
+    (false) != it(false, Moment: "2026-02-01T10:00:00Z")
   }
 }
 ```
@@ -4067,7 +4067,7 @@ union DeletionStatus {
 6. **Updates**: on a field machine, `with { … }` lists the other fields the arrow updates. An empty `with { }` is refused; leave the clause out. A union's own block has no fields, so a `with` there is `TRULIC2010`; put the data in the target state's payload.
 7. **Validation**: `check … rejects` adds a business rule to an arrow. The rejection type must be a declared `error` union (`TRULIC2103`; a built-in error is `TRULIC2059`), and one block rejects with one union (`TRULIC2056`). A `check` or an `otherwise` that rejects with a value, such as a field's member, rejects with the value's type ("Qualified names"): a value of another type is `TRULIC2103` at the rejection, and the value's error counts toward the one union, in a decorating block's clause and in the union's block a decorating block takes over. A target whose union names nothing in scope is `TRULIC2001`. An `error` cannot declare type parameters, so the channel is free of them.
 8. **The channel**: each block owns its rejection channel, `TransitionRejection<State, E>`. It has two members: `NotAllowed(State, Command)`, the refusal of a state the transition lists no arrow from, and `Rejected(E)`, the member a `check … rejects` clause or an `otherwise rejects` names. `E` is the author's error union, unchanged: nothing is added to it. A block with neither a `check … rejects` clause nor an `otherwise rejects` has `E = NoRejection`, so it refuses only with `NotAllowed`. A verify row asserts the refusal by name, `Approve(Draft) rejects NotAllowed`, and the docs read "`Approve` is not allowed while `Draft`". A row that names a member of an `error` the block does not reject with is `TRULIC3004`. The name `NotAllowed` is the block's, so an `E` that declares a member of that name declares it twice (`TRULIC2003`).
-9. **Verify blocks**: a block declares any number of named `verify` blocks. On a union machine the row subject is a bare state of that union (`Submit(Draft)`), and a bare state on the right of `is` or `==` names a state of the same union. On a field machine the subject is an example of the record. A row passes the state (none for a creation transition), one argument for each parameter, then any of the block's capabilities; a row that passes another count is `TRULIC2128` at the row, naming the counts the transition takes. Where a transition's name is overloaded, a row runs the overload its arguments select. The state and the parameters are matched first: an overload whose state and parameters take every positional argument wins over one that would read the last of them as capabilities, and only when none does is an overload chosen whose capabilities take the rest. Overloads that take the same count are not told apart, so the row's arguments are typed by neither. A verify row of a generic union's block runs the instantiation its values pin, by the inference a construction has (§3.15): in `Fill(Empty, 1) is Full(1)` over `union Box<T>` the `1` passed at `v: T` makes `T` an `Integer`, so the state and the expected value are `Box<Integer>`, and the host calls `BoxTransitions.Fill<long>(…)`. A value at a slot built over `T` pins it as well (`[1]` at `xs: List<T>`), a creation transition's argument does (`MakeWith(1) is Full(1)` calls `BoxTransitions.MakeWith<long>(1)`), and so does a state whose payload holds a value (`Fill(Full(3), 4)`, `Reset(Full { V: 2 })`). A payload the pinned instance does not hold (`Fill(Empty, 1) is Full("x")`) is `TRULIC2115`. A row that nothing pins, such as `Make() is Empty` for a creation transition with no parameter or `Reset(Empty) is Empty` from a state with no payload, is `TRULIC2145` at the row, naming each parameter still unpinned, and a bare state that only the row could pin adds nothing beside it; pass a value of that parameter to fix it.
+9. **Verify blocks**: a block declares any number of named `verify` blocks. On a union machine the row subject is a bare state of that union (`Submit(Draft)`), and a bare state on the right of `is` or `==` names a state of the same union. On a field machine the subject is an example of the record. A row passes the state (none for a creation transition), one argument for each parameter, then optional labelled capabilities (§6.1.2). A wrong argument count gives `TRULIC2128`. For an overloaded transition, the state and parameters select the overload. For migration, an exact positional count takes precedence over a match with trailing capabilities. An ambiguous count selects neither overload. A verify row of a generic union's block runs the instantiation its values pin, by the inference a construction has (§3.15): in `Fill(Empty, 1) is Full(1)` over `union Box<T>` the `1` passed at `v: T` makes `T` an `Integer`, so the state and the expected value are `Box<Integer>`, and the host calls `BoxTransitions.Fill<long>(…)`. A value at a slot built over `T` pins it as well (`[1]` at `xs: List<T>`), a creation transition's argument does (`MakeWith(1) is Full(1)` calls `BoxTransitions.MakeWith<long>(1)`), and so does a state whose payload holds a value (`Fill(Full(3), 4)`, `Reset(Full { V: 2 })`). A payload the pinned instance does not hold (`Fill(Empty, 1) is Full("x")`) is `TRULIC2115`. A row that nothing pins, such as `Make() is Empty` for a creation transition with no parameter or `Reset(Empty) is Empty` from a state with no payload, is `TRULIC2145` at the row, naming each parameter still unpinned, and a bare state that only the row could pin adds nothing beside it; pass a value of that parameter to fix it.
 10. **Reserved Names**: the generated entry method reads members off two types. It reaches the state machine through the state type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
 
     A transition that takes an existing state reserves `self` for that state. `TRULIC2192` points to a parameter named `self` and asks you to rename it. A creation transition takes no state, and its parameter named `self` is refused all the same, as any binder named `self` is (`TRULIC2197`, §2.3).
@@ -7157,15 +7157,10 @@ capability-bearing call there is `TRULIC2119`. Each of these declarations
 shares a namespace with nothing, so a `shape Guard` and a `pure Guard` both
 answer to `App.Guard`, and the shape's `check` keeps the shape's scope.
 
-A `verify` row holds no capability either, in any position: its inputs, an
-`it(…)` argument, its expected value, an `is { … }` field or predicate, a
-lambda, a `rejects` payload or an `emits` event. The run passes capabilities
-only to the subject the row applies, so a capability-bearing call there is
-`TRULIC2119`, on a function's, an alias's and a transition block's rows alike. To call the function under
-test with a capability, write `it(…)` with the value past its parameters
-(§6.1.2). An `example` value holds none, because it is built once in a static
-initializer, so a capability-bearing call there is `TRULIC2119` as well
-(the same test).
+A function or transition row supplies its declared capabilities to calls in the expectation (§6.1.2).
+A call that needs another capability gives `TRULIC2119`. A named call in the
+row inputs has no capability to inherit. An alias row, a row of facts and
+an `example` value also supply none.
 
 The compiler resolves names in every declaration tag argument. Where a tag
 becomes a .NET attribute, its arguments must be constants (§9.2). Other tag
@@ -8821,10 +8816,9 @@ the leading list repeats that application and is **`TRULIC2214`** at the `it`;
 `trulic compile fix` and the editor's quick fix delete the `it` and keep the
 rest of the row.
 
-Past the row-leading application, `it(args)` takes the count a row's inputs
-take: one argument for each parameter of the subject, then up to one for each
-capability it declares, in `using` order
-([Available Capabilities](#available-capabilities)). A bare `it` applies a
+Inside the expectation, `it(args)` takes one positional argument for each
+parameter. Optional capability labels follow in any order.
+A bare `it` applies a
 subject that takes no argument, wherever a row takes an expression, a `match`
 arm body among them; only the row-leading application keeps its parentheses,
 `()`. A pattern compares with a constant, so `it` in a pattern,
@@ -8832,22 +8826,20 @@ bare or applied, at the top of an arm, in a payload, a list, a table cell or
 after a comparison operator, is **`TRULIC2158`** at the `it` (§3.15.12);
 compare with it in a guard, `v when v == it => …`. Another count, or a bare `it` over a function
 that takes arguments, is **`TRULIC2128`** at the `it`; write `it(…)` with the
-arguments. `it(…)` takes its arguments by
-position only (a label does not parse there), and each binds as the row's
-input at the same position does: a value past the parameters is a capability,
-checked and converted at that capability's type, and a capability `it` leaves
-out takes the canonical default the run supplies
-([Handling Contextual Logic in Verifications](#handling-contextual-logic-in-verifications)),
-not the value the leading inputs pass. So over
-`contextual Now(): Instant using [Moment]`, the row
-`("2026-03-01T00:00:00Z") == it` fails: the bare `it` observes
-`2026-01-01T00:00:00Z`. Naming the
-function under test is an ordinary call (§4.4): its arguments are the
-parameters alone, and a row holds no capability to pass
-([Where the rule stops](#where-the-rule-stops)), so a function under test that
-declares a capability, named in its own row, is **`TRULIC2119`** at the call;
-write `it`. The row-leading
-application is the row's inputs, judged by the rules of §6.1.
+arguments.
+
+A row fixes the [declared capabilities](#available-capabilities) once, from
+the labels on the row and the [verification defaults](#handling-contextual-logic-in-verifications).
+A bare `it`, an `it(…)` call and a named function call in the expectation
+inherit those values. In `it(x, Moment: t)`, only this call uses `t` for
+`Moment`. It inherits the other capabilities. A comparison of the same
+call with the same inputs after inheritance gives `TRULIC2188`.
+
+An explicit capability requires its exact label on a function row, a
+transition row or an `it(…)` call. A positional capability gives
+`TRULIC2217`. The editor and `trulic compile fix` insert the label when
+the declaration and the former `using` order identify the slot. They leave
+ordinary positional arguments in place. Duplicate and unknown labels are errors.
 
 Alias construction rows have the separate, restricted form in
 [§6.1.4](#614-alias-construction-verification); `it` is not in scope there.
@@ -9174,7 +9166,8 @@ pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal {
 
 ## 6.5 Contextual Capabilities in Verifications
 
-For `contextual` functions, capabilities (like `Moment`, `CauseId`, `Collation`) are supplied by **label** or **positionally** within the input tuple — see [Available Capabilities](#available-capabilities) for the two forms and [Handling Contextual Logic in Verifications](#handling-contextual-logic-in-verifications) for the values a row observes when it supplies neither.
+See [§6.1.2](#612-the-it-subject-adr-0012) for the scope of each label and
+[Handling Contextual Logic in Verifications](#handling-contextual-logic-in-verifications) for the defaults.
 
 ```trulic ignore
 contextual ProcessOrder(order: Order): Receipt

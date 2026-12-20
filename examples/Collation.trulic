@@ -12,7 +12,7 @@ contextual SortNames(names: List<String>): List<String>
 {
   return names.sort(name => name, Collation)
 
-  verify "å follows z in Swedish" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
-  verify "Swedish differs from ordinal" { (["Zed", "aron"], "sv-SE") == ["aron", "Zed"] }
-  verify "English differs from ordinal" { (["Zed", "Åke"], "en") == ["Åke", "Zed"] }
+  verify "å follows z in Swedish" { (["Åke", "Zed"], Collation: "sv-SE") == ["Zed", "Åke"] }
+  verify "Swedish differs from ordinal" { (["Zed", "aron"], Collation: "sv-SE") == ["aron", "Zed"] }
+  verify "English differs from ordinal" { (["Zed", "Åke"], Collation: "en") == ["Åke", "Zed"] }
 }

@@ -454,7 +454,7 @@ public sealed class MutationRunnerTests : IDisposable
             {
               return values.sort(value => value, Collation)
 
-              verify "same order" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
+              verify "same order" { (["Åke", "Zed"], Collation: "sv-SE") == ["Zed", "Åke"] }
             }
             """;
         const string strongSource = """
@@ -465,8 +465,8 @@ public sealed class MutationRunnerTests : IDisposable
             {
               return values.sort(value => value, Collation)
 
-              verify "same order" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
-              verify "different order" { (["Zed", "aron"], "sv-SE") == ["aron", "Zed"] }
+              verify "same order" { (["Åke", "Zed"], Collation: "sv-SE") == ["Zed", "Åke"] }
+              verify "different order" { (["Zed", "aron"], Collation: "sv-SE") == ["aron", "Zed"] }
             }
             """;
         using var runner = new MutationRunner();

@@ -33,7 +33,6 @@ public static class CallCapabilityAnalyzer
 
         var diagnostics = new List<Diagnostic>();
         var analysis = hir.Analysis;
-        var moduleName = hir.Name;
 
         foreach (var function in hir.Declarations.OfType<BoundFunctionDecl>())
         {
@@ -67,7 +66,13 @@ public static class CallCapabilityAnalyzer
                 _ => default,
             };
             if (kind is null || name is null) continue;
-            var subject = declaration as BoundFunctionDecl;
+            var held = declaration switch
+            {
+                BoundFunctionDecl fn => fn.Capabilities,
+                BoundRecordDecl record => record.Transitions?.CapabilitiesInForce ?? [],
+                BoundUnionDecl union => union.Transitions?.CapabilitiesInForce ?? [],
+                _ => ImmutableArray<string>.Empty,
+            };
             var isTransitionVerify = declaration is BoundRecordDecl or BoundUnionDecl;
 
             foreach (var verify in verifyBlocks)
@@ -78,9 +83,9 @@ public static class CallCapabilityAnalyzer
                     {
                         var inputExpr = row.Inputs[i].Value;
                         var skipTopCall = isTransitionVerify && i == 0 && !row.IsFactSequence;
-                        CheckSpecRoot(inputExpr, skipTopCall, declaration, subject, kind, name, moduleName, analysis, diagnostics);
+                        CheckSpecRoot(inputExpr, skipTopCall, declaration, [], kind, name, analysis, diagnostics);
                     }
-                    CheckExpectation(row.Expectation, declaration, subject, kind, name, moduleName, analysis, diagnostics);
+                    CheckExpectation(row.Expectation, declaration, row.IsFactSequence ? [] : held, kind, name, analysis, diagnostics);
                 }
             }
 
@@ -216,46 +221,44 @@ public static class CallCapabilityAnalyzer
     private static void CheckExpectation(
         BoundExpectation expectation,
         BoundDecl declaration,
-        BoundFunctionDecl? subject,
+        ImmutableArray<string> held,
         string kind,
         string name,
-        string moduleName,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
         if (expectation.Equality is { } eq)
-            CheckSpecRoot(eq, skipTopCall: false, declaration, subject, kind, name, moduleName, analysis, diagnostics);
+            CheckSpecRoot(eq, skipTopCall: false, declaration, held, kind, name, analysis, diagnostics);
         if (expectation.Law is { } law)
-            CheckSpecRoot(law, skipTopCall: false, declaration, subject, kind, name, moduleName, analysis, diagnostics);
+            CheckSpecRoot(law, skipTopCall: false, declaration, held, kind, name, analysis, diagnostics);
         if (expectation.Rejects is { } rej)
-            CheckSpecRoot(rej, skipTopCall: true, declaration, subject, kind, name, moduleName, analysis, diagnostics);
+            CheckSpecRoot(rej, skipTopCall: true, declaration, held, kind, name, analysis, diagnostics);
         if (expectation.Emits is { } emits)
             foreach (var emitted in emits)
-                CheckSpecRoot(emitted, skipTopCall: false, declaration, subject, kind, name, moduleName, analysis, diagnostics);
+                CheckSpecRoot(emitted, skipTopCall: false, declaration, held, kind, name, analysis, diagnostics);
         if (expectation.PatternItems is { } items)
         {
             foreach (var item in items)
             {
                 if (item.Field is { } field)
-                    CheckSpecRoot(field.Value, skipTopCall: false, declaration, subject, kind, name, moduleName, analysis, diagnostics);
+                    CheckSpecRoot(field.Value, skipTopCall: false, declaration, held, kind, name, analysis, diagnostics);
                 if (item.Predicate is { } pred)
-                    CheckSpecRoot(pred, skipTopCall: false, declaration, subject, kind, name, moduleName, analysis, diagnostics);
+                    CheckSpecRoot(pred, skipTopCall: false, declaration, held, kind, name, analysis, diagnostics);
             }
         }
         if (expectation.TaggedWith is { } tags)
             foreach (var tag in tags)
                 foreach (var arg in tag.Arguments)
-                    CheckSpecRoot(arg.Value, skipTopCall: false, declaration, subject, kind, name, moduleName, analysis, diagnostics);
+                    CheckSpecRoot(arg.Value, skipTopCall: false, declaration, held, kind, name, analysis, diagnostics);
     }
 
     private static void CheckSpecRoot(
         BoundNode root,
         bool skipTopCall,
         BoundDecl declaration,
-        BoundFunctionDecl? subject,
+        ImmutableArray<string> held,
         string kind,
         string name,
-        string moduleName,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
@@ -263,19 +266,11 @@ public static class CallCapabilityAnalyzer
         foreach (var call in Calls(root))
         {
             if (skipTopCall && ReferenceEquals(call, unwrapped)) continue;
-            var callee = CalleeOf(call, analysis);
-            var callsSubject = subject is not null
-                && string.Equals(callee?.Name, subject.Name, StringComparison.Ordinal)
-                && !(BoundModule.SymbolOf(HirBinder.Unwrap(call.Callee)) is BoundDeclarationSymbol other
-                     && !string.Equals(other.Module, moduleName, StringComparison.Ordinal));
-            Check(declaration, name, ImmutableArray<string>.Empty, call, analysis, diagnostics, new FoldPosition(
+            Check(declaration, name, held, call, analysis, diagnostics, new FoldPosition(
                 $"A verify row of {kind} '{name}' calls",
-                "A row holds no capability: the run passes capabilities only to the subject the row applies.",
-                callsSubject
-                    ? $"Write `it(…)` to apply '{name}': a value past its parameters supplies a "
-                      + "capability, and a capability it leaves out takes the run's default."
-                    : "Write the value the call returns, or state the claim with `it(…)` in a "
-                      + "verify row of the function it calls."));
+                held.IsEmpty ? "This part of the row holds no capability." : $"The row supplies only `{string.Join(", ", held)}`.",
+                "Write the value the call returns, or state the claim with `it(…)` in a "
+                + "verify row of the function it calls."));
         }
     }
 

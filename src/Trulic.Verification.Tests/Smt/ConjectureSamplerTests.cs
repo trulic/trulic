@@ -42,10 +42,8 @@ public class ConjectureSamplerTests
         Assert.Contains("sampled 50 cases", r.Detail, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("n, \"en\"")]
-    [InlineData("n, Collation: \"en\"")]
-    public void CollatedSort_UsesAPositionallyOrNamedSuppliedCapability(string inputs)
+    [Fact]
+    public void CollatedSort_UsesTheSuppliedCapability()
     {
         var r = Sample($$"""
             module Test.SuppliedCollationConjecture
@@ -56,7 +54,7 @@ public class ConjectureSamplerTests
               return ["Zed", "Åke"].sort(value => value, Collation)
 
               verify "supplied capability" forall (n) {
-                ({{inputs}}) == ["Åke", "Zed"]
+                (n, Collation: "en") == ["Åke", "Zed"]
               }
             }
             """);

@@ -360,65 +360,38 @@ internal sealed class ManifestEmitSession
         return call with { Expression = $"{Vc}.EndSubject<{call.Type}>({Vc}.BeginSubject({named}), {call.Expression})" };
     }
 
-    /// <summary>The call of <paramref name="func"/> a row makes: each input it writes in the order of the slots it
-    /// fills, then each capability the row leaves out, from the run.</summary>
     private string FunctionCall(CoreVerifyRow row, BoundFunctionDecl func)
     {
-        var arguments = new List<string>();
-        var capabilities = new List<(string Name, string Value)>();
-        var provided = new HashSet<string>(StringComparer.Ordinal);
-        var argumentLocals = new List<string>();
-        var capabilityLocals = new List<string>();
+        var arguments = new string[func.Parameters.Length];
+        var capabilities = new Dictionary<string, string>(StringComparer.Ordinal);
         var next = 0;
-        string Prepare(string expression, BoundType? type, TypeName? fallback, List<string> locals)
+        string Prepare(string expression, Hir.BoundRowSlot? slot)
         {
             var name = $"__argument{next++}";
-            var resolved = type is not null ? Common.ResolveType(type)
-                : fallback is not null ? Common.ResolveWrittenType(fallback)
+            var resolved = slot?.Type is { } type ? Common.ResolveType(type)
+                : slot?.Declared?.Name is { } fallback ? Common.ResolveWrittenType(fallback)
                 : "var";
-            locals.Add($"{resolved} {name} = {expression};");
+            Line($"{resolved} {name} = {expression};");
             return name;
         }
 
-        foreach (var (slot, input) in WrittenSlots(row))
+        foreach (var input in row.Inputs)
         {
-            var fallback = slot.Declared?.Name;
-            switch (slot.Kind)
-            {
-                case Hir.BoundRowSlotKind.Capability:
-                    capabilities.Add((slot.Name, Prepare(OwnedCapability(slot.Name, input), slot.Type, fallback, capabilityLocals)));
-                    provided.Add(slot.Name);
-                    break;
-                case Hir.BoundRowSlotKind.Parameter:
-                    arguments.Add(Prepare(Value(input), slot.Type, fallback, argumentLocals));
-                    break;
-            }
+            if (input.Slot is not { } slot) continue;
+            if (slot.Kind == Hir.BoundRowSlotKind.Capability)
+                capabilities.Add(slot.Name, Prepare(OwnedCapability(slot.Name, input.Value), slot));
+            else
+                arguments[row.Slots.IndexOf(slot)] = Prepare(Value(input.Value), slot);
         }
+        foreach (var name in func.Capabilities)
+            if (!capabilities.ContainsKey(name) && ManifestSurface.CapabilityContextAccess(name) is { } run)
+                capabilities.Add(name, Prepare(run, null));
 
-        if (func.Kind == FunctionKind.Contextual)
-        {
-            foreach (var capability in func.Capabilities)
-            {
-                if (provided.Contains(capability) || ManifestSurface.CapabilityContextAccess(capability) is not { } run)
-                    continue;
-                capabilities.Add((capability, run));
-            }
-        }
-
-        foreach (var local in argumentLocals.Concat(capabilityLocals))
-            Line(local);
-        var all = arguments.Concat(capabilities.Select(capability => $"{CapabilityArgumentName(capability.Name)}: {capability.Value}"));
+        foreach (var capability in capabilities)
+            Expressions.HoldCapability(capability.Key, capability.Value);
+        var all = arguments.Concat(capabilities.Select(cap => $"{CapabilityArgumentName(cap.Key)}: {cap.Value}"));
         var functions = Common.ResolveDeclaredTypeName(_analysis.Module.Name, EmittedTypeNames.FunctionsClass(_analysis.Module.Name));
         return $"{functions}.{func.Name}({string.Join(", ", all)})";
-    }
-
-    /// <summary>Each input a row writes, with the slot it fills, in the order of the slots.</summary>
-    private static IEnumerable<(Hir.BoundRowSlot Slot, CoreExpr Input)> WrittenSlots(CoreVerifyRow row)
-    {
-        var inputs = row.Inputs.Where(input => input.Slot is not null).ToList();
-        foreach (var slot in row.Slots)
-            if (inputs.FirstOrDefault(input => input.Slot!.Name == slot.Name && input.Slot.Kind == slot.Kind) is { } input)
-                yield return (input.Slot!, input.Value);
     }
 
     private static string CapabilityArgumentName(string written) =>
@@ -1301,14 +1274,22 @@ internal sealed class ManifestEmitSession
         var argumentNames = written.CallArgumentNames;
         var arguments = new List<string>();
         var provided = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var held = new List<(string Name, string Local)>();
+        void Supply(string name, string value)
+        {
+            var local = $"__capability{held.Count}";
+            Line($"var {local} = {value};");
+            arguments.Add($"{CapabilityArgumentName(name)}: {local}");
+            held.Add((name, local));
+            provided.Add(name);
+        }
         var position = 0;
         for (var i = 0; i < argumentNames.Length && i < lowered.Arguments.Length; i++)
         {
             var value = lowered.Arguments[i];
             if (argumentNames[i] is { } named)
             {
-                arguments.Add($"{CapabilityArgumentName(named)}: {OwnedCapability(named, value)}");
-                provided.Add(named);
+                Supply(named, OwnedCapability(named, value));
                 continue;
             }
             var slot = transitions.PositionalCallSlot(declName, written, position++);
@@ -1326,8 +1307,10 @@ internal sealed class ManifestEmitSession
         {
             if (provided.Contains(capability) || ManifestSurface.CapabilityContextAccess(capability) is not { } run)
                 continue;
-            arguments.Add($"{CSharpSpelling.ToCamelCase(capability)}: {run}");
+            Supply(capability, run);
         }
+        foreach (var (name, local) in held)
+            Expressions.HoldCapability(name, local);
         var transitionsType = Common.ResolveDeclaredTypeName(_hir.Name, EmittedTypeNames.ForTransitions(declName));
         var ownerCs = lowered.Type is { } typed ? Common.ResolveType(typed) : Common.ResolveTypeName(declName);
         var stateCs = Transitions.StateTypeOf(ownerCs, host is BoundRecordDecl record ? record.Fields : [], transitions.TargetField);

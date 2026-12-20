@@ -19,7 +19,7 @@ _Project: `src/Trulic.Verification`_
 > row. Source coverage calls the functions generated from this module; the
 > C# adapter translates vocabulary only.
 
-**Evidence in this build** · source `23a3725bc441`
+**Evidence in this build** · source `7c1409e4f302`
 
 - **Build:** passed
 - **Examples:** 44 passed ([EvidenceOf](Trulic.Verification.CoveragePolicy.md#/declarations/function/45766964656e63654f66) 32, [CountsInReport](Trulic.Verification.CoveragePolicy.md#/declarations/function/436f756e7473496e5265706f7274) 6, [MeetsObligation](Trulic.Verification.CoveragePolicy.md#/declarations/function/4d656574734f626c69676174696f6e) 6)

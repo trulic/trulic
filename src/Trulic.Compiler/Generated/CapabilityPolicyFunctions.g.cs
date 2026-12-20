@@ -24,13 +24,12 @@ namespace Trulic.Compiler.Analysis.CapabilityPolicy;
 public static class CapabilityPolicyFunctions
 {
     /// <summary>
-    /// Every capability a <c>using [...]</c> clause may declare, in declaration order —
-    /// which is the order a row&apos;s positional capability inputs pair against.
+    /// Every capability a <c>using [...]</c> clause may declare.
     /// </summary>
     public static global::Trulic.Runtime.TrulicList<string> DeclaredCapabilities()
     {
         #line default
-        #line 19 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+        #line 18 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         return global::Trulic.Runtime.TrulicList.Of<string>("Moment", "CauseId", "Collation");
         #line default
     }
@@ -47,7 +46,7 @@ public static class CapabilityPolicyFunctions
     internal static string DeclaredCapability__Body(string spelling)
     {
         #line default
-        #line 26 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+        #line 25 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         string @__trulic_match_subject0 = spelling;
         {
             if (@__trulic_match_subject0 is "Moment")
@@ -83,7 +82,7 @@ public static class CapabilityPolicyFunctions
     internal static string SlotType__Body(string spelling)
     {
         #line default
-        #line 50 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+        #line 49 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         string @__trulic_match_subject1 = DeclaredCapability__Body(spelling);
         {
             if (@__trulic_match_subject1 is "Moment")
@@ -117,7 +116,7 @@ public static class CapabilityPolicyFunctions
     internal static bool IsCapabilityOnlyType__Body(string typeName)
     {
         #line default
-        #line 68 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+        #line 67 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         return (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(typeName, "Collation"));
         #line default
     }

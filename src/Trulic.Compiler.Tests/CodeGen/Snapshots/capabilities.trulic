@@ -1,18 +1,5 @@
 module Snapshot.Capabilities
 
-// Pins capability codegen for a `contextual` function: capability interface
-// names, how they are injected, and member signatures.
-//
-// The rows cover every route a capability reaches the emitted call by. The
-// first supplies none, so the manifest forwards the run context's frozen
-// values. The others write the input, which is coerced through the
-// capability's DECLARED type. The exact label selects the capability without
-// spelling the host argument, because that argument comes from the declaration.
-// The last supplies them POSITIONALLY: the row's implicit
-// tuple runs past the declared parameters into the capability list, and that
-// alignment has one owner (`Binding.RowInputSlots`) which both the coercion
-// here and the slot analysis read.
-
 contextual Stamp(label: String): String
   using [Moment, CauseId]
 {
@@ -22,6 +9,6 @@ contextual Stamp(label: String): String
     ("ready") == "ready"
     ("supplied", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001") == "supplied"
     ("relabelled", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000002") == "relabelled"
-    ("positional", "2026-02-01T10:00:00Z", "10000000-0000-0000-0000-000000000003") == "positional"
+    ("explicit", CauseId: "10000000-0000-0000-0000-000000000003") == "explicit"
   }
 }

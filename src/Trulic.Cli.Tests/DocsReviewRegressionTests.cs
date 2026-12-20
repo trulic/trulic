@@ -276,7 +276,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
     public void ContextualExamplesSeparateHostInputsFromVerificationDefaults()
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html","json","markdown"]}}""");
         File.WriteAllText(Path.Combine(_root, "Deadlines.trulic"), """
             module Orders.Deadlines
             contextual Late(deadline: Instant): Boolean
@@ -286,7 +286,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
 
               verify "time" {
                 ("2000-01-01T00:00:00Z") == true
-                ("2026-03-01T00:00:00Z", "2026-03-01T00:00:00Z") == false
+                ("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z") == false
                 ("2026-03-02T00:00:00Z", Moment: "2026-03-03T00:00:00Z") == true
               }
             }
@@ -294,6 +294,19 @@ public sealed class DocsReviewRegressionTests : IDisposable
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.True(exit == 0, output);
         var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        var folder = Path.Combine(_root, "docs", "generated");
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "docs.json")));
+        var markdown = File.ReadAllText(Path.Combine(folder, "Orders.Deadlines.md"));
+        Assert.Equal(1, markdown.Split("`Moment` verification default `2026-01-01T00:00:00Z`").Length - 1);
+        var rows = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0]
+            .GetProperty("verifications")[0].GetProperty("assertions");
+        Assert.Equal(
+            [
+                """[{"name":"Moment","verificationDefault":"2026-01-01T00:00:00Z"}]""",
+                """[{"name":"Moment","input":1}]""",
+                """[{"name":"Moment","input":1}]""",
+            ],
+            rows.EnumerateArray().Select(row => JsonSerializer.Serialize(row.GetProperty("capabilities"))));
         Assert.Contains("The host supplies <strong>Moment</strong> (a fixed instant)", html);
         var table = Assert.Single(html.Split("<table class=\"business checked contextual\">").Skip(1));
         var parsed = XElement.Parse("<table>" + table.Split("</table>")[0] + "</table>");

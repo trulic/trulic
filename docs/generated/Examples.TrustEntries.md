@@ -12,7 +12,7 @@ _Project: `examples`_
 > survivors in the policy modules, and the stdlib externs in the HTML
 > page's extern justifications.
 
-**Evidence in this build** · source `23a3725bc441`
+**Evidence in this build** · source `7c1409e4f302`
 
 - **Build:** passed
 - **Examples:** 2 passed ([IsPastDeadline](Examples.TrustEntries.md#/declarations/function/497350617374446561646c696e65) 2)
@@ -38,7 +38,7 @@ Trust section names; the second states it.
 **Verified behaviors:**
 
 - **against the run's clock** _[verified]_ — listed examples checked
-  - `"2000-01-01T00:00:00Z"` == true _[verified]_ — returned a value
+  - `"2000-01-01T00:00:00Z"` == true · `Moment` verification default `2026-01-01T00:00:00Z` _[verified]_ — returned a value
 - **the deadline itself is not past** _[verified]_ — listed examples checked
   - <a id="/functions/IsPastDeadline/verify/2/row/1"></a>`("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z")` == false _[verified]_ — returned a value
 
@@ -62,5 +62,5 @@ Trust section names; the second states it.
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|
-| contextual default | `IsPastDeadline` | `against the run's clock` | a row observes the canonical Moment default |
+| contextual default | `IsPastDeadline` | `against the run's clock` | a row omits Moment |
 

@@ -10,7 +10,7 @@ _Project: `examples`_
 > the table for that order. A verify row names the order with a BCP 47
 > collation identifier.
 
-**Evidence in this build** · source `23a3725bc441`
+**Evidence in this build** · source `7c1409e4f302`
 
 - **Build:** passed
 - **Examples:** 3 passed ([SortNames](Examples.Collation.md#/declarations/function/536f72744e616d6573) 3)
@@ -34,11 +34,11 @@ Sorts names through the order supplied for this invocation.
 **Verified behaviors:**
 
 - **å follows z in Swedish** _[verified]_ — listed examples checked
-  - `(["Åke", "Zed"], "sv-SE")` == ["Zed", "Åke"] _[verified]_ — returned a value
+  - `(["Åke", "Zed"], Collation: "sv-SE")` == ["Zed", "Åke"] _[verified]_ — returned a value
 - **Swedish differs from ordinal** _[verified]_ — listed examples checked
-  - <a id="/functions/SortNames/verify/2/row/1"></a>`(["Zed", "aron"], "sv-SE")` == ["aron", "Zed"] _[verified]_ — returned a value
+  - <a id="/functions/SortNames/verify/2/row/1"></a>`(["Zed", "aron"], Collation: "sv-SE")` == ["aron", "Zed"] _[verified]_ — returned a value
 - **English differs from ordinal** _[verified]_ — listed examples checked
-  - <a id="/functions/SortNames/verify/3/row/1"></a>`(["Zed", "Åke"], "en")` == ["Åke", "Zed"] _[verified]_ — returned a value
+  - <a id="/functions/SortNames/verify/3/row/1"></a>`(["Zed", "Åke"], Collation: "en")` == ["Åke", "Zed"] _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

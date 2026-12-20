@@ -17,7 +17,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
               return values.sort(value => value, Collation)
 
-              verify "Swedish" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
+              verify "Swedish" { (["Åke", "Zed"], Collation: "sv-SE") == ["Zed", "Åke"] }
             }
             """);
 
@@ -35,7 +35,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
               return values.sort(value => value, Collation)
 
-              verify "sample" { ([2, 1], "sv-SE") == [1, 2] }
+              verify "sample" { ([2, 1], Collation: "sv-SE") == [1, 2] }
             }
             """));
 
@@ -55,7 +55,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
               return n.sort(value => value, Collation)
 
-              verify "sample" { (1, "sv-SE") == 1 }
+              verify "sample" { (1, Collation: "sv-SE") == 1 }
             }
             """);
 
@@ -77,7 +77,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
               return values.sort(value => value, Collation).map(value => value.Key)
 
-              verify "sample" { (Map<String, String> { }, "sv-SE") == [] }
+              verify "sample" { (Map<String, String> { }, Collation: "sv-SE") == [] }
             }
             """));
 
@@ -96,7 +96,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
               return values.sort(value => value.Value, Collation).map(value => value.Key)
 
-              verify "sample" { (Map<String, String> { }, "sv-SE") == [] }
+              verify "sample" { (Map<String, String> { }, Collation: "sv-SE") == [] }
             }
             """));
 
@@ -325,7 +325,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
               return "x"
 
-              verify "sample" { ("sv-SE", "sv-SE") == "x" }
+              verify "sample" { ("sv-SE", Collation: "sv-SE") == "x" }
             }
             """));
 
@@ -350,13 +350,13 @@ public sealed class IntrinsicCallAnalyzerTests
             {
               return values.sort(value => value, Collation)
 
-              verify "bad" { (["a"], "{{identifier}}") == ["a"] }
+              verify "bad" { (["a"], Collation: "{{identifier}}") == ["a"] }
             }
             """));
 
         Assert.Equal("TRULIC2114", diagnostic.Code);
         Assert.Contains(reason, diagnostic.Message, StringComparison.Ordinal);
-        Assert.Equal(new SourceLocation(8, 26), diagnostic.Location);
+        Assert.Equal(new SourceLocation(8, 37), diagnostic.Location);
     }
 
     [Fact]

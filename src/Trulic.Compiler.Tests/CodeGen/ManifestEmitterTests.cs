@@ -818,8 +818,8 @@ public class ManifestEmitterTests
             }
             """);
 
-        Assert.Contains("moment: ctx.Now", code);
-        Assert.Contains("causeId: ctx.CauseId", code);
+        Assert.Equal(1, Count(code, "ctx.Now"));
+        Assert.Equal(1, Count(code, "ctx.CauseId"));
         // Seed was withdrawn (ADR-0017): never forwarded.
         Assert.DoesNotContain("ctx.Seed", code);
     }
@@ -851,9 +851,9 @@ public class ManifestEmitterTests
         // moment supplied → uses the literal, NOT ctx.Now
         Assert.Contains("moment: ", code);
         Assert.Contains("2026-01-20", code);
-        Assert.DoesNotContain("moment: ctx.Now", code);
+        Assert.DoesNotContain("ctx.Now", code);
         // causeId omitted → forwarded from ctx
-        Assert.Contains("causeId: ctx.CauseId", code);
+        Assert.Equal(1, Count(code, "ctx.CauseId"));
     }
 
     [Fact]
@@ -868,7 +868,7 @@ public class ManifestEmitterTests
               return value
 
               verify "named" { ("a", Collation: "en") == "a" }
-              verify "positional" { ("a", "sv-SE") == "a" }
+              verify "Swedish" { ("a", Collation: "sv-SE") == "a" }
             }
             """);
         var transitionCode = EmitManifest("""
@@ -889,7 +889,7 @@ public class ManifestEmitterTests
                 using [Collation]
                 Finish() { Draft => Done }
                 verify "named" { Finish(Doc.D, Collation: "en") is { Status: State.Done } }
-                verify "positional" { Finish(Doc.D, "sv-SE") is { Status: State.Done } }
+                verify "Swedish" { Finish(Doc.D, Collation: "sv-SE") is { Status: State.Done } }
               }
             }
             """);
@@ -904,7 +904,7 @@ public class ManifestEmitterTests
     /// A <c>Collation</c> a nested <c>it(…)</c> passes is disposed when that
     /// application returns, each time it runs: in the expected value, in a
     /// lambda and in an <c>is { … }</c> predicate. One the application leaves
-    /// out is the run's, and is not disposed.
+    /// out belongs to the row.
     /// </summary>
     [Fact]
     public void ExplicitCollationInputs_OfANestedApplication_AreDisposedWhenItReturns()
@@ -917,10 +917,10 @@ public class ManifestEmitterTests
             {
               return value
 
-              verify "expected" { ("a", "en") == it("a", "sv-SE") }
-              verify "lambda" { ("a", "en") == ["a"].map(x => it(x, "de")).join("") }
-              verify "predicate" { ("a", "en") is { it("a", "da") == "a" } }
-              verify "left out" { ("a", "en") == it("a") }
+              verify "expected" { ("a", Collation: "en") == it("a", Collation: "sv-SE") }
+              verify "lambda" { ("a", Collation: "en") == ["a"].map(x => it(x, Collation: "de")).join("") }
+              verify "predicate" { ("a", Collation: "en") is { it("a", Collation: "da") == "a" } }
+              verify "left out" { ("a", Collation: "en") == it("b") }
             }
             """);
 
@@ -928,7 +928,7 @@ public class ManifestEmitterTests
             Assert.Equal(1, Count(code,
                 $"global::Trulic.Runtime.Internal.Verification.VerificationContext.Disposing(global::Trulic.Runtime.Collation.For(\"{locale}\"), "));
         Assert.DoesNotContain("collation: global::Trulic.Runtime.Collation.For(", code);
-        Assert.Equal(1, Count(code, "collation: ctx.Collation)"));
+        Assert.DoesNotContain("ctx.Collation", code);
 
         // An application inside another's argument owns its own value, and
         // the outer one owns its own again once the inner one is written.
@@ -940,7 +940,7 @@ public class ManifestEmitterTests
             {
               return value
 
-              verify "inside" { ("a", "en") == it(it("a", "en"), "de") }
+              verify "inside" { ("a", Collation: "en") == it(it("a", Collation: "en"), Collation: "de") }
             }
             """);
 
