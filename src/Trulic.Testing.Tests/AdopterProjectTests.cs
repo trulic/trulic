@@ -156,8 +156,10 @@ public class AdopterProjectTests : IClassFixture<AdopterProjectTests.Fixture>
 
         public string CopyOutputWithoutDomainAssembly()
         {
+            // Beside the build output, not under the temp folder: macOS reaches that through
+            // a symbolic link, and the host reports the resolved path.
             var target = Path.Combine(
-                Path.GetTempPath(), "trulic-adopter-" + Guid.NewGuid().ToString("N"));
+                ProjectDirectory, "bin", "no-domain-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(target);
 
             foreach (var file in Directory.EnumerateFiles(OutputDirectory))

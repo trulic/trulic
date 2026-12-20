@@ -143,7 +143,7 @@ To list the files yourself, set `<EnableDefaultTrulicItems>false</EnableDefaultT
    - **Domain code** — C# classes implementing your types, shapes, and functions
    - **Verification manifest** — the per-module metadata the verification runtime executes for your `verify` blocks, with and without `forall`. A Release build omits it by default (see [Verify rows in a Release build](#verify-rows-in-a-release-build))
 
-`dotnet build` emits code and the manifest; it does **not** run your verifications (ADR-0016). Verification reaches you through three verification surfaces: the LSP as you edit (see [IDE Integration](#ide-integration)), `dotnet test` and Test Explorer (see [Verify rows as tests](#verify-rows-as-tests)), and `trulic compile` in CI (see [Standalone CLI](#standalone-cli)). Only `trulic compile` runs every claim, so only it is the gate.
+`dotnet build` does **not** run your verifications (ADR-0016). Verification reaches you through three verification surfaces: the LSP as you edit (see [IDE Integration](#ide-integration)), `dotnet test` and Test Explorer (see [Verify rows as tests](#verify-rows-as-tests)), and `trulic compile` in CI (see [Standalone CLI](#standalone-cli)). Only `trulic compile` runs every claim, so only it is the gate.
 
 Compiler errors and warnings from `.trulic` files appear as standard build diagnostics in your IDE and build output.
 
