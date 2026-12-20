@@ -56,6 +56,9 @@ public sealed class VerificationScheduler : IDisposable
     private readonly Dictionary<string, VerificationResult> _stoppedProofs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _failedTargets = new(StringComparer.Ordinal);
     private readonly HashSet<string> _stoppedDeadOutcomes = new(StringComparer.Ordinal);
+    /// <summary>The rows a stopped run could not run. An edit elsewhere can remove the error that stopped it without a
+    /// change to their hashes, so each edit runs them again until a run reaches them.</summary>
+    private readonly HashSet<string> _stoppedRows = new(StringComparer.Ordinal);
     private int _disposed;
 
     public static int DefaultWorkerCount =>
@@ -186,7 +189,8 @@ public sealed class VerificationScheduler : IDisposable
                 .Where(e => affected.Contains(e.TargetFunction)
                     || !previousEntryHashes.TryGetValue(EntryKeyOf(e), out var priorHash)
                     || priorHash != e.LogicHash
-                    || refreshFailures && e.Kind == EntryKind.Verify && _failedTargets.Contains(e.TargetFunction))
+                    || refreshFailures && e.Kind == EntryKind.Verify && _failedTargets.Contains(e.TargetFunction)
+                    || _stoppedRows.Contains(EntryKeyOf(e)))
                 .ToList();
 
             var salvaged = CancelIntersectingCycles(affected);
@@ -198,6 +202,7 @@ public sealed class VerificationScheduler : IDisposable
             foreach (var key in _stoppedProofs.Keys.Where(key => !currentByKey.ContainsKey(key)).ToList())
                 _stoppedProofs.Remove(key);
             _stoppedDeadOutcomes.RemoveWhere(key => !currentByKey.ContainsKey(key));
+            _stoppedRows.RemoveWhere(key => !currentByKey.ContainsKey(key));
             var preemptedSalvage = new List<EntryDescriptor>();
             foreach (var descriptor in preempted)
             {
@@ -260,6 +265,7 @@ public sealed class VerificationScheduler : IDisposable
         {
             _stoppedProofs.Clear();
             _stoppedDeadOutcomes.Clear();
+            _stoppedRows.Clear();
             var entries = _driver.ListEntries();
             _lastEntries = entries;
             _lastTargetHashes = new Dictionary<string, ulong>(_driver.CurrentTargetHashes());
@@ -327,6 +333,7 @@ public sealed class VerificationScheduler : IDisposable
             foreach (var key in _stoppedProofs.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList())
                 _stoppedProofs.Remove(key);
             _stoppedDeadOutcomes.RemoveWhere(k => k.StartsWith(prefix, StringComparison.Ordinal));
+            _stoppedRows.RemoveWhere(k => k.StartsWith(prefix, StringComparison.Ordinal));
             _driver.RemoveModule(filePath);
             _lastEntries = _driver.ListEntries();
             _lastTargetHashes = new Dictionary<string, ulong>(_driver.CurrentTargetHashes());
@@ -346,6 +353,7 @@ public sealed class VerificationScheduler : IDisposable
         if (run.StoppedBy is null) _failedTargets.Clear();
         foreach (var raw in run.Results)
         {
+            _stoppedRows.Remove(EntryKeyOf(raw.SourceFile, raw.EntryName));
             var result = run.Withheld.GetValueOrDefault(raw, raw);
             if (run.Failures.TryGetValue(raw, out var failure))
             {
@@ -445,6 +453,8 @@ public sealed class VerificationScheduler : IDisposable
                 TargetFunction: entry.TargetFunction);
             if (entry.Kind is EntryKind.Forall or EntryKind.ModuleVc)
                 _stoppedProofs[EntryKeyOf(entry)] = stuck;
+            else
+                _stoppedRows.Add(EntryKeyOf(entry));
             batch.Decorations.Add(LiveDecoration.FromResult(stuck));
             batch.Results.Add(stuck);
         }
@@ -529,6 +539,7 @@ public sealed class VerificationScheduler : IDisposable
                     {
                         var result = run.Withheld.GetValueOrDefault(raw, raw);
                         _stoppedProofs.Remove(EntryKeyOf(result.SourceFile, result.EntryName));
+                        _stoppedRows.Remove(EntryKeyOf(result.SourceFile, result.EntryName));
                         batch.Decorations.Add(LiveDecoration.FromResult(result));
                         batch.Results.Add(result);
                     }

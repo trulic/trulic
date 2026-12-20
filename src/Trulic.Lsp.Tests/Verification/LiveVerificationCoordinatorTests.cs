@@ -1729,6 +1729,76 @@ public class LiveVerificationCoordinatorTests
         Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "stopped.trulic", stopped));
     }
 
+    // A module whose alias rows run apart from `Base`: an edit to `Base` changes no hash the alias rows read.
+    private static string StoppedRowsSource(bool baseHasARow) => $$"""
+        module Coord.Stopped
+
+        error ShipError {
+          OffGrid
+        }
+
+        type Money: Decimal
+          check value == value rounded HalfUp by 0.01 rejects ShipError.OffGrid
+          verify "money" {
+            (0.001) rejects ShipError.OffGrid
+            (1.00) == 1.00
+          }
+
+        pure Twice(n: Integer): Integer
+        {
+          return n * 2
+
+          verify "doubles" {
+            (2) == 5
+          }
+        }
+
+        pure Base(size: Integer): Integer {
+          return size
+        {{(baseHasARow ? "\n  verify \"base\" {\n    (1) == 1\n  }" : "")}}
+        }
+        """;
+
+    /// <summary>A run that an error stops leaves its rows unrun (#1354). The rows of `Money` and `Twice` read nothing
+    /// of `Base`, so the edit that gives `Base` its row changes none of their hashes; they run once that error is
+    /// gone, and the real failure of `Twice` shows again. Without the fix they kept "could not run".</summary>
+    [Fact]
+    public async Task ARowAStoppedRunCouldNotRun_RunsOnceTheErrorThatStoppedItIsGone()
+    {
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        const string stoppedBy = "Unverified verification could not run: Function 'Base' has no happy-path verification";
+        string[] missing =
+        [
+            $"Twice_doubles {stoppedBy}",
+            $"type_Money_money_Case1 {stoppedBy}",
+            $"type_Money_money_Case2 {stoppedBy}",
+            $"vc.check.Money {stoppedBy}",
+        ];
+        string[] present =
+        [
+            "Base_base Verified ",
+            "Twice_doubles Failed Twice \"doubles\" row 1 (n = 2)",
+            "type_Money_money_Case1 Verified ",
+            "type_Money_money_Case2 Verified ",
+            "vc.check.Money Verified ",
+        ];
+        // Removed again, the row of `Base` takes its result away. A failed row runs again on each edit, so the stopped
+        // run leaves `Twice` unrun, and the verdicts that read nothing of `Base` stay.
+        string[] missingAgain =
+        [
+            $"Twice_doubles {stoppedBy}",
+            "type_Money_money_Case1 Verified ",
+            "type_Money_money_Case2 Verified ",
+            "vc.check.Money Verified ",
+        ];
+
+        foreach (var (hasARow, expected) in new[] { (false, missing), (true, present), (false, missingAgain), (true, present) })
+        {
+            await coordinator.OnDocumentChangedAsync("stopped.trulic", Parse(StoppedRowsSource(hasARow)));
+            Assert.Equal(expected, await StatesOnceSettledAsync(coordinator, "stopped.trulic", expected));
+        }
+    }
+
     private static SourceModule Parse(string source)
     {
         var (module, _) = SourceModule.TryParse(source);
