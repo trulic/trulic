@@ -1155,13 +1155,14 @@ internal static class SurfaceRulesAnalyzer
             };
     }
 
-    internal static IEnumerable<Diagnostic> VerifyRowLabels(BoundModule module)
+    /// <param name="hidden">The values a page hides; the help of TRULIC6006 quotes the row with each of them replaced.</param>
+    internal static IEnumerable<Diagnostic> VerifyRowLabels(BoundModule module, Docs.DocHiddenSource? hidden = null)
     {
         foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
         {
             foreach (var row in fn.Verify.SelectMany(b => b.Rows).Concat(fn.Forall.SelectMany(b => b.Rows)))
             {
-                foreach (var d in AnalyzeVerifyRow(fn, row)) yield return d;
+                foreach (var d in AnalyzeVerifyRow(fn, row, () => hidden?.Of(module.Syntax))) yield return d;
                 foreach (var call in HirWalk.EvaluatedDescendantsAndSelf(row).OfType<BoundCall>())
                     if (HirBinder.Unwrap(call.Callee) is BoundIt)
                         foreach (var d in CapabilityArguments(call, fn.Capabilities, fn.Parameters.Length, fn.Name))
@@ -1237,7 +1238,7 @@ internal static class SurfaceRulesAnalyzer
             };
         }
 
-        static IEnumerable<Diagnostic> AnalyzeVerifyRow(BoundFunctionDecl fn, BoundVerifyRow bound)
+        static IEnumerable<Diagnostic> AnalyzeVerifyRow(BoundFunctionDecl fn, BoundVerifyRow bound, Func<HashSet<SyntaxNode>?> hidden)
         {
             if (bound.IsLaw)
                 yield break;
@@ -1314,9 +1315,11 @@ internal static class SurfaceRulesAnalyzer
                     var fp = fn.Parameters[left.Parameter];
                     var sp = fn.Parameters[right.Parameter];
                     var edits = VerifyRowLabelFixPlan.Suffix(bound, left.Input.Location);
+                    var redacted = hidden();
                     var rendered = "(" + string.Join(", ", bound.Inputs.Select(item =>
                     {
-                        var text = HirBinder.Unwrap(item.Value).Spelling;
+                        var value = HirBinder.Unwrap(item.Value);
+                        var text = redacted is { Count: > 0 } ? Docs.DocBoundSpelling.Format(value, redacted) : value.Spelling;
                         var edit = edits.FirstOrDefault(candidate => ReferenceEquals(candidate.Input, item.Syntax));
                         return edit is null ? text : $"{edit.Label}: {text}";
                     })) + ")";

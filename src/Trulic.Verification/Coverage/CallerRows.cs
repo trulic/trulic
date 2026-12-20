@@ -294,6 +294,20 @@ public static class CallerRows
         return (selected?.Spelling ?? kind) + payload;
     }
 
+    /// <summary><paramref name="rendered"/>, a rejection of a case in <paramref name="channels"/> as a run shows it
+    /// (<c>Group.Case(value)</c> or <c>Group.Case { Name: value, … }</c>), with each field <paramref name="hidden"/>
+    /// hides replaced.</summary>
+    internal static string ShownRejection(string rendered, IEnumerable<RejectionKind> channels, TaintAnalyzer.HiddenPayloadFields hidden)
+    {
+        var paren = rendered.IndexOf('(', StringComparison.Ordinal);
+        var brace = rendered.IndexOf(" {", StringComparison.Ordinal);
+        var split = paren < 0 ? brace : brace < 0 ? paren : Math.Min(paren, brace);
+        if (split < 0)
+            return rendered;
+        var kind = rendered[..split];
+        return kind + HidePayload(rendered[split..], channels.FirstOrDefault(k => k.Spelling == kind), hidden);
+    }
+
     /// <summary><paramref name="payload"/>, a rejection's payload as the runtime renders it (<c>(value)</c> or
     /// <c> { Name: value, … }</c>), with each field <paramref name="hidden"/> hides replaced. A payload this cannot split
     /// into its fields, or of a case it cannot name, is hidden whole.</summary>

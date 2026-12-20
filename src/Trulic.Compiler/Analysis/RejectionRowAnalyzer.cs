@@ -37,15 +37,16 @@ public static class RejectionRowAnalyzer
         return Analyze(hir);
     }
 
-    internal static IEnumerable<Diagnostic> Analyze(BoundModule hir)
+    /// <param name="hiddenSource">The values a page hides; the help of TRULIC2067 writes each of them as the guide does.</param>
+    internal static IEnumerable<Diagnostic> Analyze(BoundModule hir, Docs.DocHiddenSource? hiddenSource = null)
     {
         if (hir is null) throw new ArgumentNullException(nameof(hir));
         if (!HasRejectionRows(hir))
             return [];
-        return AnalyzeCore(hir);
+        return AnalyzeCore(hir, hiddenSource);
     }
 
-    private static IEnumerable<Diagnostic> AnalyzeCore(BoundModule hir)
+    private static IEnumerable<Diagnostic> AnalyzeCore(BoundModule hir, Docs.DocHiddenSource? hiddenSource)
     {
         var analysis = hir.Analysis;
         var module = analysis.Module;
@@ -53,7 +54,7 @@ public static class RejectionRowAnalyzer
         var names = RejectionScope.For(module, scopeModules);
         var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, scopeModules);
         var helps = new Lazy<IReadOnlyDictionary<SyntaxNode, string>>(
-            () => VariantConstructionAnalyzer.Helps(module, scopeModules));
+            () => VariantConstructionAnalyzer.Helps(module, scopeModules, hiddenSource));
 
         foreach (var row in Rows(hir, scopeModules, names, analysis))
         {

@@ -337,19 +337,20 @@ public sealed partial class ConjectureSampler
         return AnalyzeEquivalenceRowFromSyntax(row, function, hir, aliasOwner, module, tree, syntax);
     }
 
-    private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRowFromSyntax(
-        string row, BoundFunctionDecl function, BoundModule hir, string? aliasOwner,
-        ParsedModule module, SyntaxTree tree, ModuleSyntax syntax)
+    /// <summary><paramref name="module"/> with <paramref name="row"/> in a verify block of its own, last in the function
+    /// or the type alias <paramref name="ownerName"/>. <c>RowStart</c> is the offset of the row in the new text.</summary>
+    internal static (ParsedModule Module, string Label, int InsertOffset, int InsertedLength, int RowStart)? WithRow(
+        ParsedModule module, string ownerName, bool ownedByAlias, string row)
     {
-        DeclarationSyntax? owner = aliasOwner is null
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            return null;
+        DeclarationSyntax? owner = !ownedByAlias
             ? syntax.Declarations.OfType<FunctionDeclarationSyntax>()
-                .FirstOrDefault(decl => string.Equals(decl.Name, function.Name, StringComparison.Ordinal))
+                .FirstOrDefault(decl => string.Equals(decl.Name, ownerName, StringComparison.Ordinal))
             : syntax.Declarations.OfType<TypeAliasDeclarationSyntax>()
-                .FirstOrDefault(decl => string.Equals(decl.Name, aliasOwner, StringComparison.Ordinal));
+                .FirstOrDefault(decl => string.Equals(decl.Name, ownerName, StringComparison.Ordinal));
         if (owner is null) return null;
 
-        var ownerName = aliasOwner ?? function.Name;
-        var ownedByAlias = aliasOwner is not null;
         var label = PickNoncollidingEquivalenceLabel(syntax, owner, ownerName, ownedByAlias);
         // A function's verification goes last inside its body (ADR-0073).
         var insertOffset = owner switch
@@ -361,26 +362,35 @@ public sealed partial class ConjectureSampler
         };
         if (insertOffset < 0) return null;
 
-        var inserted = $"\n verify \"{label}\" {{ {row} }}\n";
+        var opening = $"\n verify \"{label}\" {{ ";
+        var inserted = $"{opening}{row} }}\n";
         var editedText = TextChange.Apply(tree.Text, [TextChange.Insert(insertOffset, inserted)]);
         var (parsed, _) = TrulicParser.TryParseByGrammar(editedText);
         if (parsed?.SyntaxTree is not { } editedTree || ModuleSyntax.Of(editedTree) is not { } editedSyntax)
             return null;
         if (!HasSingleRowVerifyBlock(editedSyntax, ownerName, label, ownedByAlias))
             return null;
+        if (!string.Equals(parsed.Name, module.Name, StringComparison.Ordinal)
+            || !parsed.ImplPaths.SequenceEqual(module.ImplPaths, StringComparer.Ordinal))
+            parsed = parsed with { Name = module.Name, ImplPaths = module.ImplPaths };
+        return (parsed, label, insertOffset, inserted.Length, insertOffset + opening.Length);
+    }
 
+    private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRowFromSyntax(
+        string row, BoundFunctionDecl function, BoundModule hir, string? aliasOwner,
+        ParsedModule module, SyntaxTree tree, ModuleSyntax syntax)
+    {
+        var ownerName = aliasOwner ?? function.Name;
+        if (WithRow(module, ownerName, aliasOwner is not null, row) is not var (parsed, label, insertOffset, insertedLength, _))
+            return null;
+        var editedTree = parsed.SyntaxTree!;
         var checkedModule = parsed;
-        if (!string.Equals(checkedModule.Name, module.Name, StringComparison.Ordinal)
-            || !checkedModule.ImplPaths.SequenceEqual(module.ImplPaths, StringComparer.Ordinal))
-        {
-            checkedModule = checkedModule with { Name = module.Name, ImplPaths = module.ImplPaths };
-        }
 
         var baseScope = hir.Analysis.BuiltOver.Select(visible => visible.Name == module.Name ? module : visible).ToArray();
         var checkedScope = baseScope.Select(visible => visible.Name == module.Name ? checkedModule : visible).ToArray();
         var existingErrors = SemanticAnalyzer.Analyze(baseScope).ModuleDiagnostics
             .Where(report => report.Diagnostic.Severity == DiagnosticSeverity.Error)
-            .Select(report => ShiftDiagnostic(report, module.Name, tree, editedTree, insertOffset, inserted.Length))
+            .Select(report => ShiftDiagnostic(report, module.Name, tree, editedTree, insertOffset, insertedLength))
             .ToArray();
         var result = SemanticAnalyzer.Analyze(checkedScope);
         var candidateErrors = result.ModuleDiagnostics
@@ -394,7 +404,7 @@ public sealed partial class ConjectureSampler
             ? checkedHir.Declaration<BoundFunctionDecl>(function.Name)
             : function;
         if (checkedFunction is null) return null;
-        return new(checkedFunction, checkedHir, ownerName, label, ownedByAlias);
+        return new(checkedFunction, checkedHir, ownerName, label, aliasOwner is not null);
     }
 
     private static string PickNoncollidingEquivalenceLabel(

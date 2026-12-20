@@ -531,13 +531,31 @@ public sealed class SemanticAnalyzer
             eventUnions = IntentInferrer.InferEventUnionNames(modules, writtenAnalyses.For, out eventUnionsKnown);
         else
             (eventUnions, eventUnionsKnown) = (change.Scope.EventUnions, change.Scope.EventUnionsKnown);
+        // A help that quotes a row or a definition hides what the guide hides (§9.6).
+        var hiddenSource = new Docs.DocHiddenSource(hir);
+        // The retired row forms quote the row's expected value, which the binding shows to be hidden or not.
+        foreach (var i in TargetIndices())
+        {
+            var name = inputs[i].Name;
+            var retired = Enumerable.Range(0, moduleDiagnostics.Count).Where(at => moduleDiagnostics[at].ModuleName == name
+                && moduleDiagnostics[at].Diagnostic.Code is DiagnosticCodes.RetiredIsComparison or DiagnosticCodes.RowTagClaim).ToList();
+            if (retired.Count == 0 || inputs[i].SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+                continue;
+            var hidden = hiddenSource.Of(inputs[i]);
+            if (hidden.Count == 0)
+                continue;
+            var shown = RetiredRowForms.Analyze(syntax, node => Docs.DocHiddenSource.Hides(hidden, node)).ToList();
+            if (shown.Count == retired.Count)
+                for (var at = 0; at < retired.Count; at++)
+                    moduleDiagnostics[retired[at]] = moduleDiagnostics[retired[at]] with { Diagnostic = shown[at] };
+        }
         foreach (var moduleIndex in TargetIndices())
         {
             var moduleName = inputs[moduleIndex].Name;
-            AddModuleDiagnostics(moduleName, VariantConstructionAnalyzer.Analyze(hir[moduleIndex]));
+            AddModuleDiagnostics(moduleName, VariantConstructionAnalyzer.Analyze(hir[moduleIndex], hiddenSource));
             AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.EventValues(
                 hir[moduleIndex], eventUnions, eventUnionsKnown));
-            AddModuleDiagnostics(moduleName, RejectionRowAnalyzer.Analyze(hir[moduleIndex]));
+            AddModuleDiagnostics(moduleName, RejectionRowAnalyzer.Analyze(hir[moduleIndex], hiddenSource));
             AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.VerifyExpectations(hir[moduleIndex]));
             AddModuleDiagnostics(moduleName, hir[moduleIndex].Facts.CallLabelErrors);
             AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.SubjectKeywords(hir[moduleIndex]));
@@ -545,7 +563,7 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(moduleName, EntityExpectationAnalyzer.Analyze(hir[moduleIndex]));
             AddModuleDiagnostics(moduleName, DecisionSpellingAnalyzer.Analyze(hir[moduleIndex]));
             if (HasVerifyOrForallRows(inputs[moduleIndex]))
-                AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.VerifyRowLabels(hir[moduleIndex]));
+                AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.VerifyRowLabels(hir[moduleIndex], hiddenSource));
         }
 
         foreach (var i in TargetIndices())

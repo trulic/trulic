@@ -1,0 +1,48 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+
+namespace Trulic.Compiler.Docs;
+
+/// <summary>The written values of a module that a page hides: in each verify row (<see cref="DocRedaction.HiddenIn"/>)
+/// and in each definition (<see cref="DocRedaction.HiddenValues"/>). A diagnostic that quotes source shows
+/// <see cref="DocRedaction.Placeholder"/> in their place, so its help discloses no more than the guide.</summary>
+internal sealed class DocHiddenSource(IReadOnlyList<BoundModule> system)
+{
+    private DocRedaction? _redaction;
+    private readonly Dictionary<ParsedModule, HashSet<SyntaxNode>> _byModule = new(RejectionSites.ReferenceComparer<ParsedModule>.Instance);
+
+    /// <summary>The values of <paramref name="module"/> that a page hides.</summary>
+    public HashSet<SyntaxNode> Of(ParsedModule module)
+    {
+        lock (_byModule)
+        {
+            if (_byModule.TryGetValue(module, out var known))
+                return known;
+            var hidden = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+            if (system.FirstOrDefault(bound => ReferenceEquals(bound.Syntax, module)) is { } owner)
+            {
+                _redaction ??= new DocRedaction(system);
+                foreach (var declaration in owner.Declarations)
+                {
+                    if (_redaction.HiddenValues(owner, declaration) is { } values)
+                        hidden.UnionWith(values);
+                    foreach (var row in declaration.VerificationRows())
+                        if (_redaction.HiddenIn(owner, declaration, row) is { } inRow)
+                            hidden.UnionWith(inRow);
+                }
+            }
+            return _byModule[module] = hidden;
+        }
+    }
+
+    /// <summary>Whether a page hides <paramref name="node"/>, itself or as part of a hidden value.</summary>
+    public static bool Hides(HashSet<SyntaxNode> hidden, SyntaxNode node)
+    {
+        for (var at = node; at is not null; at = at.Parent)
+            if (hidden.Contains(at))
+                return true;
+        return false;
+    }
+}

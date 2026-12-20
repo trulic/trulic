@@ -27,10 +27,11 @@ public static class VariantConstructionAnalyzer
 {
     private readonly record struct PositionalSite(BoundNode Node, SyntaxNode Call, PayloadCase Case, bool IsPattern);
 
-    internal static IEnumerable<Diagnostic> Analyze(BoundModule hir)
+    /// <param name="hidden">The values a page hides; the help writes each of them as the guide does.</param>
+    internal static IEnumerable<Diagnostic> Analyze(BoundModule hir, Docs.DocHiddenSource? hidden = null)
     {
         if (hir is null) throw new ArgumentNullException(nameof(hir));
-        return AnalyzeBound(hir);
+        return AnalyzeBound(hir, hidden);
     }
 
     internal static IEnumerable<Diagnostic> Analyze(ParsedModule module, ModuleAnalysis analysis, IReadOnlyList<ParsedModule> system)
@@ -41,14 +42,14 @@ public static class VariantConstructionAnalyzer
         return Analyze(HirBinder.BindOver(module, analysis));
     }
 
-    private static IEnumerable<Diagnostic> AnalyzeBound(BoundModule hir)
+    private static IEnumerable<Diagnostic> AnalyzeBound(BoundModule hir, Docs.DocHiddenSource? hidden)
     {
         var (expectationHeads, rejectionHeads) = ExpectationHeads(hir);
         var cases = PayloadCases.For(hir.Analysis);
         Dictionary<SyntaxNode, string>? helps = null;
         foreach (var site in PositionalSites(hir, cases, rejectionHeads))
         {
-            helps ??= Helps(hir);
+            helps ??= Helps(hir, hidden);
             yield return new Diagnostic(
                 DiagnosticCodes.PositionalVariantConstruction,
                 PositionalConstructionMessage(site.Case.Owner, site.Case.Variant),
@@ -401,27 +402,30 @@ public static class VariantConstructionAnalyzer
     /// so each copy of a written call is typed in its own scope. The copies a
     /// decorating clause lends to several arrows share one help; a call
     /// borrowed from another module has none here.</summary>
-    internal static IReadOnlyDictionary<SyntaxNode, string> Helps(ParsedModule module, IReadOnlyList<ParsedModule> system)
+    internal static IReadOnlyDictionary<SyntaxNode, string> Helps(
+        ParsedModule module, IReadOnlyList<ParsedModule> system, Docs.DocHiddenSource? hidden = null)
     {
         var owner = system.FirstOrDefault(m => ReferenceEquals(m, module))
             ?? system.FirstOrDefault(m => string.Equals(m.Name, module.Name, StringComparison.Ordinal))
             ?? module;
         var analysis = ModuleAnalysis.Build(owner, system.Any(m => ReferenceEquals(m, owner)) ? system : [owner, .. system]);
-        return Helps(HirBinder.BindOver(owner, analysis));
+        return Helps(HirBinder.BindOver(owner, analysis), hidden);
     }
 
-    private static Dictionary<SyntaxNode, string> Helps(BoundModule hir)
+    private static Dictionary<SyntaxNode, string> Helps(BoundModule hir, Docs.DocHiddenSource? hidden)
     {
         var analysis = hir.Analysis;
         var owner = analysis.Module;
         var bound = ReferenceEquals(hir.Syntax, owner) ? hir : HirBinder.BindOver(owner, analysis);
         var helps = new Dictionary<SyntaxNode, string>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
-        foreach (var repair in Repairs(bound, [.. PositionalSites(bound, PayloadCases.For(analysis), [])]))
+        foreach (var repair in Repairs(bound, [.. PositionalSites(bound, PayloadCases.For(analysis), [])], hidden?.Of(owner)))
             helps[repair.Key] = $"write `{repair.Value}`";
         return helps;
     }
 
-    private static Dictionary<SyntaxNode, string> Repairs(BoundModule hir, PositionalSite[] sites)
+    /// <summary>The record literal that replaces each positional call of <paramref name="sites"/>, with each value of
+    /// <paramref name="hidden"/> written as <see cref="Docs.DocRedaction.Placeholder"/>.</summary>
+    private static Dictionary<SyntaxNode, string> Repairs(BoundModule hir, PositionalSite[] sites, HashSet<SyntaxNode>? hidden)
     {
         var module = hir.Syntax;
         var analysis = hir.Analysis;
@@ -439,7 +443,7 @@ public static class VariantConstructionAnalyzer
         {
             if (!repairs.TryGetValue(site.Call, out var head))
                 continue;
-            var text = Written(head, site, binders);
+            var text = Written(head, site, binders, hidden: null);
             var expected = $"{head}|{(binders.TryGetValue(site.Call, out var binder) ? binder : "")}|"
                 + string.Join(",", site.Case.Variant.Fields.Select(field => field.Name));
             if (Shape(text, site.IsPattern) == expected)
@@ -466,6 +470,12 @@ public static class VariantConstructionAnalyzer
                 || place.Select(site => written[site.Call]).Distinct(StringComparer.Ordinal).Count() > 1)
                 foreach (var site in place)
                     written.Remove(site.Call);
+        if (hidden is { Count: > 0 })
+            foreach (var site in sites)
+                if (written.ContainsKey(site.Call)
+                    && (Docs.DocHiddenSource.Hides(hidden, site.Node.Syntax)
+                        || HirWalk.DescendantsAndSelf(site.Node).Any(node => hidden.Contains(node.Syntax))))
+                    written[site.Call] = Written(repairs[site.Call], site, binders, hidden);
         return written;
     }
 
@@ -1002,18 +1012,27 @@ public static class VariantConstructionAnalyzer
     private static string Written(
         string head,
         PositionalSite site,
-        Dictionary<SyntaxNode, string> binders)
+        Dictionary<SyntaxNode, string> binders,
+        HashSet<SyntaxNode>? hidden)
     {
         var fields = string.Join(", ", site.Case.Variant.Fields.Select((field, index) =>
-            $"{field.Name}: {FormatFieldValue(BoundArg(site.Node, index)!, site.IsPattern)}"));
+            $"{field.Name}: {Shown(BoundArg(site.Node, index)!)}"));
         var hasBinder = binders.TryGetValue(site.Call, out var binder);
         var header = hasBinder
             ? $"{head} {binder}"
             : head;
         var raw = $"{header} {{ {fields} }}";
+        if (hidden is { Count: > 0 })
+            return raw;
         return hasBinder || site.IsPattern
             ? Formatting.Formatter.FormatPattern(raw)
             : Formatting.Formatter.FormatExpression(raw);
+
+        // The case and the field names stay: the message names them.
+        string Shown(BoundNode value) =>
+            hidden is not { Count: > 0 } ? FormatFieldValue(value, site.IsPattern)
+            : Docs.DocHiddenSource.Hides(hidden, value.Syntax) ? Docs.DocRedaction.Placeholder
+            : Docs.DocBoundSpelling.Format(value, hidden);
 
         static BoundNode? BoundArg(BoundNode node, int index) => node switch
         {

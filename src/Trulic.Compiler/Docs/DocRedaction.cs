@@ -37,6 +37,26 @@ internal sealed class DocRedaction
     public string Disclose(BoundModule module, BoundExpr value) =>
         Fields.Disclosed(value, call => DocRowDisclosure.ProtectedArguments(call, module, Tags)) ?? Placeholder;
 
+    /// <summary><paramref name="row"/> as a page shows it. <paramref name="function"/> is the function the row
+    /// calls, or null for a row of a type alias or a <c>transitions</c> block.</summary>
+    public DisclosedRow Disclose(BoundModule module, BoundFunctionDecl? function, BoundVerifyRow row, bool transitionRows) =>
+        DocRowDisclosure.Disclose(row, DocRowDisclosure.RedactedInputs(function, Tags, row),
+            Results.HidesExpectation(function, row),
+            Results.HiddenPayload(function, row, PayloadKind.Event),
+            Results.HiddenPayload(function, row, PayloadKind.Rejection), transitionRows, module, Tags, Fields);
+
+    /// <summary>The values of <paramref name="row"/>, a row of <paramref name="host"/>, that a page hides when it shows
+    /// the row (<see cref="Disclose"/>). Text that quotes the row hides the same values.</summary>
+    public HashSet<SyntaxNode>? HiddenIn(BoundModule module, BoundDecl host, BoundVerifyRow row)
+    {
+        var function = host as BoundFunctionDecl;
+        return DocRowDisclosure.Hidden(row, DocRowDisclosure.RedactedInputs(function, Tags, row),
+            Results.HidesExpectation(function, row),
+            Results.HiddenPayload(function, row, PayloadKind.Event),
+            Results.HiddenPayload(function, row, PayloadKind.Rejection),
+            transitionRows: host is BoundRecordDecl or BoundUnionDecl, module, Tags, Fields).All;
+    }
+
     private readonly Dictionary<(SyntaxNode Row, SyntaxNode Function), HashSet<int>> _commandArguments = [];
 
     public IReadOnlyCollection<int>? CommandArguments(BoundVerifyRow row, BoundFunctionDecl function) =>
@@ -290,11 +310,18 @@ internal sealed class DocRedaction
         if (Results.IsEmpty)
             return null;
         var hidden = HiddenExpressions(module, declaration);
+        if (declaration is BoundConstDecl constant && HidesDefinition(module, constant))
+            (hidden ??= []).Add(constant.Value.Syntax);
         foreach (var check in HirWalk.DescendantsAndSelf(declaration).OfType<BoundCheck>())
             if (HidesCondition(module, declaration as BoundFunctionDecl, check))
                 (hidden ??= []).Add(check.Condition.Syntax);
         return hidden;
     }
+
+    /// <summary>Whether a page hides the whole definition of <paramref name="constant"/>: a read of it discloses a
+    /// protected value (<see cref="TaintAnalyzer.ProtectedResults.Contains(BoundDeclarationSymbol)"/>).</summary>
+    public bool HidesDefinition(BoundModule module, BoundConstDecl constant) =>
+        Results.Contains(new BoundDeclarationSymbol(module.Name, constant.Name));
 
     /// <summary>Whether a protected value can be read from the evidence of <paramref name="declaration"/>: its
     /// inputs, rows and results. A branch that reads a protected value decides which inputs reach an outcome, so an

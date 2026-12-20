@@ -142,12 +142,7 @@ public static partial class DocSystemBuilder
         ModuleScope scope, BoundVerifyRow row, BoundFunctionDecl? function, Func<DisclosedRow, DocNotAllowed?>? notAllowed,
         IReadOnlyList<DocOutcomeId>? taken, bool transitionRows, BoundDecl? transitionHost = null, BoundTransitions? transitions = null)
     {
-        var shown = DocRowDisclosure.Disclose(
-            row, DocRowDisclosure.RedactedInputs(function, scope.Context.Redaction.Tags, row),
-            scope.Context.Redaction.Results.HidesExpectation(function, row),
-            scope.Context.Redaction.Results.HiddenPayload(function, row, PayloadKind.Event),
-            scope.Context.Redaction.Results.HiddenPayload(function, row, PayloadKind.Rejection), transitionRows,
-            scope.Hir, scope.Context.Redaction.Tags, scope.Context.Redaction.Fields);
+        var shown = scope.Context.Redaction.Disclose(scope.Hir, function, row, transitionRows);
 
         var inputs = shown.From is null ? shown.Inputs : [shown.Inputs[0]];
         var written = inputs.Select((input, index) => new DocRowInput(input.Label, Value(scope, input.Shown))
