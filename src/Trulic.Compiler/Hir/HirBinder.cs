@@ -431,7 +431,7 @@ internal sealed partial class HirBinder
             input.Node, BindExpr(input), _facts.RowSlotOf(row, input) is { } slot ? Slot(slot) : null))).ToImmutableArray();
         var expectation = row.Expected is { } expected
             ? BindExpectation(expected)
-            : new BoundExpectation(Synthesis.NoSyntax, null, "==", null, null, null, null, false)
+            : new BoundExpectation(Synthesis.NoSyntax, null, "==", null, null, null)
             {
                 Synthesized = true,
                 SynthesizedAt = row.Location,
@@ -446,9 +446,7 @@ internal sealed partial class HirBinder
         expected.ComparisonOp,
         expected.PatternItems is null ? null : [.. expected.PatternItems.Select(BindExpectationItem)],
         expected.RejectsValue is null ? null : BindExpr(expected.RejectsValue),
-        expected.EmitsValues is null ? null : [.. expected.EmitsValues.Select(BindExpr)],
-        expected.TaggedWith is null ? null : BindTags(expected.TaggedWith),
-        expected.NotTagged)
+        expected.EmitsValues is null ? null : [.. expected.EmitsValues.Select(BindExpr)])
     {
         Law = expected.Law is null ? null : BindExpr(expected.Law),
     });

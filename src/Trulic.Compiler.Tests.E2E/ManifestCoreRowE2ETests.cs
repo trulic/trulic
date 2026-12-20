@@ -106,13 +106,13 @@ public class ManifestCoreRowE2ETests
 
               verify "records" {
                 () == Box { R: 1, N: Inc(9223372036854775807) }
-                () is not Box { R: 1, N: Inc(9223372036854775807) }
+                () != Box { R: 1, N: Inc(9223372036854775807) }
                 () == Box { R: 1, N: HelperRefuses(-1) }
-                () is not Box { R: 1, N: HelperRefuses(-1) }
+                () != Box { R: 1, N: HelperRefuses(-1) }
                 () == Box { R: -1, N: 0 }
-                () is not Box { R: -1, N: 0 }
+                () != Box { R: -1, N: 0 }
                 () == Box { R: match 1 { 1 => -1, _ => 1 }, N: 0 }
-                () is not Box { R: match 1 { 1 => -1, _ => 1 }, N: 0 }
+                () != Box { R: match 1 { 1 => -1, _ => 1 }, N: 0 }
                 () == Box { R: 1, N: true ? 0 : Inc(9223372036854775807) }
                 () == Box { R: 1, N: 0 }
               }
@@ -138,7 +138,7 @@ public class ManifestCoreRowE2ETests
 
     /// <summary>
     /// A check refuses the expected value only where the row builds it: a record's own check and a check nested under
-    /// the alias the expected value enters refuse it, so <c>==</c> fails and <c>is not</c> passes. A call the value
+    /// the alias the expected value enters refuse it, so <c>==</c> fails and <c>!=</c> passes. A call the value
     /// reads, the checks of its arguments included, is no part of the construction: its refusal leaves the row
     /// unverified, also when a <c>match</c> that otherwise builds a checked value selects it, with or without a binding.
     /// </summary>
@@ -193,7 +193,7 @@ public class ManifestCoreRowE2ETests
 
               verify "record check" {
                 () == Checked { N: -1 }
-                () is not Checked { N: -1 }
+                () != Checked { N: -1 }
               }
             }
 
@@ -203,7 +203,7 @@ public class ManifestCoreRowE2ETests
 
               verify "nested under an alias" {
                 () == Box { R: -1, N: 0 }
-                () is not Box { R: -1, N: 0 }
+                () != Box { R: -1, N: 0 }
               }
             }
 
@@ -213,9 +213,9 @@ public class ManifestCoreRowE2ETests
 
               verify "calls" {
                 () == Box { R: 1, N: Read(-1) }
-                () is not Box { R: 1, N: Read(-1) }
-                () is not Box { R: match 1 { 1 => HelperRefuses(-1), _ => -1 }, N: 0 }
-                () is not Box { R: match Some(-1) { Some(n) => HelperRefuses(n), None => -1 }, N: 0 }
+                () != Box { R: 1, N: Read(-1) }
+                () != Box { R: match 1 { 1 => HelperRefuses(-1), _ => -1 }, N: 0 }
+                () != Box { R: match Some(-1) { Some(n) => HelperRefuses(n), None => -1 }, N: 0 }
               }
             }
 
@@ -225,8 +225,8 @@ public class ManifestCoreRowE2ETests
 
               verify "nested update" {
                 () == MakeOuter() with { C.N: -1 }
-                () is not MakeOuter() with { C.N: -1 }
-                () is not MakeOuter() with { C.N: Read(-1) }
+                () != MakeOuter() with { C.N: -1 }
+                () != MakeOuter() with { C.N: Read(-1) }
               }
             }
             """;

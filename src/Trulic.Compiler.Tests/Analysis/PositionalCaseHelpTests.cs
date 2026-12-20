@@ -38,11 +38,11 @@ public class PositionalCaseHelpTests
             Pay(n: Second, extra: Integer): Draft => Paid
 
             verify "lifecycle" {
-              Pay(Draft, First.Item { A: 1, B: 2 }) is Paid
+              Pay(Draft, First.Item { A: 1, B: 2 }) == Paid
             }
 
             verify "lifecycle with extra" {
-              Pay(Draft, Second.Item { {{X}}: 1, {{Y}}: 2 }, 0) is Paid
+              Pay(Draft, Second.Item { {{X}}: 1, {{Y}}: 2 }, 0) == Paid
             }
           }
         }
@@ -98,7 +98,6 @@ public class PositionalCaseHelpTests
     [InlineData("rejects", "Rect(1, 2)", "Rect { W: 1, H: 2 }")]
     [InlineData("rejects head", "Bad(1, 2)", "Bad { W: 1, H: 2 }")]
     [InlineData("decorating clause", "OrderError.Wrong(amount, Total)", "OrderError.Wrong { Got: amount, Want: Total }")]
-    [InlineData("tagged", "Rect(1, 2)", "Rect { W: 1, H: 2 }")]
     [InlineData("type arguments", "Rect(Pair<Integer, String> { A: n, B: \"x\" }, n)", "Rect { W: Pair<Integer, String> { A: n, B: \"x\" }, H: n }")]
     public void ABarePositionalCaseInAPatternOrClaim_GetsTheLiteral(string position, string value, string record)
     {
@@ -199,7 +198,7 @@ public class PositionalCaseHelpTests
                     Pay: Draft => Paid
 
                     verify "lifecycle" {
-                      Pay(Draft) is Paid
+                      Pay(Draft) == Paid
                     }
                   }
                 }
@@ -216,27 +215,6 @@ public class PositionalCaseHelpTests
                   transitions on Status {
                     Pay(amount: Integer)
                       check amount == Total rejects OrderError.Wrong(amount, Total)
-                  }
-                }
-                """,
-            "tagged" => """
-                module Test
-
-                union Fig {
-                  Rect(W: Integer, H: Integer)
-                  Dot
-                }
-
-                tag Marked {
-                  Ok: Boolean
-                }
-
-                pure F(n: Integer): Integer
-                {
-                  return n
-
-                  verify "tagged" {
-                    (1) is 1 tagged [@Marked(Ok: Rect(1, 2) == Fig.Dot)]
                   }
                 }
                 """,

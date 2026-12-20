@@ -68,9 +68,7 @@ error SecurityError {
 pure ExtractEmailDomain(email: @PII Email): Option<String> {
   return email.split("@").get(1)
 
-  verify "Extract domain keeps PII tag" {
-    ("alice@example.com") is Some("example.com") tagged [@PII]
-  }
+  verify "Extract domain returns the domain" { ("alice@example.com") == Some("example.com") }
 }
 
 // -----------------------------------------------------------------------------
@@ -86,15 +84,13 @@ pure ExtractEmailDomain(email: @PII Email): Option<String> {
 pure RedactEmail(_email: @PII Email): @Public String {
   return "***"
 
-  verify "Redaction declassifies" fulfills("PRIV-14") {
-    ("alice@example.com") is "***" not tagged [@PII]
-  }
+  verify "Redaction masks the email" fulfills("PRIV-14") { ("alice@example.com") == "***" }
 }
 
 pure RedactName(_name: @PII String): @Public String {
   return "Member"
 
-  verify "Name redaction declassifies" { ("Alice Smith") is "Member" not tagged [@PII] }
+  verify "Name redaction returns a placeholder" { ("Alice Smith") == "Member" }
 }
 
 pure SanitizeForPublic(user: User): PublicProfile

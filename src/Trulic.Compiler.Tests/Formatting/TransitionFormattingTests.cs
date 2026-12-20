@@ -113,8 +113,8 @@ public class TransitionFormattingTests
                 }
 
                 verify "rows" {
-                  [Ev.Ping] is B
-                  [Ev.Ping] from B is B
+                  [Ev.Ping] == B
+                  [Ev.Ping] from B == B
                 }
               }
             }

@@ -28,8 +28,6 @@ public class SmtEncoderTests
     [Theory]
     [InlineData("== n emits [Event.Done]", ProofDischargeEngine.Outcome.Refused)]
     [InlineData("== n emits []", ProofDischargeEngine.Outcome.Refused)]
-    [InlineData("is n tagged [@PII]", ProofDischargeEngine.Outcome.Refused)]
-    [InlineData("is n not tagged [@PII]", ProofDischargeEngine.Outcome.Refused)]
     [InlineData("== n", ProofDischargeEngine.Outcome.Verified)]
     public void EveryExpectation_MustBeEncoded(string clause, ProofDischargeEngine.Outcome expected)
     {

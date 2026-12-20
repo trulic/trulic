@@ -20,7 +20,7 @@ _Implemented by: `Security.impl.cs`_
 > A hash and a tag have a FIXED length, so each one returns the alias
 > Standard.Digests states it in; inputs stay Bytes.
 
-**Evidence in this build** · source `0f83d92ff15a`
+**Evidence in this build** · source `0f7aa9f75291`
 
 - **Build:** passed
 - **Examples:** 21 passed ([Sha256](Standard.Security.md#/declarations/function/536861323536) 2, [Sha512](Standard.Security.md#/declarations/function/536861353132) 2, [HmacSha256](Standard.Security.md#/declarations/function/486d6163536861323536) 1, [HmacSha512](Standard.Security.md#/declarations/function/486d6163536861353132) 1, [Pbkdf2](Standard.Security.md#/declarations/function/50626b646632) 4, [Pbkdf2Bytes](Standard.Security.md#/declarations/function/50626b6466324279746573) 4, [VerifyPbkdf2Bytes](Standard.Security.md#/declarations/function/56657269667950626b6466324279746573) 2, [Crc32](Standard.Security.md#/declarations/function/4372633332) 1, [Md5](Standard.Security.md#/declarations/function/4d6435) 2, [Sha1](Standard.Security.md#/declarations/function/53686131) 2)
@@ -124,7 +124,9 @@ derivations, not a recommendation; prefer current OWASP guidance
   - <a id="/functions/Pbkdf2/verify/1/row/2"></a>`("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)` == "yl9A+WYl/cdMJk4k+cR0duy2+ZSMyis0deswmxZS3+rk9Ecyq2xm8D+bQC3D7yI7xjK0wPjLVr+oqCeyKE9Gpw==" _[verified]_ — execution unknown
 - **parameter floors reject** _[verified]_ — listed examples checked
   - <a id="/functions/Pbkdf2/verify/2/row/1"></a>`("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } _[verified]_ — execution unknown
+    - checks `rejection` (member), `rejection.ActualLength`, `rejection.MinimumLength`
   - <a id="/functions/Pbkdf2/verify/2/row/2"></a>`("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 } _[verified]_ — execution unknown
+    - checks `rejection` (member), `rejection.Actual`, `rejection.Minimum`
 
 **Evidence:** no decision · CC 1
 
@@ -159,7 +161,9 @@ Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
   - <a id="/functions/Pbkdf2Bytes/verify/1/row/2"></a>`("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)` == Bytes.FromHex("ca5f40f96625fdc74c264e24f9c47476ecb6f9948cca2b3475eb309b1652dfeae4f44732ab6c66f03f9b402dc3ef223bc632b4c0f8cb56bfa8a827b2284f46a7") _[verified]_ — execution unknown
 - **parameter floors reject** _[verified]_ — listed examples checked
   - <a id="/functions/Pbkdf2Bytes/verify/2/row/1"></a>`("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } _[verified]_ — execution unknown
+    - checks `rejection` (member), `rejection.ActualLength`, `rejection.MinimumLength`
   - <a id="/functions/Pbkdf2Bytes/verify/2/row/2"></a>`("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 } _[verified]_ — execution unknown
+    - checks `rejection` (member), `rejection.Actual`, `rejection.Minimum`
 
 **Evidence:** no decision · CC 1
 

@@ -241,19 +241,14 @@ public class EndToEndTests
     }
 
     [Fact]
-    public void Governance_RedactEmail_ParsesReturnTagsAndNotTaggedVerify()
+    public void Governance_RedactEmail_ParsesReturnTag()
     {
-        // #117: return-type tag annotations and negated tag expectations
-        // survive the full parse of a real example file.
+        // #117: a return-type tag survives the full parse of a real example file.
         var module = TrulicParser.Parse(LoadExample("Governance.trulic"));
         var redact = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "RedactEmail");
 
         var returnTag = Assert.Single(redact.ReturnTags);
         Assert.Equal("Public", returnTag.Name);
-
-        var expectation = redact.VerifyBlocks.Single().Assertions.Single().Expected!;
-        Assert.True(expectation.NotTagged);
-        Assert.Equal("PII", Assert.Single(expectation.TaggedWith!).Name);
     }
 
     [Fact]
@@ -290,8 +285,6 @@ public class EndToEndTests
 
         Assert.DoesNotContain(result.Diagnostics, d =>
             d.Code == Diagnostics.DiagnosticCodes.TagPropagationViolation);
-        Assert.DoesNotContain(result.Diagnostics, d =>
-            d.Code == Diagnostics.DiagnosticCodes.TagAssertionImpossible);
     }
 
     // =========================================================================

@@ -119,7 +119,7 @@ public class SyntaxViewTests
 
               verify "rows" {
                 (1, b: 2) == 3
-                it(a: 1, b: 2) is not 4
+                it(a: 1, b: 2) != 4
                 (0, 0) >= 0
               }
             }
@@ -129,7 +129,7 @@ public class SyntaxViewTests
         Assert.Equal(["1", "b: 2"], rows[0].Inputs.Select(i => i.ToString()));
         Assert.Equal(["b"], Assert.IsType<FieldAssignmentSyntax>(rows[0].Inputs[1]).Path);
         Assert.Equal(("==", "3", false), (rows[0].Expected!.ComparisonOp, rows[0].Expected!.EqualityValue!.ToString(), rows[0].SubjectExplicit));
-        Assert.Equal(("!=", true, true), (rows[1].Expected!.ComparisonOp, rows[1].Expected!.SpelledIs, rows[1].SubjectExplicit));
+        Assert.Equal(("!=", true), (rows[1].Expected!.ComparisonOp, rows[1].SubjectExplicit));
         Assert.Equal((">=", "0"), (rows[2].Expected!.ComparisonOp, rows[2].Expected!.EqualityValue!.ToString()));
     }
 
@@ -492,7 +492,7 @@ public class SyntaxViewTests
                 }
                 never Done => Draft because "final"
                 verify "go" {
-                  Publish((Draft)) is Live
+                  Publish((Draft)) == Live
                 }
               }
             }
@@ -704,7 +704,7 @@ public class SyntaxViewTests
             "pure Unbox(b: Box<Integer>): Integer {\n  return match b {\n    Box<Integer> x => 1,\n    Box<Integer> whole { Value: v } => v,\n    _ => 0,\n  }\n}\n",
             "pure City(o: Order): String {\n  return match o {\n    Order { Home.City: c, Home.Zip: z } => c,\n  }\n}\n",
             "pure Same(o: Order): Order\n{\n  return o\n\n  verify \"nested\" {\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is { Home: { City: \"Oslo\", Zip: > \"0\" && < \"9\" } }\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is not Order { Items: [], Home: Address { City: \"Rome\", Zip: \"1\" } }\n  }\n}\n",
-            "union S {\n  A\n  B\n\n  transitions {\n    init A\n    Ev {\n      Ping: A => B when true\n      Ping: _ => unchanged\n    }\n\n    verify \"rows\" {\n      [Ev.Ping] from B is B\n    }\n  }\n}\n",
+            "union S {\n  A\n  B\n\n  transitions {\n    init A\n    Ev {\n      Ping: A => B when true\n      Ping: _ => unchanged\n    }\n\n    verify \"rows\" {\n      [Ev.Ping] from B == B\n    }\n  }\n}\n",
             "union T {\n  A\n  B\n\n  transitions {\n    Go: A => B\n    forbidden {\n      B => A because \"one way\"\n    }\n  }\n}\n",
 
             // Parentheses on the left edge: the Ast starts some constructs at their `(` and some inside it.

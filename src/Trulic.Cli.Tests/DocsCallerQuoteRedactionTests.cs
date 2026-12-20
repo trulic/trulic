@@ -47,8 +47,8 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
 
           verify "token" {
             (1) == 7919002
-            (2) is 7919003
-            (3) is not 4
+            (2) == 7919003
+            (3) != 4
           }
         }
 
@@ -130,8 +130,8 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
     [
         ("Step", [
             "Step(1) → 2 (via Token \"token\": (1) == [redacted])",
-            "Step(2) → 3 (via Token \"token\": (2) is [redacted])",
-            "Step(3) → 4 (via Token \"token\": (3) is not [redacted])",
+            "Step(2) → 3 (via Token \"token\": (2) == [redacted])",
+            "Step(3) → 4 (via Token \"token\": (3) != [redacted])",
         ]),
         ("Clamp", [
             "Clamp(500) → 100 (via Vaulted \"vaulted\": (500) == [redacted])",
@@ -181,7 +181,7 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
         Assert.Equal(Expected.Sum(e => e.Quotes.Length), functions.Sum(f => f["callers"]?["quotes"]?.AsArray().Count ?? 0));
 
         // The caller's own rows read the same, so the quote matches its page.
-        foreach (var row in new[] { "`1` == [redacted]", "`2` is [redacted]", "`3` is not [redacted]", "`500` == [redacted]", "`1000` == [redacted]",
+        foreach (var row in new[] { "`1` == [redacted]", "`2` == [redacted]", "`3` != [redacted]", "`500` == [redacted]", "`1000` == [redacted]",
                      "`9000` rejects GateError.TooBig(4242)", "`1` is { N: [redacted], [redacted] }", "`1` == 777003", "`1` == 333004" })
             Assert.Single(Regex.Matches(markdown, "^  - (<a id=\"[^\"]+\"></a>)?" + Regex.Escape(row) + @" _\[verified\]_ — (returned a value|rejected|execution unknown)\n", RegexOptions.Multiline));
 

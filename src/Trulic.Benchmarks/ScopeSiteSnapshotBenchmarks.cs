@@ -178,7 +178,7 @@ public class ScopeSiteSnapshotBenchmarks
                     { Kind: LiteralKind.Integer } input || input.Value != row.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 || assertion.SubjectExplicit || assertion.Expectation is not
                     { Equality: { } rawExpected, Comparison: "==",
-                      PatternItems: null, Rejects: null, Emits: null, TaggedWith: null }
+                      PatternItems: null, Rejects: null, Emits: null }
                 || HirBinder.Unwrap(rawExpected) is not BoundLiteral { Kind: LiteralKind.Integer } expected
                 || expected.Value != (row == 0 ? zeroResult : oneResult).ToString(System.Globalization.CultureInfo.InvariantCulture))
                 throw new InvalidOperationException("Whole-walk benchmark arithmetic rows changed.");

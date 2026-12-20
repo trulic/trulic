@@ -9,7 +9,7 @@ _Project: `examples`_
 > An order's amount due is its total less a discount, and an unpaid draft
 > is overdue once the supplied clock passes its due date.
 
-**Evidence in this build** · source `0f83d92ff15a`
+**Evidence in this build** · source `0f7aa9f75291`
 
 - **Build:** passed
 - **Examples:** 16 passed ([AmountDue](Commerce.Orders.md#/declarations/function/416d6f756e74447565) 2, [IsOverdue](Commerce.Orders.md#/declarations/function/49734f766572647565) 4, [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) 2, [Rate](Commerce.Orders.md#/declarations/alias/52617465) 3, [Order](Commerce.Orders.md#/declarations/entity/4f72646572) 5)
@@ -224,10 +224,13 @@ flowchart LR
 
 - **lifecycle** _[verified]_ — listed examples checked
   - <a id="/entities/Order/verify/1/row/1"></a>`Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order` _(starts in `init`)_ _[verified]_ — returned a value
+    - checks `result.Status`
   - <a id="/entities/Order/verify/1/row/2"></a>`Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order` _(starts in `init`)_ _[verified]_ — rejected
   - <a id="/entities/Order/verify/1/row/3"></a>`Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order` _(assumed start)_ _[verified]_ — returned a value
+    - checks `result.Status`
   - `Ship(Order.Draft)` is not allowed on `Order.Draft` _(starts in `init`)_ _[verified]_ — rejected
   - <a id="/entities/Order/verify/1/row/5"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_ _[verified]_ — returned a value
+    - checks `result.Status`
 
 **Evidence:**
 

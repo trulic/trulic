@@ -3136,7 +3136,7 @@ argument is a slot where §3.12 gives its type (a list's element in `contains`),
 and a `fold` seed fills the position the fold's result fills. Two more positions
 take the union of the other side: an operand of `==` or `!=` whose other
 operand's declared type is a union, and the expected side of a verify row
-(`== value`, `is value`, `is { Field: value }`, a `rejects` payload). A `forall`
+(`== value`, `is { Field: value }`, a `rejects` payload). A `forall`
 row reads the same slots in the scope its `forall` binds. The
 compiler writes the union in, so `return Nothing` in a function that returns
 `Holder` is `return Holder.Nothing`. With no slot, the one visible union that
@@ -3445,8 +3445,8 @@ a `Payment`, which the alias then checks, so `Payment.Card(card)` fills it
 and `card` alone is **`TRULIC2147`**.
 
 An executable function verify row gives its whole expected value the
-function's result slot. If `Make` returns `Payment`, both `() == Card { … }`
-and `() is Card { … }` use the same case conversion as `return card`.
+function's result slot. If `Make` returns `Payment`, `() == Card { … }`
+uses the same case conversion as `return card`.
 The row compares the resulting union values, including their case and payload.
 
 ```trulic emit
@@ -3744,7 +3744,7 @@ A block takes two kinds of input. A **command** is a named transition, and a sta
 | Coverage | partial: a state it lists no arrow from refuses it (`NotAllowed`) | total: every state takes every variant, and a state that does not is `TRULIC2029` |
 | Refusal | a `check … rejects E.Member`, or a state with no arrow | only its own `check … rejects E.Member` |
 | Host API | `Pay(state, amount)`, `CanPay`, the `Command` union and `Apply(state, command)` | `Apply(state, event)` and `Replay(events)` over the fact's union |
-| Rows | `Pay(Draft, 10) is Paid` | `[PaymentEvent.Captured(10)] is Paid`, folded from the seed |
+| Rows | `Pay(Draft, 10) == Paid` | `[PaymentEvent.Captured(10)] == Paid`, folded from the seed |
 
 **A union machine**
 
@@ -3841,9 +3841,9 @@ union OrderStatus {
     Ship: Paid => Shipped
 
     verify "lifecycle" {
-      Pay(Draft, 7) is Paid
+      Pay(Draft, 7) == Paid
       Pay(Draft, 0) rejects OrderError.BadReference
-      Ship(Paid) is Shipped
+      Ship(Paid) == Shipped
     }
   }
 }
@@ -3923,7 +3923,7 @@ The rules of a fact:
 3. **Rejection**: a fact is refused only through its own `check … rejects Err.Member`, which opts its group into `Err`: `Apply` and `Replay` then return a `Result` whose error is `Err`, and a fact with no check is never refused. A check may instead reject with a value, as a command's may ("Qualified names"): a field's member (`rejects Kind.Bad` beside a field `Kind` whose `Bad` holds a `Fault`), a member of the fact's binding (`rejects e.Bad` under `Hit e`), a field itself, or a payload field the head binds (`rejects w` under `Hit(w)`). The value's type decides the error, through any alias chain and in the module that declares it, whatever else is named like the head, and the generated code spells it from that module. A value of a built-in error is `TRULIC2059`, and a value of any other type that is no declared error is `TRULIC2103`. A bare member that no value binds names no error and is `TRULIC2095`. The group's error is the one its first check rejects with, and the other checks reject into it: a member of another error is `TRULIC3004`, and so is a value of another error. `Replay` stops at the first rejection and returns it.
 4. **Names**: a variant the union does not declare is `TRULIC2006` (a type case is named by its type; see "Type cases" below), and a fact named like a command of the block is `TRULIC2003`: one is refused where it is not allowed and the other never is. A fact never leaves `init`.
 5. **Graph**: fact arrows are arrows of the graph. `never` and `never ever` see them, and reachability walks them. The arrows of a variant are read top down across every member that names it, so an arrow an earlier unguarded arrow takes first from a state is never taken from there: it is a `TRULIC2049` warning, as a command's is, `Apply` has no arm for it, and the diagram, the fact table and `docs.json` leave it out. A `_` arrow is never taken only when the arrows above it take every state. A fact's guarded chain gets the proof a command's does (see "The proof answers the guards" under Guarded arrows): from each state it leaves, each arrow is taken for some input the arrows above it do not take, where the input is the host's fields and the names the fact's head and the arrow's source bind; a shadowed arrow is a Failed claim, the field-machine assumptions hold, and a guard the solver does not encode leaves the chain uncertified, named once under `TRULIC3006` at the fact and marked "(uncertified)" in the fact table. A fact is never refused, so there is no `otherwise` to reach.
-6. **Rows**: a row of facts folds a sequence from the block's seed, `[LockResult.Locked(7)] == AwaitingHotel(7)`, and a row whose fact rejects reads `rejects Err.Member`. The seed is a union block's `init State`, or a shape's `init { … }` record; a row in a block with no seed is `TRULIC2006`. A row may name the state it folds from instead, `[Ev.Refund] from Paid is Refunded`, with any of `is`, `==` and `rejects`: a union block's row starts in that state, seed or not, and a field machine's starts from its `init { … }` record with the governed field set to it. The state is one of the block's union (`TRULIC2002` names one it does not declare). It is a value of that union, as a transition row's state is, so a value of another type there is refused as it is at a transition row's state, the host's own record (`from Desk { … }` on a block `on Spot`) among them. A row's expected value is a value of its result in the same way, for a row of facts and a row that calls a transition alike: `== value` is one of the union on a union's block and of the record on a field machine, a decorating block or a whole record (never the governed field's type alone), and each field an `is { … }` pattern names takes that field's type. A whole record is its one state, so `from` there is `TRULIC2006`.
+6. **Rows**: a row of facts folds a sequence from the block's seed, `[LockResult.Locked(7)] == AwaitingHotel(7)`, and a row whose fact rejects reads `rejects Err.Member`. The seed is a union block's `init State`, or a shape's `init { … }` record; a row in a block with no seed is `TRULIC2006`. A row may name the state it folds from instead, `[Ev.Refund] from Paid == Refunded`, with any of `==`, `is { … }` and `rejects`: a union block's row starts in that state, seed or not, and a field machine's starts from its `init { … }` record with the governed field set to it. The state is one of the block's union (`TRULIC2002` names one it does not declare). It is a value of that union, as a transition row's state is, so a value of another type there is refused as it is at a transition row's state, the host's own record (`from Desk { … }` on a block `on Spot`) among them. A row's expected value is a value of its result in the same way, for a row of facts and a row that calls a transition alike: `== value` is one of the union on a union's block and of the record on a field machine, a decorating block or a whole record (never the governed field's type alone), and each field an `is { … }` pattern names takes that field's type. A whole record is its one state, so `from` there is `TRULIC2006`.
 7. **Obligations**: facts use the [outcome-owner rule](#outcome-owners-and-entry-domains). A sequence credits every arm it reaches before a rejection stops the fold.
 
 **Type cases**
@@ -4086,7 +4086,7 @@ union DeletionStatus {
 6. **Updates**: on a field machine, `with { … }` lists the other fields the arrow updates. An empty `with { }` is refused; leave the clause out. A union's own block has no fields, so a `with` there is `TRULIC2010`; put the data in the target state's payload.
 7. **Validation**: `check … rejects` adds a business rule to an arrow. The rejection type must be a declared `error` union (`TRULIC2103`; a built-in error is `TRULIC2059`), and one block rejects with one union (`TRULIC2056`). A `check` or an `otherwise` that rejects with a value, such as a field's member, rejects with the value's type ("Qualified names"): a value of another type is `TRULIC2103` at the rejection, and the value's error counts toward the one union, in a decorating block's clause and in the union's block a decorating block takes over. A target whose union names nothing in scope is `TRULIC2001`. An `error` cannot declare type parameters, so the channel is free of them.
 8. **The channel**: each block owns its rejection channel, `TransitionRejection<State, E>`. It has two members: `NotAllowed(State, Command)`, the refusal of a state the transition lists no arrow from, and `Rejected(E)`, the member a `check … rejects` clause or an `otherwise rejects` names. `E` is the author's error union, unchanged: nothing is added to it. A block with neither a `check … rejects` clause nor an `otherwise rejects` has `E = NoRejection`, so it refuses only with `NotAllowed`. A verify row asserts the refusal by name, `Approve(Draft) rejects NotAllowed`, and the docs read "`Approve` is not allowed while `Draft`". A row that names a member of an `error` the block does not reject with is `TRULIC3004`. The name `NotAllowed` is the block's, so an `E` that declares a member of that name declares it twice (`TRULIC2003`).
-9. **Verify blocks**: a block declares any number of named `verify` blocks. On a union machine the row subject is a bare state of that union (`Submit(Draft)`), and a bare state on the right of `is` or `==` names a state of the same union. On a field machine the subject is an example of the record. A row passes the state (none for a creation transition), one argument for each parameter, then optional labelled capabilities (§6.1.2). A wrong argument count gives `TRULIC2128`. For an overloaded transition, the state and parameters select the overload. For migration, an exact positional count takes precedence over a match with trailing capabilities. An ambiguous count selects neither overload. A verify row of a generic union's block runs the instantiation its values pin, by the inference a construction has (§3.15): in `Fill(Empty, 1) is Full(1)` over `union Box<T>` the `1` passed at `v: T` makes `T` an `Integer`, so the state and the expected value are `Box<Integer>`, and the host calls `BoxTransitions.Fill<long>(…)`. A value at a slot built over `T` pins it as well (`[1]` at `xs: List<T>`), a creation transition's argument does (`MakeWith(1) is Full(1)` calls `BoxTransitions.MakeWith<long>(1)`), and so does a state whose payload holds a value (`Fill(Full(3), 4)`, `Reset(Full { V: 2 })`). A payload the pinned instance does not hold (`Fill(Empty, 1) is Full("x")`) is `TRULIC2115`. A row that nothing pins, such as `Make() is Empty` for a creation transition with no parameter or `Reset(Empty) is Empty` from a state with no payload, is `TRULIC2145` at the row, naming each parameter still unpinned, and a bare state that only the row could pin adds nothing beside it; pass a value of that parameter to fix it.
+9. **Verify blocks**: a block declares any number of named `verify` blocks. On a union machine the row subject is a bare state of that union (`Submit(Draft)`), and a bare state on the right of `==` names a state of the same union. On a field machine the subject is an example of the record. A row passes the state (none for a creation transition), one argument for each parameter, then optional labelled capabilities (§6.1.2). A wrong argument count gives `TRULIC2128`. For an overloaded transition, the state and parameters select the overload. For migration, an exact positional count takes precedence over a match with trailing capabilities. An ambiguous count selects neither overload. A verify row of a generic union's block runs the instantiation its values pin, by the inference a construction has (§3.15): in `Fill(Empty, 1) == Full(1)` over `union Box<T>` the `1` passed at `v: T` makes `T` an `Integer`, so the state and the expected value are `Box<Integer>`, and the host calls `BoxTransitions.Fill<long>(…)`. A value at a slot built over `T` pins it as well (`[1]` at `xs: List<T>`), a creation transition's argument does (`MakeWith(1) == Full(1)` calls `BoxTransitions.MakeWith<long>(1)`), and so does a state whose payload holds a value (`Fill(Full(3), 4)`, `Reset(Full { V: 2 })`). A payload the pinned instance does not hold (`Fill(Empty, 1) == Full("x")`) is `TRULIC2115`. A row that nothing pins, such as `Make() == Empty` for a creation transition with no parameter or `Reset(Empty) == Empty` from a state with no payload, is `TRULIC2145` at the row, naming each parameter still unpinned, and a bare state that only the row could pin adds nothing beside it; pass a value of that parameter to fix it.
 10. **Reserved Names**: the generated entry method reads members off two types. It reaches the state machine through the state type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
 
     A transition that takes an existing state reserves `self` for that state. `TRULIC2192` points to a parameter named `self` and asks you to rename it. A creation transition takes no state, and its parameter named `self` is refused all the same, as any binder named `self` is (`TRULIC2197`, §2.3).
@@ -8670,7 +8670,7 @@ The `verify` block states concrete success and rejection cases. The following
 function forms use the function's return and rejection contract; alias
 construction follows [§6.1.4](#614-alias-construction-verification).
 
-- A success row checks the returned value.
+- A success row checks the returned value with a comparison (§6.1.1) or a pattern (§6.3). It can then check the events the call emits, `emits [...]` (§7.5).
 - A `rejects` row checks the rejection member and any payload the row specifies (§6.1.3).
 - **Optional Description**: Provide a descriptive name for the verification block
 
@@ -8747,6 +8747,25 @@ That ordering compares an `Integer` with a `Boolean`, so analysis reports
 `TRULIC2116`. These diagnostics follow from the operand type mismatch. A
 Boolean comparand may legally contain `&&` or `||` when the outer comparison's
 operand types agree.
+
+`is v` and `is not v` are retired spellings of `== v` and `!= v`, and they are
+**`TRULIC2220`**. `trulic compile fix` and the editor write `==` or `!=`. `is`
+starts a pattern (§6.3).
+
+An entity compares by its identity fields ([ADR-0021](adr/0021-sameness-is-entity-identity.md)), so an expected value
+that writes another field of an entity does not check that field. The
+compiler follows the compared value through a `with` and its base, each
+result of a `?:`, a `match` or a `table`, a list, an `Option`, a case payload,
+an event and a rejection payload. A field that the row writes there and
+does not compare is **`TRULIC2222`**. A condition or a call argument in the
+expected value is not compared, so the compiler does not report it. To check
+the field, name it in a pattern, `is { Paid: true }`, or read it through
+`it(…)` in a predicate (§6.3.1). To compare by identity on purpose, name an
+example of the entity, or check only its identity fields in a pattern. A
+pattern does not reach into an event or a rejection payload yet. For a `==` row whose expected
+value constructs the function's own entity result and writes every identity
+field, the editor offers an opt-in action that writes `is { … }` with the
+same fields.
 
 Separate rows assert separate obligations, and all rows must hold. A `where`
 clause restricts the input domain of a `verify … forall` (§6.9.1). Neither
@@ -9670,7 +9689,7 @@ verify "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <con
 - The optional `fulfills(...)` clause links the claim to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "verification"`, as a `verify` block's do.
 - `<op>` is one of `==`, `!=`, `<`, `<=`, `>`, `>=`. The ordering forms are also accepted in `verify` rows without `forall` (§6.1.1); a `forall` block additionally accepts `forall`-bound names in `<args>` so the same row is answered over a domain rather than a single tuple.
 - A `rejects` row inside a `forall` block is a parse error: a universal claim states a value, not a rejection. A rejection belongs in a `verify` block without `forall` (§6.1.3).
-- The solver and the sampler refuse a `forall` row with `emits`, `tagged` or `not tagged`. Use a concrete `verify` row to check those expectations.
+- The solver and the sampler refuse a `forall` row with `emits`. Use a concrete `verify` row to check events.
 - Each label names one verification entry, so labels that name the same entry are an error, **`TRULIC2156`**. A label is unique within its declaration: a function (with or without `forall`), a type alias, or a shape's, entity's or union's transitions (its rows of facts among them). Labels that differ only where the entry name drops them also name the same entry: a `forall` entry turns every character that is not a letter or digit into `_` (`a-b` and `a b` are both `forall_F_a_b`), a `verify` entry drops punctuation (`a-b` and `ab` are both `F_ab`) and numbers the rows of a block with more than one row (`x` and `x Case1` share `F_x_Case1`), and the owner and label join with `_` (`c` on `A_b` and `b c` on `A` are both `A_b_c`). The message names both labels. The same label on two declarations is fine when the entries differ.
 
 ### 6.9.2 Discharge
@@ -10336,7 +10355,11 @@ verify "Order Submission" {
   verdict. All three are **TRULIC2070**, in the same words a `rejects` payload
   draws them (§6.1.3)
 - **Empty Events**: `emits []` asserts no events were emitted
-- **Combined Assertions**: Test both return value and events in a single assertion
+- **Combined Assertions**: a success row checks its result with `==`, another
+  comparison or `is { … }`, then its events with `emits [...]`. The row fails
+  when an event is missing, extra, out of order, of another case or has
+  another payload. A row with no `emits` does not check events, and the guide
+  says so for a function that emits
 
 ## 7.6 Tooling Strategy (Proposed)
 
@@ -10671,33 +10694,30 @@ pure Caller(input: @PII String): @Public String {
 
 ## 9.4 Governance Verification
 
-Use `is ... tagged [@Tag]` in verify blocks to test tag propagation:
+A tag is static information. A run observes values, not the flow of a tag, so
+a verify row does not claim a tag. `tagged [...]` and `not tagged [...]` on a
+row are **`TRULIC2221`**. The guide shows each tag's flow. To have the
+compiler check that a result is clean of a tag, declare a return tag
+(§9.3, `TRULIC2046`), and check the value with `==`:
 
 ```trulic
 tag PII propagates
 tag Public
 type Email: String
 
-pure ExtractDomain(email: @PII Email): Option<String>
-{
-    return email.split("@").get(1)
-
-    verify "PII Propagation" {
-      ("alice@example.com") is Some("example.com") tagged [@PII]
-    }
-}
-
-pure Anonymize(input: @PII String): @Public String
+pure Anonymize(_input: @PII String): @Public String
 {
     return "REDACTED"
 
-    verify "Declassification" {
-      ("sensitive@example.com") is "REDACTED" not tagged [@PII]
+    verify "Anonymize returns a placeholder" {
+      ("sensitive@example.com") == "REDACTED"
     }
 }
 ```
 
-The compiler checks positive assertions against the flow analysis: a `tagged [@X]` claim where `@X` can never flow to the function's output is rejected as `TRULIC2048`. Negative `not tagged [...]` assertions are documentation of intent — the analysis over-approximates, so it can prove absence but never presence.
+The editor removes a tag claim one row at a time, after you choose to. It
+keeps the value check: `is "REDACTED" not tagged [@PII]` becomes
+`== "REDACTED"`. `trulic compile fix` does not remove a tag claim.
 
 ## 9.5 Implementation
 
@@ -10722,7 +10742,17 @@ non-configurable policy:
   A rejection keeps its own field tags. A transition hides protected command
   arguments and writes to protected fields in `init` and `with`. A rejection
   or a transition result also hides each field that receives a protected
-  value. Other fields stay visible. The same rule applies to checks,
+  value. Other fields stay visible. An event that a row expects hides each
+  payload field that an emit of the function fills from a protected value,
+  directly, through a `let` or in a branch. The case, the other fields and a
+  case with no payload stay visible. When the guide hides a field of an
+  event, it also hides each expected field that no emit of the function
+  fills, such as a field of a case that the function does not emit. For
+  calls to functions that emit and for other `emit` positions, the guide
+  checks the whole function. If it receives or reads a protected value, or a
+  called function emits one, the guide hides every payload field of every
+  expected event.
+  The same rule applies to checks,
   caller quotes, search and failed builds. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
   A module constant follows the same rule, and so does a constant whose value
   reads a protected one ([§4.9](#49-module-constants)).

@@ -265,7 +265,9 @@ public sealed class OutcomeObligationTests : IDisposable
             ? $"{(entity ? "entity" : "shape")} Item{(generic ? "<T>" : "")} {{\n {(entity ? "ItemId: Integer\n" : "")} Value: Integer\n {(generic ? "Payload: T\n" : "")} check Value > 0 rejects Bad(\"positive\")\n}}"
             : "type Item: Integer check value > 0 rejects Bad(\"positive\")";
         var construction = record ? $"{type} {{ {(entity ? "ItemId: 1, " : "")}Value: n{(generic ? ", Payload: 1" : "")} }}" : "Item(n)";
-        var expected = record ? $"{type} {{ {(entity ? "ItemId: 1, " : "")}Value: 1{(generic ? ", Payload: 1" : "")} }}" : "Item(1)";
+        // An entity compares by its identity, so its row checks the other fields with a pattern (ADR-0080).
+        var expected = entity ? $"is {{ ItemId: 1, Value: 1{(generic ? ", Payload: 1" : "")} }}"
+            : record ? $"== {type} {{ Value: 1{(generic ? ", Payload: 1" : "")} }}" : "== Item(1)";
         var run = Run($$"""
             module Test.PrivateLanding
             {{declaration}}
@@ -275,7 +277,7 @@ public sealed class OutcomeObligationTests : IDisposable
               return Build(n)
 
               verify "landings" {
-                (1) == {{expected}}
+                (1) {{expected}}
                 (0) rejects Item.Bad
               }
             }

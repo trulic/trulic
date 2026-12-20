@@ -316,7 +316,7 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <body>
 <nav id="sidebar">
 <div class="brand"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path class="lintel" d="M4 15h92L85 29H15zM19 41h62v10H19z"/><path class="pillar" d="M33 29h13v56H33zM54 29h13v56H54z"/></svg><span>Documentation</span></div>
-<div class="revision-meta" data-source-digest="2ddfe4bf14d6c4564e4ff764fae2c7d18952252db2639291578ae5faf144ea52" data-logic-digest="d881cacd3eb39684f1df94d81d34d9bd41ee14d5a16eaf6c9b377cedbe3aeda8">Revision <code>2ddfe4bf14d6</code></div>
+<div class="revision-meta" data-source-digest="aba005e2ad5ff66b11549f8ef8061407039295714c26914a865328b3d1a92cb7" data-logic-digest="d881cacd3eb39684f1df94d81d34d9bd41ee14d5a16eaf6c9b377cedbe3aeda8">Revision <code>aba005e2ad5f</code></div>
 <div class="filter">
 <input id="filter" type="search" placeholder="Find a rule or example" aria-label="Filter declarations" autocomplete="off">
 <span class="help" tabindex="0" title="Search by module, declaration, command, example input, result or requirement id, or by the words of a description, rationale, reason, rule, check, arrow or verification title. @Tag matches declarations that carry the tag. trust: matches declarations with trust entries; trust:sampled names one kind. cap: matches declarations that require host inputs; cap:Moment names one. missing: matches functions with an unmet obligation; missing:Variant names one. Several terms must all match.">?</span>
@@ -448,7 +448,7 @@ governed by the transitions block.</p>
 <ul>
 <li><a id="m-Test.FullCoverage/functions/AnonymizeEmail/verify/1" data-passage="Examples" data-verdict="not run"></a>Author label · <strong>declassified output</strong> <span class="badge not-run">not run</span>
 <ul>
-<li><a id="m-Test.FullCoverage/functions/AnonymizeEmail/verify/1/row/1" data-input="[redacted]" data-result="not run"></a><code>[redacted]</code> is "REDACTED" not tagged [@PII]</li>
+<li><a id="m-Test.FullCoverage/functions/AnonymizeEmail/verify/1/row/1" data-input="[redacted]" data-result="not run"></a><code>[redacted]</code> == "REDACTED"</li>
 </ul>
 </li>
 </ul>
@@ -669,7 +669,11 @@ ReservationToken: [redacted]
 <ul>
 <li><a id="m-Test.FullCoverage/shapes/OrderCount/verify/1" data-passage="Examples" data-verdict="not run"></a>Author label · <strong>counts placements</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-COUNT-001</code>
 <ul>
-<li><a id="m-Test.FullCoverage/shapes/OrderCount/verify/1/row/1" data-input="[OrderEvent.OrderPlaced { OrderId: &quot;aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&quot; }]" data-result="not run"></a><code>[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]</code> is { Total: 1 } <em>(demonstrated sequence)</em></li>
+<li><a id="m-Test.FullCoverage/shapes/OrderCount/verify/1/row/1" data-input="[OrderEvent.OrderPlaced { OrderId: &quot;aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&quot; }]" data-result="not run"></a><code>[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]</code> is { Total: 1 } <em>(demonstrated sequence)</em>
+<ul>
+<li>checks <code>result.Total</code></li>
+</ul>
+</li>
 </ul>
 </li>
 </ul>
@@ -770,7 +774,11 @@ flowchart LR
 <ul>
 <li><a id="m-Test.FullCoverage/entities/Order/verify/1" data-passage="Examples" data-verdict="not run"></a>Author label · <strong>lifecycle</strong> <span class="badge not-run">not run</span> — fulfills <code>SPEC-LIFE-001</code>
 <ul>
-<li><a id="m-Test.FullCoverage/entities/Order/verify/1/row/1" data-input="Confirm(Order.Draft)" data-result="not run"></a><code>Confirm(Order.Draft)</code> is { Status: OrderStatus.Confirmed } — inferred: <code>Confirm(Order.Draft): Order</code> <em>(assumed start)</em></li>
+<li><a id="m-Test.FullCoverage/entities/Order/verify/1/row/1" data-input="Confirm(Order.Draft)" data-result="not run"></a><code>Confirm(Order.Draft)</code> is { Status: OrderStatus.Confirmed } — inferred: <code>Confirm(Order.Draft): Order</code> <em>(assumed start)</em>
+<ul>
+<li>checks <code>result.Status</code></li>
+</ul>
+</li>
 </ul>
 </li>
 </ul>

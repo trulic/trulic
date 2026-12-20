@@ -405,7 +405,7 @@ internal static class TransitionClaimFunctions
                 || call.Arguments.Length != parameters.Count
                 || call.Arguments.Any(a => HirBinder.Unwrap(a) is BoundFieldInit))
                 continue;
-            var none = new BoundExpectation(row.Expectation.Syntax, null, row.Expectation.Comparison, null, null, null, null, false)
+            var none = new BoundExpectation(row.Expectation.Syntax, null, row.Expectation.Comparison, null, null, null)
             { Synthesized = true, SynthesizedAt = row.Location };
             examples.Add(new BoundVerifyRow(row.Syntax, Inputs(call, []), rowSlots, none, false, row.StartsFromState)
             {

@@ -266,6 +266,10 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, VerifyLabelAnalyzer.Analyze(module));
 
         foreach (var module in Targets())
+            if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
+                AddModuleDiagnostics(module.Name, RetiredRowForms.Analyze(syntax).ToList());
+
+        foreach (var module in Targets())
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ValueNameCases(module));
 
         var nameCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
@@ -538,6 +542,7 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(moduleName, hir[moduleIndex].Facts.CallLabelErrors);
             AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.SubjectKeywords(hir[moduleIndex]));
             AddModuleDiagnostics(moduleName, RowVacuityAnalyzer.Analyze(hir[moduleIndex]));
+            AddModuleDiagnostics(moduleName, EntityExpectationAnalyzer.Analyze(hir[moduleIndex]));
             if (HasVerifyOrForallRows(inputs[moduleIndex]))
                 AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.VerifyRowLabels(hir[moduleIndex]));
         }

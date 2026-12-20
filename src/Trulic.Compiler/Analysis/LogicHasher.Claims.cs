@@ -274,8 +274,10 @@ public static partial class LogicHasher
                     OptionalNodes(expectation.PatternItems);
                     Node(expectation.Rejects);
                     OptionalNodes(expectation.Emits);
-                    OptionalNodes(expectation.TaggedWith);
-                    _out.Flag(expectation.NotTagged);
+                    // The retired row tag claim (ADR-0080) wrote an absent list and a false flag here; writing them
+                    // keeps every row and claim hash, and so each proof key and sample seed, of an earlier build.
+                    _out.Absent();
+                    _out.Flag(false);
                     if (expectation.Law is not null)
                         Node(expectation.Law);
                     break;

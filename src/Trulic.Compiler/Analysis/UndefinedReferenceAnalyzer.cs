@@ -198,7 +198,7 @@ public static class UndefinedReferenceAnalyzer
                     }
                     foreach (var verify in fn.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var node in RowNodes(row, wholeRecord: false, includeTags: false))
+                            foreach (var node in RowNodes(row, wholeRecord: false))
                                 yield return new EvaluatedRoot(node, EmptyEntryScope);
                     break;
 
@@ -229,7 +229,7 @@ public static class UndefinedReferenceAnalyzer
                     }
                     foreach (var verify in alias.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var node in RowNodes(row, wholeRecord: false, includeTags: false))
+                            foreach (var node in RowNodes(row, wholeRecord: false))
                                 yield return new EvaluatedRoot(node, EmptyEntryScope);
                     break;
             }
@@ -307,7 +307,7 @@ public static class UndefinedReferenceAnalyzer
 
         foreach (var verify in transitions.Verify)
             foreach (var row in verify.Rows)
-                foreach (var node in RowNodes(row, transitions.WholeRecord, includeTags: false))
+                foreach (var node in RowNodes(row, transitions.WholeRecord))
                     yield return new EvaluatedRoot(node, EmptyEntryScope);
     }
 
@@ -342,40 +342,6 @@ public static class UndefinedReferenceAnalyzer
     {
         foreach (var root in ReferenceRoots(hir))
             yield return root.Node;
-        foreach (var decl in hir.Declarations)
-        {
-            switch (decl)
-            {
-                case BoundFunctionDecl fn:
-                    foreach (var verify in fn.Verify)
-                        foreach (var row in verify.Rows)
-                            if (row.Expectation.TaggedWith is { } tags)
-                                foreach (var node in TagArgNodes(tags))
-                                    yield return node;
-                    break;
-                case BoundTypeAliasDecl alias:
-                    foreach (var verify in alias.Verify)
-                        foreach (var row in verify.Rows)
-                            if (row.Expectation.TaggedWith is { } tags)
-                                foreach (var node in TagArgNodes(tags))
-                                    yield return node;
-                    break;
-                case BoundRecordDecl { Transitions: { } recordTransitions }:
-                    foreach (var verify in recordTransitions.Verify)
-                        foreach (var row in verify.Rows)
-                            if (row.Expectation.TaggedWith is { } tags)
-                                foreach (var node in TagArgNodes(tags))
-                                    yield return node;
-                    break;
-                case BoundUnionDecl { Transitions: { } unionTransitions }:
-                    foreach (var verify in unionTransitions.Verify)
-                        foreach (var row in verify.Rows)
-                            if (row.Expectation.TaggedWith is { } tags)
-                                foreach (var node in TagArgNodes(tags))
-                                    yield return node;
-                    break;
-            }
-        }
         foreach (var node in ClaimRoots(hir, valueReferencesOnly: false))
             yield return node;
     }
@@ -401,14 +367,13 @@ public static class UndefinedReferenceAnalyzer
         if (block.Where is { } where)
             yield return where;
         foreach (var row in block.Rows)
-            foreach (var node in RowNodes(row, wholeRecord, includeTags: true, transitionRows, valueReferencesOnly))
+            foreach (var node in RowNodes(row, wholeRecord, transitionRows, valueReferencesOnly))
                 yield return node;
     }
 
     private static IEnumerable<BoundNode> RowNodes(
         BoundVerifyRow row,
         bool wholeRecord,
-        bool includeTags,
         bool transitionRows = false,
         bool valueReferencesOnly = false)
     {
@@ -449,16 +414,6 @@ public static class UndefinedReferenceAnalyzer
                     yield return predicate;
             }
         }
-        if (includeTags && expected.TaggedWith is { } tags)
-            foreach (var node in TagArgNodes(tags))
-                yield return node;
-    }
-
-    private static IEnumerable<BoundNode> TagArgNodes(ImmutableArray<BoundTag> tags)
-    {
-        foreach (var tag in tags)
-            foreach (var arg in tag.Arguments)
-                yield return arg.Value;
     }
 
     private static IEnumerable<ValueRoot> NonExecutableValueRoots(BoundModule hir)
@@ -473,8 +428,7 @@ public static class UndefinedReferenceAnalyzer
                     var aliasSubject = SynthesizedSubject(hir.Name, alias.Name, alias.Location);
                     foreach (var verify in alias.Verify)
                         foreach (var root in RowValueRoots(
-                            verify.Rows, [], transitionRows: false, wholeRecord: false,
-                            includeTags: false, predicateSubject: aliasSubject))
+                            verify.Rows, [], transitionRows: false, wholeRecord: false, predicateSubject: aliasSubject))
                             yield return root;
                     break;
 
@@ -482,8 +436,7 @@ public static class UndefinedReferenceAnalyzer
                     var successSubject = fn.SuccessType;
                     foreach (var verify in fn.Verify)
                         foreach (var root in RowValueRoots(
-                            verify.Rows, [], transitionRows: false, wholeRecord: false,
-                            includeTags: false, predicateSubject: successSubject))
+                            verify.Rows, [], transitionRows: false, wholeRecord: false, predicateSubject: successSubject))
                             yield return root;
                     break;
 
@@ -493,8 +446,7 @@ public static class UndefinedReferenceAnalyzer
                         var recordSubject = SynthesizedSubject(hir.Name, record.Name, record.Location);
                         foreach (var verify in recordTransitions.Verify)
                             foreach (var root in RowValueRoots(
-                                verify.Rows, [], transitionRows: true, wholeRecord: recordTransitions.WholeRecord,
-                                includeTags: false, predicateSubject: recordSubject))
+                                verify.Rows, [], transitionRows: true, wholeRecord: recordTransitions.WholeRecord, predicateSubject: recordSubject))
                                 yield return root;
                     }
                     foreach (var example in record.Examples)
@@ -506,8 +458,7 @@ public static class UndefinedReferenceAnalyzer
                     var unionSubject = SynthesizedSubject(hir.Name, union.Name, union.Location);
                     foreach (var verify in unionTransitions.Verify)
                         foreach (var root in RowValueRoots(
-                            verify.Rows, [], transitionRows: true, wholeRecord: unionTransitions.WholeRecord,
-                            includeTags: false, predicateSubject: unionSubject))
+                            verify.Rows, [], transitionRows: true, wholeRecord: unionTransitions.WholeRecord, predicateSubject: unionSubject))
                             yield return root;
                     break;
             }
@@ -521,8 +472,7 @@ public static class UndefinedReferenceAnalyzer
             yield return new ValueRoot(where, names);
         var subject = owner.SuccessType;
         foreach (var root in RowValueRoots(
-            block.Rows, names, transitionRows: false, wholeRecord: false,
-            includeTags: true, predicateSubject: subject))
+            block.Rows, names, transitionRows: false, wholeRecord: false, predicateSubject: subject))
             yield return root;
     }
 
@@ -544,8 +494,7 @@ public static class UndefinedReferenceAnalyzer
                 if (block.Where is { } where)
                     yield return new ValueRoot(where, names);
                 foreach (var root in RowValueRoots(
-                    block.Rows, names, transitionRows: true, wholeRecord: transitions.WholeRecord,
-                    includeTags: true, predicateSubject: host))
+                    block.Rows, names, transitionRows: true, wholeRecord: transitions.WholeRecord, predicateSubject: host))
                     yield return root;
             }
         }
@@ -556,7 +505,6 @@ public static class UndefinedReferenceAnalyzer
         IReadOnlyList<string> scopeNames,
         bool transitionRows,
         bool wholeRecord,
-        bool includeTags,
         BoundTypeRef? predicateSubject)
     {
         foreach (var row in rows)
@@ -596,9 +544,6 @@ public static class UndefinedReferenceAnalyzer
                         yield return new ValueRoot(predicate, scopeNames, predicateSubject);
                 }
             }
-            if (includeTags && expected.TaggedWith is { } tags)
-                foreach (var node in TagArgNodes(tags))
-                    yield return new ValueRoot(node, scopeNames);
         }
     }
 

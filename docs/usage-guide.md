@@ -315,8 +315,8 @@ Verification syntax:
 | `(inputs) == value` | Result equals the expected value |
 | `(inputs) is { Field: value }` | Result matches specific fields |
 | `(inputs) rejects ErrorVariant` | Function rejects with this error member, and with the payload the row writes ([reference §6.1.3](language-reference.md#613-rejection-expectations)) |
-| `(inputs) == value emits [...]` | Result equals value and these events were emitted |
-| `(inputs) is value tagged [@Tag]` | Result carries the expected tags |
+| `(inputs) == value emits [...]` | Result equals value, and the call emits exactly these events in this order |
+| `(inputs) is { Field: value } emits [...]` | Result matches the fields, and the call emits exactly these events |
 
 Inputs reference shape examples by name (`Order.Draft`), and can use `with` to create variants inline:
 
@@ -746,20 +746,7 @@ shape User {
 }
 ```
 
-Verify tag propagation in verification blocks:
-
-```trulic
-type Email: String
-
-pure ExtractEmailDomain(email: @PII Email): Option<String>
-{
-  return email.split("@").get(1)
-
-  verify "Propagates PII tag" {
-    ("alice@example.com") is Some("example.com") tagged [@PII]
-  }
-}
-```
+A verify row checks values, not tags. The guide shows where each tag flows, and a return tag such as `: @Public String` makes the compiler check that a result is clean ([reference §9.4](language-reference.md#94-governance-verification)).
 
 ---
 

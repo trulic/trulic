@@ -8,8 +8,8 @@ namespace Trulic.Compiler.Tests.Docs;
 
 /// <summary>
 /// Each expectation a verify row can write maps to one case of the closed
-/// <see cref="DocExpected"/> set (#1392), with its operator, its spelling
-/// and its sidecars, and a form the parser does not produce stops the build.
+/// <see cref="DocExpected"/> set (#1392), with its operator and the events it
+/// checks, and a form the parser does not produce stops the build.
 /// </summary>
 public class DocExpectationTests
 {
@@ -17,7 +17,6 @@ public class DocExpectationTests
 
     private const string Source = """
         module Test.Forms
-        tag Owner { Team: String }
         error E { Bad }
         union Evt { Ticked(N: Integer) }
         shape S {
@@ -31,6 +30,7 @@ public class DocExpectationTests
 
           verify "emits" {
             (5) == 5 emits [Evt.Ticked(5)]
+            (5) > 4 emits [Evt.Ticked(5)]
           }
         }
         pure Id(n: Integer): Integer
@@ -41,11 +41,7 @@ public class DocExpectationTests
 
           verify "rows" {
             (1) == 1
-            (2) is 2
-            (3) is not 4
             (4) != 5
-            (6) is 6 tagged [@Owner(Team: "a")]
-            (7) is 7 not tagged [@Owner(Team: "b")]
             (-1) rejects E.Bad
           }
           verify "bounds" forall (n) where n > 0 {
@@ -57,10 +53,11 @@ public class DocExpectationTests
         }
         pure Build(n: Integer): S
         {
+          emit Evt.Ticked(n)
           return S { N: n, M: n }
 
           verify "pattern" {
-            (1) is { N: 1, M: > 0 }
+            (1) is { N: 1, M: > 0 } emits [Evt.Ticked(1)]
           }
         }
         """;
@@ -83,18 +80,15 @@ public class DocExpectationTests
         Assert.Equal(
             [
                 $$$"""{"kind":"compares","op":"==","value":{{{V("1")}}}}""",
-                $$$"""{"kind":"compares","op":"==","value":{{{V("2")}}},"spelledIs":true}""",
-                $$$"""{"kind":"compares","op":"!=","value":{{{V("4")}}},"spelledIs":true}""",
                 $$$"""{"kind":"compares","op":"!=","value":{{{V("5")}}}}""",
-                $$$"""{"kind":"compares","op":"==","value":{{{V("6")}}},"spelledIs":true,"tagged":{"tags":["@Owner(Team: \"a\")"]}}""",
-                $$$"""{"kind":"compares","op":"==","value":{{{V("7")}}},"spelledIs":true,"tagged":{"tags":["@Owner(Team: \"b\")"],"not":true}}""",
                 """{"kind":"rejects","value":{"kind":"shown","text":"E.Bad","type":"E"}}""",
                 $$$"""{"kind":"compares","op":"<","value":{{{V("n + 1")}}}}""",
                 $$$"""{"kind":"compares","op":"<=","value":{{{V("n")}}}}""",
                 $$$"""{"kind":"compares","op":">","value":{{{V("0")}}}}""",
                 $$$"""{"kind":"compares","op":">=","value":{{{V("1")}}}}""",
-                $$$"""{"kind":"matches","items":[{"kind":"field","path":"N","value":{{{V("1")}}}},{"kind":"predicate","condition":{"kind":"shown","text":"M > 0","type":"Boolean"}}]}""",
+                $$$"""{"kind":"matches","items":[{"kind":"field","path":"N","value":{{{V("1")}}}},{"kind":"predicate","condition":{"kind":"shown","text":"M > 0","type":"Boolean"}}],"emits":["Evt.Ticked(1)"]}""",
                 $$$"""{"kind":"compares","op":"==","value":{{{V("5")}}},"emits":["Evt.Ticked(5)"]}""",
+                $$$"""{"kind":"compares","op":">","value":{{{V("4")}}},"emits":["Evt.Ticked(5)"]}""",
             ],
             rows);
         // Each of the six operators and each case of the set occurs.

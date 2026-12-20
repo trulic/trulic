@@ -472,31 +472,34 @@ internal sealed partial class CoreInterpreter
     private static object? Cast(CastKind cast, object? value) =>
         cast == CastKind.Rational ? ToRational(value, null) : value;
 
-    private void Comparison(
-        IVerificationRunContext ctx, CoreExpr value, bool written, BoundType? actualType, string op, object? actual, Frame frame)
+    /// <summary>Compares <paramref name="actual"/> with <paramref name="value"/>, and fails the row on a mismatch. A match
+    /// passes the row, or with <paramref name="more"/> leaves it to the checks that follow.</summary>
+    private bool Comparison(
+        IVerificationRunContext ctx, CoreExpr value, bool written, BoundType? actualType, string op, object? actual, Frame frame,
+        bool more = false)
     {
         var expectation = ExpectationOf(value, written, actualType, frame);
         var compared = actual;
         if (expectation.ComparisonType is { } comparison && actualType is not null)
             compared = ComparisonValue(actual, actualType, comparison, frame, value);
-        if (expectation.ComparisonType is not null)
-            ComparisonCheck(ctx, op, CastKind.Plain, compared, expectation, expectation.ComparisonType, frame);
-        else
-            ComparisonCheck(ctx, op, LiteralCast(value, actualType, frame.Analysis), compared, expectation, actualType, frame);
+        return expectation.ComparisonType is not null
+            ? ComparisonCheck(ctx, op, CastKind.Plain, compared, expectation, expectation.ComparisonType, frame, more)
+            : ComparisonCheck(ctx, op, LiteralCast(value, actualType, frame.Analysis), compared, expectation, actualType, frame, more);
     }
 
-    private void ComparisonCheck(
-        IVerificationRunContext ctx, string op, CastKind cast, object? actual, Expectation expected, BoundType? declared, Frame frame)
+    private bool ComparisonCheck(
+        IVerificationRunContext ctx, string op, CastKind cast, object? actual, Expectation expected, BoundType? declared, Frame frame,
+        bool more = false)
     {
         if (!ComparisonHolds(op, cast, actual, expected, declared, frame))
         {
             var render = TrulicRender.Describe(expected.Refused ? expected.Raw : expected.Value);
             ctx.Fail(TrulicRender.Describe(actual) ?? "null", op == "==" ? render ?? "null" : $"{op} {render ?? "null"}");
+            return false;
         }
-        else
-        {
+        if (!more)
             ctx.Pass();
-        }
+        return true;
     }
 
     private bool ComparisonHolds(string op, CastKind cast, object? actual, Expectation expected, BoundType? declared, Frame frame)
@@ -526,9 +529,11 @@ internal sealed partial class CoreInterpreter
 
     // ── is { … } ────────────────────────────────────────────────────────────────────────────────────────────────
 
-    private void PatternItems(
+    /// <summary>Matches <paramref name="subject"/> against the items, and fails the row on a mismatch. A match passes the
+    /// row, or with <paramref name="more"/> leaves it to the checks that follow.</summary>
+    private bool PatternItems(
         IVerificationRunContext ctx, ImmutableArray<CoreExpectationItem> items, ImmutableArray<BoundExpectationItem> written, object? subject,
-        Frame frame)
+        Frame frame, bool more = false)
     {
         var (outerIt, outerHas) = (frame.It, frame.HasIt);
         frame.It = subject;
@@ -572,10 +577,14 @@ internal sealed partial class CoreInterpreter
                         mismatch = label;
                 }
             }
-            if (mismatch is null)
-                ctx.Pass();
-            else
+            if (mismatch is not null)
+            {
                 ctx.Fail($"mismatch at {mismatch}", "<pattern>");
+                return false;
+            }
+            if (!more)
+                ctx.Pass();
+            return true;
         }
         finally
         {
@@ -608,21 +617,12 @@ internal sealed partial class CoreInterpreter
         var actual = outcome.Result;
         var emitted = outcome.Events.ToList();
 
-        if (core.Value is { } value)
-        {
-            var expectation = ExpectationOf(value, written.Equality is not null, subjectType, frame);
-            var compared = actual;
-            if (expectation.ComparisonType is { } comparison && subjectType is not null)
-                compared = ComparisonValue(actual, subjectType, comparison, frame, value);
-            var declared = expectation.ComparisonType ?? subjectType;
-            var cast = expectation.ComparisonType is not null ? CastKind.Plain : LiteralCast(value, subjectType, frame.Analysis);
-            if (!ComparisonHolds("==", cast, compared, expectation, declared, frame))
-            {
-                var render = TrulicRender.Describe(expectation.Refused ? expectation.Raw : expectation.Value);
-                ctx.Fail(TrulicRender.Describe(actual) ?? "null", render ?? "null");
-                return;
-            }
-        }
+        // The result is checked first, as a row without `emits` checks it; the events follow.
+        if (core.Value is { } value
+            && !Comparison(ctx, value, written.Equality is not null, subjectType, core.Comparison, actual, frame, more: true))
+            return;
+        if (core.Items is { } items && !PatternItems(ctx, items, written.PatternItems!.Value, actual, frame, more: true))
+            return;
 
         if (emitted.Count != events.Length)
         {

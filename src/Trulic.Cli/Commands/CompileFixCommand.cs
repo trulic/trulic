@@ -133,8 +133,13 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             systemSources[i] = layouts[i].Output;
             modules[i] = SourceModule.TryParse(layouts[i].Output, systemPaths[i]).Module!;
         }
-        // A row that starts with `it(` starts with `(` (TRULIC2214).
-        var subjects = systemSources.Select(LeadingSubjectRows.Rewrite).ToArray();
+        // A row that starts with `it(` starts with `(` (TRULIC2214), and `is v` is `== v` (TRULIC2220).
+        var subjects = systemSources.Select(source =>
+        {
+            var leading = LeadingSubjectRows.Rewrite(source);
+            var retired = RetiredRowForms.Rewrite(leading.Output);
+            return (retired.Output, Applied: leading.Applied + retired.Applied);
+        }).ToArray();
         for (var i = 0; i < subjects.Length; i++)
         {
             if (subjects[i].Applied == 0) continue;

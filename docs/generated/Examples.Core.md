@@ -18,7 +18,7 @@ _Project: `examples`_
 > The goal is clarity over coverage: this is intentionally concise,
 > not an exhaustive catalog.
 
-**Evidence in this build** · source `0f83d92ff15a`
+**Evidence in this build** · source `0f7aa9f75291`
 
 - **Build:** passed
 - **Examples:** 37 passed ([ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [ApplyDiscount](Examples.Core.md#/declarations/function/4170706c79446973636f756e74) 1, [SplitEvenly](Examples.Core.md#/declarations/function/53706c69744576656e6c79) 2, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 3, [SplitBill](Examples.Core.md#/declarations/function/53706c697442696c6c) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 5, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 10, [Order](Examples.Core.md#/declarations/entity/4f72646572) 9)
@@ -581,14 +581,21 @@ flowchart LR
 
 - **lifecycle transitions** _[verified]_ — listed examples checked
   - <a id="/entities/Order/verify/1/row/1"></a>`AddItem(Order.Draft, LineItem.Standard)` is { Items.Length: 2, Total > 30.00, Items.contains(LineItem.Standard) } — inferred: `AddItem(Order.Draft, LineItem.Standard): Order` _(starts in `init`)_ _[verified]_ — returned a value
+    - checks `result.Items.Length`, `result.Total` (predicate), `result` (predicate)
   - <a id="/entities/Order/verify/1/row/2"></a>`AddItem(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects OrderError.TooManyItems { Current: 11, Max: 10 } — inferred: `AddItem(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard): Order` _(starts in `init`)_ _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Current`, `rejection.Max`
   - <a id="/entities/Order/verify/1/row/3"></a>`MarkPriority(Order.Draft)` is { Flags.Priority: true, Flags.GiftWrap: false } — inferred: `MarkPriority(Order.Draft): Order` _(starts in `init`)_ _[verified]_ — returned a value
+    - checks `result.Flags.Priority`, `result.Flags.GiftWrap`
   - <a id="/entities/Order/verify/1/row/4"></a>`Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order` _(starts in `init`)_ _[verified]_ — returned a value
+    - checks `result.Status`
   - <a id="/entities/Order/verify/1/row/5"></a>`Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order` _(assumed start)_ _[verified]_ — returned a value
+    - checks `result.Status`
   - <a id="/entities/Order/verify/1/row/6"></a>`Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order` _(assumed start)_ _[verified]_ — rejected
   - <a id="/entities/Order/verify/1/row/7"></a>`Ship(Order.Paid)` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Paid): Order` _(assumed start)_ _[verified]_ — returned a value
+    - checks `result.Status`
   - `Ship(Order.Draft)` is not allowed on `Order.Draft` _(starts in `init`)_ _[verified]_ — rejected
   - <a id="/entities/Order/verify/1/row/9"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_ _[verified]_ — returned a value
+    - checks `result.Status`
 
 **Evidence:**
 

@@ -503,27 +503,6 @@ public class UndefinedReferenceAnalyzerTests
         Assert.Equal(refused, diagnostics.Any(d => d.Code == DiagnosticCodes.SelfComparison));
     }
 
-    [Theory]
-    [InlineData("forall (h, amount)", 0)]
-    [InlineData("forall (h)", 1)]
-    public void FunctionClaim_TagArgumentsUseTheClaimScope(string bindings, int expected)
-    {
-        var diagnostics = Analyze($$"""
-            module Test.TagScope
-            tag Flag { V: Integer }
-            shape Holder { V: Integer }
-            pure Keep(amount: Integer, h: Holder): Holder
-            {
-              return h
-
-              verify "tag" {{bindings}} { (h) is h tagged [@Flag(V: amount)] }
-            }
-            """);
-
-        Assert.Equal(expected, diagnostics.Count(d => d.Code == DiagnosticCodes.ForallParameterNotBound));
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
-    }
-
     [Fact]
     public void OmittedQualifiedHead_DoesNotAlsoReportUnknownMember()
     {
@@ -586,7 +565,6 @@ public class UndefinedReferenceAnalyzerTests
             "{ (listed) is { V: __READ__ } }",
             "{ (listed) is { V == __READ__ } }",
             "{ (listed) == listed emits [Evt.Done(__READ__)] }",
-            "{ (listed) is listed tagged [@Flag(V: __READ__)] }",
         };
         var data = new TheoryData<string, string>();
         foreach (var read in reads)
@@ -596,7 +574,7 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Fact]
-    public void ForallReadGrid_HasEverySelectedCell() => Assert.Equal(21, ForallReadCells().Count);
+    public void ForallReadGrid_HasEverySelectedCell() => Assert.Equal(18, ForallReadCells().Count);
 
     [Theory]
     [MemberData(nameof(ForallReadCells))]

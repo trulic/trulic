@@ -344,8 +344,8 @@ public class TransitionHandlesTests
                   }
                 }
                 verify "rows" {
-                  [Ev.Foo] is B
-                  [Ev.Foo, Ev.Foo] is A
+                  [Ev.Foo] == B
+                  [Ev.Foo, Ev.Foo] == A
                 }
               }
             }
@@ -916,7 +916,7 @@ public class TransitionHandlesTests
                 }
 
                 verify "facts" {
-                  [Ev.Captured] is Paid
+                  [Ev.Captured] == Paid
                 }
               }
             }
@@ -1135,7 +1135,7 @@ public class TransitionHandlesTests
                 }
 
                 verify "union facts" {
-                  [Ev.Captured] is Paid
+                  [Ev.Captured] == Paid
                 }
               }
             }

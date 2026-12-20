@@ -315,17 +315,6 @@ internal static class ExpressionRootEnumerator
                     yield return new ExpressionRoot(value, EmptyScope);
     }
 
-    private static IEnumerable<ExpressionRoot> TagRoots(
-        IReadOnlyList<TagApplicationSyntax> tags,
-        IReadOnlyDictionary<string, string>? scope = null,
-        IReadOnlyDictionary<string, WrittenType>? types = null)
-    {
-        foreach (var tag in tags)
-            foreach (var arg in tag.Args)
-                if (arg.Value is { } value)
-                    yield return new ExpressionRoot(value, scope ?? EmptyScope, types);
-    }
-
     private static IEnumerable<ExpressionRoot> TransitionVerifyRoots(
         TransitionsBlockSyntax? transitions, RootFilter filter, WrittenType? predicateSubject)
     {
@@ -438,9 +427,6 @@ internal static class ExpressionRootEnumerator
                         yield return new ExpressionRoot(item.Predicate, scope, types, predicateSubject) { Expectation = true };
                 }
             }
-            if (expected.TaggedWith is not null && !filter.HasFlag(RootFilter.Emitted))
-                foreach (var root in TagRoots(expected.TaggedWith, scope, types))
-                    yield return root;
         }
     }
 }

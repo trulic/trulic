@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.62 — What a row checks, and no tag claims (#1673)
+
+- A concrete assertion has `checks`: each path the row compares, in source order, with how it compares. `value` compares under the declared equality. `identity` marks the identity fields of an entity that the row compares whole. `predicate` marks a condition, `member` marks the rejection's member, and `events` marks the event list (count, order and cases). `notChecked` marks the events of a success row that states no `emits` for a function that can emit. A law has none. Checks hold paths only, so they disclose no value.
+- `expected.emits` can follow any `compares` operator and a `matches` pattern, not only `==`.
+- `compares.spelledIs` and `compares.tagged` are removed. `is v` is now `== v`, and a row no longer claims a tag.
+
 ## 0.61 — Capabilities shared by a function row (#1863)
 
 - A concrete function assertion lists its `capabilities` in declaration order. Each entry gives the `name` and the zero-based `input` index in the written row for an explicit value. An omitted value has `verificationDefault` when the run reports it. A name alone means the row omits the input and has no recorded default. An override in the expectation stays with the call that names it.

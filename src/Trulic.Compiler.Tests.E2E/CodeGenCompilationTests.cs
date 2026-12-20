@@ -2807,7 +2807,7 @@ public class CodeGenCompilationTests
               return "REDACTED"
 
               verify "always redacts" {
-                ("alice@example.com", "tok-1", "note") is "REDACTED"
+                ("alice@example.com", "tok-1", "note") == "REDACTED"
               }
             }
 
@@ -2839,7 +2839,7 @@ public class CodeGenCompilationTests
               return "REDACTED"
 
               verify "always redacts" {
-                ("alice@example.com") is "REDACTED"
+                ("alice@example.com") == "REDACTED"
               }
             }
             """);

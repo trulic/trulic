@@ -17,7 +17,7 @@ _Project: `src/Trulic.Compiler`_
 > collide. Compiled into
 > Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 
-**Evidence in this build** · source `0f83d92ff15a`
+**Evidence in this build** · source `0f7aa9f75291`
 
 - **Build:** passed
 - **Examples:** 19 passed ([DeclaredCapabilities](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c6974696573) 1, [DeclaredCapability](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c697479) 9, [SlotType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/536c6f7454797065) 5, [IsCapabilityOnlyType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/49734361706162696c6974794f6e6c7954797065) 4)

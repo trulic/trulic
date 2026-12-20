@@ -573,20 +573,7 @@ public static class NumericNarrowingAnalyzer
                         yield return new WalkRoot(predicate, scope, Lowered: lowered, Expectation: true);
                 }
             }
-            if (expected.TaggedWith is { } tags)
-                foreach (var root in TagArgRoots(tags, scope, lowered: false))
-                    yield return root;
         }
-    }
-
-    private static IEnumerable<WalkRoot> TagArgRoots(
-        ImmutableArray<BoundTag> tags,
-        Dictionary<string, string> scope,
-        bool lowered)
-    {
-        foreach (var tag in tags)
-            foreach (var arg in tag.Arguments)
-                yield return new WalkRoot(arg.Value, scope, Lowered: lowered);
     }
 
     private static void CheckRowInputs(BoundFunctionDecl func, Context ctx)

@@ -448,25 +448,20 @@ internal enum BoundRowSlotKind
 internal sealed record BoundRowSlot(string Name, BoundRowSlotKind Kind, WrittenType? Declared, BoundType? Type);
 
 /// <summary>What a row expects: a value (<see cref="Comparison"/> with <see cref="Equality"/>), an <c>is { … }</c>
-/// pattern, a rejection, emitted events, or tags.</summary>
+/// pattern or a rejection; a success expectation may also state the emitted events.</summary>
 internal sealed record BoundExpectation(
     SyntaxNode Syntax,
     BoundExpr? Equality,
     string Comparison,
     ImmutableArray<BoundExpectationItem>? PatternItems,
     BoundExpr? Rejects,
-    ImmutableArray<BoundExpr>? Emits,
-    ImmutableArray<BoundTag>? TaggedWith,
-    bool NotTagged) : BoundNode(Syntax)
+    ImmutableArray<BoundExpr>? Emits) : BoundNode(Syntax)
 {
     public VerifyExpectationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as VerifyExpectationSyntax;
 
     /// <summary>The Boolean condition of an <c>assert</c> law, which applies the subject itself; null for every other
     /// row. A law has no inputs and no compared value.</summary>
     public BoundExpr? Law { get; init; }
-
-    /// <summary>The compared value is written with <c>is</c>.</summary>
-    public bool SpelledIs => WrittenSyntax?.SpelledIs == true;
 
     /// <summary>The rejection a <c>rejects</c> expectation names, or null when it names none.</summary>
     public RejectionForm? RejectsForm => Rejects is { } rejects ? RejectionForms.Resolve(rejects) : null;

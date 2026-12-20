@@ -60,11 +60,6 @@ internal sealed partial class BoundModule
     {
         foreach (var application in DeclarationTags)
             yield return application;
-        foreach (var declaration in Declarations)
-            foreach (var row in declaration.VerificationRows())
-                if (row.Expectation.TaggedWith is { } tags)
-                    foreach (var tag in tags)
-                        yield return (tag, false);
     }
 
     internal IEnumerable<BoundExpr> DeclarationTagArguments(bool emittedOnly = false)

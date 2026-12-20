@@ -144,7 +144,8 @@ public static partial class DocSystemBuilder
     {
         var shown = DocRowDisclosure.Disclose(
             row, DocRowDisclosure.RedactedInputs(function, scope.Context.Redaction.Tags, row),
-            scope.Context.Redaction.Results.HidesExpectation(function, row), transitionRows,
+            scope.Context.Redaction.Results.HidesExpectation(function, row),
+            scope.Context.Redaction.Results.HiddenEvents(function, row), transitionRows,
             scope.Hir, scope.Context.Redaction.Tags, scope.Context.Redaction.Fields);
 
         var inputs = shown.From is null ? shown.Inputs : [shown.Inputs[0]];
@@ -179,6 +180,7 @@ public static partial class DocSystemBuilder
             StartKind = transitionRows && transitions is not null
                 ? ClassifyStartKind(row, shown.From, transitionHost, transitions)
                 : null,
+            Checks = DocRowChecks.Of(row, function, scope.Hir),
         };
     }
 
@@ -407,22 +409,13 @@ public static partial class DocSystemBuilder
         if (shown.Law is { } law)
             return new DocExpected.Law(Value(scope, law));
         if (shown.Equality is { } equality)
-        {
-            var tagged = shown.Tagged is { } tags ? new DocTagExpectation([.. tags], expectation.NotTagged) : null;
-            return new DocExpected.Compares(
-                Comparison(expectation.Comparison),
-                Value(scope, equality),
-                // `is value tagged [...]` is written with `is`.
-                expectation.SpelledIs || tagged is not null,
-                shown.Emits?.ToList(),
-                tagged);
-        }
-        if (shown.Emits is not null || shown.Tagged is not null)
-            throw new InvalidOperationException("an `emits` or `tagged` expectation needs a compared value");
+            return new DocExpected.Compares(Comparison(expectation.Comparison), Value(scope, equality), shown.Emits?.ToList());
         if (shown.Items is { } items)
             return new DocExpected.Matches([.. items.Select(item => item.Path is { } path
                 ? (DocPatternItem)new DocPatternItem.Field(path, Value(scope, item.Value))
-                : new DocPatternItem.Predicate(Value(scope, item.Value)))]);
+                : new DocPatternItem.Predicate(Value(scope, item.Value)))], shown.Emits?.ToList());
+        if (shown.Emits is not null)
+            throw new InvalidOperationException("an `emits` expectation follows a compared value or a pattern");
         if (shown.Rejects is { } rejects)
             return new DocExpected.Rejects(Value(scope, rejects));
         throw new InvalidOperationException("a verify row's expectation has no form the docs know");

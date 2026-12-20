@@ -28,7 +28,10 @@ public sealed record MissingImport(string Module, string Name)
 
 internal sealed record SourceChange(SourceLocation Start, SourceLocation End, string Replacement);
 
-internal sealed record SourceFix(string Title, IReadOnlyList<SourceChange> Changes, bool RemoveTrailingComma = false);
+/// <param name="OptIn">The fix changes what a row checks, so the editor offers it without preferring it and
+/// <c>trulic compile fix</c> leaves it out.</param>
+internal sealed record SourceFix(
+    string Title, IReadOnlyList<SourceChange> Changes, bool RemoveTrailingComma = false, bool OptIn = false);
 
 public record Diagnostic(
     string Code,

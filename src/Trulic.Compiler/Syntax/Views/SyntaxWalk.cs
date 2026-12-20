@@ -369,9 +369,6 @@ public static class SyntaxWalk
         if (expected.PatternItems is { } items)
             foreach (var item in items)
                 yield return item;
-        if (expected.TaggedWith is { } tagged)
-            foreach (var root in TagArgRoots(tagged))
-                yield return root;
     }
 
     internal static IEnumerable<(TagApplicationSyntax Tag, bool Attribute)> DeclarationTags(
@@ -425,10 +422,4 @@ public static class SyntaxWalk
                     yield return (tag, true);
     }
 
-    private static IEnumerable<SyntaxView> TagArgRoots(IReadOnlyList<TagApplicationSyntax> tags)
-    {
-        foreach (var tag in tags)
-            foreach (var arg in tag.Args)
-                if (arg.Value is not null) yield return arg.Value;
-    }
 }

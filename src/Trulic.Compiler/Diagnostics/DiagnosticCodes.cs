@@ -7,7 +7,7 @@ public static class DiagnosticCodes
     public const string UnterminatedString = "TRULIC1002";
     public const string InvalidLiteral = "TRULIC1003";
     public const string ExpectedDeclaration = "TRULIC1004";
-    public const string TagOnComparisonExpectation = "TRULIC1005";
+    // TRULIC1005 retired with the tag claims of verify rows (TRULIC2221).
     public const string UnexpectedCharacter = "TRULIC1006";
 
     public const string InvalidStringEscape = "TRULIC1007";
@@ -160,7 +160,7 @@ public static class DiagnosticCodes
 
     public const string UnknownTagReference = "TRULIC2047";
 
-    public const string TagAssertionImpossible = "TRULIC2048";
+    // TRULIC2048 retired with the tag claims of verify rows (TRULIC2221).
 
     public const string UnreachableMatchArm = "TRULIC2049";
 
@@ -492,6 +492,18 @@ public static class DiagnosticCodes
     public const string LawWithoutSubject = "TRULIC2216";
 
     public const string MissingCapabilityLabel = "TRULIC2217";
+
+    /// <summary>A verify row compares with <c>is v</c> or <c>is not v</c>, the retired spellings of <c>== v</c> and
+    /// <c>!= v</c>.</summary>
+    public const string RetiredIsComparison = "TRULIC2220";
+
+    /// <summary>A verify row claims <c>tagged [...]</c> or <c>not tagged [...]</c>. A row observes a value, and tag
+    /// flow is static information the guide shows.</summary>
+    public const string RowTagClaim = "TRULIC2221";
+
+    /// <summary>An expectation writes an entity field beside its identity. The entity compares by identity, so the
+    /// row does not check that field.</summary>
+    public const string IgnoredEntityField = "TRULIC2222";
 
     public const string DeclaredMethodCall = "TRULIC2230";
 

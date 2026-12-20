@@ -1671,9 +1671,9 @@ public class EmittedCodeExecutionTests
                 {{arms}}
               };
 
-              verify "a" { (Rej.Nope) is 1 }
-              verify "b" { (Rej.Late) is 2 }
-              verify "c" { (Rej.Deep(7)) is 7 }
+              verify "a" { (Rej.Nope) == 1 }
+              verify "b" { (Rej.Late) == 2 }
+              verify "c" { (Rej.Deep(7)) == 7 }
             }
             """);
 

@@ -1554,7 +1554,7 @@ public class CodeGenExecutionTests
               transitions {
                 init Red
                 Go(x: @Mark @Level(M: 1 + 2, N: "go") Integer): Red => Green
-                verify "go" { Go(Red, 1) is Green }
+                verify "go" { Go(Red, 1) == Green }
               }
             }
             """,

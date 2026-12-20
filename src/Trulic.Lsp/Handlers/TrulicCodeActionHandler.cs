@@ -350,7 +350,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         _workspace.Snapshot(uri) is { } snapshot ? SourceFixActions(snapshot, diagnostics) : [];
 
     /// <summary>The fix that a compiler diagnostic carries. A rejection fix also keeps the commas and comments of its
-    /// clause, and a binder fix is the preferred action.</summary>
+    /// clause. A fix is the preferred action unless it is a rejection fix or an opt-in fix.</summary>
     private static IEnumerable<CommandOrCodeAction> SourceFixActions(DocumentSnapshot snapshot, Container<LspDiagnostic>? diagnostics)
     {
         // A fix is offered only for a document whose version the client gave.
@@ -359,7 +359,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             is DiagnosticCodes.BinderSpellsCase or DiagnosticCodes.UnusedPatternBinder or DiagnosticCodes.UnusedBinding
                 or DiagnosticCodes.DeclaredMethodCall or DiagnosticCodes.VariantsHolderSpelling or DiagnosticCodes.UndefinedSymbol
                 or DiagnosticCodes.UndefinedType or DiagnosticCodes.VerificationBeforeBody
-                or DiagnosticCodes.RowLeadingSubject or DiagnosticCodes.MissingCapabilityLabel or DiagnosticCodes.CapabilityLabelCaseMismatch)).ToList();
+                or DiagnosticCodes.RowLeadingSubject or DiagnosticCodes.MissingCapabilityLabel or DiagnosticCodes.CapabilityLabelCaseMismatch
+                or DiagnosticCodes.RetiredIsComparison or DiagnosticCodes.RowTagClaim or DiagnosticCodes.IgnoredEntityField)).ToList();
         if (candidates.Count == 0) yield break;
         var tree = snapshot.Tree;
         var offered = new HashSet<SourceFix>();
@@ -376,7 +377,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             var rejection = IsRejectionFix(diagnostic.Code);
             var edits = rejection ? RejectionEdits(fix, tree) : Changes(fix, tree);
             yield return QuickFix(snapshot, fix.Title, [current],
-                edits.Select(edit => LspTextEdits.From(tree.Lines, edit)).ToList(), isPreferred: !rejection);
+                edits.Select(edit => LspTextEdits.From(tree.Lines, edit)).ToList(), isPreferred: !rejection && !fix.OptIn);
         }
     }
 

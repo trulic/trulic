@@ -11,7 +11,7 @@ _Project: `examples`_
 > This file keeps common advanced patterns in one place: contextual
 > capabilities, generic envelopes, and small binary payload handling.
 
-**Evidence in this build** · source `0f83d92ff15a`
+**Evidence in this build** · source `0f7aa9f75291`
 
 - **Build:** passed
 - **Examples:** 8 passed ([AttachmentSize](Examples.AdvancedPatterns.md#/declarations/function/4174746163686d656e7453697a65) 1, [DiscountTier](Examples.AdvancedPatterns.md#/declarations/function/446973636f756e7454696572) 3, [CreateAuditStamp](Examples.AdvancedPatterns.md#/declarations/function/43726561746541756469745374616d70) 1, [FirstPage](Examples.AdvancedPatterns.md#/declarations/function/466972737450616765) 1, [UserId](Examples.AdvancedPatterns.md#/declarations/alias/557365724964) 2)
@@ -99,6 +99,7 @@ Page<Product> {
 
 - **First page envelope** _[verified]_ — listed examples checked
   - `[Product.Widget]` is { PageNumber: 1, PageSize: 50, TotalCount: 1 } _[verified]_ — returned a value
+    - checks `result.PageNumber`, `result.PageSize`, `result.TotalCount`
 
 **Evidence:** no decision · CC 1
 

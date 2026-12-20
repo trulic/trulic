@@ -935,8 +935,6 @@ internal sealed class DocumentSymbolWalker
             _predicateSubjectType = previousSubject;
             _predicateSubjectBindings = previousBindings;
         }
-        if (expected.TaggedWith is { } taggedWith)
-            WalkTags(taggedWith);
     }
 
     private BoundType? SubjectBoundType(string? typeName, SourceLocation location) =>

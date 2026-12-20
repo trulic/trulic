@@ -1664,9 +1664,9 @@ public sealed partial class Parser
                     throw ComparisonOnlyInFunctionVerifies();
                 {
                     using var node = Node(SyntaxKind.ComparisonExpectation);
-                    var op = Advance();
+                    Advance();
                     _ = ParseExpr();
-                    RejectTagClauseOnComparison(op.Value);
+                    ParseExpectationTail(set);
                     break;
                 }
 
@@ -1681,9 +1681,9 @@ public sealed partial class Parser
 
     private ParseFailureException ComparisonOnlyInFunctionVerifies() =>
         Error(
-            "comparison expectations (`is not`, `!=`, `<`, `<=`, `>`, `>=`) are only supported in function verifies",
+            "comparison expectations (`!=`, `<`, `<=`, `>`, `>=`) are only supported in function verifies",
             Current,
-            help: "a transition row and a row of facts state equality (`is value` / `== value`) or a structural pattern (`is { ... }`)");
+            help: "a transition row and a row of facts state equality (`== value`) or a structural pattern (`is { ... }`)");
 
     private void ParseIsExpectation(VerifyExpectationSet set)
     {
@@ -1698,9 +1698,12 @@ public sealed partial class Parser
             InPatternContext(() => _ = ParseMemberSepTrailing(ParseVerifyPatternItem, TokenKind.RBrace));
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the `is` pattern");
+            ParseExpectationTail(set);
             return;
         }
 
+        // `is v` and `is not v` are retired spellings of `== v` and `!= v` (TRULIC2220). They still parse, so the
+        // analyzer can name the replacement and `trulic compile fix` can write it.
         if (IsContextual("not"))
         {
             if (set != VerifyExpectationSet.Full)
@@ -1708,29 +1711,12 @@ public sealed partial class Parser
             node.Retag(SyntaxKind.IsNotExpectation);
             AdvanceContextual(TokenKind.Not); // not
             _ = ParseExpr();
-            RejectTagClauseOnComparison("is not");
+            ParseExpectationTail(set);
             return;
         }
 
         _ = ParseExpr();
-
-        if (IsContextual("tagged") || (IsContextual("not") && IsContextual("tagged", offset: 1)))
-        {
-            if (set != VerifyExpectationSet.Full)
-                throw Error(
-                    $"tagged-value expectations are only supported in function verifies, found {DescribeActual(Current)}",
-                    Current,
-                    help: "tagged-value expectations (`is value tagged [...]`) are only supported in function verifies");
-
-            using var tagged = Node(SyntaxKind.TaggedClause);
-            var notTagged = MatchContextual("not", TokenKind.Not);
-            ExpectContextual("tagged", TokenKind.Tagged, notTagged ? "after `not`" : "after the expected value");
-            Expect(TokenKind.LBracket, "after `tagged` to list the expected tags");
-            SkipNewlines();
-            _ = ParseCommaSep(ParseTagApplication, TokenKind.RBracket);
-            SkipNewlines();
-            Expect(TokenKind.RBracket, "to close the expected tag list");
-        }
+        ParseExpectationTail(set);
     }
 
     private void ParseVerifyPatternItem()
@@ -1840,39 +1826,51 @@ public sealed partial class Parser
         return TokenAt(i).Kind == TokenKind.Colon;
     }
 
-    private void RejectTagClauseOnComparison(string op)
-    {
-        if (IsContextual("tagged") || (IsContextual("not") && IsContextual("tagged", offset: 1)))
-            throw Error(
-                $"tag clauses are only valid on equality expectations; `{op}` is a comparison",
-                Current,
-                code: DiagnosticCodes.TagOnComparisonExpectation,
-                help: "drop the tag clause, or assert equality with `is <value> tagged [...]`");
-    }
-
     private void ParseEqualityExpectation(VerifyExpectationSet set)
     {
         using var node = Node(SyntaxKind.EqualsExpectation);
         Advance(); // ==
         _ = ParseExpr();
+        ParseExpectationTail(set);
+    }
 
-        if (set == VerifyExpectationSet.Full)
+    /// <summary>A retired <c>tagged [...]</c> or <c>not tagged [...]</c> claim after a success expectation. It still
+    /// parses, so the analyzer reports one TRULIC2221 for it.</summary>
+    private void ParseRetiredTagClause()
+    {
+        if (!IsContextual("tagged") && !(IsContextual("not") && IsContextual("tagged", offset: 1)))
+            return;
+        using var tagged = Node(SyntaxKind.TaggedClause);
+        var notTagged = MatchContextual("not", TokenKind.Not);
+        ExpectContextual("tagged", TokenKind.Tagged, notTagged ? "after `not`" : "after the expected value");
+        Expect(TokenKind.LBracket, "after `tagged` to list the tags");
+        SkipNewlines();
+        _ = ParseCommaSep(ParseTagApplication, TokenKind.RBracket);
+        SkipNewlines();
+        Expect(TokenKind.RBracket, "to close the tag list");
+    }
+
+    /// <summary>What follows a success expectation: a retired tag claim, then on a function row <c>emits [e, …]</c>,
+    /// so the row checks the result and the events together.</summary>
+    private void ParseExpectationTail(VerifyExpectationSet set)
+    {
+        ParseRetiredTagClause();
+        if (set != VerifyExpectationSet.Full)
+            return;
+        var saved = Mark();
+        SkipNewlines();
+        if (!IsContextual("emits"))
         {
-            var saved = Mark();
-            SkipNewlines();
-            if (IsContextual("emits"))
-            {
-                using var emits = Node(SyntaxKind.EmitsClause);
-                AdvanceContextual(TokenKind.Emits);
-                Expect(TokenKind.LBracket, "after `emits` to list the expected events");
-                SkipNewlines();
-                _ = ParseCommaSepTrailing(() => _ = ParseExpr(), TokenKind.RBracket);
-                SkipNewlines();
-                Expect(TokenKind.RBracket, "to close the expected event list");
-                return;
-            }
             Reset(saved);
+            return;
         }
+        using var emits = Node(SyntaxKind.EmitsClause);
+        AdvanceContextual(TokenKind.Emits);
+        Expect(TokenKind.LBracket, "after `emits` to list the expected events");
+        SkipNewlines();
+        _ = ParseCommaSepTrailing(() => _ = ParseExpr(), TokenKind.RBracket);
+        SkipNewlines();
+        Expect(TokenKind.RBracket, "to close the expected event list");
     }
 
     private void ParseForallBlock() =>

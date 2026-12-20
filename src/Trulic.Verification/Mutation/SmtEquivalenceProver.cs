@@ -202,7 +202,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             Synthesized = true,
             SynthesizedAt = location,
         };
-        var expectation = new BoundExpectation(Synthesis.NoSyntax, call, "==", null, null, null, null, false)
+        var expectation = new BoundExpectation(Synthesis.NoSyntax, call, "==", null, null, null)
         {
             Synthesized = true,
             SynthesizedAt = location,

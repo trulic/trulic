@@ -1031,7 +1031,7 @@ public static class TransitionAnalyzer
             if (func.Body is not null)
                 CheckTablesIn(func.Body, diagnostics, analysis);
             CheckTableChecks(func.Checks, diagnostics, analysis);
-            foreach (var root in VerifyRowRoots(func.Verify, includeTaggedWith: false))
+            foreach (var root in VerifyRowRoots(func.Verify))
                 foreach (var table in FindTables(root))
                     CheckUnreachableRows(table, diagnostics, analysis);
         }
@@ -1177,15 +1177,15 @@ public static class TransitionAnalyzer
     private static bool CoversEveryValue(BoundPattern pattern) => pattern.IsWildcard;
 
     internal static IEnumerable<BoundNode> VerifyRowRoots(
-        ImmutableArray<BoundVerify> verifyBlocks, bool includeTaggedWith, bool wholeRecord = false)
+        ImmutableArray<BoundVerify> verifyBlocks, bool wholeRecord = false)
     {
         foreach (var block in verifyBlocks)
-            foreach (var root in RowRoots(block.Rows, includeTaggedWith, wholeRecord))
+            foreach (var root in RowRoots(block.Rows, wholeRecord))
                 yield return root;
     }
 
     internal static IEnumerable<BoundNode> RowRoots(
-        ImmutableArray<BoundVerifyRow> rows, bool includeTaggedWith, bool wholeRecord = false)
+        ImmutableArray<BoundVerifyRow> rows, bool wholeRecord = false)
     {
         foreach (var row in rows)
         {
@@ -1213,10 +1213,6 @@ public static class TransitionAnalyzer
                         yield return item.Predicate;
                 }
             }
-            if (includeTaggedWith && expected.TaggedWith is { IsDefaultOrEmpty: false } tagged)
-                foreach (var tag in tagged)
-                    foreach (var arg in tag.Arguments)
-                        yield return arg.Value;
         }
     }
 
@@ -1230,7 +1226,7 @@ public static class TransitionAnalyzer
         if (bound.Body is not null)
             CheckTablesIn(bound.Body, diagnostics, analysis);
         CheckTableChecks(bound.Checks, diagnostics, analysis);
-        foreach (var root in VerifyRowRoots(bound.Verify, includeTaggedWith: false))
+        foreach (var root in VerifyRowRoots(bound.Verify))
             foreach (var table in FindTables(root))
                 CheckUnreachableRows(table, diagnostics, analysis);
         return diagnostics;
@@ -1338,12 +1334,12 @@ public static class TransitionAnalyzer
 
     internal static IEnumerable<BoundNode> AllHirRoots(BoundModule hir)
     {
-        foreach (var (root, _) in HirRoots(hir, includeForall: true, includeTaggedWith: true))
+        foreach (var (root, _) in HirRoots(hir, includeForall: true))
             yield return root;
     }
 
     private static IEnumerable<(BoundNode Root, bool IsCodeRoot)> HirRoots(
-        BoundModule hir, bool includeForall, bool includeTaggedWith)
+        BoundModule hir, bool includeForall)
     {
         foreach (var root in CodeHirRoots(hir))
             yield return (root, true);
@@ -1353,14 +1349,14 @@ public static class TransitionAnalyzer
             switch (decl)
             {
                 case BoundTypeAliasDecl alias:
-                    foreach (var root in VerifyRowRoots(alias.Verify, includeTaggedWith))
+                    foreach (var root in VerifyRowRoots(alias.Verify))
                         yield return (root, false);
                     break;
                 case BoundFunctionDecl fn:
-                    foreach (var root in VerifyRowRoots(fn.Verify, includeTaggedWith))
+                    foreach (var root in VerifyRowRoots(fn.Verify))
                         yield return (root, false);
                     if (includeForall)
-                        foreach (var root in ForallRoots(fn.Forall, includeTaggedWith))
+                        foreach (var root in ForallRoots(fn.Forall))
                             yield return (root, false);
                     foreach (var param in fn.Parameters)
                         foreach (var tag in param.Tags)
@@ -1371,10 +1367,10 @@ public static class TransitionAnalyzer
                     if (record.Transitions is { } recordTransitions
                         && !IsRefusedDecoration(record, recordTransitions, hir))
                     {
-                        foreach (var root in VerifyRowRoots(recordTransitions.Verify, includeTaggedWith, recordTransitions.WholeRecord))
+                        foreach (var root in VerifyRowRoots(recordTransitions.Verify, recordTransitions.WholeRecord))
                             yield return (root, false);
                         if (includeForall)
-                            foreach (var root in ForallRoots(recordTransitions.Forall, includeTaggedWith))
+                            foreach (var root in ForallRoots(recordTransitions.Forall))
                                 yield return (root, false);
                         foreach (var entry in recordTransitions.Entries)
                             foreach (var param in entry.Parameters)
@@ -1391,10 +1387,10 @@ public static class TransitionAnalyzer
                                 yield return (arg.Value, false);
                     break;
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
-                    foreach (var root in VerifyRowRoots(unionTransitions.Verify, includeTaggedWith, unionTransitions.WholeRecord))
+                    foreach (var root in VerifyRowRoots(unionTransitions.Verify, unionTransitions.WholeRecord))
                         yield return (root, false);
                     if (includeForall)
-                        foreach (var root in ForallRoots(unionTransitions.Forall, includeTaggedWith))
+                        foreach (var root in ForallRoots(unionTransitions.Forall))
                             yield return (root, false);
                     foreach (var entry in unionTransitions.Entries)
                         foreach (var param in entry.Parameters)
@@ -1407,13 +1403,13 @@ public static class TransitionAnalyzer
     }
 
     private static IEnumerable<BoundNode> ForallRoots(
-        ImmutableArray<BoundForall> forallBlocks, bool includeTaggedWith)
+        ImmutableArray<BoundForall> forallBlocks)
     {
         foreach (var block in forallBlocks)
         {
             if (block.Where is not null)
                 yield return block.Where;
-            foreach (var root in RowRoots(block.Rows, includeTaggedWith))
+            foreach (var root in RowRoots(block.Rows))
                 yield return root;
         }
     }
@@ -1905,7 +1901,7 @@ public static class TransitionAnalyzer
     {
         if (hir is null) throw new ArgumentNullException(nameof(hir));
         return CheckMatchExhaustivenessInRoots(
-            hir, symbols, HirRoots(hir, includeForall: false, includeTaggedWith: false));
+            hir, symbols, HirRoots(hir, includeForall: false));
     }
 
     private static List<Diagnostic> CheckMatchExhaustivenessInRoots(
@@ -1943,7 +1939,7 @@ public static class TransitionAnalyzer
         var analysis = hir.Analysis;
         var context = new AliasContext(analysis.ModuleLookup, hir.Name, analysis.VariantInjectionScope());
 
-        foreach (var (root, _) in HirRoots(hir, includeForall: false, includeTaggedWith: false))
+        foreach (var (root, _) in HirRoots(hir, includeForall: false))
             foreach (var table in FindTables(root))
                 CheckTableCells(table, hir, symbols, analysis, diagnostics, context);
         return diagnostics;

@@ -2186,7 +2186,7 @@ public sealed partial class TypeChecker
         foreach (var update in arrow.Updates) yield return update.Value;
     }
 
-    private static IEnumerable<BoundNode> ExpressionRoots(BoundModule hir, bool includeVerifyTaggedWith = true)
+    private static IEnumerable<BoundNode> ExpressionRoots(BoundModule hir)
     {
         foreach (var root in hir.DeclarationTagArguments())
             yield return root;
@@ -2199,54 +2199,54 @@ public sealed partial class TypeChecker
                 case BoundTypeAliasDecl alias:
                     foreach (var verify in alias.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false, includeTaggedWith: includeVerifyTaggedWith))
+                            foreach (var root in RowRoots(row, wholeRecord: false))
                                 yield return root;
                     break;
                 case BoundFunctionDecl fn:
                     foreach (var verify in fn.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false, includeTaggedWith: includeVerifyTaggedWith))
+                            foreach (var root in RowRoots(row, wholeRecord: false))
                                 yield return root;
                     foreach (var forall in fn.Forall)
                     {
                         if (forall.Where is { } where) yield return where;
                         foreach (var row in forall.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false, includeTaggedWith: true))
+                            foreach (var root in RowRoots(row, wholeRecord: false))
                                 yield return root;
                     }
                     break;
                 case BoundRecordDecl record:
                     if (ActiveTransitionsOf(record, hir) is { } recordTransitions)
-                        foreach (var root in TransitionSpecRoots(recordTransitions, includeVerifyTaggedWith))
+                        foreach (var root in TransitionSpecRoots(recordTransitions))
                             yield return root;
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
                             yield return field.Value;
                     break;
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
-                    foreach (var root in TransitionSpecRoots(unionTransitions, includeVerifyTaggedWith))
+                    foreach (var root in TransitionSpecRoots(unionTransitions))
                         yield return root;
                     break;
             }
         }
     }
 
-    private static IEnumerable<BoundNode> TransitionSpecRoots(BoundTransitions transitions, bool includeVerifyTaggedWith)
+    private static IEnumerable<BoundNode> TransitionSpecRoots(BoundTransitions transitions)
     {
         foreach (var verify in transitions.Verify)
             foreach (var row in verify.Rows)
-                foreach (var root in RowRoots(row, transitions.WholeRecord, includeTaggedWith: includeVerifyTaggedWith))
+                foreach (var root in RowRoots(row, transitions.WholeRecord))
                     yield return root;
         foreach (var forall in transitions.Forall)
         {
             if (forall.Where is { } where) yield return where;
             foreach (var row in forall.Rows)
-                foreach (var root in RowRoots(row, transitions.WholeRecord, includeTaggedWith: true))
+                foreach (var root in RowRoots(row, transitions.WholeRecord))
                     yield return root;
         }
     }
 
-    private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord, bool includeTaggedWith)
+    private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord)
     {
         var skipFromState = wholeRecord && row.HasFromState;
         for (var i = 0; i < row.Inputs.Length; i++)
@@ -2269,16 +2269,6 @@ public sealed partial class TypeChecker
                 if (item.Predicate is { } predicate) yield return predicate;
             }
         }
-        if (includeTaggedWith && expected.TaggedWith is { } tags)
-            foreach (var root in TagRoots(tags))
-                yield return root;
-    }
-
-    private static IEnumerable<BoundNode> TagRoots(ImmutableArray<BoundTag> tags)
-    {
-        foreach (var tag in tags)
-            foreach (var arg in tag.Arguments)
-                yield return arg.Value;
     }
 
     private FunctionDeclarationSyntax? ResolveCallee(

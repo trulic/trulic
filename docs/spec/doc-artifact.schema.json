@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.61",
+      "const": "0.62",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -165,6 +165,13 @@
         "example": {
           "$ref": "#/$defs/exampleEvidence",
           "description": "Evidence for this concrete row only. A forall assertion has no individual run."
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rowCheck"
+          },
+          "description": "What the row compares, in source order. An entity compared whole is compared by its identity fields. A law has none."
         },
         "capabilities": {
           "type": "array",
@@ -1341,7 +1348,7 @@
       "oneOf": [
         {
           "type": "object",
-          "description": "The result compares with a value: `== value`, `is value`, `is not value`, or an ordering operator of a forall row.",
+          "description": "The result compares with a value: `== value`, `!= value`, or an ordering operator.",
           "required": [
             "kind",
             "op",
@@ -1365,104 +1372,14 @@
             "value": {
               "$ref": "#/$defs/value"
             },
-            "spelledIs": {
-              "type": "boolean",
-              "description": "True when the row is written with `is` or `is not`."
-            },
             "emits": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "The events of `== value emits [...]`, rendered as source."
-            },
-            "tagged": {
-              "$ref": "#/$defs/tagExpectation",
-              "description": "The tags of `is value tagged [...]` or `is value not tagged [...]`."
+              "description": "The events of `emits [...]` after the comparison, rendered as source. The row checks their count, order, cases and the payload fields they name."
             }
-          },
-          "allOf": [
-            {
-              "if": {
-                "required": [
-                  "spelledIs"
-                ]
-              },
-              "then": {
-                "properties": {
-                  "op": {
-                    "enum": [
-                      "==",
-                      "!="
-                    ]
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "required": [
-                  "emits"
-                ]
-              },
-              "then": {
-                "allOf": [
-                  {
-                    "required": [
-                      "op"
-                    ],
-                    "properties": {
-                      "op": {
-                        "const": "=="
-                      }
-                    }
-                  },
-                  {
-                    "not": {
-                      "anyOf": [
-                        {
-                          "required": [
-                            "spelledIs"
-                          ]
-                        }
-                      ]
-                    }
-                  }
-                ]
-              }
-            },
-            {
-              "if": {
-                "required": [
-                  "tagged"
-                ]
-              },
-              "then": {
-                "allOf": [
-                  {
-                    "required": [
-                      "op"
-                    ],
-                    "properties": {
-                      "op": {
-                        "const": "=="
-                      }
-                    }
-                  },
-                  {
-                    "required": [
-                      "spelledIs"
-                    ],
-                    "properties": {
-                      "spelledIs": {
-                        "const": true
-                      }
-                    }
-                  }
-                ]
-              }
-            }
-          ]
+          }
         },
         {
           "type": "object",
@@ -1481,6 +1398,13 @@
               "items": {
                 "$ref": "#/$defs/patternItem"
               }
+            },
+            "emits": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The events of `emits [...]` after the pattern, rendered as source. The row checks their count, order, cases and the payload fields they name."
             }
           }
         },
@@ -3245,6 +3169,49 @@
         }
       }
     },
+    "rowCheck": {
+      "type": "object",
+      "required": [
+        "path",
+        "by"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "What is compared: `result` or a dotted field path from it, `events` or `events[i]` and a field path, or `rejection` and a field path."
+        },
+        "by": {
+          "oneOf": [
+            {
+              "const": "value",
+              "description": "The value under its declared equality."
+            },
+            {
+              "const": "identity",
+              "description": "An identity field of an entity that the row compares whole."
+            },
+            {
+              "const": "predicate",
+              "description": "A predicate or a comparison chain of an `is { … }` pattern."
+            },
+            {
+              "const": "member",
+              "description": "The rejection member."
+            },
+            {
+              "const": "events",
+              "description": "The count, the order and the cases of the emitted events."
+            },
+            {
+              "const": "notChecked",
+              "description": "The subject can emit events, and the row does not check them."
+            }
+          ],
+          "description": "How it is compared."
+        }
+      }
+    },
     "rowInput": {
       "type": "object",
       "required": [
@@ -3779,26 +3746,6 @@
         "docs": {
           "type": "string",
           "description": "Documentation from a `///` comment on the declaration."
-        }
-      }
-    },
-    "tagExpectation": {
-      "type": "object",
-      "required": [
-        "tags"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "tags": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Full `@Tag(arg)` applications."
-        },
-        "not": {
-          "type": "boolean",
-          "description": "True for `not tagged [...]`: the value carries none of the tags."
         }
       }
     },

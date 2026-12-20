@@ -557,9 +557,9 @@ public class TransitionHostApiExecutionTests
             Ship: Paid => Shipped
 
             verify "lifecycle" {
-              Pay(Draft, 1) is Paid
+              Pay(Draft, 1) == Paid
               Pay(Draft, 0) rejects OrderError.BadStamp
-              Ship(Paid) is Shipped
+              Ship(Paid) == Shipped
             }
           }
         }
@@ -659,8 +659,8 @@ public class TransitionHostApiExecutionTests
                 Ship: Paid => Shipped
 
                 verify "lifecycle" {
-                  Pay(Draft) is Paid
-                  Ship(Paid) is Shipped
+                  Pay(Draft) == Paid
+                  Ship(Paid) == Shipped
                 }
               }
             }
@@ -763,9 +763,9 @@ public class TransitionHostApiExecutionTests
                   check at > 0 rejects StampError.BadStamp
 
                 verify "lifecycle" {
-                  Pay(Draft, 10) is Shipped
-                  Pay(Draft, 1) is Paid
-                  Ship(Paid, 1) is Shipped
+                  Pay(Draft, 10) == Shipped
+                  Pay(Draft, 1) == Paid
+                  Ship(Paid, 1) == Shipped
                   Ship(Paid, 0) rejects StampError.BadStamp
                 }
               }

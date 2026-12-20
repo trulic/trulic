@@ -169,9 +169,7 @@ internal sealed record CoreExpectation(
     string Comparison,
     ImmutableArray<CoreExpectationItem>? Items,
     CoreExpr? Rejects,
-    ImmutableArray<CoreExpr>? Emits,
-    ImmutableArray<string>? TaggedWith,
-    bool NotTagged) : CoreNode(Origin)
+    ImmutableArray<CoreExpr>? Emits) : CoreNode(Origin)
 {
     /// <summary>The Boolean condition of an <c>assert</c> law, which applies the subject itself; null for every
     /// other row.</summary>

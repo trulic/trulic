@@ -184,11 +184,11 @@ internal static class MemberCallAnalyzer
         {
             foreach (var verify in function.Verify)
                 foreach (var row in verify.Rows)
-                    foreach (var root in RowRoots(row, wholeRecord: false, includeTaggedWith: true))
+                    foreach (var root in RowRoots(row, wholeRecord: false))
                         WalkSubjectApplications(root, function, diagnostics);
             foreach (var forall in function.Forall)
                 foreach (var row in forall.Rows)
-                    foreach (var root in RowRoots(row, wholeRecord: false, includeTaggedWith: true))
+                    foreach (var root in RowRoots(row, wholeRecord: false))
                         WalkSubjectApplications(root, function, diagnostics);
         }
     }
@@ -644,19 +644,19 @@ internal static class MemberCallAnalyzer
                 case BoundTypeAliasDecl alias:
                     foreach (var verify in alias.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false, includeTaggedWith: true))
+                            foreach (var root in RowRoots(row, wholeRecord: false))
                                 yield return root;
                     break;
                 case BoundFunctionDecl fn:
                     foreach (var verify in fn.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false, includeTaggedWith: true))
+                            foreach (var root in RowRoots(row, wholeRecord: false))
                                 yield return root;
                     foreach (var forall in fn.Forall)
                     {
                         if (forall.Where is { } where) yield return where;
                         foreach (var row in forall.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false, includeTaggedWith: true))
+                            foreach (var root in RowRoots(row, wholeRecord: false))
                                 yield return root;
                     }
                     break;
@@ -680,13 +680,13 @@ internal static class MemberCallAnalyzer
     {
         foreach (var verify in transitions.Verify)
             foreach (var row in verify.Rows)
-                foreach (var root in RowRoots(row, transitions.WholeRecord, includeTaggedWith: true))
+                foreach (var root in RowRoots(row, transitions.WholeRecord))
                     yield return root;
         foreach (var forall in transitions.Forall)
         {
             if (forall.Where is { } where) yield return where;
             foreach (var row in forall.Rows)
-                foreach (var root in RowRoots(row, transitions.WholeRecord, includeTaggedWith: true))
+                foreach (var root in RowRoots(row, transitions.WholeRecord))
                     yield return root;
         }
     }
@@ -735,7 +735,7 @@ internal static class MemberCallAnalyzer
         }
     }
 
-    private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord, bool includeTaggedWith)
+    private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord)
     {
         var fromState = wholeRecord ? TransitionFacts.FromStateOf(row) : null;
         foreach (var input in row.Inputs)
@@ -758,9 +758,6 @@ internal static class MemberCallAnalyzer
                 if (item.Predicate is { } predicate) yield return predicate;
             }
         }
-        if (includeTaggedWith && expected.TaggedWith is { } tags)
-            foreach (var root in TagRoots(tags))
-                yield return root;
     }
 
     private static IEnumerable<(BoundNode Root, bool PayloadOnly)> EmittedRowRoots(
@@ -789,13 +786,6 @@ internal static class MemberCallAnalyzer
                 if (item.Predicate is { } predicate) yield return (predicate, false);
             }
         }
-    }
-
-    private static IEnumerable<BoundNode> TagRoots(System.Collections.Immutable.ImmutableArray<BoundTag> tags)
-    {
-        foreach (var tag in tags)
-            foreach (var arg in tag.Arguments)
-                yield return arg.Value;
     }
 
     internal static readonly Dictionary<string, string> EmptyScopeNames = new(0, StringComparer.Ordinal);

@@ -24,7 +24,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.61";
+    public const string ArtifactVersion = "0.62";
 
     [DocOptional]
     [Description("Optional wording of disclosed rules. The rules and their evidence stand on their own.")]
@@ -708,6 +708,10 @@ public sealed record DocAssertion(
     public DocExampleEvidence? Example { get; init; }
 
     [DocOptional]
+    [Description("What the row compares, in source order. An entity compared whole is compared by its identity fields. A law has none.")]
+    public IReadOnlyList<DocRowCheck> Checks { get; init; } = [];
+
+    [DocOptional]
     [Description("The capabilities shared by a concrete function row and its expectation, in declaration order.")]
     public IReadOnlyList<DocExampleCapability> Capabilities { get; init; } = [];
 }
@@ -735,6 +739,30 @@ public sealed record DocExampleEvidence(
 [JsonConverter(typeof(DocEnumConverter<DocExecution>))]
 public enum DocExecution { Unknown, Returned, Rejected, Threw }
 
+public sealed record DocRowCheck(
+    [property: Description("What is compared: `result` or a dotted field path from it, `events` or `events[i]` and a field path, or `rejection` and a field path.")]
+    string Path,
+    [property: Description("How it is compared.")]
+    DocRowCheckKind By);
+
+[JsonConverter(typeof(DocEnumConverter<DocRowCheckKind>))]
+public enum DocRowCheckKind
+{
+    [Description("The value under its declared equality.")]
+    Value,
+    [Description("An identity field of an entity that the row compares whole.")]
+    Identity,
+    [Description("A predicate or a comparison chain of an `is { … }` pattern.")]
+    Predicate,
+    [Description("The rejection member.")]
+    Member,
+    [Description("The count, the order and the cases of the emitted events.")]
+    Events,
+    [Description("The subject can emit events, and the row does not check them.")]
+    [JsonStringEnumMemberName("notChecked")]
+    NotChecked,
+}
+
 public sealed record DocRowInput(
     [property: DocOptional]
     [property: Description("The dotted name a named input writes before its value (`secret: …`).")]
@@ -754,23 +782,20 @@ public abstract record DocExpected
 {
     private DocExpected() { }
 
-    [Description("The result compares with a value: `== value`, `is value`, `is not value`, or an ordering operator of a forall row.")]
+    [Description("The result compares with a value: `== value`, `!= value`, or an ordering operator.")]
     public sealed record Compares(
         DocComparison Op,
         DocValue Value,
-        [property: DocOptional]
-        [property: Description("True when the row is written with `is` or `is not`.")]
-        bool SpelledIs,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        [property: Description("The events of `== value emits [...]`, rendered as source.")]
-        IReadOnlyList<string>? Emits,
-        [property: DocOptional]
-        [property: Description("The tags of `is value tagged [...]` or `is value not tagged [...]`.")]
-        DocTagExpectation? Tagged) : DocExpected;
+        [property: Description("The events of `emits [...]` after the comparison, rendered as source. The row checks their count, order, cases and the payload fields they name.")]
+        IReadOnlyList<string>? Emits) : DocExpected;
 
     [Description("The result matches an `is { … }` pattern.")]
     public sealed record Matches(
-        IReadOnlyList<DocPatternItem> Items) : DocExpected;
+        IReadOnlyList<DocPatternItem> Items,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [property: Description("The events of `emits [...]` after the pattern, rendered as source. The row checks their count, order, cases and the payload fields they name.")]
+        IReadOnlyList<string>? Emits) : DocExpected;
 
     [Description("The row rejects with a value: `rejects value`.")]
     public sealed record Rejects(DocValue Value) : DocExpected;
@@ -780,13 +805,6 @@ public abstract record DocExpected
         [property: Description("The condition as written after `assert`.")]
         DocValue Condition) : DocExpected;
 }
-
-public sealed record DocTagExpectation(
-    [property: Description("Full `@Tag(arg)` applications.")]
-    IReadOnlyList<string> Tags,
-    [property: DocOptional]
-    [property: Description("True for `not tagged [...]`: the value carries none of the tags.")]
-    bool Not);
 
 [JsonConverter(typeof(DocEnumConverter<DocComparison>))]
 public enum DocComparison

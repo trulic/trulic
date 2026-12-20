@@ -1473,7 +1473,6 @@ public class DivisionGuardAnalyzerTests
         VerifyIsValueExpectation,
         VerifyPatternField,
         VerifyPatternPredicate,
-        VerifyTagArgumentExpectation,
         ForallInput,
         ForallWhere,
         ForallExpectation,
@@ -1883,7 +1882,7 @@ public class DivisionGuardAnalyzerTests
             {
               return Outcome.Value(a)
 
-              verify "row" { (1.0) is Outcome.Value(1.0 / {{divisor}}) }
+              verify "row" { (1.0) == Outcome.Value(1.0 / {{divisor}}) }
             }
             """,
         SharedRootPosition.VerifyPatternField => $$"""
@@ -1905,16 +1904,6 @@ public class DivisionGuardAnalyzerTests
               return a
 
               verify "row" { (a) is { 1.0 / {{divisor}} > 0.0 } }
-            }
-            """,
-        SharedRootPosition.VerifyTagArgumentExpectation => $$"""
-            module Test.DivisionRoots
-            tag Owner { Amount: Decimal }
-            pure F(a: Decimal): Rational
-            {
-              return a
-
-              verify "row" { (a) is a tagged [@Owner(Amount: 1.0 / {{divisor}})] }
             }
             """,
         SharedRootPosition.ForallInput => $$"""

@@ -228,26 +228,30 @@ internal sealed partial class TreeDocBuilder
 
     private Doc BuildExpectation(SyntaxNode e)
     {
+        var result = BuildResultExpectation(e);
+        // A retired tag claim (TRULIC2221) stays until its author removes it, so the formatter keeps it on every form.
+        if (e.ChildNode(SyntaxKind.TaggedClause) is { } tagged)
+        {
+            var not = tagged.ChildToken(TokenKind.Not) is not null ? " not" : string.Empty;
+            var tags = "[" + string.Join(", ", tagged.ChildNodes(SyntaxKind.TagApplication).Select(SyntaxSpelling.Spell)) + "]";
+            result = Doc.Concat(result, T(not + " tagged " + tags));
+        }
+        if (e.ChildNode(SyntaxKind.EmitsClause) is not { } emits)
+            return result;
+        var events = emits.ChildNodes().Select(Expr).ToList();
+        return Doc.Concat(
+            result, T(" emits "), DelimitedList("[", "]", events, HasTrailingComma(emits, TokenKind.RBracket), spaceWhenInline: false));
+    }
+
+    private Doc BuildResultExpectation(SyntaxNode e)
+    {
         switch (e.Kind)
         {
             case SyntaxKind.IsPatternExpectation:
                 return Doc.Concat(T("is "), BraceFields(e, e.ChildNodes(SyntaxKind.FieldExpectation), BuildPatternItem));
 
-            case SyntaxKind.IsExpectation when e.ChildNode(SyntaxKind.TaggedClause) is { } tagged:
-                var not = tagged.ChildToken(TokenKind.Not) is not null ? " not" : string.Empty;
-                var tags = "[" + string.Join(", ", tagged.ChildNodes(SyntaxKind.TagApplication)
-                    .Select(t => "@" + t.ChildToken(TokenKind.TypeIdentifier)!.Value)) + "]";
-                var expectedExpr = e.ChildNodes().First();
-                return Doc.Concat(T("is "), FormatIsExpectedExpr(expectedExpr), T(not + " tagged " + tags));
-
             case SyntaxKind.RejectsExpectation:
                 return Doc.Concat(T("rejects "), Expr(e.ChildNodes().Single()));
-
-            case SyntaxKind.EqualsExpectation when e.ChildNode(SyntaxKind.EmitsClause) is { } emits:
-                var events = emits.ChildNodes().Select(Expr).ToList();
-                return Doc.Concat(
-                    T("== "), Expr(e.ChildNodes().First()),
-                    T(" emits "), DelimitedList("[", "]", events, HasTrailingComma(emits, TokenKind.RBracket), spaceWhenInline: false));
 
             default:
                 var keyword = e.Kind switch

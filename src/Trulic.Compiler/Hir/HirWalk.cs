@@ -128,7 +128,6 @@ internal static class HirWalk
                 if (expectation.PatternItems is { } items) AddAll(items, destination);
                 if (expectation.Rejects is not null) destination.Add(expectation.Rejects);
                 if (expectation.Emits is { } emits) AddAll(emits, destination);
-                if (expectation.TaggedWith is { } tags) AddAll(tags, destination);
                 break;
             case BoundExpectationItem item:
                 if (item.Field is not null) destination.Add(item.Field);

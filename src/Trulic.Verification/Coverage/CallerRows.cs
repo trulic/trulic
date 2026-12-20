@@ -212,28 +212,16 @@ public static class CallerRows
                         : DocRedaction.Placeholder);
             expectation = "is { " + string.Join(", ", renderedItems) + " }";
         }
-        else if (expected.TaggedWith is { } tags)
-        {
-            expectation = "is " + FormatFallbackExpr(expected.Equality!, redacted)
-                + (expected.NotTagged ? " not" : "") + " tagged ["
-                + string.Join(", ", tags.Select(t => "@" + t.Name)) + "]";
-        }
         else if (expected.Rejects is { } rejects)
         {
             expectation = "rejects " + FormatFallbackExpr(rejects, redacted);
         }
-        else if (expected.Emits is { } emits)
-        {
-            expectation = "== " + FormatFallbackExpr(expected.Equality!, redacted)
-                + " emits [" + string.Join(", ", emits.Select(v => FormatFallbackExpr(v, redacted))) + "]";
-        }
         else
         {
-            var keyword = expected.SpelledIs
-                ? expected.Comparison == "!=" ? "is not" : "is"
-                : expected.Comparison;
-            expectation = $"{keyword} {FormatFallbackExpr(expected.Equality!, redacted)}";
+            expectation = $"{expected.Comparison} {FormatFallbackExpr(expected.Equality!, redacted)}";
         }
+        if (expected.Emits is { } emits)
+            expectation += " emits [" + string.Join(", ", emits.Select(v => FormatFallbackExpr(v, redacted))) + "]";
 
         return Formatter.FormatVerifyRow(inputs + " " + expectation, owner);
     }

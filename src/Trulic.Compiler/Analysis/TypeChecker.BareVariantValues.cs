@@ -438,7 +438,7 @@ public sealed partial class TypeChecker
         var heads = HeadLocations(hir);
         var pending = new Stack<BoundNode>();
         var scratch = new List<BoundNode>(8);
-        foreach (var root in ExpressionRoots(hir, includeVerifyTaggedWith: false))
+        foreach (var root in ExpressionRoots(hir))
         {
             pending.Push(root);
             while (pending.Count > 0)

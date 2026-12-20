@@ -172,7 +172,7 @@ internal static class OperatorAnalyzer
 
     private static void CheckExpressions(BoundModule hir, List<Diagnostic> diagnostics)
     {
-        foreach (var root in ExpressionRoots(hir, includeForallAndTags: true))
+        foreach (var root in ExpressionRoots(hir, includeForall: true))
         {
             foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
             {
@@ -664,7 +664,7 @@ internal static class OperatorAnalyzer
         foreach (var type in DeclaredTypes(hir))
             foreach (var nested in SelfAndArguments(type))
                 Check(nested);
-        foreach (var root in ExpressionRoots(hir, includeForallAndTags: false))
+        foreach (var root in ExpressionRoots(hir, includeForall: false))
         {
             foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
             {
@@ -696,7 +696,7 @@ internal static class OperatorAnalyzer
     private static void CheckSorts(BoundModule hir, List<Diagnostic> diagnostics)
     {
         var analysis = hir.Analysis;
-        foreach (var root in ExpressionRoots(hir, includeForallAndTags: false))
+        foreach (var root in ExpressionRoots(hir, includeForall: false))
         {
             foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
             {
@@ -1005,9 +1005,9 @@ internal static class OperatorAnalyzer
         }
     }
 
-    private static IEnumerable<BoundNode> ExpressionRoots(BoundModule hir, bool includeForallAndTags)
+    private static IEnumerable<BoundNode> ExpressionRoots(BoundModule hir, bool includeForall)
     {
-        foreach (var root in hir.DeclarationTagArguments(emittedOnly: !includeForallAndTags))
+        foreach (var root in hir.DeclarationTagArguments(emittedOnly: !includeForall))
             yield return root;
         foreach (var decl in hir.Declarations)
         {
@@ -1023,9 +1023,9 @@ internal static class OperatorAnalyzer
                     }
                     foreach (var verify in fn.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false, includeForallAndTags))
+                            foreach (var root in RowRoots(row, wholeRecord: false))
                                 yield return root;
-                    if (includeForallAndTags)
+                    if (includeForall)
                     {
                         foreach (var forall in fn.Forall)
                             foreach (var root in ForallRoots(forall, wholeRecord: false))
@@ -1040,7 +1040,7 @@ internal static class OperatorAnalyzer
                         yield return check.Rejects;
                     }
                     if (record.Transitions is { } recordTransitions)
-                        foreach (var root in TransitionExpressionRoots(recordTransitions, includeForallAndTags))
+                        foreach (var root in TransitionExpressionRoots(recordTransitions, includeForall))
                             yield return root;
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
@@ -1048,7 +1048,7 @@ internal static class OperatorAnalyzer
                     break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
-                    foreach (var root in TransitionExpressionRoots(unionTransitions, includeForallAndTags))
+                    foreach (var root in TransitionExpressionRoots(unionTransitions, includeForall))
                         yield return root;
                     break;
 
@@ -1060,7 +1060,7 @@ internal static class OperatorAnalyzer
                     }
                     foreach (var verify in alias.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false, includeForallAndTags))
+                            foreach (var root in RowRoots(row, wholeRecord: false))
                                 yield return root;
                     break;
             }
@@ -1099,17 +1099,17 @@ internal static class OperatorAnalyzer
     }
 
     private static IEnumerable<BoundNode> TransitionExpressionRoots(
-        BoundTransitions transitions, bool includeForallAndTags)
+        BoundTransitions transitions, bool includeForall)
     {
         foreach (var root in TransitionCodeRoots(transitions))
             yield return root;
 
         foreach (var verify in transitions.Verify)
             foreach (var row in verify.Rows)
-                foreach (var root in RowRoots(row, transitions.WholeRecord, includeForallAndTags))
+                foreach (var root in RowRoots(row, transitions.WholeRecord))
                     yield return root;
 
-        if (includeForallAndTags)
+        if (includeForall)
         {
             foreach (var forall in transitions.Forall)
                 foreach (var root in ForallRoots(forall, transitions.WholeRecord))
@@ -1137,11 +1137,11 @@ internal static class OperatorAnalyzer
         if (forall.Where is { } where)
             yield return where;
         foreach (var row in forall.Rows)
-            foreach (var root in RowRoots(row, wholeRecord, includeTags: true))
+            foreach (var root in RowRoots(row, wholeRecord))
                 yield return root;
     }
 
-    private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord, bool includeTags)
+    private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord)
     {
         var skipFromState = wholeRecord && row.HasFromState;
         for (var i = 0; i < row.Inputs.Length; i++)
@@ -1171,15 +1171,6 @@ internal static class OperatorAnalyzer
                     yield return predicate;
             }
         }
-        if (includeTags && expected.TaggedWith is { } tags)
-            foreach (var root in TagRoots(tags))
-                yield return root;
     }
 
-    private static IEnumerable<BoundNode> TagRoots(IEnumerable<BoundTag> tags)
-    {
-        foreach (var tag in tags)
-            foreach (var arg in tag.Arguments)
-                yield return arg.Value;
-    }
 }

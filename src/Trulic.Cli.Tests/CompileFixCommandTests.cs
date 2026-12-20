@@ -638,6 +638,48 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(changes, output.Contains("cost: 600.0", StringComparison.Ordinal));
     }
 
+    /// <summary><c>is v</c> is a retired spelling of <c>== v</c>, which the fix writes (#1673). A tag claim stays as
+    /// written: removing it changes what the row states, so only the editor offers that, one row at a time.</summary>
+    [Fact]
+    public void RetiredIsSpelling_IsRewritten_AndATagClaimIsLeftForTheAuthor()
+    {
+        var path = Write("rows.trulic", """
+            module M
+
+            tag Sensitive propagates
+
+            pure Echo(x: @Sensitive String): String
+            {
+              return x
+
+              verify "row" {
+                ("yes") is "yes"
+                ("yes") is not "no"
+                ("yes") is "yes" not tagged [@Sensitive]
+              }
+            }
+            """);
+
+        var (exitCode, output) = RunFix();
+        Assert.Equal((0, "  fixed rows.trulic (2 fix(es))\nFixed 1 of 1 file(s).\n"), (exitCode, output.ReplaceLineEndings("\n")));
+        Assert.Equal("""
+            module M
+
+            tag Sensitive propagates
+
+            pure Echo(x: @Sensitive String): String {
+                return x
+
+                verify "row" {
+                    ("yes") == "yes"
+                    ("yes") != "no"
+                    ("yes") is "yes" not tagged [@Sensitive]
+                }
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public void RowLabelFix_LabelsTheCapabilityTail_WithExactCleanIdempotentOutput()
     {

@@ -291,7 +291,7 @@ public class DocArtifactSchemaTests
               return "REDACTED"
 
               verify "Declassification" {
-                ("sensitive") is "REDACTED" not tagged [@PII]
+                ("sensitive") == "REDACTED"
               }
             }
             """);
@@ -393,26 +393,20 @@ public class DocArtifactSchemaTests
         foreach (var valid in new[]
                  {
                      $$$"""{"kind":"compares","op":"==","value":{{{value}}}}""",
-                     $$$"""{"kind":"compares","op":"==","value":{{{value}}},"spelledIs":true}""",
-                     $$$"""{"kind":"compares","op":"!=","value":{{{value}}},"spelledIs":true}""",
                      $$$"""{"kind":"compares","op":"<=","value":{{{value}}}}""",
                      $$$"""{"kind":"compares","op":"==","value":{{{value}}},"emits":["Paid"]}""",
-                     $$$"""{"kind":"compares","op":"==","value":{{{value}}},"spelledIs":true,"tagged":{"tags":["@T"]}}""",
-                     $$$"""{"kind":"compares","op":"==","value":{{{value}}},"spelledIs":true,"tagged":{"tags":["@T"],"not":true}}""",
+                     $$$"""{"kind":"compares","op":"!=","value":{{{value}}},"emits":["Paid"]}""",
                      """{"kind":"compares","op":"==","value":{"kind":"redacted"}}""",
                      """{"kind":"matches","items":[{"kind":"predicate","condition":{"kind":"redacted"}}]}""",
+                     """{"kind":"matches","items":[{"kind":"predicate","condition":{"kind":"redacted"}}],"emits":[]}""",
                      $$$"""{"kind":"rejects","value":{{{value}}}}""",
                  })
             Assert.True(expected.Evaluate(JsonNode.Parse(valid)).IsValid, valid);
 
         foreach (var invalid in new[]
                  {
-                     // `is` spells `==` or `!=` only.
-                     $$$"""{"kind":"compares","op":"<","value":{{{value}}},"spelledIs":true}""",
-                     // `emits` follows `==`, never `is`.
-                     $$$"""{"kind":"compares","op":"==","value":{{{value}}},"spelledIs":true,"emits":["Paid"]}""",
-                     $$$"""{"kind":"compares","op":"!=","value":{{{value}}},"emits":["Paid"]}""",
-                     // `tagged` follows `is`.
+                     // A row states no tag, and `is v` is written `== v`.
+                     $$$"""{"kind":"compares","op":"==","value":{{{value}}},"spelledIs":true}""",
                      $$$"""{"kind":"compares","op":"==","value":{{{value}}},"tagged":{"tags":["@T"]}}""",
                      $$$"""{"kind":"rejects","value":{{{value}}},"emits":["Paid"]}""",
                      """{"kind":"compares","op":"==","value":"1"}""",
