@@ -2496,8 +2496,13 @@ judged alone. An operand of an operator is not a landing, because the host
 compares and computes on the base value: `n > 1000` over `n: Small` builds no
 `Small`. A verify row's expectation is not a landing either, because the
 emitted row guards it and fails the row when its alias refuses it. A row
-input is a landing at its parameter: one that fails the parameter's alias
-fails the row on every run, and the run reports `TRULIC2173` at that input.
+input is a landing at its parameter, or at the command parameter of a
+transition row's call. One that fails the parameter's alias fails the row on
+every run, before the function or the transition runs, so it is
+`TRULIC2173` at that input even when the row expects a rejection: the build
+reports a constant input, and the run reports a computed one. Only a row of
+the alias's own `verify` block shows the values the alias rejects. The
+diagnostic leaves out the value of a parameter whose tag redacts.
 
 A shape's or an entity's checks are judged the same way wherever a record is
 built from values the build reads: a record literal, a `with` (over the fields

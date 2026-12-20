@@ -7,7 +7,7 @@ namespace Trulic.Cli.Tests;
 /// <summary>
 /// An expected rejection shows each payload field that a protected value fills as <c>[redacted]</c> in every format,
 /// on a passed row and on a failed row (#1966). The value can come from a <c>reject</c>, also in the arm of a
-/// <c>match</c> on two inputs in a <c>return</c> or a <c>let</c>, a parameter whose type checks it, a <c>check … rejects</c> clause, a called function that forwards its rejection, also
+/// <c>match</c> on two inputs in a <c>return</c> or a <c>let</c>, a <c>check … rejects</c> clause, a called function that forwards its rejection, also
 /// through labels in another order, or a value that lands at a type whose checks reject with it. The case, the other
 /// fields, a case with no payload, a case of another error with the same name, and a value built by a type with no
 /// checks stay shown. A private helper's evidence hides the same fields in the rejection the run observed and in the
@@ -207,27 +207,6 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
           }
         }
 
-        pure Take(token: @Secret Token): Integer
-          rejects Size.Short
-        {
-          return token.Length
-
-          verify "checked parameter" {
-            (token: "K63") rejects Size.Short("K63")
-            (token: "KEY6660024") == 10
-          }
-        }
-
-        pure Pass(code: Token): Integer
-          rejects Size.Short
-        {
-          return code.Length
-
-          verify "public checked parameter" {
-            (code: "PB7") rejects Size.Short("PB7")
-            (code: "PUB6660007") == 10
-          }
-        }
         private pure Inner(code: String, n: Integer): Integer
           rejects Bad.Leak
         {
@@ -273,7 +252,7 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
     [
         "KEY6660001", "KEY6660002", "KEY6660004", "KEY6660006", "KEY6660007", "KEY6660008", "KEY6660011", "KEY6660013",
         "KEY6660014", "K61", "KEY6660015", "KEY6660016", "K62", "KEY6660017", "KEY6660018", "KEY6660019", "KEY6660020",
-        "KEY6660021", "KEY6660022", "KEY6660023", "K63", "KEY6660024",
+        "KEY6660021", "KEY6660022", "KEY6660023",
         "KEY6660025", "KEY6660026", "K64", "KEY6660027",
     ];
 
@@ -319,9 +298,6 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
                 "`token: [redacted]` rejects Size.Short([redacted]) _[verified]_",
                 "`(token: [redacted], code: \"x\", open: false)` rejects Bad.Leak([redacted]) _[verified]_",
                 "`(token: [redacted], code: \"PUB6660006\", open: false)` rejects Bad.Pair { Code: \"PUB6660006\", N: 2 } _[verified]_",
-                // An input that fails the checks of its parameter type gets no row credit; #1983 makes it an error at the input.
-                "`token: [redacted]` rejects Size.Short([redacted]) _[unverified]_",
-                "`code: \"PB7\"` rejects Size.Short(\"PB7\") _[unverified]_",
                 "`(token: [redacted], code: \"PUB6660008\", n: 0)` rejects Bad.Leak([redacted]) _[verified]_",
                 "`(token: [redacted], code: \"PUB6660009\")` rejects Size.Short([redacted]) _[verified]_",
             ],
@@ -351,7 +327,7 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
         {
             foreach (var value in Protected)
                 Assert.False(text.Contains(value, StringComparison.Ordinal), $"{name} shows {value}");
-            foreach (var value in new[] { "PUB6660001", "PUB6660002", "PUB6660003", "PUB6660004", "PUB6660005", "PUB6660006", "PB7", "PUB6660008", "PUB6660009" })
+            foreach (var value in new[] { "PUB6660001", "PUB6660002", "PUB6660003", "PUB6660004", "PUB6660005", "PUB6660006", "PUB6660008", "PUB6660009" })
                 Assert.True(text.Contains(value, StringComparison.Ordinal), $"{name} hides the public {value}");
         }
     }

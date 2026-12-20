@@ -361,7 +361,7 @@ public sealed class BuildReportTests : IDisposable
         Compile(1);
         Check(_root, ("trulic compile (aborted)", "Failed"));
         var message = tag.Length == 0
-            ? "-7234567 is not a valid Qty: it fails `value > 0` (Fault.Bad). The value fails on every path, so a declared rejection does not make it valid."
+            ? "-7234567 is not a valid Qty: it fails `value > 0` (Fault.Bad). The input fails before `Double` runs, so no rejection of `Double` can answer it."
             : "[redacted]";
         foreach (var file in new[] { "cases.xml", "cases.trx" })
         {

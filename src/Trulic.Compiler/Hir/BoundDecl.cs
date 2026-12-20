@@ -728,6 +728,26 @@ internal sealed record BoundTransitions(
         return idx >= 0 && idx < Entries.Length ? Entries[idx] : null;
     }
 
+    /// <summary>The parameter that argument <paramref name="argument"/> of the call <paramref name="row"/> makes binds,
+    /// or null for the from-state, a capability, or a call of no transition. The from-state comes first unless the
+    /// transition creates.</summary>
+    public BoundParameter? ParameterPassedBy(BoundVerifyRow row, int argument)
+    {
+        if (row.Inputs.Length == 0 || HirBinder.Unwrap(row.Inputs[0].Value) is not BoundCall call
+            || argument < 0 || argument >= call.Arguments.Length)
+            return null;
+        var index = IndexCalledBy(row, fallback: false);
+        if (index < 0)
+            return null;
+        var (parameters, fromState) = Decorating
+            ? (Lent[index].BoundParameters, 1)
+            : (Entries[index].Parameters, Entries[index].IsCreation ? 0 : 1);
+        if (HirBinder.Unwrap(call.Arguments[argument]) is BoundFieldInit { IsMapEntry: false, Path.Length: 1 } named)
+            return parameters.FirstOrDefault(parameter => parameter.Name == named.Path[0]);
+        var at = argument - fromState;
+        return at >= 0 && at < parameters.Length ? parameters[at] : null;
+    }
+
     /// <summary>The <c>handles</c> group whose facts the fact-sequence row <paramref name="row"/> folds, with unions read
     /// from <paramref name="module"/> and <paramref name="modules"/>.</summary>
     public BoundHandlesGroup? FactGroupOf(
