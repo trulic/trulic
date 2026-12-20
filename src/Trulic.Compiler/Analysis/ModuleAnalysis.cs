@@ -1841,14 +1841,23 @@ internal sealed class ModuleAnalysis
             || construct.Parent?.Kind != SyntaxKind.RejectsExpectation
             || RejectionForms.Resolve(construct) is not { Owner: null } rejection)
             return null;
+        VerifyRowSyntax? row = null;
         for (var node = construct.Parent; node is not null; node = node.Parent)
         {
             switch (SyntaxView.Of(node))
             {
+                case VerifyRowSyntax verifyRow:
+                    row ??= verifyRow;
+                    break;
                 case FunctionDeclarationSyntax function:
                     return RejectionHeads.Judge(rejection, RejectionChannels.Of(function, RejectionDomains), RejectionScope)
                         is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
                         ? BindTypeNamedIn(group.Name, group.DeclaringModule)
+                        : null;
+                // A row of facts rejects into the channel of the group that folds its facts, apart from the commands.
+                case TransitionsBlockSyntax block when row is not null && TransitionFacts.SequenceOf(row) is { } sequence:
+                    return TransitionFacts.GroupOf(block, sequence, this, TransitionFacts.UnionsIn(this)) is { } folding
+                        ? WrittenErrorDeclaring(rejection.Variant, TransitionRejections.FactPayloads(folding), lent: null)
                         : null;
                 case TransitionsBlockSyntax block:
                     return WrittenErrorDeclaring(

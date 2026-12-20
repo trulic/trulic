@@ -196,4 +196,75 @@ public sealed class PayloadPatternTests
             [(VerificationState.Verified, null), (VerificationState.Verified, null), (VerificationState.Failed, "mismatch at TooBig.Max > 1000")],
             results.Select(row => (row.Result!.State, row.Result.Actual)));
     }
+    /// <summary>A member alone in a row of facts reads the payload of the error its fact group names, apart from the
+    /// commands' error, also when both errors declare the member.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMemberAloneInARowOfFacts_ChecksItsGroupsPayload_InBothEngines(bool withCommand)
+    {
+        var command = withCommand
+            ? """
+                Pay(amount: Integer): Draft => Paid
+                  check amount < 100 rejects PayError.TooBig { Max: 100, Note: "limit" }
+
+              """
+            : "";
+        var commandRows = withCommand
+            ? """
+                  Pay(Draft, 100) rejects TooBig { Note: "limit", Max: < 1000 }
+                  Pay(Draft, 100) rejects TooBig { Max: > 1000 }
+
+              """
+            : "";
+        var source = $$"""
+            module Probe.Recorded
+
+            error PayError { TooBig(Max: Integer, Note: String) }
+
+            error FactError { TooBig(Limit: Integer) }
+
+            union PaymentEvent { Charged(Amount: Integer) }
+
+            union Status {
+              Draft
+              Paid
+
+              transitions {
+                init Draft
+            {{command}}
+                PaymentEvent {
+                  Charged p: Draft => Paid
+                    check p.Amount < 100 rejects FactError.TooBig { Limit: 100 }
+                  Charged: _ => unchanged
+                }
+
+                verify "rows" {
+            {{commandRows}}
+                  [PaymentEvent.Charged(5)] == Status.Paid
+                  [PaymentEvent.Charged(100)] rejects TooBig { Limit: < 1000 }
+                  [PaymentEvent.Charged(100)] rejects TooBig { Limit: > 1000 }
+                }
+              }
+            }
+            """;
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("recorded.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        var expected = (withCommand
+                ? new (VerificationState, string?)[]
+                {
+                    (VerificationState.Verified, null),
+                    (VerificationState.Failed, "mismatch at TooBig.Max > 1000"),
+                }
+                : [])
+            .Concat([
+                (VerificationState.Verified, null),
+                (VerificationState.Verified, null),
+                (VerificationState.Failed, "mismatch at TooBig.Limit > 1000"),
+            ]).ToList();
+        Assert.True(comparison.Ran && comparison.Compared == expected.Count && comparison is { Mismatches.Count: 0, Refusals.Count: 0 }, comparison.Report);
+
+        var results = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default);
+        Assert.Equal(expected, results.Select(row => (row.Result!.State, row.Result.Actual)));
+    }
 }
