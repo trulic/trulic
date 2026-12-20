@@ -1,10 +1,19 @@
 ---
-status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037, and the execution of pure-scope variants by ADR-0049; editor-only mutation projection superseded in part by ADR-0046)
+status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037, and the execution of pure-scope variants by ADR-0049; editor-only mutation projection superseded in part by ADR-0046; the offered row's result superseded by ADR-0086)
 date: 2026-08-05
-amended: 2026-12-18
+amended: 2026-12-20
 ---
 
 # Mutation analysis measures distinguishing power natively
+
+> **Amendment 2026-12-20 (#1880).** A survivor's offered row stated the
+> result that the code gives, so an author who accepted it copied the code
+> into the specification. The message and the **Add verify row** quick fix
+> now offer the row's input with a blank result, such as `(20) == ___`
+> ([ADR-0086](0086-editor-drafts-leave-the-result-to-the-author.md)). The
+> validated row stays as evidence, and the input is offered only when that
+> row passes the original and fails the variant. Read "offers the row" below
+> as "offers the row's input".
 
 > **Amendment 2026-12-18 (#1883, #1849).** A shipping fee changed at
 > exactly 20 characters. A thousand samples missed that length when a
