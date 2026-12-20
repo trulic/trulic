@@ -59,7 +59,7 @@ public class SuggestedRowQuickFixTests
             var workspace = new TrulicWorkspace();
             workspace.OpenDocument(Uri, source);
             var action = Assert.Single(await ActionsAsync(workspace, published.Message, published.Data));
-            Assert.Equal($"Add verify row `{suggestedRow}` to Item", action.Title);
+            Assert.Equal($"Add verify row `{suggestedRow}` to Item, then state the result", action.Title);
             var edit = EditOf(action, workspace);
             var expected = form switch {
                 "block" => source.Replace("        (1) == 1", "        (1) == 1" + newline + $"        {suggestedRow}", StringComparison.Ordinal),
@@ -200,7 +200,7 @@ public class SuggestedRowQuickFixTests
                     ? "An input reaches it, but the hint leaves it out, because a protected value decides it"
                     : "The inputs (n = 917338) reach it: `trulic compile fix` adds the row `(917338) == ___`, and the expected value is yours to state")),
                 (missing.Range.Start.Line, missing.Range.Start.Character, missing.Message));
-            Assert.Equal(redacts ? [] : ["Add verify row `(917338) == ___` to Gate"], (await ActionsAsync(workspace, [missing])).Select(action => action.Title));
+            Assert.Equal(redacts ? [] : ["Add verify row `(917338) == ___` to Gate, then state the result"], (await ActionsAsync(workspace, [missing])).Select(action => action.Title));
         }
         Assert.Equal(3, coordinator.SuggestionSolves);
     }
@@ -216,7 +216,7 @@ public class SuggestedRowQuickFixTests
 
         var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
 
-        Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
+        Assert.Equal("Add verify row `(-1000) == ___` to Sign, then state the result", action.Title);
         var edit = EditOf(action, workspace);
         Assert.Equal((11, 0, 11, 0, $"        (-1000) == ___{newline}"),
             (edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character, edit.NewText));
@@ -253,7 +253,7 @@ public class SuggestedRowQuickFixTests
         workspace.OpenDocument(Uri, Source);
 
         var action = Assert.Single(await ActionsAsync(workspace, "Sign: untaken", RowData("Sign", "(-1000) == ___", Source)));
-        Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
+        Assert.Equal("Add verify row `(-1000) == ___` to Sign, then state the result", action.Title);
         Assert.Empty(await ActionsAsync(workspace, Suggesting, null));
     }
 
@@ -281,7 +281,7 @@ public class SuggestedRowQuickFixTests
             $$"""{"function":"Sign","row":"(-1000) == ___","hash":"{{finding.SuggestedRow.Hash!.Value:x16}}"}""",
             published.Data!.ToString(Newtonsoft.Json.Formatting.None));
         var action = Assert.Single(await ActionsAsync(workspace, published.Message, published.Data));
-        Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
+        Assert.Equal("Add verify row `(-1000) == ___` to Sign, then state the result", action.Title);
     }
 
     /// <summary>
@@ -364,7 +364,7 @@ public class SuggestedRowQuickFixTests
 
         var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
 
-        Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
+        Assert.Equal("Add verify row `(-1000) == ___` to Sign, then state the result", action.Title);
         var edit = EditOf(action, workspace);
         Assert.Equal("""
             module M
@@ -492,13 +492,13 @@ public class SuggestedRowQuickFixTests
         workspace.OpenDocument(Uri, TwoOneLineBlocks, version: 1);
 
         var first = Assert.Single(await ActionsAsync(workspace, TwoDiagnostics(workspace, signRow)));
-        Assert.Equal($"Add verify row `{signRow}` to Sign", first.Title);
+        Assert.Equal($"Add verify row `{signRow}` to Sign, then state the result", first.Title);
         var firstEdit = EditOf(first, workspace);
         Assert.Equal((9, 16, 9, 26), (firstEdit.Range.Start.Line, firstEdit.Range.Start.Character, firstEdit.Range.End.Line, firstEdit.Range.End.Character));
         workspace.UpdateDocument(Uri, Apply(TwoOneLineBlocks, firstEdit), version: 2);
 
         var second = Assert.Single(await ActionsAsync(workspace, [TwoDiagnostics(workspace, signRow)[1]]));
-        Assert.Equal("Add verify row `(11) == ___` to Neg", second.Title);
+        Assert.Equal("Add verify row `(11) == ___` to Neg, then state the result", second.Title);
         var secondEdit = EditOf(second, workspace);
         workspace.UpdateDocument(Uri, Apply(workspace.GetDocumentContent(Uri)!, secondEdit), version: 3);
 

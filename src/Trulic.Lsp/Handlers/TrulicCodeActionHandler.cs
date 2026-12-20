@@ -128,6 +128,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(RowLabelActions(snapshot, diagnostics));
         actions.AddRange(DeadOutcomeActions(snapshot, parsed, diagnostics));
         actions.AddRange(SuggestedRowActions(snapshot, parsed, diagnostics));
+        actions.AddRange(MissingCaseActions(snapshot, diagnostics));
 
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
@@ -199,6 +200,50 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 }
                 return result;
             }
+        }
+    }
+
+    /// <summary>Adds the cases a <c>match</c> does not cover after its last arm, in the order the union declares
+    /// them, each with the blank for its result. The arms already written, and their guards, stay as they are.</summary>
+    private static IEnumerable<CommandOrCodeAction> MissingCaseActions(
+        DocumentSnapshot snapshot, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null || snapshot.Hir is not { } module)
+            yield break;
+        var analysis = module.Analysis;
+        var lineBreak = snapshot.Tree.Lines.LineBreak;
+        foreach (var group in diagnostics.Where(d => d.Code?.String == DiagnosticCodes.NonExhaustiveVariantMatch)
+                     .GroupBy(d => (d.Range.Start.Line, d.Range.Start.Character)))
+        {
+            var (line, column) = LspPositionConverter.ToTrulic(group.Key.Line, group.Key.Character);
+            var match = module.AllNodes().OfType<BoundMatch>().FirstOrDefault(candidate =>
+                SyntaxView.Of(candidate.Syntax) is MatchExpressionSyntax { Location: var at } && at.Line == line && at.Column == column);
+            if (match is null || SyntaxView.Of(match.Syntax) is not MatchExpressionSyntax written
+                || HirBinder.Unwrap(match.Subject).Type is not { } subject
+                || analysis.VariantDomainOf(subject, analysis.VariantInjectionScope()) is not { } domain
+                || written.Node.LastToken() is not { Kind: TokenKind.RBrace } close
+                || !SyntaxEdits.StartsLine(close) || !SyntaxEdits.EndsLine(close))
+                continue;
+            var covered = MatchArmSubsumption.CoveredVariants(written, payloadOf: null, analysis)
+                .Select(domain.CaseName).ToHashSet(StringComparer.Ordinal);
+            var missing = domain.EffectiveVariants.Where(variant => !covered.Contains(variant.Name)).ToList();
+            if (missing.Count == 0)
+                continue;
+            var indent = written.Arms.Count > 0 ? SyntaxEdits.Indentation(written.Arms[^1].Node) : SyntaxEdits.Indentation(close) + "  ";
+            // ADR-0013: a case with one payload field is matched by position, and one with more names each field.
+            var arms = missing.Select(variant =>
+                (domain.TypeCaseOf(variant.Name) is not null ? variant.Name : domain.PayloadOf(variant.Name) switch
+                {
+                    { Count: 1 } => $"{variant.Name}(_)",
+                    { Count: > 1 } fields => $"{variant.Name} {{ {string.Join(", ", fields.Select(field => $"{field.Name}: _"))} }}",
+                    _ => variant.Name,
+                }) + $" => {TrulicIdentifier.RowBlank}");
+            var names = string.Join(", ", missing.Select(variant => $"`{variant.Name}`"));
+            yield return QuickFix(snapshot,
+                missing.Count == 1 ? $"Add the missing case {names}, then state its result" : $"Add the missing cases {names}, then state their results",
+                group,
+                [LspTextEdits.From(snapshot.Tree.Lines,
+                    SyntaxEdits.InsertLineBefore(close, string.Join(lineBreak + indent, arms), indent)!.Value)]);
         }
     }
 
@@ -611,7 +656,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (PlanSuggestedRowEdit(tree, module.Module, name, row, _workspace.ProjectConfig?.Formatting) is not { } textEdit)
                 continue;
             yield return QuickFix(snapshot,
-                $"Add verify row `{row}` to {Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(name)}",
+                $"Add verify row `{row}` to {Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(name)}, then state the result",
                 [diagnostic], [textEdit], isPreferred: true);
             yield break;
         }
@@ -684,8 +729,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 && p.Diagnostic.Location.Line - 1 == diagnostic.Range.Start.Line
                 && p.Diagnostic.Location.Column - 1 == diagnostic.Range.Start.Character
                 && string.Equals(p.Diagnostic.Message, diagnostic.Message, StringComparison.Ordinal));
-            if (match is null) continue;
-            var row = match.Survivor.Row!;
+            // The survivor's row states what the code does; the author completes its draft with the rule's result.
+            if (match is null || Trulic.Verification.RowSuggestion.Draft(match.Survivor.Row!) is not { } row) continue;
             var module = snapshot.Module!;
             var function = match.SubjectKind == MutationSubjectKind.Function
                 ? module.Declarations.OfType<FunctionDeclarationSyntax>()
@@ -711,7 +756,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     _workspace.ProjectConfig?.Formatting) is not { } aliasEdit) continue;
                 textEdit = aliasEdit;
             }
-            yield return QuickFix(snapshot, $"Add verify row `{row}` to {ownerName}", [diagnostic], [textEdit]);
+            yield return QuickFix(snapshot, $"Add verify row `{row}` to {ownerName}, then state the result", [diagnostic], [textEdit]);
         }
     }
 }

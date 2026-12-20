@@ -524,14 +524,15 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.True(untakenWitness <= 0);
         var dropMatch = System.Text.RegularExpressions.Regex.Match(
             lines[1],
-            @"^  ERR TRULIC3017 a\.trulic\(4,11\): Indistinguishable mutation variant of 'M\.Item': drop `value > 0` from its check — 1 oracle row\(s\) ran and passed\. An input tells it apart \(value = (-?\d+)\): add the row `\(\1\)\s*rejects Bad` to a verify block of `Item`\. Its expected side is read from the code, so check it against the rule first\. If the rule should accept that input, delete the check instead\.$");
+            @"^  ERR TRULIC3017 a\.trulic\(4,11\): Indistinguishable mutation variant of 'M\.Item': drop `value > 0` from its check — 1 oracle row\(s\) ran and passed\. An input tells it apart \(value = (-?\d+)\): add the row `\(\1\)\s*== ___` to a verify block of `Item`, and state the result the rule requires\. If the rule should accept that input, delete the check instead\.$");
         Assert.True(dropMatch.Success, $"Unexpected diagnostic:\n{lines[1]}");
         Assert.True(long.Parse(dropMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) <= 0);
+        // The console wraps the line, and the harness joins its parts without the space at the wrap.
         Assert.Equal(
             "  ERR TRULIC3017 a.trulic(4,11): Indistinguishable mutation variant of 'M.Item': `>` -> `>=` — 1 oracle row(s) ran and passed. "
-                + "An input tells it apart (value = 0): add the row `(0) rejects Bad` to a verify block of `Item`. "
-                + "Its expected side is read from the code, so check it against the rule first.",
-            lines[2]);
+                + "An input tells it apart (value = 0): add the row `(0) == ___` to a verify block of `Item`, "
+                + "and state the result the rule requires.",
+            System.Text.RegularExpressions.Regex.Replace(lines[2], "verifyblock", "verify block"));
         Assert.Equal("Build failed.", lines[3]);
         Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
         var expectedRow = $"({untakenWitness}) == ___";
