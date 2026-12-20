@@ -161,4 +161,39 @@ public sealed class PayloadPatternTests
             ],
             rows.Select(row => (row.Row.Entry.Name, row.Result!.State, row.Result.Actual)));
     }
+    /// <summary>A member alone in a transition row reads the payload of the error the block's checks name.</summary>
+    [Fact]
+    public void AMemberAloneInATransitionRow_ChecksItsItems_InBothEngines()
+    {
+        const string source = """
+            module Probe.Status
+
+            error PayError { TooBig(Max: Integer, Note: String) }
+
+            union Status {
+              Draft
+              Paid
+
+              transitions {
+                Write: init => Draft
+                Pay(amount: Integer): Draft => Paid
+                  check amount < 100 rejects PayError.TooBig { Max: 100, Note: "big" }
+
+                verify "pay" {
+                  Pay(Draft, 5) == Status.Paid
+                  Pay(Draft, 500) rejects TooBig { Note: "big", Max: < 1000 }
+                  Pay(Draft, 500) rejects TooBig { Max: > 1000 }
+                }
+              }
+            }
+            """;
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("status.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison is { Ran: true, Compared: 3, Mismatches.Count: 0, Refusals.Count: 0 }, comparison.Report);
+
+        var results = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default);
+        Assert.Equal(
+            [(VerificationState.Verified, null), (VerificationState.Verified, null), (VerificationState.Failed, "mismatch at TooBig.Max > 1000")],
+            results.Select(row => (row.Result!.State, row.Result.Actual)));
+    }
 }

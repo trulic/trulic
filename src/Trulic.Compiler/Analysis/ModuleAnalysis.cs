@@ -1843,13 +1843,39 @@ internal sealed class ModuleAnalysis
             return null;
         for (var node = construct.Parent; node is not null; node = node.Parent)
         {
-            if (SyntaxView.Of(node) is FunctionDeclarationSyntax function)
-                return RejectionHeads.Judge(rejection, RejectionChannels.Of(function, RejectionDomains), RejectionScope)
-                    is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
-                    ? BindTypeNamedIn(group.Name, group.DeclaringModule)
-                    : null;
+            switch (SyntaxView.Of(node))
+            {
+                case FunctionDeclarationSyntax function:
+                    return RejectionHeads.Judge(rejection, RejectionChannels.Of(function, RejectionDomains), RejectionScope)
+                        is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
+                        ? BindTypeNamedIn(group.Name, group.DeclaringModule)
+                        : null;
+                case TransitionsBlockSyntax block:
+                    return WrittenErrorDeclaring(
+                        rejection.Variant, TransitionRejections.RejectionPayloads(block), TransitionRejections.LentError(block, this));
+                case FactGroupSyntax facts:
+                    return WrittenErrorDeclaring(rejection.Variant, TransitionRejections.FactPayloads(facts), lent: null);
+            }
         }
         return null;
+    }
+
+    /// <summary>The one error that declares <paramref name="member"/> among those a block's checks name by their
+    /// written owner, and the error it lends. A check that rejects with a value names its error only once the block is
+    /// typed, so it does not count here.</summary>
+    private BoundType? WrittenErrorDeclaring(string member, IEnumerable<SyntaxView> payloads, VariantDomain? lent)
+    {
+        var errors = new List<VariantDomain>();
+        foreach (var error in payloads
+                     .Select(payload => RejectionForms.Resolve(payload) is { Owner: not null } form
+                         ? RejectionForms.WrittenOwner(form, RejectionScope)
+                         : null)
+                     .Append(lent))
+        {
+            if (error is { IsAliasRejection: false } && error.Declares(member) && !errors.Any(known => known.SameAs(error)))
+                errors.Add(error);
+        }
+        return errors is [var only] ? BindTypeNamedIn(only.Name, only.DeclaringModule) : null;
     }
 
     /// <summary>The type a predicate subject names: a declared type, or the case of an expected payload.</summary>
