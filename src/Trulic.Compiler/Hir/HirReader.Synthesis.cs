@@ -2605,6 +2605,10 @@ internal sealed partial class HirReader
                     {
                         foreach (var inner in ArmBindingTypes(innerCase, subjectType, subjectOwner, analysis, subjectUnion))
                             yield return inner;
+                        if (binding.Name is { } caseBinder
+                            && UnwrapParens(innerCase) is TypeCasePatternSyntax or CasePatternSyntax
+                            && CaseValueType(innerCase, subjectType, subjectUnion, analysis) is { } caseType)
+                            yield return (caseBinder, ScopeType.Of(caseType));
                         if (binding.Name is { } boundName
                             && UnwrapParens(innerCase) is WildcardPatternSyntax or NameExpressionSyntax { Name: "_" }
                                 or SomePatternSyntax or SomeExpressionSyntax
@@ -2700,6 +2704,15 @@ internal sealed partial class HirReader
             if (type is not null) yield return (position.Name, ScopeType.Of(type));
         }
     }
+
+    /// <summary>The type of the value that a binder on the case <paramref name="matched"/> holds: the case type that
+    /// typing records for it.</summary>
+    private static BoundType? CaseValueType(
+        SyntaxView matched, ScopeType subjectType, BoundType? subjectUnion, ModuleAnalysis? analysis) =>
+        analysis is not null && MatchArmSubsumption.VariantName(matched) is { } caseName
+            && (subjectUnion ?? subjectType.Bind(analysis)) is { } union
+            ? analysis.CaseTypeOf(union, caseName, analysis.VariantInjectionScope())
+            : null;
 
     /// <summary>The type arguments of <paramref name="type"/> when it is spelled <paramref name="head"/> with
     /// <paramref name="arity"/> of them, each as the scope holds it; otherwise null.</summary>
