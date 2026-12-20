@@ -136,6 +136,10 @@ internal sealed class DocTaggedFields
                 else
                     Collect(field.Pattern, protectedArguments, ref redacted);
                 return;
+            // A predicate item compares a protected field with the value it states, as a check condition does.
+            case BoundExpectationItem { Field: null, Predicate: { } predicate } when ReadsTaggedField(predicate):
+                AddRedacted(ref redacted, predicate.Syntax);
+                return;
             case BoundVariantPattern variant:
             {
                 var positions = _positions.TryGetValue(variant.Variant, out var at) ? at : null;
@@ -185,6 +189,11 @@ internal sealed class DocTaggedFields
                 return;
         }
     }
+
+    private bool ReadsTaggedField(BoundExpr predicate) =>
+        HirWalk.DescendantsAndSelf(predicate).Any(node =>
+            node is BoundFieldReference field && _names.Contains(field.Name)
+            || node is BoundPath path && path.Parts.Any(_names.Contains));
 
     private static void AddRedacted(ref HashSet<SyntaxNode>? redacted, SyntaxNode node) =>
         (redacted ??= new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance)).Add(node);

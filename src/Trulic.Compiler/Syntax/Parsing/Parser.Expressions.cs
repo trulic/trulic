@@ -1425,7 +1425,7 @@ public sealed partial class Parser
 
         var isMapLiteral = isMapConstructor && typeArgCount > 0;
         // The braces after an expected case always hold its payload, so an item may open them with a bare predicate.
-        if (LooksLikeConstructorBlock(isMapLiteral) || expectedPayload && partCount > 1 && Kind == TokenKind.LBrace)
+        if (LooksLikeConstructorBlock(isMapLiteral) || expectedPayload && Kind == TokenKind.LBrace)
         {
             WrapFrom(start, SyntaxKind.TypeReference);
             OpenAt(start, ExprOrPattern(SyntaxKind.ConstructExpression));

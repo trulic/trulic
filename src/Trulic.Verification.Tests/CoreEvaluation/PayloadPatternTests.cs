@@ -47,6 +47,7 @@ public sealed class PayloadPatternTests
         verify "rejection plain" { (Invoice.Open, "NW", false) rejects L.Billing.Late { Region: "SE", Bill.Paid: false } }
         verify "rejection case" { (Invoice.Open, "NW", false) rejects L.Billing.Held { Region: "NW", Bill.Paid: false } }
         verify "rejection nested" { (Invoice.Open, "NW", false) rejects L.Billing.Late { Bill: { Id: 1, Paid: false } } }
+        verify "rejection member" { (Invoice.Open, "NW", false) rejects Late { Region: "NW", Bill.Paid: true } }
         """;
 
     private static string Payments(string bill, string rows) => $$"""
@@ -71,7 +72,7 @@ public sealed class PayloadPatternTests
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze(
             [("ledger.trulic", Ledger), ("payments.trulic", Payments("i", Rows))]);
         var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
-        Assert.True(comparison is { Ran: true, Compared: 11, Mismatches.Count: 0, Refusals.Count: 0 }, comparison.Report);
+        Assert.True(comparison is { Ran: true, Compared: 12, Mismatches.Count: 0, Refusals.Count: 0 }, comparison.Report);
 
         var rows = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default);
         Assert.Equal(
@@ -87,6 +88,7 @@ public sealed class PayloadPatternTests
                 ("Submit_rejection_plain", VerificationState.Failed, "NW"),
                 ("Submit_rejection_case", VerificationState.Failed, "Late"),
                 ("Submit_rejection_nested", VerificationState.Verified, null),
+                ("Submit_rejection_member", VerificationState.Failed, "mismatch at Late.Bill.Paid"),
             ],
             rows.Select(row => (row.Row.Entry.Name, row.Result!.State, row.Result.Actual)));
     }
@@ -109,5 +111,54 @@ public sealed class PayloadPatternTests
 
         var results = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default);
         Assert.Equal([paid, paid, VerificationState.Verified], results.Select(row => row.Result!.State));
+    }
+    /// <summary>A case written alone reads the payload of the case it names: the event's union, or the member of the
+    /// function's rejection channel.</summary>
+    [Fact]
+    public void ACaseNamedAlone_ChecksItsItems_InBothEngines()
+    {
+        const string source = """
+            module Probe.Alone
+
+            entity Invoice {
+              Id: Integer
+              Paid: Boolean
+
+              example Open {
+                Id: 1
+                Paid: false
+              }
+            }
+
+            union Ledger { Posted(Bill: Invoice, Region: String) }
+
+            error Billing { Late(Bill: Invoice, Region: String) }
+
+            pure Submit(i: Invoice, region: String, accepted: Boolean): Integer
+              rejects Billing
+              check accepted rejects Billing.Late { Bill: i, Region: region }
+            {
+              emit Ledger.Posted { Bill: i, Region: region }
+              return 1
+
+              verify "event pass" { (Invoice.Open, "NW", true) == 1 emits [Posted { Region: "NW", Bill.Paid: false }] }
+              verify "event field" { (Invoice.Open, "NW", true) == 1 emits [Posted { Region: > "A", Bill: { Paid: true } }] }
+              verify "rejection pass" { (Invoice.Open, "NW", false) rejects Late { Region: "NW", Bill.Id: >= 1 } }
+              verify "rejection field" { (Invoice.Open, "NW", false) rejects Late { Bill.Paid } }
+            }
+            """;
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("alone.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison is { Ran: true, Compared: 4, Mismatches.Count: 0, Refusals.Count: 0 }, comparison.Report);
+
+        var rows = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default);
+        Assert.Equal(
+            [
+                ("Submit_event_pass", VerificationState.Verified, null),
+                ("Submit_event_field", VerificationState.Failed, "mismatch at events[0].Bill.Paid == true"),
+                ("Submit_rejection_pass", VerificationState.Verified, null),
+                ("Submit_rejection_field", VerificationState.Failed, "mismatch at Late.Bill.Paid"),
+            ],
+            rows.Select(row => (row.Row.Entry.Name, row.Result!.State, row.Result.Actual)));
     }
 }

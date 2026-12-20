@@ -1804,15 +1804,52 @@ internal sealed class ModuleAnalysis
     }
 
     /// <summary>The case <paramref name="written"/> names as the head of an expected event or rejection, such as
-    /// <c>Ledger.Posted</c>, whose payload the braces' <c>is { … }</c> items read; null for any other name.</summary>
+    /// <c>Ledger.Posted</c>, or the member alone in an expected rejection, whose payload the braces' <c>is { … }</c>
+    /// items read; null for any other name.</summary>
     internal BoundType? PayloadCaseType(TypeReferenceSyntax written)
     {
-        if (written.Name is not { } name || name.LastIndexOf('.') is var dot && dot <= 0
-            || VisibleTypeHead(name.Substring(0, dot), written.Location, ScopeOf(written)) is not { } owner)
+        if (written.Name is not { } name)
             return null;
-        return CaseTypeOf(owner, name.Substring(dot + 1), VariantInjectionScope()) is { Identity: BoundTypeIdentity.Case } @case
-            ? @case
-            : null;
+        var dot = name.LastIndexOf('.');
+        var owner = dot > 0
+            ? VisibleTypeHead(name.Substring(0, dot), written.Location, ScopeOf(written))
+            : BareRejectionChannel(written) ?? BareEventUnion(written, name);
+        return owner is not null
+            && CaseTypeOf(owner, name.Substring(dot + 1), VariantInjectionScope()) is { Identity: BoundTypeIdentity.Case } @case
+                ? @case
+                : null;
+    }
+
+    /// <summary>The one union of this module that declares the case an expected event names alone, as a bare case
+    /// resolves elsewhere; null when no union or more than one declares it.</summary>
+    private BoundType? BareEventUnion(TypeReferenceSyntax written, string name)
+    {
+        var inEmits = false;
+        for (var node = written.Node.Parent?.Parent; node is not null && !inEmits; node = node.Parent)
+            inEmits = node.Kind == SyntaxKind.EmitsClause;
+        if (!inEmits
+            || VariantDomains.BuildIndex([_module], _module).CaseCandidates(name) is not { Domains: [{ IsError: false } union] })
+            return null;
+        return BindTypeNamedIn(union.Name, union.DeclaringModule);
+    }
+
+    /// <summary>The error that the member alone in an expected rejection of a function's row names: the function's
+    /// rejection channel resolves it (§6.1.3).</summary>
+    private BoundType? BareRejectionChannel(TypeReferenceSyntax written)
+    {
+        if (written.Node.Parent is not { } construct
+            || construct.Parent?.Kind != SyntaxKind.RejectsExpectation
+            || RejectionForms.Resolve(construct) is not { Owner: null } rejection)
+            return null;
+        for (var node = construct.Parent; node is not null; node = node.Parent)
+        {
+            if (SyntaxView.Of(node) is FunctionDeclarationSyntax function)
+                return RejectionHeads.Judge(rejection, RejectionChannels.Of(function, RejectionDomains), RejectionScope)
+                    is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
+                    ? BindTypeNamedIn(group.Name, group.DeclaringModule)
+                    : null;
+        }
+        return null;
     }
 
     /// <summary>The type a predicate subject names: a declared type, or the case of an expected payload.</summary>

@@ -313,7 +313,7 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
                 "`(token: [redacted], code: \"PUB6660006\", open: false)` rejects Bad.Pair { Code: \"PUB6660006\", N: 2 } _[verified]_",
                 "`(token: [redacted], code: \"PUB6660008\", n: 0)` rejects Bad.Leak([redacted]) _[verified]_",
                 "`(token: [redacted], code: \"PUB6660009\")` rejects Size.Short([redacted]) _[verified]_",
-                "`([redacted], 0)` rejects Bad.Pair { N <= 0, Code: [redacted] } _[verified]_",
+                "`([redacted], 0)` rejects Bad.Pair { N: <= 0, Code: [redacted] } _[verified]_",
                 "`([redacted], 0)` rejects Bad.Pair { Code.Length: [redacted] } _[verified]_",
             ],
             markdown.Split('\n')

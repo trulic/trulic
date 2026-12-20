@@ -206,7 +206,7 @@ public sealed class DocsEventPayloadRedactionTests : IDisposable
                 "`2` == 2 emits [Audit.Coded([redacted])] _[verified]_",
                 "`2` == 2 emits [Audit.Coded([redacted])] _[verified]_",
                 "`([redacted], \"PUB5550015\")` == 1 emits [Other.Coded(\"PUB5550015\"), Audit.Coded([redacted]), Other.Done] _[failed]_",
-                "`([redacted], 2)` == 2 emits [Audit.Retried { Count > 1, Code: [redacted] }] _[verified]_",
+                "`([redacted], 2)` == 2 emits [Audit.Retried { Count: > 1, Code: [redacted] }] _[verified]_",
                 "`([redacted], 2)` == 2 emits [Audit.Retried { Count: 2, Code.Length: [redacted] }] _[verified]_",
             ],
             markdown.Split('\n')
