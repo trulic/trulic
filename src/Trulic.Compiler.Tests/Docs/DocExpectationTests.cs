@@ -143,8 +143,8 @@ public class DocExpectationTests
             $"Billing.Late {{ Region: \"NW\", {item} }}",
             Assert.IsType<DocValue.Shown>(Assert.IsType<DocExpected.Rejects>(rows[1].Expected).Value).Text);
     }
-    /// <summary>An item that compares a protected field of an entity hides what it compares: in an event, in a
-    /// rejection and in a result pattern, through a path, a comparison or a nested block.</summary>
+    /// <summary>An item that compares a protected field of an entity, or a part of it, hides what it compares: in an
+    /// event, in a rejection and in a result pattern, through a path, a comparison or a nested block.</summary>
     [Fact]
     public void AnItemOverAProtectedField_HidesItsValue_InEveryFormat()
     {
@@ -169,6 +169,8 @@ public class DocExpectationTests
                 (Invoice.Open, true) is { Id: 1 } emits [Ledger.Posted { Bill.Token: != "KEY0003" }]
                 (Invoice.Open, false) rejects Late { Region: "NW", Bill.Token: != "KEY0005" }
                 (Invoice.Open, true) is { Token: != "KEY0007", Id: 1 } emits [Ledger.Posted { Region: "NW" }]
+                (Invoice.Open, false) rejects Late { Bill.Token.Length: 7 }
+                (Invoice.Open, true) is { Token.Length: 7, Id: 1 } emits [Ledger.Posted { Region: "NW" }]
               }
             }
             """;
@@ -184,6 +186,8 @@ public class DocExpectationTests
                 "Ledger.Posted { Bill.Token: [redacted] }",
                 "Late { Region: \"NW\", Bill.Token: [redacted] }",
                 "[redacted] | Id: 1",
+                "Late { Bill.Token.Length: [redacted] }",
+                "Token.Length: [redacted] | Id: 1",
             ],
             rows.Select(row => row.Expected switch
             {

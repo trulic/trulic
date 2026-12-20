@@ -1862,8 +1862,6 @@ internal sealed class ModuleAnalysis
                 case TransitionsBlockSyntax block:
                     return WrittenErrorDeclaring(
                         rejection.Variant, TransitionRejections.RejectionPayloads(block), TransitionRejections.LentError(block, this));
-                case FactGroupSyntax facts:
-                    return WrittenErrorDeclaring(rejection.Variant, TransitionRejections.FactPayloads(facts), lent: null);
             }
         }
         return null;

@@ -125,13 +125,14 @@ internal sealed class DocTaggedFields
             case BoundFieldInit field:
                 if (field.Key is not null)
                     Collect(field.Key, protectedArguments, ref redacted);
-                if (!field.IsMapEntry && field.Path.Length > 0 && _names.Contains(field.Path[field.Path.Length - 1]))
+                // A path through a protected field, such as `Card.Number`, reads a part of its value.
+                if (!field.IsMapEntry && field.Path.Any(_names.Contains))
                     AddRedacted(ref redacted, field.Value.Syntax);
                 else
                     Collect(field.Value, protectedArguments, ref redacted);
                 return;
             case BoundRecordPatternField field:
-                if (field.Path.Length > 0 && _names.Contains(field.Path[field.Path.Length - 1]))
+                if (field.Path.Any(_names.Contains))
                     AddRedacted(ref redacted, field.Pattern.Syntax);
                 else
                     Collect(field.Pattern, protectedArguments, ref redacted);
