@@ -87,6 +87,59 @@ public sealed class EvidencePersistenceTests : IDisposable
         Assert.Equal(1, Compile().ExitCode);
     }
 
+    /// <summary>`>` to `>=` cannot change `Payout`: both return 0 at 0. Z3 proves that while `Floor` is in the same
+    /// module. After the move it sees no body, so the warm build keeps no earlier proof and says why.</summary>
+    [Fact]
+    public void MovingAHelperToAnotherModuleNamesTheProofItCostsTheBuild()
+    {
+        const string floor = """
+            pure Floor(n: Integer): Integer
+            {
+              return n
+
+              verify "floor" { (3) == 3 }
+            }
+            """;
+        void Write(string declaration) => File.WriteAllText(Path.Combine(_root, "Rule.trulic"), $$"""
+            module Pay.Rules
+            {{declaration}}
+            pure Payout(n: Integer): Integer
+            {
+              return Floor(n) > 0 ? Floor(n) : 0
+
+              verify "payout" {
+                (5) == 5
+                (-5) == 0
+              }
+            }
+            """);
+        JsonElement Variant(string file) => JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, file))).RootElement
+            .GetProperty("Declarations").GetProperty("Pay.Rules.Payout").GetProperty(file == "mutation-baseline.json" ? "Variants" : "Details")
+            .EnumerateArray().Single();
+
+        Write(floor);
+        var local = Compile("--update-baseline");
+        Assert.True(local.ExitCode == 0, local.Output);
+        Assert.Equal("EquivalentProved", Variant("mutation-baseline.json").GetProperty("Verdict").GetString());
+
+        File.WriteAllText(Path.Combine(_root, "Floors.trulic"), "module Pay.Floors\n" + floor);
+        Write("import Pay.Floors");
+        var moved = Compile();
+
+        const string cause = "Z3 did not prove it: call to `Floor` reaches a function whose body is not visible in this module; "
+            + "no difference found on 1000 of 1000 sampled inputs (seed 1285); equivalence remains unresolved";
+        Assert.True(moved.ExitCode == 1, moved.Output);
+        Assert.Contains("ERR TRULIC3017 Rule.trulic(5,10): Indistinguishable mutation variant of 'Pay.Rules.Payout': `>` -> `>=` — "
+            + $"2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — {cause}. "
+            + "Add a verify row that pins the intended outcome.",
+            string.Join(' ', moved.Output.Split('\n', StringSplitOptions.TrimEntries)), StringComparison.Ordinal);
+        var measured = Variant(Path.Combine(".trulic", "mutation-results.json"));
+        Assert.Equal("Indistinguishable", measured.GetProperty("Verdict").GetString());
+        Assert.Equal(cause, measured.GetProperty("Cause").GetString());
+        Assert.Contains($"| unresolved comparison | `Payout` | `RelationalSwap > -> >= #1` | {cause}; seed 1285;",
+            File.ReadAllText(Path.Combine(_root, "docs", "generated", "Pay.Rules.md")), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void NamedExampleEditRemovesBoundaryCredit()
     {
