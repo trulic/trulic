@@ -7850,7 +7850,7 @@ No rule over inferred candidates can accept the first and reject the second, and
 **Analysis of variant and predicate matches.** The build also applies §4.7.3. They report different domains and have different severities:
 
 - `TRULIC2077` (variant) reports a missing union case as a locked, non-overridable error.
-- `TRULIC2030` (predicate) derives numeric intervals over the host range. It warns only when a representable gap remains; `>= 0` beside `< 0` is total, while `> 0` beside `< 0` leaves zero. A bound that a module constant gives counts as no bound here ([§4.9](#49-module-constants)). It defaults to a warning that strict teams can escalate per project:
+- `TRULIC2030` (predicate) derives numeric intervals over the host range. It warns only when a representable gap remains; `>= 0` beside `< 0` is total, while `> 0` beside `< 0` leaves zero. An arm whose bound is a module constant covers nothing here ([§4.9](#49-module-constants)). It defaults to a warning that strict teams can escalate per project:
 
 ```json
 // trulic.json — treat every incomplete predicate match as a build break
