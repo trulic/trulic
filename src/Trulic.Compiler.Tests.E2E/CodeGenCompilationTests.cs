@@ -1488,9 +1488,9 @@ public class CodeGenCompilationTests
 
             pure Tier(amount: Amount): String
             {
-              return match amount {
-                >= 100 => "high"
-                _      => "low"
+              return match (amount, amount) {
+                (>= 100, _) => "high"
+                (_, _)      => "low"
               }
 
               verify "tiers" {

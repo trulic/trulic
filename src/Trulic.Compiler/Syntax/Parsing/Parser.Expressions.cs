@@ -137,8 +137,8 @@ public sealed partial class Parser
         Error(
             "nested `? :` conditionals must be parenthesized",
             at,
-            label: "parenthesize the nested `? :` conditional, or use `match` / `table`",
-            help: "write `a ? (b ? c : d) : e`, `a ? b : (c ? d : e)`, or replace multi-way conditionals with `match`, `table`, or `if` / `else if`");
+            label: "parenthesize the nested `? :` conditional, or use `match`",
+            help: "write `a ? (b ? c : d) : e`, `a ? b : (c ? d : e)`, or replace multi-way conditionals with `match` or `if` / `else if`");
 
     private bool TryAdvanceToWithContinuation()
     {
@@ -1654,10 +1654,16 @@ public sealed partial class Parser
         if (StartsInputList())
         {
             if (statementPosition)
-                throw Error(
+            {
+                _ = Error(
                     "a `match` over several inputs gives a value; it cannot stand as a statement",
                     Current,
                     help: "return its value with `return match (…) { … }`, or name it with `let`");
+                // The whole decision is the one error: its rows may hold statements, which a row cannot.
+                using (Node(SyntaxKind.Error))
+                    SkipDecision();
+                return;
+            }
             ParseTableExpr();
             return;
         }
@@ -1694,6 +1700,26 @@ public sealed partial class Parser
 
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the `match` body");
+        }
+    }
+
+    /// <summary>Consumes <c>match</c>, its parenthesized inputs and its braced rows, with balanced brackets.</summary>
+    private void SkipDecision()
+    {
+        Advance(); // match
+        foreach (var (open, close) in new[] { (TokenKind.LParen, TokenKind.RParen), (TokenKind.LBrace, TokenKind.RBrace) })
+        {
+            SkipNewlines();
+            if (Kind != open)
+                return;
+            var depth = 0;
+            do
+            {
+                if (Kind == open) depth++;
+                else if (Kind == close) depth--;
+                Advance();
+            }
+            while (depth > 0 && Kind != TokenKind.Eof);
         }
     }
 

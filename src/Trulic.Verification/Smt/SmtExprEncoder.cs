@@ -1749,7 +1749,7 @@ internal sealed class SmtExprEncoder
         for (var i = results.Count - 1; i >= 0; i--)
         {
             if (results[i] is { } value)
-                result = Ite(conditions[i], value, result, "a `table` row yields");
+                result = Ite(conditions[i], value, result, "a decision-table row yields");
         }
         return result;
     }

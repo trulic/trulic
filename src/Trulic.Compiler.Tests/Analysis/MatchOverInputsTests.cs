@@ -54,10 +54,11 @@ public sealed class MatchOverInputsTests
     [Theory]
     [InlineData("  return match () {\n    () => 1\n  }", "a `match` needs at least one input")]
     [InlineData("  match (a, b) {\n    (_, _) => 1\n  }\n  return 1", "a `match` over several inputs gives a value; it cannot stand as a statement")]
+    [InlineData("  match (a, b) {\n    (1, _) => { return 1 }\n    (_, _) => { return 2 }\n  }", "a `match` over several inputs gives a value; it cannot stand as a statement")]
     public void NoInputOrAStatement_IsAParseError(string body, string message)
     {
         var (_, diagnostics) = TrulicParser.TryParse($"module M\npure F(a: Integer, b: Integer): Integer\n{{\n{body}\n}}\n");
-        Assert.Equal(message, diagnostics.First(d => d.Severity == DiagnosticSeverity.Error).Message);
+        Assert.Equal(message, Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error).Message);
     }
 
     [Fact]
@@ -108,6 +109,25 @@ public sealed class MatchOverInputsTests
     public void ARejectingRowInsideAnExpression_IsTRULIC2050(string decision, string codes)
     {
         Assert.Equal(codes, string.Join(' ', Errors(Fn(decision, "\n  rejects E")).Select(d => d.Code)));
+    }
+
+    [Fact]
+    public void RowsOfDifferentTypes_AreNamedAsAMatch()
+    {
+        var error = Assert.Single(Errors(
+            "pure Fee(o: Order): Integer\n{\n  let x = match (o.Kg, o.Zip) {\n    (1, _) => \"x\"\n    (_, _) => 2\n  }\n  return 1\n}\n"));
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
+        Assert.StartsWith("The branches of this `match` give `String` and `Integer`", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANestedConditional_IsToldToUseMatch()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse("module M\npure F(a: Boolean, b: Boolean): Integer\n{\n  return a ? b ? 1 : 2 : 3\n}\n");
+        var error = Assert.Single(diagnostics);
+        Assert.Equal(("parenthesize the nested `? :` conditional, or use `match`",
+                "write `a ? (b ? c : d) : e`, `a ? b : (c ? d : e)`, or replace multi-way conditionals with `match` or `if` / `else if`"),
+            (error.Label, error.Help));
     }
 
     [Fact]

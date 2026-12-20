@@ -974,7 +974,7 @@ internal static class SurfaceRulesAnalyzer
         {
             BoundConditional => "a `? :` conditional",
             BoundMatch => "a `match`",
-            BoundTable => "a `table`",
+            BoundTable => "a `match`",
             _ => $"`{value.Spelling}`",
         };
     }

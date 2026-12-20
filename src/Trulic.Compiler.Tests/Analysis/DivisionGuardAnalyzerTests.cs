@@ -571,9 +571,9 @@ public class DivisionGuardAnalyzerTests
         }
         pure Ratio(a: Decimal, b: LocalDateTime, p: Payload): Rational
         {
-          return match p {
-            Ready(b) => a / b
-            _ => 0.0
+          return match (p, p) {
+            (Ready(b), _) => a / b
+            (_, _) => 0.0
           }
         }
         """)]

@@ -1147,7 +1147,7 @@ public class RenameEngineTests
               transitions on Phase {
                 Finish(next: Outcome) {
                   Pending => Done(ProductId)
-                    check (match next { Done(ProductId) => true, _ => false }) rejects TErr.Bad
+                    check (match (next, next) { (Done(ProductId), _) => true, (_, _) => false }) rejects TErr.Bad
                 }
               }
             }

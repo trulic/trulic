@@ -19,9 +19,9 @@ public class ParseDiagTests
             module Test.Diag
             pure Fn(x: String): Decimal
             {
-              return match x {
-                "a" => 1.00
-                "b" => 2.00
+              return match (x, x) {
+                ("a", _) => 1.00
+                ("b", _) => 2.00
               }
             }
             """);
@@ -34,9 +34,9 @@ public class ParseDiagTests
             module Test.Diag
             pure Fn(x: String): Decimal
             {
-              return match x {
-                "a" => 1.00
-                _   => 0.00
+              return match (x, x) {
+                ("a", _) => 1.00
+                (_, _)   => 0.00
               }
             }
             """);

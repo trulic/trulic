@@ -686,9 +686,9 @@ public class CSharpEmitterTests
             module Test.Tbl
             type Money: Decimal
             pure Fee(amount: Money): Decimal {
-              return match amount {
-                >= 100.00 => 0.00
-                _ => 5.00
+              return match (amount, amount) {
+                (>= 100.00, _) => 0.00
+                (_, _) => 5.00
               }
             }
             """);

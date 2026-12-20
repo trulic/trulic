@@ -214,10 +214,10 @@ internal static class BenchmarkHelpers
         if (withTable)
         {
             sb.AppendLine("pure Classify(amount: Decimal): String {");
-            sb.AppendLine("  return match amount {");
-            sb.AppendLine("    > 1000.00 => \"high\"");
-            sb.AppendLine("    > 100.00  => \"medium\"");
-            sb.AppendLine("    _         => \"low\"");
+            sb.AppendLine("  return match (amount, amount) {");
+            sb.AppendLine("    (> 1000.00, _) => \"high\"");
+            sb.AppendLine("    (> 100.00, _)  => \"medium\"");
+            sb.AppendLine("    (_, _)         => \"low\"");
             sb.AppendLine("  };");
             sb.AppendLine("}");
             sb.AppendLine();

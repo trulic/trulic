@@ -430,9 +430,9 @@ public class NameQualifierAliasPatternTests
             }
 
             pure F(s: Status): Integer {
-              return match s {
-                Status.Empty.Nope => 1
-                _ => 0
+              return match (s, s) {
+                (Status.Empty.Nope, _) => 1
+                (_, _) => 0
               }
             }
             """);
