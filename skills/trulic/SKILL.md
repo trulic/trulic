@@ -160,7 +160,10 @@ what the rule does.
 | Example | A `verify` row, `[verified]` | The rule gives this result for these inputs |
 | Proof | A `forall` claim, `[proven]` | The claim holds for every input in its scope, and no defect is reachable |
 | Sample | A `forall` claim, `[sampled(N)]` | No counter-example among N sampled inputs. It is not a proof |
-| Assumption | A `where` filter, a `check` precondition, a `Moment` a row supplies, an extern `because`, the **Trust** section of the page | What the other kinds take as given. The author or the host must make it true |
+| Assumption | A `where` filter, a `check` precondition, a `Moment` a row supplies, an extern `because` | What the other kinds take as given. The author or the host must make it true |
+
+The **Trust** section of the page lists what the claims of the module rest on,
+such as an extern, a refused or sampled claim, or a default capability.
 
 When you report what a rule does, name the kind: "the row at 50.00 shows free
 shipping", "proven for every subtotal when the basket has an item", "assumes
