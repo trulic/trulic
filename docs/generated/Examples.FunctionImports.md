@@ -13,7 +13,7 @@ _Project: `examples`_
 > Syntax), which allows calling a function as if it were a method on its
 > first argument.
 
-**Evidence in this build** · source `7c1409e4f302`
+**Evidence in this build** · source `53be37c1c85a`
 
 - **Build:** passed
 - **Examples:** 9 passed ([BoundedValue](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c7565) 5, [BoundedValueQualified](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c75655175616c6966696564) 4)

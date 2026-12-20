@@ -4172,11 +4172,8 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void With_IndexedBase_GovernedWrite_ProducesTRULIC2092()
+    public void With_LookedUpItem_GovernedWrite_ProducesTRULIC2092()
     {
-        // The indexed-BASE respelling of the covered deep-path form
-        // — `c.Items[0] with { Status: X }` — peels the element type exactly
-        // like `c with { Items[0].Status: X }` does.
         var module = TrulicParser.Parse("""
             module Test.With
             union OrderStatus { Draft, Shipped }
@@ -4191,8 +4188,11 @@ public class TransitionAnalyzerTests
             shape Cart {
               Items: List<Order>
             }
-            pure ResetFirst(c: Cart): Order {
-              return c.Items[0] with { Status: OrderStatus.Draft }
+            pure ResetFirst(c: Cart): Option<Order> {
+              return match c.Items.get(0) {
+                Some(order) => Some(order with { Status: OrderStatus.Draft })
+                None => None
+              }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -4203,7 +4203,7 @@ public class TransitionAnalyzerTests
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("Status", error.Message);
         Assert.Contains("Order", error.Message);
-        Assert.Equal(15, error.Location.Line);
+        Assert.Equal(16, error.Location.Line);
     }
 
     [Fact]

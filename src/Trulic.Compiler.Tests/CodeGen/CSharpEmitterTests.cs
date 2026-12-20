@@ -668,8 +668,8 @@ public class CSharpEmitterTests
         var output = EmitCombined("""
             module Test.Split
             type Email: String
-            pure DomainOf(e: Email): String {
-              return e.split("@")[1]
+            pure DomainOf(e: Email): Option<String> {
+              return e.split("@").get(1)
             }
             """);
         Assert.Contains(".Split(", output);

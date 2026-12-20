@@ -44,7 +44,7 @@ Trulic focuses on making _domain-level_ failures explicit and visible in the typ
 - **Null-Free Core**: Missing data is modeled using `Option<T>`.
 - **Business Errors as Data**: A rule declares its rejections with `rejects`. See [the .NET result](language-reference.md#46-typed-net-calls).
 
-Trulic does not attempt to universally mask low-level runtime defects (such as arithmetic overflow or invalid indexing). These remain programmer responsibilities and are treated as defects, not domain outcomes.
+Trulic does not attempt to universally mask low-level runtime defects (such as arithmetic overflow or an invalid list update). These remain programmer responsibilities and are treated as defects, not domain outcomes.
 
 ### 5. Logic Completeness via Contract-Based Verification Obligations
 
@@ -146,7 +146,7 @@ This consistent use of "rejection" terminology creates a clear mental model: dom
 Trulic makes a clear distinction between:
 
 - **Domain errors**: expected business outcomes (e.g., `InsufficientFunds`, `InvalidStateTransition`)
-- **Runtime defects**: programming mistakes (e.g., division by zero, index out of range)
+- **Runtime defects**: programming mistakes (e.g., division by zero, a list update outside the bounds)
 
 Domain errors:
 

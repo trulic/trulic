@@ -61,7 +61,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - **No Dead Contract Members**: Declared rejection kinds must meet the producer and evidence rules in [§6.6.1](#661-contract-verification-obligations).
   - **Closed Rejection Set**: Functions cannot reject with kinds not declared in their contract.
   - **Build Enforcement**: Missing verification obligations or undeclared rejections cause the build to fail.
-- **Safe Semantics (No Partial Operations)**: The standard library avoids partial operations. Arithmetic, indexing, and conversions are defined through checked or total operations that make failure explicit in the type system.
+- **Safe Semantics**: A list lookup returns an `Option`. Arithmetic, conversions and list updates can raise a defect (§3.11).
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
 - **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per `contextual` function, not globally available.
 - **Valid by Construction**: Domain types are valid by construction. If a value exists inside Trulic, it is guaranteed to be valid. Invalid data may only exist outside Trulic at the host boundary.
@@ -2480,7 +2480,7 @@ fails the row on every run, and the run reports `TRULIC2173` at that input.
 A shape's or an entity's checks are judged the same way wherever a record is
 built from values the build reads: a record literal, a `with` (over the fields
 it sets; a field it keeps is unknown) and each record its nested or indexed
-paths rebuild (`r with { Slots[0].Count: -2 }` builds `r.Slots[0] with { Count: -2 }`), an `example`, an `init { … }` seed, a
+paths rebuild (`r with { Slots[0].Count: -2 }` rebuilds the first slot), an `example`, an `init { … }` seed, a
 transition arrow's `with { … }` and a verify row's input. A record a `rejects`
 row's input builds is judged too: no boundary refuses a record a row builds,
 so it fails before the function runs. A record that fails a check there is
@@ -2515,8 +2515,8 @@ failed check names, the function returns it; the obligations count it, so the
 clause owes a row for it (`TRULIC3002`). In other contexts, a failed check
 throws `RecordValidationException`. A record built in a lambda keeps its throw, and
 so does a record a nested or an indexed path rebuilds: `p with { Home.City: c }`
-builds `p.Home with { City: c }`, `l with { Items[0].Balance: n }` builds
-`l.Items[0] with { Balance: n }`, and a map entry's path (`m with { Named["a"].Count: n }`)
+builds `p.Home with { City: c }`, `l with { Items[0].Balance: n }` rebuilds
+the first item with a new balance, and a map entry's path (`m with { Named["a"].Count: n }`)
 and a transition arrow's nested update build theirs the same way. Each re-runs
 its record's checks where it is built, whether or not the outer record has
 checks, so it is a landing of its own type whose clause never carries it: the
@@ -2810,8 +2810,7 @@ reports the TRULIC2093 alone, and so does a `let` over its name. Its holder
 is still known, so a member that the list, `Some`, construction or branch
 of them does not declare, such as `m.Nope` after
 `let m = [[Quad { A: o, B: u, C: r, D: r }]]`, is refused as on any value,
-while one it declares, such as `m.Length`, or one read off an item of it,
-such as `x.A` after `let x = m[0]`, reports nothing more. A map keeps
+while one it declares, such as `m.Length`, reports nothing more. A map keeps
 the type its parts have alone for a later use, so a `let` over a map that
 holds one, or over a list, branch or map of such maps, keeps that type, and
 `m.Nope` after `let m = Map { "a": [Quad { A: o, B: u, C: r, D: r }] }` is
@@ -4074,7 +4073,7 @@ union DeletionStatus {
 
     The generated method also takes each parameter by its name and each capability of the block by its camel-cased name. A parameter named twice, `Move(reason: String, reason: String)`, is `TRULIC2003` at the second. A parameter named like a capability of the block, `Move(moment: String)` beside `using [Moment]`, is `TRULIC2003` at the parameter; a creation transition is no exception. A shape's or an entity's block over a union also takes the union's capabilities, so its parameter is checked against those too. Without the capability, `moment` is an ordinary parameter name.
 11. **Never claims**: `never A => B` claims that no arrow goes from `A` to `B`; an arrow that does is an error (`TRULIC2020`). `never ever A => B` claims that no route of any length goes from `A` to `B`; a route that does is `TRULIC2026`, an error that prints the route. A `never` claim that holds while a route exists gets a hint (`TRULIC2162`) to write `never ever` if the route is the claim. Both take a source list (`never [Shipped, Cancelled] => Draft`) and an optional `because`. Neither takes a guard or a payload pattern: a conditional ban is a `check` on the arrow. Both walk the arrow graph with `init` as a node and the `when` guards and `check` clauses ignored. The docs render `never ever` as "never, by any route".
-12. **Whole-Value Governance**: `transitions` reserves mutation of the entire governed record for its transition arrows. Any `with` update on a governed record outside its `transitions` block — whether it updates the governed status field or any other field — is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration (through parameters, fields, deep paths such as `with { Items[0].Status: ... }`, `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and typed collection callback or result positions). To update non-status fields while keeping the state, declare an arrow with `=> unchanged` and `with { ... }` inside the `transitions` block. Construction of a governed record or union must satisfy `init` (`TRULIC2200` / `TRULIC2201`; item 4). A block that only adds clauses to a union's graph governs its record the same way. A shape or an entity field that holds a union with a graph of its own, where no block governs the field and no other shape decorates the union, gets the hint `TRULIC2164`: a `with` update can set that field to any state until a `transitions on Field` block governs it. The hint is an Info diagnostic, which the editor shows and `trulic compile` does not print. It reads the field's declared type, so a field of type `Option<X>` or `List<X>` gets none, and so does a field whose union's graph a shape declares rather than the union.
+12. **Whole-Value Governance**: `transitions` reserves mutation of the entire governed record for its transition arrows. Any `with` update on a governed record outside its `transitions` block — whether it updates the governed status field or any other field — is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration (through parameters, fields, deep paths such as `with { Items[0].Status: ... }`, `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps and typed collection callback or result positions). To update non-status fields while keeping the state, declare an arrow with `=> unchanged` and `with { ... }` inside the `transitions` block. Construction of a governed record or union must satisfy `init` (`TRULIC2200` / `TRULIC2201`; item 4). A block that only adds clauses to a union's graph governs its record the same way. A shape or an entity field that holds a union with a graph of its own, where no block governs the field and no other shape decorates the union, gets the hint `TRULIC2164`: a `with` update can set that field to any state until a `transitions on Field` block governs it. The hint is an Info diagnostic, which the editor shows and `trulic compile` does not print. It reads the field's declared type, so a field of type `Option<X>` or `List<X>` gets none, and so does a field whose union's graph a shape declares rather than the union.
 13. **Target Payload**: a target may carry a payload: `[Draft, Paid] => Cancelled(reason)`. Its arguments are ordinary expressions, and the arrow's scope binds four things, each written bare: the transition's parameters, the host's fields, the block's capabilities, and the module's functions; the names a source pattern or a fact's head binds (item 14, Facts rule 1) are in scope too, and shadow a field of the same name. The host is also reachable as a receiver — `self.Note` reads one of its fields, and `self.Summarize()` calls a function that takes the host first, the same UFCS spelling any other value accepts, including one that takes a trait the host implements. What may follow that dot is a question about the host TYPE, and the emitter answers it: the receiver reaches exactly what the emitted form accepts on it. The limits follow from that answer rather than from a rule about receivers. `self.<parameter>`, `self.<capability>` and `self.<unknown>` name nothing, and `self` alone is not a value, because no payload, guard or update slot has a type for the host — passing it to a function that takes the host (`Describe(self)`) is refused with the rest ([#1122](https://github.com/trulic/trulic/issues/1122)). On a union machine there are no fields, so `self` names nothing at all. `self.<field>` is a read rather than a call target. A member a transition parameter or a capability shadows by name is withheld. A contextual receiver call receives the capabilities declared by the transition block; §4.4 defines the missing-capability diagnostic. A callee whose first parameter is an ALIAS of the host rather than the host itself remains refused. Each refusal names the MEMBER and points at it. An argument that names nothing is a compile-time error (`TRULIC2002`), the same error the name gets in any other position. The call form and a case's record literal carry a payload; any other target enters its variant with none. A variant with two or more payload fields is entered by its record literal, `Booking(rid) => Checking { Rid: rid, Nights: n }` (or `Room.Checking { … }`), since ADR-0013 requires the named form for those: `TRULIC2067` refuses the positional one. Its field values take the same scope as a call's arguments and are typed at the case's payload fields as they are: a value of another type is `TRULIC2115` at the value, and a field the case does not declare, or one left out, is `TRULIC2070`.
 14. **Source patterns**: a source is a pattern of the `match` grammar as well (§4.7.6, #1241 D16), over the block's state union, so the state it names is matched as a `match` arm matches it. `Hold h => Booked(guest) when h.Until >= now` binds the whole state, `Booked(g) => Staying(g)` binds a payload field by position, `Hold { Until: u } => Free when u < 3` binds one by field, and a type-case state is named by its type. The names are in scope on the arrow's guard, target, `check` and `with`, and shadow a field of the same name. In a source list each pattern binds the same names at the same types, `[Booked(g), Staying { Guest: g }] => Free when g > 0`, since the arrow reads one `g` whichever state it leaves: a list whose patterns bind different names, or one name at two types, is `TRULIC2174`, and its message names each source and what it binds. A source binds no name the arrow already binds: a parameter of its transition (`Bump(u: Integer): Hold(u) => …`), the binder of its fact's head (`Captured(a) { Hold(a) => … }`) or the fact's whole-value binding (`Captured c { Hold(c) => … }`) is `TRULIC2003` at the source's binder, since the arrow reads each name as one value. Nor does a head or a source bind a name the transition already takes: `self`, the host, `event`, the fact a group's `Apply` takes, or a capability of the block under its own or its camel-cased name (`moment` beside `using [Moment]`) is `TRULIC2003` at the binder too. A qualifier in a source or a head names the union it resolves to, as in a `match` arm, whether or not the pattern binds: `Go: Other.Off => On` in `State`'s block, where both unions declare `Off`, is `TRULIC2098`, and a qualifier that names nothing (`Nope.Off`) is `TRULIC2157`; the block's own union may qualify its states (`State.Off`). A `never` or `never ever` claim names states, with no pattern; a pattern there is refused.
     **Conditions live on arrows as guards** (the design rule of 2026-10-22): a head or a source names a case and binds names, and what a value must be is the arrow's `when`. A literal or a comparison in a head or a source (`Waiting(7)`, `Hold(< 3)`) tests a value, so it is `TRULIC1014`, and the help writes the guard: bind the value to a name and test the name in `when`. The arrows of a transition or a fact are then still read top down by their guards alone, and the guard is where the proof, the diagram and the docs read the condition.
@@ -4994,13 +4993,11 @@ let totalWeight = weights.fold(0.0, (acc, w) => acc + w)  // the general form: a
 // Accessing elements
 let first = orders.FirstOrNone   // Returns Option<Order>
 let second = orders.get(1)  // Returns Option<Order> — None when out of range
-let third = orders[2]       // Direct access — out-of-bounds throws (a defect, §3.11)
 ```
 
-`.get` and `[]` split by failure mode: `.get` models the miss as `None`
-(mirroring `Map.get`, so lookup fails the same way on both collection kinds),
-while `[]` is the checked-throw path for an index that is already provably in
-range.
+A list lookup uses a zero-based index. Like a map lookup, it gives `Some(value)`
+for a hit and `None` for a miss. An empty list, a negative index and an index
+at or above `Length` all give `None`. See §3.12 for the change from `xs[i]`.
 
 **Map<K, V> (Dictionaries):** a map arrives from the host boundary or is
 written in source as a literal, `Map<K, V> { "a": 1 }`. The empty literal
@@ -5251,7 +5248,7 @@ Trulic separates two disjoint failure categories:
   ("order is empty", "amount is negative") are rejections.
 - A **defect** is a programmer error surfaced by a partial operation. The defect
   category is **closed**: **checked Integer overflow, division by zero,
-  out-of-bounds indexing, and unrepresentable explicit numeric conversion**
+  out-of-bounds list updates, and unrepresentable explicit numeric conversion**
   ([ADR-0044](adr/0044-exact-rational-arithmetic.md)). A defect is never a domain outcome — you make it
   unreachable, you do not model it as a `rejects` kind. The list does not grow
   without a superseding ADR.
@@ -5267,8 +5264,8 @@ Defects are prevented by construction rather than caught:
   wrapping silently. Fractional arithmetic returns Rational; bounded storage
   requires an explicit exact conversion (§4.8). An unrepresentable conversion
   **throws** instead of rounding.
-- An out-of-bounds index **throws** (§5.5); `.get(index)` returns `Option`
-  (§3.12) when the miss is a modeled domain case rather than a defect.
+- A list update outside the bounds **throws** (§5.5). A list lookup at
+  the same index gives `None` (§3.12).
 - A divisor must be **provably non-zero at compile time** — an unguarded divisor
   is the compile error `TRULIC2053` (§4.8.3), so division by zero cannot reach
   runtime.
@@ -5548,13 +5545,16 @@ changes `exists` and `some` to `any`, and `every` and `forall` to `all`.
 It changes `Head` to `FirstOrNone` and `Last` to `LastOrNone` on lists.
 It keeps user declarations, their calls and `verify … forall` intact.
 
-**Reaching an element.** `xs.FirstOrNone` gives the first
-element as an `Option`, so a `match` names the empty case and the expression is
-total; `xs.filter(p).FirstOrNone` is the first match. `xs.get(i)` gives the element at
-an index the rule computes, also as an `Option`. `xs[i]` is the partial one: an
-index past the end throws, a defect and not an outcome (§3.11), so write it only
-where the rule has already established the length. Where the rule picks by a
-key, `min(k)` or `max(k)` gives the first element with the lowest or highest
+**Reaching an element.** `xs.FirstOrNone` and `xs.LastOrNone` return an
+`Option`. For the first match, use `xs.filter(p).FirstOrNone`. For a position
+the rule computes, use `xs.get(i)`.
+
+A direct read such as `xs[i]` gives **TRULIC2213** at the opening bracket.
+Use `.get(i)` and handle `Some` and `None`, or return the `Option` to the caller.
+Only the author knows what a missing element means. `trulic compile fix`
+leaves the read intact. See [ADR-0078](adr/0078-list-lookups-return-an-option.md).
+
+Where the rule picks by a key, `min(k)` or `max(k)` gives the first element with the lowest or highest
 key, ties to the first in sequence order, without sorting the list; `FirstOrNone`
 after a `filter` is for a rule where the list's own order is the fact. A count
 is `count(p)`, which walks the sequence once; `.Length` is the size of the
@@ -5613,17 +5613,10 @@ pure Spare(loads: List<Integer>, room: Integer): Integer
 }
 ```
 
-Two spellings get an `Info` suggestion, because each has a better one:
-`xs.filter(p)[0]` is `TRULIC6007`, which names `.FirstOrNone`, because `[0]` throws
-on an empty filtered list, and `xs.filter(p).Length` is `TRULIC6008`, which
-names `.count(p)`. Each is reported only where `filter` is the collection
-intrinsic on a `List` or a `Map`, where it gives a `List`, and never in a
-`verify` or `forall` row, where the row compares an element and an `Option`
-would not fit. The match is over one expression: a filtered list named by a
-`let`, or passed through another member before the index, is not followed.
-`trulic compile fix` applies neither: `.FirstOrNone` changes the expression's type,
-and no rewrite to `count` is offered yet. Both are band-6 suggestions, whose
-severity rules [docs/diagnostics.md](diagnostics.md#range-contract) states.
+For `xs.filter(p).Length`, **TRULIC6008** suggests `xs.count(p)`. This
+advice applies to the built-in `filter` on lists and maps outside verification
+rows. It applies only when `Length` follows the call directly.
+See the [severity rules](diagnostics.md#range-contract).
 
 **Aggregates.** `sum`, `count`, `min` and `max` each take one selector and
 need no seed. `sum` totals the selector into `Integer` for a whole-number
@@ -7331,7 +7324,7 @@ Tables support:
 - **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`, `== value`
 - **Literal Matches**: Exact value comparisons
 
-**The operand of a comparison predicate.** The parser reads a **postfix expression**: a literal, a name, a qualified name, a construction (`Row { X: 1 }`), or a parenthesized expression, followed by any number of `.member`, `[index]` and `(args)` suffixes. So `> limits.Heavy`, `> cap(zone)`, `> rows[0].Qty` and `> (base + margin)` are each one operand. An operand that opens with any other form — `-1`, a list literal, `None`, `Some(x)`, an `if`, a `match` or a `table` — is a parse error, and parentheses give it a spelling the parser reads: `> (-1)`.
+**The operand of a comparison predicate.** The parser reads a **postfix expression**: a literal, a name, a qualified name, a construction (`Row { X: 1 }`), or a parenthesized expression, followed by any number of `.member` and `(args)` suffixes. So `> limits.Heavy`, `> cap(zone)`, `> rows.Length` and `> (base + margin)` are each one operand. An operand that opens with any other form — `-1`, a list literal, `None`, `Some(x)`, an `if`, a `match` or a `table` — is a parse error, and parentheses give it a spelling the parser reads: `> (-1)`.
 
 The operand is a postfix expression and **not** an arithmetic one. An infix operator after it belongs to the *enclosing* expression, so `> limits.Heavy + 1` reads as `(_ > limits.Heavy) + 1` and reaches the host compiler as a reference to the synthetic placeholder. Parenthesize to keep the arithmetic inside the operand: `> (limits.Heavy + 1)`. That fixes the *association* only: the operand is still not a constant, so the next paragraph refuses it.
 
@@ -8289,38 +8282,17 @@ public static Order UpdateStatus(Order order, OrderStatus newStatus) {
 
 ## 5.2 Deep Path Updates (Dot-Notation)
 
-For deeply nested structures, Trulic supports **deep path assignments** using standard dot-notation. This allows you to update nested fields without manually reconstructing the entire hierarchy.
-
-**Problem: Verbose Shallow Updates**
-
-Without deep paths, updating a nested field requires manually copying each level:
+A path in a `with` block can set a field of a list element. This example
+requires an order with at least one item.
 
 ```trulic ignore
-// Goal: Update the Quantity of the first line item
-return order with {
-    Items: order.Items.set(
-        0,
-        order.Items[0] with { Quantity: 5 }
-    )
-}
-```
-
-This is verbose, error-prone, and obscures the intent.
-
-**Solution: Deep Path Syntax**
-
-With deep paths, you can directly specify the path to the nested field:
-
-```trulic ignore
-// Clean deep update syntax
 return order with {
     Items[0].Quantity: 5
 }
 ```
 
-**How It Works:**
-
-Tooling **desugars** deep paths into nested `with` chains automatically. You write the intent clearly, and tooling generates the correct immutable update operations.
+The update rebuilds the first item and the order. The brackets select the
+target of the update. A read of the item uses `order.Items.get(0)` (§3.12).
 
 ## 5.3 Deep Path Syntax Rules
 
@@ -8426,16 +8398,12 @@ public static Order UpdateItemQuantity(
 }
 ```
 
-**Index Validation:**
+**Bounds for list updates**
 
-- Indexers are bounds-checked at runtime
-- An out-of-bounds index is a **defect** (§3.11): it throws, it is never a domain
-  outcome, and it never appears in a `rejects` contract
-- Guard the index with a precondition (or bound it in a `forall` claim's `where` clause)
-  so the access is provably in range; a `Verified` proof asserts the access is
-  defect-free over its domain (§6.9)
-- When the miss is a domain case rather than a programming error, read with
-  `.get(index)` instead — it returns `Option` (§3.12), so no bound needs proving
+A list update checks its index at runtime. An index outside the list throws
+a [defect](#311-defects-vs-rejections-adr-0009). Check the bounds before the
+update. A `where` clause limits one claim to the inputs it describes.
+It cannot protect other callers.
 
 ## 5.6 Multiple Deep Updates in One Block
 
@@ -8564,41 +8532,21 @@ When domain models evolve, deep path updates require fewer code changes.
 **5. Domain Modeling Freedom:**
 Developers can model domain hierarchies naturally without fear of update complexity. Deep domain models remain practical.
 
-## 5.8 Comparison: Before vs After
+## 5.8 Read an item before an update
 
-**Before (Shallow Updates Only):**
-
-```trulic ignore
-// Verbose and error-prone
-pure UpdateOrderDetails(order: Order): Order {
-  return order with {
-      Items: order.Items.set(
-          0,
-          order.Items[0] with {
-              Quantity: order.Items[0].Quantity + 1
-              Product: order.Items[0].Product with {
-                  Price: 15.99
-              }
-          }
-      )
-      Header: order.Header with {
-          Audit: order.Header.Audit with {
-              UpdatedBy: "Admin"
-          }
-      }
-  }
-}
-```
-
-**After (Deep Path Updates):**
+In this example the rule returns `None` if the order has no items. The
+`Some` arm can update the first item because the lookup found it in the
+same list.
 
 ```trulic ignore
-// Clean and intent-focused
-pure UpdateOrderDetails(order: Order): Order {
-  return order with {
-      Items[0].Quantity: order.Items[0].Quantity + 1
+pure UpdateOrderDetails(order: Order): Option<Order> {
+  return match order.Items.get(0) {
+    Some(item) => Some(order with {
+      Items[0].Quantity: item.Quantity + 1
       Items[0].Product.Price: 15.99
       Header.Audit.UpdatedBy: "Admin"
+    })
+    None => None
   }
 }
 ```
@@ -9848,7 +9796,7 @@ and JSON documentation carry the same evidence.
 
 **`Verified` means defect-free (ADR-0009).** A quantified `Verified` claim
 asserts the law holds *and* that no defect (overflow, division by zero,
-out-of-bounds indexing — §3.11) is reachable anywhere in the quantified domain.
+out-of-bounds list updates — §3.11) is reachable anywhere in the quantified domain.
 The proof tier discharges these defect-freedom side-conditions over ℤ for a
 whole-number term and over ℝ for a `Decimal` one, assuming
 the function's `check` preconditions and refined-alias constraints. The bound a
@@ -10615,8 +10563,8 @@ Tags marked `propagates` flow through transformations:
 ```trulic
 type Email: String
 
-pure ExtractDomain(email: @PII Email): String {
-    return email.split("@")[1]  // Return is @PII String
+pure ExtractDomain(email: @PII Email): Option<String> {
+    return email.split("@").get(1)  // Return is @PII Option<String>
 }
 
 pure Combine(a: @PII String, b: @Secret String): String {
@@ -10715,12 +10663,12 @@ tag PII propagates
 tag Public
 type Email: String
 
-pure ExtractDomain(email: @PII Email): String
+pure ExtractDomain(email: @PII Email): Option<String>
 {
-    return email.split("@")[1]
+    return email.split("@").get(1)
 
     verify "PII Propagation" {
-      ("alice@example.com") is "example.com" tagged [@PII]
+      ("alice@example.com") is Some("example.com") tagged [@PII]
     }
 }
 
@@ -10873,15 +10821,15 @@ That root reaches one member per SEGMENT, which is what the emitter can key a
 lowering on: `Data.take(1).Reverse` is three nodes with three spans, and
 `Data.Reverse.Length` is one three-segment name whose prefix is no node at
 all. The narrowing rule does not read a member's argument slot there either.
-The mechanism of the segment boundary is **#810**. An index into a declared `List<T>` carries `T`.
+The mechanism of the segment boundary is **#810**. A lookup on `List<T>` gives `Option<T>`.
 Collection callbacks carry the roles in their intrinsic contract: the element,
 the fold accumulator and element, or the two reduce elements. A collection result
 keeps the receiver, callback result, map key or value, fold accumulator, reduce element, or
 declared scalar result that its contract selects. A `let`
-or field hop inherits that type, so `let e = xs[0]; e.sort()` and
-`hs[0].Data.sort()` are refused when the declared element reaches `Bytes`. A
-call result takes the callee's declared return type, whatever its argument was,
-so `H(xs[0]).sort()` is also refused when `H` returns `Bytes`.
+or field hop inherits that type. In the `Some(e)` arm of a match on
+`xs.get(0)`, the binder refuses `e.sort()` when the element is a `Bytes`.
+A call result takes the declared return type of the callee. The binder
+also refuses `H(e).sort()` when `H` returns `Bytes`.
 
 The binder types a `?:`, `match`, or decision-table result only when every
 branch or row resolves to the same owned type, including nested type arguments.

@@ -1213,7 +1213,10 @@ public class CodeGenCompilationTests
                 (1) == (Box { N: 0 } with { N: it(1) }).N
               }
               verify "index" {
-                (7) == (Bag { Items: [0, 0] } with { Items[it(0)]: 7 }).Items[0]
+                (7) == match (Bag { Items: [0, 0] } with { Items[it(0)]: 7 }).Items.get(0) {
+                  Some(n) => n
+                  None => 0
+                }
               }
             }
             """;

@@ -11,7 +11,7 @@ _Project: `examples`_
 > This file groups typed tags, governance metadata, and safe boundary
 > transformations. It keeps a small set of representative patterns.
 
-**Evidence in this build** · source `7c1409e4f302`
+**Evidence in this build** · source `53be37c1c85a`
 
 - **Build:** passed
 - **Examples:** 4 passed ([ExtractEmailDomain](Examples.Governance.md#/declarations/function/45787472616374456d61696c446f6d61696e) 1, [RedactEmail](Examples.Governance.md#/declarations/function/526564616374456d61696c) 1, [RedactName](Examples.Governance.md#/declarations/function/5265646163744e616d65) 1, [SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963) 1)
@@ -24,14 +24,14 @@ _Project: `examples`_
 
 <a id="/declarations/function/45787472616374456d61696c446f6d61696e"></a>
 
-### `pure ExtractEmailDomain`(email: @PII [Email](Examples.Shared.md#/declarations/alias/456d61696c)): `String`
+### `pure ExtractEmailDomain`(email: @PII [Email](Examples.Shared.md#/declarations/alias/456d61696c)): `Option<String>`
 
-**Rule:** `email.split("@")[1]`
+**Rule:** `email.split("@").get(1)`
 
 **Verified behaviors:**
 
 - **Extract domain keeps PII tag** _[verified]_ — listed examples checked
-  - `"alice@example.com"` is "example.com" tagged [@PII] _[verified]_ — returned a value
+  - `"alice@example.com"` is Some("example.com") tagged [@PII] _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

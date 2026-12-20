@@ -1,10 +1,15 @@
 ---
 status: accepted
 date: 2026-07-15
-amended: 2026-12-18
+amended: 2026-12-20
 ---
 
 # Defects throw; `Verified` means defect-free
+
+## Amendment 2026-12-20 — List lookups
+
+A missing element is an ordinary result of a lookup. [ADR-0078](0078-list-lookups-return-an-option.md)
+requires an option for a list lookup. An update outside the list still throws a defect.
 
 ## Amendment 2026-12-18 — Reachability and filters
 
@@ -77,7 +82,7 @@ resolves the contradiction with one rule and one rider.
 
 **Defects are a closed, named category that throws.** A *defect* is a
 programmer error surfaced by a partial operation. The current list is **checked
-Integer overflow, division by zero, out-of-bounds indexing, and unrepresentable
+Integer overflow, division by zero, out-of-bounds list updates, and unrepresentable
 explicit numeric conversion**, as amended by [ADR-0044](0044-exact-rational-arithmetic.md). Defects throw at runtime, are never
 domain outcomes, never appear in a `rejects` contract, and carry no
 error-union representation (`DivisionError` is removed from the built-in

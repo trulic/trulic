@@ -447,8 +447,8 @@ public class IntrinsicReceiverAnalyzerTests
 
             import Probe.Shared { Email }
 
-            pure Domain(email: Email): String {
-              return email.split("@")[1]
+            pure Domain(email: Email): Option<String> {
+              return email.split("@").get(1)
             }
 
             pure Wrong(email: Email): Integer {

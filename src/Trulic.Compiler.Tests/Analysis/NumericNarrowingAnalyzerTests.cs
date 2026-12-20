@@ -65,9 +65,9 @@ public class NumericNarrowingAnalyzerTests
               let values: List<Quantity> = [1, q]
               return values.LastOrNone
             }
-            pure Base(q: Quantity): Integer {
+            pure Base(q: Quantity): Option<Integer> {
               let values: List<Integer> = [1, q]
-              return values[1]
+              return values.get(1)
             }
             """));
     }

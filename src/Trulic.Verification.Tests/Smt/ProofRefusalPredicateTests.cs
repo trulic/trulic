@@ -1210,22 +1210,21 @@ pure F(n: Integer): Integer
     }
 
     // ----------------------------------------------------------------------
-    // IndexExpr: list indexing in the function body must be walked.
+    // List lookup in the function body must be walked.
     // ----------------------------------------------------------------------
 
     [Fact]
     public void Refuses_AnOpaqueCallInsideAnIndexCollection()
     {
-        // The collection sub-expression of an IndexExpr is walked.
         var r = Check(@"
 module Test.Refuse
 
-pure F(items: List<Decimal>, n: Decimal): Decimal
+pure F(items: List<Decimal>, n: Decimal): Option<Decimal>
 {
-  return [Opaque(n)][0]
+  return [Opaque(n)].get(0)
 
   verify ""ix"" forall (items) {
-    (items, 1.0) == items.first()
+    (items, 1.0) == items.FirstOrNone
   }
 }
 ");
@@ -1238,34 +1237,30 @@ pure F(items: List<Decimal>, n: Decimal): Decimal
         var r = Check(@"
 module Test.Refuse
 
-pure F(items: List<Decimal>, n: Integer): Decimal
+pure F(items: List<Decimal>, n: Integer): Option<Decimal>
 {
-  return items[Opaque(n)]
+  return items.get(Opaque(n))
 
   verify ""ix2"" forall (items) {
-    (items, 1) == items.first()
+    (items, 1) == items.FirstOrNone
   }
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
     }
 
-    // ----------------------------------------------------------------------
-    // Accept-case for the IndexExpr walker (no refusal in collection/index).
-    // ----------------------------------------------------------------------
-
     [Fact]
-    public void Accepts_IndexExpression_NoRefusal()
+    public void Accepts_ListLookup_NoRefusal()
     {
         var r = Check(@"
 module Test.Accept
 
-pure First(items: List<Integer>): Integer
+pure First(items: List<Integer>): Option<Integer>
 {
-  return items[0]
+  return items.get(0)
 
   verify ""ix accept"" forall (items) {
-    (items) == items.first()
+    (items) == items.FirstOrNone
   }
 }
 ");

@@ -65,10 +65,12 @@ error SecurityError {
 // Pure Functions
 // -----------------------------------------------------------------------------
 
-pure ExtractEmailDomain(email: @PII Email): String {
-  return email.split("@")[1]
+pure ExtractEmailDomain(email: @PII Email): Option<String> {
+  return email.split("@").get(1)
 
-  verify "Extract domain keeps PII tag" { ("alice@example.com") is "example.com" tagged [@PII] }
+  verify "Extract domain keeps PII tag" {
+    ("alice@example.com") is Some("example.com") tagged [@PII]
+  }
 }
 
 // -----------------------------------------------------------------------------

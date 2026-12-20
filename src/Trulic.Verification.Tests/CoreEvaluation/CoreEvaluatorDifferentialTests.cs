@@ -16,6 +16,31 @@ namespace Trulic.Verification.Tests.CoreEvaluation;
 /// evaluator runs gives the evidence the emitted C# gives, field by field.</summary>
 public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
 {
+    [Fact]
+    public void ListLookupAgreesAtBothBounds()
+    {
+        const string source = """
+            module Test.Lookup
+            pure Read(xs: List<Integer>, i: Integer): Option<Integer> {
+              return xs.get(i)
+
+              verify "bounds" {
+                ([], 0) == None
+                ([10, 20], -1) == None
+                ([10, 20], 0) == Some(10)
+                ([10, 20], 1) == Some(20)
+                ([10, 20], 2) == None
+              }
+            }
+            """;
+        var (modules, paths) = Analyze([("Lookup.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran, comparison.Report);
+        Assert.Empty(comparison.Refusals);
+        Assert.Empty(comparison.Mismatches);
+        Assert.Equal(5, comparison.Compared);
+    }
+
     /// <summary>The repository's own project: its examples, patterns and every dogfooded module.</summary>
     [Fact]
     public void RepositoryProject_EvaluatorEvidenceMatchesEmittedCSharp()

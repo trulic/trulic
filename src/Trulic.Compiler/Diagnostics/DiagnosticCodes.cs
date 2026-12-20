@@ -479,6 +479,8 @@ public static class DiagnosticCodes
 
     public const string VerificationBeforeBody = "TRULIC2212";
 
+    public const string DirectListRead = "TRULIC2213";
+
     /// <summary>A function's verify row starts with <c>it(…)</c>, where <c>(…)</c> already applies the subject.</summary>
     public const string RowLeadingSubject = "TRULIC2214";
 
@@ -569,8 +571,6 @@ public static class DiagnosticCodes
     public const string FilenameDoesNotMatchModuleLeaf = "TRULIC6005";
 
     public const string SameTypedRowInputsShouldBeLabelled = "TRULIC6006";
-
-    public const string FirstMatchByIndex = "TRULIC6007";
 
     public const string CountByFilteredLength = "TRULIC6008";
 

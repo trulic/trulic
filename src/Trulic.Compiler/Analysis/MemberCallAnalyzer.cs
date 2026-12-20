@@ -26,6 +26,7 @@ internal static class MemberCallAnalyzer
         var diagnostics = new List<Diagnostic>();
         CheckBytesReceivers(hir, diagnostics);
         CheckIntrinsicReceivers(hir, diagnostics);
+        CheckListReads(hir, diagnostics);
         CheckCollectionSpellings(hir, diagnostics);
         CheckCallArity(hir, diagnostics);
         return diagnostics;
@@ -98,33 +99,32 @@ internal static class MemberCallAnalyzer
         }
     }
 
+    private static void CheckListReads(BoundModule hir, List<Diagnostic> diagnostics)
+    {
+        foreach (var index in hir.AllNodes().OfType<BoundIndex>())
+        {
+            if (!index.Synthesized && index.Syntax.ChildToken(TokenKind.LBracket) is { } bracket
+                && index.Collection.Type is { } type
+                && hir.Analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" })
+                diagnostics.Add(new Diagnostic(DiagnosticCodes.DirectListRead,
+                    "Use `.get(i)` to read a list element. Handle `Some` and `None`.",
+                    DiagnosticSeverity.Error, bracket.Location) { Length = 1 });
+        }
+    }
+
     private static void CheckCollectionSpellings(BoundModule hir, List<Diagnostic> diagnostics)
     {
         foreach (var root in CodeRoots(hir))
         {
             foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
             {
-                switch (node)
-                {
-                    case BoundIndex { Collection: var collection, Index: var indexExpr } index
-                        when HirBinder.Unwrap(indexExpr) is BoundLiteral { Kind: Syntax.LiteralKind.Integer, Value: "0" }
-                             && IsUnaryCollectionCall(HirBinder.Unwrap(collection), "filter", hir):
-                        diagnostics.Add(new Diagnostic(
-                            DiagnosticCodes.FirstMatchByIndex,
-                            "`[0]` throws if the filtered list is empty; `.FirstOrNone` returns an `Option` that a `match` handles.",
-                            DiagnosticSeverity.Info, index.Location)
-                        { Help = "use `.FirstOrNone` in place of `[0]` and match its `Some` and `None`" });
-                        break;
-                    case BoundMemberAccess { Member: "Length", Object: var obj } length
-                        when length.WrittenMemberAccess is not null
-                             && IsUnaryCollectionCall(HirBinder.Unwrap(obj), "filter", hir):
-                        diagnostics.Add(new Diagnostic(
-                            DiagnosticCodes.CountByFilteredLength,
-                            "`.filter(p).Length` builds a list only to count it; `.count(p)` counts the matches.",
-                            DiagnosticSeverity.Info, length.Location)
-                        { Help = "write `.count(p)` in place of `.filter(p).Length`" });
-                        break;
-                }
+                if (node is BoundMemberAccess { Member: "Length", Object: var obj, WrittenMemberAccess: not null } length
+                    && IsUnaryCollectionCall(HirBinder.Unwrap(obj), "filter", hir))
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.CountByFilteredLength,
+                        "`.filter(p).Length` builds a list only to count it; `.count(p)` counts the matches.",
+                        DiagnosticSeverity.Info, length.Location)
+                    { Help = "write `.count(p)` in place of `.filter(p).Length`" });
             }
         }
     }

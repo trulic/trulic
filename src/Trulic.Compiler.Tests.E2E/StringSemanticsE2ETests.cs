@@ -316,11 +316,11 @@ public sealed class StringSemanticsE2ETests
               verify "split part count" { ("a,b", ",") == 2 }
             }
 
-            pure Second(s: String, sep: String): String
+            pure Second(s: String, sep: String): Option<String>
             {
-              return s.split(sep)[1]
+              return s.split(sep).get(1)
 
-              verify "second split part" { ("a@b", "@") == "b" }
+              verify "second split part" { ("a@b", "@") == Some("b") }
             }
 
             pure Has(s: String, t: String): Boolean
@@ -341,7 +341,7 @@ public sealed class StringSemanticsE2ETests
         Assert.Equal(1, (long)partCount.Invoke(null, new object[] { "abc", "" })!);
         // Splitting the empty string yields one empty part.
         Assert.Equal(1, (long)partCount.Invoke(null, new object[] { "", "," })!);
-        Assert.Equal("b", (string)second.Invoke(null, new object[] { "a@b", "@" })!);
+        Assert.Equal("b", ((Option<string>)second.Invoke(null, new object[] { "a@b", "@" })!).Value);
 
         // contains is ordinal: no linguistic folding ("ß" never matches "ss").
         Assert.False((bool)has.Invoke(null, new object[] { "Straße", "ss" })!);

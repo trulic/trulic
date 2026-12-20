@@ -196,7 +196,7 @@ public class OutcomeReachabilityTests
             shape Bag {
               Count: Integer
 
-              check [Count, 0][0] >= 0 rejects E.Negative
+              check [Count].all(x => x >= 0) rejects E.Negative
             }
 
             pure Size(q: Bag): Integer
@@ -226,7 +226,7 @@ public class OutcomeReachabilityTests
             shape Bag {
               Count: Integer
 
-              check [Count, 0][0] >= 0 rejects E.Negative
+              check [Count].all(x => x >= 0) rejects E.Negative
             }
 
             pure Size(q: Bag): Integer
@@ -1515,7 +1515,7 @@ public class OutcomeReachabilityTests
 
             pure First(xs: List<Qty>): Integer
             {
-              if (xs[0] < 0) {
+              if (match xs.get(0) { Some(q) => q < 0, None => false }) {
                 return -1
               }
               return 0
