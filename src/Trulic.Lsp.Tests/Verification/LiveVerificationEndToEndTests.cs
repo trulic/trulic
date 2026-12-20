@@ -802,6 +802,57 @@ public class LiveVerificationEndToEndTests
         Assert.Equal(hidden, await Show("tag Credential redacts", "[redacted]"));
     }
 
+    [Fact]
+    public async Task AnUnexpectedHandledRejection_HidesTheActualValueUntilTheTagIsRemoved()
+    {
+        const string uri = "probe.trulic";
+        const string source = """
+            module Probe.Guard
+            tag Secret
+            @Secret
+            const Key: String = "KEY5550001"
+            error Fault { Leak(Code: String) }
+            error Refusal { Wrap(Code: String) }
+
+            private pure Check(n: Integer): Integer
+              rejects Fault
+              check n > 0 rejects Fault.Leak(Key)
+            {
+              return n
+            }
+
+            pure Relay(n: Integer): Integer
+              rejects Refusal
+            {
+              return match Check(n) {
+                Leak(c) => reject Refusal.Wrap(c)
+                v => v
+              }
+
+              verify "relay" {
+                (-1) rejects Refusal.Wrap("KEY5550001")
+                (0) == 1
+                (1) == 1
+              }
+            }
+            """;
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        async Task<string[]> Failures(string text)
+        {
+            await coordinator.OnDocumentChangedAsync(uri, Parse(text));
+            await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+            var rows = coordinator.States.SnapshotForFile(uri);
+            return [.. VerifyDiagnosticsConverter.Convert(rows.Where(r => r.State == VerificationState.Failed))
+                .Select(d => d.Message)];
+        }
+
+        Assert.Equal([
+            "Relay \"relay\" row 2 ([redacted]). Relay selected [redacted] at 19:5. Check selected [redacted] at 10:9: expected: [redacted] — actual:   [redacted]",
+        ], await Failures(source));
+        Assert.Empty(await Failures(source.Replace("(0) == 1", "(0) rejects Refusal.Wrap(\"KEY5550001\")", StringComparison.Ordinal)));
+        Assert.Contains("KEY5550001", Assert.Single(await Failures(source.Replace("@Secret", "", StringComparison.Ordinal))), StringComparison.Ordinal);
+    }
+
     private static SourceModule Parse(string source)
     {
         var (module, _) = SourceModule.TryParse(source);

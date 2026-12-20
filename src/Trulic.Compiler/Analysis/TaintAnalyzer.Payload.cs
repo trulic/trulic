@@ -80,6 +80,28 @@ public static partial class TaintAnalyzer
 
     private const string AnyPayload = "*";
 
+    private static Dictionary<string, HashSet<string>> RejectionFields(
+        BoundPattern pattern, VariantDomain? domain, Dictionary<string, HashSet<string>> flow, TaintContext ctx)
+    {
+        var fields = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        if (MatchArmSubsumption.VariantName(pattern) is not { } variant
+            || domain?.PayloadOf(variant) is not { } payload)
+            return fields;
+
+        var owner = domain.DeclaringModule is { } module ? ctx.ContextForModule(module) : ctx;
+        var union = PayloadUnionKey(domain);
+        var key = PayloadCaseKey(domain, variant);
+        foreach (var field in payload)
+        {
+            var tags = fields[field.Name] = new(field.TagNames.Where(owner.IsPropagating));
+            foreach (var pair in flow)
+                if (key is null || pair.Key == AnyPayload || pair.Key == union + "|*"
+                    || pair.Key == key + ".*" || pair.Key == key + "." + field.Name)
+                    tags.UnionWith(pair.Value);
+        }
+        return fields;
+    }
+
     /// <summary>The tags each payload field of the values of <paramref name="kind"/> that <paramref name="function"/>
     /// produces can carry, by key of <see cref="HiddenPayloadFields"/>. A value the walk does not reach in its scope can
     /// carry any value the function reads into any field. So can an event of a function it calls, and a rejection a

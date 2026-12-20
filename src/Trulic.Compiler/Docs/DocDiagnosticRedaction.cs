@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -8,6 +9,7 @@ namespace Trulic.Compiler.Docs;
 /// <c>@Secret</c> or any tag with <c>redacts</c> never appear in failed-build pages or <c>docs.json</c>.</summary>
 public sealed class DocDiagnosticRedaction
 {
+    private readonly HashSet<(string Module, SourceLocation At)> _protectedRejections = [];
     private readonly DocTaggedFields? _taggedFields;
     private readonly Dictionary<string, List<ProtectedDecl>> _protectedByModule = new(StringComparer.Ordinal);
     private readonly HashSet<(string Module, SourceLocation At)> _protectedRows = [];
@@ -34,18 +36,25 @@ public sealed class DocDiagnosticRedaction
                     list.Add(new ProtectedDecl(declaration.Name, declaration.Location, declaration.End));
                 else if (flows is not null)
                     foreach (var row in declaration.VerificationRows())
+                    {
+                        var hidden = redaction.Results.HiddenPayload(declaration as BoundFunctionDecl, row, PayloadKind.Rejection);
+                        if (hidden is not null)
+                            _protectedRejections.Add((module.Name, row.Location));
                         if (redaction.Fields.HasHiddenResult(row)
+                            || DocRowDisclosure.AddPayloadRedactions(row.Expectation, null, hidden, module.Analysis, null) is { Count: > 0 }
                             || row.Inputs.Any(input => flows(input.Value is BoundFieldInit named ? named.Value : input.Value))
                             || HirWalk.DescendantsAndSelf(row.Expectation).OfType<BoundExpr>().Any(flows))
                             _protectedRows.Add((module.Name, row.Location));
+                    }
             }
             if (list.Count > 0)
                 _protectedByModule[module.Name] = list;
         }
     }
 
-    internal bool ProtectsResult(string? module, SourceLocation at, string? message, string? actual, string? expected) =>
-        (module is not null && _protectedRows.Contains((module, at)))
+    internal bool ProtectsResult(string? module, SourceLocation at, string? message, string? actual, string? expected,
+        bool rejected = false) =>
+        (module is not null && (_protectedRows.Contains((module, at)) || rejected && _protectedRejections.Contains((module, at))))
         || (module is not null && ProtectsEvidenceAt(module, at))
         || (message is not null && _taggedFields?.Renders(message) == true)
         || (actual is not null && _taggedFields?.Renders(actual) == true)

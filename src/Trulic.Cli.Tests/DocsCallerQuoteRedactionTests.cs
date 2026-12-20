@@ -156,6 +156,80 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
+    [Theory]
+    [InlineData("Code", "KEY5550001", "[redacted]", "[redacted]")]
+    [InlineData("Note", "OPEN555", "OPEN555", "\"OPEN555\"")]
+    public void HandledRejection_ProtectsTheBoundFieldInResultsAndNewRejections(
+        string field, string expected, string observed, string shown)
+    {
+        File.WriteAllText(Path.Combine(_root, "Probe.trulic"), $$"""
+            module Probe.Quotes
+            tag Secret
+            @Secret
+            const Key: String = "KEY5550001"
+
+            error Fault { Pair(Code: String, Note: String) }
+            error Refusal { Wrap(Code: String, Note: String) }
+
+            private pure Check(n: Integer): Integer
+              rejects Fault
+              check n > 0 rejects Fault.Pair { Code: Key, Note: "OPEN555" }
+            {
+              return 1
+            }
+
+            private pure Pass(value: String): String { return value }
+
+            pure Read(n: Integer): String
+            {
+              return match Check(n) {
+                Pair pair => Pass(pair.{{field}})
+                _ => "ok"
+              }
+
+              verify "read" {
+                (0) == "{{expected}}"
+                (1) == "ok"
+              }
+            }
+
+            pure Relay(n: Integer): Integer
+              rejects Refusal
+            {
+              return match Check(n) {
+                Pair { Note: note, Code: c } => reject Refusal.Wrap { Code: c, Note: note }
+                v => v
+              }
+
+              verify "relay" {
+                (0) rejects Refusal.Wrap { Code: "KEY5550002", Note: "OPEN555" }
+                (-1) == 1
+                (1) == 1
+              }
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--verbose",
+            "--report", "junit=cases.xml", "--report", "trx=cases.trx");
+        Assert.Equal(1, exit);
+        var docs = Path.Combine(_root, "docs", "generated");
+        var markdown = File.ReadAllText(Path.Combine(docs, "Probe.Quotes.md"));
+        Assert.Equal([
+            $$"""- `Check(0) → rejects Fault.Pair { Code: [redacted], Note: "OPEN555" } (via Read "read": (0) == {{shown}})`""",
+            """- `Check(0) → rejects Fault.Pair { Code: [redacted], Note: "OPEN555" } (via Relay "relay": (0) rejects Refusal.Wrap { Code: [redacted], Note: "OPEN555" })`""",
+        ], markdown.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("- `Check(0)", StringComparison.Ordinal)));
+        Assert.Equal([
+            "  FAIL Probe.trulic(40,5) Relay \"relay\" row 1 ([redacted])",
+            "  FAIL Probe.trulic(41,5) Relay \"relay\" row 2 ([redacted])",
+        ], output.ReplaceLineEndings("\n").Split('\n').Where(line => line.Contains("FAIL ", StringComparison.Ordinal)));
+        Assert.Equal([$$"""- `Pass({{observed}}) → {{observed}} (via Read "read": (0) == {{shown}})`"""],
+            markdown.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("- `Pass(", StringComparison.Ordinal)));
+        foreach (var text in new[] { output, markdown, File.ReadAllText(Path.Combine(docs, "docs.json")),
+            File.ReadAllText(Path.Combine(docs, "index.html")), File.ReadAllText(Path.Combine(_root, "cases.xml")),
+            File.ReadAllText(Path.Combine(_root, "cases.trx")) })
+            Assert.DoesNotContain("KEY555", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ACallerQuote_RedactsATaggedReturnsExpectedResult_InEveryFormat()
     {
