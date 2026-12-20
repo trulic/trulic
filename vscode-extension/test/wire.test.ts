@@ -117,7 +117,7 @@ describe("trulic/liveDecorations from the server", () => {
     expect(row).toMatchObject({ state: "Failed", expected: "[redacted]", actual: "[redacted]" });
     expect(diffPayload(row)).toBeUndefined();
     expect(buildHoverModel(row, CALC)).toEqual({
-      markdown: '**Failed** — Id "secret" row 1 ([redacted])',
+      markdown: '**Failed** — Id "secret" row 1 ([redacted])\n\n```\nexpected: [redacted]\nactual  : [redacted]\n```',
       isTrusted: false,
     });
   });

@@ -131,21 +131,20 @@ export function diffPayload(
     : undefined;
 }
 
-/** The marker the server sends in place of a withheld value (ADR-0077). */
-export const REDACTED = "[redacted]";
-
 /** The most characters of one value that a hover shows; the diff shows it whole. */
 export const HOVER_VALUE_LIMIT = 200;
 
-/** The `expected:` and `actual:` lines of a failed row's hover. A withheld
- *  value is left out, because the short message already says it is redacted. */
+/** The `expected:` and `actual:` lines of a failed row's hover, each value as
+ *  the server sent it, so a withheld value shows as its redaction marker. */
 export function failureValueLines(row: LiveDecoration): string[] {
   const lines: string[] = [];
   for (const [label, value] of [["expected", row.expected], ["actual  ", row.actual]] as const) {
-    if (value !== undefined && value !== REDACTED) {
-      const shown = value.length > HOVER_VALUE_LIMIT ? `${value.slice(0, HOVER_VALUE_LIMIT)}…` : value;
-      lines.push(...`${label}: ${shown}`.split("\n"));
-    }
+    if (value === undefined) continue;
+    const characters = Array.from(value);
+    const shown = characters.length > HOVER_VALUE_LIMIT
+      ? `${characters.slice(0, HOVER_VALUE_LIMIT).join("")}…`
+      : value;
+    lines.push(...`${label}: ${shown}`.split("\n"));
   }
   return lines;
 }

@@ -60,16 +60,17 @@ describe("hasDiff", () => {
 });
 
 describe("failureValueLines", () => {
-  it("shows each value of a failed row and leaves out a withheld one", () => {
+  it("shows each value of a failed row as the server sent it", () => {
     expect(failureValueLines(row({ state: "Failed", expected: "5", actual: "4" }))).toEqual([
       "expected: 5",
       "actual  : 4",
     ]);
     expect(failureValueLines(row({ state: "Failed", expected: "[redacted]", actual: "4" }))).toEqual([
+      "expected: [redacted]",
       "actual  : 4",
     ]);
-    expect(failureValueLines(row({ state: "Failed", expected: "[redacted]", actual: "[redacted]" }))).toEqual([]);
     expect(failureValueLines(row({ state: "Failed", expected: "" }))).toEqual(["expected: "]);
+    expect(failureValueLines(row({ state: "Failed" }))).toEqual([]);
   });
 
   it("cuts a long value and keeps each of its lines", () => {
@@ -78,6 +79,10 @@ describe("failureValueLines", () => {
       `actual  : ${"x".repeat(HOVER_VALUE_LIMIT)}…`,
     ]);
     expect(failureValueLines(row({ state: "Failed", expected: "a\nb" }))).toEqual(["expected: a", "b"]);
+    const emoji = `${"x".repeat(HOVER_VALUE_LIMIT - 1)}😀y`;
+    expect(failureValueLines(row({ state: "Failed", actual: emoji }))).toEqual([
+      `actual  : ${"x".repeat(HOVER_VALUE_LIMIT - 1)}😀…`,
+    ]);
   });
 
   it("keeps a value with backticks inside its fence", () => {

@@ -193,11 +193,11 @@ is additive, not a replacement.
 
 A failed verify with a complex `Actual` / `Expected` payload exceeds the
 hover tooltip's ~500-char ceiling. The hover shows each value in a code
-block, cut to 200 characters, and leaves out a withheld value. A markdown
-command link opens a
-virtual document URI (`trulic-verify://<module>/<function>/<block>/<assertion>`)
-as a read-only VSCode diff editor — `Expected` on the left pane, `Actual`
-on the right. Clicking the inline assertion dot has the same effect.
+block, cut to 200 characters; a withheld value shows as its redaction
+marker. A markdown command link in the hover opens a virtual document URI
+(`trulic-verify:/<entry>/expected?id=…` and `…/actual?id=…`) as a read-only
+VSCode diff editor — `Expected` on the left pane, `Actual` on the right.
+The URI carries only an id; the extension holds the values.
 
 A new `WitnessPrettyPrinter` in `Trulic.Verification` renders both the
 `Actual` / `Expected` strings on `VerificationResult` and the `Witness`
