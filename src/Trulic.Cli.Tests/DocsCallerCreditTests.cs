@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
 using Trulic.Cli.Commands;
 using Xunit;
 
@@ -303,5 +305,160 @@ public sealed class DocsCallerCreditTests : IDisposable
             """.ReplaceLineEndings("\n"),
             Section(page, "### `pure Mask`(").TrimEnd('\n'));
         Assert.DoesNotContain("9876", page, StringComparison.Ordinal);
+    }
+
+    private const string EmittingSource = """
+        module Probe.Emits
+
+        tag Secret propagates redacts
+
+        union Audit {
+          Coded(Code: String)
+        }
+
+        error GateError {
+          TooBig(Code: Integer)
+        }
+
+        shape Badge {
+          @Secret
+          Pin: Integer
+          Code: String
+        }
+
+        private pure Gate(region: String): Integer {
+          emit Audit.Coded(region)
+          return 1
+        }
+
+        pure Submit(region: String): Integer {
+          return Gate(region)
+
+          verify "decision" {
+            ("PUB1") == 1 emits [Audit.Coded("PUB1")]
+          }
+        }
+
+        private pure Route(region: String): Integer {
+          emit Audit.Coded(region)
+          if (region == "EU") {
+            return 7
+          }
+          return 41
+        }
+
+        pure Price(region: String): Integer {
+          return Route(region) + 1
+
+          verify "price" {
+            ("US") == 42 emits [Audit.Coded("US")]
+            ("EU") == 5 emits [Audit.Coded("EU")]
+            ("UK") == 42 emits [Audit.Coded("FR")]
+          }
+        }
+
+        private pure Guard(n: Integer): Integer
+          rejects GateError
+          check n <= 10 rejects GateError.TooBig(4242)
+        {
+          emit Audit.Coded("G")
+          return n + 600
+        }
+
+        pure Wrap(n: Integer): Integer
+          rejects GateError
+        {
+          return Guard(n)
+
+          verify "wrap" {
+            (3) == 603 emits [Audit.Coded("G")]
+            (30) rejects GateError.TooBig(4242)
+          }
+        }
+
+        private pure Seal(region: String): @Secret Integer {
+          emit Audit.Coded(region)
+          return 7919000
+        }
+
+        pure Sealed(region: String): Boolean {
+          return Seal(region) > 0
+
+          verify "sealed" {
+            ("S1") == true emits [Audit.Coded("S1")]
+          }
+        }
+
+        private pure Issue(region: String): Badge {
+          emit Audit.Coded(region)
+          return Badge { Pin: 8282000, Code: region }
+        }
+
+        pure Issued(region: String): String {
+          return Issue(region).Code
+
+          verify "issued" {
+            ("S2") == "S2" emits [Audit.Coded("S2")]
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A helper that emits is quoted with the value it returned (#1978), not
+    /// the host's outcome that carries its events, on both routes a quote
+    /// takes and for a caller's row that passes or fails. The value is the
+    /// helper's own, so it differs from what the caller's row expects; the
+    /// caller's row still checks its events, and a protected return stays
+    /// hidden.
+    /// </summary>
+    [Fact]
+    public void AnEmittingHelpersQuote_ShowsTheValueItReturned_InEveryFormat()
+    {
+        var input = Path.Combine(_dir, "root");
+        CliCommandHarness.MakeRoot(input);
+        File.WriteAllText(Path.Combine(input, "Module.trulic"), EmittingSource);
+        File.WriteAllText(Path.Combine(input, "trulic.json"), """{ "docs": { "formats": ["markdown", "json", "html"] } }""");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile", "--verbose");
+
+        Assert.Equal(1, exit);
+        Assert.Equal([
+            "  FAIL Module.trulic(45,5) Price \"price\" row 2 (region = EU)",
+            "  FAIL Module.trulic(46,5) Price \"price\" row 3 (region = UK)",
+        ], output.ReplaceLineEndings("\n").Split('\n').Where(line => line.Contains("FAIL ", StringComparison.Ordinal)));
+        (string Function, string[] Quotes)[] expected =
+        [
+            ("Gate", ["Gate(PUB1) → 1 (via Submit \"decision\": (\"PUB1\") == 1 emits [Audit.Coded(\"PUB1\")])"]),
+            ("Route", [
+                "Route(US) → 41 (via Price \"price\": (\"US\") == 42 emits [Audit.Coded(\"US\")])",
+                "Route(EU) → 7 (via Price \"price\": (\"EU\") == 5 emits [Audit.Coded(\"EU\")])",
+                "Route(UK) → 41 (via Price \"price\": (\"UK\") == 42 emits [Audit.Coded(\"FR\")])",
+            ]),
+            ("Guard", [
+                "Guard(3) → 603 (via Wrap \"wrap\": (3) == 603 emits [Audit.Coded(\"G\")])",
+                "Guard(30) → rejects GateError.TooBig(4242) (via Wrap \"wrap\": (30) rejects GateError.TooBig(4242))",
+            ]),
+            ("Seal", ["Seal(S1) → [redacted] (via Sealed \"sealed\": (\"S1\") == [redacted] emits [Audit.Coded([redacted])])"]),
+            ("Issue", ["Issue(S2) → [redacted] (via Issued \"issued\": (\"S2\") == \"S2\" emits [Audit.Coded(\"S2\")])"]),
+        ];
+        var generated = Path.Combine(input, "docs", "generated");
+        var markdown = File.ReadAllText(Path.Combine(generated, "Probe.Emits.md")).ReplaceLineEndings("\n");
+        var html = File.ReadAllText(Path.Combine(generated, "index.html"));
+        var json = File.ReadAllText(Path.Combine(generated, "docs.json"));
+        var functions = JsonNode.Parse(json)!["modules"]![0]!["functions"]!.AsArray().Select(f => f!).ToList();
+        foreach (var (function, quotes) in expected)
+        {
+            var credited = functions.Single(f => f["name"]!.GetValue<string>() == function);
+            Assert.Equal(quotes, credited["callers"]!["quotes"]!.AsArray().Select(q => q!.GetValue<string>()));
+            foreach (var quote in quotes)
+            {
+                Assert.Single(markdown.Split("- `" + quote + "`\n").Skip(1));
+                Assert.Single(html.Split("<code>" + quote.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;") + "</code>").Skip(1));
+            }
+        }
+        Assert.Equal(expected.Sum(e => e.Quotes.Length), functions.Sum(f => f["callers"]?["quotes"]?.AsArray().Count ?? 0));
+        foreach (var text in new[] { markdown, html, json })
+            foreach (var hidden in new[] { "7919000", "8282000", "DomainOutcome" })
+                Assert.DoesNotContain(hidden, text, StringComparison.Ordinal);
     }
 }

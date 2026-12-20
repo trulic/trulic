@@ -335,14 +335,18 @@ public static class VerificationContext
     /// each <c>return</c> of a function that records its calls passes its
     /// value through here, in the function's own method, so its stack frame
     /// stays the only one. Emitted code spells the type argument (#1241). The
-    /// value is boxed only for a call the frame opened.
+    /// value is boxed only for a call the frame opened. A function that emits
+    /// records the value it returned, not the host's outcome that carries its
+    /// intents: the row's own expectations check those.
     /// </summary>
     public static T Exited<T>(long call, long stage, long line, T value)
     {
         if (call >= 0)
-            Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, value);
+            Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, Returned(value));
         return value;
     }
+
+    private static object? Returned(object? value) => value is IDomainOutcome outcome ? outcome.Result : value;
 
     /// <summary>
     /// Records how call <paramref name="call"/> of a rejecting function left,
@@ -359,7 +363,7 @@ public static class VerificationContext
             if (value.IsError)
                 Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Rejected, value.Error);
             else
-                Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, value.Value);
+                Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, Returned(value.Value));
         }
         return value;
     }
