@@ -37,6 +37,34 @@ public sealed class CollectionSpellingTests
     }
 
     [Theory]
+    [InlineData("orders.exists(o => o.Lines.Last == Some(1))", "orders.any(o => o.Lines.LastOrNone == Some(1))", "exists,Last")]
+    [InlineData("orders.exists(o => o.Lines.some(l => l > 0))", "orders.any(o => o.Lines.any(l => l > 0))", "exists,some")]
+    [InlineData("xs.some(x => x.Last == Some(1))", "xs.any(x => x.LastOrNone == Some(1))", "some,Last")]
+    [InlineData("xs.reverse().Last", "xs.Reverse.LastOrNone", "reverse,Last")]
+    [InlineData("xs.reverse().head()", "xs.Reverse.FirstOrNone", "reverse,head")]
+    [InlineData("xs.Last.Value.forall(y => y > 0)", "xs.LastOrNone.Value.all(y => y > 0)", "Last,TRULIC2186,forall")]
+    public void NestedMembersKeepTheirReceiverTypes(string expression, string expected, string names)
+    {
+        const string template = """
+            module Test.Nested
+            shape Order { Lines: List<Integer> }
+            pure Check(orders: List<Order>, xs: List<List<Integer>>): Boolean {
+              let a = EXPRESSION
+              return a == a
+              verify "sample" { ([], [[1]]) == true }
+            }
+            """;
+        var before = template.Replace("EXPRESSION", expression, StringComparison.Ordinal);
+        var after = template.Replace("EXPRESSION", expected, StringComparison.Ordinal);
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(before)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .OrderBy(d => d.Location.Column)
+            .Select(d => d.Code == DiagnosticCodes.MemberSpelling ? d.Found : d.Code);
+        Assert.Equal(names.Split(','), errors);
+        Assert.Equal(new MemberSpellingRewriter.RewriteResult(after, 2), MemberSpellingRewriter.Rewrite(before));
+    }
+
+    [Theory]
     [InlineData("xs.Head", "FirstOrNone", 14)]
     [InlineData("xs.firstOrNone", "FirstOrNone", 14)]
     [InlineData("xs.lastOrNone", "LastOrNone", 14)]
