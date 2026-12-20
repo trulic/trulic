@@ -1345,22 +1345,6 @@ module Test.Orders
     }
 
     [Fact]
-    public void ProjectionVerify_TaggedExpectation_Fails()
-    {
-        AssertParseFailure("""
-            module Test.Bad
-            union OrderEvent { Submitted }
-            projection Dashboard handles OrderEvent {
-              init { Count: 0 }
-              when Submitted(evt) { return state with { Count: state.Count + 1 } }
-              verify "tagged not supported" {
-                [ OrderEvent.Submitted ] is { Count: 1 } tagged [@PII]
-              }
-            }
-            """);
-    }
-
-    [Fact]
     public void RetiredBlockOfClaims_EmptyBraces_Fails()
     {
         var diags = AssertParseFailureWithDiagnostics($$"""

@@ -18,9 +18,6 @@ The signatures show which functions declare a tag on a parameter or return. The 
 - `Examples.Governance` — propagates
 
 **Applied to:**
-- `Examples.Governance` — assertion `ExtractEmailDomain` (`Extract domain keeps PII tag`)
-- `Examples.Governance` — assertion `RedactEmail` (`Redaction declassifies`)
-- `Examples.Governance` — assertion `RedactName` (`Name redaction declassifies`)
 - `Examples.Governance` — field `User` (`Email`)
 - `Examples.Governance` — field `User` (`FullName`)
 - `Examples.Governance` — param `ExtractEmailDomain` (`email`)

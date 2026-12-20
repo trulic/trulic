@@ -28,29 +28,6 @@ public sealed class DeclarationTagArgumentTests
         ]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)];
 
     [Fact]
-    public void RowTags_CheckFieldsBeforeValues()
-    {
-        const string source = """
-            module Test.Use
-            import Test.Events
-            tag Level {
-              N: String
-              M: Integer
-            }
-            pure Mid(n: Integer): Integer
-            {
-              return n
-
-              verify "use" {
-                (1) is 1 not tagged [@Level(N: 4)]
-                (2) is 2 not tagged [@Level(M: Events.Number(2), N: "ok")]
-              }
-            }
-            """;
-        Assert.Equal(["TRULIC2153", "TRULIC2115"], Analyze(source).Select(d => d.Code));
-    }
-
-    [Fact]
     public void MissingFields_PointAtEachApplicationInDeclarationOrder()
     {
         const string source = """

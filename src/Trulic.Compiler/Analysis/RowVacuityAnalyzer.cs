@@ -82,7 +82,7 @@ internal static class RowVacuityAnalyzer
             && Application(equality, function, subject) is { } applied
             && Same(RowArguments(row), Inherit(applied, row)))
         {
-            var op = expected.SpelledIs ? (expected.Comparison == "!=" ? "is not" : "is") : expected.Comparison;
+            var op = expected.Comparison;
             yield return new Diagnostic(
                 DiagnosticCodes.SelfComparison,
                 $"`{op}` compares the row's call of `{function.Name}` with `{SyntaxSpelling.Spell(equality.Syntax)}`, the "

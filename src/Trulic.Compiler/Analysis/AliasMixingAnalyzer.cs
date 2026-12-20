@@ -887,15 +887,6 @@ public static class AliasMixingAnalyzer
                     yield return predicate;
             }
         }
-        if (expected.TaggedWith is { } tags)
-            foreach (var root in TagRoots(tags))
-                yield return root;
     }
 
-    private static IEnumerable<BoundNode> TagRoots(IEnumerable<BoundTag> tags)
-    {
-        foreach (var tag in tags)
-            foreach (var arg in tag.Arguments)
-                yield return arg.Value;
-    }
 }

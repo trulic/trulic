@@ -23,7 +23,6 @@ internal sealed record DisclosedRow(
     string? From,
     DisclosedValue? Equality,
     IReadOnlyList<string>? Emits,
-    IReadOnlyList<string>? Tagged,
     IReadOnlyList<(string? Path, DisclosedValue Value)>? Items,
     DisclosedValue? Rejects,
     (string Entry, string Subject)? NotAllowed)
@@ -35,11 +34,12 @@ internal sealed record DisclosedRow(
 internal static class DocRowDisclosure
 {
     /// <summary><paramref name="row"/> as a page shows it: the values of the inputs <paramref name="redacted"/> lists
-    /// and, with <paramref name="result"/>, the expected value hidden, and every value a tagged field or a protected
-    /// argument holds replaced.</summary>
+    /// and, with <paramref name="result"/>, the expected value hidden, the payload fields <paramref name="events"/>
+    /// names hidden in each expected event, and every value a tagged field or a protected argument holds
+    /// replaced.</summary>
     public static DisclosedRow Disclose(
-        BoundVerifyRow row, IReadOnlyCollection<int>? redacted, bool result, bool transitionRows,
-        BoundModule hir, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields)
+        BoundVerifyRow row, IReadOnlyCollection<int>? redacted, bool result, TaintAnalyzer.HiddenEventFields? events,
+        bool transitionRows, BoundModule hir, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields)
     {
         var taggedRedacted = fields.CollectRedacted(row, ProtectedArguments(row, transitionRows, hir, redactingTagNames));
         var shownRedacted = AddShownRedactions(row, taggedRedacted, redacted, result);
@@ -71,8 +71,9 @@ internal static class DocRowDisclosure
             inputs,
             from is null ? null : DocBoundSpelling.Format(from, taggedRedacted),
             bound.Equality is { } equality ? DisclosedExpr(equality) : null,
-            bound.Emits is { } emits ? emits.Select(v => DocBoundSpelling.Format(v, shownRedacted)).ToList() : null,
-            bound.TaggedWith is { } tagged ? tagged.Select(t => DocBoundSpelling.FormatTag(t, shownRedacted)).ToList() : null,
+            bound.Emits is { } emits
+                ? emits.Select(v => DocBoundSpelling.Format(v, HideEventFields(v, events, hir.Analysis, shownRedacted))).ToList()
+                : null,
             bound.PatternItems is { } items
                 ? items.Select(item => item switch
                 {
@@ -86,6 +87,42 @@ internal static class DocRowDisclosure
         {
             Law = bound.Law is { } law ? DisclosedExpr(law) : null,
         };
+    }
+
+    /// <summary><paramref name="existing"/> with the payload values of <paramref name="emitted"/> that
+    /// <paramref name="events"/> hides. The case and the other fields stay shown; an event the page cannot read field by
+    /// field is hidden whole.</summary>
+    private static HashSet<SyntaxNode>? HideEventFields(
+        BoundExpr emitted, TaintAnalyzer.HiddenEventFields? events, ModuleAnalysis analysis, HashSet<SyntaxNode>? existing)
+    {
+        if (events is null)
+            return existing;
+        var combined = existing is null
+            ? new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance)
+            : new HashSet<SyntaxNode>(existing, RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+        switch (HirBinder.Unwrap(emitted))
+        {
+            case BoundRecord record when record.Written.CaseName is { Length: > 0 } caseName:
+                foreach (var field in record.Fields)
+                    if (events.Hides(caseName, field.Path[0]))
+                        combined.Add(field.Value.Syntax);
+                break;
+            case BoundCall { Target: BoundVariantSymbol variant } call:
+                var payload = analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name);
+                for (var i = 0; i < call.Arguments.Length; i++)
+                {
+                    var argument = HirBinder.Unwrap(call.Arguments[i]);
+                    var name = argument is BoundFieldInit { Path: [var label, ..] } ? label
+                        : payload is { } fields && i < fields.Count ? fields[i].Name : null;
+                    if (events.Hides(variant.Name, name))
+                        combined.Add(argument is BoundFieldInit named ? named.Value.Syntax : argument.Syntax);
+                }
+                break;
+            default:
+                combined.Add(emitted.Syntax);
+                break;
+        }
+        return combined;
     }
 
     /// <summary>The indexes of the inputs of <paramref name="row"/>, a row of <paramref name="function"/>, that bind a

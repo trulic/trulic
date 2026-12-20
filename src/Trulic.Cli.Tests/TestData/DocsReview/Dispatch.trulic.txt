@@ -9,7 +9,7 @@ union State {
     Send(label: String): Draft => Sent
       check label == "`priority`" rejects Fault.Wrong
     verify "dispatch" {
-      Send(State.Draft, "`priority`") is Sent
+      Send(State.Draft, "`priority`") == Sent
       Send(State.Draft, "priority") rejects Fault.Wrong
     }
   }

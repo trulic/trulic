@@ -98,79 +98,71 @@
     | "pure"→storage.type.function.trulic  "ExtractEmailDomain"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "email"→variable.parameter.trulic  ": "→meta.function.trulic  "@"→meta.annotation.trulic  "PII"→entity.name.tag.trulic  "Email"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Option"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  " {"→-
  69 |   return email.split("@").get(1)
     | "return"→keyword.control.trulic  " email"→-  "."→punctuation.accessor.trulic  "split"→variable.other.member.trulic  "("→-  "\""→punctuation.definition.string.begin.trulic  "@"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→-  "."→punctuation.accessor.trulic  "get"→variable.other.member.trulic  "("→-  "1"→constant.numeric.decimal.trulic  ")"→-
- 71 |   verify "Extract domain keeps PII tag" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Extract domain keeps PII tag\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 72 |     ("alice@example.com") is Some("example.com") tagged [@PII]
-    | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "alice@example.com"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "Some"→constant.language.option.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "example.com"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "tagged"→keyword.other.trulic  " ["→meta.verify.attached.trulic  "@"→meta.annotation.trulic  "PII"→entity.name.tag.trulic  "]"→meta.verify.attached.trulic
- 73 |   }
-    | "}"→punctuation.section.block.end.trulic
- 74 | }
+ 71 |   verify "Extract domain returns the domain" { ("alice@example.com") == Some("example.com") }
+    | "verify"→keyword.declaration.verify.trulic  "\"Extract domain returns the domain\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic  " ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "alice@example.com"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Some"→constant.language.option.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "example.com"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "}"→punctuation.section.block.end.trulic
+ 72 | }
     | "}"→-
- 76 | // -----------------------------------------------------------------------------
+ 74 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
- 77 | // Declassification — return-type tags are a checked contract (TRULIC2046):
+ 75 | // Declassification — return-type tags are a checked contract (TRULIC2046):
     | "// Declassification — return-type tags are a checked contract (TRULIC2046):"→comment.line.double-slash.trulic
- 78 | // every return path must actually be clean of the undeclared tags. PII may
+ 76 | // every return path must actually be clean of the undeclared tags. PII may
     | "// every return path must actually be clean of the undeclared tags. PII may"→comment.line.double-slash.trulic
- 79 | // reach a @Public field only through one of these checked declassifiers.
+ 77 | // reach a @Public field only through one of these checked declassifiers.
     | "// reach a @Public field only through one of these checked declassifiers."→comment.line.double-slash.trulic
- 80 | //
+ 78 | //
     | "//"→comment.line.double-slash.trulic
- 81 | // `fulfills` links a function or one verify block to external requirement
+ 79 | // `fulfills` links a function or one verify block to external requirement
     | "// `fulfills` links a function or one verify block to external requirement"→comment.line.double-slash.trulic
- 82 | // IDs (§6.8). The `trackers` map in trulic.json turns each PRIV-<n> ID into a
+ 80 | // IDs (§6.8). The `trackers` map in trulic.json turns each PRIV-<n> ID into a
     | "// IDs (§6.8). The `trackers` map in trulic.json turns each PRIV-<n> ID into a"→comment.line.double-slash.trulic
- 83 | // link in the generated docs and their REQUIREMENTS.md page.
+ 81 | // link in the generated docs and their REQUIREMENTS.md page.
     | "// link in the generated docs and their REQUIREMENTS.md page."→comment.line.double-slash.trulic
- 84 | // -----------------------------------------------------------------------------
+ 82 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
- 86 | pure RedactEmail(_email: @PII Email): @Public String {
+ 84 | pure RedactEmail(_email: @PII Email): @Public String {
     | "pure"→storage.type.function.trulic  "RedactEmail"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "_email"→variable.parameter.trulic  ": "→meta.function.trulic  "@"→meta.annotation.trulic  "PII"→entity.name.tag.trulic  "Email"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "@"→meta.annotation.trulic  "Public"→entity.name.tag.trulic  "String"→support.type.primitive.trulic  " {"→-
- 87 |   return "***"
+ 85 |   return "***"
     | "return"→keyword.control.trulic  "\""→punctuation.definition.string.begin.trulic  "***"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
- 89 |   verify "Redaction declassifies" fulfills("PRIV-14") {
-    | "verify"→keyword.declaration.verify.trulic  "\"Redaction declassifies\""→string.quoted.double.title.trulic  "fulfills"→keyword.other.trulic  "("→meta.fulfills.trulic  "\""→string.quoted.double.requirement.trulic  "PRIV-14"→string.quoted.double.requirement.trulic  "\""→string.quoted.double.requirement.trulic  ")"→meta.fulfills.trulic  "{"→punctuation.section.block.begin.trulic
- 90 |     ("alice@example.com") is "***" not tagged [@PII]
-    | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "alice@example.com"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "\""→punctuation.definition.string.begin.trulic  "***"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "not"→keyword.other.trulic  "tagged"→keyword.other.trulic  " ["→meta.verify.attached.trulic  "@"→meta.annotation.trulic  "PII"→entity.name.tag.trulic  "]"→meta.verify.attached.trulic
- 91 |   }
-    | "}"→punctuation.section.block.end.trulic
- 92 | }
+ 87 |   verify "Redaction masks the email" fulfills("PRIV-14") { ("alice@example.com") == "***" }
+    | "verify"→keyword.declaration.verify.trulic  "\"Redaction masks the email\""→string.quoted.double.title.trulic  "fulfills"→keyword.other.trulic  "("→meta.fulfills.trulic  "\""→string.quoted.double.requirement.trulic  "PRIV-14"→string.quoted.double.requirement.trulic  "\""→string.quoted.double.requirement.trulic  ")"→meta.fulfills.trulic  "{"→punctuation.section.block.begin.trulic  " ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "alice@example.com"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "***"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "}"→punctuation.section.block.end.trulic
+ 88 | }
     | "}"→-
- 94 | pure RedactName(_name: @PII String): @Public String {
+ 90 | pure RedactName(_name: @PII String): @Public String {
     | "pure"→storage.type.function.trulic  "RedactName"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "_name"→variable.parameter.trulic  ": "→meta.function.trulic  "@"→meta.annotation.trulic  "PII"→entity.name.tag.trulic  "String"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "@"→meta.annotation.trulic  "Public"→entity.name.tag.trulic  "String"→support.type.primitive.trulic  " {"→-
- 95 |   return "Member"
+ 91 |   return "Member"
     | "return"→keyword.control.trulic  "\""→punctuation.definition.string.begin.trulic  "Member"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
- 97 |   verify "Name redaction declassifies" { ("Alice Smith") is "Member" not tagged [@PII] }
-    | "verify"→keyword.declaration.verify.trulic  "\"Name redaction declassifies\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic  " ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Alice Smith"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "\""→punctuation.definition.string.begin.trulic  "Member"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "not"→keyword.other.trulic  "tagged"→keyword.other.trulic  " ["→meta.verify.attached.trulic  "@"→meta.annotation.trulic  "PII"→entity.name.tag.trulic  "] "→meta.verify.attached.trulic  "}"→punctuation.section.block.end.trulic
- 98 | }
+ 93 |   verify "Name redaction returns a placeholder" { ("Alice Smith") == "Member" }
+    | "verify"→keyword.declaration.verify.trulic  "\"Name redaction returns a placeholder\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic  " ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Alice Smith"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "Member"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "}"→punctuation.section.block.end.trulic
+ 94 | }
     | "}"→-
-100 | pure SanitizeForPublic(user: User): PublicProfile
+ 96 | pure SanitizeForPublic(user: User): PublicProfile
     | "pure"→storage.type.function.trulic  "SanitizeForPublic"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "user"→variable.parameter.trulic  ": "→meta.function.trulic  "User"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "PublicProfile"→entity.name.type.custom.trulic
-101 |   fulfills("PRIV-12")
+ 97 |   fulfills("PRIV-12")
     | "fulfills"→keyword.other.trulic  "("→meta.fulfills.trulic  "\""→string.quoted.double.requirement.trulic  "PRIV-12"→string.quoted.double.requirement.trulic  "\""→string.quoted.double.requirement.trulic  ")"→meta.fulfills.trulic
-102 | {
+ 98 | {
     | "{"→-
-103 |   return PublicProfile {
+ 99 |   return PublicProfile {
     | "return"→keyword.control.trulic  "PublicProfile"→entity.name.type.custom.trulic  " {"→-
-104 |     Id: user.Id
+100 |     Id: user.Id
     | "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " user"→-  "."→punctuation.accessor.trulic  "Id"→variable.other.member.trulic
-105 |     DisplayName: RedactName(user.FullName)
+101 |     DisplayName: RedactName(user.FullName)
     | "DisplayName"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "RedactName"→entity.name.type.custom.trulic  "(user"→-  "."→punctuation.accessor.trulic  "FullName"→variable.other.member.trulic  ")"→-
-106 |     EmailDomain: RedactEmail(user.Email)
+102 |     EmailDomain: RedactEmail(user.Email)
     | "EmailDomain"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "RedactEmail"→entity.name.type.custom.trulic  "(user"→-  "."→punctuation.accessor.trulic  "Email"→variable.other.member.trulic  ")"→-
-107 |   }
+103 |   }
     | "  }"→-
-109 |   verify "Sanitize profile" {
+105 |   verify "Sanitize profile" {
     | "verify"→keyword.declaration.verify.trulic  "\"Sanitize profile\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-110 |     (User.Standard) is {
+106 |     (User.Standard) is {
     | "    ("→meta.verify.attached.trulic  "User"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
-111 |       DisplayName: "Member"
+107 |       DisplayName: "Member"
     | "DisplayName"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "Member"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
-112 |       EmailDomain: "***"
+108 |       EmailDomain: "***"
     | "EmailDomain"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "***"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
-113 |     }
+109 |     }
     | "}"→punctuation.section.block.end.trulic
-114 |   }
+110 |   }
     | "}"→punctuation.section.block.end.trulic
-115 | }
+111 | }
     | "}"→-

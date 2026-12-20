@@ -124,7 +124,7 @@ internal sealed partial class ReaderPage
             html.Append(" · <span>").Append(Text(capability.Name)).Append("</span> ")
                 .Append(capability.VerificationDefault is { } value ? Text(value) + " (default)" : "omitted");
 
-        if (row.Expected is DocExpected.Compares { Op: DocComparison.Equal, SpelledIs: false, Emits: null, Tagged: null } eq)
+        if (row.Expected is DocExpected.Compares { Op: DocComparison.Equal, Emits: null } eq)
             html.Append(verified ? " → " : " · expected ").Append("<strong>").Append(CompactValue(eq.Value)).Append("</strong>");
         else
             html.Append(verified ? " · " : " · expected ").Append(Text(FormatExpected(row.Expected)));

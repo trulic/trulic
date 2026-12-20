@@ -641,8 +641,8 @@ public class DocsSnippetsCompilationTests
         Assert.Equal(21, ignored);
         Assert.Equal(15, demonstratesFailure);
         Assert.Equal(0, optedOut);
-        Assert.Equal(10, checkedOnly);
-        Assert.Equal(46, unexecuted.Count);
+        Assert.Equal(9, checkedOnly);
+        Assert.Equal(45, unexecuted.Count);
     }
 
     /// <summary>

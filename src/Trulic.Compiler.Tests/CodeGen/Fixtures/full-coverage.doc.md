@@ -65,7 +65,7 @@ Strips personal data; the return contract proves the output is clean.
 **Verified behaviors:**
 
 - **declassified output** _[not run]_
-  - `[redacted]` is "REDACTED" not tagged [@PII]
+  - `[redacted]` == "REDACTED"
 
 ## Tags
 
@@ -226,6 +226,7 @@ Satisfies Billable through a field alias.
 
 - **counts placements** _[not run]_ — fulfills `SPEC-COUNT-001`
   - `[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]` is { Total: 1 } _(demonstrated sequence)_
+    - checks `result.Total`
 
 ## Entities
 
@@ -310,6 +311,7 @@ flowchart LR
 
 - **lifecycle** _[not run]_ — fulfills `SPEC-LIFE-001`
   - `Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order` _(assumed start)_
+    - checks `result.Status`
 
 ## Trust
 

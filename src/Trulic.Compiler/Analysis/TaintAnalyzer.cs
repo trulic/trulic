@@ -11,7 +11,7 @@ using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
-public static class TaintAnalyzer
+public static partial class TaintAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(
         ParsedModule module, SymbolTable symbols)
@@ -402,7 +402,6 @@ public static class TaintAnalyzer
         TaintContext ctx,
         List<Diagnostic> diagnostics)
     {
-        CheckTagAssertions(func, ctx, diagnostics);
 
         if (func.Body is null)
             return;
@@ -414,41 +413,6 @@ public static class TaintAnalyzer
         // Let-bound locals carry inferred tags so rebinding can't launder taint.
         var locals = new LocalScope();
         WalkBlock(func.Body, isReturnPosition: true, func, ctx, locals, declaredReturnTags, diagnostics);
-    }
-
-    private static void CheckTagAssertions(
-        BoundFunctionDecl func,
-        TaintContext ctx,
-        List<Diagnostic> diagnostics)
-    {
-        HashSet<string>? outputTags = null;
-
-        foreach (var verify in func.Verify)
-        {
-            foreach (var row in verify.Rows)
-            {
-                var expected = row.Expectation;
-                if (expected.TaggedWith is not { } taggedWith || expected.NotTagged)
-                    continue;
-
-                foreach (var tag in taggedWith)
-                {
-                    if (!ctx.IsPropagating(tag.Name))
-                        continue;
-
-                    outputTags ??= InferCalleeOutputSummary(func, ctx);
-                    if (outputTags.Contains(tag.Name))
-                        continue;
-
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.TagAssertionImpossible,
-                        $"Verify '{verify.Name}' asserts the output of '{func.Name}' is " +
-                            $"tagged '@{tag.Name}', but '@{tag.Name}' can never flow to its output",
-                        DiagnosticSeverity.Error,
-                        tag.Location));
-                }
-            }
-        }
     }
 
     private static void WalkBlock(
@@ -1370,22 +1334,7 @@ public static class TaintAnalyzer
         try
         {
             if (callee.Body is not null)
-            {
-                var locals = new LocalScope();
-                for (var i = 0; i < callee.Parameters.Length; i++)
-                {
-                    var parameter = callee.Parameters[i];
-                    var direct = new HashSet<string>();
-                    foreach (var tag in parameter.Tags)
-                        if (ctx.IsPropagating(tag.Name))
-                            direct.Add(tag.Name);
-                    var whole = new HashSet<string>(direct) { ParamMarker(i) };
-                    whole.UnionWith(ContainmentTags(parameter.Type.Head, ctx));
-                    direct.Add(ParamMarker(i, direct: true));
-                    locals.Bind(parameter.Name, whole, direct, ctx.Bind(parameter.Type));
-                }
-                CollectReturnPathTags(callee.Body, isReturnPosition: true, callee, ctx, locals, summary);
-            }
+                CollectReturnPathTags(callee.Body, isReturnPosition: true, callee, ctx, ParameterScope(callee, ctx), summary);
             else if (callee.ReturnTags.Length == 0)
             {
                 summary = AllFlowsSummary(callee, ctx);
@@ -1398,6 +1347,26 @@ public static class TaintAnalyzer
         {
             ctx.InProgress.Remove(key);
         }
+    }
+
+    /// <summary>The scope of <paramref name="callee"/>'s body: each parameter carries its own propagating tags, the
+    /// tags of the fields its type contains, and a marker for its index.</summary>
+    private static LocalScope ParameterScope(BoundFunctionDecl callee, TaintContext ctx)
+    {
+        var locals = new LocalScope();
+        for (var i = 0; i < callee.Parameters.Length; i++)
+        {
+            var parameter = callee.Parameters[i];
+            var direct = new HashSet<string>();
+            foreach (var tag in parameter.Tags)
+                if (ctx.IsPropagating(tag.Name))
+                    direct.Add(tag.Name);
+            var whole = new HashSet<string>(direct) { ParamMarker(i) };
+            whole.UnionWith(ContainmentTags(parameter.Type.Head, ctx));
+            direct.Add(ParamMarker(i, direct: true));
+            locals.Bind(parameter.Name, whole, direct, ctx.Bind(parameter.Type));
+        }
+        return locals;
     }
 
     private static HashSet<string> AllFlowsSummary(BoundFunctionDecl callee, TaintContext ctx)
@@ -1440,6 +1409,7 @@ public static class TaintAnalyzer
         private readonly Dictionary<BoundFunctionDecl, TaintContext> _contexts = new(SameSyntax.Instance);
         private readonly Dictionary<string, TaintContext> _modules = new(StringComparer.Ordinal);
         private readonly IReadOnlyCollection<string> _protectedTags;
+        private readonly Dictionary<BoundFunctionDecl, Dictionary<string, HashSet<string>>> _emitted = new(SameSyntax.Instance);
 
         public ProtectedResults(IReadOnlyList<BoundModule> modules, IReadOnlyCollection<string> protectedTags, bool protectedFields)
         {
@@ -1648,6 +1618,40 @@ public static class TaintAnalyzer
 
         public bool HidesExpectation(BoundFunctionDecl? function, BoundVerifyRow row) =>
             Contains(function) || (Arguments(function, row) is { } hidden && DependsOn(function, hidden));
+
+        /// <summary>The payload fields of the events a row of <paramref name="function"/> expects that a page hides:
+        /// those an emit of the function fills from a protected value, or from an input the row protects.</summary>
+        public HiddenEventFields? HiddenEvents(BoundFunctionDecl? function, BoundVerifyRow row)
+        {
+            if (function is null || !_contexts.TryGetValue(function, out var context))
+                return null;
+            if (!_emitted.TryGetValue(function, out var flow))
+                _emitted[function] = flow = EmittedPayload(function, context);
+            HashSet<int>? arguments = null;
+            var argumentsRead = false;
+            var hidden = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var pair in flow)
+            {
+                if (pair.Value.Overlaps(_protectedTags))
+                {
+                    hidden.Add(pair.Key);
+                    continue;
+                }
+                foreach (var tag in pair.Value)
+                {
+                    if (!TryParseParamMarker(tag, out var index, out _))
+                        continue;
+                    if (!argumentsRead)
+                        (arguments, argumentsRead) = (Arguments(function, row), true);
+                    if (arguments?.Contains(index) == true)
+                    {
+                        hidden.Add(pair.Key);
+                        break;
+                    }
+                }
+            }
+            return hidden.Count == 0 ? null : new HiddenEventFields(hidden);
+        }
 
         public bool DependsOn(BoundFunctionDecl? function, IReadOnlyCollection<int>? protectedArguments)
         {

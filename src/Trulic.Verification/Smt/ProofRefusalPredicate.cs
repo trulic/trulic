@@ -156,9 +156,6 @@ public static class ProofRefusalPredicate
                 case BoundExpectation { Emits: not null } events when !_taintOnly:
                     return new Refusal("the SMT tier cannot check an `emits` expectation", events.Location);
 
-                case BoundExpectation tags when !_taintOnly && (tags.TaggedWith is not null || tags.NotTagged):
-                    return new Refusal("the SMT tier cannot check a tag expectation", tags.Location);
-
                 case BoundBinary { Operator: "<" or "<=" or ">" or ">=" } ordering
                     when !_taintOnly
                          && (HirBinder.Unwrap(ordering.Left) is BoundSome or BoundNone

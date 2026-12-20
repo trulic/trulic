@@ -898,17 +898,6 @@ public sealed class ContextualKeywordsAndTernaryTests
               }
             }
 
-            pure EchoNot(not: Integer): Integer
-            {
-              return not
-
-              verify "concrete" {
-                (1) == 1
-              }
-              verify "is (not) stays equality expectation" forall (not: Integer) {
-                (not) is (not)
-              }
-            }
             """;
 
         var formatted = Formatter.Format(source).Output!;
@@ -920,7 +909,6 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.Contains("Choice.Card when { Amount: x } when -x < 0 => 4", formatted, StringComparison.Ordinal);
         Assert.Contains("Empty => (with)", formatted, StringComparison.Ordinal);
         Assert.Contains("Empty => (unchanged)", formatted, StringComparison.Ordinal);
-        Assert.Contains("(not) is (not)", formatted, StringComparison.Ordinal);
         Assert.Equal(formatted, Formatter.Format(formatted).Output!);
 
         var (mod, parseDiags) = TrulicParser.TryParse(formatted);
@@ -1225,10 +1213,9 @@ public sealed class ContextualKeywordsAndTernaryTests
                 _ => .5
               }
 
-              verify "is and is not with leading dot" {
-                (.5) is .5
-                (.5) is.5
-                (1.0) is not .5
+              verify "comparisons with leading dot" {
+                (.5) == .5
+                (1.0) != .5
               }
               verify "where with leading dot" forall (v: Rational) where .5 < v {
                 (v) == 1.0

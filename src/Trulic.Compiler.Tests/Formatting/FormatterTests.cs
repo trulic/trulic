@@ -197,8 +197,8 @@ public class FormatterTests
                 }
 
                 verify "rows" {
-                  [Ev.Ping] is B
-                  [Ev.Ping] from B is B
+                  [Ev.Ping] == B
+                  [Ev.Ping] from B == B
                   [Ev.Ping] == B
                 }
               }
@@ -208,8 +208,8 @@ public class FormatterTests
               return n + 1
 
               verify "adds one" {
-                (1) is 2
-                (1) is not 3
+                (1) == 2
+                (1) != 3
                 (2) == 3
                 (2) != 4
               }

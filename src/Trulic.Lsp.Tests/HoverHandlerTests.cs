@@ -728,7 +728,7 @@ public class HoverHandlerTests
                   }
                 }
                 verify "refund" {
-                  [Ev.Refund] from Paid is Refunded
+                  [Ev.Refund] from Paid == Refunded
                 }
               }
             }

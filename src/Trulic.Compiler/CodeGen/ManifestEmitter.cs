@@ -333,7 +333,7 @@ internal sealed class ManifestEmitSession
         }
         else if (core.Emits is { } events)
         {
-            EmitEmitsCheck(call, expected.EqualitySpelling, core, events, successType, subjectType, returnsResult);
+            EmitEmitsCheck(call, expected, core, events, successType, subjectType, returnsResult);
         }
         else if (core.Value is { } value)
         {
@@ -682,17 +682,20 @@ internal sealed class ManifestEmitSession
 
     /// <summary>Writes the check that <paramref name="actual"/>, of <paramref name="actualType"/>, stands in
     /// <paramref name="op"/> to the expected value.</summary>
-    private void EmitComparison(CoreExpr value, string? written, BoundType? actualType, string op, string actual)
+    /// <remarks>With <paramref name="more"/>, a mismatch fails the row and returns, and a match falls through to the
+    /// checks that follow instead of passing the row.</remarks>
+    private void EmitComparison(CoreExpr value, string? written, BoundType? actualType, string op, string actual, bool more = false)
     {
         var expectation = ExpectationOf(value, written, actualType, "__expected");
         var refused = EmitExpectationLocal("__expected", expectation);
         var compared = ComparisonActual(actual, actualType, expectation, "__comparisonActual");
         var castType = expectation.ComparisonType is { } joined ? Common.ResolveType(joined) : LiteralCastType(value, actualType);
-        EmitComparisonCheck(op, castType, compared, "__expected", expectation.ComparisonType ?? actualType, refused);
+        EmitComparisonCheck(op, castType, compared, "__expected", expectation.ComparisonType ?? actualType, refused, more);
     }
 
     private void EmitComparisonCheck(
-        string op, string? castType, string actual, string expected, BoundType? declared = null, string? refused = null)
+        string op, string? castType, string actual, string expected, BoundType? declared = null, string? refused = null,
+        bool more = false)
     {
         var actualCast = castType is not null ? $"({castType})({Expressions.BelowAliases(actual, declared)})" : $"(object?){actual}";
         var expectedCast = OrRaw(
@@ -717,6 +720,15 @@ internal sealed class ManifestEmitSession
         var failExpected = op == "=="
             ? $"{expectedRender} ?? \"null\""
             : $"$\"{{\"{op}\"}} {{({expectedRender} ?? \"null\")}}\"";
+        if (more)
+        {
+            using (Open($"if (!({condition}))"))
+            {
+                Line($"ctx.Fail({CommonEmitter.RuntimeRender}.Describe({actual}) ?? \"null\", {failExpected});");
+                Line("return;");
+            }
+            return;
+        }
         Line($"if ({condition})");
         using (_w.Indent())
             Line("ctx.Pass();");
@@ -761,7 +773,9 @@ internal sealed class ManifestEmitSession
 
     // ---------------------------------------------------------------- is { … }
 
-    private void EmitPatternItems(ImmutableArray<CoreExpectationItem> items, ImmutableArray<BoundExpectationItem> written, string subject)
+    /// <remarks>With <paramref name="more"/>, a mismatch fails the row and returns, and a match falls through.</remarks>
+    private void EmitPatternItems(
+        ImmutableArray<CoreExpectationItem> items, ImmutableArray<BoundExpectationItem> written, string subject, bool more = false)
     {
         using var named = Expressions.ReadingSubject(subject);
         Line("string? __mismatch = null;");
@@ -807,6 +821,15 @@ internal sealed class ManifestEmitSession
                     Line($"__mismatch = \"{Escape(label)}\";");
             }
         }
+        if (more)
+        {
+            using (Open("if (__mismatch is not null)"))
+            {
+                Line("ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
+                Line("return;");
+            }
+            return;
+        }
         Line("if (__mismatch is null) ctx.Pass();");
         Line("else ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
     }
@@ -814,7 +837,7 @@ internal sealed class ManifestEmitSession
     // ---------------------------------------------------------------- emits
 
     private void EmitEmitsCheck(
-        RowCall call, string? writtenValue, CoreExpectation core, ImmutableArray<CoreExpr> events, BoundTypeRef successType,
+        RowCall call, BoundExpectation expected, CoreExpectation core, ImmutableArray<CoreExpr> events, BoundTypeRef successType,
         BoundType? subjectType, bool returnsResult)
     {
         Line($"{call.Type} __outcome = {call.Expression};");
@@ -831,28 +854,11 @@ internal sealed class ManifestEmitSession
         using (_w.Indent())
             Line($"{(returnsResult ? "__outcome.Value.Events" : "__outcome.Events")});");
 
+        // The result is checked first, as a row without `emits` checks it; the events follow.
         if (core.Value is { } value)
-        {
-            var expectation = ExpectationOf(value, writtenValue, subjectType, "__expected");
-            var refused = EmitExpectationLocal("__expected", expectation);
-            var actual = ComparisonActual("__actual", subjectType, expectation, "__comparisonActual");
-            var declared = expectation.ComparisonType ?? subjectType;
-            var castType = expectation.ComparisonType is { } common ? Common.ResolveType(common) : LiteralCastType(value, subjectType);
-            var actualCast = castType is not null ? $"({castType})({Expressions.BelowAliases(actual, declared)})" : $"(object?){actual}";
-            var expectedCast = OrRaw(
-                refused,
-                castType is not null ? $"({castType})({Expressions.BelowAliases("__expected", declared)})" : "(object?)__expected",
-                castType is not null ? $"({castType})(__expectedRaw)" : "(object?)__expectedRaw");
-            var expectedRender = OrRaw(
-                refused,
-                $"{CommonEmitter.RuntimeRender}.Describe(__expected)",
-                $"{CommonEmitter.RuntimeRender}.Describe(__expectedRaw)");
-            using (Open($"if (!{CommonEmitter.RuntimeEquality}.AreEqual<{castType ?? "object?"}>({actualCast}, {expectedCast}))"))
-            {
-                Line($"ctx.Fail({CommonEmitter.RuntimeRender}.Describe(__actual) ?? \"null\", {expectedRender} ?? \"null\");");
-                Line("return;");
-            }
-        }
+            EmitComparison(value, expected.EqualitySpelling, subjectType, core.Comparison, "__actual", more: true);
+        else if (core.Items is { } items)
+            EmitPatternItems(items, expected.PatternItems!.Value, "__actual", more: true);
 
         using (Open($"if (__events.Count != {events.Length})"))
         {

@@ -478,7 +478,6 @@ public class FieldNameAnalyzerTests
         ("BoundTagDecl.Fields", "tag Other {\n  @Level(N: 1, N: 2)\n  X: Integer\n}"),
         ("BoundFunctionDecl.Parameters", "pure P1(n: @Level(N: 1, N: 2) Integer): Integer {\n  return n\n}"),
         ("BoundFunctionDecl.ReturnTags", "pure P2(n: Integer): @Level(N: 1, N: 2) Integer {\n  return n\n}"),
-        ("BoundExpectation.TaggedWith", "pure P3(n: Integer): Integer\n{\n  return n\n\n  verify \"v\" { (1) is 1 tagged [@Level(N: 1, N: 2)] }\n}"),
         ("BoundTransitionEntry.Parameters", "union St {\n  Draft\n  Done\n}\n\nshape H1 {\n  Status: St\n\n  transitions on Status {\n    Go(a: @Level(N: 1, N: 2) Integer) { Draft => Done }\n  }\n}"),
     ];
 

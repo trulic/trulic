@@ -189,7 +189,7 @@ pure AnonymizeEmail(_email: @PII String): @Public String
   return "REDACTED"
 
   verify "declassified output" {
-    ("alice@example.com") is "REDACTED" not tagged [@PII]
+    ("alice@example.com") == "REDACTED"
   }
 }
 

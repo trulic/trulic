@@ -8,5 +8,5 @@ Every `fulfills("<id>")` annotation in the repo, grouped by reference id (e.g. `
 
 ## [PRIV-14](https://example.com/privacy/14)
 
-- **Examples.Governance** — verification `RedactEmail` / verify `Redaction declassifies` — verified
+- **Examples.Governance** — verification `RedactEmail` / verify `Redaction masks the email` — verified
 

@@ -40,23 +40,23 @@ public class LifecycleAcceptanceTests
             never ever Deleted => Failed because "a late failure never undoes a deletion"
             never Deleted => NotAttempted because "a deleted record is not reviewed again"
             verify "review" {
-              MarkForReview(NotAttempted) is DeletionCandidate
-              InvalidateReview(DeletionCandidate) is NotAttempted
+              MarkForReview(NotAttempted) == DeletionCandidate
+              InvalidateReview(DeletionCandidate) == NotAttempted
               MarkForReview(Deleted) rejects NotAllowed
             }
             verify "deletion" {
-              Succeed(DeletionCandidate) is Deleted
+              Succeed(DeletionCandidate) == Deleted
               Succeed(NotAttempted) rejects NotAllowed
-              Resolve(NeedsManualDeletion) is Deleted
+              Resolve(NeedsManualDeletion) == Deleted
             }
             verify "failures" {
-              Fail(DeletionCandidate, FailureReason.Permanent, 1) is NeedsManualDeletion
-              Fail(DeletionCandidate, FailureReason.Transient, 3) is NeedsManualDeletion
-              Fail(DeletionCandidate, FailureReason.Transient, 2) is Failed
+              Fail(DeletionCandidate, FailureReason.Permanent, 1) == NeedsManualDeletion
+              Fail(DeletionCandidate, FailureReason.Transient, 3) == NeedsManualDeletion
+              Fail(DeletionCandidate, FailureReason.Transient, 2) == Failed
               Fail(Deleted, FailureReason.Transient, 1) rejects NotAllowed
             }
             verify "retries" {
-              Retry(Failed) is DeletionCandidate
+              Retry(Failed) == DeletionCandidate
               Retry(Deleted) rejects NotAllowed
               Retry(NeedsManualDeletion) rejects NotAllowed
             }

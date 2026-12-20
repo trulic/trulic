@@ -126,7 +126,7 @@ public class TransitionAnalyzerTests
         """;
 
     [Theory]
-    [InlineData("Fill(Empty, 1) is Full(1)")]
+    [InlineData("Fill(Empty, 1) == Full(1)")]
     [InlineData("Fill(Empty, 1) == Full(1)")]
     [InlineData("Fill(Box.Empty, 1) == Box.Full(1)")]
     [InlineData("Fill(Full(2), 1) rejects NotAllowed")]
@@ -142,16 +142,16 @@ public class TransitionAnalyzerTests
 
     [Theory]
     [InlineData("Make() == Box.Empty")]
-    [InlineData("Make() is Empty")]
+    [InlineData("Make() == Empty")]
     [InlineData("Make() rejects NotAllowed")]
     // The expectation alone does not pin the row: it is read at the
     // instantiation the inputs name (review C5 N4).
     [InlineData("Make() == Full(1)")]
-    [InlineData("Make() is Full(1)")]
+    [InlineData("Make() == Full(1)")]
     // A receiver whose variant carries no `T` pins nothing either, and the
     // refusal is the row's, not the receiver's (review C5 N1).
     [InlineData("Reset(Empty) rejects NotAllowed")]
-    [InlineData("Reset(Empty) is Empty")]
+    [InlineData("Reset(Empty) == Empty")]
     public void GenericUnionBlock_ARowNothingPins_KeepsALocatedRefusal(string row)
     {
         // Nothing in the row fixes `T`: the row stays refused, once, at the
@@ -189,7 +189,7 @@ public class TransitionAnalyzerTests
     {
         // Review C5 N4: each parameter is pinned by the argument at its slot.
         Assert.DoesNotContain(
-            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericPair("Set(Empty, 1, \"x\") is Right(\"x\")"))]).Diagnostics,
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericPair("Set(Empty, 1, \"x\") == Right(\"x\")"))]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
     }
 
@@ -198,7 +198,7 @@ public class TransitionAnalyzerTests
     {
         // Review C5 N1: `1` at `a: A` pins `A`; only `B` is left to name.
         var hit = Assert.Single(
-            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericPair("SetL(Empty, 1) is Left(1)"))]).Diagnostics,
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericPair("SetL(Empty, 1) == Left(1)"))]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(DiagnosticCodes.GenericTypeArgumentsNotSpelled, hit.Code);
         Assert.Equal(
@@ -209,9 +209,9 @@ public class TransitionAnalyzerTests
     }
 
     [Theory]
-    [InlineData("Reset(Full { V: 2 }) is Empty")]
-    [InlineData("Reset(Box.Full { V: 2 }) is Empty")]
-    [InlineData("Fill(Empty, 1) is Full { V: 1 }")]
+    [InlineData("Reset(Full { V: 2 }) == Empty")]
+    [InlineData("Reset(Box.Full { V: 2 }) == Empty")]
+    [InlineData("Fill(Empty, 1) == Full { V: 1 }")]
     public void GenericUnionBlock_ABraceWrittenState_PinsT(string row)
     {
         // Review C5 N3, with #1241 D2 (75b67080): a brace-form variant infers
@@ -225,7 +225,7 @@ public class TransitionAnalyzerTests
     [Theory]
     [InlineData("Fill(Full(\"x\"), 1) rejects NotAllowed")]
     [InlineData("Fill(Full(2), \"x\") rejects NotAllowed")]
-    [InlineData("Fill(Empty, 1) is Full(\"x\")")]
+    [InlineData("Fill(Empty, 1) == Full(\"x\")")]
     [InlineData("Fill(Empty, 1) == Full(\"x\")")]
     public void GenericUnionBlock_APayloadTheInstanceDoesNotHold_IsTRULIC2115(string row)
     {
@@ -254,7 +254,7 @@ public class TransitionAnalyzerTests
                 Put(xs: List<T>): Empty => Items(xs)
 
                 verify "rows" {
-                  Put(Empty, [1]) is Items([1])
+                  Put(Empty, [1]) == Items([1])
                 }
               }
             }
@@ -4600,7 +4600,7 @@ public class TransitionAnalyzerTests
                 Go(x: Decimal, y: Integer): Off => Dim
 
                 verify "go" {
-                  Go(Off, 1.5, 2) is Dim
+                  Go(Off, 1.5, 2) == Dim
                 }
               }
             }
@@ -4656,11 +4656,11 @@ public class TransitionAnalyzerTests
             .Where(d => d.Severity == DiagnosticSeverity.Error)];
 
     [Theory]
-    [InlineData("Go(Off, 1, 2) is On", "", "", "'Go' takes 2 arguments (the state and 1 parameter), and this row passes 3.")]
-    [InlineData("Go(Off) is On", "", "", "'Go' takes 2 arguments (the state and 1 parameter), and this row passes 1.")]
-    [InlineData("Go(Off, 1, 2, 3) is On", "Go(x: Integer, y: Integer): Off => Dim", "",
+    [InlineData("Go(Off, 1, 2) == On", "", "", "'Go' takes 2 arguments (the state and 1 parameter), and this row passes 3.")]
+    [InlineData("Go(Off) == On", "", "", "'Go' takes 2 arguments (the state and 1 parameter), and this row passes 1.")]
+    [InlineData("Go(Off, 1, 2, 3) == On", "Go(x: Integer, y: Integer): Off => Dim", "",
         "'Go' takes 2 or 3 arguments, the state first, one for each parameter of an overload, and this row passes 4.")]
-    [InlineData("Go(Off, 1, 2, 3) is On", "", "using [Moment]",
+    [InlineData("Go(Off, 1, 2, 3) == On", "", "using [Moment]",
         "'Go' takes 2 or 3 arguments, the state first, one for each parameter, then the block's capabilities, and this row passes 4.")]
     public void AVerifyRowPassingACountTheTransitionDoesNotTake_IsTRULIC2128_AtTheRow(
         string row, string second, string usingLine, string message)
@@ -4674,9 +4674,9 @@ public class TransitionAnalyzerTests
     }
 
     [Theory]
-    [InlineData("Go(Off, 1) is On", "", "")]
-    [InlineData("Go(Off, 1, 2) is Dim", "Go(x: Integer, y: Integer): Off => Dim", "")]
-    [InlineData("Go(Off, 1) is On", "", "using [Moment]")]
+    [InlineData("Go(Off, 1) == On", "", "")]
+    [InlineData("Go(Off, 1, 2) == Dim", "Go(x: Integer, y: Integer): Off => Dim", "")]
+    [InlineData("Go(Off, 1) == On", "", "using [Moment]")]
     public void AVerifyRowPassingACountTheTransitionTakes_IsSilent(string row, string second, string usingLine)
     {
         Assert.Empty(RowErrors(row, second, usingLine));

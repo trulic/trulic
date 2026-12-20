@@ -1374,8 +1374,32 @@ public static partial class DocumentationMarkdownEmitter
                     sb.Append(' ').Append(execution);
                 }
                 sb.Append('\n');
+                AppendChecks(sb, assertion);
             }
         }
+    }
+
+    /// <summary>A line under a row that names what it compares, when that is more than its whole result.</summary>
+    private static void AppendChecks(StringBuilder sb, DocAssertion assertion)
+    {
+        if (ChecksText(assertion) is { } text)
+            sb.Append("    - ").Append(text).Append('\n');
+    }
+
+    internal static string? ChecksText(DocAssertion assertion)
+    {
+        // A check of the whole result or the rejection member says what the row text says.
+        if (assertion.Checks.All(check => check.Path is "result" or "rejection"))
+            return null;
+        return "checks " + string.Join(", ", assertion.Checks.Select(check => InlineCode(check.Path) + check.By switch
+        {
+            DocRowCheckKind.Identity => " (identity)",
+            DocRowCheckKind.Predicate => " (predicate)",
+            DocRowCheckKind.Member => " (member)",
+            DocRowCheckKind.Events => " (count, order and cases)",
+            DocRowCheckKind.NotChecked => " not checked",
+            _ => "",
+        }));
     }
 
     private static void WriteForallSection(Page page, IReadOnlyList<DocForallClaim> claims, string anchorBase)
@@ -1398,7 +1422,10 @@ public static partial class DocumentationMarkdownEmitter
             if (claim.Result is ClaimResult.Proven { Assumptions: { } assumptions })
                 sb.Append("  - Assumption evidence: ").Append(assumptions).Append('\n');
             foreach (var assertion in claim.Assertions)
+            {
                 sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+                AppendChecks(sb, assertion);
+            }
         }
         sb.Append('\n');
         if (claims.All(claim => claim.Result is ClaimResult.Proven))
@@ -1878,27 +1905,17 @@ public static partial class DocumentationMarkdownEmitter
             DocPatternItem.Field field => $"{field.Path}: {ValueText(field.Value)}",
             DocPatternItem.Predicate predicate => ValueText(predicate.Condition),
             _ => throw new ArgumentOutOfRangeException(nameof(expected), item, "not a pattern item"),
-        })) + " }",
+        })) + " }" + EmitsText(matches.Emits),
         DocExpected.Rejects rejects => "rejects " + ValueText(rejects.Value),
         DocExpected.Law law => "assert " + ValueText(law.Condition),
         _ => throw new ArgumentOutOfRangeException(nameof(expected), expected, "not an expectation"),
     };
 
-    private static string FormatCompares(DocExpected.Compares compares)
-    {
-        var keyword = (compares.Op, compares.SpelledIs) switch
-        {
-            (DocComparison.Equal, true) => "is",
-            (DocComparison.NotEqual, true) => "is not",
-            var (op, _) => op.Text(),
-        };
-        var parts = new List<string> { $"{keyword} {ValueText(compares.Value)}" };
-        if (compares.Emits is { } emits)
-            parts.Add("emits [" + string.Join(", ", emits) + "]");
-        if (compares.Tagged is { } tagged)
-            parts.Add((tagged.Not ? "not tagged [" : "tagged [") + string.Join(", ", tagged.Tags) + "]");
-        return string.Join(" ", parts);
-    }
+    private static string FormatCompares(DocExpected.Compares compares) =>
+        $"{compares.Op.Text()} {ValueText(compares.Value)}" + EmitsText(compares.Emits);
+
+    private static string EmitsText(IReadOnlyList<string>? emits) =>
+        emits is null ? "" : " emits [" + string.Join(", ", emits) + "]";
 
     private static string SummarizeRationale(string rationale, IReadOnlyDictionary<string, string> trackers)
     {

@@ -130,13 +130,13 @@ public sealed class VerifyFactSequenceSyntax : SyntaxView
     public bool TrailingComma => TrailingCommaBefore(Node, TokenKind.RBracket);
 }
 
-/// <summary>The expectation of a verify row: <c>== v</c>, <c>is v</c>, <c>is not v</c>,
-/// <c>is { items }</c>, <c>&gt;= v</c> or <c>rejects e</c>.</summary>
+/// <summary>The expectation of a verify row: <c>== v</c>, <c>&gt;= v</c>, <c>is { items }</c> or <c>rejects e</c>, a success
+/// expectation optionally followed by <c>emits [...]</c>. The retired <c>is v</c> and <c>is not v</c> (TRULIC2220) and
+/// the tag claims (TRULIC2221) still parse, so the analyzer can name what replaces them.</summary>
 public sealed class VerifyExpectationSyntax : SyntaxView
 {
     private IReadOnlyList<FieldExpectationSyntax>? _patternItems;
     private IReadOnlyList<SyntaxView>? _emitsValues;
-    private IReadOnlyList<TagApplicationSyntax>? _taggedWith;
 
     internal VerifyExpectationSyntax(SyntaxNode node) : base(node) { }
 
@@ -157,10 +157,6 @@ public sealed class VerifyExpectationSyntax : SyntaxView
     public IReadOnlyList<SyntaxView>? EmitsValues =>
         _emitsValues ??= Child(SyntaxKind.EmitsClause) is { } emits ? ListItems(emits) : null;
 
-    /// <summary>The tags after <c>tagged</c> or <c>not tagged</c>, or null.</summary>
-    public IReadOnlyList<TagApplicationSyntax>? TaggedWith =>
-        _taggedWith ??= Tagged is { } tagged ? ChildrenOf<TagApplicationSyntax>(tagged, SyntaxKind.TagApplication) : null;
-
     public string ComparisonOp => Kind switch
     {
         SyntaxKind.IsNotExpectation => "!=",
@@ -173,13 +169,8 @@ public sealed class VerifyExpectationSyntax : SyntaxView
         Kind == SyntaxKind.IsPatternExpectation ? TrailingCommaBefore(Node, TokenKind.RBrace)
         : Child(SyntaxKind.EmitsClause) is { } emits && TrailingCommaBefore(emits, TokenKind.RBracket);
 
-    public bool NotTagged => Tagged?.ChildToken(TokenKind.Not) is not null;
-
-    /// <summary>Whether the parser marks the expectation as spelled with <c>is</c>: <c>is v</c> and
-    /// <c>is not v</c>, but not <c>is v tagged [...]</c> or <c>is { … }</c>.</summary>
-    public bool SpelledIs => Kind == SyntaxKind.IsNotExpectation || (Kind == SyntaxKind.IsExpectation && Tagged is null);
-
-    private SyntaxNode? Tagged => Child(SyntaxKind.TaggedClause);
+    /// <summary>The retired <c>tagged [...]</c> or <c>not tagged [...]</c> clause (TRULIC2221), or null.</summary>
+    public SyntaxNode? Tagged => Child(SyntaxKind.TaggedClause);
 }
 
 /// <summary>One item of an <c>is { … }</c> expectation: <c>F: v</c>, <c>F: &gt; 0 &amp;&amp; &lt; 9</c>,

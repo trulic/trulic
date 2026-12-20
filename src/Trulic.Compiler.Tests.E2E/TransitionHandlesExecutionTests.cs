@@ -634,9 +634,9 @@ public class TransitionHandlesExecutionTests
             }
 
             verify "refund" {
-              Pay(Draft) is Paid
-              Close(Paid) is Closed
-              [Ev.Refund] from Paid is Refunded
+              Pay(Draft) == Paid
+              Close(Paid) == Closed
+              [Ev.Refund] from Paid == Refunded
               [Ev.Expire, Ev.Refund] from OrderStatus.Paid == Refunded
               [Ev.Refund] from Closed rejects RefundError.TooLate
               [Ev.Refund] from Draft == Draft
@@ -683,7 +683,7 @@ public class TransitionHandlesExecutionTests
             RunRows(Refunds));
 
         // The row checks the fold: a wrong state fails at run time.
-        var wrong = Refunds.Replace("[Ev.Refund] from Paid is Refunded", "[Ev.Refund] from Paid is Paid", StringComparison.Ordinal);
+        var wrong = Refunds.Replace("[Ev.Refund] from Paid == Refunded", "[Ev.Refund] from Paid == Paid", StringComparison.Ordinal);
         Assert.Contains(("refund", false), RunRows(wrong));
         var wrongField = Refunds.Replace("Refunds: 1 }", "Refunds: 2 }", StringComparison.Ordinal);
         Assert.Contains(("order", false), RunRows(wrongField));
@@ -725,7 +725,7 @@ public class TransitionHandlesExecutionTests
             verify "facts" {
               [Ev.Go] == Running
               [Ev.Go, Ev.Stop] == Idle
-              [Ev.Stop] from Running is Idle
+              [Ev.Stop] from Running == Idle
             }
           }
         }
@@ -833,7 +833,7 @@ public class TransitionHandlesExecutionTests
               Resume(Idle) rejects NotAllowed
               Start(Card { Number: 1 }) rejects NotAllowed
               [Signal.Go] == Running
-              [Signal.Halt] from Running is Running
+              [Signal.Halt] from Running == Running
             }
 
             // Two groups: a type case's value names the group whose union holds it.
@@ -1149,7 +1149,7 @@ public class TransitionHandlesExecutionTests
             verify "room" {
               Check(Booking(7), 2) == Checking { Rid: 7, Nights: 2 }
               Again(Booking(7), 2) == Checking { Rid: 7, Nights: 3 }
-              [Ev.Extend(4)] from Checking { Rid: 7, Nights: 2 } is Checking { Rid: 7, Nights: 6 }
+              [Ev.Extend(4)] from Checking { Rid: 7, Nights: 2 } == Checking { Rid: 7, Nights: 6 }
             }
           }
         }

@@ -1,5 +1,5 @@
 {
-  "version": "0.61",
+  "version": "0.62",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -131,7 +131,13 @@
                         "kind": "notRun"
                       },
                       "execution": "unknown"
-                    }
+                    },
+                    "checks": [
+                      {
+                        "path": "result",
+                        "by": "value"
+                      }
+                    ]
                   }
                 ]
               }
@@ -289,7 +295,13 @@
                       "kind": "notRun"
                     },
                     "execution": "unknown"
-                  }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
                 }
               ]
             }

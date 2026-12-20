@@ -137,7 +137,7 @@ public static class IntegerRangeAnalyzer
         if (hir is null) throw new ArgumentNullException(nameof(hir));
 
         var diagnostics = new List<Diagnostic>();
-        foreach (var (root, label, isCheck) in Roots(hir, includeForallAndTags: false))
+        foreach (var (root, label, isCheck) in Roots(hir, includeForall: false))
         {
             foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
             {
@@ -146,7 +146,7 @@ public static class IntegerRangeAnalyzer
             }
         }
 
-        foreach (var (root, _, _) in Roots(hir, includeForallAndTags: true))
+        foreach (var (root, _, _) in Roots(hir, includeForall: true))
         {
             var literals = new List<BoundExpr>();
             foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
@@ -202,9 +202,9 @@ public static class IntegerRangeAnalyzer
     }
 
     private static IEnumerable<(BoundNode Root, string? Label, bool IsCheck)> Roots(
-        BoundModule hir, bool includeForallAndTags)
+        BoundModule hir, bool includeForall)
     {
-        foreach (var root in hir.DeclarationTagArguments(emittedOnly: !includeForallAndTags))
+        foreach (var root in hir.DeclarationTagArguments(emittedOnly: !includeForall))
             yield return (root, null, false);
         foreach (var decl in hir.Declarations)
         {
@@ -217,9 +217,9 @@ public static class IntegerRangeAnalyzer
                         yield return root;
                     foreach (var verify in fn.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false, includeForallAndTags))
+                            foreach (var root in RowRoots(row, wholeRecord: false))
                                 yield return root;
-                    if (includeForallAndTags)
+                    if (includeForall)
                     {
                         foreach (var forall in fn.Forall)
                             foreach (var root in ForallRoots(forall, wholeRecord: false))
@@ -231,7 +231,7 @@ public static class IntegerRangeAnalyzer
                     foreach (var root in CheckRoots(record.Checks))
                         yield return root;
                     if (record.Transitions is { } recordTransitions)
-                        foreach (var root in TransitionRoots(recordTransitions, includeForallAndTags))
+                        foreach (var root in TransitionRoots(recordTransitions, includeForall))
                             yield return root;
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
@@ -239,7 +239,7 @@ public static class IntegerRangeAnalyzer
                     break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
-                    foreach (var root in TransitionRoots(unionTransitions, includeForallAndTags))
+                    foreach (var root in TransitionRoots(unionTransitions, includeForall))
                         yield return root;
                     break;
 
@@ -248,7 +248,7 @@ public static class IntegerRangeAnalyzer
                         yield return root;
                     foreach (var verify in alias.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false, includeForallAndTags))
+                            foreach (var root in RowRoots(row, wholeRecord: false))
                                 yield return root;
                     break;
             }
@@ -266,7 +266,7 @@ public static class IntegerRangeAnalyzer
     }
 
     private static IEnumerable<(BoundNode Root, string? Label, bool IsCheck)> TransitionRoots(
-        BoundTransitions transitions, bool includeForallAndTags)
+        BoundTransitions transitions, bool includeForall)
     {
         if (transitions.InitRecord is { } initFields)
         {
@@ -300,10 +300,10 @@ public static class IntegerRangeAnalyzer
 
         foreach (var verify in transitions.Verify)
             foreach (var row in verify.Rows)
-                foreach (var root in RowRoots(row, transitions.WholeRecord, includeForallAndTags))
+                foreach (var root in RowRoots(row, transitions.WholeRecord))
                     yield return root;
 
-        if (includeForallAndTags)
+        if (includeForall)
         {
             foreach (var forall in transitions.Forall)
                 foreach (var root in ForallRoots(forall, transitions.WholeRecord))
@@ -329,12 +329,12 @@ public static class IntegerRangeAnalyzer
         if (forall.Where is { } where)
             yield return (where, null, false);
         foreach (var row in forall.Rows)
-            foreach (var root in RowRoots(row, wholeRecord, includeTags: true))
+            foreach (var root in RowRoots(row, wholeRecord))
                 yield return root;
     }
 
     private static IEnumerable<(BoundNode Root, string? Label, bool IsCheck)> RowRoots(
-        BoundVerifyRow row, bool wholeRecord, bool includeTags)
+        BoundVerifyRow row, bool wholeRecord)
     {
         var skipFromState = wholeRecord && row.HasFromState;
         for (var i = 0; i < row.Inputs.Length; i++)
@@ -364,17 +364,6 @@ public static class IntegerRangeAnalyzer
                     yield return (predicate, null, false);
             }
         }
-        if (includeTags && expected.TaggedWith is { } tags)
-            foreach (var root in TagRoots(tags))
-                yield return root;
-    }
-
-    private static IEnumerable<(BoundNode Root, string? Label, bool IsCheck)> TagRoots(
-        IEnumerable<BoundTag> tags)
-    {
-        foreach (var tag in tags)
-            foreach (var arg in tag.Arguments)
-                yield return (arg.Value, null, false);
     }
 
     private static bool IsComparison(string op) =>

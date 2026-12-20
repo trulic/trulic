@@ -80,44 +80,16 @@ describe("tag application highlighting", () => {
     );
     expect(tagNames(lines)).toContain("PII");
   });
-
-  it("highlights tags in verify tagged lists", () => {
-    const lines = tokenize(
-      [
-        "pure ExtractDomain(email: @PII String): String",
-        '  verify "PII propagates" {',
-        '    ("alice@example.com") is "example.com" tagged [@PII]',
-        "  }",
-        "{",
-        "  return email;",
-        "}",
-      ].join("\n"),
-    );
-    // The param application and the assertion application both highlight.
-    const tags = tagNames(lines);
-    expect(tags.filter((t) => t === "PII").length).toBeGreaterThanOrEqual(2);
-  });
 });
 
 describe("keyword highlighting", () => {
-  it("treats 'not' and 'tagged' as keywords in negated tag expectations", () => {
-    const lines = tokenize('    ("x") is "REDACTED" not tagged [@PII]');
-    const keywordTexts = lines
-      .flat()
-      .filter((t) => t.scopes.some((s) => s.startsWith("keyword.")))
-      .map((t) => t.text.trim());
-    expect(keywordTexts).toContain("not");
-    expect(keywordTexts).toContain("tagged");
-  });
-
-  it("highlights 'is not' as keywords in a negated equality expectation", () => {
-    const lines = tokenize("    (Order.Draft) is not Submitted");
+  it("highlights 'is' as a keyword before a pattern", () => {
+    const lines = tokenize("    (Order.Draft) is { Status: Submitted }");
     const keywordTexts = lines
       .flat()
       .filter((t) => t.scopes.some((s) => s.startsWith("keyword.")))
       .map((t) => t.text.trim());
     expect(keywordTexts).toContain("is");
-    expect(keywordTexts).toContain("not");
   });
 
   it("highlights comparison operators in implicit-LHS and predicate expectations", () => {

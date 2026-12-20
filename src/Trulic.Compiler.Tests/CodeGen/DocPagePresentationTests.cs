@@ -354,7 +354,9 @@ public class DocPagePresentationTests
 
             - **paying** _[not run]_
               - `Pay(Order.Draft)` is { Status: Status.Paid } _(assumed start)_
+                - checks `result.Status`
               - `Pay(Order.Draft with { Status: Status.Paid }, "again")` is { Status: Status.Paid } _(assumed start)_
+                - checks `result.Status`
 
             **Evidence:**
 

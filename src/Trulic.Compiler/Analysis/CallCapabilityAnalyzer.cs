@@ -246,10 +246,6 @@ public static class CallCapabilityAnalyzer
                     CheckSpecRoot(pred, skipTopCall: false, declaration, held, kind, name, analysis, diagnostics);
             }
         }
-        if (expectation.TaggedWith is { } tags)
-            foreach (var tag in tags)
-                foreach (var arg in tag.Arguments)
-                    CheckSpecRoot(arg.Value, skipTopCall: false, declaration, held, kind, name, analysis, diagnostics);
     }
 
     private static void CheckSpecRoot(

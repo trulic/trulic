@@ -1,5 +1,5 @@
 {
-  "version": "0.61",
+  "version": "0.62",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -166,7 +166,13 @@
                       "kind": "notRun"
                     },
                     "execution": "unknown"
-                  }
+                  },
+                  "checks": [
+                    {
+                      "path": "rejection",
+                      "by": "member"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -202,7 +208,13 @@
                       "kind": "notRun"
                     },
                     "execution": "unknown"
-                  }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
                 }
               ],
               "fulfills": [
@@ -579,7 +591,13 @@
                         "kind": "notRun"
                       },
                       "execution": "unknown"
-                    }
+                    },
+                    "checks": [
+                      {
+                        "path": "result.Total",
+                        "by": "value"
+                      }
+                    ]
                   }
                 ],
                 "fulfills": [
@@ -764,7 +782,13 @@
                         "kind": "notRun"
                       },
                       "execution": "unknown"
-                    }
+                    },
+                    "checks": [
+                      {
+                        "path": "result.Status",
+                        "by": "value"
+                      }
+                    ]
                   }
                 ],
                 "fulfills": [
@@ -1051,7 +1075,13 @@
                       "kind": "notRun"
                     },
                     "execution": "unknown"
-                  }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -1087,7 +1117,13 @@
                       "kind": "notRun"
                     },
                     "execution": "unknown"
-                  }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
                 }
               ],
               "fulfills": [
@@ -1234,13 +1270,6 @@
                       "kind": "shown",
                       "text": "\"REDACTED\"",
                       "type": "String"
-                    },
-                    "spelledIs": true,
-                    "tagged": {
-                      "tags": [
-                        "@PII"
-                      ],
-                      "not": true
                     }
                   },
                   "example": {
@@ -1255,7 +1284,13 @@
                       "kind": "notRun"
                     },
                     "execution": "unknown"
-                  }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
                 }
               ]
             }
@@ -1838,12 +1873,6 @@
       "appliedTo": [
         {
           "module": "Test.FullCoverage",
-          "target": "assertion",
-          "owner": "AnonymizeEmail",
-          "field": "declassified output"
-        },
-        {
-          "module": "Test.FullCoverage",
           "target": "param",
           "owner": "AnonymizeEmail",
           "field": "_email"
@@ -1899,7 +1928,7 @@
   ],
   "trackers": {},
   "revision": {
-    "sourceDigest": "2ddfe4bf14d6c4564e4ff764fae2c7d18952252db2639291578ae5faf144ea52",
+    "sourceDigest": "aba005e2ad5ff66b11549f8ef8061407039295714c26914a865328b3d1a92cb7",
     "logicDigest": "d881cacd3eb39684f1df94d81d34d9bd41ee14d5a16eaf6c9b377cedbe3aeda8",
     "toolchain": "1.0.0.0"
   }

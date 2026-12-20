@@ -413,8 +413,8 @@ public class VerifyRunnerTests : IDisposable
               return Status.Active
 
               verify "is forms" {
-                (Status.Draft) is Status.Active
-                (Status.Draft) is not Status.Draft
+                (Status.Draft) == Status.Active
+                (Status.Draft) != Status.Draft
               }
             }
             """);
@@ -981,14 +981,20 @@ public class VerifyRunnerTests : IDisposable
     {
         // Ratification pin for #367 (Option A): `==` in a verify row applies
         // each field's DECLARED equality, so an entity nested in the expected
-        // shape compares by identity — the expectation names a Buyer with the
-        // same Id but a different Name than the actual, and the row verifies.
+        // shape compares by identity — the expectation names an example Buyer
+        // with the same Id but a different Name than the actual, and the row
+        // verifies. A Name written beside the Id would be TRULIC2222 (ADR-0080).
         WriteSource("entity-eq.trulic", """
             module Test.EntityEq
 
             entity Customer {
               Id: String
               Name: String
+
+              example Bob {
+                Id: "c-1"
+                Name: "Bob"
+              }
             }
 
             shape Order {
@@ -1001,7 +1007,7 @@ public class VerifyRunnerTests : IDisposable
               return Order { Buyer: Customer { Id: id, Name: "Alice" }, Qty: 3 }
 
               verify "expectation follows the buyer's identity equality" {
-                ("c-1") == Order { Buyer: Customer { Id: "c-1", Name: "Bob" }, Qty: 3 }
+                ("c-1") == Order { Buyer: Customer.Bob, Qty: 3 }
               }
             }
             """);
@@ -1028,6 +1034,11 @@ public class VerifyRunnerTests : IDisposable
             entity Customer {
               Id: String
               Name: String
+
+              example Other {
+                Id: "c-2"
+                Name: "Alice"
+              }
             }
 
             shape Order {
@@ -1040,7 +1051,7 @@ public class VerifyRunnerTests : IDisposable
               return Order { Buyer: Customer { Id: id, Name: "Alice" }, Qty: 3 }
 
               verify "differing buyer identity fails the row" {
-                ("c-1") == Order { Buyer: Customer { Id: "c-2", Name: "Alice" }, Qty: 3 }
+                ("c-1") == Order { Buyer: Customer.Other, Qty: 3 }
               }
             }
             """);

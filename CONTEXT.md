@@ -62,7 +62,7 @@ A domain record with **structural equality**. Use for value objects whose meanin
 _Avoid_: struct, record, DTO, value object.
 
 **Entity**:
-A record with **identity-based equality** — two instances are equal iff their identity field(s) match. Use for things that must be tracked across time (`Order`, `Customer`). Identity is inferred from `Id` / `{Name}Id`, or declared explicitly with `entity Foo(Field1, Field2) { ... }`. Entity identity is how the language models **sameness**. So `==` means declared equality wherever a type declares one — see [ADR-0021](docs/adr/0021-sameness-is-entity-identity.md) and §3.7.5.
+A record with **identity-based equality** — two instances are equal iff their identity field(s) match. Use for things that must be tracked across time (`Order`, `Customer`). Identity is inferred from `Id` / `{Name}Id`, or declared explicitly with `entity Foo(Field1, Field2) { ... }`. Entity identity is how the language models **sameness**. So `==` means declared equality wherever a type declares one — see [ADR-0021](docs/adr/0021-sameness-is-entity-identity.md) and §3.7.5. A verify row compares an entity the same way, so a field that its expected value writes beside the identity is an error ([ADR-0080](docs/adr/0080-a-row-checks-what-it-compares.md)).
 _Avoid_: aggregate, model, identifiable.
 
 **Trait**:

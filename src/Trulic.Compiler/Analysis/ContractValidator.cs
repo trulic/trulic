@@ -114,13 +114,11 @@ public sealed class ContractValidator
                     && expected.Comparison == "=="
                     && expected.PatternItems is null
                     && expected.Rejects is null
-                    && expected.Emits is null
-                    && expected.TaggedWith is null;
+                    && expected.Emits is null;
                 var rejection = expected.Rejects is not null
                     && expected.Equality is null
                     && expected.PatternItems is null
-                    && expected.Emits is null
-                    && expected.TaggedWith is null;
+                    && expected.Emits is null;
                 if (expected.Rejects is { } rejects
                     && expected.RejectsForm is { HasPayload: true })
                 {

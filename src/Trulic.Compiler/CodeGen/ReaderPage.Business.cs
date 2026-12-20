@@ -147,7 +147,7 @@ internal sealed partial class ReaderPage
         DocExpected.Matches { Items.Count: > 0 } match when match.Items.All(item => item is DocPatternItem.Field) =>
             string.Join("<br>", match.Items.OfType<DocPatternItem.Field>().Select(field =>
                 $"<span>{Text(Caption(field.Path))}</span> <strong>{Text(ValueText(field.Value))}</strong>")),
-        DocExpected.Compares { Op: DocComparison.Equal, SpelledIs: false, Emits: null, Tagged: null } comparison =>
+        DocExpected.Compares { Op: DocComparison.Equal, Emits: null } comparison =>
             Text(ValueText(comparison.Value)),
         _ => Text(FormatExpected(expected)),
     };

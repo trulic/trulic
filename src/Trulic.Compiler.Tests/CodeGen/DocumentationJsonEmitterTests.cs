@@ -2974,56 +2974,10 @@ public class DocumentationJsonEmitterTests
             .GetProperty("expected");
 
         Assert.Equal("compares", expectation.GetProperty("kind").GetString());
-        Assert.False(expectation.TryGetProperty("spelledIs", out _));
         Assert.True(expectation.TryGetProperty("emits", out var emits),
             "expected equality assertion to carry an `emits` sidecar for `== x emits [...]`");
         Assert.Equal(1, emits.GetArrayLength());
         Assert.Contains("Ticked", emits[0].GetString());
-    }
-
-    [Fact]
-    public void Verifications_TaggedWithSidecar_AppearsOnIsValueTaggedForm()
-    {
-        // `is value tagged [@Tag]` parses as EqualityValue + TaggedWith.
-        // The sidecar must round-trip even though the primary kind is
-        // equality. Uses the shared TagApplication formatter so a plain tag
-        // serializes as `@Name`.
-        var json = EmitJson("""
-            module Test.TaggedSidecar
-
-            tag Owner propagates
-
-            shape Doc {
-              Body: String
-              example Sample {
-                Body: "hi"
-              }
-            }
-
-            pure Classify(d: Doc): Doc
-            {
-              return d
-
-              verify "tag propagates" {
-                (Doc.Sample) is Doc.Sample tagged [@Owner]
-              }
-            }
-            """);
-        var doc = ParseJson(json);
-        var expectation = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0]
-            .GetProperty("verifications")[0]
-            .GetProperty("assertions")[0]
-            .GetProperty("expected");
-
-        Assert.Equal("compares", expectation.GetProperty("kind").GetString());
-        Assert.True(expectation.GetProperty("spelledIs").GetBoolean());
-        Assert.True(expectation.TryGetProperty("tagged", out var tagged));
-        var taggedWith = tagged.GetProperty("tags");
-        Assert.Equal(1, taggedWith.GetArrayLength());
-        Assert.Equal("@Owner", taggedWith[0].GetString());
-        // Positive `tagged [...]` keeps the artifact unchanged: no notTagged key.
-        Assert.False(tagged.TryGetProperty("not", out _));
     }
 
     [Fact]
@@ -3138,90 +3092,6 @@ public class DocumentationJsonEmitterTests
         }
         Assert.True(foundVariantFieldSite, "expected a 'variantField' application site for AuditEvent UserSeen.Email");
     }
-
-    [Fact]
-    public void Verifications_NotTaggedExpectation_EmitsNotTaggedFlag()
-    {
-        // `is value not tagged [@Tag]` asserts the absence of a tag. The JSON
-        // artifact must distinguish it from the positive form or consumers
-        // would read a declassification assertion as a propagation assertion.
-        var json = EmitJson("""
-            module Test.NotTagged
-
-            tag PII propagates
-            tag Public
-
-            pure Anonymize(input: @PII String): @Public String
-            {
-              return "REDACTED"
-
-              verify "Declassification" {
-                ("sensitive") is "REDACTED" not tagged [@PII]
-              }
-            }
-            """);
-        var doc = ParseJson(json);
-        var expectation = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0]
-            .GetProperty("verifications")[0]
-            .GetProperty("assertions")[0]
-            .GetProperty("expected");
-
-        Assert.True(expectation.TryGetProperty("tagged", out var tagged));
-        var taggedWith = tagged.GetProperty("tags");
-        Assert.Equal(1, taggedWith.GetArrayLength());
-        Assert.Equal("@PII", taggedWith[0].GetString());
-        Assert.True(tagged.GetProperty("not").GetBoolean());
-    }
-
-    [Fact]
-    public void Verifications_TaggedWithSidecar_PreservesTagArguments()
-    {
-        // `@Owner(Team: "Platform")` on a verify-tagged expectation must
-        // round-trip with the argument list
-        // intact. The shared TrulicExpressionFormatter.FormatTag helper
-        // renders the full `@Name(Field: value, ...)` form.
-        var json = EmitJson("""
-            module Test.TaggedArgs
-
-            tag Owner {
-              Team: String
-            }
-
-            shape Doc {
-              Body: String
-              example Sample {
-                Body: "hi"
-              }
-            }
-
-            pure Classify(d: Doc): Doc
-            {
-              return d
-
-              verify "parameterized tag" {
-                (Doc.Sample) is Doc.Sample tagged [@Owner(Team: "Platform")]
-              }
-            }
-            """);
-        var doc = ParseJson(json);
-        var taggedWith = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0]
-            .GetProperty("verifications")[0]
-            .GetProperty("assertions")[0]
-            .GetProperty("expected")
-            .GetProperty("tagged")
-            .GetProperty("tags");
-
-        Assert.Equal(1, taggedWith.GetArrayLength());
-        // Full `@Name(arg)` rendering — args must not be dropped.
-        Assert.Equal("@Owner(Team: \"Platform\")", taggedWith[0].GetString());
-    }
-
-    // =========================================================================
-    // Rationale lexing — comments between `rationale` and `{` must be skipped
-    // so users can annotate the block in-source.
-    // =========================================================================
 
     [Fact]
     public void Rationale_WithInterveningBlockComment_StillParses()

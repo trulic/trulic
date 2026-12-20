@@ -3154,7 +3154,7 @@
     },
     "Examples.Governance.ExtractEmailDomain": {
       "Logic": "f971bfb410847f05",
-      "Rows": "c2d513bb25721997",
+      "Rows": "ec6a93d36076be4a",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3188,7 +3188,7 @@
     },
     "Examples.Governance.RedactEmail": {
       "Logic": "00081e76778b9760",
-      "Rows": "c0eeeb1475836017",
+      "Rows": "7f922f3eecd428c6",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3205,7 +3205,7 @@
     },
     "Examples.Governance.RedactName": {
       "Logic": "6e90c783537fde0b",
-      "Rows": "2cae8b911209e21f",
+      "Rows": "fbd420c8b222dd72",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4223,7 +4223,7 @@
     },
     "Examples.Shared.Email": {
       "Logic": "f8c0aa3feeb2bb2c",
-      "Rows": "550bcc52c57bf579",
+      "Rows": "1f8d2972634daf95",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 1,

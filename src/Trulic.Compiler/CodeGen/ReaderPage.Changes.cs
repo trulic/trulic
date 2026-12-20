@@ -142,7 +142,7 @@ internal sealed partial class ReaderPage
             var input = InputBlock(row);
             var caller = reference.Target == variant.Subject ? "" : reference.Target + " · ";
             html.Append("<li>Input ").Append(Link(destination, caller + input));
-            if (row.Expected is DocExpected.Compares { Op: DocComparison.Equal, SpelledIs: false, Emits: null, Tagged: null } comparison
+            if (row.Expected is DocExpected.Compares { Op: DocComparison.Equal, Emits: null } comparison
                 && comparison.Value is DocValue.Shown expected)
                 html.Append(" · expected <strong>").Append(Text(expected.Text)).Append("</strong>");
             html.Append("</li>");

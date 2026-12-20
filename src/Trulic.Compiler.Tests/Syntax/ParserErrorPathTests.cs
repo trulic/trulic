@@ -678,48 +678,6 @@ public class ParserErrorPathTests
     }
 
     [Fact]
-    public void FunctionVerify_TagClauseOnComparison_FailsWithTagDiagnostic()
-    {
-        // Tag clauses attach only to equality expectations (`is` / `==`), never
-        // to a comparison — reported as TRULIC1005 rather than derailing the
-        // verify block's terminator.
-        var errors = ParseErrors("""
-            module Test.Verify
-
-            pure Fn(a: Integer): Integer
-            {
-              return a;
-
-              verify "tagged comparison" {
-                (1) > 0 tagged [@PII]
-              }
-            }
-            """);
-        Assert.Contains(errors, e => e.Code == DiagnosticCodes.TagOnComparisonExpectation);
-        AssertMessageContains(errors, "tag clauses are only valid on equality");
-    }
-
-    [Fact]
-    public void FunctionVerify_TagClauseOnIsNot_FailsWithTagDiagnostic()
-    {
-        var errors = ParseErrors("""
-            module Test.Verify
-
-            union Status { Draft, Active }
-
-            pure Fn(a: Status): Status
-            {
-              return a;
-
-              verify "tagged is not" {
-                (Status.Draft) is not Active tagged [@PII]
-              }
-            }
-            """);
-        Assert.Contains(errors, e => e.Code == DiagnosticCodes.TagOnComparisonExpectation);
-    }
-
-    [Fact]
     public void FunctionVerify_MissingName_Fails()
     {
         var errors = ParseErrors("""
@@ -764,28 +722,6 @@ public class ParserErrorPathTests
             }
             """);
         AssertMessageContains(errors, "comparison expectations", "function verifies");
-    }
-
-    [Fact]
-    public void TransitionVerify_TaggedValueExpectation_FailsWithStructuralPatternMessage()
-    {
-        // Transition verifies support `is { ... }` but not `is value tagged [...]`.
-        var errors = ParseErrors("""
-            module Test.Transitions
-
-            union Status { Draft, Active }
-
-            shape Order {
-              Status: Status
-              transitions on Status {
-                Activate() { Draft => Active }
-                verify "tagged unsupported" {
-                  Activate(Order.Pending) is Order.Pending tagged [@PII]
-                }
-              }
-            }
-            """);
-        AssertMessageContains(errors, "tagged-value expectations", "function verifies");
     }
 
     [Theory]

@@ -148,13 +148,6 @@ internal static class GovernanceViews
                         set.Add(qualifiedName);
                     }
                 }
-
-                foreach (var vb in func.Verify)
-                    foreach (var a in vb.Rows)
-                        if (a.Expectation.TaggedWith is { } taggedWith)
-                            foreach (var ta in taggedWith)
-                                applications.GetOrAdd(ta.Name).Add(
-                                    new TagApplicationSite(module.Name, "assertion", func.Name, vb.Name));
             }
         }
 

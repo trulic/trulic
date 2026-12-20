@@ -867,7 +867,7 @@ public class RenameEngineTests
               }
             }
             verify "refund" {
-              [Ev.Refund] from Paid is Refunded
+              [Ev.Refund] from Paid == Refunded
               [Ev.Refund] from OrderStatus.Paid == Refunded
             }
           }
@@ -885,7 +885,7 @@ public class RenameEngineTests
 
         Assert.Null(outcome.Refusal);
         var rewritten = ApplyRename(FromRowModule, outcome.Edits!, "file:///from.trulic").Split('\n');
-        Assert.Equal("      [Ev.Refund] from Settled is Refunded", rewritten[21]);
+        Assert.Equal("      [Ev.Refund] from Settled == Refunded", rewritten[21]);
         Assert.Equal("      [Ev.Refund] from OrderStatus.Settled == Refunded", rewritten[22]);
     }
 

@@ -147,7 +147,7 @@ public class ContractValidatorTests
               reject E2.Boom
 
               verify "rows" {
-                (1) is 1
+                (1) == 1
                 (0) rejects E2.Boom
               }
             }
@@ -181,7 +181,7 @@ public class ContractValidatorTests
               return n
 
               verify "rows" {
-                (1) is 1
+                (1) == 1
                 (0) rejects E2.Boom
               }
             }
@@ -211,7 +211,7 @@ public class ContractValidatorTests
               reject E1.Boom
 
               verify "rows" {
-                (1) is 1
+                (1) == 1
                 (0) rejects E1.Boom
               }
             }

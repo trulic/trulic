@@ -133,9 +133,8 @@ internal sealed partial class CoreInterpreter
         var expectation = row.Expectation;
         if (expectation.Law is { } law)
             return AsBool(Eval(law, frame), law) ? CoreForallRowOutcome.Held : CoreForallRowOutcome.Failed;
-        if (expectation.Rejects is not null || expectation.Emits is not null || expectation.TaggedWith is not null
-            || expectation.NotTagged)
-            throw Refuse(row, "a forall row that expects a rejection, events or tags");
+        if (expectation.Rejects is not null || expectation.Emits is not null)
+            throw Refuse(row, "a forall row that expects a rejection or events");
         var function = scope.Function;
         var ctx = VerificationContext.Current ?? throw Refuse(row, "a sample outside a run");
         try

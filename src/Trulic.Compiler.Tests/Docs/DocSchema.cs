@@ -185,17 +185,6 @@ internal static class DocSchema
                     then: Present(nameof(DocRequirementAnchor.Result)),
                     otherwise: Absent(nameof(DocRequirementAnchor.Result))),
             ];
-        if (type == typeof(DocExpected.Compares))
-            // `is`/`is not` spell `==`/`!=`; `emits` follows `==`; `tagged` follows `is`.
-            return
-            [
-                When(Present(nameof(DocExpected.Compares.SpelledIs)),
-                    then: OneOf(nameof(DocExpected.Compares.Op), DocComparison.Equal, DocComparison.NotEqual)),
-                When(Present(nameof(DocExpected.Compares.Emits)),
-                    then: Both(Is(nameof(DocExpected.Compares.Op), DocComparison.Equal), Absent(nameof(DocExpected.Compares.SpelledIs)))),
-                When(Present(nameof(DocExpected.Compares.Tagged)),
-                    then: Both(Is(nameof(DocExpected.Compares.Op), DocComparison.Equal), Is(nameof(DocExpected.Compares.SpelledIs), true))),
-            ];
         if (type == typeof(DocUnionCase))
             // #1241, D8: a type case holds its type and no fields; an inline case names no type.
             return
