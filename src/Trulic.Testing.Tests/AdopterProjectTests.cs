@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace Trulic.Testing.Tests;
@@ -93,11 +94,13 @@ public class AdopterProjectTests : IClassFixture<AdopterProjectTests.Fixture>
         {
             var run = Fixture.RunApplication(stripped);
 
-            Assert.True(run.ExitCode != 0,
-                "an application that found no verification manifest exited 0; a run with no "
+            // 10 is the platform's exit code for a test framework whose session failed.
+            Assert.True(run.ExitCode == 10,
+                "an application that found no verification manifest must exit 10; a run with no "
                 + "rows in it is indistinguishable from a passing run:\n" + run.Output);
-            Assert.Contains(
-                "carries a Trulic verification manifest", run.Output, StringComparison.Ordinal);
+            var expected = SessionSafetyTests.ExpectedNoManifestMessage(
+                Path.TrimEndingDirectorySeparator(stripped) + Path.DirectorySeparatorChar);
+            Assert.Matches(Regex.Escape(expected) + @"\r?\n", run.Output);
         }
         finally
         {
@@ -153,8 +156,10 @@ public class AdopterProjectTests : IClassFixture<AdopterProjectTests.Fixture>
 
         public string CopyOutputWithoutDomainAssembly()
         {
+            // Beside the build output, not under the temp folder: macOS reaches that through
+            // a symbolic link, and the host reports the resolved path.
             var target = Path.Combine(
-                Path.GetTempPath(), "trulic-adopter-" + Guid.NewGuid().ToString("N"));
+                ProjectDirectory, "bin", "no-domain-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(target);
 
             foreach (var file in Directory.EnumerateFiles(OutputDirectory))
