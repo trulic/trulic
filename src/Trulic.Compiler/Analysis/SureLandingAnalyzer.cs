@@ -25,8 +25,17 @@ internal static class SureLandingAnalyzer
         var diagnostics = new List<Diagnostic>();
         var judged = new HashSet<BoundNode>(SameSyntax.Instance);
         var rebuiltJudged = new HashSet<BoundNode>(SameSyntax.Instance);
+        var rowInputs = RowInputs(hir);
+        var protectedInputs = ProtectedRowInputs(hir);
+        var hidesValue = false;
+        Func<BoundExpr, bool>? flows = null;
+        string? subject = null;
         foreach (var (root, aliases) in EmittedRoots(hir))
+        {
+            subject = rowInputs.TryGetValue(root, out var called) ? called : null;
             Walk(root, inComparison: false, aliases);
+        }
+        subject = null;
         foreach (var declaration in hir.Declarations)
             if (declaration is BoundRecordDecl recordDecl)
                 JudgeDeclaration(recordDecl);
@@ -77,10 +86,27 @@ internal static class SureLandingAnalyzer
             if (judge.Record(type, fields, hir) is not { Failed: { } failed })
                 return;
             judged.Add(key);
-            diagnostics.Add(RecordFailure(at, what, failed));
+            diagnostics.Add(RecordFailure(at, hidesValue ? "This input" : what, failed));
+        }
+
+        // A value hides when it binds a parameter whose tag redacts, or when a protected value flows into it.
+        bool Protects(BoundExpr value)
+        {
+            if (hidesValue)
+                return true;
+            flows ??= TaintAnalyzer.ProtectedResults.FlowInto(hir);
+            return flows(value);
         }
 
         void Walk(BoundNode node, bool inComparison, bool aliases)
+        {
+            var outer = hidesValue;
+            hidesValue |= protectedInputs.Contains(node);
+            WalkNode(node, inComparison, aliases);
+            hidesValue = outer;
+        }
+
+        void WalkNode(BoundNode node, bool inComparison, bool aliases)
         {
             if (node is not BoundExpr expr)
             {
@@ -157,7 +183,8 @@ internal static class SureLandingAnalyzer
                 if (judged.Contains(leaf) || judge.Alias(boundAlias, leaf, hir, declaringBound) is not { Failed: { } failed } judgement)
                     continue;
                 judged.Add(leaf);
-                diagnostics.Add(Failure(leaf, judgement.Constant, failed));
+                var spelled = !Protects(leaf) ? null : subject is null ? "This value" : "This input";
+                diagnostics.Add(Failure(leaf, spelled, judgement.Constant, failed, subject));
             }
         }
     }
@@ -178,7 +205,7 @@ internal static class SureLandingAnalyzer
                         yield return (check.Condition, true);
                         yield return (check.Rejects, true);
                     }
-                    foreach (var root in VerifyInputRoots(fn.Verify, wholeRecord: false))
+                    foreach (var root in VerifyInputRoots(fn.Verify, wholeRecord: false, boundary: false))
                         yield return root;
                     break;
 
@@ -207,7 +234,7 @@ internal static class SureLandingAnalyzer
                         yield return (check.Condition, true);
                         yield return (check.Rejects, true);
                     }
-                    foreach (var root in VerifyInputRoots(alias.Verify, wholeRecord: false))
+                    foreach (var root in VerifyInputRoots(alias.Verify, wholeRecord: false, boundary: true))
                         yield return root;
                     break;
             }
@@ -240,18 +267,21 @@ internal static class SureLandingAnalyzer
                 yield return (otherwise, true);
         }
 
-        foreach (var root in VerifyInputRoots(transitions.Verify, transitions.WholeRecord))
+        foreach (var root in VerifyInputRoots(transitions.Verify, transitions.WholeRecord, boundary: false))
             yield return root;
     }
 
+    /// <summary>The inputs of each row. An input lands where the row passes it before the subject runs, so it fails
+    /// there whatever the row expects (ADR-0042). Only a row of an alias's own <paramref name="boundary"/> block
+    /// can expect the rejection of its input.</summary>
     private static IEnumerable<(BoundNode Root, bool Aliases)> VerifyInputRoots(
-        ImmutableArray<BoundVerify> blocks, bool wholeRecord)
+        ImmutableArray<BoundVerify> blocks, bool wholeRecord, bool boundary)
     {
         foreach (var block in blocks)
         {
             foreach (var row in block.Rows)
             {
-                var aliases = row.Expectation.Rejects is null;
+                var aliases = !boundary || row.Expectation.Rejects is null;
                 var skipFromState = wholeRecord && row.HasFromState;
                 for (var i = 0; i < row.Inputs.Length; i++)
                 {
@@ -446,14 +476,83 @@ internal static class SureLandingAnalyzer
 
     private static readonly char[] Unwritable = ['"', '\\', '\n', '\r', '\t', '{', '}'];
 
-    private static Diagnostic Failure(BoundExpr value, object? constant, CoreFailedCheck failed)
+    /// <summary>The inputs of the rows of each function and transition, each with the name of the function or
+    /// transition the row calls. An input lands before that subject runs.</summary>
+    private static Dictionary<BoundNode, string> RowInputs(BoundModule hir)
+    {
+        var inputs = new Dictionary<BoundNode, string>(SameSyntax.Instance);
+        foreach (var declaration in hir.Declarations)
+        {
+            var (blocks, name, transitions) = declaration switch
+            {
+                BoundFunctionDecl function => (function.Verify, function.Name, false),
+                BoundRecordDecl { Transitions: { } block } record => (block.Verify, record.Name, true),
+                BoundUnionDecl { Transitions: { } block } union => (block.Verify, union.Name, true),
+                _ => ([], "", false),
+            };
+            foreach (var row in blocks.SelectMany(block => block.Rows))
+                foreach (var input in row.Inputs)
+                    inputs[input.Value] = transitions ? row.CalledTransition ?? name : name;
+        }
+        return inputs;
+    }
+
+    /// <summary>The row inputs that bind a parameter whose tag hides its value: a function row's input, or an argument
+    /// of a transition row's call.</summary>
+    private static HashSet<BoundNode> ProtectedRowInputs(BoundModule hir)
+    {
+        var redacting = hir.Analysis.RedactingTags;
+        bool Hides(BoundParameter? parameter) => parameter is not null && parameter.Tags.Any(tag => redacting.Contains(tag.Name));
+        var inputs = new HashSet<BoundNode>(SameSyntax.Instance);
+        foreach (var declaration in hir.Declarations)
+        {
+            switch (declaration)
+            {
+                case BoundFunctionDecl function:
+                    foreach (var row in function.Verify.SelectMany(block => block.Rows))
+                        foreach (var input in row.Inputs)
+                            if (input.Slot is { Kind: BoundRowSlotKind.Parameter, Name: var name }
+                                && Hides(function.Parameters.FirstOrDefault(parameter => parameter.Name == name)))
+                                inputs.Add(input.Value);
+                    break;
+                case BoundRecordDecl { Transitions: { } transitions }:
+                    AddTransitionArguments(transitions);
+                    break;
+                case BoundUnionDecl { Transitions: { } transitions }:
+                    AddTransitionArguments(transitions);
+                    break;
+            }
+        }
+        return inputs;
+
+        void AddTransitionArguments(BoundTransitions transitions)
+        {
+            foreach (var row in transitions.Verify.SelectMany(block => block.Rows))
+                if (row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall head)
+                    for (var i = 0; i < head.Arguments.Length; i++)
+                        if (Hides(transitions.ParameterPassedBy(row, i)))
+                            inputs.Add(head.Arguments[i]);
+        }
+    }
+
+    private static Diagnostic Failure(BoundExpr value, string? spelled, object? constant, CoreFailedCheck failed, string? subject)
     {
         var rejection = failed.Check.SpellingFor(failed.Owner);
         var named = rejection is null ? "" : $" ({rejection})";
         var reject = rejection is null ? "" : $"write `reject {rejection}` where the code means to reject, or ";
+        if (subject is not null)
+            return new Diagnostic(
+                DiagnosticCodes.SureLandingFailure,
+                $"{spelled ?? Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{failed.Check.Condition.Spelling}`{named}. "
+                + $"The input fails before `{subject}` runs, so no rejection of `{subject}` can answer it.",
+                DiagnosticSeverity.Error,
+                value.Location)
+            {
+                Help = $"pass a value the check accepts; a row of `{failed.Owner}`'s own `verify` block shows the values it rejects.",
+            };
         return new Diagnostic(
             DiagnosticCodes.SureLandingFailure,
-            $"{Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{failed.Check.Condition.Spelling}`{named}. "
+            $"{spelled ?? Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{failed.Check.Condition.Spelling}`{named}. "
             + "The value fails on every path, so a declared rejection does not make it valid.",
             DiagnosticSeverity.Error,
             value.Location)

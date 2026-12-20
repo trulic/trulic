@@ -95,14 +95,15 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
         return examples;
     }
 
-    /// <summary>The console and editor display of each <c>forall</c> or module claim whose declaration
-    /// a protected value decides (<see cref="DocRedaction.ProtectsEvidence"/>). Its texts keep their lead
+    /// <summary>The console and editor display of each <c>forall</c> or module claim, and each unverified row, whose
+    /// declaration a protected value decides (<see cref="DocRedaction.ProtectsEvidence"/>). Its texts keep their lead
     /// and lose their inputs (<see cref="WithholdInputs"/>); its verdict and location stay.</summary>
     internal static Dictionary<VerificationResult, VerificationResult> WithheldClaims(
         IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results)
     {
         var withheld = new Dictionary<VerificationResult, VerificationResult>(ReferenceEqualityComparer.Instance);
-        var claims = results.Where(r => VerificationStatePolicy.ClaimKindOf(r) != VerificationPolicy.ClaimKind.Verify
+        var claims = results.Where(r => (VerificationStatePolicy.ClaimKindOf(r) != VerificationPolicy.ClaimKind.Verify
+                || r.State == VerificationState.Unverified)
             && ((r.Message ?? r.Actual ?? r.Expected ?? r.Help ?? r.CrossCheck?.Detail) is not null || r.Trace is not null)).ToList();
         if (claims.Count == 0) return withheld;
 

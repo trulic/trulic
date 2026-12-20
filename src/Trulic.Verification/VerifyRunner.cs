@@ -501,11 +501,14 @@ public static class VerifyRunner
             }
             if (RowInputAt(hir, target, row, alias) is { } input)
             {
+                // A tag that hides the parameter hides the input and the message that quotes its value.
+                var passed = input.Hidden ? "an input" : $"`{AstShape.Format(input.Value)}`";
+                var why = input.Hidden ? "" : $": {result.Message}";
                 yield return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
                     DiagnosticCodes.SureLandingFailure,
-                    $"`{result.EntryName}` passes `{AstShape.Format(input.Value)}` as `{input.Parameter}`, "
-                    + $"which is not a valid {alias}: {result.Message}. The row's own input fails on every run, "
-                    + "before the function does anything.",
+                    $"`{result.EntryName}` passes {passed} as `{input.Parameter}`, "
+                    + $"which is not a valid {alias}{why}. The row's own input fails on every run, "
+                    + $"before the {input.Subject} does anything.",
                     DiagnosticSeverity.Error, input.Value.Location)
                 {
                     Help = $"give the row an input the checks of {alias} accept.",
@@ -587,32 +590,55 @@ public static class VerifyRunner
             + (rejection is null ? "" : $" ({rejection})");
     }
 
-    private static (BoundExpr Value, string Parameter)? RowInputAt(
+    /// <summary>The input of the row at <paramref name="row"/> that the run could not land as <paramref name="alias"/>:
+    /// a function row's argument, or an argument of a transition row's call. Null when no such input is the one that
+    /// failed, so a constant input stays with the analyzer and a row with two such inputs names none.</summary>
+    private static (BoundExpr Value, string Parameter, bool Hidden, string Subject)? RowInputAt(
         BoundModule hir, string target, SourceLocation row, string alias)
     {
-        var function = hir.DeclarationsOf<BoundFunctionDecl>()
-            .FirstOrDefault(f => string.Equals($"{hir.Name}.{f.Name}", target, StringComparison.Ordinal));
-        var bound = function?.Verify
-            .SelectMany(block => block.Rows)
-            .FirstOrDefault(a => a.Location.Line == row.Line && a.Location.Column == row.Column);
-        if (bound is null)
-            return null;
-        var judge = Trulic.Compiler.CoreIr.Evaluation.CoreJudge.For(hir.Analysis);
-        foreach (var input in bound.Inputs.OrderBy(input => input.Slot is null ? int.MaxValue : bound.Slots.IndexOf(input.Slot)))
+        bool At(BoundVerifyRow candidate) => candidate.Location.Line == row.Line && candidate.Location.Column == row.Column;
+        var passed = new List<(BoundExpr Value, BoundParameter Parameter)>();
+        var subject = "function";
+        if (hir.DeclarationsOf<BoundFunctionDecl>().FirstOrDefault(f => string.Equals($"{hir.Name}.{f.Name}", target, StringComparison.Ordinal))
+            is { } function)
         {
-            if (input.Slot is not { Kind: BoundRowSlotKind.Parameter } slot)
-                continue;
-            var slotName = slot.Type?.Name.Head.Split('.')[^1] ?? slot.Declared?.Head.Split('.')[^1];
-            if (!string.Equals(slotName, alias, StringComparison.Ordinal))
-                continue;
-            var value = HirBinder.Unwrap(input.Value) is BoundFieldInit { IsMapEntry: false } named
-                ? named.Value
-                : input.Value;
-            if (judge.TryConstant(value, hir, out _))
-                continue;
-            return (value, slot.Name);
+            if (function.Verify.SelectMany(block => block.Rows).FirstOrDefault(At) is not { } bound)
+                return null;
+            foreach (var input in bound.Inputs)
+                if (input.Slot is { Kind: BoundRowSlotKind.Parameter } slot
+                    && function.Parameters.FirstOrDefault(parameter => parameter.Name == slot.Name) is { } parameter)
+                    passed.Add((input.Value, parameter));
         }
-        return null;
+        else if (hir.Declarations.Select(declaration => declaration switch
+                 {
+                     BoundRecordDecl { Transitions: { } t } record when $"{hir.Name}.{record.Name}" == target => t,
+                     BoundUnionDecl { Transitions: { } t } union when $"{hir.Name}.{union.Name}" == target => t,
+                     _ => null,
+                 }).FirstOrDefault(t => t is not null) is { } transitions)
+        {
+            if (transitions.Verify.SelectMany(block => block.Rows).FirstOrDefault(At) is not { } bound
+                || bound.Inputs.Length == 0
+                || HirBinder.Unwrap(bound.Inputs[0].Value) is not BoundCall call)
+                return null;
+            subject = "transition";
+            for (var i = 0; i < call.Arguments.Length; i++)
+                if (transitions.ParameterPassedBy(bound, i) is { } parameter)
+                    passed.Add((call.Arguments[i], parameter));
+        }
+        var judge = Trulic.Compiler.CoreIr.Evaluation.CoreJudge.For(hir.Analysis);
+        var failing = passed
+            .Where(p => string.Equals(
+                (p.Parameter.Type.Type?.Name.Head ?? p.Parameter.Type.WrittenType.Head).Split('.')[^1], alias, StringComparison.Ordinal))
+            .Select(p => (Value: HirBinder.Unwrap(p.Value) is BoundFieldInit { IsMapEntry: false } named ? named.Value : p.Value, p.Parameter))
+            .Where(p => !judge.TryConstant(p.Value, hir, out _))
+            .ToList();
+        if (failing.Count != 1)
+            return null;
+        var (value, found) = failing[0];
+        var redacting = hir.Analysis.RedactingTags;
+        var hidden = found.Tags.Any(tag => redacting.Contains(tag.Name))
+            || TaintAnalyzer.ProtectedResults.FlowInto(hir)(value);
+        return (value, found.Name, hidden, subject);
     }
 
     internal static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(

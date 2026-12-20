@@ -56,14 +56,14 @@ public class OutcomeReachabilityTests
             type SmallPositive: Positive check value < 100 rejects E.Bad
             pure Pick(q: SmallPositive): Integer
               rejects E
-              check q < Positive(100) rejects E.Bad
+              check q < Positive(99) rejects E.Bad
               check q != Positive(50) rejects E.Bad
             {
               return 1
 
               verify "concrete" {
                 (SmallPositive(1)) == 1
-                (SmallPositive(100)) rejects E.Bad
+                (SmallPositive(99)) rejects E.Bad
                 (SmallPositive(50)) rejects E.Bad
               }
               verify "claim" forall (q: Integer) { (q) == 1 }

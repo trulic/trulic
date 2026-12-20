@@ -1466,6 +1466,20 @@ public static partial class TaintAnalyzer
 
         public bool IsEmpty => _modules.Count == 0;
 
+        /// <summary>Whether a protected value flows into an expression of <paramref name="module"/> that reads no
+        /// parameter, such as a row input, with the protected values of the modules it imports.</summary>
+        public static Func<BoundExpr, bool> FlowInto(BoundModule module)
+        {
+            var modules = new List<BoundModule> { module };
+            var seen = new HashSet<string>(StringComparer.Ordinal) { module.Name };
+            for (var i = 0; i < modules.Count; i++)
+                foreach (var import in modules[i].Imports)
+                    if (seen.Add(import.Module) && module.Analysis.ModuleNamed(import.Module) is { } imported)
+                        modules.Add(module.Declaring(imported));
+            var results = new ProtectedResults(modules, module.Analysis.RedactingTags, protectedFields: false);
+            return results.IsEmpty ? _ => false : results.FlowOf(module, []);
+        }
+
         public Func<BoundExpr, bool> FlowOf(BoundModule module, IEnumerable<BoundParameter> parameters,
             BoundRecordDecl? record = null, IReadOnlyDictionary<string, BoundExpr>? arguments = null)
         {
