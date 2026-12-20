@@ -129,6 +129,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(DeadOutcomeActions(snapshot, parsed, diagnostics));
         actions.AddRange(SuggestedRowActions(snapshot, parsed, diagnostics));
         actions.AddRange(MissingCaseActions(snapshot, diagnostics));
+        actions.AddRange(BlankRowActions(snapshot, diagnostics));
 
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
@@ -246,6 +247,44 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     SyntaxEdits.InsertLineBefore(close, string.Join(lineBreak + indent, arms), indent)!.Value)]);
         }
     }
+
+    /// <summary>A row for a function with no happy-path row (TRULIC3001) or no row for a rejection it raises
+    /// (TRULIC3002). The row names each parameter and declared capability and leaves every value blank: the
+    /// contract names the rejection, but only the author knows an input that should meet it.</summary>
+    private static IEnumerable<CommandOrCodeAction> BlankRowActions(DocumentSnapshot snapshot, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null || snapshot.Module is not { } module)
+            yield break;
+        foreach (var diagnostic in diagnostics)
+        {
+            string? kind = null;
+            if (diagnostic.Code?.String == DiagnosticCodes.MissingRejectionVerification)
+            {
+                // The message spells the kind as a row's `rejects` names it.
+                if (MissingRejection.Match(diagnostic.Message) is not { Success: true } found)
+                    continue;
+                kind = found.Groups[1].Value;
+            }
+            else if (diagnostic.Code?.String != DiagnosticCodes.MissingHappyPathVerification)
+                continue;
+            var (line, column) = LspPositionConverter.ToTrulic(diagnostic.Range.Start.Line, diagnostic.Range.Start.Character);
+            if (module.Declarations.OfType<FunctionDeclarationSyntax>()
+                    .FirstOrDefault(f => f.Location.Line == line && f.Location.Column == column) is not { Name: { } name } function
+                || function.Params.Any(p => p.Name is null))
+                continue;
+            var blank = TrulicIdentifier.RowBlank;
+            var inputs = function.Params.Select(p => p.Name!).Concat(function.Capabilities).Select(label => $"{label}: {blank}");
+            var row = $"({string.Join(", ", inputs)}) " + (kind is null ? $"== {blank}" : $"rejects {kind}");
+            if (VerifyRowInsertion.For(snapshot.Tree, function, row, name) is not { } edit)
+                continue;
+            var title = (function.VerifyBlocks.Count == 0 ? $"Add a verify block to {name} with the row `{row}`" : $"Add verify row `{row}` to {name}")
+                + (kind is null ? ", then state its inputs and result" : ", then state its inputs");
+            yield return QuickFix(snapshot, title, [diagnostic], [LspTextEdits.From(snapshot.Tree.Lines, edit)]);
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex MissingRejection =
+        new("^Rejection '([^']+)' is used in function '[^']+' but has no verification$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static IEnumerable<TransitionsBlockSyntax> TransitionBlocks(ModuleSyntax module) =>
         module.Declarations.Select(declaration => declaration switch
