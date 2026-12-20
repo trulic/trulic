@@ -215,7 +215,7 @@ public static class CompletionProvider
             if (site.Rejections is { } rejections)
                 return rejections;
             if (site.Fields is { } fields)
-                items.AddRange(fields);
+                return fields;
             expected = site.Type;
         }
 

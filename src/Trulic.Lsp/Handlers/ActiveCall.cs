@@ -19,7 +19,6 @@ internal sealed record ActiveCall(
     string? Doc,
     int Argument,
     string? Label,
-    bool AtValue,
     IReadOnlySet<string> Supplied,
     bool PositionalOpen,
     bool LabelledParameters)
@@ -90,7 +89,7 @@ internal sealed record ActiveCall(
         var positional = parameters.Where(p => !p.IsCapability).ToList();
         for (var i = 0; i < arguments.Count; i++)
         {
-            var (_, label, _) = arguments[i];
+            var label = arguments[i].Label;
             if (i < index && label is not null)
                 positionalOpen = false;
             if (i == index)
@@ -101,7 +100,6 @@ internal sealed record ActiveCall(
                 supplied.Add(positional[i].Name);
         }
         var at = index < arguments.Count ? arguments[index] : default;
-        var atValue = at.Colon is { } colon && offset > colon;
         return new ActiveCall(
             function.Name,
             parameters,
@@ -109,7 +107,6 @@ internal sealed record ActiveCall(
             function.Doc,
             index,
             at.Label,
-            atValue,
             supplied,
             positionalOpen,
             LabelledParameters: !subjectCall);
@@ -124,28 +121,26 @@ internal sealed record ActiveCall(
         return close.Kind != TokenKind.RParen || offset <= close.Span.Start;
     }
 
-    /// <summary>Each written argument: where it starts (after the comma before it), its label and the offset of the
-    /// label's colon.</summary>
-    private static List<(int Start, string? Label, int? Colon)> Arguments(SyntaxNode list)
+    /// <summary>Each written argument: where it starts (after the comma before it) and its label.</summary>
+    private static List<(int Start, string? Label)> Arguments(SyntaxNode list)
     {
-        var arguments = new List<(int Start, string? Label, int? Colon)>();
+        var arguments = new List<(int Start, string? Label)>();
         var start = list.ChildTokens().First().Span.End;
         string? label = null;
-        int? colon = null;
         foreach (var child in list.Children)
         {
             if (child is SyntaxToken { Kind: TokenKind.Comma } comma)
             {
-                arguments.Add((start, label, colon));
-                (start, label, colon) = (comma.Span.End, null, null);
+                arguments.Add((start, label));
+                (start, label) = (comma.Span.End, null);
             }
             else if (child is SyntaxNode { Kind: SyntaxKind.VerifyLabeledInput } labelled
-                     && labelled.ChildTokens().ToList() is [{ } name, { Kind: TokenKind.Colon } separator, ..])
+                     && labelled.ChildTokens().ToList() is [{ } name, { Kind: TokenKind.Colon }, ..])
             {
-                (label, colon) = (name.Value, separator.Span.Start);
+                label = name.Value;
             }
         }
-        arguments.Add((start, label, colon));
+        arguments.Add((start, label));
         return arguments;
     }
 

@@ -296,8 +296,7 @@ public class EditorHelpTests
             }
             """;
 
-        Assert.Equal(["Gross:", "Tax:"],
-            Complete(source).Where(item => item.Rank == CompletionRank.Expected).Select(item => item.Label).Order(StringComparer.Ordinal));
+        Assert.Equal(["Gross:", "Tax:"], Complete(source).Select(item => item.Label).Order(StringComparer.Ordinal));
     }
 
     [Fact]
