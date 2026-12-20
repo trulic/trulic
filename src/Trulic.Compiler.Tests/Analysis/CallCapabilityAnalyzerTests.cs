@@ -1307,6 +1307,28 @@ public class CallCapabilityAnalyzerTests
     }
 
     [Fact]
+    public void AnExpectationCannotInheritACapabilityItsSubjectDoesNotDeclare()
+    {
+        var error = Assert.Single(Analyze("""
+            module Probe
+            contextual Id(): Uuid using [CauseId] {
+              return CauseId
+            }
+            contextual Stamp(): Uuid using [Moment] {
+              return "10000000-0000-0000-0000-000000000001"
+              verify "id" {
+                (Moment: "2026-02-01T10:00:00Z") == Id()
+              }
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.CallerLacksCalleeCapability, error.Code);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal("A verify row of function 'Stamp' calls contextual function 'Id', which requires capability 'CauseId'. The row supplies only `Moment`.", error.Message);
+        Assert.Equal(RowHelp, error.Help);
+        Assert.Equal((8, 41), (error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
     public void AnInputCannotInheritTheRowsCapability()
     {
         var error = Assert.Single(Analyze("""
