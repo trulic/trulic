@@ -103,19 +103,37 @@ public class TypeUnionLspTests
         Assert.Equal(offered, completions.Any(c => c.Label == "List<Integer>"));
     }
 
+    /// <summary>An arm body completes as a value: it offers the value its own pattern binds, at the type of its case,
+    /// and no binder of a sibling arm, also while the body is not written yet (#1980).</summary>
+    [Theory]
+    [InlineData("    Card c => ‸c.Number\n    List<Integer> l => 0\n    Cash(a) => a", "c: Card, t: Tender")]
+    [InlineData("    Card c => ‸\n    List<Integer> l => 0\n    Cash(a) => a", "c: Card, t: Tender")]
+    [InlineData("    Card c => c.Number\n    List<Integer> l => ‸0\n    Cash(a) => a", "l: List<Integer>, t: Tender")]
+    [InlineData("    Card c => c.Number\n    List<Integer> l => 0\n    Cash k => ‸k.Amount", "k: Tender.Cash, t: Tender")]
+    public void AnArmBody_OffersTheValueItsOwnPatternBinds(string arms, string locals)
+    {
+        var (workspace, line, column) = Open(arms);
+
+        var completions = CompletionProvider.GetCompletions(workspace, Uri, line, column);
+
+        Assert.Equal(locals, string.Join(", ", completions
+            .Where(c => c.Kind == CompKind.Variable)
+            .Select(c => $"{c.Label}: {c.Detail}")
+            .Order(StringComparer.Ordinal)));
+        Assert.DoesNotContain(completions, c => c.Label is "List<Integer>" or "let");
+    }
+
     [Fact]
-    public void AnArmBody_IsNoArmHead_AndCompletesAsAValue()
+    public void TheValueATypeCaseBinds_CompletesToTheFieldsOfItsCase()
     {
         var (workspace, line, column) = Open("""
-                Card c => ‸c.Number
+                Card c => c.‸Number
                 _ => 0
             """);
 
         var completions = CompletionProvider.GetCompletions(workspace, Uri, line, column);
 
-        Assert.DoesNotContain(completions, c => c.Label == "List<Integer>");
-        Assert.Contains(completions, c => c.Label == "t" && c.Kind == CompKind.Variable && c.Detail == "Tender");
-        Assert.DoesNotContain(completions, c => c.Label == "let");
+        Assert.Equal(["Number"], completions.Select(c => c.Label));
     }
 
     [Fact]
