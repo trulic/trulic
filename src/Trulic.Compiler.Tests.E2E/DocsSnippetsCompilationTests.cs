@@ -10,7 +10,8 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// The docs-snippets gate (ADR-0017): every fenced <c>```trulic</c> block in
-/// <c>docs/**</c> and the top-level <c>README.md</c> must parse and pass
+/// <c>docs/**</c>, the adopter skill under <c>skills/**</c> and the top-level
+/// <c>README.md</c> must parse and pass
 /// semantic analysis. This is the mechanical enforcement of "nothing is
 /// documented as shipped unless it is implemented" — a documented construct that
 /// does not exist fails to parse or fails to resolve, and this test goes red.
@@ -107,6 +108,7 @@ public class DocsSnippetsCompilationTests
     private static readonly string[] ExpectedEmitGatedBlocks =
     [
         "README.md#Commerce.Orders",
+        "skills/trulic/SKILL.md#Shop.Shipping",
         "docs/design-philosophy.md#Billing.Refusal",
         "docs/getting-started.md#Commerce.Orders",
         "docs/language-reference.md#Billing.Anniversary",
@@ -374,6 +376,7 @@ public class DocsSnippetsCompilationTests
     private static readonly (string Identity, int Rows)[] ExpectedVerifyExecutedBlocks =
     [
         ("README.md#Commerce.Orders", 17),
+        ("skills/trulic/SKILL.md#Shop.Shipping", 8),
         ("docs/design-philosophy.md#Billing.Refusal", 3),
         ("docs/getting-started.md#Commerce.Orders", 4),
         ("docs/language-reference.md#Billing.Anniversary", 4),
@@ -616,8 +619,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(35, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(36, claims.Count);
+        Assert.Equal(36, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(37, claims.Count);
     }
 
     [Fact]
@@ -793,7 +796,9 @@ public class DocsSnippetsCompilationTests
         var generated = Path.Combine(root, "docs", "generated") + Path.DirectorySeparatorChar;
         var docs = Directory.EnumerateFiles(Path.Combine(root, "docs"), "*.md", SearchOption.AllDirectories)
             .Where(p => !p.StartsWith(generated, PathPrefixComparison));
+        var skills = Directory.EnumerateFiles(Path.Combine(root, "skills"), "*.md", SearchOption.AllDirectories);
         var readme = Path.Combine(root, "README.md");
-        return File.Exists(readme) ? docs.Append(readme) : docs;
+        var all = docs.Concat(skills);
+        return File.Exists(readme) ? all.Append(readme) : all;
     }
 }
