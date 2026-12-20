@@ -90,8 +90,16 @@ describe("trulic/liveDecorations from the server", () => {
     expect(failed.state).toBe("Failed");
     expect(diffPayload(failed)).toEqual({ expected: "5", actual: "4" });
     const hover = buildHoverModel(failed, CALC);
-    expect(hover.markdown.split("\n\n")[0]).toBe('**Failed** — Double "doubles" row 1 (n = 2)');
-    expect(hover.isTrusted).toEqual({ enabledCommands: ["trulic.openVerifyDiff"] });
+    const args = encodeURIComponent(JSON.stringify(["Double_doubles", `${CALC}::Double_doubles`]));
+    expect(hover).toEqual({
+      markdown: [
+        '**Failed** — Double "doubles" row 1 (n = 2)',
+        "```\nexpected: 5\nactual  : 4\n```",
+        `[Show expected/actual diff](command:trulic.openVerifyDiff?${args})`,
+      ].join("\n\n"),
+      commandArgs: args,
+      isTrusted: { enabledCommands: ["trulic.openVerifyDiff"] },
+    });
     expect(diffPayload(rows.get("Id_secret")!)).toBeUndefined();
   });
 

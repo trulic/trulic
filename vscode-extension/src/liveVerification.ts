@@ -131,6 +131,25 @@ export function diffPayload(
     : undefined;
 }
 
+/** The marker the server sends in place of a withheld value (ADR-0077). */
+export const REDACTED = "[redacted]";
+
+/** The most characters of one value that a hover shows; the diff shows it whole. */
+export const HOVER_VALUE_LIMIT = 200;
+
+/** The `expected:` and `actual:` lines of a failed row's hover. A withheld
+ *  value is left out, because the short message already says it is redacted. */
+export function failureValueLines(row: LiveDecoration): string[] {
+  const lines: string[] = [];
+  for (const [label, value] of [["expected", row.expected], ["actual  ", row.actual]] as const) {
+    if (value !== undefined && value !== REDACTED) {
+      const shown = value.length > HOVER_VALUE_LIMIT ? `${value.slice(0, HOVER_VALUE_LIMIT)}…` : value;
+      lines.push(...`${label}: ${shown}`.split("\n"));
+    }
+  }
+  return lines;
+}
+
 /** True when a row should offer the side-by-side failure diff. */
 export function hasDiff(row: LiveDecoration): boolean {
   return diffPayload(row) !== undefined;
@@ -170,19 +189,21 @@ export function buildHoverModel(
     ? `**${row.state}** — ${row.shortMessage}`
     : `**${row.state}**`;
 
-  // #344: the value-level execution trace renders as a fenced code block, so
-  // binding values display monospaced and can never be parsed as a command
-  // link (keeping the trust scoping below honest). The fence is chosen longer
-  // than any backtick run in the trace, so trace content can never close the
+  // #344: a failed row's values and the value-level execution trace render as
+  // fenced code blocks, so they display monospaced and can never be parsed as a
+  // command link (keeping the trust scoping below honest). The fence is longer
+  // than any backtick run in its lines, so the content can never close the
   // block early and smuggle markdown / a command: link into a trusted hover.
-  const fence =
-    row.trace && row.trace.length > 0 ? codeFenceFor(row.trace) : "";
-  const trace = fence
-    ? `\n\n${fence}\n${row.trace!.join("\n")}\n${fence}`
-    : "";
+  const fenced = (lines: readonly string[]): string => {
+    if (lines.length === 0) return "";
+    const fence = codeFenceFor(lines);
+    return `\n\n${fence}\n${lines.join("\n")}\n${fence}`;
+  };
+  const values = fenced(row.state === "Failed" ? failureValueLines(row) : []);
+  const trace = fenced(row.trace ?? []);
 
   if (!hasDiff(row)) {
-    return { markdown: head + trace, isTrusted: false };
+    return { markdown: head + values + trace, isTrusted: false };
   }
 
   const id = diffPayloadId(uri, row.entryName);
@@ -191,7 +212,7 @@ export function buildHoverModel(
   );
   const link = `\n\n[Show expected/actual diff](command:${OPEN_VERIFY_DIFF_COMMAND}?${commandArgs})`;
   return {
-    markdown: head + trace + link,
+    markdown: head + values + trace + link,
     commandArgs,
     isTrusted: { enabledCommands: [OPEN_VERIFY_DIFF_COMMAND] },
   };

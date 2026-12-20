@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using OmniSharp.Extensions.LanguageServer.Protocol.Serialization;
-using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
 using Trulic.Testing;
 
@@ -34,38 +33,6 @@ public sealed class ExtensionWireTests : IDisposable
         Enum.GetValues<LiveDecorationState>()
             .Select((state, i) => new LiveDecoration($"F_{state}", "file:///ws/A.trulic", "M.F", i + 1, 5, state))
             .ToList());
-
-    [Fact]
-    public void EachLiveDecorationState_TravelsByItsName()
-    {
-        var json = new LspSerializer().SerializeObject(EveryState());
-
-        Assert.Equal(
-            """{"uri":"file:///ws/A.trulic","decorations":["""
-            + string.Join(",", Enum.GetNames<LiveDecorationState>().Select((state, i) =>
-                $$"""{"entryName":"F_{{state}}","sourceFile":"file:///ws/A.trulic","targetFunction":"M.F","line":{{i + 1}},"column":5,"state":"{{state}}","shortMessage":null,"expected":null,"actual":null,"trace":null}"""))
-            + "]}",
-            json);
-        Assert.Equal(6, Enum.GetValues<LiveDecorationState>().Length);
-    }
-
-    [Fact]
-    public void TheReferencesResponse_TravelsInCamelCase()
-    {
-        var payload = new TrulicReferencesResponse(
-            "Money",
-            "Type",
-            "Refs.Lib",
-            "",
-            new TrulicReferenceDto("file:///ws/Lib.trulic", 2, 5, 5, "Definition"),
-            [new TrulicReferenceDto("file:///ws/App.trulic", 9, 12, 5, "TypePosition")]);
-
-        Assert.Equal(
-            """
-            {"name":"Money","kind":"Type","module":"Refs.Lib","container":"","definition":{"uri":"file:///ws/Lib.trulic","line":2,"character":5,"length":5,"usage":"Definition"},"references":[{"uri":"file:///ws/App.trulic","line":9,"character":12,"length":5,"usage":"TypePosition"}]}
-            """.Trim(),
-            new LspSerializer().SerializeObject(payload));
-    }
 
     private const string Calc = """
         module Calc

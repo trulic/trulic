@@ -192,9 +192,9 @@ is additive, not a replacement.
 ### Failure rendering: virtual document + native diff editor
 
 A failed verify with a complex `Actual` / `Expected` payload exceeds the
-hover tooltip's ~500-char ceiling. The hover renders the values inline
-only when their combined length stays under that threshold; otherwise it
-shows a one-line summary plus a markdown command link that opens a
+hover tooltip's ~500-char ceiling. The hover shows each value in a code
+block, cut to 200 characters, and leaves out a withheld value. A markdown
+command link opens a
 virtual document URI (`trulic-verify://<module>/<function>/<block>/<assertion>`)
 as a read-only VSCode diff editor — `Expected` on the left pane, `Actual`
 on the right. Clicking the inline assertion dot has the same effect.

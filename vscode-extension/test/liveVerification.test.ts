@@ -5,7 +5,9 @@ import {
   buildHoverModel,
   codeFenceFor,
   diffPayloadId,
+  failureValueLines,
   hasDiff,
+  HOVER_VALUE_LIMIT,
   LiveDecoration,
   LiveDecorationState,
   obligationSummary,
@@ -54,6 +56,36 @@ describe("hasDiff", () => {
     expect(hasDiff(row({ state: "Failed", expected: "2", actual: "2" }))).toBe(false);
     expect(hasDiff(row({ state: "Failed" }))).toBe(false);
     expect(hasDiff(row({ state: "Verified", expected: "1", actual: "2" }))).toBe(false);
+  });
+});
+
+describe("failureValueLines", () => {
+  it("shows each value of a failed row and leaves out a withheld one", () => {
+    expect(failureValueLines(row({ state: "Failed", expected: "5", actual: "4" }))).toEqual([
+      "expected: 5",
+      "actual  : 4",
+    ]);
+    expect(failureValueLines(row({ state: "Failed", expected: "[redacted]", actual: "4" }))).toEqual([
+      "actual  : 4",
+    ]);
+    expect(failureValueLines(row({ state: "Failed", expected: "[redacted]", actual: "[redacted]" }))).toEqual([]);
+    expect(failureValueLines(row({ state: "Failed", expected: "" }))).toEqual(["expected: "]);
+  });
+
+  it("cuts a long value and keeps each of its lines", () => {
+    const long = "x".repeat(HOVER_VALUE_LIMIT + 1);
+    expect(failureValueLines(row({ state: "Failed", actual: long }))).toEqual([
+      `actual  : ${"x".repeat(HOVER_VALUE_LIMIT)}…`,
+    ]);
+    expect(failureValueLines(row({ state: "Failed", expected: "a\nb" }))).toEqual(["expected: a", "b"]);
+  });
+
+  it("keeps a value with backticks inside its fence", () => {
+    const m = buildHoverModel(
+      row({ state: "Failed", expected: "```\n[x](command:evil)", actual: "1" }),
+      "file:///a.trulic",
+    );
+    expect(m.markdown.split("\n\n")[1]).toBe("````\nexpected: ```\n[x](command:evil)\nactual  : 1\n````");
   });
 });
 
