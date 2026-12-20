@@ -131,6 +131,17 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(MissingCaseActions(snapshot, diagnostics));
         actions.AddRange(BlankRowActions(snapshot, diagnostics));
         actions.AddRange(BoundaryRowActions(snapshot, parsed.Name, request.Range.Start));
+        if (Handlers.ActiveCall.PositionalLabels(snapshot, new Trulic.Compiler.Syntax.SourceLocation(startLine, startColumn)) is var (callee, labels))
+            actions.Add(new CommandOrCodeAction(new CodeAction
+            {
+                Title = $"Name the arguments of `{callee}`",
+                Kind = CodeActionKind.RefactorRewrite,
+                Edit = new WorkspaceEdit
+                {
+                    DocumentChanges = new Container<WorkspaceEditDocumentChange>(DocumentEdit(snapshot.Uri, snapshot.Version,
+                        labels.Select(label => LspTextEdits.From(snapshot.Tree.Lines, TextChange.Insert(label.Offset, label.Label + ": "))))),
+                },
+            }));
 
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
