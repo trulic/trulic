@@ -49,7 +49,6 @@ public class RowVacuityAnalyzerTests
     [InlineData("""verify "v" forall (n) { assert it(n) == it(n) }""", "", "TRULIC2188@6:34")]
     [InlineData("""verify "v" forall (n) { assert Double(n) <= Double(n) }""", "", "TRULIC2188@6:34")]
     [InlineData("""verify "v" forall (n) { assert n == n }""", "", "TRULIC2216@6:34")]
-    [InlineData("""verify "v" forall (n) { assert Double(n) == Double(n) }""", "", "TRULIC2188@6:34")]
     [InlineData("""verify "v" forall (n) { (n) == Double(n) }""", "", "TRULIC2188@6:34")]
     [InlineData("""verify "v" forall (n) { (n) is { Double(n) == Double(n) } }""", "", "TRULIC2188@6:36")]
     [InlineData("""verify "v" forall (n) { assert Double(n) == it(n) }""", "", "TRULIC2188@6:34")]

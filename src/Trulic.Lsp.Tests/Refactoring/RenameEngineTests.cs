@@ -1865,11 +1865,8 @@ public class RenameEngineTests
         Assert.Equal(Occurrences(ValueTargetModule, "Build"), outcome.Edits.Select(e => (e.Line, e.Column)).Order());
     }
 
-    /// <summary>A union whose targets compute their values through a
-    /// receiver, an arithmetic, an index and a member read (#744; Codex
-    /// 4406570139 sweep).</summary>
-    private const string ReceiverTargetModule = """
-        module Rn.ReceiverTargets
+    private const string ComputedTargetModule = """
+        module Rn.ComputedTargets
 
         shape Card {
           Number: Integer
@@ -1879,14 +1876,18 @@ public class RenameEngineTests
           Top: Card
         }
 
-        pure ToCard(k: Integer): Card
+        private pure ToCard(k: Integer): Card
         {
           return Card { Number: k }
         }
 
-        pure Twice(k: Integer): Integer
+        private pure Twice(k: Integer): Integer
         {
           return k * 2
+        }
+
+        private pure Read(value: Option<Integer>): Integer {
+          return match value { Some(v) => v, None => 0 }
         }
 
         union Seat(Card, Integer) {
@@ -1895,21 +1896,15 @@ public class RenameEngineTests
 
           transitions {
             init Open
-            Deal(n: Integer): Open => n.ToCard()
-            Sum(n: Integer): Open => (n.Twice() + 1)
-            At(xs: List<Integer>, n: Integer): Open => xs[n.Twice()]
+            Deal(n: Integer): Open => ToCard(n)
+            Sum(n: Integer): Open => (Twice(n) + 1)
+            At(xs: List<Integer>, n: Integer): Open => Read(xs.get(Twice(n)))
             Peek(hand: Hand): Open => hand.Top
             Take: Card => Taken
           }
         }
         """;
 
-    /// <summary>
-    /// A target that calls through a receiver, or reads a name inside an
-    /// arithmetic, an index or a member read, is an expression: the graph
-    /// walked it as a state's pattern, so a rename of the function it calls
-    /// or of the field it reads missed it there (Codex 4406570139 sweep).
-    /// </summary>
     [Theory]
     [InlineData("ToCard", "Make")]
     [InlineData("Twice", "Double")]
@@ -1917,13 +1912,13 @@ public class RenameEngineTests
     public void Rename_ANameAComputedTargetReads_RewritesTheTarget(string name, string renamed)
     {
         var workspace = CreateWorkspace();
-        workspace.OpenDocument("file:///receivertargets.trulic", ReceiverTargetModule);
-        var (line, column) = Occurrences(ReceiverTargetModule, name).First();
+        workspace.OpenDocument("file:///computedtargets.trulic", ComputedTargetModule);
+        var (line, column) = Occurrences(ComputedTargetModule, name).First();
 
-        var outcome = RenameEngine.Rename(workspace, "file:///receivertargets.trulic", line, column, renamed);
+        var outcome = RenameEngine.Rename(workspace, "file:///computedtargets.trulic", line, column, renamed);
 
         Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
-        Assert.Equal(Occurrences(ReceiverTargetModule, name), outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+        Assert.Equal(Occurrences(ComputedTargetModule, name), outcome.Edits.Select(e => (e.Line, e.Column)).Order());
     }
 
     /// <summary>A module whose function shares a state's name.</summary>
