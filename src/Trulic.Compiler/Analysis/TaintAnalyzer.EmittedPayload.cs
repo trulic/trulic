@@ -10,17 +10,18 @@ public static partial class TaintAnalyzer
 {
     /// <summary>The payload fields of the events a row expects that a page hides. A key names a case and a field
     /// (<c>Stamped.Code</c>), every field of a case (<c>Stamped.*</c>), or every field of every event
-    /// (<see cref="AnyEvent"/>).</summary>
-    internal sealed class HiddenEventFields(HashSet<string> keys)
+    /// (<see cref="AnyEvent"/>). <paramref name="matched"/> holds the keys of the fields the function emits by name.
+    /// A failed row can expect a value no emit produced, so a field outside them is hidden too.</summary>
+    internal sealed class HiddenEventFields(HashSet<string> keys, HashSet<string> matched)
     {
-        /// <summary>Whether the page hides <paramref name="field"/> of a <paramref name="caseName"/> event, or any of
-        /// its fields when <paramref name="field"/> is null.</summary>
+        /// <summary>Whether the page hides <paramref name="field"/> of a <paramref name="caseName"/> event. A field the
+        /// page cannot name is hidden.</summary>
         public bool Hides(string caseName, string? field) =>
-            keys.Contains(AnyEvent)
+            field is null
+            || keys.Contains(AnyEvent)
             || keys.Contains(caseName + ".*")
-            || (field is null
-                ? keys.Any(key => key.StartsWith(caseName + ".", StringComparison.Ordinal))
-                : keys.Contains(caseName + "." + field));
+            || keys.Contains(caseName + "." + field)
+            || !(matched.Contains(caseName + ".*") || matched.Contains(caseName + "." + field));
     }
 
     private const string AnyEvent = "*";

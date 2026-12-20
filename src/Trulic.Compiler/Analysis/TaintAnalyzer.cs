@@ -1650,7 +1650,9 @@ public static partial class TaintAnalyzer
                     }
                 }
             }
-            return hidden.Count == 0 ? null : new HiddenEventFields(hidden);
+            return hidden.Count == 0
+                ? null
+                : new HiddenEventFields(hidden, new HashSet<string>(flow.Keys.Where(key => key != AnyEvent), StringComparer.Ordinal));
         }
 
         public bool DependsOn(BoundFunctionDecl? function, IReadOnlyCollection<int>? protectedArguments)

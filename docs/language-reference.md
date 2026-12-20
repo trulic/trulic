@@ -10744,11 +10744,14 @@ non-configurable policy:
   or a transition result also hides each field that receives a protected
   value. Other fields stay visible. An event that a row expects hides each
   payload field that an emit of the function fills from a protected value,
-  directly, through a `let` or in a branch. The case and the other fields
-  stay visible. For calls to functions that emit and for other `emit`
-  positions, the guide checks the whole function. If it receives or reads a
-  protected value, or a called function emits one, the guide hides every
-  field of every expected event.
+  directly, through a `let` or in a branch. The case, the other fields and a
+  case with no payload stay visible. When the guide hides a field of an
+  event, it also hides each expected field that no emit of the function
+  fills, such as a field of a case that the function does not emit. For
+  calls to functions that emit and for other `emit` positions, the guide
+  checks the whole function. If it receives or reads a protected value, or a
+  called function emits one, the guide hides every payload field of every
+  expected event.
   The same rule applies to checks,
   caller quotes, search and failed builds. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
   A module constant follows the same rule, and so does a constant whose value

@@ -90,8 +90,8 @@ internal static class DocRowDisclosure
     }
 
     /// <summary><paramref name="existing"/> with the payload values of <paramref name="emitted"/> that
-    /// <paramref name="events"/> hides. The case and the other fields stay shown; an event the page cannot read field by
-    /// field is hidden whole.</summary>
+    /// <paramref name="events"/> hides. The case, the other fields and a case with no payload stay shown; an event the
+    /// page cannot read field by field is hidden whole.</summary>
     private static HashSet<SyntaxNode>? HideEventFields(
         BoundExpr emitted, TaintAnalyzer.HiddenEventFields? events, ModuleAnalysis analysis, HashSet<SyntaxNode>? existing)
     {
@@ -117,6 +117,9 @@ internal static class DocRowDisclosure
                     if (events.Hides(variant.Name, name))
                         combined.Add(argument is BoundFieldInit named ? named.Value.Syntax : argument.Syntax);
                 }
+                break;
+            case var bare when BoundModule.SymbolOf(bare) is BoundVariantSymbol only
+                && analysis.VariantDomainOf(only.Owner, analysis.VariantInjectionScope())?.PayloadOf(only.Name) is { Count: 0 }:
                 break;
             default:
                 combined.Add(emitted.Syntax);
