@@ -278,17 +278,23 @@ public class ImportSpellingE2ETests
     }
 
     /// <summary>A row that expects the payload of an error it names through an import qualifier checks each field, in
-    /// both executors (#1982): a wrong field fails the row, alone or with the other field right.</summary>
+    /// both executors (#1982): a wrong field fails the row, alone or with the other field right. A <c>check … rejects</c>
+    /// clause that builds the error compiles.</summary>
     [Theory]
-    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"x\", Note: \"real\"", VerificationState.Verified)]
-    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"zz\", Note: \"real\"", VerificationState.Failed)]
-    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"x\", Note: \"zz\"", VerificationState.Failed)]
-    [InlineData("import Hf.Lib", "Lib.Bad", "Code: \"zz\", Note: \"real\"", VerificationState.Failed)]
-    [InlineData("import Hf.Lib", "Hf.Lib.Bad", "Code: \"x\", Note: \"zz\"", VerificationState.Failed)]
-    [InlineData("import Hf.Lib", "Bad", "Code: \"zz\", Note: \"real\"", VerificationState.Failed)]
+    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"x\", Note: \"real\"", false, VerificationState.Verified)]
+    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"zz\", Note: \"real\"", false, VerificationState.Failed)]
+    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"x\", Note: \"zz\"", false, VerificationState.Failed)]
+    [InlineData("import Hf.Lib", "Lib.Bad", "Code: \"zz\", Note: \"real\"", false, VerificationState.Failed)]
+    [InlineData("import Hf.Lib", "Hf.Lib.Bad", "Code: \"x\", Note: \"zz\"", false, VerificationState.Failed)]
+    [InlineData("import Hf.Lib", "Bad", "Code: \"zz\", Note: \"real\"", false, VerificationState.Failed)]
+    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"x\", Note: \"real\"", true, VerificationState.Verified)]
+    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"x\", Note: \"zz\"", true, VerificationState.Failed)]
     public void AnImportedRejectionPayload_IsCheckedFieldByField_InBothExecutors(
-        string import, string error, string payload, VerificationState expected)
+        string import, string error, string payload, bool check, VerificationState expected)
     {
+        var rejection = check
+            ? $"  check code != \"x\" rejects {error}.Pair {{ Code: code, Note: \"real\" }}\n{{"
+            : $"{{\n  if (code == \"x\") {{\n    reject {error}.Pair {{ Code: code, Note: \"real\" }}\n  }}";
         const string library = """
             module Hf.Lib
 
@@ -303,10 +309,7 @@ public class ImportSpellingE2ETests
 
             pure Check(code: String): Integer
               rejects {{error}}.Pair
-            {
-              if (code == "x") {
-                reject {{error}}.Pair { Code: code, Note: "real" }
-              }
+            {{rejection}}
               return 1
 
               verify "imported" {
