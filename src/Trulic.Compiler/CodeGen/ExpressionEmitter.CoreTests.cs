@@ -366,7 +366,7 @@ internal sealed partial class ExpressionEmitSession
     /// <c>Rational</c>, each read below its alias layers and the operand before any conversion to the tested type, which
     /// its value need not pass. Null when the tested value is no number.</summary>
     private string? ComputedCondition(Held value, string op, CoreExpr operand) =>
-        PatternNumericType(value.Type) is not null && Stripped(operand) is var computed
-            ? $"((global::Trulic.Runtime.Rational)({ScalarRead(value.Type, value.Code)})) {op} ((global::Trulic.Runtime.Rational)({ScalarValue(computed)}))"
-            : null;
+        PatternNumericType(value.Type) is null
+            ? null
+            : $"((global::Trulic.Runtime.Rational)({ScalarRead(value.Type, value.Code)})) {op} ((global::Trulic.Runtime.Rational)({ScalarValue(Stripped(operand))}))";
 }

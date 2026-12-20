@@ -7850,7 +7850,7 @@ No rule over inferred candidates can accept the first and reject the second, and
 **Analysis of variant and predicate matches.** The build also applies §4.7.3. They report different domains and have different severities:
 
 - `TRULIC2077` (variant) reports a missing union case as a locked, non-overridable error.
-- `TRULIC2030` (predicate) derives numeric intervals over the host range. It warns only when a representable gap remains; `>= 0` beside `< 0` is total, while `> 0` beside `< 0` leaves zero. It defaults to a warning that strict teams can escalate per project:
+- `TRULIC2030` (predicate) derives numeric intervals over the host range. It warns only when a representable gap remains; `>= 0` beside `< 0` is total, while `> 0` beside `< 0` leaves zero. A bound that a module constant gives counts as no bound here ([§4.9](#49-module-constants)). It defaults to a warning that strict teams can escalate per project:
 
 ```json
 // trulic.json — treat every incomplete predicate match as a build break
@@ -8194,10 +8194,11 @@ with a dot, as in `Standard.High` or `L.Standard.High`. A comparison pattern
 compares with a numeric constant, as in `>= FreeShippingFrom` in a `match`
 arm or row ([§4.7.6](#476-predicate-patterns-in-match)). It compares the
 number itself, so a constant outside the subject's checked type is a boundary
-too. A sign or arithmetic on the name takes parentheses, as in `< (-Limit)`.
-The check for a missing `_` arm reads only literals: arms that a constant
-closes, `< Limit` and then `>= Limit`, warn `TRULIC2030` as guards do, and the
-proof still checks their coverage.
+too. Arithmetic on the name takes parentheses, as in `> (Limit - 1)`. A sign
+makes a `Decimal` a `Rational`, so declare a negative `Decimal` threshold
+negative instead of writing `(-Limit)`. The check for a missing arm reads only
+literal bounds, so `< Limit` and then `>= Limit` warn `TRULIC2030`. Write the
+last arm as `_`; the proof checks the coverage of the arms either way.
 
 ```trulic emit
 module Docs.Constants

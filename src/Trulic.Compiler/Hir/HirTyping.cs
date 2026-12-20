@@ -6784,9 +6784,11 @@ internal sealed partial class HirTyping
                         + "an alias converts to its base, never to another alias")
                     : null;
             }
-            if (value.Name == "Decimal" && held.Name == "Integer" && _patternOperands.Contains(node))
+            if (numeric && numericSlot && _patternOperands.Contains(node))
                 return (DiagnosticCodes.LiteralPatternTypeMismatch,
-                    $"`{spelled}` is `Decimal`, and this pattern compares a whole number: compare in a guard (`_ when …`)");
+                    $"`{spelled}` is `{type.Name.Format()}`, and this pattern compares "
+                    + (held.Name == "Integer" ? "a whole number" : $"a `{slot.Name.Format()}`")
+                    + ": compare in a guard (`_ when …`)");
             return value.Name == "Decimal" && held.Name == "Integer"
                 ? (DiagnosticCodes.DivisionResultRequiresExactConversion,
                     $"`{spelled}` is `Decimal`, and this slot is `{slot.Name.Format()}`, a whole number; "

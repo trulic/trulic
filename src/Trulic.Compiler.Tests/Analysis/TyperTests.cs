@@ -857,18 +857,21 @@ public class TyperTests
             """));
     }
 
-    [Fact]
-    public void ADecimalConstant_OverAnIntegerSubject_IsRefused()
+    [Theory]
+    [InlineData("Integer", "> Rate", 7, "`Rate` is `Decimal`, and this pattern compares a whole number")]
+    [InlineData("Integer", "> (-Rate)", 8, "`-Rate` is `Rational`, and this pattern compares a whole number")]
+    [InlineData("Decimal", "< (-Rate)", 8, "`-Rate` is `Rational`, and this pattern compares a `Decimal`")]
+    public void ANarrowingConstantOperand_IsToldToUseAGuard(string subject, string arm, int column, string lead)
     {
-        var error = Assert.Single(Errors("""
+        var error = Assert.Single(Errors($$"""
             module Test.Pattern
 
             const Rate: Decimal = 1.5
 
-            pure F(w: Integer): Integer
+            pure F(w: {{subject}}): Integer
             {
               return match w {
-                > Rate => 1
+                {{arm}} => 1
                 _ => 0
               }
 
@@ -876,8 +879,7 @@ public class TyperTests
             }
             """));
         Assert.Equal(
-            (DiagnosticCodes.LiteralPatternTypeMismatch, new SourceLocation(8, 7),
-                "`Rate` is `Decimal`, and this pattern compares a whole number: compare in a guard (`_ when …`)"),
+            (DiagnosticCodes.LiteralPatternTypeMismatch, new SourceLocation(8, column), lead + ": compare in a guard (`_ when …`)"),
             (error.Code, error.Location, error.Message));
     }
 
