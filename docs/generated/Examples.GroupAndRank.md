@@ -19,7 +19,7 @@ _Project: `examples`_
 > with a culture-sensitive ToLower. Here the locale is named, so the merge
 > means the same thing on every machine.
 
-**Evidence in this build** · source `0f83d92ff15a`
+**Evidence in this build** · source `0f7aa9f75291`
 
 - **Build:** passed
 - **Examples:** 14 passed ([Row](Examples.GroupAndRank.md#/declarations/function/526f77) 1, [GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579) 2, [Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473) 3, [TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72) 2, [Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465) 1, [Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73) 2, [TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961) 3)
@@ -43,6 +43,7 @@ below short enough to read as claims rather than as construction.
 
 - **carries its media and impressions** _[verified]_ — listed examples checked
   - `("svd.se", 10)` == MediaImpression { Media: "svd.se", Impressions: 10, Clicks: 0 } _[verified]_ — returned a value
+    - checks `result.Media`, `result.Impressions`, `result.Clicks`
 
 **Evidence:** no decision · CC 1
 

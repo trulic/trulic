@@ -11,7 +11,7 @@ _Project: `examples`_
 > This file groups typed tags, governance metadata, and safe boundary
 > transformations. It keeps a small set of representative patterns.
 
-**Evidence in this build** · source `0f83d92ff15a`
+**Evidence in this build** · source `0f7aa9f75291`
 
 - **Build:** passed
 - **Examples:** 4 passed ([ExtractEmailDomain](Examples.Governance.md#/declarations/function/45787472616374456d61696c446f6d61696e) 1, [RedactEmail](Examples.Governance.md#/declarations/function/526564616374456d61696c) 1, [RedactName](Examples.Governance.md#/declarations/function/5265646163744e616d65) 1, [SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963) 1)
@@ -30,8 +30,8 @@ _Project: `examples`_
 
 **Verified behaviors:**
 
-- **Extract domain keeps PII tag** _[verified]_ — listed examples checked
-  - `"alice@example.com"` is Some("example.com") tagged [@PII] _[verified]_ — returned a value
+- **Extract domain returns the domain** _[verified]_ — listed examples checked
+  - `"alice@example.com"` == Some("example.com") _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -49,8 +49,8 @@ _Project: `examples`_
 
 **Verified behaviors:**
 
-- **Redaction declassifies** _[verified]_ — listed examples checked — fulfills [PRIV-14](https://example.com/privacy/14)
-  - `"alice@example.com"` is "***" not tagged [@PII] _[verified]_ — returned `"***"`
+- **Redaction masks the email** _[verified]_ — listed examples checked — fulfills [PRIV-14](https://example.com/privacy/14)
+  - `"alice@example.com"` == "***" _[verified]_ — returned `"***"`
 
 **Evidence:** no decision · CC 1
 
@@ -66,8 +66,8 @@ _Project: `examples`_
 
 **Verified behaviors:**
 
-- **Name redaction declassifies** _[verified]_ — listed examples checked
-  - `"Alice Smith"` is "Member" not tagged [@PII] _[verified]_ — returned `"Member"`
+- **Name redaction returns a placeholder** _[verified]_ — listed examples checked
+  - `"Alice Smith"` == "Member" _[verified]_ — returned `"Member"`
 
 **Evidence:** no decision · CC 1
 
@@ -95,6 +95,7 @@ PublicProfile {
 
 - **Sanitize profile** _[verified]_ — listed examples checked
   - `User.Standard` is { DisplayName: "Member", EmailDomain: "***" } _[verified]_ — returned a value
+    - checks `result.DisplayName`, `result.EmailDomain`
 
 **Evidence:** no decision · CC 1
 

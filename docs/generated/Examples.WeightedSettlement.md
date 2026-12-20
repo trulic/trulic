@@ -11,7 +11,7 @@ _Project: `examples`_
 > The second receives the balance and absorbs the first settlement remainder.
 > This ordered remainder policy preserves the total and the settlement grid.
 
-**Evidence in this build** · source `0f83d92ff15a`
+**Evidence in this build** · source `0f7aa9f75291`
 
 - **Build:** passed
 - **Examples:** 23 passed ([Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74) 5, [Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465) 8, [ToStorage](Examples.WeightedSettlement.md#/declarations/function/546f53746f72616765) 1, [AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564) 3, [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) 6)
@@ -46,6 +46,7 @@ The exact entitlement remains available for accounting and audit.
   - `(0.0, weight: 1.0, totalWeight: 1000003.0)` == 0.0 _[verified]_ — returned a value
   - <a id="/functions/Entitlement/verify/1/row/3"></a>`(10.0, weight: 0.0, totalWeight: 3.0)` == 0.0 _[verified]_ — returned a value
   - <a id="/functions/Entitlement/verify/1/row/4"></a>`(10.0, weight: -1.0, totalWeight: 3.0)` rejects AllocationError.NegativeWeight("weight") _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Message`
   - `(10.0, weight: 1.0, totalWeight: 0.0)` rejects AllocationError.ZeroWeight _[verified]_ — rejected
 
 **Forall claims:**
@@ -98,12 +99,19 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 - **weighted settlement and final balance** _[verified]_ — listed examples checked
   - <a id="/functions/Allocate/verify/1/row/1"></a>`(10.0, firstWeight: 1.0, secondWeight: 2.0)` is { First: 3.33, Second: 6.67, ExactFirst: 10.0 / 3.0 } _[verified]_ — returned a value
+    - checks `result.First`, `result.Second`, `result.ExactFirst`
   - <a id="/functions/Allocate/verify/1/row/2"></a>`(0.01, firstWeight: 1.0, secondWeight: 1.0)` is { First: 0.0, Second: 0.01, ExactFirst: 0.005 } _[verified]_ — returned a value
+    - checks `result.First`, `result.Second`, `result.ExactFirst`
   - `(0.0, firstWeight: 1.0, secondWeight: 1.0)` is { First: 0.0, Second: 0.0, ExactFirst: 0.0 } _[verified]_ — returned a value
+    - checks `result.First`, `result.Second`, `result.ExactFirst`
   - <a id="/functions/Allocate/verify/1/row/4"></a>`(10.0, firstWeight: 0.0, secondWeight: 1.0)` is { First: 0.0, Second: 10.0, ExactFirst: 0.0 } _[verified]_ — returned a value
+    - checks `result.First`, `result.Second`, `result.ExactFirst`
   - <a id="/functions/Allocate/verify/1/row/5"></a>`(10.0, firstWeight: 1.0, secondWeight: 0.0)` is { First: 10.0, Second: 0.0, ExactFirst: 10.0 } _[verified]_ — returned a value
+    - checks `result.First`, `result.Second`, `result.ExactFirst`
   - <a id="/functions/Allocate/verify/1/row/6"></a>`(10.0, firstWeight: -1.0, secondWeight: 2.0)` rejects AllocationError.NegativeWeight("1st") _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Message`
   - `(10.0, firstWeight: 1.0, secondWeight: -1.0)` rejects AllocationError.NegativeWeight("2nd") _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Message`
   - <a id="/functions/Allocate/verify/1/row/8"></a>`(10.0, firstWeight: 0.0, secondWeight: 0.0)` rejects AllocationError.ZeroWeight _[verified]_ — rejected
 
 **Forall claims:**
@@ -175,7 +183,9 @@ Storage conversion checks the representation after the domain has settled its am
 
 - **storage boundary** _[verified]_ — listed examples checked
   - <a id="/functions/AllocateStored/verify/1/row/1"></a>`AllocationRequest { Total: 10.0, FirstWeight: 0.1, SecondWeight: 0.2 }` is { First: 3.33, Second: 6.67, ExactFirst: 10.0 / 3.0 } _[verified]_ — returned a value
+    - checks `result.First`, `result.Second`, `result.ExactFirst`
   - <a id="/functions/AllocateStored/verify/1/row/2"></a>`AllocationRequest { Total: 10.0, FirstWeight: -1.0, SecondWeight: 2.0 }` rejects AllocationError.NegativeWeight("1st") _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Message`
   - <a id="/functions/AllocateStored/verify/1/row/3"></a>`AllocationRequest { Total: 10.0, FirstWeight: 0.0, SecondWeight: 0.0 }` rejects AllocationError.ZeroWeight _[verified]_ — rejected
 
 **Evidence:** no decision · CC 1

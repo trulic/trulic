@@ -16,7 +16,7 @@ _Project: `examples`_
 > Examples.Core's Billable trait, so Core's trait-typed functions accept
 > it directly.
 
-**Evidence in this build** · source `0f83d92ff15a`
+**Evidence in this build** · source `0f7aa9f75291`
 
 - **Build:** passed
 - **Examples:** 6 passed ([DiscountedTotal](Examples.EventsAndProjections.md#/declarations/function/446973636f756e746564546f74616c) 1, [SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) 2, [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 1, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 2)
@@ -66,6 +66,7 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 - **Submit emits OrderSubmitted** _[verified]_ — listed examples checked
   - <a id="/functions/SubmitOrder/verify/1/row/1"></a>`(Order.Draft, Moment: "2026-01-20T12:00:00Z")` == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }] _[verified]_ — returned a value
+    - checks `result.Id`, `result.CustomerId`, `result.Status`, `result.Total`, `events` (count, order and cases), `events[0].OrderId`, `events[0].CustomerId`, `events[0].At`
 - **Submitting an order that is not a draft is refused** _[verified]_ — listed examples checked
   - <a id="/functions/SubmitOrder/verify/2/row/1"></a>`(Order.Submitted, Moment: "2026-01-20T12:00:00Z")` rejects OrderError.InvalidStateTransition _[verified]_ — rejected
 
@@ -181,6 +182,7 @@ Total: 120.00
 
 - **counts submissions and accumulates payments** _[verified]_ — listed examples checked
   - <a id="/shapes/CustomerDashboard/verify/1/row/1"></a>`[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 } _(demonstrated sequence)_ _[verified]_ — execution unknown
+    - checks `result.OrdersSubmitted`, `result.TotalPaid`
 
 **Evidence:**
 
@@ -227,6 +229,7 @@ Total: 120.00
 
 - **accumulates captures made after submission** _[verified]_ — listed examples checked
   - <a id="/shapes/PaymentLedger/verify/1/row/1"></a>`[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]` is { Received: 12.50 } _(demonstrated sequence)_ _[verified]_ — execution unknown
+    - checks `result.Received`
 - **a capture before submission aborts the replay; the later submission never rescues it** _[verified]_ — listed examples checked
   - <a id="/shapes/PaymentLedger/verify/2/row/1"></a>`[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission _(demonstrated sequence)_ _[verified]_ — execution unknown
 

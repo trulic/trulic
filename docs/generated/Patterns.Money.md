@@ -13,7 +13,7 @@ _Project: `patterns`_
 > marked DECISION below. The verification travels with the source, so
 > your own build discharges it from the moment of copy.
 
-**Evidence in this build** · source `0f83d92ff15a`
+**Evidence in this build** · source `0f7aa9f75291`
 
 - **Build:** passed
 - **Examples:** 32 passed ([Add](Patterns.Money.md#/declarations/function/416464) 2, [Subtract](Patterns.Money.md#/declarations/function/5375627472616374) 2, [Multiply](Patterns.Money.md#/declarations/function/4d756c7469706c79) 1, [LessThan](Patterns.Money.md#/declarations/function/4c6573735468616e) 3, [GreaterThan](Patterns.Money.md#/declarations/function/477265617465725468616e) 3, [Allocate](Patterns.Money.md#/declarations/function/416c6c6f63617465) 9, [AllocateEvenly](Patterns.Money.md#/declarations/function/416c6c6f636174654576656e6c79) 3, [AllocationDrift](Patterns.Money.md#/declarations/function/416c6c6f636174696f6e4472696674) 9)
@@ -47,8 +47,10 @@ MoneyValue {
 
 - **same currency adds** _[verified]_ — listed examples checked
   - <a id="/functions/Add/verify/1/row/1"></a>`(a: MoneyValue.TenUsd, b: MoneyValue.TenUsd)` is { Amount: 20.00, Currency: "USD" } _[verified]_ — returned a value
+    - checks `result.Amount`, `result.Currency`
 - **different currency rejects** _[verified]_ — listed examples checked
   - <a id="/functions/Add/verify/2/row/1"></a>`(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Expected`, `rejection.Actual`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -81,8 +83,10 @@ MoneyValue {
 
 - **subtraction may go negative (signed amounts)** _[verified]_ — listed examples checked
   - <a id="/functions/Subtract/verify/1/row/1"></a>`(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)` is { Amount: -12.50, Currency: "USD" } _[verified]_ — returned a value
+    - checks `result.Amount`, `result.Currency`
 - **different currency rejects** _[verified]_ — listed examples checked
   - <a id="/functions/Subtract/verify/2/row/1"></a>`(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Expected`, `rejection.Actual`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -110,6 +114,7 @@ MoneyValue {
 
 - **scaling by a negative factor flips the sign** _[verified]_ — listed examples checked
   - `(MoneyValue.TenUsd, -2.0)` is { Amount: -20.00, Currency: "USD" } _[verified]_ — returned a value
+    - checks `result.Amount`, `result.Currency`
 
 **Evidence:** no decision · CC 1
 
@@ -134,6 +139,7 @@ MoneyValue {
   - <a id="/functions/LessThan/verify/1/row/2"></a>`(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })` == false _[verified]_ — returned a value
 - **different currency rejects** _[verified]_ — listed examples checked
   - <a id="/functions/LessThan/verify/2/row/1"></a>`(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Expected`, `rejection.Actual`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -163,6 +169,7 @@ MoneyValue {
   - <a id="/functions/GreaterThan/verify/1/row/2"></a>`(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })` == false _[verified]_ — returned a value
 - **different currency rejects** _[verified]_ — listed examples checked
   - <a id="/functions/GreaterThan/verify/2/row/1"></a>`(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" } _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Expected`, `rejection.Actual`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -256,7 +263,9 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
   - <a id="/functions/Allocate/verify/4/row/1"></a>`(MoneyValue.TenUsd, [1.0, 0.0])` == [MoneyValue { Amount: 10.00, Currency: "USD" }, MoneyValue { Amount: 0.00, Currency: "USD" }] _[verified]_ — returned a value
 - **unusable weights reject** _[verified]_ — listed examples checked
   - <a id="/functions/Allocate/verify/5/row/1"></a>`(MoneyValue.TenUsd, [-1.0, 2.0])` rejects AllocationError.InvalidWeights("negative weight") _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Reason`
   - <a id="/functions/Allocate/verify/5/row/2"></a>`(MoneyValue.TenUsd, [0.0, 0.0])` rejects AllocationError.InvalidWeights("weights sum to zero") _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Reason`
 - **off-grid total rejects** _[verified]_ — listed examples checked
   - <a id="/functions/Allocate/verify/6/row/1"></a>`(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal _[verified]_ — rejected
   - <a id="/functions/Allocate/verify/6/row/2"></a>`(MoneyValue { Amount: 0.015, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal _[verified]_ — rejected
@@ -312,6 +321,7 @@ Even N-way split: allocation with equal weights.
   - <a id="/functions/AllocateEvenly/verify/1/row/1"></a>`(MoneyValue.TenUsd, 3)` == [MoneyValue { Amount: 3.34, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }] _[verified]_ — returned a value
 - **zero parts reject** _[verified]_ — listed examples checked
   - <a id="/functions/AllocateEvenly/verify/2/row/1"></a>`(MoneyValue.TenUsd, 0)` rejects AllocationError.InvalidWeights("no parts") _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Reason`
 - **off-grid total rejects** _[verified]_ — listed examples checked
   - <a id="/functions/AllocateEvenly/verify/3/row/1"></a>`(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 1)` rejects AllocationError.OffGridTotal _[verified]_ — rejected
 
@@ -363,9 +373,11 @@ Kept in the template so the property survives every local edit.
   - <a id="/functions/AllocationDrift/verify/1/row/6"></a>`(MoneyValue.TenUsd, [0.0, 1.0])` == 0.00 _[verified]_ — returned a value
 - **unusable weights reject** _[verified]_ — listed examples checked
   - `(MoneyValue.TenUsd, [-1.0])` rejects AllocationError.InvalidWeights("negative weight") _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Reason`
 - **off-grid total rejects** _[verified]_ — listed examples checked
   - <a id="/functions/AllocationDrift/verify/3/row/1"></a>`(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal _[verified]_ — rejected
   - <a id="/functions/AllocationDrift/verify/3/row/2"></a>`(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [-1.0])` rejects AllocationError.InvalidWeights("negative weight") _[verified]_ — rejected
+    - checks `rejection` (member), `rejection.Reason`
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
