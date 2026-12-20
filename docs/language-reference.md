@@ -10777,16 +10777,25 @@ non-configurable policy:
   A rejection keeps its own field tags. A transition hides protected command
   arguments and writes to protected fields in `init` and `with`. A rejection
   or a transition result also hides each field that receives a protected
-  value. Other fields stay visible. An event that a row expects hides each
-  payload field that an emit of the function fills from a protected value,
-  directly, through a `let` or in a branch. The case, the other fields and a
-  case with no payload stay visible. When the guide hides a field of an
-  event, it also hides each expected field that no emit of the function
-  fills, such as a field of a case that the function does not emit. For
-  calls to functions that emit and for other `emit` positions, the guide
-  checks the whole function. If it receives or reads a protected value, or a
-  called function emits one, the guide hides every payload field of every
-  expected event.
+  value. Other fields stay visible. An event or a rejection that a row
+  expects hides each payload field that the function fills from a protected
+  value, directly, through a `let`, in a branch or in a `check … rejects`
+  clause. A rejection that a called function forwards follows the rule of
+  that function, with each argument in place of its parameter. A value that
+  lands at a type with checks can raise each error those checks name, so a
+  protected value there hides every payload field of those errors. A row
+  that expects such an error for a protected argument that fails the checks
+  of its parameter type hides the same fields. The case, the
+  other fields and a case with no payload stay visible. When the guide hides
+  a field of an event or a rejection, it also hides each expected field that
+  the function does not fill, such as a field of a case that the function
+  does not produce. For calls to functions that emit, for other `emit`
+  positions and for other calls that forward a rejection, the guide checks
+  the whole function. If it receives or reads a protected value, or a called
+  function puts one in its payload, the guide hides every payload field of
+  each expected event, or of each error that such a call raises. The
+  evidence of a private function hides the same fields in the rejection
+  that a run observed.
   The same rule applies to checks,
   caller quotes, search and failed builds. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
   A module constant follows the same rule, and so does a constant whose value

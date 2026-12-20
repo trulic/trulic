@@ -100,7 +100,8 @@ public static class CallerRows
                 var gave = call.Exit == CallExit.Returned && (secretResult || secrets.Results.DependsOn(decl, secretArguments))
                     || call.Result is { } result && secrets.TaggedFields.Renders(result)
                     ? DocRedaction.Placeholder
-                    : Gave(call, channels, modules, config);
+                    : Gave(call, channels, modules, config,
+                        call.Exit == CallExit.Rejected ? secrets.Results.HiddenPayload(decl, secretArguments, PayloadKind.Rejection) : null);
                 var quote = $"{name}({string.Join(", ", arguments)}) → {gave} ({via})";
                 if (!quotes.Contains(quote, StringComparer.Ordinal)) quotes.Add(quote);
             }
@@ -160,7 +161,12 @@ public static class CallerRows
         var function = at.Function ? FunctionOf(modules, row.TargetFunction) : null;
         var inputs = DocRowDisclosure.RedactedInputs(function, secrets.RedactingTagNames, at.Row);
         var tagged = secrets.TaggedFields.CollectRedacted(at.Row, DocRowDisclosure.ProtectedArguments(at.Row, at.TransitionRows, at.Module, secrets.RedactingTagNames));
-        var redacted = DocRowDisclosure.AddShownRedactions(at.Row, tagged, inputs, secrets.Results.HidesExpectation(function, at.Row));
+        var redacted = DocRowDisclosure.AddPayloadRedactions(
+            at.Row.Expectation,
+            secrets.Results.HiddenPayload(function, at.Row, PayloadKind.Event),
+            secrets.Results.HiddenPayload(function, at.Row, PayloadKind.Rejection),
+            at.Module.Analysis,
+            DocRowDisclosure.AddShownRedactions(at.Row, tagged, inputs, secrets.Results.HidesExpectation(function, at.Row)));
         var owner = at.Function ? VerifyRowOwner.Function : at.TransitionRows ? VerifyRowOwner.Transitions : VerifyRowOwner.TypeAlias;
         return TryFormatVerifyRow(at.Module, at.Row, owner, redacted)
             ?? FormatVerifyRowFallback(at.Module, at.Row, owner, redacted);
@@ -256,20 +262,20 @@ public static class CallerRows
     }
 
     private static string Gave(CallRecord call, IReadOnlyList<RejectionKind> channels, IReadOnlyList<ParsedModule> modules,
-        Trulic.Compiler.Config.TrulicProjectConfig? config)
+        Trulic.Compiler.Config.TrulicProjectConfig? config, TaintAnalyzer.HiddenPayloadFields? hidden)
     {
         var result = call.Result ?? Trulic.Runtime.Internal.TrulicRender.Absent;
         return call.Exit switch
         {
             CallExit.Returned => result,
-            CallExit.Rejected => "rejects " + QualifiedRejection(result, call.RejectionType, channels, modules, config),
+            CallExit.Rejected => "rejects " + QualifiedRejection(result, call.RejectionType, channels, modules, config, hidden),
             _ => "throws " + result,
         };
     }
 
     private static string QualifiedRejection(
         string rendered, string? runtimeType, IReadOnlyList<RejectionKind> channels, IReadOnlyList<ParsedModule> modules,
-        Trulic.Compiler.Config.TrulicProjectConfig? config)
+        Trulic.Compiler.Config.TrulicProjectConfig? config, TaintAnalyzer.HiddenPayloadFields? hidden)
     {
         var paren = rendered.IndexOf('(', StringComparison.Ordinal);
         var brace = rendered.IndexOf(" {", StringComparison.Ordinal);
@@ -284,7 +290,63 @@ public static class CallerRows
             if (candidates.Count == 1) selected = candidates[0];
         }
         if (runtimeType is not null && selected?.Variant.Fields.Count == 0) payload = "";
+        if (hidden is not null && payload.Length > 0) payload = HidePayload(payload, selected, hidden);
         return (selected?.Spelling ?? kind) + payload;
+    }
+
+    /// <summary><paramref name="payload"/>, a rejection's payload as the runtime renders it (<c>(value)</c> or
+    /// <c> { Name: value, … }</c>), with each field <paramref name="hidden"/> hides replaced. A payload this cannot split
+    /// into its fields, or of a case it cannot name, is hidden whole.</summary>
+    private static string HidePayload(string payload, RejectionKind? kind, TaintAnalyzer.HiddenPayloadFields hidden)
+    {
+        var caseKey = kind is null ? null : TaintAnalyzer.PayloadCaseKey(kind.Group, kind.Variant.Name);
+        bool Hides(string? field) => caseKey is null || hidden.Hides(caseKey, field);
+        if (payload.StartsWith('('))
+            return Hides(kind?.Variant.Fields.Count == 1 ? kind.Variant.Fields[0].Name : null)
+                ? $"({DocRedaction.Placeholder})"
+                : payload;
+        var whole = $" {{ {DocRedaction.Placeholder} }}";
+        var body = payload.Trim();
+        if (!body.StartsWith('{') || !body.EndsWith('}'))
+            return whole;
+        var fields = new List<string>();
+        foreach (var part in TopLevelParts(body[1..^1]))
+        {
+            var colon = part.IndexOf(": ", StringComparison.Ordinal);
+            if (colon <= 0) return whole;
+            var name = part[..colon];
+            fields.Add(Hides(name) ? $"{name}: {DocRedaction.Placeholder}" : part);
+        }
+        return $" {{ {string.Join(", ", fields)} }}";
+    }
+
+    /// <summary>The comma-separated parts of <paramref name="text"/> outside string literals and brackets, trimmed.</summary>
+    private static List<string> TopLevelParts(string text)
+    {
+        var parts = new List<string>();
+        var (depth, start, quoted) = (0, 0, false);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (quoted)
+            {
+                if (c == '\\') i++;
+                else if (c == '"') quoted = false;
+                continue;
+            }
+            switch (c)
+            {
+                case '"': quoted = true; break;
+                case '(' or '[' or '{': depth++; break;
+                case ')' or ']' or '}': depth--; break;
+                case ',' when depth == 0:
+                    parts.Add(text[start..i].Trim());
+                    start = i + 1;
+                    break;
+            }
+        }
+        parts.Add(text[start..].Trim());
+        return parts;
     }
 
     private static BoundFunctionDecl? FunctionOf(IReadOnlyList<BoundModule> modules, string fqn)
