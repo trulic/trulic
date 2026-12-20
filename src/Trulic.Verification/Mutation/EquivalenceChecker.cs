@@ -1,10 +1,14 @@
+using System.Numerics;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CoreIr.Evaluation;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Runtime;
 using Trulic.Verification.Smt;
 using Policy = Trulic.Verification.MutationPolicy;
 
@@ -311,11 +315,11 @@ internal sealed class EquivalenceChecker(
             ? pair.OriginalHir.Analysis.BaseTypeName(boundType)
             : pair.OriginalHir.Analysis.BaseTypeName(parameter.Type.Spelling);
         if (baseType != "Decimal") return null;
-        foreach (var literal in pair.Literals)
+        foreach (var number in pair.Seeds.Numbers)
         {
-            if (literal.Kind != LiteralKind.Decimal
-                || !decimal.TryParse(literal.Value, System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.InvariantCulture, out var boundary)) continue;
+            decimal boundary;
+            try { boundary = number.ToDecimalExact(); }
+            catch (Exception failed) when (failed is InvalidOperationException or OverflowException) { continue; }
             foreach (var value in new[] { boundary - 0.1m, boundary + 0.1m })
             {
                 if (!ConjectureSampler.AdmitsEquivalenceInput(pair.Original, parameter.Type, value, pair.OriginalHir)) continue;
@@ -382,28 +386,30 @@ internal sealed class EquivalenceChecker(
             }
             var leftProjection = Project(leftAlias);
             var rightProjection = Project(rightAlias);
-            var aliasLiterals = leftProjection.Checks.SelectMany(check => Walk(check.Condition))
-                .Concat(rightProjection.Checks.SelectMany(check => Walk(check.Condition))).ToArray();
-            return (new Pair(leftProjection, rightProjection, originalHir, candidateHir, aliasLiterals,
+            var leftProtects = Protection(originalHir, originalScope);
+            var rightProtects = Protection(candidateHir, candidateScope);
+            var aliasSeeds = Seeds(leftProjection.Checks.Select(check => (originalHir, (BoundNode)check.Condition, leftProtects))
+                .Concat(rightProjection.Checks.Select(check => (candidateHir, (BoundNode)check.Condition, rightProtects))));
+            return (new Pair(leftProjection, rightProjection, originalHir, candidateHir, aliasSeeds,
                 AliasOwner: name), false);
         }
         var left = originalHir.Declaration<BoundFunctionDecl>(name);
         var right = candidateHir.Declaration<BoundFunctionDecl>(name);
         if (left is null || right is null || left.Kind != FunctionKind.Pure || right.Kind != FunctionKind.Pure
             || left.Body is null || right.Body is null || left.Parameters.Length == 0) return (null, false);
-        var literals = Literals(originalHir, originalScope, variant.TargetFqn)
-            .Concat(Literals(candidateHir, candidateScope, variant.TargetFqn)).ToArray();
-        return (new Pair(left, right, originalHir, candidateHir, literals, AliasOwner: null), false);
+        var seeds = Seeds(Reached(originalHir, originalScope, variant.TargetFqn)
+            .Concat(Reached(candidateHir, candidateScope, variant.TargetFqn)));
+        return (new Pair(left, right, originalHir, candidateHir, seeds, AliasOwner: null), false);
     }
 
     private EquivalenceAssessment Sample(Pair pair, CancellationToken cancellationToken) =>
         _sampleOverride?.Invoke()
         ?? ConjectureSampler.SampleEquivalence(pair.Original, pair.Candidate, pair.OriginalHir, pair.CandidateHir,
-            pair.Literals, (ulong)Policy.EquivalenceSampling.Seed, (int)Policy.EquivalenceSampling.Cases, cancellationToken,
+            pair.Seeds, (ulong)Policy.EquivalenceSampling.Seed, (int)Policy.EquivalenceSampling.Cases, cancellationToken,
             aliasOwner: pair.AliasOwner);
 
     private sealed record Pair(BoundFunctionDecl Original, BoundFunctionDecl Candidate, BoundModule OriginalHir,
-        BoundModule CandidateHir, IReadOnlyList<BoundLiteral> Literals, string? AliasOwner);
+        BoundModule CandidateHir, EquivalenceSeeds Seeds, string? AliasOwner);
 
     internal static ParsedModule[] ImportClosureOf(ParsedModule root, IReadOnlyList<ParsedModule> allModules)
     {
@@ -429,8 +435,12 @@ internal sealed class EquivalenceChecker(
         return allModules.Where(m => closureNames.Contains(m.Name)).ToArray();
     }
 
-    private static IEnumerable<BoundLiteral> Literals(BoundModule rootHir, ParsedModule[] modules, string target)
+    /// <summary>The checks and bodies of each function that <paramref name="target"/> reaches, each with the module
+    /// that binds it.</summary>
+    private static IEnumerable<(BoundModule Hir, BoundNode Root, Func<BoundDeclarationSymbol, bool> Protects)> Reached(
+        BoundModule rootHir, ParsedModule[] modules, string target)
     {
+        var protects = Protection(rootHir, modules);
         var graph = CallGraph.Build(modules);
         var reached = new HashSet<string>(StringComparer.Ordinal);
         void Visit(string name)
@@ -441,23 +451,62 @@ internal sealed class EquivalenceChecker(
         Visit(target);
         foreach (var module in modules.OrderBy(module => module.Name, StringComparer.Ordinal))
         {
-            var hir = string.Equals(module.Name, rootHir.Name, StringComparison.Ordinal)
-                ? rootHir
-                : rootHir.Declaring(module);
+            var hir = Bound(rootHir, module);
             foreach (var function in hir.DeclarationsOf<BoundFunctionDecl>())
             {
                 if (!reached.Contains(hir.Name + "." + function.Name)) continue;
                 foreach (var check in function.Checks)
                 {
-                    foreach (var literal in Walk(check.Condition)) yield return literal;
-                    foreach (var literal in Walk(check.Rejects)) yield return literal;
+                    yield return (hir, check.Condition, protects);
+                    yield return (hir, check.Rejects, protects);
                 }
                 if (function.Body is { } body)
-                    foreach (var literal in Walk(body)) yield return literal;
+                    yield return (hir, body, protects);
             }
         }
     }
 
-    private static IEnumerable<BoundLiteral> Walk(BoundNode node) =>
-        HirWalk.DescendantsAndSelf(node).OfType<BoundLiteral>();
+    private static BoundModule Bound(BoundModule rootHir, ParsedModule module) =>
+        string.Equals(module.Name, rootHir.Name, StringComparison.Ordinal) ? rootHir : rootHir.Declaring(module);
+
+    /// <summary>Whether a constant of the scope holds a protected value (§9.6). A seed would show that value as a
+    /// sampled input, so the seeds leave it out. The analysis runs when the seeds first read a constant.</summary>
+    private static Func<BoundDeclarationSymbol, bool> Protection(BoundModule rootHir, ParsedModule[] modules)
+    {
+        var results = new Lazy<TaintAnalyzer.ProtectedResults>(() =>
+            new DocRedaction([.. modules.Select(module => Bound(rootHir, module))]).Results);
+        return constant => results.Value.Contains(constant);
+    }
+
+    /// <summary>The seeds that <paramref name="roots"/> name. A constant counts by the value that the module which
+    /// reads it establishes, so a named threshold seeds the sample as its literal would.</summary>
+    private static EquivalenceSeeds Seeds(
+        IEnumerable<(BoundModule Hir, BoundNode Root, Func<BoundDeclarationSymbol, bool> Protects)> roots)
+    {
+        var texts = new List<string>();
+        var numbers = new List<Rational>();
+        foreach (var (hir, root, protects) in roots)
+        foreach (var node in HirWalk.DescendantsAndSelf(root))
+        {
+            if (node is BoundLiteral { Kind: LiteralKind.String } text)
+                texts.Add(text.Value);
+            else if (node is BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal } literal)
+                numbers.Add(Rational.ParseExact(literal.Value));
+            else if (node is BoundConstReference { Symbol: BoundDeclarationSymbol constant } && !protects(constant)
+                     && hir.TryConstantValue(constant, out var value) && Number(value) is { } number)
+                numbers.Add(number);
+        }
+        return new EquivalenceSeeds(texts, numbers.Distinct().ToArray());
+    }
+
+    private static Rational? Number(object? value) => value switch
+    {
+        EvaluatedAlias alias => Number(alias.Value),
+        long whole => whole,
+        int whole => (long)whole,
+        BigInteger whole => new Rational(whole),
+        decimal number => number,
+        Rational number => number,
+        _ => null,
+    };
 }

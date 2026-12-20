@@ -72,7 +72,7 @@ public class SampledEquivalenceTests
         var hir = HirBinder.Bind(module, [module]);
         var function = Assert.Single(hir.DeclarationsOf<BoundFunctionDecl>());
 
-        var result = ConjectureSampler.SampleEquivalence(function, function, hir, hir, [], 1285, 10,
+        var result = ConjectureSampler.SampleEquivalence(function, function, hir, hir, EquivalenceSeeds.None, 1285, 10,
             default, () => throw new InvalidOperationException("seeded sampler failure"));
 
         Assert.Equal((1, 0, 0, 1), (result.Sampling!.Attempted, result.Sampling.Compared,

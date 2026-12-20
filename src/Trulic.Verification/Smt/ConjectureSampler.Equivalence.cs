@@ -14,6 +14,13 @@ using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification.Smt;
 
+/// <summary>The values that a compared pair names, which the equivalence sample tries before its random draws: each
+/// text literal, and each exact number that a literal states or a referenced constant holds.</summary>
+internal sealed record EquivalenceSeeds(IReadOnlyList<string> Texts, IReadOnlyList<Trulic.Runtime.Rational> Numbers)
+{
+    internal static readonly EquivalenceSeeds None = new([], []);
+}
+
 public sealed partial class ConjectureSampler
 {
     private sealed record FiniteGen(IReadOnlyList<object> Values, IReadOnlyList<BoundCheck> Checks, bool FillStrings = false) : ValueGen;
@@ -30,10 +37,9 @@ public sealed partial class ConjectureSampler
         _ => Show(value),
     };
 
-    private static object[] StringBoundaries(IReadOnlyList<BoundLiteral> literals)
+    private static object[] StringBoundaries(EquivalenceSeeds seeds)
     {
-        var values = literals.Where(literal => literal.Kind == LiteralKind.String)
-            .Select(literal => literal.Value).Append("").Distinct(StringComparer.Ordinal)
+        var values = seeds.Texts.Append("").Distinct(StringComparer.Ordinal)
             .OrderBy(value => value, StringComparer.Ordinal).ToList();
         var unseen = "__trulic_unseen";
         while (values.Contains(unseen, StringComparer.Ordinal)) unseen += "_";
@@ -42,13 +48,12 @@ public sealed partial class ConjectureSampler
     }
 
     private static List<object> EquivalenceBoundaries(string type, IReadOnlyList<BoundCheck> checks,
-        IReadOnlyList<BoundLiteral>? literals)
+        EquivalenceSeeds? seeds)
     {
         var values = BoundariesFor(type, checks).ToList();
-        if (literals is null || !Generators.TryGetValue(type, out var generator)) return values;
-        foreach (var literal in literals.Where(literal => literal.Kind is LiteralKind.Integer or LiteralKind.Decimal))
+        if (seeds is null || !Generators.TryGetValue(type, out var generator)) return values;
+        foreach (var number in seeds.Numbers)
         {
-            var number = Trulic.Runtime.Rational.ParseExact(literal.Value);
             foreach (var signed in new[] { number, -number })
             foreach (var offset in new[] { -1, 0, 1 })
             {
@@ -98,7 +103,7 @@ public sealed partial class ConjectureSampler
 
     internal static EquivalenceAssessment SampleEquivalence(
         BoundFunctionDecl original, BoundFunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
-        IReadOnlyList<BoundLiteral> literals, ulong seed, int count, CancellationToken cancellationToken,
+        EquivalenceSeeds seeds, ulong seed, int count, CancellationToken cancellationToken,
         Action? sampleStarted = null, string? aliasOwner = null)
     {
         var attempted = 0;
@@ -130,7 +135,7 @@ public sealed partial class ConjectureSampler
             {
                 var boundType = parameter.Type.Type ?? parameter.Type.Bind(originalHir.Analysis);
                 var built = boundType is { } type
-                    ? GenFor(type, originalHir, 0, literals) : (Gen: null, WhyNot: "unresolved parameter type");
+                    ? GenFor(type, originalHir, 0, seeds) : (Gen: null, WhyNot: "unresolved parameter type");
                 if (built.Gen is null) return Refused($"equivalence sampling cannot draw `{parameter.Name}`: {built.WhyNot}");
                 generators.Add(built.Gen);
             }
@@ -243,7 +248,7 @@ public sealed partial class ConjectureSampler
                 if (!arguments.TryGetValue(parameter.Name, out var value)
                     || paramType is not { } type)
                     return new(ReplayKind.Unknown, $"no input for {parameter.Name}");
-                var generator = GenFor(type, originalHir, 0, []);
+                var generator = GenFor(type, originalHir, 0, EquivalenceSeeds.None);
                 if (generator.Gen is null)
                     return new(ReplayKind.Unknown, $"cannot validate the input type of {parameter.Name}");
                 if (!sides.Admits(generator.Gen, value))
@@ -536,7 +541,7 @@ public sealed partial class ConjectureSampler
     {
         var bound = type.Type ?? type.Bind(hir.Analysis);
         if (bound is null) return false;
-        var generator = GenFor(bound, hir, 0, []);
+        var generator = GenFor(bound, hir, 0, EquivalenceSeeds.None);
         if (generator.Gen is null) return false;
         try
         {
