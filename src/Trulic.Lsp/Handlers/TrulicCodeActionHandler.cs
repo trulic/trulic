@@ -41,9 +41,12 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     {
         var uri = request.TextDocument.Uri.ToString();
         // Every action reads this one snapshot, so each finds, plans and converts ranges on one version.
+        var sent = _workspace.LatestVersion(uri);
         var snapshot = _workspace.Snapshot(uri);
-        // A referenced project's module is read-only (ADR-0050): it offers no fix and no refactor.
-        if (snapshot is not { Source: { } parsed, IsReadOnly: false, Module: { } module })
+        // A referenced project's module is read-only (ADR-0050): it offers no fix and no refactor. A client applies an
+        // action's edit without checking its version, so an action waits until the analysis reads the client's text.
+        if (snapshot is not { Source: { } parsed, IsReadOnly: false, Module: { } module }
+            || sent is not null && snapshot.Version is not null && sent != snapshot.Version)
             return Task.FromResult<CommandOrCodeActionContainer?>(new CommandOrCodeActionContainer());
 
         var actions = new List<CommandOrCodeAction>();

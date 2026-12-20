@@ -36,6 +36,12 @@ Each editor action that drafts evidence now leaves the result as the blank
 A blank is an error, so a draft keeps the build red and earns no evidence
 until the author states the row.
 
+Each edit names the version of the text that it was planned on. VS Code
+does not check that version when it applies a code action, so the
+language server offers no action until its analysis has read the newest
+text that the client sent. An action never lands at the places of an older
+text.
+
 Rejected alternatives:
 
 - **Offer the validated row as it is.** It copies the implementation into

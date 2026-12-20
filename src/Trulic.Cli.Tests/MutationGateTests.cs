@@ -872,7 +872,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains("Whole-subject sampling compared 1000 input(s) and found no outcome difference", Flat(output), StringComparison.Ordinal);
-        Assert.DoesNotContain("add the row `(0, 1, 0) rejects BoundsError.Crossed`", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("add the row", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1472,7 +1472,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains("Whole-subject sampling compared 1000 input(s) and found no outcome difference", Flat(output), StringComparison.Ordinal);
-        Assert.DoesNotContain("add the row `(-0.1) rejects InvalidRatio", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("add the row", output, StringComparison.Ordinal);
         Assert.Equal(
             "ERR TRULIC3017 Ratio.trulic(4,9): Indistinguishable mutation variant of 'Probe.Ratio.Ratio': "
             + "drop `value >= 0.0 &&` from its check — 4 oracle row(s) ran and passed. Whole-subject sampling compared 1000 input(s) "
