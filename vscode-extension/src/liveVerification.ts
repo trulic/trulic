@@ -14,22 +14,68 @@ export type LiveDecorationState =
   | "Refused";
 
 export interface LiveDecoration {
-  EntryName: string;
-  TargetFunction: string;
-  Line: number;
-  Column: number;
-  State: LiveDecorationState;
-  ShortMessage?: string;
-  Expected?: string;
-  Actual?: string;
+  entryName: string;
+  targetFunction: string;
+  line: number;
+  column: number;
+  state: LiveDecorationState;
+  shortMessage?: string;
+  expected?: string;
+  actual?: string;
   /** #344 value-level execution trace lines for a failed row (binding
    *  values + branch path), shown in the hover. */
-  Trace?: string[];
+  trace?: string[];
 }
 
 export interface LiveDecorationsParams {
-  Uri: string;
-  Decorations: LiveDecoration[];
+  uri: string;
+  decorations: LiveDecoration[];
+}
+
+const text = (value: unknown): string | undefined =>
+  typeof value === "string" ? value : undefined;
+
+/** The payload of `trulic/liveDecorations` as the server writes it: camelCase
+ *  names, the state by name, and `null` for an absent value, which becomes
+ *  `undefined` here. An empty string stays a value. A row of another shape is left out, and a state this
+ *  client does not know reads as `Unknown`. Undefined for a payload that is
+ *  not one document's rows. */
+export function decodeLiveDecorations(raw: unknown): LiveDecorationsParams | undefined {
+  const payload = raw as { uri?: unknown; decorations?: unknown } | null;
+  if (typeof payload?.uri !== "string" || !Array.isArray(payload.decorations)) {
+    return undefined;
+  }
+  const decorations: LiveDecoration[] = [];
+  for (const item of payload.decorations as Record<string, unknown>[]) {
+    const entryName = text(item?.entryName);
+    const targetFunction = text(item?.targetFunction);
+    if (
+      entryName === undefined ||
+      targetFunction === undefined ||
+      typeof item.line !== "number" ||
+      typeof item.column !== "number"
+    ) {
+      continue;
+    }
+    const state = text(item.state);
+    const trace = Array.isArray(item.trace) && item.trace.every((line) => typeof line === "string")
+      ? (item.trace as string[])
+      : undefined;
+    decorations.push({
+      entryName,
+      targetFunction,
+      line: item.line,
+      column: item.column,
+      state: state !== undefined && (ALL_STATES as readonly string[]).includes(state)
+        ? (state as LiveDecorationState)
+        : "Unknown",
+      shortMessage: text(item.shortMessage),
+      expected: text(item.expected),
+      actual: text(item.actual),
+      trace,
+    });
+  }
+  return { uri: payload.uri, decorations };
 }
 
 export const LIVE_DECORATIONS_METHOD = "trulic/liveDecorations";
@@ -59,18 +105,35 @@ export const ALL_STATES: readonly LiveDecorationState[] = Object.keys(
   STATE_STYLES,
 ) as LiveDecorationState[];
 
+/** The 0-based editor position of a row. The server sends 1-based lines and
+ *  columns, unlike the 0-based LSP positions of `trulic/references`. */
+export function decorationPosition(row: LiveDecoration): { line: number; character: number } {
+  return { line: Math.max(0, row.line - 1), character: Math.max(0, row.column - 1) };
+}
+
 /** Stable, collision-free key for a row's expected/actual payload. Keyed by
  *  (uri, entry) so a re-render of the same row overwrites rather than leaks. */
 export function diffPayloadId(uri: string, entryName: string): string {
   return `${uri}::${entryName}`;
 }
 
+/** The two sides of a failed row's diff. Undefined unless the server sent both
+ *  values and they differ: a withheld value arrives as the same redaction
+ *  marker on both sides, and a missing side has nothing to compare. */
+export function diffPayload(
+  row: LiveDecoration,
+): { expected: string; actual: string } | undefined {
+  return row.state === "Failed" &&
+    row.expected !== undefined &&
+    row.actual !== undefined &&
+    row.expected !== row.actual
+    ? { expected: row.expected, actual: row.actual }
+    : undefined;
+}
+
 /** True when a row should offer the side-by-side failure diff. */
 export function hasDiff(row: LiveDecoration): boolean {
-  return (
-    row.State === "Failed" &&
-    (row.Expected !== undefined || row.Actual !== undefined)
-  );
+  return diffPayload(row) !== undefined;
 }
 
 /** The hover markdown for a row, plus (when it has a diff) the command-link
@@ -103,9 +166,9 @@ export function buildHoverModel(
   row: LiveDecoration,
   uri: string,
 ): HoverModel {
-  const head = row.ShortMessage
-    ? `**${row.State}** — ${row.ShortMessage}`
-    : `**${row.State}**`;
+  const head = row.shortMessage
+    ? `**${row.state}** — ${row.shortMessage}`
+    : `**${row.state}**`;
 
   // #344: the value-level execution trace renders as a fenced code block, so
   // binding values display monospaced and can never be parsed as a command
@@ -113,18 +176,18 @@ export function buildHoverModel(
   // than any backtick run in the trace, so trace content can never close the
   // block early and smuggle markdown / a command: link into a trusted hover.
   const fence =
-    row.Trace && row.Trace.length > 0 ? codeFenceFor(row.Trace) : "";
+    row.trace && row.trace.length > 0 ? codeFenceFor(row.trace) : "";
   const trace = fence
-    ? `\n\n${fence}\n${row.Trace!.join("\n")}\n${fence}`
+    ? `\n\n${fence}\n${row.trace!.join("\n")}\n${fence}`
     : "";
 
   if (!hasDiff(row)) {
     return { markdown: head + trace, isTrusted: false };
   }
 
-  const id = diffPayloadId(uri, row.EntryName);
+  const id = diffPayloadId(uri, row.entryName);
   const commandArgs = encodeURIComponent(
-    JSON.stringify([row.EntryName, id]),
+    JSON.stringify([row.entryName, id]),
   );
   const link = `\n\n[Show expected/actual diff](command:${OPEN_VERIFY_DIFF_COMMAND}?${commandArgs})`;
   return {
@@ -181,7 +244,7 @@ export function rowsForTarget(
   const rows: LiveDecoration[] = [];
   for (const list of decorationsByUri.values()) {
     for (const row of list) {
-      if (row.TargetFunction === targetFunction) rows.push(row);
+      if (row.targetFunction === targetFunction) rows.push(row);
     }
   }
   return rows;
@@ -192,7 +255,7 @@ export function obligationSummary(rows: readonly LiveDecoration[]): string {
   return rows
     .map(
       (r) =>
-        `${r.State.padEnd(11)} ${r.EntryName}${r.ShortMessage ? ` — ${r.ShortMessage}` : ""}`,
+        `${r.state.padEnd(11)} ${r.entryName}${r.shortMessage ? ` — ${r.shortMessage}` : ""}`,
     )
     .join("\n");
 }

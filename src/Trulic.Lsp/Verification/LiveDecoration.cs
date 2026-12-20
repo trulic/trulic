@@ -3,6 +3,9 @@ using Trulic.Verification;
 
 namespace Trulic.Lsp.Verification;
 
+/// <summary>The state of a live decoration. It travels by name, such as <c>"Failed"</c>, so a client does not depend
+/// on the order of the members.</summary>
+[Newtonsoft.Json.JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]
 public enum LiveDecorationState
 {
     Unknown,

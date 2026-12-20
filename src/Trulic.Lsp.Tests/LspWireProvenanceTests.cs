@@ -110,7 +110,7 @@ public class LspWireProvenanceTests
 
             Assert.Contains(
                 """
-                {"jsonrpc":"2.0","method":"trulic/liveDecorations","params":{"uri":"file:///ws/A.trulic","decorations":[{"entryName":"One_one","sourceFile":"file:///ws/A.trulic","targetFunction":"Probe.One","line":4,"column":18,"state":2,"shortMessage":null,"expected":null,"actual":null,"trace":null}]}}
+                {"jsonrpc":"2.0","method":"trulic/liveDecorations","params":{"uri":"file:///ws/A.trulic","decorations":[{"entryName":"One_one","sourceFile":"file:///ws/A.trulic","targetFunction":"Probe.One","line":4,"column":18,"state":"Verified","shortMessage":null,"expected":null,"actual":null,"trace":null}]}}
                 """.Trim(),
                 wire,
                 StringComparison.Ordinal);

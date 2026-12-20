@@ -20,27 +20,27 @@ import {
 
 function ref(over: Partial<TrulicReference> = {}): TrulicReference {
   return {
-    Uri: "file:///project/Orders.trulic",
-    Line: 11,
-    Character: 4,
-    Length: 5,
-    Usage: "TypePosition",
+    uri: "file:///project/Orders.trulic",
+    line: 11,
+    character: 4,
+    length: 5,
+    usage: "TypePosition",
     ...over,
   };
 }
 
 function response(over: Partial<TrulicReferencesResponse> = {}): TrulicReferencesResponse {
   return {
-    Name: "Money",
-    Kind: "Type",
-    Module: "Refs.Lib",
-    Container: "",
-    Definition: ref({ Usage: "Definition", Line: 2 }),
-    References: [
-      ref({ Usage: "TypePosition", Line: 5 }),
-      ref({ Usage: "TypePosition", Line: 9 }),
-      ref({ Usage: "Import", Line: 2 }),
-      ref({ Usage: "InVerify", Line: 20 }),
+    name: "Money",
+    kind: "Type",
+    module: "Refs.Lib",
+    container: "",
+    definition: ref({ usage: "Definition", line: 2 }),
+    references: [
+      ref({ usage: "TypePosition", line: 5 }),
+      ref({ usage: "TypePosition", line: 9 }),
+      ref({ usage: "Import", line: 2 }),
+      ref({ usage: "InVerify", line: 20 }),
     ],
     ...over,
   };
@@ -63,22 +63,22 @@ describe("groupReferences", () => {
 
     const total = groups.reduce((n, g) => n + g.references.length, 0);
     // definition + 4 references
-    expect(total).toBe(1 + result.References.length);
+    expect(total).toBe(1 + result.references.length);
   });
 
   it("omits empty groups", () => {
-    const groups = groupReferences(response({ References: [], Definition: null }));
+    const groups = groupReferences(response({ references: [], definition: null }));
     expect(groups).toHaveLength(0);
   });
 
   it("handles definition-less symbols (fulfills IDs)", () => {
     const groups = groupReferences(
       response({
-        Name: "SPEC-001",
-        Kind: "FulfillsId",
-        Module: "",
-        Definition: null,
-        References: [ref({ Usage: "Fulfills", Line: 4 }), ref({ Usage: "Fulfills", Line: 13 })],
+        name: "SPEC-001",
+        kind: "FulfillsId",
+        module: "",
+        definition: null,
+        references: [ref({ usage: "Fulfills", line: 4 }), ref({ usage: "Fulfills", line: 13 })],
       }),
     );
 
@@ -89,7 +89,7 @@ describe("groupReferences", () => {
 
   it("keeps unknown usage kinds visible (forward compatibility)", () => {
     const groups = groupReferences(
-      response({ References: [ref({ Usage: "SomeFutureKind" })], Definition: null }),
+      response({ references: [ref({ usage: "SomeFutureKind" })], definition: null }),
     );
 
     expect(groups).toHaveLength(1);
@@ -98,13 +98,13 @@ describe("groupReferences", () => {
 
   it("orders groups by the canonical display order", () => {
     const shuffled = response({
-      References: [
-        ref({ Usage: "Fulfills" }),
-        ref({ Usage: "TypePosition" }),
-        ref({ Usage: "Import" }),
-        ref({ Usage: "InPattern" }),
+      references: [
+        ref({ usage: "Fulfills" }),
+        ref({ usage: "TypePosition" }),
+        ref({ usage: "Import" }),
+        ref({ usage: "InPattern" }),
       ],
-      Definition: null,
+      definition: null,
     });
 
     const groups = groupReferences(shuffled);
@@ -128,13 +128,13 @@ describe("labels", () => {
 
   it("titles container-scoped symbols with their container", () => {
     const title = referencesTitle(
-      response({ Name: "Total", Container: "Order", Kind: "Field", References: [ref()] }),
+      response({ name: "Total", container: "Order", kind: "Field", references: [ref()] }),
     );
     expect(title).toBe("Order.Total (Field, Refs.Lib) — 1 reference");
   });
 
   it("labels references with file name and 1-based position", () => {
-    expect(referenceLabel(ref({ Line: 11, Character: 4 }))).toBe("Orders.trulic:12:5");
+    expect(referenceLabel(ref({ line: 11, character: 4 }))).toBe("Orders.trulic:12:5");
   });
 });
 

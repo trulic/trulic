@@ -13,21 +13,56 @@ export const FIND_REFERENCES_COMMAND = "trulic.findAllReferences";
 
 /** One reference on the wire. Positions are 0-based (LSP convention). */
 export interface TrulicReference {
-  Uri: string;
-  Line: number;
-  Character: number;
-  Length: number;
-  Usage: string;
+  uri: string;
+  line: number;
+  character: number;
+  length: number;
+  usage: string;
 }
 
 /** Response of trulic/references. */
 export interface TrulicReferencesResponse {
-  Name: string;
-  Kind: string;
-  Module: string;
-  Container: string;
-  Definition: TrulicReference | null;
-  References: TrulicReference[];
+  name: string;
+  kind: string;
+  module: string;
+  container: string;
+  definition: TrulicReference | null;
+  references: TrulicReference[];
+}
+
+function decodeReference(raw: unknown): TrulicReference | undefined {
+  const item = raw as Record<string, unknown> | null;
+  return typeof item?.uri === "string" &&
+    typeof item.line === "number" &&
+    typeof item.character === "number" &&
+    typeof item.length === "number" &&
+    typeof item.usage === "string"
+    ? { uri: item.uri, line: item.line, character: item.character, length: item.length, usage: item.usage }
+    : undefined;
+}
+
+/** The response of `trulic/references` as the server writes it, in camelCase.
+ *  Null when the server found no symbol or sent another shape; a reference of
+ *  another shape is left out. */
+export function decodeReferences(raw: unknown): TrulicReferencesResponse | null {
+  const response = raw as Record<string, unknown> | null;
+  if (
+    typeof response?.name !== "string" ||
+    typeof response.kind !== "string" ||
+    !Array.isArray(response.references)
+  ) {
+    return null;
+  }
+  return {
+    name: response.name,
+    kind: response.kind,
+    module: typeof response.module === "string" ? response.module : "",
+    container: typeof response.container === "string" ? response.container : "",
+    definition: decodeReference(response.definition) ?? null,
+    references: response.references
+      .map(decodeReference)
+      .filter((reference): reference is TrulicReference => reference !== undefined),
+  };
 }
 
 /** Human-readable group labels per usage kind, in display order. */
@@ -73,14 +108,14 @@ export interface ReferenceGroup {
 export function groupReferences(response: TrulicReferencesResponse): ReferenceGroup[] {
   const byUsage = new Map<string, TrulicReference[]>();
 
-  if (response.Definition) {
-    byUsage.set("Definition", [response.Definition]);
+  if (response.definition) {
+    byUsage.set("Definition", [response.definition]);
   }
 
-  for (const reference of response.References) {
-    const list = byUsage.get(reference.Usage) ?? [];
+  for (const reference of response.references) {
+    const list = byUsage.get(reference.usage) ?? [];
     list.push(reference);
-    byUsage.set(reference.Usage, list);
+    byUsage.set(reference.usage, list);
   }
 
   const groups: ReferenceGroup[] = [];
@@ -103,18 +138,31 @@ export function groupReferences(response: TrulicReferencesResponse): ReferenceGr
 
 /** Tree view title for a query result, e.g. "Money (Type, Refs.Lib) — 6 references". */
 export function referencesTitle(response: TrulicReferencesResponse): string {
-  const where = response.Container
-    ? `${response.Container}.${response.Name}`
-    : response.Name;
-  const count = response.References.length;
+  const where = response.container
+    ? `${response.container}.${response.name}`
+    : response.name;
+  const count = response.references.length;
   const plural = count === 1 ? "reference" : "references";
-  return `${where} (${response.Kind}, ${response.Module || "external"}) — ${count} ${plural}`;
+  return `${where} (${response.kind}, ${response.module || "external"}) — ${count} ${plural}`;
+}
+
+/** The 0-based range that opening a reference selects: the name it points at. */
+export function referenceSelection(reference: TrulicReference): {
+  line: number;
+  start: number;
+  end: number;
+} {
+  return {
+    line: reference.line,
+    start: reference.character,
+    end: reference.character + reference.length,
+  };
 }
 
 /** Short display label for one reference: "file.trulic:12:5". */
 export function referenceLabel(reference: TrulicReference): string {
-  const segments = reference.Uri.split("/");
-  const fileName = segments[segments.length - 1] || reference.Uri;
+  const segments = reference.uri.split("/");
+  const fileName = segments[segments.length - 1] || reference.uri;
   // Display 1-based positions to match editor gutters
-  return `${fileName}:${reference.Line + 1}:${reference.Character + 1}`;
+  return `${fileName}:${reference.line + 1}:${reference.character + 1}`;
 }

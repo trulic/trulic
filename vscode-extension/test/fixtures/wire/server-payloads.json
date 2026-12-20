@@ -1,0 +1,242 @@
+{
+  "sources": {
+    "file:///ws/Calc.trulic": "module Calc\n\ntag Secret propagates redacts\n\npure Double(n: Integer): Integer {\n  return n * 2\n\n  verify \"doubles\" { (2) == 4 }\n}\n\npure Id(n: @Secret Integer): Integer {\n  return n\n\n  verify \"secret\" { (987654) == 987654 }\n}\n",
+    "file:///ws/Bill.trulic": "module Bill\n\nimport Calc { Double }\n\npure Quadruple(n: Integer): Integer {\n  return Double(Double(n))\n\n  verify \"quadruples\" { (1) == 4 }\n}\n"
+  },
+  "liveDecorations": {
+    "verified": {
+      "uri": "file:///ws/Calc.trulic",
+      "decorations": [
+        {
+          "entryName": "Double_doubles",
+          "sourceFile": "file:///ws/Calc.trulic",
+          "targetFunction": "Calc.Double",
+          "line": 8,
+          "column": 22,
+          "state": "Verified",
+          "shortMessage": null,
+          "expected": null,
+          "actual": null,
+          "trace": null
+        },
+        {
+          "entryName": "Id_secret",
+          "sourceFile": "file:///ws/Calc.trulic",
+          "targetFunction": "Calc.Id",
+          "line": 14,
+          "column": 21,
+          "state": "Verified",
+          "shortMessage": null,
+          "expected": null,
+          "actual": null,
+          "trace": null
+        }
+      ]
+    },
+    "failed": {
+      "uri": "file:///ws/Calc.trulic",
+      "decorations": [
+        {
+          "entryName": "Double_doubles",
+          "sourceFile": "file:///ws/Calc.trulic",
+          "targetFunction": "Calc.Double",
+          "line": 8,
+          "column": 22,
+          "state": "Failed",
+          "shortMessage": "Double \"doubles\" row 1 (n = 2)",
+          "expected": "5",
+          "actual": "4",
+          "trace": null
+        },
+        {
+          "entryName": "Id_secret",
+          "sourceFile": "file:///ws/Calc.trulic",
+          "targetFunction": "Calc.Id",
+          "line": 14,
+          "column": 21,
+          "state": "Verified",
+          "shortMessage": null,
+          "expected": null,
+          "actual": null,
+          "trace": null
+        }
+      ]
+    },
+    "repaired": {
+      "uri": "file:///ws/Calc.trulic",
+      "decorations": [
+        {
+          "entryName": "Double_doubles",
+          "sourceFile": "file:///ws/Calc.trulic",
+          "targetFunction": "Calc.Double",
+          "line": 8,
+          "column": 22,
+          "state": "Verified",
+          "shortMessage": null,
+          "expected": null,
+          "actual": null,
+          "trace": null
+        },
+        {
+          "entryName": "Id_secret",
+          "sourceFile": "file:///ws/Calc.trulic",
+          "targetFunction": "Calc.Id",
+          "line": 14,
+          "column": 21,
+          "state": "Verified",
+          "shortMessage": null,
+          "expected": null,
+          "actual": null,
+          "trace": null
+        }
+      ]
+    },
+    "protectedFailed": {
+      "uri": "file:///ws/Calc.trulic",
+      "decorations": [
+        {
+          "entryName": "Double_doubles",
+          "sourceFile": "file:///ws/Calc.trulic",
+          "targetFunction": "Calc.Double",
+          "line": 8,
+          "column": 22,
+          "state": "Verified",
+          "shortMessage": null,
+          "expected": null,
+          "actual": null,
+          "trace": null
+        },
+        {
+          "entryName": "Id_secret",
+          "sourceFile": "file:///ws/Calc.trulic",
+          "targetFunction": "Calc.Id",
+          "line": 14,
+          "column": 21,
+          "state": "Failed",
+          "shortMessage": "Id \"secret\" row 1 ([redacted])",
+          "expected": "[redacted]",
+          "actual": "[redacted]",
+          "trace": null
+        }
+      ]
+    },
+    "closed": {
+      "uri": "file:///ws/Calc.trulic",
+      "decorations": []
+    }
+  },
+  "everyState": {
+    "uri": "file:///ws/A.trulic",
+    "decorations": [
+      {
+        "entryName": "F_Unknown",
+        "sourceFile": "file:///ws/A.trulic",
+        "targetFunction": "M.F",
+        "line": 1,
+        "column": 5,
+        "state": "Unknown",
+        "shortMessage": null,
+        "expected": null,
+        "actual": null,
+        "trace": null
+      },
+      {
+        "entryName": "F_Running",
+        "sourceFile": "file:///ws/A.trulic",
+        "targetFunction": "M.F",
+        "line": 2,
+        "column": 5,
+        "state": "Running",
+        "shortMessage": null,
+        "expected": null,
+        "actual": null,
+        "trace": null
+      },
+      {
+        "entryName": "F_Verified",
+        "sourceFile": "file:///ws/A.trulic",
+        "targetFunction": "M.F",
+        "line": 3,
+        "column": 5,
+        "state": "Verified",
+        "shortMessage": null,
+        "expected": null,
+        "actual": null,
+        "trace": null
+      },
+      {
+        "entryName": "F_Failed",
+        "sourceFile": "file:///ws/A.trulic",
+        "targetFunction": "M.F",
+        "line": 4,
+        "column": 5,
+        "state": "Failed",
+        "shortMessage": null,
+        "expected": null,
+        "actual": null,
+        "trace": null
+      },
+      {
+        "entryName": "F_Unverified",
+        "sourceFile": "file:///ws/A.trulic",
+        "targetFunction": "M.F",
+        "line": 5,
+        "column": 5,
+        "state": "Unverified",
+        "shortMessage": null,
+        "expected": null,
+        "actual": null,
+        "trace": null
+      },
+      {
+        "entryName": "F_Refused",
+        "sourceFile": "file:///ws/A.trulic",
+        "targetFunction": "M.F",
+        "line": 6,
+        "column": 5,
+        "state": "Refused",
+        "shortMessage": null,
+        "expected": null,
+        "actual": null,
+        "trace": null
+      }
+    ]
+  },
+  "references": {
+    "name": "Double",
+    "kind": "Function",
+    "module": "Calc",
+    "container": "",
+    "definition": {
+      "uri": "file:///ws/Calc.trulic",
+      "line": 4,
+      "character": 5,
+      "length": 6,
+      "usage": "Definition"
+    },
+    "references": [
+      {
+        "uri": "file:///ws/Bill.trulic",
+        "line": 2,
+        "character": 14,
+        "length": 6,
+        "usage": "Import"
+      },
+      {
+        "uri": "file:///ws/Bill.trulic",
+        "line": 5,
+        "character": 9,
+        "length": 6,
+        "usage": "ValuePosition"
+      },
+      {
+        "uri": "file:///ws/Bill.trulic",
+        "line": 5,
+        "character": 16,
+        "length": 6,
+        "usage": "ValuePosition"
+      }
+    ]
+  },
+  "noSymbol": null
+}

@@ -36,6 +36,23 @@ internal sealed class StdioJsonRpcClient(Stream writeStream, Stream readStream)
         }
     }
 
+    /// <summary>The raw text of the first <paramref name="method"/> notification whose params satisfy
+    /// <paramref name="match"/>; the messages before it are skipped.</summary>
+    public async Task<string> WaitForNotificationAsync(string method, Func<JsonElement, bool> match, CancellationToken ct)
+    {
+        while (true)
+        {
+            using var doc = await ReadMessageAsync(ct);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("method", out var name) && name.GetString() == method
+                && !root.TryGetProperty("id", out _)
+                && root.GetProperty("params") is var parameters && match(parameters))
+            {
+                return parameters.GetRawText();
+            }
+        }
+    }
+
     private async Task WriteMessageAsync(byte[] body, CancellationToken ct)
     {
         var header = Encoding.ASCII.GetBytes($"Content-Length: {body.Length}\r\n\r\n");

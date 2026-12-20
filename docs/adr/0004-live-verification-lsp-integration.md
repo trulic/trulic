@@ -1,12 +1,22 @@
 ---
 status: accepted
 date: 2026-05-28
-amended: 2026-12-12
+amended: 2026-12-20
 ---
 
 # Live verification: LSP integration on top of the unified runtime
 
 The scheduler's resource-lifetime contract is defined by `VerificationScheduler.DisposalCompleted` and its class remarks. `SchedulerCancelledDrainTests` checks prior cancellation, admitted waiters and bounded shutdown; the shared-pool consumer waits for that same resource completion.
+
+> **Amendment 2026-12-20 (#1969, #1974).**
+> The server and the extension share one wire shape. Field names are camelCase, a
+> `trulic/liveDecorations` state travels by its name (`Unknown`, `Running`, `Verified`, `Failed`,
+> `Unverified`, `Refused`), and an absent value is `null`. A client reads a state it does not
+> know as `Unknown`. A failed row offers the diff only when it has two different values, so a
+> row with withheld values
+> ([ADR-0077](0077-a-protected-decision-protects-the-inputs-of-its-function.md)) shows no diff.
+> `trulic/references` uses the same camelCase names and 0-based positions; live decoration rows
+> use 1-based lines and columns.
 
 > **Amendment 2026-12-12 (#1649, [ADR-0049](0049-core-ir-evaluator.md)).**
 > Live mutation no longer reads the warm `IncrementalDriver`: a pure import closure runs its
