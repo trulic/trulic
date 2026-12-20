@@ -35,14 +35,16 @@ internal static class DocRowDisclosure
 {
     /// <summary><paramref name="row"/> as a page shows it: the values of the inputs <paramref name="redacted"/> lists
     /// and, with <paramref name="result"/>, the expected value hidden, the payload fields <paramref name="events"/>
-    /// names hidden in each expected event, and every value a tagged field or a protected argument holds
-    /// replaced.</summary>
+    /// and <paramref name="rejections"/> name hidden in each expected event and the expected rejection, and every
+    /// value a tagged field or a protected argument holds replaced.</summary>
     public static DisclosedRow Disclose(
-        BoundVerifyRow row, IReadOnlyCollection<int>? redacted, bool result, TaintAnalyzer.HiddenEventFields? events,
+        BoundVerifyRow row, IReadOnlyCollection<int>? redacted, bool result,
+        TaintAnalyzer.HiddenPayloadFields? events, TaintAnalyzer.HiddenPayloadFields? rejections,
         bool transitionRows, BoundModule hir, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields)
     {
         var taggedRedacted = fields.CollectRedacted(row, ProtectedArguments(row, transitionRows, hir, redactingTagNames));
         var shownRedacted = AddShownRedactions(row, taggedRedacted, redacted, result);
+        var payloadRedacted = AddPayloadRedactions(row.Expectation, events, rejections, hir.Analysis, shownRedacted);
         DisclosedValue Disclosed(BoundExpr display, BoundExpr bound) =>
             new(shownRedacted is not null && (shownRedacted.Contains(display.Syntax) || shownRedacted.Contains(HirBinder.Unwrap(display).Syntax))
                 ? null
@@ -72,7 +74,7 @@ internal static class DocRowDisclosure
             from is null ? null : DocBoundSpelling.Format(from, taggedRedacted),
             bound.Equality is { } equality ? DisclosedExpr(equality) : null,
             bound.Emits is { } emits
-                ? emits.Select(v => DocBoundSpelling.Format(v, HideEventFields(v, events, hir.Analysis, shownRedacted))).ToList()
+                ? emits.Select(v => DocBoundSpelling.Format(v, payloadRedacted)).ToList()
                 : null,
             bound.PatternItems is { } items
                 ? items.Select(item => item switch
@@ -82,52 +84,69 @@ internal static class DocRowDisclosure
                     _ => throw new InvalidOperationException("a pattern item is a field or a predicate"),
                 }).ToList()
                 : null,
-            bound.Rejects is { } rejected ? DisclosedExpr(rejected) : null,
+            bound.Rejects is { } rejected
+                ? new DisclosedValue(IsHidden(rejected, payloadRedacted) ? null : DocBoundSpelling.Format(rejected, payloadRedacted), rejected)
+                : null,
             notAllowed)
         {
             Law = bound.Law is { } law ? DisclosedExpr(law) : null,
         };
     }
 
-    /// <summary><paramref name="existing"/> with the payload values of <paramref name="emitted"/> that
-    /// <paramref name="events"/> hides. The case, the other fields and a case with no payload stay shown; an event the
-    /// page cannot read field by field is hidden whole.</summary>
-    private static HashSet<SyntaxNode>? HideEventFields(
-        BoundExpr emitted, TaintAnalyzer.HiddenEventFields? events, ModuleAnalysis analysis, HashSet<SyntaxNode>? existing)
+    private static bool IsHidden(BoundExpr value, HashSet<SyntaxNode>? hidden) =>
+        hidden is not null && (hidden.Contains(value.Syntax) || hidden.Contains(HirBinder.Unwrap(value).Syntax));
+
+    /// <summary><paramref name="existing"/> with the payload values of the expected events and the expected rejection
+    /// of <paramref name="expectation"/> that <paramref name="events"/> and <paramref name="rejections"/> hide.</summary>
+    public static HashSet<SyntaxNode>? AddPayloadRedactions(
+        BoundExpectation expectation, TaintAnalyzer.HiddenPayloadFields? events, TaintAnalyzer.HiddenPayloadFields? rejections,
+        ModuleAnalysis analysis, HashSet<SyntaxNode>? existing)
     {
-        if (events is null)
+        if (events is null && rejections is null)
             return existing;
         var combined = existing is null
             ? new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance)
             : new HashSet<SyntaxNode>(existing, RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
-        switch (HirBinder.Unwrap(emitted))
+        if (events is not null && expectation.Emits is { } emits)
+            foreach (var emitted in emits)
+                HidePayloadFields(emitted, events, analysis, combined);
+        if (rejections is not null && expectation.Rejects is { } rejected)
+            HidePayloadFields(rejected, rejections, analysis, combined);
+        return combined;
+    }
+
+    /// <summary>Adds to <paramref name="hidden"/> the payload values of <paramref name="value"/> that
+    /// <paramref name="fields"/> hides. The case, the other fields and a bare case stay shown; a value the page cannot
+    /// read field by field is hidden whole.</summary>
+    private static void HidePayloadFields(
+        BoundExpr value, TaintAnalyzer.HiddenPayloadFields fields, ModuleAnalysis analysis, HashSet<SyntaxNode> hidden)
+    {
+        switch (HirBinder.Unwrap(value))
         {
             case BoundRecord record when record.Written.CaseName is { Length: > 0 } caseName
-                && TaintAnalyzer.EventCaseKey(record.Type, caseName) is { } recordCase:
+                && TaintAnalyzer.PayloadCaseKey(record, caseName, analysis) is { } recordCase:
                 foreach (var field in record.Fields)
-                    if (events.Hides(recordCase, field.Path[0]))
-                        combined.Add(field.Value.Syntax);
+                    if (fields.Hides(recordCase, field.Path[0]))
+                        hidden.Add(field.Value.Syntax);
                 break;
             case BoundCall { Target: BoundVariantSymbol variant } call
-                when TaintAnalyzer.EventCaseKey(variant.Owner, variant.Name) is { } callCase:
+                when TaintAnalyzer.PayloadCaseKey(variant.Owner, variant.Name) is { } callCase:
                 var payload = analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name);
                 for (var i = 0; i < call.Arguments.Length; i++)
                 {
                     var argument = HirBinder.Unwrap(call.Arguments[i]);
                     var name = argument is BoundFieldInit { Path: [var label, ..] } ? label
-                        : payload is { } fields && i < fields.Count ? fields[i].Name : null;
-                    if (events.Hides(callCase, name))
-                        combined.Add(argument is BoundFieldInit named ? named.Value.Syntax : argument.Syntax);
+                        : payload is { } declared && i < declared.Count ? declared[i].Name : null;
+                    if (fields.Hides(callCase, name))
+                        hidden.Add(argument is BoundFieldInit named ? named.Value.Syntax : argument.Syntax);
                 }
                 break;
-            case var bare when BoundModule.SymbolOf(bare) is BoundVariantSymbol only
-                && analysis.VariantDomainOf(only.Owner, analysis.VariantInjectionScope())?.PayloadOf(only.Name) is { Count: 0 }:
+            case var bare when BoundModule.SymbolOf(bare) is BoundVariantSymbol:
                 break;
             default:
-                combined.Add(emitted.Syntax);
+                hidden.Add(value.Syntax);
                 break;
         }
-        return combined;
     }
 
     /// <summary>The indexes of the inputs of <paramref name="row"/>, a row of <paramref name="function"/>, that bind a

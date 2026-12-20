@@ -145,7 +145,8 @@ public static partial class DocSystemBuilder
         var shown = DocRowDisclosure.Disclose(
             row, DocRowDisclosure.RedactedInputs(function, scope.Context.Redaction.Tags, row),
             scope.Context.Redaction.Results.HidesExpectation(function, row),
-            scope.Context.Redaction.Results.HiddenEvents(function, row), transitionRows,
+            scope.Context.Redaction.Results.HiddenPayload(function, row, PayloadKind.Event),
+            scope.Context.Redaction.Results.HiddenPayload(function, row, PayloadKind.Rejection), transitionRows,
             scope.Hir, scope.Context.Redaction.Tags, scope.Context.Redaction.Fields);
 
         var inputs = shown.From is null ? shown.Inputs : [shown.Inputs[0]];
