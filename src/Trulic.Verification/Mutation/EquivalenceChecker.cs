@@ -1,6 +1,7 @@
 using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr.Evaluation;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Hir;
@@ -385,8 +386,10 @@ internal sealed class EquivalenceChecker(
             }
             var leftProjection = Project(leftAlias);
             var rightProjection = Project(rightAlias);
-            var aliasSeeds = Seeds(leftProjection.Checks.Select(check => (originalHir, (BoundNode)check.Condition))
-                .Concat(rightProjection.Checks.Select(check => (candidateHir, (BoundNode)check.Condition))));
+            var leftProtects = Protection(originalHir, originalScope);
+            var rightProtects = Protection(candidateHir, candidateScope);
+            var aliasSeeds = Seeds(leftProjection.Checks.Select(check => (originalHir, (BoundNode)check.Condition, leftProtects))
+                .Concat(rightProjection.Checks.Select(check => (candidateHir, (BoundNode)check.Condition, rightProtects))));
             return (new Pair(leftProjection, rightProjection, originalHir, candidateHir, aliasSeeds,
                 AliasOwner: name), false);
         }
@@ -434,8 +437,10 @@ internal sealed class EquivalenceChecker(
 
     /// <summary>The checks and bodies of each function that <paramref name="target"/> reaches, each with the module
     /// that binds it.</summary>
-    private static IEnumerable<(BoundModule Hir, BoundNode Root)> Reached(BoundModule rootHir, ParsedModule[] modules, string target)
+    private static IEnumerable<(BoundModule Hir, BoundNode Root, Func<BoundDeclarationSymbol, bool> Protects)> Reached(
+        BoundModule rootHir, ParsedModule[] modules, string target)
     {
+        var protects = Protection(rootHir, modules);
         var graph = CallGraph.Build(modules);
         var reached = new HashSet<string>(StringComparer.Ordinal);
         void Visit(string name)
@@ -446,37 +451,48 @@ internal sealed class EquivalenceChecker(
         Visit(target);
         foreach (var module in modules.OrderBy(module => module.Name, StringComparer.Ordinal))
         {
-            var hir = string.Equals(module.Name, rootHir.Name, StringComparison.Ordinal)
-                ? rootHir
-                : rootHir.Declaring(module);
+            var hir = Bound(rootHir, module);
             foreach (var function in hir.DeclarationsOf<BoundFunctionDecl>())
             {
                 if (!reached.Contains(hir.Name + "." + function.Name)) continue;
                 foreach (var check in function.Checks)
                 {
-                    yield return (hir, check.Condition);
-                    yield return (hir, check.Rejects);
+                    yield return (hir, check.Condition, protects);
+                    yield return (hir, check.Rejects, protects);
                 }
                 if (function.Body is { } body)
-                    yield return (hir, body);
+                    yield return (hir, body, protects);
             }
         }
     }
 
+    private static BoundModule Bound(BoundModule rootHir, ParsedModule module) =>
+        string.Equals(module.Name, rootHir.Name, StringComparison.Ordinal) ? rootHir : rootHir.Declaring(module);
+
+    /// <summary>Whether a constant of the scope holds a protected value (§9.6). A seed would show that value as a
+    /// sampled input, so the seeds leave it out. The analysis runs when the seeds first read a constant.</summary>
+    private static Func<BoundDeclarationSymbol, bool> Protection(BoundModule rootHir, ParsedModule[] modules)
+    {
+        var results = new Lazy<TaintAnalyzer.ProtectedResults>(() =>
+            new DocRedaction([.. modules.Select(module => Bound(rootHir, module))]).Results);
+        return constant => results.Value.Contains(constant);
+    }
+
     /// <summary>The seeds that <paramref name="roots"/> name. A constant counts by the value that the module which
     /// reads it establishes, so a named threshold seeds the sample as its literal would.</summary>
-    private static EquivalenceSeeds Seeds(IEnumerable<(BoundModule Hir, BoundNode Root)> roots)
+    private static EquivalenceSeeds Seeds(
+        IEnumerable<(BoundModule Hir, BoundNode Root, Func<BoundDeclarationSymbol, bool> Protects)> roots)
     {
         var texts = new List<string>();
         var numbers = new List<Rational>();
-        foreach (var (hir, root) in roots)
+        foreach (var (hir, root, protects) in roots)
         foreach (var node in HirWalk.DescendantsAndSelf(root))
         {
             if (node is BoundLiteral { Kind: LiteralKind.String } text)
                 texts.Add(text.Value);
             else if (node is BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal } literal)
                 numbers.Add(Rational.ParseExact(literal.Value));
-            else if (node is BoundConstReference { Symbol: BoundDeclarationSymbol constant }
+            else if (node is BoundConstReference { Symbol: BoundDeclarationSymbol constant } && !protects(constant)
                      && hir.TryConstantValue(constant, out var value) && Number(value) is { } number)
                 numbers.Add(number);
         }

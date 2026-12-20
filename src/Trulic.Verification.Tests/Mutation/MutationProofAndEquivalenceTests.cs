@@ -570,6 +570,54 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
+    public void Equivalence_LeavesAProtectedConstantOutOfTheSampledInputs()
+    {
+        // The constant decides nothing, so the evidence is public, and a seed from it would show its value.
+        var baseline = Baseline(
+            """
+            module Probe.MutationFloors
+
+            tag Secret propagates redacts
+
+            @Secret
+            const Cap: Integer = 4711
+
+            pure Floor(n: Integer): Integer {
+              let x = Cap
+              return n
+
+              verify "floor" {
+                (3) == 3
+              }
+            }
+            """,
+            """
+            module Probe.MutationPayout
+
+            import Probe.MutationFloors
+
+            pure Payout(n: Integer): Integer {
+              return Floor(n) > 0 ? Floor(n) : 0
+
+              verify "payout" {
+                (5) == 5
+                (-5) == 0
+              }
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var sampling = Assert.Single(runner.Run(baseline).Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationPayout.Payout" && v.Variant.Original == ">")
+            .EquivalenceAssessment!.Sampling!;
+
+        Assert.Equal(
+            ["n = 0", "n = 0", "n = 1", "n = -1", "n = 9223372036854775807", "n = -9223372036854775808",
+                "n = 10000000000", "n = -10000000000"],
+            sampling.BoundaryInputs);
+    }
+
+    [Fact]
     public void Equivalence_ThroughAnImportAlias_RunsTheAliasedModule_NotAModuleNamedAsTheAlias()
     {
         // `R.F` names `F` of the module imported as `R`. The module `R`, which
