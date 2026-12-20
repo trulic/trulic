@@ -6,10 +6,11 @@ namespace Trulic.Cli.Tests;
 
 /// <summary>
 /// An expected rejection shows each payload field that a protected value fills as <c>[redacted]</c> in every format,
-/// on a passed row and on a failed row (#1966). The value can come from a <c>reject</c>, a <c>check … rejects</c> clause
-/// or a called function that forwards its rejection, also through labels in another order. The case, the other fields,
-/// a case with no payload, and a case of another error with the same name stay shown. A private helper's evidence hides
-/// the same fields in the rejection the run observed and in the caller row it quotes, events included.
+/// on a passed row and on a failed row (#1966). The value can come from a <c>reject</c>, a <c>check … rejects</c> clause,
+/// a called function that forwards its rejection, also through labels in another order, or a value that lands at a type
+/// whose checks reject with it. The case, the other fields, a case with no payload, a case of another error with the
+/// same name, and a value built by a type with no checks stay shown. A private helper's evidence hides the same fields
+/// in the rejection the run observed and in the caller row it quotes, events included.
 /// </summary>
 [Collection("CliConsole")]
 public sealed class DocsRejectionPayloadRedactionTests : IDisposable
@@ -129,12 +130,55 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
             ("ok") == 1
           }
         }
+
+        error Size {
+          Short(Got: String)
+        }
+
+        type Token: String
+          check value.Length > 3 rejects Size.Short(value)
+
+        type Label: String
+
+        pure Land(token: @Secret String, code: String): Token
+          rejects Size.Short | Bad.Leak
+        {
+          let _label = Label(code)
+          if (code == "PUB6660004") {
+            reject Bad.Leak(code)
+          }
+          return token
+
+          verify "landing" {
+            (token: "K61", code: "x") rejects Size.Short("K61")
+            (token: "KEY6660015", code: "PUB6660004") rejects Bad.Leak("PUB6660004")
+            (token: "KEY6660016", code: "y") == "KEY6660016"
+          }
+        }
+
+        private pure Fit(raw: String): Integer
+          rejects Size.Short
+        {
+          let _fitted: Token = raw
+          return 1
+        }
+
+        pure Admit(token: @Secret String): Integer
+          rejects Size.Short
+        {
+          return Fit(token)
+
+          verify "landing in a helper" {
+            (token: "K62") rejects Size.Short("K62")
+            (token: "KEY6660017") == 1
+          }
+        }
         """;
 
     private static readonly string[] Protected =
     [
         "KEY6660001", "KEY6660002", "KEY6660004", "KEY6660006", "KEY6660007", "KEY6660008", "KEY6660011", "KEY6660013",
-        "KEY6660014",
+        "KEY6660014", "K61", "KEY6660015", "KEY6660016", "K62", "KEY6660017",
     ];
 
     public DocsRejectionPayloadRedactionTests()
@@ -172,6 +216,9 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
                 "`([redacted], \"x\")` rejects Bad.Leak([redacted]) _[verified]_",
                 "`(region: \"PUB6660002\", open: false, reference: [redacted])` rejects Block.Refused { Reference: [redacted], Region: \"PUB6660002\" } _[verified]_",
                 "`\"PUB6660003\"` rejects Bad.Leak(\"PUB6660003\") _[verified]_",
+                "`(token: [redacted], code: \"x\")` rejects Size.Short([redacted]) _[verified]_",
+                "`(token: [redacted], code: \"PUB6660004\")` rejects Bad.Leak(\"PUB6660004\") _[verified]_",
+                "`token: [redacted]` rejects Size.Short([redacted]) _[verified]_",
             ],
             markdown.Split('\n')
                 .Where(line => line.StartsWith("  - ", StringComparison.Ordinal) && line.Contains("` rejects ", StringComparison.Ordinal))
@@ -187,12 +234,19 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
                     + "(via Submit \"decision\": (region: \"PUB6660002\", open: true, reference: [redacted]) == 1 emits [Audit.Coded([redacted])])`",
             ],
             markdown.Split('\n').Where(line => line.StartsWith("- `Gate(", StringComparison.Ordinal)));
+        Assert.Equal(
+            [
+                "- `Fit([redacted]) → rejects Size.Short([redacted]) "
+                    + "(via Admit \"landing in a helper\": (token: [redacted]) rejects Size.Short([redacted]))`",
+                "- `Fit([redacted]) → 1 (via Admit \"landing in a helper\": (token: [redacted]) == 1)`",
+            ],
+            markdown.Split('\n').Where(line => line.StartsWith("- `Fit(", StringComparison.Ordinal)));
 
         foreach (var (name, text) in new[] { ("markdown", markdown), ("html", html), ("docs.json", json) })
         {
             foreach (var value in Protected)
                 Assert.False(text.Contains(value, StringComparison.Ordinal), $"{name} shows {value}");
-            foreach (var value in new[] { "PUB6660001", "PUB6660002", "PUB6660003" })
+            foreach (var value in new[] { "PUB6660001", "PUB6660002", "PUB6660003", "PUB6660004" })
                 Assert.True(text.Contains(value, StringComparison.Ordinal), $"{name} hides the public {value}");
         }
     }

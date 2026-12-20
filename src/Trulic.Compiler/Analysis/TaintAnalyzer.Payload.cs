@@ -64,14 +64,18 @@ public static partial class TaintAnalyzer
                 : record.Type,
             caseName);
 
-    /// <summary>The case <paramref name="caseName"/> of the rejection group <paramref name="group"/>; null when the
-    /// group's module is unknown.</summary>
-    internal static string? PayloadCaseKey(VariantDomain group, string caseName) => group.DeclaringModule switch
+    /// <summary>The rejection group <paramref name="group"/>; null when its module is unknown.</summary>
+    internal static string? PayloadUnionKey(VariantDomain group) => group.DeclaringModule switch
     {
         null => null,
-        VariantDomains.BuiltInModule => "|" + group.Name + "|" + caseName,
-        var module => module + "|" + group.Name + "|" + caseName,
+        VariantDomains.BuiltInModule => "|" + group.Name,
+        var module => module + "|" + group.Name,
     };
+
+    /// <summary>The case <paramref name="caseName"/> of the rejection group <paramref name="group"/>; null when the
+    /// group's module is unknown.</summary>
+    internal static string? PayloadCaseKey(VariantDomain group, string caseName) =>
+        PayloadUnionKey(group) is { } union ? union + "|" + caseName : null;
 
     private const string AnyPayload = "*";
 
@@ -124,9 +128,10 @@ public static partial class TaintAnalyzer
 
     /// <summary>Adds to <paramref name="flow"/> the rejections a call in <paramref name="function"/> forwards from a
     /// declared function whose arguments read only parameters: the callee's own flow, each parameter replaced by the
-    /// argument. Returns the keys the walk cannot read field by field: every rejection when a <c>reject</c> sits
-    /// outside the walk, each error another declared function forwards, and each built-in fault any other call can
-    /// forward.</summary>
+    /// argument. A value that lands at a type with checks can raise each error those checks name, carrying the
+    /// value. Returns the keys the walk cannot read field by field: every rejection when a <c>reject</c> sits outside
+    /// the walk, each error another declared function forwards or a landing of a value that reads a local raises, and
+    /// each built-in fault any other call can forward.</summary>
     private static List<string> ForwardedRejections(
         BoundFunctionDecl function, TaintContext ctx, List<BoundNode> roots, HashSet<SyntaxNode> reached,
         LocalScope parameters, Dictionary<string, HashSet<string>> flow, HashSet<BoundFunctionDecl> visiting)
@@ -160,12 +165,35 @@ public static partial class TaintAnalyzer
                 foreach (var error in raised)
                     keys.Add(PayloadUnionKey(error.Type ?? error.Bind(applied.Context.Analysis)) is { } union ? union + "|*" : AnyPayload);
             }
-            else if (call.Target is BoundDeclarationSymbol)
-                keys.Add(AnyPayload);
+            else if (call.Target is BoundDeclarationSymbol target)
+            {
+                // A call of a type builds a value; its checks reject where the value lands.
+                if (ctx.Analysis.FunctionIn(target.Module, target.Name) is not null)
+                    keys.Add(AnyPayload);
+            }
             else
                 foreach (var error in function.Rejects)
                     if ((error.Type ?? error.Bind(ctx.Analysis))?.Identity is BoundTypeIdentity.BuiltIn builtIn)
                         keys.Add("|" + builtIn.Name + "|*");
+        }
+        if (function.WrittenSyntax is { } written)
+        {
+            var values = new Dictionary<SyntaxNode, BoundExpr>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+            foreach (var value in nodes.OfType<BoundExpr>())
+                if (!values.ContainsKey(value.Syntax))
+                    values[value.Syntax] = value;
+            foreach (var landing in LandingSites.InFunction(written, ctx.Analysis))
+            {
+                var errors = RejectionChannels.LandingKinds(
+                        landing.Type, landing.Module, RejectionChannels.ScopeOf(landing.Declaring, ctx.Analysis))
+                    .Select(raised => PayloadUnionKey(raised.Group) is { } union ? union + "|*" : AnyPayload)
+                    .ToList();
+                if (values.TryGetValue(landing.Node, out var landed) && ReadsOnly(landed, parameters))
+                    foreach (var error in errors)
+                        Add(flow, error, InferExpressionTags(landed, function, ctx, parameters));
+                else
+                    keys.AddRange(errors);
+            }
         }
         return keys;
     }

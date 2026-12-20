@@ -10773,7 +10773,9 @@ non-configurable policy:
   expects hides each payload field that the function fills from a protected
   value, directly, through a `let`, in a branch or in a `check … rejects`
   clause. A rejection that a called function forwards follows the rule of
-  that function, with each argument in place of its parameter. The case, the
+  that function, with each argument in place of its parameter. A value that
+  lands at a type with checks can raise each error those checks name, so a
+  protected value there hides every payload field of those errors. The case, the
   other fields and a case with no payload stay visible. When the guide hides
   a field of an event or a rejection, it also hides each expected field that
   the function does not fill, such as a field of a case that the function
