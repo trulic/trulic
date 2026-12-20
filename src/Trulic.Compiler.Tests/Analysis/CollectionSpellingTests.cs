@@ -37,6 +37,10 @@ public sealed class CollectionSpellingTests
     }
 
     [Theory]
+    [InlineData("xs.reverse.any(x => x.Length > 0)", "xs.Reverse.any(x => x.Length > 0)", "reverse")]
+    [InlineData("ms.some(m => m.values.any(v => v > 0))", "ms.any(m => m.Values.any(v => v > 0))", "some,values")]
+    [InlineData("xs.flatten.Length + xs.distinct.Length", "xs.Flatten.Length + xs.Distinct.Length", "flatten,distinct")]
+    [InlineData("ms.any(m => m.keys.Length > 0)", "ms.any(m => m.Keys.Length > 0)", "keys")]
     [InlineData("orders.exists(o => o.Lines.Last == Some(1))", "orders.any(o => o.Lines.LastOrNone == Some(1))", "exists,Last")]
     [InlineData("orders.exists(o => o.Lines.some(l => l > 0))", "orders.any(o => o.Lines.any(l => l > 0))", "exists,some")]
     [InlineData("xs.some(x => x.Last == Some(1))", "xs.any(x => x.LastOrNone == Some(1))", "some,Last")]
@@ -48,10 +52,10 @@ public sealed class CollectionSpellingTests
         const string template = """
             module Test.Nested
             shape Order { Lines: List<Integer> }
-            pure Check(orders: List<Order>, xs: List<List<Integer>>): Boolean {
+            pure Check(orders: List<Order>, xs: List<List<Integer>>, ms: List<Map<String, Integer>>): Boolean {
               let a = EXPRESSION
               return a == a
-              verify "sample" { ([], [[1]]) == true }
+              verify "sample" { ([], [[1]], []) == true }
             }
             """;
         var before = template.Replace("EXPRESSION", expression, StringComparison.Ordinal);
@@ -60,8 +64,10 @@ public sealed class CollectionSpellingTests
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .OrderBy(d => d.Location.Column)
             .Select(d => d.Code == DiagnosticCodes.MemberSpelling ? d.Found : d.Code);
-        Assert.Equal(names.Split(','), errors);
-        Assert.Equal(new MemberSpellingRewriter.RewriteResult(after, 2), MemberSpellingRewriter.Rewrite(before));
+        var reports = names.Split(',');
+        Assert.Equal(reports, errors);
+        var edits = reports.Count(name => name != DiagnosticCodes.UnwrapRefused);
+        Assert.Equal(new MemberSpellingRewriter.RewriteResult(after, edits), MemberSpellingRewriter.Rewrite(before));
     }
 
     [Theory]

@@ -702,7 +702,7 @@ internal sealed partial class HirReader
 
     // Keep the receiver and callback types available for diagnostics inside a chain that needs a spelling fix.
     private static string MemberForTyping(string name, ModuleAnalysis analysis, bool called = false) =>
-        (MemberSpellings.CollectionReplacement(name) ?? MemberSpellings.CurrentOf(name)) is { } current
+        (MemberSpellings.CollectionReplacement(name) ?? (called ? MemberSpellings.CurrentOf(name) : null)) is { } current
         && (!called || !analysis.NamesAFunction([name])) ? current : name;
 
     internal BoundType? SynthesizeMember(
