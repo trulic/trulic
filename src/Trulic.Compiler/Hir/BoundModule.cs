@@ -209,8 +209,8 @@ internal sealed partial class BoundModule
             ? function.SuccessType.BindIn(Analysis, Name)
             : function.ReturnType.Type;
 
-    /// <summary>The union and the case a construction whose type is written as <c>Union.Case { … }</c> names, or null
-    /// when the written name names no case.</summary>
+    /// <summary>The union and the case a construction whose type is written as <c>Union.Case { … }</c> names, also
+    /// through an import qualifier such as <c>L.Union.Case</c>, or null when the written name names no case.</summary>
     /// <remarks>A name the analysis types as no declaration of its own, such as a bare case name a transition targets
     /// or a case of an owner its import qualifies, names a case of <paramref name="slot"/>, the union the value
     /// fills.</remarks>
@@ -226,7 +226,8 @@ internal sealed partial class BoundModule
             var owner = writtenName.Substring(0, dot);
             if (owner.EndsWith(".Variants", StringComparison.Ordinal))
                 owner = owner.Substring(0, owner.Length - ".Variants".Length);
-            union = Analysis.BindType(owner, written.TypeArgs, written.Location);
+            union = Analysis.BindType(owner, written.TypeArgs, written.Location)
+                ?? (written.TypeArgs.Count == 0 ? Analysis.BindPatternQualifier(writtenName, written.Location) : null);
         }
         if (union is null && slot is not null && Analysis.BindType(written) is null)
             union = slot;
