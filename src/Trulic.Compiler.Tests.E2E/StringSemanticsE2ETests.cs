@@ -419,7 +419,7 @@ public sealed class StringSemanticsE2ETests
     }
 
     [Fact]
-    public void Slice_ResultType_ComposesWithAStringReceiverFunction()
+    public void Slice_ResultType_ComposesWithAStringFunction()
     {
         var function = LoadFunction("""
             module Test.StrSliceChain
@@ -435,7 +435,7 @@ public sealed class StringSemanticsE2ETests
 
             pure HasCountryCode(value: Code): Boolean
             {
-              return value.slice(0, 2).IsCountryCode()
+              return IsCountryCode(value.slice(0, 2))
 
               verify "slice result composes" { ("SE355000") == true }
             }

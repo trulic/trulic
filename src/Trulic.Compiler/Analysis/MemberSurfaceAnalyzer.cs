@@ -52,7 +52,15 @@ internal static class MemberSurfaceAnalyzer
             var refusal = RefusalOf(
                 node, scope, hir, symbols, emitContext, temporalMembers,
                 builtInNamesOwnedInCSharp, importedTypesByQualifier);
-            if (refusal is null) continue;
+            if (refusal is null)
+            {
+                if (node is BoundCall { Receiver: { } argument, Target: BoundDeclarationSymbol function } call
+                    && HirBinder.Unwrap(argument).WrittenName != "self"
+                    && DeclaredCallSpelling.Diagnose(call, function, hir) is { } diagnostic
+                    && reportedMembers?.Contains(diagnostic.Location) != true)
+                    diagnostics.Add(diagnostic);
+                continue;
+            }
             var typelessLet = BoundModule.SymbolOf(receiver) is BoundLocalSymbol { Declaration: var let }
                 && receiver.Type is null && analysis.Facts.FollowsARefusedPattern(let)
                 ? let : null;

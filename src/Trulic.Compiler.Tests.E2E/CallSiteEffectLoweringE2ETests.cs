@@ -225,16 +225,10 @@ public class CallSiteEffectLoweringE2ETests
         Assert.Equal(LocationOfCall(source, call), refusal.Location);
     }
 
-    /// <summary>
-    /// A receiver call <c>n.Risky()</c> applies <c>Risky</c> to <c>n</c>, so it
-    /// is refused where <c>Risky(n)</c> is: with <c>TRULIC2141</c> in a
-    /// <c>check</c> clause and with <c>TRULIC2139</c> in a conditional
-    /// position, with the same message at the same place.
-    /// </summary>
     [Theory]
     [InlineData("\n  check CALL > 2 rejects E.Bad(\"small\")", "return n", "TRULIC2141")]
     [InlineData("", "return n > 0 ? CALL : 0", "TRULIC2139")]
-    public void AReceiverCall_IsRefusedAsTheCallItApplies(string checks, string body, string code)
+    public void RetiredCallKeepsTheEffectDiagnostic(string checks, string body, string code)
     {
         IReadOnlyList<(string Code, string Message, SourceLocation Location)> Errors(string call)
         {
@@ -253,7 +247,10 @@ public class CallSiteEffectLoweringE2ETests
 
         var applied = Errors("Risky(n)");
         Assert.True(applied.Count == 1 && applied[0].Code == code, string.Join("\n", applied));
-        Assert.Equal(applied, Errors("n.Risky()"));
+        var retired = Errors("n.Risky()");
+        Assert.Equal(applied[0], Assert.Single(retired, d => d.Code == code));
+        Assert.Single(retired, d => d.Code == "TRULIC2230");
+        Assert.Equal(2, retired.Count);
     }
 
     /// <summary>

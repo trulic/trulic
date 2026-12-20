@@ -81,7 +81,7 @@ public sealed class HirBinderTests
 
         pure Grow(n: Integer): Integer
         {
-          return n.Twice()
+          return Twice(n)
 
           verify "grows" fulfills("REQ-1") {
             (3) == 6
@@ -192,16 +192,14 @@ public sealed class HirBinderTests
     }
 
     [Fact]
-    public void ReceiverCall_ResolvesToTheFunctionWithTheReceiverFirst()
+    public void DirectCall_ResolvesToTheFunction()
     {
         var (_, module) = Bind();
         var call = Assert.IsType<BoundCall>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "Grow"))));
-        Assert.True(call.IsReceiverCall);
-        Assert.Equal("Integer", call.ReceiverType?.Name.Format());
+        Assert.False(call.IsReceiverCall);
         Assert.Equal(new BoundDeclarationSymbol("Hir.Core", "Twice"), call.Target);
-        var receiver = Assert.IsType<BoundParameterReference>(Assert.Single(call.AllArguments));
+        var receiver = Assert.IsType<BoundParameterReference>(Assert.Single(call.Arguments));
         Assert.Equal("n", receiver.Name);
-        Assert.Empty(call.Arguments);
         Assert.Equal("Integer", call.Type?.Name.Format());
     }
 
@@ -774,7 +772,7 @@ public sealed class HirBinderTests
     }
 
     [Fact]
-    public void DottedReceiverCall_InACheck_BindsItsReceiverAsATypedNodeOfItsOwn()
+    public void CallInACheck_BindsItsFieldArgument()
     {
         const string source = """
             module Hir.DottedReceiver
@@ -795,7 +793,7 @@ public sealed class HirBinderTests
             shape Name {
               Text: String
 
-              check Text.Len() > 0 rejects NameFault.Short
+              check Len(Text) > 0 rejects NameFault.Short
             }
             """;
         var (_, module) = Bind(source);
@@ -803,10 +801,9 @@ public sealed class HirBinderTests
         var call = Assert.IsType<BoundCall>(HirBinder.Unwrap(Assert.IsType<BoundBinary>(HirBinder.Unwrap(check.Condition)).Left));
 
         Assert.Equal(new BoundDeclarationSymbol("Hir.DottedReceiver", "Len"), call.Target);
-        var receiver = Assert.IsAssignableFrom<BoundReference>(call.Receiver);
+        var receiver = Assert.IsAssignableFrom<BoundReference>(HirBinder.Unwrap(Assert.Single(call.Arguments)));
         Assert.Equal(("Text", "String"), (receiver.Name, receiver.Type?.Name.Format()));
-        Assert.Equal((19, 9, 19, 13), (receiver.Location.Line, receiver.Location.Column, receiver.End!.Line, receiver.End.Column));
-        Assert.Same(receiver, Assert.IsType<BoundMemberAccess>(call.Callee).Object);
+        Assert.Equal((19, 13, 19, 17), (receiver.Location.Line, receiver.Location.Column, receiver.End!.Line, receiver.End.Column));
         Assert.Contains(receiver, module.AllNodes());
     }
 

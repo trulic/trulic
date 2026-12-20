@@ -150,6 +150,8 @@ public sealed class CollectionSpellingTests
             pure Count(xs: List<Integer>): Integer { return xs.Head() }
             """;
         Assert.Equal(new MemberSpellingRewriter.RewriteResult(source, 0), MemberSpellingRewriter.Rewrite(source));
+        Assert.Equal(new QualifierSpellingRewriter.RewriteResult(source.Replace("xs.Head()", "Head(xs)"), 1),
+            QualifierSpellingRewriter.Rewrite(source));
     }
 
     [Fact]

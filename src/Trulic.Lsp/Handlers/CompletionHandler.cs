@@ -497,17 +497,6 @@ public static class CompletionProvider
                             label, value ? CompletionItemKind.Field : CompletionItemKind.Function));
                 }
             }
-
-            foreach (var entry in symbolTable.AllFunctions)
-            {
-                if (!IntrinsicMemberCalls.IsReserved(entry.Name) &&
-                    receiverBoundType is not null &&
-                    analysis.PureReceiverTypeOf(entry) is { } parameterType &&
-                    ModuleAnalysis.SameType(parameterType, receiverBoundType))
-                {
-                    completions.Add(new CompletionItem(entry.Name, CompletionItemKind.Function, entry.ModuleName));
-                }
-            }
         }
     }
 

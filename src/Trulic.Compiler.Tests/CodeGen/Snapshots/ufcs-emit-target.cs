@@ -25,9 +25,9 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCheckCall("check:Test.UfcsEmitTarget.PositivePoint", 0) : -1;
         try
         {
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, 0, 98, global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(0, 0, 1, global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.Validate__Body(value)));
+            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, 0, 88, global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(0, 0, 1, global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.Validate__Body(value)));
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, 98, __thrown))
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, 88, __thrown))
         { throw; }
     }
     private readonly Point __value;
@@ -1074,9 +1074,9 @@ public sealed class Amount : global::System.IEquatable<Amount>, global::System.I
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCheckCall("check:Test.UfcsEmitTarget.Amount", 0) : -1;
         try
         {
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, 0, 104, global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 0, 1, global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.Positive(V)));
+            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, 0, 94, global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 0, 1, global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.Positive(V)));
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, 104, __thrown))
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, 94, __thrown))
         { throw; }
     }
 
@@ -1424,12 +1424,12 @@ public sealed class Crate : global::System.IEquatable<Crate>, global::System.ICo
                 {
                     return self.Stage switch
                     {
-                        Phase.Variants.Closed => (((__line = 124) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(self.__TransitionCopy(Stage: ((__line = 124) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
+                        Phase.Variants.Closed => (((__line = 114) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(self.__TransitionCopy(Stage: ((__line = 114) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
                         Phase.Variants.Open =>
-                            (((__line = 125) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 126) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.BigEnough(self.V)))))
+                            (((__line = 115) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 116) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.BigEnough(self.V)))))
                                 ? global::Trulic.Runtime.Result.Error<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(new global::Trulic.Runtime.TransitionRejection<Phase, CrateError>.Rejected(CrateError.Invalid("too small")))
                                 :
-                            global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(self.__TransitionCopy(Stage: ((__line = 125) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
+                            global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(self.__TransitionCopy(Stage: ((__line = 115) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
                         _ => global::Trulic.Runtime.Result.Error<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(new global::Trulic.Runtime.TransitionRejection<Phase, CrateError>.NotAllowed(self.Stage, "Seal")),
                     };
                 }
@@ -1716,7 +1716,7 @@ public sealed class Counter : global::System.IEquatable<Counter>, global::System
                         {
                             return self switch
                             {
-                                _ when (@event is global::Test.UfcsEmitTarget.Ev.Variants.Tick __m0 && __m0 is var evt) => (((__line = 154) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? self.__TransitionCopy(Total: ((__line = 154) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.Double(self.Total), global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.Double(evt.G)) : throw new global::System.InvalidOperationException())) : throw new global::System.InvalidOperationException()),
+                                _ when (@event is global::Test.UfcsEmitTarget.Ev.Variants.Tick __m0 && __m0 is var evt) => (((__line = 144) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? self.__TransitionCopy(Total: ((__line = 144) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.Double(self.Total), global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.Double(evt.G)) : throw new global::System.InvalidOperationException())) : throw new global::System.InvalidOperationException()),
                                 _ => throw new global::System.InvalidOperationException("the fact 'Tick' has no arrow from this state"),
                             };
                         }
@@ -1877,7 +1877,7 @@ public static class UfcsEmitTargetFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Point>(0, "p", p);
-            __line = 42;
+            __line = 34;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((p.X > 0) && (p.Y > 0)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -1886,10 +1886,6 @@ public static class UfcsEmitTargetFunctions
         }
     }
 
-    /// <summary>
-    /// A UFCS call from one function to a sibling. This body emits INSIDE the
-    /// functions class, where a bare call already binds, so it must stay bare.
-    /// </summary>
     public static bool StrictlyPositive(this Point p)
     {
         global::Trulic.Runtime.Internal.HostInput.Require(p, nameof(p));
@@ -1904,7 +1900,7 @@ public static class UfcsEmitTargetFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Point>(0, "p", p);
-            __line = 54;
+            __line = 44;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (Validate__Body(p) && (p.X > 1)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -1924,7 +1920,7 @@ public static class UfcsEmitTargetFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-            __line = 65;
+            __line = 55;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (n > 0));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -1945,7 +1941,7 @@ public static class UfcsEmitTargetFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-            __line = 77;
+            __line = 67;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (n > 100));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -1965,7 +1961,7 @@ public static class UfcsEmitTargetFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-            __line = 88;
+            __line = 78;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, global::Trulic.Runtime.Internal.TrulicMath.MultiplyInteger(n, 2));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

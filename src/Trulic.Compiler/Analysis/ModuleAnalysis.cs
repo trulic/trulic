@@ -2099,13 +2099,6 @@ internal sealed class ModuleAnalysis
         _ => [],
     };
 
-    /// <summary>The type that the first parameter of the pure function <paramref name="function"/> binds to here;
-    /// null for a function of another kind or with no parameter.</summary>
-    public BoundType? PureReceiverTypeOf(SymbolEntry function) =>
-        function.Syntax is FunctionDeclarationSyntax { FunctionKind: FunctionKind.Pure, Params: [{ Type: { } first }, ..] }
-            ? BindType(first)
-            : null;
-
     public IReadOnlyList<BoundTypeDeclaration> AliasDeclarationsOf(TypeReferenceSyntax type) =>
         BindType(type) is { } bound ? AliasDeclarationsOf(bound) : Array.Empty<BoundTypeDeclaration>();
 

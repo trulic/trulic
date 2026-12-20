@@ -1092,12 +1092,9 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void FunctionCheckClause_WithUfcsCall_LowersToStaticInvocation()
+    public void FunctionCheckClause_WithMigratedCall_LowersToStaticInvocation()
     {
-        // A UFCS call inside a function-level check clause lowers to the
-        // static call, as one in the body does; raw member-access syntax
-        // would not resolve against the generated static methods.
-        var output = EmitCombined("""
+        var output = EmitCombined(Trulic.Compiler.Analysis.QualifierSpellingRewriter.Rewrite("""
             module Test.Checks
 
             error E { Bad }
@@ -1113,7 +1110,7 @@ public class CSharpEmitterTests
             {
               return box.Value
             }
-            """);
+            """).Output);
 
         Assert.Contains("IsPositive__Body(box)", output);
         Assert.DoesNotContain("box.IsPositive()", output);

@@ -2272,21 +2272,11 @@ public class EmittedCodeExecutionTests
         Assert.Equal("Non-exhaustive match", inner.Message);
     }
 
-    /// <summary>
-    /// The SAME match, reached by a direct call and by the UFCS
-    /// spelling of that call. Compiling both is only half the claim — the pair
-    /// must also compute the same values, because the subject's type is
-    /// resolved after lowering, not before, and a resolution
-    /// that fires at the wrong phase can just as easily mis-unwrap an alias as
-    /// fail to unwrap it. Every function is exercised over its whole Boolean
-    /// domain and the two spellings are asserted equal input by input, so a
-    /// divergence between them fails even if both halves compile.
-    /// </summary>
     [Fact]
-    public void UfcsCallSubject_ExecutesLikeTheDirectCall_OverPlainBooleanAndAnAlias()
+    public void MatchSubject_ExecutesOverPlainBooleanAndAnAlias()
     {
         var assembly = LoadProject("""
-            module Test.UfcsSubject
+            module Test.CallSubject
 
             type Flag: Boolean
 
@@ -2323,18 +2313,6 @@ public class EmittedCodeExecutionTests
               }
             }
 
-            pure Ufcs(n: Integer): Integer
-            {
-              return match n.Positive() {
-                true => 1
-                false => 2
-              }
-
-              verify "ufcs spelling" {
-                (1) == 1
-                (0) == 2
-              }
-            }
 
             pure DirectAlias(n: Integer): Integer
             {
@@ -2349,21 +2327,9 @@ public class EmittedCodeExecutionTests
               }
             }
 
-            pure UfcsAlias(n: Integer): Integer
-            {
-              return match n.Flagged() {
-                true => 1
-                false => 2
-              }
-
-              verify "ufcs spelling over an alias" {
-                (1) == 1
-                (0) == 2
-              }
-            }
             """);
 
-        var functions = assembly.GetType("Test.UfcsSubject.UfcsSubjectFunctions");
+        var functions = assembly.GetType("Test.CallSubject.CallSubjectFunctions");
         Assert.NotNull(functions);
 
         static object Call(Type t, string name, long arg) =>
@@ -2373,9 +2339,7 @@ public class EmittedCodeExecutionTests
         {
             var expected = n > 0 ? 1L : 2L;
             Assert.Equal(expected, (long)Call(functions!, "Direct", n));
-            Assert.Equal(expected, (long)Call(functions!, "Ufcs", n));
             Assert.Equal(expected, (long)Call(functions!, "DirectAlias", n));
-            Assert.Equal(expected, (long)Call(functions!, "UfcsAlias", n));
         }
     }
 

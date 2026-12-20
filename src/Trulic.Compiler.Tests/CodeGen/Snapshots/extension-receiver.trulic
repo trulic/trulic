@@ -1,15 +1,5 @@
 module Test.ExtensionReceiver
 
-rationale {
-    The receiver axis of `FunctionSurface.EmitsAsExtensionMethod`: which first
-    parameter types make an emitted signature carry `this`. C# refuses `this` on
-    a primitive, so a function over one emits as a plain static method and a
-    UFCS call to it must be lowered; a user-declared type emits as an extension
-    method and the member-access spelling is already valid. Both dispositions
-    appear here for both non-extern kinds, plus the zero-parameter case where
-    there is no receiver at all.
-}
-
 /// A user-declared shape: eligible as an extension receiver.
 shape Reading {
     Celsius: Decimal
@@ -70,9 +60,6 @@ pure NoReceiver(): Decimal
     }
 }
 
-/// contextual over a PRIMITIVE receiver. This is the #658 cell: the callee is
-/// not pure, so purity alone would have left a UFCS call unlowered, but the
-/// emitted signature has no `this` for it to bind to.
 contextual StampCelsius(celsius: Decimal): Decimal
     using [Moment]
 {
@@ -83,8 +70,6 @@ contextual StampCelsius(celsius: Decimal): Decimal
     }
 }
 
-/// contextual over a SHAPE receiver: `this`, so the member-access spelling
-/// stays valid and needs no lowering.
 contextual StampReading(reading: Reading): Decimal
     using [Moment]
 {

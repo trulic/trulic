@@ -124,10 +124,6 @@ public static class MatchUfcsSubjectFunctions
         }
     }
 
-    /// <summary>
-    /// #602 round 14: the subject spelled as a DIRECT call. Baseline for the pair
-    /// below — the golden&apos;s value is that the two spellings emit identically.
-    /// </summary>
     public static long Direct(long n)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Direct", 0, new object?[] { n }) : -1;
@@ -136,7 +132,7 @@ public static class MatchUfcsSubjectFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-            __line = 29;
+            __line = 27;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (Positive(n) switch { true => (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!), false => (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!) }));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -145,35 +141,6 @@ public static class MatchUfcsSubjectFunctions
         }
     }
 
-    /// <summary>
-    /// The same call spelled UFCS. It parses as a call whose target is a member
-    /// access, so a resolver reading the subject BEFORE the rewrite lowers it
-    /// cannot type it — and an untyped subject re-synthesizes the <c>_ =&gt; throw</c>
-    /// fallback Roslyn refuses (CS8510). The golden pins that this body is
-    /// byte-identical to <see cref="global::Test.MatchUfcsSubject.MatchUfcsSubjectFunctions.Direct"/>&apos;s.
-    /// </summary>
-    public static long Ufcs(long n)
-    {
-        long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Ufcs", 0, new object?[] { n }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
-        {
-            global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-            __line = 47;
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (Positive(n) switch { true => (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!), false => (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!) }));
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-    }
-
-    /// <summary>
-    /// Same pair over an alias-typed return: the subject must reach its primitive
-    /// through <c>.Value</c> before the literal patterns apply, or the patterns are
-    /// applied to <see cref="global::Test.MatchUfcsSubject.Flag"/> itself (CS9135).
-    /// </summary>
     public static long DirectAlias(long n)
     {
         long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.DirectAlias", 0, new object?[] { n }) : -1;
@@ -182,7 +149,7 @@ public static class MatchUfcsSubjectFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-            __line = 63;
+            __line = 40;
             bool @__trulic_match_subject0 = (Flagged(n)).Value;
             {
                 if (@__trulic_match_subject0 is true)
@@ -190,32 +157,6 @@ public static class MatchUfcsSubjectFunctions
             }
             {
                 if (@__trulic_match_subject0 is false)
-                    return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-    }
-
-    public static long UfcsAlias(long n)
-    {
-        long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.UfcsAlias", 0, new object?[] { n }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
-        {
-            global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-            __line = 76;
-            bool @__trulic_match_subject1 = (Flagged(n)).Value;
-            {
-                if (@__trulic_match_subject1 is true)
-                    return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is false)
                     return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");

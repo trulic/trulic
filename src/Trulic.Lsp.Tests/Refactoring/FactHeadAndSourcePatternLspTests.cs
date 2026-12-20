@@ -545,7 +545,7 @@ public class FactHeadAndSourcePatternLspTests
     }
 
     [Fact]
-    public void RenameAndReferences_OnBareErrorArmOfRejectingReceiverMatch_FindsAndRenamesTheArm()
+    public void RenameAndReferences_OnBareErrorArmOfRejectingMatch_FindsAndRenamesTheArm()
     {
         const string uri = "file:///receiver-match.trulic";
         const string source = """
@@ -569,7 +569,7 @@ public class FactHeadAndSourcePatternLspTests
 
             pure Size(text: String): Integer
             {
-              return match text.Parse() {
+              return match Parse(text) {
                 Empty => 0,
                 n => n
               }

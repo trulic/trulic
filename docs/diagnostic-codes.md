@@ -238,6 +238,7 @@
 | TRULIC2215 | PatternChecksNothing |
 | TRULIC2216 | LawWithoutSubject |
 | TRULIC2217 | MissingCapabilityLabel |
+| TRULIC2230 | DeclaredMethodCall |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

@@ -1682,17 +1682,10 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void AForallClaimWithAUfcsCall_LowersAndDischarges()
+    public void AForallClaimWithNestedCalls_LowersAndDischarges()
     {
-        // `n.Double()` is UFCS sugar for `Double(n)` and parses as
-        // `CallExpr` with a `MemberAccessExpr` target. The encoder only
-        // recognises `IdentifierExpr` / `QualifiedIdentifierExpr` call
-        // targets, so unless the typed IR names the function the call
-        // reaches, with its receiver first, the claim's body would
-        // surface as Unverified even though the same call discharges
-        // fine when written in direct form.
         WriteSource("test.trulic", """
-            module Test.Ufcs
+            module Test.Nested
 
             pure Double(n: Integer): Integer
             {
@@ -1711,7 +1704,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (2) == 8
               }
               verify "quad is double-then-double" forall (n) where n >= -1000000000 && n <= 1000000000 {
-                (n) == n.Double().Double()
+                (n) == Double(Double(n))
               }
             }
             """);

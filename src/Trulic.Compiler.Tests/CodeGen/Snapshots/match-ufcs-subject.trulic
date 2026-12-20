@@ -22,8 +22,6 @@ pure Flagged(n: Integer): Flag
   }
 }
 
-/// #602 round 14: the subject spelled as a DIRECT call. Baseline for the pair
-/// below — the golden's value is that the two spellings emit identically.
 pure Direct(n: Integer): Integer
 {
   return match Positive(n) {
@@ -37,27 +35,6 @@ pure Direct(n: Integer): Integer
   }
 }
 
-/// The same call spelled UFCS. It parses as a call whose target is a member
-/// access, so a resolver reading the subject BEFORE the rewrite lowers it
-/// cannot type it — and an untyped subject re-synthesizes the `_ => throw`
-/// fallback Roslyn refuses (CS8510). The golden pins that this body is
-/// byte-identical to `Direct`'s.
-pure Ufcs(n: Integer): Integer
-{
-  return match n.Positive() {
-    true => 1
-    false => 2
-  }
-
-  verify "ufcs spelling" {
-    (1) == 1
-    (0) == 2
-  }
-}
-
-/// Same pair over an alias-typed return: the subject must reach its primitive
-/// through `.Value` before the literal patterns apply, or the patterns are
-/// applied to `Flag` itself (CS9135).
 pure DirectAlias(n: Integer): Integer
 {
   return match Flagged(n) {
@@ -66,19 +43,6 @@ pure DirectAlias(n: Integer): Integer
   }
 
   verify "direct spelling over an alias" {
-    (1) == 1
-    (0) == 2
-  }
-}
-
-pure UfcsAlias(n: Integer): Integer
-{
-  return match n.Flagged() {
-    true => 1
-    false => 2
-  }
-
-  verify "ufcs spelling over an alias" {
     (1) == 1
     (0) == 2
   }

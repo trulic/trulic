@@ -3,17 +3,15 @@ namespace Trulic.Lsp.Tests;
 public class RejectionValueDiagnosticTests
 {
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void EditorJudgesRejectingCheckHeads(bool foreign, bool ufcs)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EditorJudgesRejectingCheckHeads(bool foreign)
     {
         const string uri = "file:///heads.trulic";
         var source = "module Test.Values\nerror E { Bad }\nerror Other { Spare }\n"
             + $"pure Mk(n: Integer): E rejects {(foreign ? "Other" : "E")} check n != 9 rejects {(foreign ? "Other.Spare" : "E.Bad")}\n"
             + $"{{ return E.Bad;\nverify \"mk\" {{ (7) == E.Bad\n(9) rejects {(foreign ? "Other.Spare" : "E.Bad")} }}\n}}\n"
-            + "pure F(n: Integer): Integer rejects E\ncheck n == 1 rejects " + (ufcs ? "n.Mk()" : "Mk(n)")
+            + "pure F(n: Integer): Integer rejects E\ncheck n == 1 rejects Mk(n)"
             + "\n{ return n;\nverify \"f\" { (1) == 1\n(7) rejects E.Bad\n(9) rejects E.Bad }\n}";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);

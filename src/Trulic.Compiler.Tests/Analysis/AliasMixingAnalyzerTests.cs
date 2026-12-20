@@ -29,12 +29,9 @@ public class AliasMixingAnalyzerTests
             yield return new object[] { alias, raw, reverse, op, carrier };
     }
 
-    /// <summary>A receiver call passes its receiver as the first argument, so <c>m.Add(f)</c> refuses <c>f</c> as
-    /// argument 2 of <c>Add</c>, as <c>Add(m, f)</c> does.</summary>
     [Theory]
     [InlineData("Add(m, f)", 17)]
-    [InlineData("m.Add(f)", 16)]
-    public void AReceiverCallsArgument_IsJudgedAgainstTheFunctionsParameter(string call, int column)
+    public void ACallArgument_IsJudgedAgainstTheFunctionsParameter(string call, int column)
     {
         var source = $$"""
             module Probe

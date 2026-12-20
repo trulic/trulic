@@ -85,11 +85,32 @@ public class SymbolGraphWalkerCoverageTests
         Assert.True(sharedModuleRefs.Count(r => r.Usage == UsageKind.Import) >= 3,
             "Examples.Shared is imported by Core, Governance, EventsAndProjections, and FunctionImports");
 
-        // Clamp is called via UFCS and via qualified alias in FunctionImports
+        // Clamp is called by name and via qualified alias in FunctionImports
         var clampRefs = graph.GetReferences(new SymbolKey(SymbolKind.Function, "Examples.Shared", "", "Clamp"));
-        Assert.Contains(clampRefs, r => r.Span.Uri == "file:///FunctionImports.trulic");
-        Assert.True(clampRefs.Count(r => r.Span.Uri == "file:///FunctionImports.trulic") >= 2,
-            "expected both the UFCS call and the qualified call to be found");
+        Assert.Equal([(14, 10), (27, 17)], clampRefs
+            .Where(r => r.Span.Uri == "file:///FunctionImports.trulic" && r.Usage == UsageKind.ValuePosition)
+            .Select(r => (r.Span.Line, r.Span.Column)).Order());
+    }
+
+    [Fact]
+    public void ValueMemberDoesNotReferenceAFunctionWithTheSameName()
+    {
+        const string uri = "file:///calls.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, """
+            module Calls
+            pure Length(n: Integer): Integer {
+              return n
+              verify "identity" { (2) == 2 }
+            }
+            pure Count(): Integer {
+              return Length([1, 2].take(1).Length)
+              verify "count" { () == 1 }
+            }
+            """);
+        Assert.Empty(workspace.GetDiagnostics(uri));
+        var references = workspace.GetSymbolGraph().GetReferences(new SymbolKey(SymbolKind.Function, "Calls", "", "Length"));
+        Assert.Equal([(7, 10)], references.Select(r => (r.Span.Line, r.Span.Column)));
     }
 
     // -------------------------------------------------------------------------

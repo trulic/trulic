@@ -141,7 +141,7 @@ public sealed class FailedBuildDocsTests : IDisposable
                     (Item.One.Part.V) == {{(passes ? 93847162 : 93847165)}}
                     (L.Item.One.Hidden.Open) == {{(passes ? 93847164 : 93847166)}}
                     (L.Item.One.Part.V.Copy()) == 93847162
-                    (Copy(L.Item.One.Part.V)) == 93847162
+                    (L.Item.One.Part.Open.Copy()) == 24
                     (Item.One.Part.Open) == 24
                     (24) == Item.One.Part.{{(passes ? "Open" : "V")}}
                 }
@@ -153,10 +153,17 @@ public sealed class FailedBuildDocsTests : IDisposable
                 verify "fixed" { (L.Item.One.Part.V) == 42 }
             }
             """);
+        var path = Path.Combine(root, "Use.trulic");
+        var expected = File.ReadAllText(path)
+            .Replace("L.Item.One.Part.V.Copy()", "Copy(L.Item.One.Part.V)", StringComparison.Ordinal)
+            .Replace("L.Item.One.Part.Open.Copy()", "Copy(L.Item.One.Part.Open)", StringComparison.Ordinal);
+        Assert.Equal(0, CliCommandHarness.RunIn<CompileFixCommand>(root, "fix").ExitCode);
+        Assert.Equal(Compiler.Formatting.Formatter.Format(expected).Output, File.ReadAllText(path));
+        Assert.Equal((0, "Nothing to fix across 2 file(s).\n"), CliCommandHarness.RunIn<CompileFixCommand>(root, "fix"));
         var functions = CompileExamples(root, passes)["functions"]!.AsArray();
         var rows = functions.SelectMany(f => f!["verifications"]?.AsArray() ?? [])
             .SelectMany(block => block!["assertions"]!.AsArray()).ToArray();
-        Assert.Equal(["redacted", "redacted", "redacted", "redacted", "24", passes ? "Item.One.Part.Open" : "Item.One.Part.V", "42"], rows.Select(row =>
+        Assert.Equal(["redacted", "redacted", "redacted", "24", "24", passes ? "Item.One.Part.Open" : "Item.One.Part.V", "42"], rows.Select(row =>
         {
             var value = row!["expected"]!["value"]!;
             return (value["text"] ?? value["kind"])!.GetValue<string>();

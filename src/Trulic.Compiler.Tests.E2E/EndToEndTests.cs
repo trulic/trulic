@@ -18,11 +18,11 @@ public class EndToEndTests
         File.ReadAllText(Path.Combine(ExamplesDir, name));
 
     // =========================================================================
-    // Full pipeline: UFCS lowering
+    // Local and imported calls
     // =========================================================================
 
     [Fact]
-    public void FullPipeline_UfcsPureFunction_LowersToRegularCall()
+    public void FullPipeline_LocalCall_UsesTheFunctionBody()
     {
         var module = TrulicParser.Parse("""
             module Test.Ufcs
@@ -46,7 +46,7 @@ public class EndToEndTests
 
             pure Process(order: Order): Integer
             {
-              return order.GetTotal()
+              return GetTotal(order)
 
               verify "processes the order" {
                 (Order.Sample) == 42
@@ -65,7 +65,7 @@ public class EndToEndTests
     }
 
     [Fact]
-    public void FullPipeline_CrossModuleUfcs_LowersToRegularCall()
+    public void FullPipeline_ImportedCall_UsesTheSharedFunction()
     {
         var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
         var module = TrulicParser.Parse(LoadExample("FunctionImports.trulic"));
@@ -73,10 +73,8 @@ public class EndToEndTests
         var result = SemanticAnalyzer.Analyze([shared, module]);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
 
-        // Pass allModules so CSharpEmitter can resolve imported functions for UFCS lowering
         var code = string.Join("\n", CSharpEmitter.Emit(module, [shared, module]).Select(o => o.SourceText));
 
-        // UFCS: raw.Clamp(lo, hi) → Clamp(raw, lo, hi)
         Assert.Contains("Clamp(raw, lo, hi)", code);
         Assert.DoesNotContain("raw.Clamp(lo, hi)", code);
     }

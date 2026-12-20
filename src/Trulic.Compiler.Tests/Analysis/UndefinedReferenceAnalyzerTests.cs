@@ -1366,27 +1366,17 @@ public class UndefinedReferenceAnalyzerTests
         Assert.All(guardAndUpdate, d => Assert.Equal(expected, d.Message));
     }
 
-    /// <summary>
-    /// The admitted half. A function whose first parameter takes the host is the
-    /// UFCS spelling of a call, so <c>self.Summarize()</c> is a call
-    /// the arrow makes and not a name that resolves to nothing. Refusing it was
-    /// the defect three rounds of hand-written predicates each reproduced from a
-    /// different direction.
-    /// </summary>
-    [Fact]
-    public void TransitionArrow_SelfPathThatNamesAHostFirstFunction_IsAdmitted()
+    [Theory]
+    [InlineData("Cancelled(self.Summarize())")]
+    [InlineData("Cancelled(Describe(self.Summarize()))")]
+    [InlineData("Cancelled(self.Summarize().Describe())")]
+    public void TransitionArrow_WholeHostCallHasNoAutomaticEdit(string target)
     {
-        Assert.DoesNotContain(
-            Analyze(TargetModule("Cancelled(self.Summarize())")),
-            d => d.Code == DiagnosticCodes.UndefinedSymbol);
-
-        Assert.DoesNotContain(
-            Analyze(TargetModule("""
-                Cancelled(reason)
-                        check self.Summarize() == reason rejects Bad.Nope
-                        with { Note: self.Summarize() }
-                """)),
-            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        var source = TargetModule(target);
+        var diagnostic = Assert.Single(Analyze(source), d => d.Code == "TRULIC2230" && d.Message.Contains("Summarize"));
+        Assert.Null(diagnostic.Fix);
+        Assert.Contains("Summarize(self.Note)", diagnostic.Help);
+        Assert.DoesNotContain("Summarize(self)", QualifierSpellingRewriter.Rewrite(source).Output);
     }
 
     /// <summary>

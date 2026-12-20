@@ -7,8 +7,7 @@ using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>Applies the fixes that the qualifier refusals carry: it drops a <c>.Variants</c> holder, and it writes the
-/// import alias for the module name that the alias replaces.</summary>
+/// <summary>Applies the compiler's edits to dotted names and calls.</summary>
 public static class QualifierSpellingRewriter
 {
     public sealed record RewriteResult(string Output, int Applied);
@@ -37,7 +36,7 @@ public static class QualifierSpellingRewriter
         var fixes = sources.Select(_ => new List<SourceFix>()).ToList();
         foreach (var (moduleName, diagnostic) in analysis.ModuleDiagnostics)
         {
-            if (diagnostic.Code is not (DiagnosticCodes.VariantsHolderSpelling or DiagnosticCodes.UndefinedSymbol or DiagnosticCodes.UndefinedType)
+            if (diagnostic.Code is not (DiagnosticCodes.DeclaredMethodCall or DiagnosticCodes.VariantsHolderSpelling or DiagnosticCodes.UndefinedSymbol or DiagnosticCodes.UndefinedType)
                 || diagnostic.Fix is not { } fix
                 || moduleName is null || shared.Contains(moduleName) || !indexOf.TryGetValue(moduleName, out var index))
                 continue;

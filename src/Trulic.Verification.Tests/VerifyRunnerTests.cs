@@ -463,14 +463,10 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
-    public void Pattern_Predicate_Verify_Lowers_Ufcs_Call_On_Subject_Field()
+    public void Pattern_Predicate_Verify_Lowers_Call_On_Subject_Field()
     {
-        // A UFCS call on a bare subject field (`Amount.IsPositive()`, where
-        // Amount is a primitive Decimal) must lower to `IsPositive(__value.Amount)`.
-        // If it stayed a member call the emitted manifest would not compile, so
-        // a Verified result proves the call both compiled and evaluated true.
         WriteSource("test.trulic", """
-            module Test.PredUfcs
+            module Test.PredCall
 
             shape Account {
               Amount: Decimal
@@ -492,7 +488,7 @@ public class VerifyRunnerTests : IDisposable
 
               verify "positive balance" {
                 () is {
-                  Amount.IsPositive(),
+                  IsPositive(Amount),
                 }
               }
             }

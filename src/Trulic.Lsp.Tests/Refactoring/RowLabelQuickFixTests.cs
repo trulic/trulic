@@ -105,7 +105,6 @@ public class RowLabelQuickFixTests
     [Theory]
     [InlineData("Status", "Draft", "Paid")]
     [InlineData("Status", "Status.Draft", "Status.Paid")]
-    [InlineData("Integer", "1.Double()", "2.Double()")]
     [InlineData("Integer", "Double(1)", "Double(2)")]
     [InlineData("Integer", "2", "4")]
     public async Task AdvisoryFix_PreservesWrittenStartsAcrossInputReplacementRoutes(string type, string left, string right)

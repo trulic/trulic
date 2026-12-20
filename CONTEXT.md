@@ -81,6 +81,9 @@ _Avoid_: ADT, discriminated union, tagged union.
 A closed set of named constants, exhaustively matched, compiled to a host `enum`. Declared with `enum Name { Member1, Member2 = 5, Member3 as "wire_string" }`: an optional `= <integer>` fixes the host discriminant, an optional `as "<alias>"` is the wire string the boundary accepts and `.Text` renders. A member cannot carry data (TRULIC1011) — a case with a payload is a union variant.
 _Avoid_: enumeration type, flags, constant set.
 
+**Function call**:
+A declared function takes its arguments after its name, as in `Clamp(raw, lo, hi)`. A module qualifier can precede the name. See [ADR-0082](docs/adr/0082-call-declared-functions-by-name.md).
+
 **Value member** (and **call member**):
 A built-in member that takes no argument is a value: spelled in PascalCase and written without parentheses, as a field is (`s.Length`, `xs.FirstOrNone`, `m.Keys`, `d.StartOfMonth`), so a field pattern over a scalar reads it with the same spelling (`String { Length: 0 }`). A member that takes an argument is a call, spelled in lowercase with parentheses (`xs.take(2)`). A declaration's own field or case of the same name wins over a built-in member. The old lowercase spelling, or a value written as a call, is `TRULIC2175`, which `trulic compile fix` rewrites.
 _Avoid_: property, getter, zero-arity call.

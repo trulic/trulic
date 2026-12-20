@@ -1155,7 +1155,7 @@ shape Acct {
     [Theory]
     [InlineData("Cap")]
     [InlineData("self.Cap")]
-    public void TransitionArrowCheck_ReceiverCallOnAField_NarrowsTheTable(string cap)
+    public void TransitionArrowCheck_CallWithAField_NarrowsTheTable(string cap)
     {
         var results = AnalysisCleanResults(@"
 module Test.Tables
@@ -1185,7 +1185,7 @@ shape Acct {
   transitions on Status {
     Adjust(amount: Integer) {
       Open => Closed(table (amount) { (>= 0) => amount })
-        check amount >= CAP.Twice() rejects E.Bad
+        check amount >= Twice(CAP) rejects E.Bad
     }
   }
 }
