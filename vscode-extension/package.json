@@ -1,7 +1,7 @@
 {
   "name": "trulic",
   "displayName": "Trulic",
-  "description": "Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, document symbols, live verification with inline / gutter decorations, and a refactoring suite: find-all-references (grouped by usage kind), rename across modules, move declarations between modules, and extract type / extract function.",
+  "description": "Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, document symbols, formatting, live verification with inline / gutter decorations, and a refactoring suite: find-all-references (grouped by usage kind), rename across modules, move declarations between modules, and extract type / extract function.",
   "version": "0.0.0",
   "publisher": "trulic",
   "license": "MIT",
@@ -117,6 +117,12 @@
         "title": "Trulic: Move Declaration to Another Module"
       }
     ],
+    "configurationDefaults": {
+      "[trulic]": {
+        "editor.formatOnSave": false,
+        "editor.formatOnSaveMode": "file"
+      }
+    },
     "configuration": {
       "title": "Trulic",
       "properties": {

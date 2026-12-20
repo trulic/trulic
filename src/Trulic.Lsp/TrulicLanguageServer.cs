@@ -110,6 +110,7 @@ public static class TrulicLanguageServer
                 .WithHandler<TrulicPrepareRenameHandler>()
                 .WithHandler<TrulicRefactorCommandHandler>()
                 .WithHandler<TrulicCodeActionHandler>()
+                .WithHandler<TrulicDocumentFormattingHandler>()
                 .WithHandler<TrulicWatchedFilesHandler>();
         }, cancellationToken).ConfigureAwait(false);
 

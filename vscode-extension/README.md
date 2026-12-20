@@ -1,12 +1,26 @@
 # Trulic VS Code Extension
 
-Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, document symbols, semantic tokens, live verification, and a refactoring suite.
+Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, document symbols, semantic tokens, formatting, live verification, and a refactoring suite.
 
 ## Using the Extension
 
 1. Install the extension (see [Development](#development) or package a `.vsix`)
 2. Ensure `trulic` is on your PATH, or set `trulic.lspPath` in VS Code settings
 3. Open any `.trulic` file — the language server starts automatically
+
+### Formatting
+
+**Format Document** (Shift+Alt+F) writes the layout that `trulic compile fix` writes, with the
+`formatting` settings of the project's `trulic.json`. It formats the unsaved text of the current
+document and applies no fix: it migrates no syntax and adds no `verify` row. A document that does
+not parse, or that the formatter cannot write without moving a comment (`TRULIC9002`), stays as it is.
+
+Format on save is off for Trulic, also when `editor.formatOnSave` is on for other languages. To
+turn it on, add this to your settings:
+
+```json
+"[trulic]": { "editor.formatOnSave": true }
+```
 
 ### Markdown
 

@@ -13,6 +13,11 @@ public sealed class TrulicWorkspace
 
     private readonly object _gate = new();
 
+    /// <summary>The text the client sent last for each open document. The sync handler delays analysis, so a request
+    /// that needs only the text reads it here, also while an analysis holds the gate.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, LatestText> _latest =
+        new(StringComparer.Ordinal);
+
     public string? RootPath { get; private set; }
 
     public string? WorkspaceFolder { get; set; }
@@ -373,8 +378,26 @@ public sealed class TrulicWorkspace
     public static string PathToUri(string path) =>
         OmniSharp.Extensions.LanguageServer.Protocol.DocumentUri.From(Path.GetFullPath(path)).ToString();
 
+    /// <summary>Records <paramref name="content"/> as the client's text of <paramref name="uri"/>, unless the workspace
+    /// already holds a later version.</summary>
+    public void ReceiveText(string uri, string content, int? version) =>
+        _latest.AddOrUpdate(
+            uri,
+            new LatestText(content, version),
+            (_, held) => version is null || held.Version is null || version >= held.Version ? new LatestText(content, version) : held);
+
+    /// <summary>The text the client sent last for the open document <paramref name="uri"/>, or null when it is not
+    /// open. It runs <see cref="AfterRead"/> as a read of the document does.</summary>
+    public LatestText? Latest(string uri)
+    {
+        var latest = _latest.TryGetValue(uri, out var held) ? held : null;
+        AfterRead?.Invoke(uri);
+        return latest;
+    }
+
     public void OpenDocument(string uri, string content, int? version = null)
     {
+        ReceiveText(uri, content, version);
         lock (_gate)
         {
             _symbolGraph = null;
@@ -387,6 +410,7 @@ public sealed class TrulicWorkspace
 
     public void UpdateDocument(string uri, string content, int? version = null)
     {
+        ReceiveText(uri, content, version);
         lock (_gate)
         {
             _symbolGraph = null;
@@ -427,6 +451,7 @@ public sealed class TrulicWorkspace
 
     public void CloseDocument(string uri)
     {
+        _latest.TryRemove(uri, out _);
         lock (_gate)
         {
             _symbolGraph = null;
@@ -1052,3 +1077,6 @@ public sealed class TrulicWorkspace
         }
     }
 }
+
+/// <summary>A version of an open document as the client sent it.</summary>
+public sealed record LatestText(string Content, int? Version);

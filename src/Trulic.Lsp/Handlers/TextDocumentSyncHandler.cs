@@ -90,6 +90,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
             return Unit.Task;
         var text = changes[^1].Text;
         var version = request.TextDocument.Version;
+        _workspace.ReceiveText(uri, text, version);
 
         _scheduler.Schedule(uri, async scheduledToken =>
         {

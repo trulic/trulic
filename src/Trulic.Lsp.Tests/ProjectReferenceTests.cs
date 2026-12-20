@@ -1,5 +1,11 @@
 using System.IO;
+using System.Threading;
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using DocumentFormattingParams = OmniSharp.Extensions.LanguageServer.Protocol.Models.DocumentFormattingParams;
+using TextDocumentIdentifier = OmniSharp.Extensions.LanguageServer.Protocol.Models.TextDocumentIdentifier;
+using TextEditContainer = OmniSharp.Extensions.LanguageServer.Protocol.Models.TextEditContainer;
 using Trulic.Compiler.Config;
+using Trulic.Lsp.Handlers;
 using Trulic.Verification;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
@@ -346,6 +352,26 @@ public sealed class ProjectReferenceTests : IDisposable
         workspace.OpenDocument(Uri("Lib/Money.trulic"), Money.Replace("return Amount(a.Value + b.Value)", Broken, StringComparison.Ordinal), version: 1);
 
         Assert.Contains(Uri("App/Orders.trulic"), workspace.TakeChangedDiagnostics());
+    }
+
+    [Fact]
+    public async Task FormatDocument_LeavesAModuleOfAReference_AndFormatsTheProjectsOwn()
+    {
+        LibAndApp();
+        var (workspace, _) = Open("App");
+        workspace.OpenDocument(Uri("Lib/Money.trulic"), Money, version: 1);
+        workspace.OpenDocument(Uri("App/Orders.trulic"), Orders, version: 1);
+        var handler = new TrulicDocumentFormattingHandler(workspace);
+        Task<TextEditContainer?> FormatAsync(string relative) => handler.Handle(
+            new DocumentFormattingParams { TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(Uri(relative)) } },
+            CancellationToken.None);
+
+        // Both open the body on a line of its own, which the formatter moves to the signature line.
+        Assert.Null(await FormatAsync("Lib/Money.trulic"));
+        Assert.Equal(
+            "module App.Orders\n\nimport Lib.Money\n\npure Total(a: Amount, b: Amount): Amount {\n    return Add(a, b)\n\n"
+                + "    verify \"adds\" { (Amount(1), Amount(2)) == Amount(3) }\n}\n",
+            Assert.Single((await FormatAsync("App/Orders.trulic"))!).NewText);
     }
 
     [Fact]
