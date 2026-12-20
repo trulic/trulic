@@ -29,6 +29,14 @@ function tagNames(lines: Token[][]): string[] {
     .filter((text) => text.length > 0);
 }
 
+it("colours parameter labels in a qualified call", () => {
+  const tokens = tokenize(
+    "pure Net(): Integer {\n    return P.Margin(cost: 2,\n        revenue: 7)\n}",
+  );
+  expect(tokens.flat().filter(t => t.scopes.includes("variable.parameter.trulic")).map(t => t.text))
+    .toEqual(["cost", "revenue"]);
+});
+
 describe("tag application highlighting", () => {
   it("highlights tags on shape fields", () => {
     const lines = tokenize(

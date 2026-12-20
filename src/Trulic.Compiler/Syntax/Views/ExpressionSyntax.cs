@@ -167,10 +167,13 @@ public sealed class CallExpressionSyntax : ExpressionSyntax
 
     public SyntaxView? Target => ValueAt(0);
 
-    /// <summary>The arguments; a labeled input of a <c>verify</c> row is a
+    /// <summary>The arguments; a labelled argument is a
     /// <see cref="FieldAssignmentSyntax"/>.</summary>
     public IReadOnlyList<SyntaxView> Arguments =>
         _arguments ??= Child(SyntaxKind.ArgumentList) is { } list ? ListItems(list) : ItemsOf(SyntaxKind.VerifyInputList);
+
+    internal SyntaxView ArgumentValue(int index) =>
+        Arguments[index] is FieldAssignmentSyntax { Value: { } value } ? value : Arguments[index];
 }
 
 /// <summary><c>x =&gt; body</c>, <c>(a, b) =&gt; body</c>, or a lambda whose body is a statement block,

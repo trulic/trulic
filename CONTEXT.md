@@ -82,7 +82,7 @@ A closed set of named constants, exhaustively matched, compiled to a host `enum`
 _Avoid_: enumeration type, flags, constant set.
 
 **Function call**:
-A declared function takes its arguments after its name, as in `Clamp(raw, lo, hi)`. A module qualifier can precede the name. See [ADR-0082](docs/adr/0082-call-declared-functions-by-name.md).
+A declared function takes its arguments after its name, as in `Clamp(raw, lo, hi)`. A module qualifier can precede the name. Labels select parameters and preserve evaluation order, as in `Shared.Clamp(raw, max: hi, min: lo)`. See [ADR-0082](docs/adr/0082-call-declared-functions-by-name.md) and [ADR-0083](docs/adr/0083-bind-call-arguments-by-name.md).
 
 **Value member** (and **call member**):
 A built-in member that takes no argument is a value: spelled in PascalCase and written without parentheses, as a field is (`s.Length`, `xs.FirstOrNone`, `m.Keys`, `d.StartOfMonth`), so a field pattern over a scalar reads it with the same spelling (`String { Length: 0 }`). A member that takes an argument is a call, spelled in lowercase with parentheses (`xs.take(2)`). A declaration's own field or case of the same name wins over a built-in member. The old lowercase spelling, or a value written as a call, is `TRULIC2175`, which `trulic compile fix` rewrites.

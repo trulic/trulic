@@ -178,7 +178,7 @@ public static class ProofRefusalPredicate
                         cmp.Location);
 
                 case BoundCall call:
-                    foreach (var arg in call.AllArguments)
+                    foreach (var arg in call.Inputs.IsEmpty ? call.AllArguments : call.WrittenArguments)
                         if (WalkNode(arg) is { } argRefusal) return argRefusal;
                     if (call is { IsReceiverCall: true, Target: BoundDeclarationSymbol target })
                         return WalkCallee(target.Module, target.Name, call.Location, call);

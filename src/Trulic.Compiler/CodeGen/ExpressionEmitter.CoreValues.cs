@@ -705,6 +705,18 @@ internal sealed partial class ExpressionEmitSession
         && string.Equals(declared.ModuleName, _typeAnalysis?.Module.Name, StringComparison.Ordinal);
 
     /// <summary>A call of a declared function, with the capabilities it takes after its arguments.</summary>
+    private List<string> CallArguments(CoreCall call, int count)
+    {
+        var arguments = new List<string>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var label = !call.Inputs.IsEmpty && call.Inputs[i].Label is { } name
+                ? CSharpSpelling.EscapeCSharpIdentifier(name) + ": " : "";
+            arguments.Add(label + Value(call.Arguments[call.SlotAt(i)]));
+        }
+        return arguments;
+    }
+
     private string CallValue(CoreCall call)
     {
         if (call.Target is not { } target)
@@ -712,10 +724,13 @@ internal sealed partial class ExpressionEmitSession
         if (_row is not null)
             return RowCallValue(call, target);
         var function = FunctionOf(target);
-        var arguments = call.Arguments.Select(Value).ToList();
+        var arguments = CallArguments(call, call.Arguments.Length);
         if (call.Callee is { Capabilities.Length: > 0 } callee)
-            arguments.AddRange(callee.Capabilities.Select(capability =>
-                CSharpSpelling.CapabilityReference(Analysis.Capabilities.Resolve(capability) ?? capability)));
+            foreach (var capability in callee.Capabilities)
+            {
+                var value = CSharpSpelling.CapabilityReference(Analysis.Capabilities.Resolve(capability) ?? capability);
+                arguments.Add(call.Inputs.IsEmpty ? value : $"{CSharpSpelling.ToCamelCase(capability)}: {value}");
+            }
         var name = function is not null
             && !_session.IsExternalModule(target.Module)
             && WrapEntry(_typeAnalysis!.ParameterTypesOf(function), function.Capabilities)

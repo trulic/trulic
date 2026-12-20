@@ -29,6 +29,48 @@ namespace Trulic.Verification.Tests.Smt;
 /// </remarks>
 public class MatchEncodingTests
 {
+    [Theory]
+    [InlineData("Apply(m, n)")]
+    [InlineData("Apply(p: n, base: m)")]
+    public void TheProofChecksOnlyTheValueAtAnAliasParameter(string call)
+    {
+        var run = Verify($$"""
+            module Check.Call
+            error PctError { TooHigh }
+            type Pct: Integer
+              check value <= 100 rejects PctError.TooHigh
+            private pure Apply(base: Integer, p: Pct): Integer { return base + p }
+            pure Use(n: Integer, m: Integer): Integer {
+              return n <= 100 ? {{call}} : 0
+              verify "bound" {
+                (n: 100, m: 1) == 101
+                (n: 101, m: 1) == 0
+              }
+            }
+            """);
+        var landing = Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.AliasLanding);
+        Assert.Equal(VerificationState.Verified, landing.State);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3020");
+    }
+
+    [Theory]
+    [InlineData("Pick(n, 0)")]
+    [InlineData("Pick(other: 0, selected: n)")]
+    public void TheProofBindsEachInputToItsParameter(string call)
+    {
+        var run = Verify($$"""
+            module Check.Call
+            private pure Pick(selected: Integer, other: Integer): Integer { return selected }
+            pure Identity(n: Integer): Integer {
+              return {{call}}
+              verify "rows" { (2) == 2 }
+              verify "law" forall (n) { assert it(n) == n }
+            }
+            """);
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((VerificationState.Verified, false), (claim.State, claim.SampledCases is not null));
+    }
+
     // ---- through the real pipeline -----------------------------------------
 
     /// <summary>A match over a scalar subject with a literal arm discharges.</summary>

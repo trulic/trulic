@@ -1164,7 +1164,7 @@ public static partial class DocSystemBuilder
                         ? " by " + Expr(rounded.Increment, redacted)
                         : " to " + rounded.DecimalPlaces.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 BoundCall call => Operand(call.Callee, redacted)
-                    + "(" + string.Join(", ", call.Arguments.Select(a => Expr(a, redacted))) + ")",
+                    + "(" + string.Join(", ", call.WrittenArguments.Select(a => Expr(a, redacted))) + ")",
                 BoundMemberAccess member => MemberAccess(member, redacted),
                 BoundIndex index => Operand(index.Collection, redacted) + "[" + Expr(index.Index, redacted) + "]",
                 BoundWith with => Operand(with.Base, redacted) + " with "

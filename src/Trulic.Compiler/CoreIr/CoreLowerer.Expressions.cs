@@ -441,6 +441,7 @@ internal sealed partial class CoreLowerer
                 return new CoreCall(origin, type, declaration, declaration.Name, PresentReceiver(call, [.. call.AllArguments.Select(LowerExpr)]), form)
                 {
                     Callee = CalleeOf(declaration),
+                    Inputs = call.Inputs,
                     CapabilityLabels = HirBinder.Unwrap(call.Callee) is BoundIt
                         ? [.. call.Arguments.OfType<BoundFieldInit>().Select(input => input.Path[0])]
                         : [],

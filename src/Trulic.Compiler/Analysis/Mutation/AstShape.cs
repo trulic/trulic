@@ -241,7 +241,7 @@ internal static class AstShape
 
             case (BoundCall l, BoundCall r):
                 return BoundDifference(l.Callee, r.Callee, $"{path}.Callee")
-                    ?? ArrayDifference(l.Arguments, r.Arguments, $"{path}.Arguments");
+                    ?? ArrayDifference(l.WrittenArguments, r.WrittenArguments, $"{path}.Arguments");
 
             case (BoundIndex l, BoundIndex r):
                 return BoundDifference(l.Collection, r.Collection, $"{path}.Collection")
@@ -516,7 +516,7 @@ internal static class AstShape
             BoundMemberAccess member => $"{FormatMemberObject(member.Object)}.{member.Member}",
             BoundBinary binary => FormatBinary(binary),
             BoundUnary unary => FormatUnary(unary),
-            BoundCall call => $"{Format(call.Callee)}({string.Join(", ", call.Arguments.Select(Format))})",
+            BoundCall call => $"{Format(call.Callee)}({string.Join(", ", call.WrittenArguments.Select(Format))})",
             BoundIndex index => $"{Format(index.Collection)}[{Format(index.Index)}]",
             BoundFieldInit field => field.Key is { } key
                 ? $"{Format(key)}: {Format(field.Value)}"

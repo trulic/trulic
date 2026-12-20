@@ -17,6 +17,15 @@ namespace Trulic.Compiler.Hir;
 /// <see cref="NodeTable{T}"/>, at that node's place.</summary>
 internal sealed class BoundFacts
 {
+    private readonly NodeTable<ImmutableArray<CallInput>> _callInputs = new();
+    internal ImmutableArray<CallInput> CallInputs(CallExpressionSyntax call) =>
+        _callInputs.TryGetValue(call.Node, out var inputs) ? inputs : [];
+
+    internal void RecordCallInputs(CallExpressionSyntax call, ImmutableArray<CallInput> inputs) =>
+        _callInputs[call.Node] = inputs;
+
+    internal List<Diagnostic> CallLabelErrors { get; } = [];
+
     private readonly NodeTable<BoundType?> _types = new();
     private readonly NodeTable<Conversion> _conversions = new();
     private readonly NodeTable<Symbol> _symbols = new();

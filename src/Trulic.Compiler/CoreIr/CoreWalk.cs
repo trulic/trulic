@@ -187,7 +187,8 @@ internal static class CoreWalk
                 yield return create.Argument;
                 break;
             case CoreCall call:
-                foreach (var child in call.Arguments) yield return child;
+                for (var i = 0; i < call.Arguments.Length; i++)
+                    yield return call.Arguments[call.SlotAt(i)];
                 break;
             case CoreIndirectCall call:
                 yield return call.Callee;

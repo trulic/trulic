@@ -2164,8 +2164,9 @@ internal sealed partial class SmtEncoder : IDisposable
         }
 
         var callEnv = new Environment();
-        for (int i = 0; i < callee.Parameters.Length; i++)
+        for (var position = 0; position < callee.Parameters.Length; position++)
         {
+            var i = call is BoundCall applied ? applied.SlotAt(position) : position;
             var argSlot = BaseTypeNameOf(callee.Parameters[i].Type);
             var argExpr = Encode(arguments[i], env, argSlot);
             RefuseSlotMismatch(argExpr, callee.Parameters[i], $"argument {i + 1} to `{callee.Name}`", arguments[i]);

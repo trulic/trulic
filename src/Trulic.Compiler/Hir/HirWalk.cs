@@ -198,7 +198,8 @@ internal static class HirWalk
                 break;
             case BoundCall call:
                 destination.Add(call.Callee);
-                AddAll(call.Arguments, destination);
+                for (var i = 0; i < call.Arguments.Length; i++)
+                    destination.Add(call.Arguments[call.SlotAt(i)]);
                 break;
             case BoundIndex index:
                 destination.Add(index.Collection);

@@ -872,7 +872,14 @@ internal sealed class DocumentSymbolWalker
         }
 
         foreach (var input in assertion.Inputs)
+        {
+            if (input.Slot is { Kind: BoundRowSlotKind.Parameter } parameter
+                && HirBinder.Unwrap(input.Value) is BoundFieldInit { Path: [var label] } named
+                && label == parameter.Name)
+                AddRefAt(new SymbolKey(SymbolKind.Local, _hir.Name, _containerFunction, label),
+                    named.Location, label, UsageKind.InVerify);
             WalkExpr(input.Value);
+        }
 
         var expected = assertion.Expectation;
         if (expected.Equality is not null)
@@ -1477,6 +1484,11 @@ internal sealed class DocumentSymbolWalker
                 break;
         }
 
+        if (call.Target is BoundDeclarationSymbol target)
+            foreach (var input in call.Inputs)
+                if (input.Label is { } parameter)
+                    AddRefAt(new SymbolKey(SymbolKind.Local, target.Module, target.Name, parameter),
+                        input.Location, parameter, Effective(UsageKind.ValuePosition));
         foreach (var arg in call.Arguments)
             WalkExpr(arg);
     }

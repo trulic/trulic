@@ -616,7 +616,7 @@ public sealed partial class Parser
         };
 
     /// <summary>A parenthesized argument list, opening at the current <c>(</c>.</summary>
-    private bool ParseArgumentList(string closeContext, bool subject = false)
+    private bool ParseArgumentList(string closeContext, bool labels = false)
     {
         var savedCanFollow = _canFollowWithMatchGuard;
         _canFollowWithMatchGuard = false;
@@ -629,7 +629,7 @@ public sealed partial class Parser
             var allBinders = true;
             _ = ParseCommaSep(() =>
             {
-                if (subject && IsAnyName(Kind) && Peek().Kind == TokenKind.Colon)
+                if (labels && IsAnyName(Kind) && Peek().Kind == TokenKind.Colon)
                 {
                     ParseVerifyInput();
                     allBinders = false;
@@ -1433,7 +1433,7 @@ public sealed partial class Parser
         if (Kind == TokenKind.LParen)
         {
             OpenAt(start, ExprOrPattern(SyntaxKind.CallExpression));
-            var allBinders = ParseArgumentList("to close the argument list");
+            var allBinders = ParseArgumentList("to close the argument list", labels: _armPatternDepth == 0);
             CloseNode();
             return partCount == 1 && allBinders && firstName.Value.Length > 0 && char.IsUpper(firstName.Value[0])
                 ? ExprInfo.ForBindingState(firstName.Value)

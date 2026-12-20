@@ -48,7 +48,7 @@ internal sealed partial class ExpressionEmitSession
     private string RowCallValue(CoreCall call, BoundDeclarationSymbol target)
     {
         var function = FunctionOf(target);
-        var arguments = call.Arguments.Take(function?.ParameterCount ?? call.Arguments.Length).Select(Value).ToList();
+        var arguments = CallArguments(call, System.Math.Min(function?.ParameterCount ?? call.Arguments.Length, call.Arguments.Length));
         string? collation = null;
         string? held = null;
         foreach (var (name, input) in call.Overrides())

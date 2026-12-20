@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Syntax.Views;
@@ -104,41 +107,83 @@ internal sealed partial class HirTyping
         return (declared, capability, RowSlotKind.Capability);
     }
 
+    private static IEnumerable<(SyntaxView Input, SyntaxView Value, CallInput Binding)> FunctionInputs(
+        FunctionDeclarationSyntax fn, IReadOnlyList<SyntaxView> inputs, bool allowCapabilities)
+    {
+        var position = 0;
+        foreach (var input in inputs)
+        {
+            if (input is FieldAssignmentSyntax { Path: [var label], Value: { } value })
+            {
+                var slot = IndexOf(fn.Params, label);
+                if (slot < 0 && allowCapabilities && IndexOf(fn.Capabilities, label) is var cap && cap >= 0)
+                    slot = fn.Params.Count + cap;
+                yield return (input, value, new CallInput(slot, label, input.Location));
+            }
+            else
+                yield return (input, input, new CallInput(position++, null, input.Location));
+        }
+    }
+
+    private static ImmutableArray<CallInput> CallInputs(
+        CallExpressionSyntax call, FunctionDeclarationSyntax? fn, BoundFacts facts)
+    {
+        var errors = facts.CallLabelErrors;
+        if (fn is null)
+        {
+            var first = call.Arguments.First(a => a is FieldAssignmentSyntax);
+            errors.Add(new Diagnostic(DiagnosticCodes.UnknownRowLabel,
+                "Only a declared function accepts parameter labels", DiagnosticSeverity.Error, first.Location));
+            return [];
+        }
+
+        var inputs = ImmutableArray.CreateBuilder<CallInput>(call.Arguments.Count);
+        var filled = new HashSet<int>();
+        var labelled = false;
+        var before = errors.Count;
+        foreach (var (_, _, binding) in FunctionInputs(fn, call.Arguments, allowCapabilities: false))
+        {
+            var (slot, label, at) = binding;
+            if (label is null && labelled)
+                errors.Add(new Diagnostic(DiagnosticCodes.PositionalRowInputAfterLabel,
+                    "A positional argument cannot follow a labelled argument", DiagnosticSeverity.Error, at)
+                    { Help = "Move positional arguments before labels, or label this argument." });
+            labelled |= label is not null;
+            if (slot < 0)
+                errors.Add(new Diagnostic(DiagnosticCodes.UnknownRowLabel,
+                    $"'{label}' is not a parameter of function '{fn.Name}'", DiagnosticSeverity.Error, at)
+                    { Length = label!.Length });
+            else if (slot >= fn.Params.Count)
+                errors.Add(new Diagnostic(DiagnosticCodes.ExtraPositionalRowInput,
+                    $"Function '{fn.Name}' has no parameter for this argument", DiagnosticSeverity.Error, at));
+            else if (!filled.Add(slot))
+                errors.Add(new Diagnostic(DiagnosticCodes.DuplicateRowInput,
+                    $"Call supplies '{fn.Params[slot].Name}' more than once", DiagnosticSeverity.Error, at)
+                    { Length = label?.Length ?? 1 });
+            inputs.Add(binding);
+        }
+        for (var i = 0; i < fn.Params.Count; i++)
+            if (!filled.Contains(i))
+                errors.Add(new Diagnostic(DiagnosticCodes.MissingRowParameter,
+                    $"Call does not supply parameter '{fn.Params[i].Name}' of function '{fn.Name}'", DiagnosticSeverity.Error,
+                    call.Node.LastToken()?.Location ?? call.Location)
+                    { Help = $"Add `{fn.Params[i].Name}: value`." });
+
+        if (errors.Count != before) return [];
+        var result = inputs.MoveToImmutable();
+        facts.RecordCallInputs(call, result);
+        return result;
+    }
+
     private IEnumerable<(SyntaxView Argument, RowSlot Slot)> FunctionRowSlots(VerifyRowSyntax assertion, FunctionDeclarationSyntax fn)
     {
         var bound = new List<(int Order, SyntaxView Argument, RowSlot Slot)>();
         var occupied = new HashSet<int>();
-        var position = 0;
-        foreach (var input in assertion.Inputs)
+        foreach (var (input, value, binding) in FunctionInputs(fn, assertion.Inputs, allowCapabilities: true))
         {
-            if (input is FieldAssignmentSyntax { Path: [var label], Value: { } value })
-            {
-                var parameterIndex = IndexOf(fn.Params, label);
-                if (parameterIndex >= 0 && occupied.Add(parameterIndex))
-                {
-                    var parameter = fn.Params[parameterIndex];
-                    var declared = parameter.Type is { } t ? WrittenType.Of(t) : null;
-                    bound.Add((parameterIndex, input,
-                        Bound(value, declared, parameter.Name ?? "", RowSlotKind.Parameter)));
-                    continue;
-                }
-
-                var capabilityIndex = IndexOf(fn.Capabilities, label);
-                var order = fn.Params.Count + capabilityIndex;
-                if (capabilityIndex >= 0 && occupied.Add(order))
-                {
-                    var capType = Capabilities.DeclaredTypeName(label) is { } tn ? WrittenType.Of(tn) : null;
-                    bound.Add((order, input,
-                        Bound(value, capType, label, RowSlotKind.Capability)));
-                }
-                continue;
-            }
-
-            var positionalOrder = position++;
-            if (!occupied.Add(positionalOrder))
-                continue;
-            if (PositionalRowSlot(fn, positionalOrder) is var (type, name, kind))
-                bound.Add((positionalOrder, input, Bound(input, type, name, kind)));
+            if (binding.Slot >= 0 && occupied.Add(binding.Slot)
+                && PositionalRowSlot(fn, binding.Slot) is var (type, name, kind))
+                bound.Add((binding.Slot, input, Bound(value, type, name, kind)));
         }
 
         bound.Sort((left, right) => left.Order.CompareTo(right.Order));
