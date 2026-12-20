@@ -8,21 +8,30 @@ namespace Trulic.Compiler.Analysis;
 
 public static partial class TaintAnalyzer
 {
-    /// <summary>The payload fields of the events a row expects that a page hides. A key names a case and a field
-    /// (<c>Stamped.Code</c>), every field of a case (<c>Stamped.*</c>), or every field of every event
-    /// (<see cref="AnyEvent"/>). <paramref name="matched"/> holds the keys of the fields the function emits by name.
+    /// <summary>The payload fields of the events a row expects that a page hides. A key names a case of a union
+    /// (<see cref="EventCaseKey"/>) and a field (<c>.Code</c>), every field of a case (<c>.*</c>), or every field of
+    /// every event (<see cref="AnyEvent"/>). <paramref name="matched"/> holds the keys of the fields the function emits by name.
     /// A failed row can expect a value no emit produced, so a field outside them is hidden too.</summary>
     internal sealed class HiddenEventFields(HashSet<string> keys, HashSet<string> matched)
     {
-        /// <summary>Whether the page hides <paramref name="field"/> of a <paramref name="caseName"/> event. A field the
-        /// page cannot name is hidden.</summary>
-        public bool Hides(string caseName, string? field) =>
+        /// <summary>Whether the page hides <paramref name="field"/> of an event of the case <paramref name="caseKey"/>.
+        /// A field the page cannot name is hidden.</summary>
+        public bool Hides(string caseKey, string? field) =>
             field is null
             || keys.Contains(AnyEvent)
-            || keys.Contains(caseName + ".*")
-            || keys.Contains(caseName + "." + field)
-            || !(matched.Contains(caseName + ".*") || matched.Contains(caseName + "." + field));
+            || keys.Contains(caseKey + ".*")
+            || keys.Contains(caseKey + "." + field)
+            || !(matched.Contains(caseKey + ".*") || matched.Contains(caseKey + "." + field));
     }
+
+    /// <summary>The case <paramref name="caseName"/> of the union that <paramref name="type"/> names or is a case of,
+    /// with its module; null when the type is unresolved. Two unions can have a case of the same name.</summary>
+    internal static string? EventCaseKey(BoundType? type, string caseName) => type?.Identity switch
+    {
+        BoundTypeIdentity.Case union => union.ModuleName + "|" + union.UnionName + "|" + union.CaseName,
+        BoundTypeIdentity.Declared declared => declared.ModuleName + "|" + declared.Name + "|" + caseName,
+        _ => null,
+    };
 
     private const string AnyEvent = "*";
 
@@ -130,13 +139,14 @@ public static partial class TaintAnalyzer
     {
         switch (HirBinder.Unwrap(emitted))
         {
-            case BoundRecord record when record.Written.CaseName is { Length: > 0 } caseName:
+            case BoundRecord record when record.Written.CaseName is { Length: > 0 } caseName
+                && EventCaseKey(record.Type, caseName) is { } recordCase:
                 foreach (var field in record.Fields)
-                    Add(flow, caseName + "." + field.Path[0], InferExpressionTags(field.Value, function, ctx, locals));
+                    Add(flow, recordCase + "." + field.Path[0], InferExpressionTags(field.Value, function, ctx, locals));
                 break;
-            case BoundCall { Target: BoundVariantSymbol variant } call:
+            case BoundCall { Target: BoundVariantSymbol variant } call when EventCaseKey(variant.Owner, variant.Name) is { } callCase:
                 foreach (var argument in call.Arguments)
-                    Add(flow, variant.Name + ".*", InferExpressionTags(argument, function, ctx, locals));
+                    Add(flow, callCase + ".*", InferExpressionTags(argument, function, ctx, locals));
                 break;
             default:
                 Add(flow, AnyEvent, InferExpressionTags(emitted, function, ctx, locals));

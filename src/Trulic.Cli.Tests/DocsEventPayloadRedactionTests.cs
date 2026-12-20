@@ -10,8 +10,8 @@ namespace Trulic.Cli.Tests;
 /// each success form and on a failed row. The value can arrive through a parameter's tag, a <c>let</c>, a call that
 /// emits, a protected argument, or a protected value that the called function reads itself (#1673). The case, the
 /// other fields, a case with no payload and the checked paths stay shown, and an event that no protected value reaches
-/// stays whole. A failed row can expect a case or a field that no emit produced: when a protected value reaches the
-/// events, each such field is hidden.
+/// stays whole. A failed row can expect a case or a field that no emit produced, such as a case whose name only another
+/// union emits: when a protected value reaches the events, each such field is hidden.
 /// </summary>
 [Collection("CliConsole")]
 public sealed class DocsEventPayloadRedactionTests : IDisposable
@@ -34,6 +34,11 @@ public sealed class DocsEventPayloadRedactionTests : IDisposable
           Coded(Code: String)
           Retried(Code: String, Count: Integer)
           Closed
+        }
+
+        union Other {
+          Coded(Code: String)
+          Done
         }
 
         pure Seal(s: String): @Secret String {
@@ -137,10 +142,20 @@ public sealed class DocsEventPayloadRedactionTests : IDisposable
             (2) == 2 emits [Audit.Coded("KEY5550010")]
           }
         }
+
+        pure Collide(token: @Secret String, pub: String): Integer {
+          emit Other.Coded(pub)
+          emit Audit.Retried { Code: token, Count: 1 }
+          return 1
+
+          verify "a case another union emits" {
+            ("KEY5550014", "PUB5550015") == 1 emits [Other.Coded("PUB5550015"), Audit.Coded("KEY5550014"), Other.Done]
+          }
+        }
         """;
 
     private static readonly string[] Protected =
-        ["KEY5550002", "KEY5550003", "KEY5550004", "KEY5550005", "KEY5550006", "KEY5550008", "KEY5550009", "KEY5550010", "KEY5550011", "KEY5550012"];
+        ["KEY5550002", "KEY5550003", "KEY5550004", "KEY5550005", "KEY5550006", "KEY5550008", "KEY5550009", "KEY5550010", "KEY5550011", "KEY5550012", "KEY5550014"];
 
     public DocsEventPayloadRedactionTests()
     {
@@ -156,7 +171,7 @@ public sealed class DocsEventPayloadRedactionTests : IDisposable
     {
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.Equal(1, exit);
-        Assert.Contains("FAIL Probe.trulic(87,5) Wrong \"wrong code\" row 1 ([redacted])\n", output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains("FAIL Probe.trulic(92,5) Wrong \"wrong code\" row 1 ([redacted])\n", output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
 
         var generated = Path.Combine(_root, "docs", "generated");
         var markdown = File.ReadAllText(Path.Combine(generated, "Probe.Events.md")).ReplaceLineEndings("\n");
@@ -179,6 +194,7 @@ public sealed class DocsEventPayloadRedactionTests : IDisposable
                 $"`([redacted], 2, {Moment})` == 2 emits [Audit.Stamped {{ At: Now(), Count: 2, Code: [redacted] }}, Audit.Retried {{ Code: [redacted], Count: [redacted] }}] _[failed]_",
                 "`2` == 2 emits [Audit.Coded([redacted])] _[verified]_",
                 "`2` == 2 emits [Audit.Coded([redacted])] _[verified]_",
+                "`([redacted], \"PUB5550015\")` == 1 emits [Other.Coded(\"PUB5550015\"), Audit.Coded([redacted]), Other.Done] _[failed]_",
             ],
             markdown.Split('\n')
                 .Where(line => line.StartsWith("  - ", StringComparison.Ordinal) && line.Contains(" emits [", StringComparison.Ordinal))

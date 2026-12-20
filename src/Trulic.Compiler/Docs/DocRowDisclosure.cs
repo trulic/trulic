@@ -102,19 +102,21 @@ internal static class DocRowDisclosure
             : new HashSet<SyntaxNode>(existing, RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
         switch (HirBinder.Unwrap(emitted))
         {
-            case BoundRecord record when record.Written.CaseName is { Length: > 0 } caseName:
+            case BoundRecord record when record.Written.CaseName is { Length: > 0 } caseName
+                && TaintAnalyzer.EventCaseKey(record.Type, caseName) is { } recordCase:
                 foreach (var field in record.Fields)
-                    if (events.Hides(caseName, field.Path[0]))
+                    if (events.Hides(recordCase, field.Path[0]))
                         combined.Add(field.Value.Syntax);
                 break;
-            case BoundCall { Target: BoundVariantSymbol variant } call:
+            case BoundCall { Target: BoundVariantSymbol variant } call
+                when TaintAnalyzer.EventCaseKey(variant.Owner, variant.Name) is { } callCase:
                 var payload = analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name);
                 for (var i = 0; i < call.Arguments.Length; i++)
                 {
                     var argument = HirBinder.Unwrap(call.Arguments[i]);
                     var name = argument is BoundFieldInit { Path: [var label, ..] } ? label
                         : payload is { } fields && i < fields.Count ? fields[i].Name : null;
-                    if (events.Hides(variant.Name, name))
+                    if (events.Hides(callCase, name))
                         combined.Add(argument is BoundFieldInit named ? named.Value.Syntax : argument.Syntax);
                 }
                 break;
