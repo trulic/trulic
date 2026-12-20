@@ -109,7 +109,7 @@ public class TypeUnionLspTests
     [InlineData("    Card c => ‸c.Number\n    List<Integer> l => 0\n    Cash(a) => a", "c: Card, t: Tender")]
     [InlineData("    Card c => ‸\n    List<Integer> l => 0\n    Cash(a) => a", "c: Card, t: Tender")]
     [InlineData("    Card c => c.Number\n    List<Integer> l => ‸0\n    Cash(a) => a", "l: List<Integer>, t: Tender")]
-    [InlineData("    Card c => c.Number\n    List<Integer> l => 0\n    Cash(a) => ‸a", "a: Integer, t: Tender")]
+    [InlineData("    Card c => c.Number\n    List<Integer> l => 0\n    Cash k => ‸k.Amount", "k: Tender.Cash, t: Tender")]
     public void AnArmBody_OffersTheValueItsOwnPatternBinds(string arms, string locals)
     {
         var (workspace, line, column) = Open(arms);

@@ -646,48 +646,6 @@ public sealed class HirBinderTests
         static IEnumerable<SyntaxView> Nodes(SyntaxView node) => SyntaxWalk.Children(node).SelectMany(Nodes).Prepend(node);
     }
 
-    private const string Tender = """
-        module Test.Tender
-
-        shape Card {
-          Number: Integer
-        }
-
-        union Tender(Card, List<Integer>) {
-          Cash(Amount: Integer)
-        }
-
-        pure Amount(t: Tender): Integer {
-          return match t {
-            Card c => c.Number
-            List<Integer> l => 0
-            Cash(a) => a
-          }
-        }
-        """;
-
-    /// <summary>Each arm's scope holds the value its pattern binds, at the type of its case, and no binder of a
-    /// sibling arm (#1980).</summary>
-    [Fact]
-    public void ATypeCasesBinder_IsInTheScopeOfItsArmOnly()
-    {
-        var bound = BindParsed(Tender);
-        var amount = bound.Syntax.Declarations.OfType<FunctionDeclarationSyntax>().Single();
-        var arms = Nodes(amount.Body!).OfType<MatchExpressionSyntax>().Single().Arms;
-
-        Assert.Equal(
-            [
-                "a: -, c: Card, l: -, t: Tender",
-                "a: -, c: -, l: List<Integer>, t: Tender",
-                "a: Integer, c: -, l: -, t: Tender",
-            ],
-            arms.Select(arm => Names(bound.ScopeAt(arm.Body!)!)));
-
-        static string Names(BoundScope scope) => string.Join(", ", new[] { "a", "c", "l", "t" }
-            .Select(name => $"{name}: {(scope.BoundTypes.TryGetValue(name, out var type) ? type.Name.Format() : "-")}"));
-        static IEnumerable<SyntaxView> Nodes(SyntaxView node) => SyntaxWalk.Children(node).SelectMany(Nodes).Prepend(node);
-    }
-
     [Fact]
     public void DecoratingClauses_AreTypedAsWritten_WithoutAnAnalysisRun()
     {
