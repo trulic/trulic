@@ -1704,8 +1704,8 @@ public sealed partial class Parser
     }
 
     /// <summary>Consumes <c>match</c>, its parenthesized inputs and its braced rows, with balanced brackets. An unclosed
-    /// bracket stops at the next declaration line, and an unclosed input list also at a <c>}</c>, as statement recovery
-    /// does.</summary>
+    /// bracket stops at the next declaration line, and an unclosed input list also at a <c>}</c> that no brace inside
+    /// the list opened, as statement recovery does.</summary>
     private void SkipDecision()
     {
         Advance(); // match
@@ -1715,13 +1715,17 @@ public sealed partial class Parser
             if (Kind != open)
                 return;
             var depth = 0;
+            var braces = 0;
             do
             {
                 if (Kind == open) depth++;
                 else if (Kind == close) depth--;
+                else if (Kind == TokenKind.LBrace) braces++;
+                else if (Kind == TokenKind.RBrace) braces--;
                 Advance();
             }
-            while (depth > 0 && Kind != TokenKind.Eof && !AtDeclarationLine && !(open == TokenKind.LParen && Kind == TokenKind.RBrace));
+            while (depth > 0 && Kind != TokenKind.Eof && !AtDeclarationLine
+                && !(open == TokenKind.LParen && Kind == TokenKind.RBrace && braces == 0));
             if (depth > 0)
                 return;
         }

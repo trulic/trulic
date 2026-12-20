@@ -56,9 +56,10 @@ public sealed class MatchOverInputsTests
     [InlineData("  return match () {\n    () => 1\n  }", "a `match` needs at least one input")]
     [InlineData("  match (a, b) {\n    (_, _) => 1\n  }\n  return 1", "a `match` over several inputs gives a value; it cannot stand as a statement")]
     [InlineData("  match (a, b) {\n    (1, _) => { return 1 }\n    (_, _) => { return 2 }\n  }", "a `match` over several inputs gives a value; it cannot stand as a statement")]
+    [InlineData("  match (P { X: a }, b) {\n    (_, _) => 1\n  }\n  return 1", "a `match` over several inputs gives a value; it cannot stand as a statement")]
     public void NoInputOrAStatement_IsAParseError(string body, string message)
     {
-        var (_, diagnostics) = TrulicParser.TryParse($"module M\npure F(a: Integer, b: Integer): Integer\n{{\n{body}\n}}\n");
+        var (_, diagnostics) = TrulicParser.TryParse($"module M\nshape P {{ X: Integer }}\npure F(a: Integer, b: Integer): Integer\n{{\n{body}\n}}\n");
         Assert.Equal(message, Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error).Message);
     }
 
