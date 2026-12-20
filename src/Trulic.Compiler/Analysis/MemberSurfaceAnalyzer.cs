@@ -44,6 +44,11 @@ internal static class MemberSurfaceAnalyzer
             var receiver = ReceiverRoot(node);
             if (receiverFollowsRefusedPattern is not null && receiverFollowsRefusedPattern(receiver)) continue;
             var scope = hir.ScopeAt(node);
+            if (RetiredCollectionMember(node, scope, hir) is { } renamed)
+            {
+                diagnostics.Add(renamed);
+                continue;
+            }
             var refusal = RefusalOf(
                 node, scope, hir, symbols, emitContext, temporalMembers,
                 builtInNamesOwnedInCSharp, importedTypesByQualifier);
@@ -99,6 +104,66 @@ internal static class MemberSurfaceAnalyzer
                 DiagnosticSeverity.Error, location) { Length = listCount ? member.Length : 1 });
         }
         return diagnostics;
+    }
+
+    internal static BoundType? BuiltInReceiverAt(BoundModule hir, string member, SourceLocation at)
+    {
+        foreach (var node in MemberCallAnalyzer.MemberOperations(hir))
+        {
+            var target = node is BoundCall call ? HirBinder.Unwrap(call.Callee) : node;
+            if (target.WrittenPath is { Count: >= 2 } parts)
+            {
+                var i = SegmentOf(target, parts, member, at);
+                if (i < 1 || SegmentLocation(target, parts, i) != at)
+                    continue;
+            }
+            else if (target.WrittenMemberAccess is not (_, var name) || name != member || MemberLocation(target) != at)
+                continue;
+            if (ReceiverOf(node, hir.ScopeAt(node), member, at, hir)?.Base is { Identity: BoundTypeIdentity.BuiltIn owner } type
+                && IntrinsicReceivers.Carries(owner.Name, member))
+                return type;
+        }
+        return null;
+    }
+
+    internal static Diagnostic? RetiredCollectionMember(BoundExpr node, BoundScope? scope, BoundModule hir)
+    {
+        var call = node as BoundCall;
+        var target = call is null ? node : HirBinder.Unwrap(call.Callee);
+        if (target.WrittenPath is { Count: >= 2 } parts)
+        {
+            for (var i = 1; i < parts.Count; i++)
+            {
+                if (MemberSpellings.CollectionReplacement(parts[i]) is { } current
+                    && Check(parts[i], current, SegmentLocation(target, parts, i), i == parts.Count - 1) is { } report)
+                    return report;
+            }
+        }
+        else if (target.WrittenMemberAccess is (_, var name)
+            && MemberSpellings.CollectionReplacement(name) is { } replacement)
+            return Check(name, replacement, MemberLocation(target), true);
+        return null;
+
+        Diagnostic? Check(string old, string current, SourceLocation at, bool final)
+        {
+            var invocation = final ? call : null;
+            if (invocation is not null && (invocation.Target is BoundDeclarationSymbol or BoundVariantSymbol
+                || hir.Analysis.NamesAFunction([old]))) return null;
+            if (ReceiverOf(node, scope, old, at, hir)?.Base.Identity is not BoundTypeIdentity.BuiltIn receiver
+                || !IntrinsicReceivers.Carries(receiver.Name, current))
+                return null;
+
+            var predicate = current is "any" or "all";
+            var equivalent = predicate
+                ? invocation is { Arguments.Length: 1 }
+                    && HirBinder.Unwrap(invocation.Arguments[0]) is BoundLambda { Parameters.Length: 1 }
+                : invocation is null or { Arguments.Length: 0 };
+            if (equivalent) return MemberSpellings.OldSpelling(old, at);
+
+            var form = predicate ? $"{current}(predicate)" : current;
+            return new Diagnostic(DiagnosticCodes.MemberSpelling,
+                $"`{old}` has changed. Write `.{form}`.", DiagnosticSeverity.Error, at) { Length = old.Length };
+        }
     }
 
     private static bool UndeclaredOffTheName(

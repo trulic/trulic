@@ -36,7 +36,6 @@ internal enum IntrinsicMutationKind
 {
     ReplaceMember,
     ReplaceWithReceiver,
-    ReplaceWithHead,
     ReverseResult,
     ReverseReceiver,
     ReplaceWithEquality,
@@ -390,8 +389,6 @@ internal static class IntrinsicCallSignatures
                 (IntrinsicMutationKind.ReplaceMember, replace.Name),
             Policy.MutationContract.Variants.ReplaceWithReceiver =>
                 (IntrinsicMutationKind.ReplaceWithReceiver, (string?)null),
-            Policy.MutationContract.Variants.ReplaceWithHead =>
-                (IntrinsicMutationKind.ReplaceWithHead, (string?)null),
             Policy.MutationContract.Variants.ReverseResult =>
                 (IntrinsicMutationKind.ReverseResult, (string?)null),
             Policy.MutationContract.Variants.ReverseReceiver =>

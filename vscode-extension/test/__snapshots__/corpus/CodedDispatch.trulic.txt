@@ -36,8 +36,8 @@
    | "/// The final tag, when the route has any tags."→comment.line.documentation.trulic
 25 | pure FinalTag(tags: List<String>): Option<String> {
    | "pure"→storage.type.function.trulic  "FinalTag"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "tags"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Option"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  " {"→-
-26 |   return tags.Last
-   | "return"→keyword.control.trulic  " tags"→-  "."→punctuation.accessor.trulic  "Last"→variable.other.member.trulic
+26 |   return tags.LastOrNone
+   | "return"→keyword.control.trulic  " tags"→-  "."→punctuation.accessor.trulic  "LastOrNone"→variable.other.member.trulic
 28 |   verify "returns the final tag" { (["bulk", "fragile"]) == Some("fragile") }
    | "verify"→keyword.declaration.verify.trulic  "\"returns the final tag\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic  " (["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "bulk"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Some"→constant.language.option.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "fragile"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "}"→punctuation.section.block.end.trulic
 29 |   verify "keeps absence explicit" { ([]) == None }

@@ -16,17 +16,17 @@ public static class IntrinsicReceivers
     [
         "map", "filter", "sort",
         "fold", "reduce",
-        "any", "exists", "some", "all", "forall", "every",
+        "any", "all",
         "sum", "count", "min", "max",
-        "Head", "FirstOrNone",
+        "FirstOrNone",
         "take", "drop", "Reverse",
         "contains",
     ];
 
     private static readonly string[] UntypedOnAString =
-        ["Head", "FirstOrNone", "filter", "sort", "map", "min", "max"];
+        ["FirstOrNone", "filter", "sort", "map", "min", "max"];
 
-    private static readonly string[] UntypedOnAMap = ["Head", "FirstOrNone", "Reverse", "contains"];
+    private static readonly string[] UntypedOnAMap = ["FirstOrNone", "Reverse", "contains"];
 
     private static readonly Dictionary<(string Kind, string Member), string> Migrations = new()
     {
@@ -61,7 +61,7 @@ public static class IntrinsicReceivers
         ("String", ["Length", "split", "startsWith", "endsWith", "slice", "toLower", "toUpper",
             "Trim", "replace", "equalsIgnoringCase",
             .. SequenceMembers.Except(UntypedOnAString)]),
-        ("List", ["add", "get", "set", "Length", "Last", "Distinct", "Flatten", "join", .. SequenceMembers]),
+        ("List", ["add", "get", "set", "Length", "LastOrNone", "Distinct", "Flatten", "join", .. SequenceMembers]),
         ("Map", ["containsKey", "get", "Keys", "Length", "set", "Values", "remove",
             .. SequenceMembers.Except(UntypedOnAMap)]),
         ("Instant", ["add"]),
@@ -98,7 +98,7 @@ public static class IntrinsicReceivers
             ["replace"] = [new(2, "(\"a\", \"b\")")],
             ["join"] = [new(1, "(\",\")")],
             ["equalsIgnoringCase"] = [new(1, "(\"a\")")],
-            ["Last"] = [new(0, "()")],
+            ["LastOrNone"] = [new(0, "()")],
             ["Distinct"] = [new(0, "()")],
             ["Flatten"] = [new(0, "()")],
             ["remove"] = [new(1, "(\"a\")")],
@@ -110,11 +110,7 @@ public static class IntrinsicReceivers
             ["fold"] = [new(2, "(0, (acc, e) => acc)")],
             ["reduce"] = [new(1, "((acc, e) => acc)")],
             ["any"] = [new(1, "(e => true)")],
-            ["exists"] = [new(1, "(e => true)")],
-            ["some"] = [new(1, "(e => true)")],
             ["all"] = [new(1, "(e => true)")],
-            ["forall"] = [new(1, "(e => true)")],
-            ["every"] = [new(1, "(e => true)")],
             ["sum"] = [new(1, "(e => 1)")],
             ["count"] = [new(1, "(e => true)")],
             ["min"] = [new(1, "(e => 1)")],
@@ -124,7 +120,6 @@ public static class IntrinsicReceivers
             ["split"] = [new(1, "(\",\")")],
             ["toLower"] = [new(1, "(Locale.Invariant)")],
             ["toUpper"] = [new(1, "(Locale.Invariant)")],
-            ["Head"] = [new(0, "()")],
             ["FirstOrNone"] = [new(0, "()")],
             ["Length"] = [new(0, "()")],
             ["Text"] = [new(0, "()")],

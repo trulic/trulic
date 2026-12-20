@@ -11,7 +11,7 @@ _Project: `examples`_
 > Shared aliases used across examples to demonstrate module imports
 > and avoid repeating core primitives in every file.
 
-**Evidence in this build** · source `3768273b7de1`
+**Evidence in this build** · source `23a3725bc441`
 
 - **Build:** passed
 - **Examples:** 19 passed ([Clamp](Examples.Shared.md#/declarations/function/436c616d70) 5, [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) 2, [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479) 2, [Sku](Examples.Shared.md#/declarations/alias/536b75) 2, [Email](Examples.Shared.md#/declarations/alias/456d61696c) 2, [ZipCode](Examples.Shared.md#/declarations/alias/5a6970436f6465) 2, [Rate](Examples.Shared.md#/declarations/alias/52617465) 4)

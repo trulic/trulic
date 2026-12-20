@@ -236,13 +236,13 @@ runs, and `Box.Empty.Text`, where nothing pins `T`, is `TRULIC2157`, as
 `Box.Empty` is (§3.15). A pattern whose path reads a member off a case,
 such as `Color.Red.Text`, is a value and not a case, and is `TRULIC2131`
 (§4.7.6). A member
-segment reads the same at any position and from any root: `Subject.Sample.Items.Head`
-and `Zone.Utc.Text.Length` lower as `xs.Head` and `s.Text.Length` do on a value,
+segment reads the same at any position and from any root: `Subject.Sample.Items.FirstOrNone`
+and `Zone.Utc.Text.Length` lower as `xs.FirstOrNone` and `s.Text.Length` do on a value,
 and a member the path's type does not carry is `TRULIC2122`. A root that names
 a declared example reads the same through any of the three import spellings
-(#1138). `R.Holder.Sample.Items.Head`, `Rates.Holder.Sample.Items.Head` and
-`Finance.Common.Rates.Holder.Sample.Items.Head` type, judge and lower as
-`Holder.Sample.Items.Head` does. A user function called on such a path, or a
+(#1138). `R.Holder.Sample.Items.FirstOrNone`, `Rates.Holder.Sample.Items.FirstOrNone` and
+`Finance.Common.Rates.Holder.Sample.Items.FirstOrNone` type, judge and lower as
+`Holder.Sample.Items.FirstOrNone` does. A user function called on such a path, or a
 chain of them such as `R.Holder.Sample.Name.Twice().Twice()` for a user
 function `Twice`, reads as it does on a value.
 A type named like the first segment of an import spelling can declare an
@@ -1418,8 +1418,8 @@ untyped operand, a shape, a union, a generic envelope, or a name with no ABI
 row declines — over-fire is expensive for an error nothing can suppress. A
 collection or a map's entry against a governed scalar is `TRULIC2116` too
 (#1143): `xs == 1` over a `List<Integer>`, `kv == 1` over an entry, and
-`xs.Head == 1`, because `Head` gives an `Option<Integer>`. Write
-`xs.Head == Some(1)`. A comparison or a logical operand is a `Boolean`, so
+`xs.FirstOrNone == 1`, because `FirstOrNone` gives an `Option<Integer>`. Write
+`xs.FirstOrNone == Some(1)`. A comparison or a logical operand is a `Boolean`, so
 `xs == (a && b)` is `TRULIC2116` as well. An operand that branches, beside
 one that types, is each of its results, read in its own scope:
 `n == (p ? n : label)` over an `Integer` and a `String` is
@@ -4396,14 +4396,14 @@ operand.
   `Some(a) == Some(b)` exactly when `a == b` under `a`'s declared equality;
   `None == None`. Two stored results compare their payloads the same way
   when both hold successes or both hold errors. A success never equals an error. `Some(e)` of a value has the type `Option<T>`, where `T` is the
-  type of `e`, so `let o = Some(xs.Last)` over a `List<Option<Integer>>` is an
+  type of `e`, so `let o = Some(xs.LastOrNone)` over a `List<Option<Integer>>` is an
   `Option<Option<Integer>>`, and `o == Some(Some(4))` compiles (#1131). A
   constant payload, as in `Some(4)`, takes its type from the other operand,
   and a literal payload over a constrained alias element is judged as a bare
   literal is (§3.1).
-  An envelope is no value of its payload type: `xs.Head == 1` over a
+  An envelope is no value of its payload type: `xs.FirstOrNone == 1` over a
   `List<Integer>` compares an `Option<Integer>` with an `Integer` and is
-  `TRULIC2116` (§3.1). Write `xs.Head == Some(1)`. This is the same opacity that makes `==` the one operation a bare type
+  `TRULIC2116` (§3.1). Write `xs.FirstOrNone == Some(1)`. This is the same opacity that makes `==` the one operation a bare type
   parameter supports (§3.9.5): the envelope delegates, it does not redefine.
 - **Two lists of constants.** When both operands of `==` or `!=` hold only
   constants, as in `[None] == [Some(1)]`, the element types of both sides
@@ -4992,7 +4992,7 @@ let newest = orders.max(o => o.PlacedAt)   // Returns Option<Order> — None whe
 let totalWeight = weights.fold(0.0, (acc, w) => acc + w)  // the general form: a seed and a step over the accumulator and an element
 
 // Accessing elements
-let first = orders.Head   // Returns Option<Order>
+let first = orders.FirstOrNone   // Returns Option<Order>
 let second = orders.get(1)  // Returns Option<Order> — None when out of range
 let third = orders[2]       // Direct access — out-of-bounds throws (a defect, §3.11)
 ```
@@ -5300,34 +5300,34 @@ member vocabulary, not because they are collection operations.
 
 **A member that takes no argument is a value; a member that takes one is a
 call** (#1249). A value is spelled in PascalCase and written without
-parentheses, as a field is: `s.Length`, `xs.Head`, `m.Keys`, `xs.Reverse`,
+parentheses, as a field is: `s.Length`, `xs.FirstOrNone`, `m.Keys`, `xs.Reverse`,
 `d.StartOfMonth`. So `s.Length` in an expression and `String { Length: 0 }` in
 a pattern (§4.7.6) are one spelling. A call is spelled in lowercase and always
 takes parentheses: `xs.take(2)`, `xs.map(f)`, `d.daysUntil(e)`. The spelling
-reads the same on a value and on a path, so `Holder.Sample.Items.Head` is
-`xs.Head`.
+reads the same on a value and on a path, so `Holder.Sample.Items.FirstOrNone` is
+`xs.FirstOrNone`.
 
-- A value written as a call, `xs.Head()`, is **`TRULIC2175`** (error,
+- A value written as a call, `xs.FirstOrNone()`, is **`TRULIC2175`** (error,
   non-overridable), at the member. `trulic compile fix` drops the empty
-  parentheses. A value given an argument, `xs.Last(1)`, keeps the report and
+  parentheses. A value given an argument, `xs.LastOrNone(1)`, keeps the report and
   gets no fix: what the argument was for is the author's to say.
 - A value under its spelling before #1249, `s.length` or `xs.head()`, is
   `TRULIC2175` too, and `trulic compile fix` renames it: `s.length` becomes
-  `s.Length` and `xs.reverse().head()` becomes `xs.Reverse.Head`.
+  `s.Length` and `xs.reverse().head()` becomes `xs.Reverse.FirstOrNone`.
 - A call written without parentheses is `TRULIC2120` on every receiver
   spelling, and the message names what the member takes: `xs.take` takes 1
   argument, and `a.daysUntil` takes a `Date`.
 
 **A declaration's own member wins over a built-in member of the same name.** A
-shape with a field `Head` reads its field at `x.Head`, a union with a case
+shape with a field `FirstOrNone` reads its field at `x.FirstOrNone`, a union with a case
 `Text` builds the case at `Kind.Text("a")`, and an `is { Text: "a" }`
 expectation over a value with a field `Text` reads the field. A function may
-be named like a value member. A value is never called, so `Head(xs)` and an
-imported `L.Head(xs)` call the function, and `xs.Head()` beside a function
-`Head` is `TRULIC2175` naming the call `Head(xs)` that reaches it.
+be named like a value member. A value is never called, so `FirstOrNone(xs)` and an
+imported `L.FirstOrNone(xs)` call the function, and `xs.FirstOrNone()` beside a function
+`FirstOrNone` is `TRULIC2175` naming the call `FirstOrNone(xs)` that reaches it.
 
 The compiler reports `TRULIC2120` when `startsWith`, `endsWith`, `slice`,
-`Trim`, `replace`, `join`, `Last`, `Distinct`, `Flatten`, or `remove` has a
+`Trim`, `replace`, `join`, `LastOrNone`, `Distinct`, `Flatten`, or `remove` has a
 wrong arity, call form, or element-equality contract, or a wrong receiver SHAPE
 on a kind that carries the member. The diagnostic names the operation and the
 offending type: `join` over a `List<Integer>` requires a `List<String>`, and
@@ -5359,7 +5359,7 @@ whose type this table does not give it to is **TRULIC2122**, at the call, naming
 the receiver's type and what that type does carry — so `m.add(1)` over a `Map`
 is refused in Trulic vocabulary rather than reaching the host compiler as
 CS1061. The rule reads the receiver's type from the binder, so it judges a
-receiver with no declared name too: `xs.Head.Keys` over a `List<String>`,
+receiver with no declared name too: `xs.FirstOrNone.Keys` over a `List<String>`,
 `xs.Reverse.Keys` and `(c ? s : s).Keys` are `TRULIC2122`.
 A receiver of a type this rule does not judge, such as a shape, stays `TRULIC2120`.
 **An argument has the type the member takes on that receiver.** A
@@ -5481,23 +5481,22 @@ refused with **`TRULIC2124`** (error, non-overridable), naming the parameter.
 The sibling code `TRULIC2100` covers a subject whose type declares no such
 variant, an entry included.
 
-**`TRULIC2122` refuses ten of these members** (Decision #1098). On a `String` it
-refuses `Head`, `FirstOrNone`, `filter`, `sort`, `map`, `min` and `max`; on a
-`Map`, `Head`, `FirstOrNone` and `Reverse`, on a value and on a path. A `Map`
+**`TRULIC2122` refuses these members** (Decision #1098). On a `String` it
+refuses `FirstOrNone`, `filter`, `sort`, `map`, `min` and `max`; on a
+`Map`, `FirstOrNone` and `Reverse`, on a value and on a path. A `Map`
 takes no `contains` either, because its argument would be an entry, which no
-expression builds; test a key with `containsKey` (#1099). Over a `List`, `Head`
-and `FirstOrNone` give an `Option` of the element, so the member after one is
+expression builds; test a key with `containsKey` (#1099). Over a `List`, `FirstOrNone`
+and `LastOrNone` give an `Option` of the element, so the member after one is
 judged over that `Option`.
 
 
 | Member | Receiver | Meaning |
 | :----- | :------- | :------ |
 | `Distinct` | List | Keep the first of each element under declared equality (§3.7.5), in first-occurrence order → `List<T>`; written `x.Distinct` |
-| `FirstOrNone` | List | Alias of `Head` |
+| `FirstOrNone` | List | First element → `Option<T>`. An empty list returns `None` |
 | `Flatten` | List | Collapse exactly one level in outer-then-inner order → `List<T>`; terminates by the finite outer and inner lengths |
-| `Head` | List | First element → `Option<T>` |
 | `Keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
-| `Last` | List | Final element → `Option<T>`; an empty list returns `None` |
+| `LastOrNone` | List | Final element → `Option<T>`; an empty list returns `None` |
 | `Length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.Length` |
 | `Reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `Text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.Text` |
@@ -5517,11 +5516,8 @@ judged over that `Option`.
 | `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a `List` of entries for a `Map`; total — a count past the length keeps none, a non-positive one keeps all |
 | `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
 | `equalsIgnoringCase` | String | Equality of the two `toUpper(Locale.Invariant)` mappings → `Boolean`; a case mapping, not a case fold (§3.1.2) |
-| `every` | List / Map / String | Alias of `all` |
-| `exists` | List / Map / String | Alias of `any` |
 | `filter` | List / Map | Keep elements matching a predicate → `List<T>`, or a `List` of entries over a `Map` |
 | `fold` | List / Map / String | Left fold with a seed → scalar |
-| `forall` | List / Map / String | Alias of `all` |
 | `get` | Bytes / List / Map | Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Integer>` (0..255) |
 | `in` | Instant | The civil label an instant carries in an explicit `Zone` → `LocalDateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
 | `join` | List | Concatenate the parts of a `List<String>` with a separator between each two → `String`; an empty part keeps its place, and an empty list joins to `""` (§3.1.2) |
@@ -5537,7 +5533,6 @@ judged over that `Option`.
 | `replace` | String | Replace every ordinal occurrence of `old` with `new`, left to right and without overlap → `String`; an empty `old` returns the receiver unchanged (§3.1.2) |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
-| `some` | List / Map / String | Alias of `any` |
 | `sort` | List / Map | Stable ascending order by a key selector → `List<T>`, or a `List` of entries over a `Map`; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
 | `split` | String | Split on an ordinal separator; keeps empty parts → `List<String>` (§3.1.2) |
 | `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
@@ -5548,27 +5543,25 @@ judged over that `Option`.
 | `toLower` | String | Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
 | `toUpper` | String | Uppercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
 
-Aliases share one implementation: `exists`/`some`/`any` are the same existential
-check, `forall`/`every`/`all` the same universal one, and `Head`/`FirstOrNone`
-both return the first element as an `Option`.
+For a built-in member, `TRULIC2175` names the replacement. `trulic compile fix`
+changes `exists` and `some` to `any`, and `every` and `forall` to `all`.
+It changes `Head` to `FirstOrNone` and `Last` to `LastOrNone` on lists.
+It keeps user declarations, their calls and `verify … forall` intact.
 
-`Last` has no second alias. `Flatten` removes one level and does not add a
-`flatMap` operation.
-
-**Reaching an element.** `xs.Head`, or its alias `FirstOrNone`, gives the first
+**Reaching an element.** `xs.FirstOrNone` gives the first
 element as an `Option`, so a `match` names the empty case and the expression is
-total; `xs.filter(p).Head` is the first match. `xs.get(i)` gives the element at
+total; `xs.filter(p).FirstOrNone` is the first match. `xs.get(i)` gives the element at
 an index the rule computes, also as an `Option`. `xs[i]` is the partial one: an
 index past the end throws, a defect and not an outcome (§3.11), so write it only
 where the rule has already established the length. Where the rule picks by a
 key, `min(k)` or `max(k)` gives the first element with the lowest or highest
-key, ties to the first in sequence order, without sorting the list; `Head`
+key, ties to the first in sequence order, without sorting the list; `FirstOrNone`
 after a `filter` is for a rule where the list's own order is the fact. A count
 is `count(p)`, which walks the sequence once; `.Length` is the size of the
 whole list. A total of one selector is `sum`; a running value that each element
 may or may not change is a `fold`, `xs.fold(seed, (acc, x) => …)`.
 `examples/CourierDispatch.trulic` takes the nearest courier with `filter` and
-`min`, the first free one in queue order with `filter` and `Head`, and the room
+`min`, the first free one in queue order with `filter` and `FirstOrNone`, and the room
 left in a van with a `fold`.
 
 **Callbacks.** A callback is a lambda: a head, `=>` and a body. The head
@@ -5621,14 +5614,14 @@ pure Spare(loads: List<Integer>, room: Integer): Integer
 ```
 
 Two spellings get an `Info` suggestion, because each has a better one:
-`xs.filter(p)[0]` is `TRULIC6007`, which names `.Head`, because `[0]` throws
+`xs.filter(p)[0]` is `TRULIC6007`, which names `.FirstOrNone`, because `[0]` throws
 on an empty filtered list, and `xs.filter(p).Length` is `TRULIC6008`, which
 names `.count(p)`. Each is reported only where `filter` is the collection
 intrinsic on a `List` or a `Map`, where it gives a `List`, and never in a
 `verify` or `forall` row, where the row compares an element and an `Option`
 would not fit. The match is over one expression: a filtered list named by a
 `let`, or passed through another member before the index, is not followed.
-`trulic compile fix` applies neither: `.Head` changes the expression's type,
+`trulic compile fix` applies neither: `.FirstOrNone` changes the expression's type,
 and no rewrite to `count` is offered yet. Both are band-6 suggestions, whose
 severity rules [docs/diagnostics.md](diagnostics.md#range-contract) states.
 
@@ -10867,7 +10860,7 @@ the same members, at any chain depth.
 
 **TRULIC2118 refuses the rest.** The rule refuses every other collection or
 string intrinsic on a `Bytes` receiver — `map`, `filter`, `sort`, `fold`,
-`reduce`, `any`, `all`, `add`, `set`, `Head`, `FirstOrNone`, `Keys`, `Values`,
+`reduce`, `any`, `all`, `add`, `set`, `FirstOrNone`, `LastOrNone`, `Keys`, `Values`,
 `split`, `toLower`, `toUpper` — because a byte string is a value, not a
 sequence to work through. It also refuses a member the byte string DOES carry,
 spelled with an arity that member does not take. Both spellings are refused:

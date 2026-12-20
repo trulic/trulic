@@ -172,7 +172,7 @@ public sealed class CoreWrittenValueExecutionTests
 
             pure LastSample(items: List<Integer>): Option<Integer>
             {
-              return items.Last
+              return items.LastOrNone
 
               verify "last" { (D.Subject.Sample.Items) == Some(2) }
             }

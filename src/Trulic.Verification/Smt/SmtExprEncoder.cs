@@ -1303,8 +1303,8 @@ internal sealed class SmtExprEncoder
                 "`join` concatenates `String` code points, but `String` encodes as an "
                 + "uninterpreted sort with no sequence structure (ADR-0028)",
             ["equalsIgnoringCase"] = NoCaseAxioms,
-            ["Last"] =
-                "`Last` returns an `Option` from a `List`, and the encoder has no term that "
+            ["LastOrNone"] =
+                "`LastOrNone` returns an `Option` from a `List`, and the encoder has no term that "
                 + "relates that option to the final sequence element (ADR-0028)",
             ["Distinct"] =
                 "`Distinct` applies Trulic declared equality while it traverses a `List`, "

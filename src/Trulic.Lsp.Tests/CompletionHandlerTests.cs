@@ -195,9 +195,9 @@ public class CompletionHandlerTests
 
     [Theory]
     [InlineData("String", "startsWith()", "endsWith()", "slice()")]
-    [InlineData("List<String>", "join()", "Last", "Distinct")]
-    [InlineData("List<Integer>", "Last", "Distinct", null)]
-    [InlineData("List<List<Integer>>", "Last", "Flatten", "Distinct")]
+    [InlineData("List<String>", "join()", "LastOrNone", "Distinct")]
+    [InlineData("List<Integer>", "LastOrNone", "Distinct", null)]
+    [InlineData("List<List<Integer>>", "LastOrNone", "Flatten", "Distinct")]
     [InlineData("Map<String, Integer>", "remove()", null, null)]
     public void Handle_AfterDot_ReturnsIntrinsicCompletions(
         string receiverType, string first, string? second, string? third)
@@ -236,19 +236,19 @@ public class CompletionHandlerTests
             "List<String>" =>
             [
                 new CompletionItem("Distinct", CompKind.Field, "List<T>"),
-                new CompletionItem("Last", CompKind.Field, "List<T>"),
+                new CompletionItem("LastOrNone", CompKind.Field, "List<T>"),
                 new CompletionItem("join()", CompKind.Function, "List<String>"),
             ],
             "List<Integer>" =>
             [
                 new CompletionItem("Distinct", CompKind.Field, "List<T>"),
-                new CompletionItem("Last", CompKind.Field, "List<T>"),
+                new CompletionItem("LastOrNone", CompKind.Field, "List<T>"),
             ],
             "List<List<Integer>>" =>
             [
                 new CompletionItem("Distinct", CompKind.Field, "List<T>"),
                 new CompletionItem("Flatten", CompKind.Field, "List<List<T>>"),
-                new CompletionItem("Last", CompKind.Field, "List<T>"),
+                new CompletionItem("LastOrNone", CompKind.Field, "List<T>"),
             ],
             "Map<String, Integer>" =>
             [new CompletionItem("remove()", CompKind.Function, "Map<K, V>")],
@@ -256,7 +256,7 @@ public class CompletionHandlerTests
         };
         var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
         {
-            "startsWith()", "endsWith()", "slice()", "Last", "Distinct", "Flatten", "remove()", "Trim", "replace()", "join()", "equalsIgnoringCase()",
+            "startsWith()", "endsWith()", "slice()", "LastOrNone", "Distinct", "Flatten", "remove()", "Trim", "replace()", "join()", "equalsIgnoringCase()",
         };
         Assert.Equal(
             expected,
@@ -270,7 +270,7 @@ public class CompletionHandlerTests
     /// member's name is offered once, as the field.</summary>
     [Theory]
     [InlineData("String", "Length,Reverse,Text")]
-    [InlineData("List<Integer>", "Distinct,FirstOrNone,Head,Last,Length,Reverse,Text")]
+    [InlineData("List<Integer>", "Distinct,FirstOrNone,LastOrNone,Length,Reverse,Text")]
     [InlineData("Map<String, Integer>", "Keys,Length,Text,Values")]
     [InlineData("Date", "Day,DayOfWeek,DaysInMonth,EndOfMonth,Month,StartOfMonth,Text,Year")]
     [InlineData("Bag", "Length,Text")]
@@ -325,7 +325,7 @@ public class CompletionHandlerTests
         [
             "Length", "Reverse", "Text", "Trim",
             "all()", "any()", "contains()", "count()", "drop()", "endsWith()", "equalsIgnoringCase()",
-            "every()", "exists()", "fold()", "forall()", "reduce()", "replace()", "slice()", "some()",
+            "fold()", "reduce()", "replace()", "slice()",
             "split()", "startsWith()", "sum()", "take()", "toLower()", "toUpper()",
         ];
         var intrinsic = completions
@@ -386,12 +386,12 @@ public class CompletionHandlerTests
 
         var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
         {
-            "startsWith()", "endsWith()", "slice()", "Last", "Distinct", "Flatten", "remove()",
+            "startsWith()", "endsWith()", "slice()", "LastOrNone", "Distinct", "Flatten", "remove()",
         };
         Assert.Equal(
             [
                 new CompletionItem("Distinct", CompKind.Field, "List<T>"),
-                new CompletionItem("Last", CompKind.Field, "List<T>"),
+                new CompletionItem("LastOrNone", CompKind.Field, "List<T>"),
             ],
             completions.Where(c => intrinsicLabels.Contains(c.Label))
                 .OrderBy(c => c.Label, StringComparer.Ordinal)
@@ -530,7 +530,7 @@ public class CompletionHandlerTests
             trait Auditable { Key: String }
 
             pure Use(items: List<Auditable>): Option<Auditable> {
-              return items.Last
+              return items.LastOrNone
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -539,7 +539,7 @@ public class CompletionHandlerTests
         var completions = CompletionProvider.GetCompletions(
             workspace, "file:///equality-completion.trulic", 6, 16);
 
-        Assert.Contains(completions, completion => completion.Label == "Last");
+        Assert.Contains(completions, completion => completion.Label == "LastOrNone");
         Assert.DoesNotContain(completions, completion => completion.Label == "Distinct");
     }
 
@@ -561,7 +561,7 @@ public class CompletionHandlerTests
             workspace, "file:///conditional-completion.trulic", 5, 19);
         var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
         {
-            "startsWith()", "endsWith()", "slice()", "Last", "Distinct", "Flatten", "remove()",
+            "startsWith()", "endsWith()", "slice()", "LastOrNone", "Distinct", "Flatten", "remove()",
         };
 
         Assert.Equal(
@@ -604,7 +604,7 @@ public class CompletionHandlerTests
         {
             var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
             {
-                "startsWith()", "endsWith()", "slice()", "Last", "Distinct", "Flatten", "remove()",
+                "startsWith()", "endsWith()", "slice()", "LastOrNone", "Distinct", "Flatten", "remove()",
             };
             Assert.Equal(
                 ["endsWith()", "slice()", "startsWith()"],

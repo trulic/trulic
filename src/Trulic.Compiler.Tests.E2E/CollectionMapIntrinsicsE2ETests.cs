@@ -301,7 +301,7 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     // -----------------------------------------------------------------
-    // ScalarLinqMap — fold/reduce + any/all and their aliases.
+    // ScalarLinqMap — fold/reduce + any/all.
     // -----------------------------------------------------------------
 
     [Fact]
@@ -407,17 +407,14 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.Equal(new Trulic.Runtime.Rational(4), result);
     }
 
-    [Theory]
-    [InlineData("any")]
-    [InlineData("exists")]
-    [InlineData("some")]
-    public void Any_AndAliases_ReturnTrueWhenPredicateMatches(string opName)
+    [Fact]
+    public void Any_ReturnTrueWhenPredicateMatches()
     {
-        var asm = CompileToAssembly($$"""
+        var asm = CompileToAssembly("""
             module Test.Coll
             pure HasPositive(items: List<Integer>): Boolean
             {
-              return items.{{opName}}(x => x > 0)
+              return items.any(x => x > 0)
             }
             """);
 
@@ -427,17 +424,14 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.False((bool)method.Invoke(null, [TrulicList.Of<long>(-1, -2, -3)])!);
     }
 
-    [Theory]
-    [InlineData("all")]
-    [InlineData("forall")]
-    [InlineData("every")]
-    public void All_AndAliases_ReturnTrueOnlyWhenAllMatch(string opName)
+    [Fact]
+    public void All_ReturnTrueOnlyWhenAllMatch()
     {
-        var asm = CompileToAssembly($$"""
+        var asm = CompileToAssembly("""
             module Test.Coll
             pure AllPositive(items: List<Integer>): Boolean
             {
-              return items.{{opName}}(x => x > 0)
+              return items.all(x => x > 0)
             }
             """);
 
@@ -450,31 +444,6 @@ public class CollectionMapIntrinsicsE2ETests
     // -----------------------------------------------------------------
     // OptionWrappedMethods — empty and non-empty list cases.
     // -----------------------------------------------------------------
-
-    [Fact]
-    public void Head_ReturnsSomeForNonEmptyAndNoneForEmpty()
-    {
-        // Function named `Take` instead of `First` to avoid colliding with
-        // the C# LINQ `First()` call the emitter uses internally when
-        // expanding `.Head`. The name-collision case itself is a known
-        // codegen gap; see follow-up issue.
-        var asm = CompileToAssembly("""
-            module Test.Coll
-            pure Take(items: List<Integer>): Option<Integer>
-            {
-              return items.Head
-            }
-            """);
-
-        var method = GetFunction(asm, "Test.Coll", "Take");
-
-        var nonEmpty = (Option<long>)method.Invoke(null, [TrulicList.Of<long>(42, 7, 1)])!;
-        var empty = (Option<long>)method.Invoke(null, [TrulicList.Empty<long>()])!;
-
-        Assert.True(nonEmpty.IsSome);
-        Assert.Equal(42, nonEmpty.Value);
-        Assert.False(empty.IsSome);
-    }
 
     [Fact]
     public void FirstOrNone_ReturnsSomeForNonEmptyAndNoneForEmpty()
@@ -498,18 +467,18 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     [Fact]
-    public void Last_ReturnsFinalElementAndMirrorsHeadForSingleton()
+    public void LastOrNone_ReturnsFinalElementAndMirrorsFirstForSingleton()
     {
         var asm = CompileToAssembly("""
             module Test.Coll
             pure TakeLast(items: List<Integer>): Option<Integer>
             {
-              return items.Last
+              return items.LastOrNone
             }
 
             pure TakeHead(items: List<Integer>): Option<Integer>
             {
-              return items.Head
+              return items.FirstOrNone
             }
             """);
 
@@ -621,7 +590,7 @@ public class CollectionMapIntrinsicsE2ETests
 
             pure Final(values: Numbers): Option<Integer>
             {
-              return values.Last
+              return values.LastOrNone
 
               verify "final" { ([1]) == Some(1) }
             }
@@ -696,7 +665,7 @@ public class CollectionMapIntrinsicsE2ETests
 
             pure Final(): Option<Integer>
             {
-              return Items().Last
+              return Items().LastOrNone
 
               verify "final" { () == Some(3) }
             }

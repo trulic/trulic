@@ -95,12 +95,12 @@ internal sealed partial class CoreInterpreter
                 return TrulicString.EqualsIgnoringCase(Text(value, call), Text(Eval(arguments[0], frame), call));
             case "join":
                 return TrulicString.Join(Sequence(value, call).Select(item => Text(item, call)), Text(Eval(arguments[0], frame), call));
-            case "Head" or "FirstOrNone":
+            case "FirstOrNone":
             {
                 var items = Sequence(value, call).ToList();
                 return items.Count > 0 ? Option.Some(items[0]) : default;
             }
-            case "Last":
+            case "LastOrNone":
             {
                 var items = Sequence(value, call).ToList();
                 return items.Count > 0 ? Option.Some(items[items.Count - 1]) : default;
@@ -264,12 +264,12 @@ internal sealed partial class CoreInterpreter
                 var step = Callback(0);
                 return Sequence(receiver, call).Aggregate((accumulated, item) => step.Invoke([accumulated, item]));
             }
-            case "any" or "exists" or "some":
+            case "any":
             {
                 var f = Callback(0);
                 return Sequence(receiver, call).Any(item => AsBool(f.Invoke([item]), call));
             }
-            case "all" or "forall" or "every":
+            case "all":
             {
                 var f = Callback(0);
                 return Sequence(receiver, call).All(item => AsBool(f.Invoke([item]), call));

@@ -664,7 +664,7 @@ public class TyperTests
     }
 
     [Theory]
-    [InlineData("evt.Items.Last", "Option", "Integer")]
+    [InlineData("evt.Items.LastOrNone", "Option", "Integer")]
     [InlineData("evt.Items", "List", "Integer")]
     public void AnEventPayloadField_KeepsItsElement(string read, string type, string element)
     {

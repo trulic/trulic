@@ -334,8 +334,8 @@ internal sealed partial class ExpressionEmitSession
             case "replace": return $"{EmittedTypeNames.TrulicString}.Replace({written}, {Value(arguments[0])}, {Value(arguments[1])})";
             case "equalsIgnoringCase": return $"{EmittedTypeNames.TrulicString}.EqualsIgnoringCase({written}, {Value(arguments[0])})";
             case "join": return $"{EmittedTypeNames.TrulicString}.Join({written}, {Value(arguments[0])})";
-            case "Head" or "FirstOrNone": return EmitOptionWrapped(value, "First", types.HostResultElement);
-            case "Last": return EmitOptionWrapped(value, "Last", types.HostResultElement);
+            case "FirstOrNone": return EmitOptionWrapped(value, "First", types.HostResultElement);
+            case "LastOrNone": return EmitOptionWrapped(value, "Last", types.HostResultElement);
             case "Flatten":
                 return types.ResultElement is { } flat
                     ? $"{EmittedTypeNames.TrulicList}.Flatten<{flat}>({written})"

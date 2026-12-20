@@ -671,7 +671,7 @@ public static class IntrinsicCallAnalyzer
     }
 
     private static readonly HashSet<string> PredicateMembers =
-        new(StringComparer.Ordinal) { "filter", "any", "exists", "some", "all", "forall", "every", "count" };
+        new(StringComparer.Ordinal) { "filter", "any", "all", "count" };
 
     private static void CheckCallbackResult(
         BoundExpr node,

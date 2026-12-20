@@ -761,7 +761,6 @@ internal static class MutationVariantGenerator
         {
             IntrinsicMutationKind.ReplaceMember => source => source.Rename(node, signature.MutationMember!),
             IntrinsicMutationKind.ReplaceWithReceiver => source => source.ReplaceWithReceiver(node, receiverExpr, aliasHops),
-            IntrinsicMutationKind.ReplaceWithHead => source => source.Rename(node, "Head"),
             IntrinsicMutationKind.ReverseResult => source => source.ReverseResult(node),
             IntrinsicMutationKind.ReverseReceiver => source => source.ReverseReceiver(node, receiverExpr),
             IntrinsicMutationKind.ReplaceWithEquality
@@ -775,7 +774,6 @@ internal static class MutationVariantGenerator
         {
             IntrinsicMutationKind.ReplaceMember => RenameMember(node, signature.MutationMember!),
             IntrinsicMutationKind.ReplaceWithReceiver => UnwrapReceiver(receiverExpr, aliasHops),
-            IntrinsicMutationKind.ReplaceWithHead => RenameMember(node, "Head"),
             IntrinsicMutationKind.ReverseResult =>
                 new BoundMemberAccess(Synthesis.NoSyntax, null, node, "Reverse", null) { Synthesized = true },
             IntrinsicMutationKind.ReverseReceiver

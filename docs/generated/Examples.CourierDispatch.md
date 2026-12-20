@@ -14,7 +14,7 @@ _Project: `examples`_
 > is loaded from the parcel list in order, and a parcel that does not fit in
 > the room left stays behind.
 
-**Evidence in this build** · source `3768273b7de1`
+**Evidence in this build** · source `23a3725bc441`
 
 - **Build:** passed
 - **Examples:** 19 passed ([Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 5, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 3, [ByDistance](Examples.CourierDispatch.md#/declarations/function/427944697374616e6365) 1, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 4, [Staffed](Examples.CourierDispatch.md#/declarations/function/53746166666564) 4, [MostlyFree](Examples.CourierDispatch.md#/declarations/function/4d6f73746c7946726565) 2)
@@ -74,7 +74,7 @@ listed first. Nobody qualifying leaves the job unassigned.
 
 A queued job goes to the first free courier in queue order, however far.
 
-**Rule:** cases of `queue.filter(c => c.Free).Head`
+**Rule:** cases of `queue.filter(c => c.Free).FirstOrNone`
 
 | case | result | shown by |
 |---|---|---|
@@ -94,7 +94,7 @@ A queued job goes to the first free courier in queue order, however far.
 
 **Mutation:** 1 variants · 1 by rows
 
-- `queue.filter(c => c.Free).Head -> queue.filter(c => c.Free).Last` (occurrence 1) caught by `Examples.CourierDispatch.FirstInQueue` ["queue order wins over distance", row 1](Examples.CourierDispatch.md#/functions/FirstInQueue/verify/2/row/1)
+- `queue.filter(c => c.Free).FirstOrNone -> queue.filter(c => c.Free).LastOrNone` (occurrence 1) caught by `Examples.CourierDispatch.FirstInQueue` ["queue order wins over distance", row 1](Examples.CourierDispatch.md#/functions/FirstInQueue/verify/2/row/1)
 
 <a id="/declarations/function/427944697374616e6365"></a>
 

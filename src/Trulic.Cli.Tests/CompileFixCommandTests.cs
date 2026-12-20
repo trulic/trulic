@@ -1799,7 +1799,7 @@ public sealed class CompileFixCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         var written = File.ReadAllText(path);
-        Assert.Contains("return names.Length + names.Reverse.Head.Value.Length\n", written, StringComparison.Ordinal);
+        Assert.Contains("return names.Length + names.Reverse.FirstOrNone.Value.Length\n", written, StringComparison.Ordinal);
         Assert.Equal(0, RunFix("--check").ExitCode);
     }
 

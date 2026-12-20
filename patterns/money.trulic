@@ -165,7 +165,7 @@ pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean
 pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
   rejects AllocationError
   check total.Amount == total.Amount rounded Floor by 0.01 rejects AllocationError.OffGridTotal
-  check weights.forall(x => x >= 0.0) rejects AllocationError.InvalidWeights("negative weight")
+  check weights.all(x => x >= 0.0) rejects AllocationError.InvalidWeights("negative weight")
 {
   let weightSum = weights.fold(0.0, (acc, x) => acc + x)
   if (weightSum == 0.0) {
@@ -273,7 +273,7 @@ pure AllocateEvenly(total: MoneyValue, parts: Integer): List<MoneyValue>
 /// Kept in the template so the property survives every local edit.
 pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Rational
   rejects AllocationError
-  check weights.forall(x => x >= 0.0) rejects AllocationError.InvalidWeights("negative weight")
+  check weights.all(x => x >= 0.0) rejects AllocationError.InvalidWeights("negative weight")
 {
   let parts: List<MoneyValue> = Allocate(total, weights)
   let allocated = parts.fold(0.00, (acc, m) => acc + m.Amount)

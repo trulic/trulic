@@ -403,7 +403,7 @@ internal sealed partial class HirReader
         if (node is CallExpressionSyntax call && AsMemberPath(call.Target, scope) is { } calledMember)
         {
             var receiver = ReadMemberObject(calledMember, scope, types, boundTypes, analysis, binders);
-            var signature = IntrinsicCallSignatures.Named(calledMember.MemberName)
+            var signature = IntrinsicCallSignatures.Named(MemberForTyping(calledMember.MemberName, analysis, called: true))
                 .FirstOrDefault(candidate => candidate.Arity == call.Arguments.Count);
             if (signature is not null)
             {
@@ -446,7 +446,7 @@ internal sealed partial class HirReader
 
         if (AsMemberPath(node, scope) is { } propertyMember)
         {
-            var signature = IntrinsicCallSignatures.Named(propertyMember.MemberName)
+            var signature = IntrinsicCallSignatures.Named(MemberForTyping(propertyMember.MemberName, analysis))
                 .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
             if (signature is not null)
             {
@@ -655,7 +655,7 @@ internal sealed partial class HirReader
                 ? SynthesizeIdentifier(parts[0], location, scope, types, boundTypes, analysis)
                 : SynthesizePath(Slice(parts, parts.Count - 1), location, scope, types, boundTypes, analysis, binders);
 
-            var signature = IntrinsicCallSignatures.Named(memberName)
+            var signature = IntrinsicCallSignatures.Named(MemberForTyping(memberName, analysis))
                 .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
             if (signature is not null)
             {
@@ -700,6 +700,11 @@ internal sealed partial class HirReader
         return SynthesizeLastSegmentAsMember(parts, location, scope, types, boundTypes, analysis, binders);
     }
 
+    // Keep the receiver and callback types available for diagnostics inside a chain that needs a spelling fix.
+    private static string MemberForTyping(string name, ModuleAnalysis analysis, bool called = false) =>
+        (MemberSpellings.CollectionReplacement(name) ?? (called ? MemberSpellings.CurrentOf(name) : null)) is { } current
+        && (!called || !analysis.NamesAFunction([name])) ? current : name;
+
     internal BoundType? SynthesizeMember(
         BoundType receiver,
         string memberName,
@@ -726,7 +731,7 @@ internal sealed partial class HirReader
         ModuleAnalysis analysis,
         ISet<string>? binders = null)
     {
-        var signature = IntrinsicCallSignatures.Named(memberName)
+        var signature = IntrinsicCallSignatures.Named(MemberForTyping(memberName, analysis, called: true))
             .FirstOrDefault(candidate => candidate.Arity == arguments.Count);
         if (signature is not null)
         {
@@ -801,7 +806,8 @@ internal sealed partial class HirReader
         ModuleAnalysis analysis,
         ISet<string>? binders)
     {
-        if (parts.Count < 2 || !parts.Skip(1).Any(IntrinsicMemberCalls.IsReserved))
+        if (parts.Count < 2 || !parts.Skip(1).Any(part =>
+                IntrinsicMemberCalls.IsReserved(part) || MemberSpellings.CollectionReplacement(part) is not null))
             return null;
         var objectType = parts.Count == 2
             ? SynthesizeIdentifier(parts[0], location, scope, types, boundTypes, analysis)
@@ -845,7 +851,7 @@ internal sealed partial class HirReader
                 return analysis.BindType(fieldType);
         }
 
-        var signature = IntrinsicCallSignatures.Named(memberName)
+        var signature = IntrinsicCallSignatures.Named(MemberForTyping(memberName, analysis))
             .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
         if (signature is not null)
         {
@@ -1170,7 +1176,7 @@ internal sealed partial class HirReader
         ModuleAnalysis analysis,
         ISet<string>? binders)
     {
-        var contract = IntrinsicCallSignatures.CollectionOperation(memberName);
+        var contract = IntrinsicCallSignatures.CollectionOperation(MemberForTyping(memberName, analysis, called));
         if (contract is null
             || !IntrinsicCallSignatures.Accepts(contract, arguments.Count)
             || !called && !contract.AllowsProperty)
@@ -1404,7 +1410,7 @@ internal sealed partial class HirReader
         if (call.Target is null) return Array.Empty<BoundType?>();
         var member = ResolveMemberPath(call.Target, scope, types, boundTypes, analysis);
         if (member is null || member.Object is null || member.MemberName is null) return Array.Empty<BoundType?>();
-        var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
+        var contract = IntrinsicCallSignatures.CollectionOperation(MemberForTyping(member.MemberName, analysis, called: true));
         if (contract is null
             || !IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)
             || contract.CallbackArgumentIndex != argumentIndex)

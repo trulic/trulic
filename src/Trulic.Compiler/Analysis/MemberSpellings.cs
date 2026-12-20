@@ -13,9 +13,6 @@ public static class MemberSpellings
     {
         ["length"] = "Length",
         ["text"] = "Text",
-        ["head"] = "Head",
-        ["firstOrNone"] = "FirstOrNone",
-        ["last"] = "Last",
         ["keys"] = "Keys",
         ["values"] = "Values",
         ["reverse"] = "Reverse",
@@ -32,9 +29,21 @@ public static class MemberSpellings
     public static string? CurrentOf(string? old) =>
         old is not null && Renamed.TryGetValue(old, out var current) ? current : null;
 
-    internal static Diagnostic OldSpelling(string old, SourceLocation at) =>
-        new Diagnostic(DiagnosticCodes.MemberSpelling,
-            $"`{old}` is now spelled `{CurrentOf(old)}`, a value written without parentheses. "
+    internal static string? CollectionReplacement(string name) => name switch
+    {
+        "Head" or "head" or "firstOrNone" => "FirstOrNone",
+        "Last" or "last" or "lastOrNone" => "LastOrNone",
+        "some" or "exists" => "any",
+        "every" or "forall" => "all",
+        _ => null,
+    };
+
+    internal static Diagnostic OldSpelling(string old, SourceLocation at)
+    {
+        var current = CollectionReplacement(old) ?? CurrentOf(old);
+        var form = current is "any" or "all" ? "a call with a predicate" : "a value written without parentheses";
+        return new Diagnostic(DiagnosticCodes.MemberSpelling,
+            $"`{old}` is now spelled `{current}`, {form}. "
             + "`trulic compile fix` renames it.",
             DiagnosticSeverity.Error,
             at)
@@ -42,6 +51,7 @@ public static class MemberSpellings
             Length = old.Length,
             Found = old,
         };
+    }
 
     internal static Diagnostic CallSpelling(
         string member, SourceLocation at, bool function = false, bool arguments = false)

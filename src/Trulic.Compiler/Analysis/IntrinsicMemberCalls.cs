@@ -10,9 +10,9 @@ public static class IntrinsicMemberCalls
         "add", "contains", "containsKey", "get", "set", "remove",
         "map", "filter", "sort", "Distinct", "Flatten", "split", "slice", "startsWith", "endsWith",
         "Trim", "replace", "join", "equalsIgnoringCase",
-        "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
+        "fold", "reduce", "any", "all",
         "sum", "count", "min", "max",
-        "Head", "FirstOrNone", "Last", "Length", "Text",
+        "FirstOrNone", "LastOrNone", "Length", "Text",
         "take", "drop", "Reverse",
         "Keys", "Values",
         "toLower", "toUpper", "toDecimalExact", "toIntegerExact",
@@ -25,12 +25,12 @@ public static class IntrinsicMemberCalls
     private static readonly HashSet<string> BooleanResults = new(StringComparer.Ordinal)
     {
         "contains", "containsKey", "startsWith", "endsWith", "equalsIgnoringCase",
-        "any", "exists", "some", "all", "forall", "every",
+        "any", "all",
     };
 
     private static readonly HashSet<string> ZeroArity = new(StringComparer.Ordinal)
     {
-        "Head", "FirstOrNone", "Last", "Distinct", "Flatten", "Length", "Text", "Reverse", "Trim",
+        "FirstOrNone", "LastOrNone", "Distinct", "Flatten", "Length", "Text", "Reverse", "Trim",
         "Keys", "Values",
     };
 
