@@ -22,7 +22,9 @@ had no way to check a field of an entity in a payload, and no way to check a pay
 3. **The row checks the case first.** Then it checks the count and order of the events, then the plain fields,
    then the items. An item never reads another case, and it reads the held event or rejection once.
 4. **A predicate that reads no field of the payload is `TRULIC2215`**, as in a result pattern.
-5. **The guide shows each item and its path.** A protected value stays hidden in the item and in a failure.
+5. **The guide shows each item as written, with its path.** A protected value stays hidden in the item and in a
+   failure. An item that reads a tagged field hides its condition, as a `check` condition does. The rule is
+   shared with result patterns, which showed that condition before.
 
 This rests on one assumption: an author reads `Field: value` in an expected payload as "this field is this
 value", whether the braces also hold a pattern item or not.

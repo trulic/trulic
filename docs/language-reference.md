@@ -10835,7 +10835,10 @@ non-configurable policy:
   function puts one in its payload, the guide hides every payload field of
   each expected event, or of each error that such a call raises. The
   evidence of a private function hides the same fields in the rejection
-  that a run observed.
+  that a run observed. A pattern item that reads a tagged field hides its
+  condition, as a `check` condition does, in a result pattern and in an
+  expected payload. In a payload the item keeps its path:
+  `Bill.Token: != "…"` shows `Bill.Token: [redacted]`.
   The same rule applies to checks,
   caller quotes, search and failed builds. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
   A module constant follows the same rule, and so does a constant whose value
