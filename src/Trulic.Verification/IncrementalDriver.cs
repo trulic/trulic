@@ -183,14 +183,18 @@ public sealed class IncrementalDriver : IIncrementalDriver
             results.AddRange(output.Results);
         }
 
-        // A passing row witnesses a declared rejection. A request can name the claim without the rows that witness it,
-        // so the rows of each requested module that this request did not run, run here on the current text.
+        // A passing row of the function witnesses its declared rejection. A request can name the claim without the rows
+        // that witness it, so the rows of that function that this request did not run, run here on the current text.
         IReadOnlySet<string> WitnessedVariants()
         {
+            var witnessTargets = requestedList
+                .Where(d => d.Claim == ModuleVcClaim.RejectionCompleteness)
+                .Select(d => d.TargetFunction)
+                .ToHashSet(StringComparer.Ordinal);
             var alreadyExecuted = new HashSet<(string, string)>(
                 filteredVerify.Select(e => (e.Name, e.TargetFunction)));
             var witnessEntries = manifestEntries
-                .Where(e => requestedVcModules.Contains(ModuleOf(e.TargetFunction)) &&
+                .Where(e => witnessTargets.Contains(e.TargetFunction) &&
                             !alreadyExecuted.Contains((e.Name, e.TargetFunction)))
                 .ToList();
             if (witnessEntries.Count == 0)
