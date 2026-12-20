@@ -127,8 +127,12 @@ The `{ … }` of a function body, an `if` branch or a `match` arm block. Each st
 _Avoid_: body expression, trailing expression.
 
 **Item list**:
-`match` arms, `table` rows, and a braced field list (`Order { … }`, `with { … }`, `init { … }`, `is { … }`, `example { … }`). A line break or a comma separates two items; a line break continues an item only after a trailing operator ([ADR-0056](docs/adr/0056-statement-and-item-list-separators.md)).
+`match` arms and rows, and a braced field list (`Order { … }`, `with { … }`, `init { … }`, `is { … }`, `example { … }`). A line break or a comma separates two items; a line break continues an item only after a trailing operator ([ADR-0056](docs/adr/0056-statement-and-item-list-separators.md)).
 _Avoid_: record literal separators, comma list.
+
+**Decision table**:
+A `match` over two or more inputs, `match (zip, total) { (p, q) => r }`: each row has one pattern for each input, and the first row that matches gives the result. An input is a name or a field path, and each input runs once, from left to right. The guide shows the rows as a table ([ADR-0081](docs/adr/0081-match-decides-over-one-or-more-inputs.md)).
+_Avoid_: `table` (the retired keyword), tuple match.
 
 **Closed rejection set**:
 The rule that a function may only reject with kinds declared in its contract (`rejects`). A function's `check … rejects` and an explicit body `reject` each require a clause that carries the rejection (ADR-0069). The contract is a set: `rejects MathError | WireId.OutOfRange` names whole errors, single members and alias rejections, joined by `|`. A caller propagates a callee's rejections only when the callee's set is inside its own. A landing's rejection counts like a `reject` statement (ADR-0041).

@@ -681,7 +681,7 @@ union ArgumentLookup {
 /// member: every member that takes an argument and no callback. A member a
 /// kind does not carry, or one whose argument is a callback, is Unknown.
 pure ArgumentsOf(kind: String, member: String): ArgumentLookup {
-  return table (kind, member) {
+  return match (kind, member) {
     ("Integer", "toDecimalExact") => ArgumentLookup.Found([])
     ("Decimal", "toDecimalExact") => ArgumentLookup.Found([])
     ("Rational", "toDecimalExact") => ArgumentLookup.Found([])
@@ -773,7 +773,7 @@ union ResultLookup {
 /// by the receiver kind and the member, where no named signature and no
 /// collection operation states one. A member a kind does not carry is Unknown.
 pure ResultOf(kind: String, member: String): ResultLookup {
-  return table (kind, member) {
+  return match (kind, member) {
     ("Integer", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
     ("Decimal", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
     ("Rational", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
@@ -843,7 +843,7 @@ pure HostSpelling(
   arguments: Integer,
   onString: Boolean
 ): HostSpellingLookup {
-  return table (name, comparison, arguments, onString) {
+  return match (name, comparison, arguments, onString) {
     ("Select", _, _, _) => HostSpellingLookup.Found("map")
     ("Where", _, _, _) => HostSpellingLookup.Found("filter")
     ("Aggregate", _, _, _) => HostSpellingLookup.Found("fold")

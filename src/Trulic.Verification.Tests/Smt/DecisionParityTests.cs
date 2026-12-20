@@ -11,7 +11,7 @@ public class DecisionParityTests
 {
     private static SourceModule Rates(bool table, string first, string second, string guard = "")
     {
-        var decision = table ? $"table (kg) {{ ({first}) => 5, ({second}) => 12 }}"
+        var decision = table ? $"match (kg, kg) {{ ({first}, _) => 5, ({second}, _) => 12 }}"
             : $"match kg {{ {first} => 5, {second} => 12 }}";
         return SourceModule.Parse($$"""
             module Audit.Bands
@@ -39,7 +39,7 @@ public class DecisionParityTests
     {
         var run = Check(Rates(table, "< 20", "> 20"));
         var gap = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
-        Assert.Equal("20", Assert.Single(gap.Witness!.Fields!).Value.PrimitiveValue);
+        Assert.Equal("20", gap.Witness!.Fields!["kg"].PrimitiveValue);
         var error = Assert.Single(run.Diagnostics);
         Assert.Equal(("TRULIC3027", DiagnosticSeverity.Error, 5, 10),
             (error.Code, error.Severity, error.Location.Line, error.Location.Column));
@@ -85,8 +85,56 @@ public class DecisionParityTests
     }
 
     [Theory]
+    [InlineData(true, "-1")]
+    [InlineData(false, "-1")]
+    [InlineData(true, "(-1)")]
+    [InlineData(false, "(-1)")]
+    public void ASignedBoundaryHasTheSameGapAndEdits(bool table, string operand)
+    {
+        var source = Rates(table, "< " + operand, "> -1");
+        var gap = Assert.Single(Check(source).Results, r => r.State == VerificationState.Failed);
+        Assert.Equal("-1", gap.Witness!.Fields!["kg"].PrimitiveValue);
+        var variants = MutationVariantGenerator.Generate(source.Module, [source.Module], source);
+        Assert.Equal(new[] { ("<", "<="), (">", ">=") }, variants.Select(v => (v.Original, v.Replacement)));
+        Assert.Equal(source.Text.Replace("< " + operand, "<= " + operand), variants[0].Edit!.Text);
+    }
+
+    [Fact]
+    public void ARejectingRowIsCoveredAndReached()
+    {
+        var run = Check(SourceModule.Parse("""
+            module Audit.Bands
+            error E {
+              Heavy
+            }
+            pure Fee(kg: Integer, zip: String): Integer
+              rejects E
+            {
+              return match (kg, zip) {
+                (> 100, _) => reject E.Heavy
+                (_, "1") => 5
+                (_, _) => 12
+              }
+
+              verify "rates" {
+                (101, "1") rejects E.Heavy
+                (1, "1") == 5
+                (1, "2") == 12
+              }
+            }
+            """));
+        Assert.Empty(run.Diagnostics);
+        var reach = run.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability).ToList();
+        Assert.Equal(3, reach.Count);
+        // A passing verify row witnesses the rejection; this run has no rows, as for a reject under a `match` arm.
+        Assert.All(run.Results.Where(r => r.Claim != ModuleVcClaim.RejectionCompleteness),
+            row => Assert.Equal(VerificationState.Verified, row.State));
+        Assert.True(int.Parse(reach[0].Witness!.Fields!["kg"].PrimitiveValue!) > 100);
+    }
+
+    [Theory]
     [InlineData("match s { String { Length: < 2 } => 5, _ => 12 }")]
-    [InlineData("table (s) { (String { Length: < 2 }) => 5, (_) => 12 }")]
+    [InlineData("match (s, s) { (String { Length: < 2 }, _) => 5, (_, _) => 12 }")]
     public void NestedBoundariesUseTheComparisonSite(string decision)
     {
         var source = SourceModule.Parse($$"""
@@ -111,7 +159,7 @@ public class DecisionParityTests
     [InlineData(false, "kg == 20 ||", "true")]
     public void ShortCircuitExcludesTheGap(bool table, string guard, string atBoundary)
     {
-        var decision = table ? "table (kg) { (< 20) => true, (> 20) => false }"
+        var decision = table ? "match (kg, kg) { (< 20, _) => true, (> 20, _) => false }"
             : "match kg { < 20 => true, > 20 => false }";
         var run = Check(SourceModule.Parse($$"""
             module Audit.Bands
@@ -133,7 +181,7 @@ public class DecisionParityTests
 
     [Theory]
     [InlineData("match k { < 20 => 5, > 20 => 12 }")]
-    [InlineData("table (k) { (< 20) => 5, (> 20) => 12 }")]
+    [InlineData("match (k, k) { (< 20, _) => 5, (> 20, _) => 12 }")]
     public void AFilteredElementIsNotAWitness(string decision)
     {
         var run = Check(SourceModule.Parse($$"""
@@ -163,7 +211,7 @@ public class DecisionParityTests
             module Audit.Text
             pure Fee(s: String): Integer
             {
-              return table (s, s) {
+              return match (s, s) {
                 (String { Length: < 2 }, _) => 5
                 (_, String { Length: >= 2 }) => 12
               }
@@ -197,7 +245,7 @@ public class DecisionParityTests
             union Status { Draft, Paid(Amount: Integer) }
             pure Ready(s: Status): Boolean
             {
-              return table (s) { (Draft) => false, ({{paid}}) => true }
+              return match (s, s) { (Draft, _) => false, ({{paid}}, _) => true }
 
               verify "two" {
                 (Status.Draft) == false
@@ -230,7 +278,7 @@ public class DecisionParityTests
             {{kind}} Status { Draft, Paid, Sent }
             pure Ready(s: Status, rush: Boolean): Boolean
             {
-              return table (s, rush) { (Draft, _) => false, (Paid, _) => true }
+              return match (s, rush) { (Draft, _) => false, (Paid, _) => true }
 
               verify "two" { (Status.Draft, true) == false
                 (Status.Paid, false) == true }
@@ -250,7 +298,7 @@ public class DecisionParityTests
         ModuleVcGenerator.Output Decide(bool fallback)
         {
             var decision = table
-                ? "table (s) { (\"abc\") => 1" + (fallback ? ", (_) => 2" : "") + " }"
+                ? "match (s, s) { (\"abc\", _) => 1" + (fallback ? ", (_, _) => 2" : "") + " }"
                 : "match s { \"abc\" => 1" + (fallback ? ", _ => 2" : "") + " }";
             return Check(SourceModule.Parse($$"""
                 module Audit.Text
@@ -304,7 +352,7 @@ public class DecisionParityTests
             import Hf.Jobs { Phase }
             pure Score(s: Stat, p: Phase): Integer
             {
-              return table (s, p) { (Stat.Open, _) => 1, (Stat.Closed, _) => 3, (_, Phase.Active) => 4 }
+              return match (s, p) { (Stat.Open, _) => 1, (Stat.Closed, _) => 3, (_, Phase.Active) => 4 }
 
               verify "scores" {
                 (Stat.Open, Phase.Idle) == 1
@@ -325,11 +373,11 @@ public class DecisionParityTests
 
     [Theory]
     [InlineData("match s { L.Stat.Open => 1, L.Stat.Closed => 3, L.Stat.Pending => 4 }", true)]
-    [InlineData("table (s) { (L.Stat.Open) => 1, (L.Stat.Closed) => 3, (L.Stat.Pending) => 4 }", true)]
+    [InlineData("match (s, s) { (L.Stat.Open, _) => 1, (L.Stat.Closed, _) => 3, (L.Stat.Pending, _) => 4 }", true)]
     [InlineData("match s { Open => 1, Closed => 3, _ => 4 }", true)]
-    [InlineData("table (s) { (Open) => 1, (Closed) => 3, (_) => 4 }", true)]
-    [InlineData("table (s) { (Open) => 1, (Closed) => 3 }", false)]
-    [InlineData("table (s) { (L.Stat.Open) => 1, (L.Stat.Closed) => 3 }", false)]
+    [InlineData("match (s, s) { (Open, _) => 1, (Closed, _) => 3, (_, _) => 4 }", true)]
+    [InlineData("match (s, s) { (Open, _) => 1, (Closed, _) => 3 }", false)]
+    [InlineData("match (s, s) { (L.Stat.Open, _) => 1, (L.Stat.Closed, _) => 3 }", false)]
     public void ALocalEnumCannotCloseAnImportedAlias(string decision, bool complete)
     {
         var lib = TrulicParser.Parse("""
@@ -365,7 +413,7 @@ public class DecisionParityTests
         if (complete)
         {
             Assert.Empty(run.Diagnostics);
-            if (decision.StartsWith("table", StringComparison.Ordinal))
+            if (decision.StartsWith("match (", StringComparison.Ordinal))
                 Assert.Equal(VerificationState.Verified, Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.DecisionTableCoverage).State);
         }
         else
@@ -389,7 +437,7 @@ public class DecisionParityTests
             {
               if (kg < 0) { return 0 }
               let weight = kg
-              return table (kg, {{column}}) {
+              return match (kg, {{column}}) {
                 (< 20, _) => 5
                 (_, >= 20) => 12
                 (_, _) => 0
@@ -421,9 +469,9 @@ public class DecisionParityTests
             pure Fee(h: Holder): Integer
             {
               return match h {
-                Holds(w) => table (w) {
-                  (>= 0) => 1
-                  (_) => 0
+                Holds(w) => match (w, w) {
+                  (>= 0, _) => 1
+                  (_, _) => 0
                 }
                 _ => 0
               }
@@ -455,7 +503,7 @@ public class DecisionParityTests
                 _ => 0
               }
               return match h {
-                Holds(w) => table (w, v) {
+                Holds(w) => match (w, v) {
                   (< 20, _) => 5
                   (_, >= 20) => 12
                   (_, _) => 0
@@ -499,7 +547,7 @@ public class DecisionParityTests
     [InlineData(false)]
     public void BooleanGapSurvivesTheAnalysisWarning(bool table)
     {
-        var decision = table ? "table (b) { (true) => 1 }" : "match b { true => 1 }";
+        var decision = table ? "match (b, b) { (true, _) => 1 }" : "match b { true => 1 }";
         var run = Check(SourceModule.Parse($$"""
             module Audit.Flags
             pure Fee(b: Boolean): Integer

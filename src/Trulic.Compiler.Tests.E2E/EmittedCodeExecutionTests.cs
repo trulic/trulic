@@ -38,21 +38,15 @@ public class EmittedCodeExecutionTests
     }
 
     [Fact]
-    public void TablesWithZeroOneAndTwoColumns_ExecuteTheirRows()
+    public void DecisionsWithOneAndTwoInputs_ExecuteTheirRows()
     {
         const string source = """
             module Test.Tables
-            pure Zero(): Integer
-            {
-              return table () { () => 7 }
-
-              verify "output" { () == 7 }
-            }
             pure One(a: Boolean): Integer
             {
-              return table (a) {
-                (true) => 1
-                (false) => 2
+              return match a {
+                true => 1
+                false => 2
               }
 
               verify "output" {
@@ -62,7 +56,7 @@ public class EmittedCodeExecutionTests
             }
             pure Two(a: Boolean, b: Boolean): Integer
             {
-              return table (a, b) {
+              return match (a, b) {
                 (true, false) => 3
                 (_, _) => 4
               }
@@ -76,7 +70,7 @@ public class EmittedCodeExecutionTests
 
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
         var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source);
-        Assert.Equal(5, rows.Count);
+        Assert.Equal(4, rows.Count);
         Assert.All(rows, row => Assert.Equal(VerifyOutcome.Pass, row.Outcome));
     }
 
@@ -1528,7 +1522,7 @@ public class EmittedCodeExecutionTests
 
             pure Advice(signal: Signal, urgent: Boolean): String
             {
-              return table (signal, urgent) {
+              return match (signal, urgent) {
                 (Green, _) => "go"
                 (Amber, true) => "go"
                 (_, _) => "stop"
@@ -2757,7 +2751,7 @@ public class EmittedCodeExecutionTests
 
             pure ClassifyTable(band: Integer, code: String): Integer
             {
-              return table (band, code) {
+              return match (band, code) {
                 (1, _)                     => 10
                 (2, "KEEP")                => 20
                 (-9223372036854775808, _)  => 30
@@ -2800,7 +2794,7 @@ public class EmittedCodeExecutionTests
 
             pure MixedTable(band: Integer, rate: Decimal): Integer
             {
-              return table (band, rate) {
+              return match (band, rate) {
                 (1, >= 0.5) => 1
                 (2, 1)      => 2
                 (_, _)      => 0

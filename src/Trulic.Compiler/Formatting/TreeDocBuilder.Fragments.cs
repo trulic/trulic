@@ -51,7 +51,7 @@ internal sealed partial class TreeDocBuilder
             FragmentKind.Block => $"{head} {text}\n",
             FragmentKind.ArmBody => $"{head} {{\n  return match x {{\n    _ => {text}\n  }};\n}}\n",
             FragmentKind.MatchArm => $"{head} {{\n  return match x {{\n    {text}\n  }};\n}}\n",
-            FragmentKind.TableRow => $"{head} {{\n  return table (x) {{\n    {text}\n  }};\n}}\n",
+            FragmentKind.TableRow => $"{head} {{\n  return match (x, y) {{\n    {text}\n  }};\n}}\n",
             FragmentKind.FunctionVerifyRow => $"{head} {{\n  return 0\n\n  verify \"v\" {{\n    {text}\n  }}\n}}\n",
             FragmentKind.TypeAliasVerifyRow => $"module Fragment\n\ntype T: Integer\n  verify \"v\" {{\n    {text}\n  }}\n",
             FragmentKind.TransitionVerifyRow =>

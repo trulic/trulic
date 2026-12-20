@@ -157,9 +157,9 @@ public class BytesConstructorAnalyzerTests
         var diags = Analyze("""
             module Test.App
             pure Classify(data: Bytes): Integer {
-              return table (data) {
-                (Bytes.FromHex("zz")) => 1
-                (_) => 0
+              return match (data, data) {
+                (Bytes.FromHex("zz"), _) => 1
+                (_, _) => 0
               }
             }
             """);

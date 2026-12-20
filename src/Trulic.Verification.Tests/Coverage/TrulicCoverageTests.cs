@@ -486,7 +486,7 @@ public class TrulicCoverageTests : IDisposable
     /// two-row table it runs as, and Cobertura leaves no line uncovered.
     /// </summary>
     [Theory]
-    [InlineData("\n    (_) => 99")]
+    [InlineData("\n    (_, _) => 99")]
     [InlineData("")]
     public void DeadTableRow_AddsNoComplexityInAnyOwner(string deadRow)
     {
@@ -497,9 +497,9 @@ public class TrulicCoverageTests : IDisposable
 
             pure Pick(b: Boolean): Integer
             {
-              return table (b) {
-                (true) => 7
-                (false) => 8{{deadRow}}
+              return match (b, b) {
+                (true, _) => 7
+                (false, _) => 8{{deadRow}}
               }
 
               verify "both" {
@@ -2709,10 +2709,10 @@ public class TrulicCoverageTests : IDisposable
 
             pure Fee(zone: Integer): Integer
             {
-              return table (zone) {
-                (1) => 5
-                (2) => 5
-                (_) => 12
+              return match (zone, zone) {
+                (1, _) => 5
+                (2, _) => 5
+                (_, _) => 12
               }
 
               verify "two rows" {
@@ -2724,7 +2724,7 @@ public class TrulicCoverageTests : IDisposable
         AssertErrorsMatchUntakenOutcomes(
             run,
             IntWitnessOutcome("TRULIC3005 (5,3): Cap: the false side of `if (n > 10)` (line 5) is reached by no verify row. ", "n", v => v <= 10),
-            IntWitnessOutcome("TRULIC3005 (20,5): Fee: table row `(_) => 12` (line 20) is reached by no verify row. ", "zone", v => v is not (1 or 2)));
+            IntWitnessOutcome("TRULIC3005 (20,5): Fee: table row `(_, _) => 12` (line 20) is reached by no verify row. ", "zone", v => v is not (1 or 2)));
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
 

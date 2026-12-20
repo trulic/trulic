@@ -1243,9 +1243,9 @@ public class NumericNarrowingAnalyzerTests
             {{PatternPreamble}}
             pure Grade(s: Signal): Integer
             {
-              return table (s) {
-                (Ready(4 / 2)) => 1
-                (_) => 0
+              return match (s, s) {
+                (Ready(4 / 2), _) => 1
+                (_, _) => 0
               }
             }
             """,

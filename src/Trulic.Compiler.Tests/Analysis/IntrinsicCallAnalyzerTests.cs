@@ -442,9 +442,9 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             pure WrongTable(flag: Boolean): Boolean
             {
-              return "alpha".startsWith(table (flag) {
-                (true) => 1
-                (false) => 2
+              return "alpha".startsWith(match (flag, flag) {
+                (true, _) => 1
+                (false, _) => 2
               })
 
               verify "sample" {
@@ -469,7 +469,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2132", table.Code);
                 Assert.Equal(
-                    "`startsWith` on a `String` takes a `String` argument, and `table (…)` has type `Integer`.",
+                    "`startsWith` on a `String` takes a `String` argument, and `match (…)` has type `Integer`.",
                     table.Message);
                 Assert.Equal(new SourceLocation(14, 29), table.Location);
                 Assert.Equal(1, table.Length);

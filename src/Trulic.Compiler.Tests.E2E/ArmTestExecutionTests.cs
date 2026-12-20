@@ -261,7 +261,7 @@ public sealed class ArmTestExecutionTests
 
             pure Shipping(zip: String, subtotal: Money): Money
             {
-              return table (zip, subtotal) {
+              return match (zip, subtotal) {
                 ("90210", _) => 15.00
                 ("10001", >= 100.00) => 0.00
                 ("10001", _) => 8.00
@@ -278,7 +278,7 @@ public sealed class ArmTestExecutionTests
 
             pure Grid(s: Shape, n: Integer): Integer
             {
-              return table (s, n) {
+              return match (s, n) {
                 (Circle(r), 1) => r
                 (Rect { W: w, H: h }, _) => w + h
                 (_, k) => k
@@ -462,9 +462,9 @@ public sealed class ArmTestExecutionTests
 
             pure TableYear(b: Birthday): Integer
             {
-              return table (b) {
-                (Date d { Year: 2000 }) => d.Year
-                (_) => 0
+              return match (b, b) {
+                (Date d { Year: 2000 }, _) => d.Year
+                (_, _) => 0
               }
 
               verify "table" {

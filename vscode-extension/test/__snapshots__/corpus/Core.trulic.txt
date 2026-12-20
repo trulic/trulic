@@ -584,8 +584,8 @@
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
 348 | pure ShippingFee(zip: ZipCode, subtotal: Money): Money {
     | "pure"→storage.type.function.trulic  "ShippingFee"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "zip"→variable.parameter.trulic  ": "→meta.function.trulic  "ZipCode"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "subtotal"→variable.parameter.trulic  ": "→meta.function.trulic  "Money"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Money"→entity.name.type.custom.trulic  " {"→-
-349 |   return table (zip, subtotal) {
-    | "return"→keyword.control.trulic  "table"→keyword.control.trulic  " (zip, subtotal) {"→-
+349 |   return match (zip, subtotal) {
+    | "return"→keyword.control.trulic  "match"→keyword.control.trulic  " (zip, subtotal) {"→-
 350 |     ("90210", _) => 15.00
     | "    ("→-  "\""→punctuation.definition.string.begin.trulic  "90210"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", _) "→-  "=>"→keyword.operator.arrow.trulic  "15.00"→constant.numeric.decimal.trulic
 351 |     ("10001", >= 100.00) => 0.00

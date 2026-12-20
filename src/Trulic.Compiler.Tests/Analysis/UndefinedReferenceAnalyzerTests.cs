@@ -151,9 +151,9 @@ public class UndefinedReferenceAnalyzerTests
               }
             }
             pure Table(flag: Boolean): Integer {
-              return table (flag) {
-                (true) => Integer(1)
-                (_) => 0
+              return match (flag, flag) {
+                (true, _) => Integer(1)
+                (_, _) => 0
               }
             }
             """);
@@ -846,7 +846,7 @@ public class UndefinedReferenceAnalyzerTests
             module Test.Undef
             union Shape { Circle(Radius: Integer), Rect(Width: Integer, Height: Integer), Point }
             pure Score(s: Shape, urgent: Boolean): Integer {
-              return table (s, urgent) {
+              return match (s, urgent) {
                 (Circle(r), true) => r * 2
                 (Circle(r), false) => r
                 (Rect { Width: w, Height: h }, _) => w * h
@@ -867,7 +867,7 @@ public class UndefinedReferenceAnalyzerTests
             module Test.Undef
             union Shape { Circle(Radius: Integer), Point }
             pure Score(s: Shape, urgent: Boolean): Integer {
-              return table (s, urgent) {
+              return match (s, urgent) {
                 (Circle(r), true) => r + depth
                 (_, _) => 0
               }
@@ -890,7 +890,7 @@ public class UndefinedReferenceAnalyzerTests
             module Test.Undef
             union Shape { Circle(Radius: Integer), Point }
             pure Score(s: Shape, urgent: Boolean): Integer {
-              return table (s, urgent) {
+              return match (s, urgent) {
                 (Circle(r), true) => r
                 (Point, false) => r
                 (_, _) => 0
@@ -1457,7 +1457,7 @@ public class UndefinedReferenceAnalyzerTests
     [InlineData(
         "a guard over a binding",
         "match s {\n    Circle(r) when r > n => r\n    _ => n\n  }")]
-    [InlineData("a table row binding", "table (s) {\n    (Circle(r)) => r\n    (_) => n\n  }")]
+    [InlineData("a table row binding", "match (s, s) {\n    (Circle(r), _) => r\n    (_, _) => n\n  }")]
     public void ExpressionShapedArmBody_UnderEveryBinder_NoDiagnostic(string form, string body)
     {
         Assert.NotEmpty(form);

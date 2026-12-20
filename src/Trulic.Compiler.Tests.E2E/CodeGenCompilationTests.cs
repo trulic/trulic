@@ -1048,7 +1048,7 @@ public class CodeGenCompilationTests
 
             pure Fee(kind: Integer, amount: Integer): Integer
             {
-              let base = table (kind, amount) {
+              let base = match (kind, amount) {
                 (1, >= 100) => 2
                 (1, _)      => 10
                 (_, _)      => 7
@@ -1067,7 +1067,7 @@ public class CodeGenCompilationTests
 
             pure Band(amount: Integer, strict: Boolean): String
             {
-              return table (amount, strict) {
+              return match (amount, strict) {
                 (>= 100, true) => "strict-high"
                 (>= 100, _)    => "high"
                 (_, _)         => "low"
@@ -1148,7 +1148,7 @@ public class CodeGenCompilationTests
             pure Pick(sheet: Sheet, kind: Integer, wide: Boolean): Sheet
             {
               return sheet with {
-                Items[match kind { 0 => 0, _ => 1 }].High: table (kind, wide) {
+                Items[match kind { 0 => 0, _ => 1 }].High: match (kind, wide) {
                   (0, true) => 9
                   (_, _)    => match wide { true => 5, false => 1 }
                 },
@@ -1488,9 +1488,9 @@ public class CodeGenCompilationTests
 
             pure Tier(amount: Amount): String
             {
-              return table (amount) {
-                (>= 100) => "high"
-                (_)      => "low"
+              return match (amount, amount) {
+                (>= 100, _) => "high"
+                (_, _)      => "low"
               }
 
               verify "tiers" {

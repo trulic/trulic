@@ -70,7 +70,7 @@ public class IncrementalLogicHashTests
 
         pure ShippingTier(tier: Tier, amount: Integer): Integer
         {
-          return table (tier, amount) {
+          return match (tier, amount) {
             (Gold, _) => 0
             (Silver, >= 100) => 5
             (Silver, _) => 10

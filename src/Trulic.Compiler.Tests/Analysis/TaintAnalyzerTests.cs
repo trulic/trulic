@@ -1761,7 +1761,7 @@ public class TaintAnalyzerTests
     [Theory]
     [InlineData("top binder", "match email {\n    e => Publick { Value: e }\n  }")]
     [InlineData("case and name", "match held {\n    Data d => Publick { Value: d.Value }\n    Empty => Publick { Value: \"\" }\n  }")]
-    [InlineData("table row binder", "table (email) {\n    (e) => Publick { Value: e }\n  }")]
+    [InlineData("table row binder", "match (email, email) {\n    (e, _) => Publick { Value: e }\n  }")]
     public void MatchBinding_AWholeValueBinder_CarriesTheSubjectsTaint_Produces_TRULIC2023(string form, string body)
     {
         var diags = AnalyzeModule($$"""
@@ -2059,7 +2059,7 @@ public class TaintAnalyzerTests
                 };
                 """
             : $$"""
-                return table (w, k) {
+                return match (w, k) {
                   ({{pattern}}, _) => Publick { Value: v }
                   (_, _) => Publick { Value: "" }
                 };
@@ -2146,9 +2146,9 @@ public class TaintAnalyzerTests
                 };
                 """
             : $$"""
-                return table ({{subject}}) {
-                  ({{name}}) => Publick { Value: Secret }
-                  (_) => Publick { Value: "" }
+                return match ({{subject}}, {{subject}}) {
+                  ({{name}}, _) => Publick { Value: Secret }
+                  (_, _) => Publick { Value: "" }
                 };
                 """;
         var diags = AnalyzeModule($$"""
@@ -2737,9 +2737,9 @@ public class TaintAnalyzerTests
     [InlineData("a table row", """
         pure ViaWith(u: User, flag: Boolean): User
         {
-          return table (flag) {
-            (true) => u with { Note: u.Email }
-            (_) => u
+          return match (flag, flag) {
+            (true, _) => u with { Note: u.Email }
+            (_, _) => u
           }
         }
         """, 14)]

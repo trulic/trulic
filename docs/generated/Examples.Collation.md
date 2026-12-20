@@ -10,7 +10,7 @@ _Project: `examples`_
 > the table for that order. A verify row names the order with a BCP 47
 > collation identifier.
 
-**Evidence in this build** · source `0f7aa9f75291`
+**Evidence in this build** · source `cc38ff5df119`
 
 - **Build:** passed
 - **Examples:** 3 passed ([SortNames](Examples.Collation.md#/declarations/function/536f72744e616d6573) 3)

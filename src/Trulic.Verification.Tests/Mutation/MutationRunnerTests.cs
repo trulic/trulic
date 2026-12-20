@@ -1212,9 +1212,9 @@ public sealed class MutationRunnerTests : IDisposable
 
         pure Band(n: Integer): Integer
         {
-          return table (n) {
-            (< 0) => 0
-            (_) => 1
+          return match (n, n) {
+            (< 0, _) => 0
+            (_, _) => 1
           }
 
           verify "band" {

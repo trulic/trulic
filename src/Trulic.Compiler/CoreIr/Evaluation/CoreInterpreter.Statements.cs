@@ -157,8 +157,7 @@ internal sealed partial class CoreInterpreter
             switch (statement)
             {
                 case CoreLet let:
-                    ExecLet(let, frame);
-                    return null;
+                    return ExecLet(let, frame);
                 case CoreReturn ret:
                     return ExecReturn(ret.Value, frame, direct: exempt is not null);
                 case CoreReject reject:
@@ -188,7 +187,8 @@ internal sealed partial class CoreInterpreter
         }
     }
 
-    private void ExecLet(CoreLet let, Frame frame)
+    /// <summary>Binds <paramref name="let"/>'s value, or gives the rejection of the decision branch it takes.</summary>
+    private Completion? ExecLet(CoreLet let, Frame frame)
     {
         var stripped = Stripped(let.Value);
         object? value;
@@ -196,7 +196,12 @@ internal sealed partial class CoreInterpreter
             && !(decision.Kind == CoreDecisionKind.Table && DirectBoolean(decision)))
         {
             var join = let.Local.Type ?? decision.Type;
-            value = StagedDecision(decision, frame, (body, f) => BranchAt(body, join, f));
+            var staged = Stage(decision, frame);
+            var taken = Taken(staged, frame);
+            RecordBranch(staged.Site, taken.SourceIndex);
+            if (taken.Rejection() is { } reject)
+                return ExecStatement(reject, frame);
+            value = BranchAt(taken.Body, join, frame);
         }
         else
         {
@@ -205,6 +210,7 @@ internal sealed partial class CoreInterpreter
         value = Settle(value, let.Local.Type ?? let.Value.Type, frame.Analysis);
         frame.Bind(let.Local, value);
         RecordBinding(let.Local, value, frame, pii: false);
+        return null;
     }
 
     internal static void RecordBinding(CoreLocal local, object? value, Frame frame, bool pii)
@@ -445,7 +451,8 @@ internal sealed partial class CoreInterpreter
         var values = new HashSet<string>(StringComparer.Ordinal);
         foreach (var branch in live)
         {
-            if (branch is not { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null })
+            if (branch is not { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null }
+                || branch.Rejection() is not null)
                 return false;
             values.Add(value.ToLowerInvariant());
         }
@@ -558,12 +565,20 @@ internal sealed partial class CoreInterpreter
     private Completion DecisionReturn(CoreDecision decision, Frame frame)
     {
         var staged = Stage(decision, frame);
+        var taken = Taken(staged, frame);
+        RecordBranch(staged.Site, taken.SourceIndex);
+        if (taken.Rejection() is { } reject)
+            return ExecStatement(reject, frame) ?? throw Refuse(reject, "a `reject` that gives no rejection");
+        return new Completion(ResultOk(BranchAt(taken.Body, decision.Type, frame), frame));
+    }
+
+    /// <summary>The first live branch whose test and guard hold.</summary>
+    private CoreBranch Taken(Staged staged, Frame frame)
+    {
         foreach (var branch in staged.Live)
         {
-            if (!BranchHolds(branch, staged, frame))
-                continue;
-            RecordBranch(staged.Site, branch.SourceIndex);
-            return new Completion(ResultOk(BranchAt(branch.Body, decision.Type, frame), frame));
+            if (BranchHolds(branch, staged, frame))
+                return branch;
         }
         throw NonExhaustive();
     }

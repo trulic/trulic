@@ -294,7 +294,7 @@ public class DeadOutcomeLiveTests
 
     [Theory]
     [InlineData("match n", "> 5", "> 3", "_")]
-    [InlineData("table (n)", "(> 5)", "(> 3)", "(_)")]
+    [InlineData("match (n, n)", "(> 5, _)", "(> 3, _)", "(_, _)")]
     public async Task DeadArmFix_OffersOnlyTheMiddleArm(string decision, string first, string middle, string fallback)
     {
         var source = $$"""

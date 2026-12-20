@@ -1,0 +1,119 @@
+# Module: Commerce.Shipping
+
+[Source file](../../examples/Shipping.trulic)
+
+_Project: `examples`_
+
+## Rationale
+
+> An order ships for a flat fee and ships free from a threshold on the
+> amount due after its discount. A cancelled order does not ship.
+
+**Evidence in this build** · source `cc38ff5df119`
+
+- **Build:** passed
+- **Examples:** 4 passed ([ShippingFee](Commerce.Shipping.md#/declarations/function/5368697070696e67466565) 4)
+- **Forall claims:** none
+- **Outcomes:** 3 of 3 with passing evidence (3 by examples: [ShippingFee](Commerce.Shipping.md#/declarations/function/5368697070696e67466565) 3)
+- **Mutations:** [3 variants](Commerce.Shipping.md#/evidence) · 3 detected
+- **Trust:** none
+
+## Functions
+
+<a id="/declarations/function/5368697070696e67466565"></a>
+
+### `pure ShippingFee`(parcel: [Parcel](Commerce.Shipping.md#/declarations/shape/50617263656c), discount: `Decimal`): `Decimal`
+
+The fee to ship a parcel: a cancelled parcel does not ship, and an amount due at or above the threshold ships free.
+
+**Rejects:** `ShippingError.NotShippable`
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    let due = parcel.Total * (1.0 - discount)
+    let shipsFree = due >= FreeShippingFrom
+    return match (parcel.Status, shipsFree) {
+        (Cancelled(_), _) => reject ShippingError.NotShippable
+        (_, true) => 0.00
+        (_, false) => 4.90
+    }
+}
+```
+
+</details>
+
+**Reads constants:** [Commerce.Shipping.FreeShippingFrom](Commerce.Shipping.md#/declarations/const/467265655368697070696e6746726f6d) = `100`
+
+**Verified behaviors:**
+
+- **the fee follows the amount due** _[verified]_ — listed examples checked
+  - <a id="/functions/ShippingFee/verify/1/row/1"></a>`(Parcel { Status: ShipmentStatus.Open, Total: 110.00 }, 0.10)` == 4.90 _[verified]_ — returned a value
+  - <a id="/functions/ShippingFee/verify/1/row/2"></a>`(Parcel { Status: ShipmentStatus.Open, Total: 100.00 }, 0.00)` == 0.00 _[verified]_ — returned a value
+  - `(Parcel { Status: ShipmentStatus.Open, Total: 120.00 }, 0.10)` == 0.00 _[verified]_ — returned a value
+  - `(Parcel { Status: ShipmentStatus.Cancelled("late"), Total: 20.00 }, 0.00)` rejects ShippingError.NotShippable _[verified]_ — rejected
+
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** 3 variants · 2 by rows · 1 by analysis
+
+- `- -> +` (occurrence 1) caught by `Commerce.Shipping.ShippingFee` ["the fee follows the amount due", row 1](Commerce.Shipping.md#/functions/ShippingFee/verify/1/row/1)
+- `>= -> >` (occurrence 1) caught by `Commerce.Shipping.ShippingFee` ["the fee follows the amount due", row 2](Commerce.Shipping.md#/functions/ShippingFee/verify/1/row/2)
+
+## Constants
+
+<a id="/declarations/const/467265655368697070696e6746726f6d"></a>
+
+### `FreeShippingFrom`
+
+The amount due from which shipping is free.
+
+**Type:** `Decimal`
+
+**Value:** `100`
+
+**Defined as:** `100.00`
+
+## Unions
+
+<a id="/declarations/union/536869706d656e74537461747573"></a>
+
+### `ShipmentStatus`
+
+- **`Open`**
+- **`Cancelled`(Reason: `String`)**
+
+## Errors
+
+<a id="/declarations/error/5368697070696e674572726f72"></a>
+
+### `ShippingError`
+
+- **`NotShippable`**
+
+## Shapes
+
+<a id="/declarations/shape/50617263656c"></a>
+
+### `Parcel`
+
+| Field | Type |
+|-------|------|
+| `Status` | [ShipmentStatus](Commerce.Shipping.md#/declarations/union/536869706d656e74537461747573) |
+| `Total` | `Decimal` |
+
+<a id="/evidence"></a>
+
+## Module evidence
+
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** 3 variants · 2 by rows · 1 by analysis
+
+## Trust
+
+No trust entries.
+

@@ -577,7 +577,7 @@ public class CompletionHandlerTests
 
             pure Use(flag: Boolean): String {
               let matched = match flag { true => "alpha", false => "beta" }
-              let tabulated = table (flag) { (true) => "alpha", (false) => "beta" }
+              let tabulated = match (flag, flag) { (true, _) => "alpha", (false, _) => "beta" }
               return matched.Text + tabulated.Text
             }
             """;

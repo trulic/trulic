@@ -33,7 +33,7 @@ public sealed class DecisionResultProofTests : IDisposable
         pure MayPause(ended: Boolean): Boolean
         {
           return {{(form == "table"
-              ? $"table (ended) {{\n    (false) => {whenActive}\n    (true) => true\n  }}"
+              ? $"match (ended, ended) {{\n    (false, _) => {whenActive}\n    (true, _) => true\n  }}"
               : $"match ended {{\n    false => {whenActive}\n    true => true\n  }}")}}
 
           verify "both schedules" {
@@ -105,7 +105,7 @@ public sealed class DecisionResultProofTests : IDisposable
         pure Fee(rush: Boolean, kg: Integer): Integer
         {
           return {{(form == "table"
-              ? $"table (rush, kg) {{\n    (true, _) => {first}\n    (_, <= 20) => 5\n    (_, _) => 12\n  }}"
+              ? $"match (rush, kg) {{\n    (true, _) => {first}\n    (_, <= 20) => 5\n    (_, _) => 12\n  }}"
               : $"match rush {{\n    true => {first}\n    false => kg <= 20 ? 5 : 12\n  }}")}}
 
           verify "rates" {
@@ -154,7 +154,7 @@ public sealed class DecisionResultProofTests : IDisposable
             pure Ready(s: Status, rush: Boolean): Boolean
             {
               return {{(form == "table"
-                  ? "table (s, rush) {\n    (Draft, _) => false\n    (Paid, _) => true\n    (Sent, _) => true\n  }"
+                  ? "match (s, rush) {\n    (Draft, _) => false\n    (Paid, _) => true\n    (Sent, _) => true\n  }"
                   : "match s {\n    Draft => false\n    Paid => true\n    Sent => true\n  }")}}
 
               verify "three" {
@@ -179,9 +179,9 @@ public sealed class DecisionResultProofTests : IDisposable
 
             pure Fee(kg: Integer): Integer
             {
-              return table (kg) {
-                (< 0) => 1
-                (> 0) => 2
+              return match (kg, kg) {
+                (< 0, _) => 1
+                (> 0, _) => 2
               }
 
               verify "rates" {
@@ -212,7 +212,7 @@ public sealed class DecisionResultProofTests : IDisposable
 
             pure MayPause(active: Boolean, ended: Boolean): Boolean
             {
-              return table (active, ended) {
+              return match (active, ended) {
                 (_, true) => true
                 (_, false) => false
               }
@@ -241,9 +241,9 @@ public sealed class DecisionResultProofTests : IDisposable
 
         pure Fee(kg: Integer): Integer
         {
-          return table (kg) {
-            (<= 20) => 5
-            (>= 20) => 12
+          return match (kg, kg) {
+            (<= 20, _) => 5
+            (>= 20, _) => 12
           }
 
             verify "rates" {

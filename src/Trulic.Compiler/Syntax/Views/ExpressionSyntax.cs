@@ -390,7 +390,8 @@ public sealed class MatchArmSyntax : SyntaxView
     }
 }
 
-/// <summary><c>table (a, b) { rows }</c>.</summary>
+/// <summary>A decision over a list of inputs, <c>match (a, b) { rows }</c>: a decision table. The retired spelling
+/// <c>table (a, b) { rows }</c> has the same shape.</summary>
 public sealed class TableExpressionSyntax : ExpressionSyntax
 {
     private IReadOnlyList<SyntaxView>? _inputVars;
@@ -398,7 +399,11 @@ public sealed class TableExpressionSyntax : ExpressionSyntax
 
     internal TableExpressionSyntax(SyntaxNode node) : base(node) { }
 
-    /// <summary>The input columns, each a <see cref="NameExpressionSyntax"/>.</summary>
+    /// <summary>The <c>table</c> keyword when the decision is written in the retired spelling (TRULIC2225).</summary>
+    public SyntaxToken? RetiredKeyword => Token(TokenKind.Table);
+
+    /// <summary>The inputs as written, in source order: a name or a field path each (TRULIC2226 refuses another
+    /// expression).</summary>
     public IReadOnlyList<SyntaxView> InputVars => _inputVars ??= ItemsOf(SyntaxKind.TableInputList);
 
     public IReadOnlyList<TableRowSyntax> Rows => _rows ??= Children<TableRowSyntax>(SyntaxKind.TableRow);
@@ -414,7 +419,8 @@ public sealed class TableRowSyntax : SyntaxView
     /// <summary>The patterns as written.</summary>
     public IReadOnlyList<SyntaxView> Patterns => _patterns ??= ItemsOf(SyntaxKind.TablePatternList);
 
-    public SyntaxView? Result => ValueAt(0);
+    /// <summary>The result: a value, or a <see cref="RejectStatementSyntax"/>.</summary>
+    public SyntaxView? Result => Child(SyntaxKind.RejectStatement) is { } reject ? Of(reject) : ValueAt(0);
 }
 
 /// <summary>A type such as <c>Money</c>, <c>List&lt;Order&gt;</c>, or <c>Billing.Invoice</c>.</summary>

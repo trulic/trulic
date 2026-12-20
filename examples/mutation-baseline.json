@@ -504,6 +504,155 @@
         }
       ]
     },
+    "Commerce.Shipping.FreeShippingFrom": {
+      "Logic": "1b5f4d990889ec49",
+      "Rows": "ec98ad23b8105ee7",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Commerce.Shipping.Parcel": {
+      "Logic": "1e7f7fa9b09d52d2",
+      "Rows": "ec98ad23b8105ee7",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Commerce.Shipping.ShipmentStatus": {
+      "Logic": "6c7590d69018ea1b",
+      "Rows": "ec98ad23b8105ee7",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Commerce.Shipping.ShippingError": {
+      "Logic": "5bd241e9cbf8ae04",
+      "Rows": "ec98ad23b8105ee7",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Commerce.Shipping.ShippingFee": {
+      "Logic": "116e21226bd6264f",
+      "Rows": "d5704c631a78b9f0",
+      "Verdicts": {
+        "Variants": 3,
+        "ByRow": 2,
+        "ByDefect": 0,
+        "ByAnalysis": 1,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Commerce.Shipping.ShippingFee",
+          "Owners": [
+            "Commerce.Shipping.ShippingFee"
+          ],
+          "Op": "ArithmeticSwap",
+          "Edit": "* -> /",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByAnalysis",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 0,
+          "SiteReached": false,
+          "InDenominator": false
+        },
+        {
+          "Subject": "Commerce.Shipping.ShippingFee",
+          "Owners": [
+            "Commerce.Shipping.ShippingFee"
+          ],
+          "Op": "ArithmeticSwap",
+          "Edit": "- -> +",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Commerce.Shipping.ShippingFee",
+          "Owners": [
+            "Commerce.Shipping.ShippingFee"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": ">= -> >",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
     "Examples.AdvancedPatterns.ApiResult": {
       "Logic": "cf3ac899e376cb9f",
       "Rows": "0000000000000000",

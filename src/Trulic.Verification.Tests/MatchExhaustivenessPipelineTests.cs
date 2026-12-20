@@ -489,9 +489,9 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
             pure TableTotal(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
             {
-              return (table (flag) {
-                (true) => left
-                (false) => right
+              return (match (flag, flag) {
+                (true, _) => left
+                (false, _) => right
               }).filter(n => match n {
                 _ when n >= 0 => true
                 _ when n < 0 => false
@@ -505,9 +505,9 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
             pure TableHole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
             {
-              return (table (flag) {
-                (true) => left
-                (false) => right
+              return (match (flag, flag) {
+                (true, _) => left
+                (false, _) => right
               }).filter(n => match n {
                 _ when n > 0 => true
                 _ when n < 0 => false

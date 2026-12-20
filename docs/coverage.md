@@ -312,7 +312,7 @@ generated from it
   (`TrulicCoverageTests.SampledCredit_LeavesOutWhatOnlyTheWhereFilterRan`,
   `TrulicCoverageTests.SampledCredit_LeavesOutARunACalleeCheckRejectedPartway`).
 - An outcome Z3 cannot decide gets no proof credit: a decision after a
-  construct the solver does not read (a `table`, for one) stays as the rows
+  construct the solver does not read (a decision table, for one) stays as the rows
   leave it (`OutcomeReachabilityTests.ClaimOverADecisionTheEncoderDoesNotRead_CreditsNoOutcomeOfIt`).
 - The answers are stored with the claim's proof-cache entry, by each
   decision's place in the body rather than its line, so a warm build asks Z3
@@ -506,13 +506,13 @@ sorted by what the body holds:
 | Cause | Functions | Outcomes |
 |---|---|---|
 | The encoder stops in the body before the outcome, and the body holds a `String` literal, which the encoder refuses (ADR-0028) | 39 | 278 |
-| The same, at a `table` with no `String` literal | 4 | 21 |
+| The same, at a decision table with no `String` literal | 4 | 21 |
 | The same, at another form | 4 | 13 |
 | A call to a function whose body the module cannot see | 1 | 6 |
 | The reaching input is a union variant with a payload | 4 | 5 |
 | The function takes a capability | 1 | 2 |
 
-The functions with a `String` literal include 7 with a `table` too, and
+The functions with a `String` literal include 7 with a decision table too, and
 one function is listed under two causes. So in a typical policy module,
 which matches on `String` names, `TRULIC3005` suggests no row.
 An outcome every reaching input overflows on the way to gets no row either.

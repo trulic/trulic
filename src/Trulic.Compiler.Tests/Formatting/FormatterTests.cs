@@ -448,10 +448,10 @@ public class FormatterTests
     [Fact]
     public void ComparisonPatternInTable_RendersWithoutWildcardPlaceholder()
     {
-        var src = "module M\npure F(x: Integer): Integer {\n  return table (x) {\n    (>= 10) => 1\n    (_) => 0\n  }\n}\n";
+        var src = "module M\npure F(x: Integer): Integer {\n  return match (x, x) {\n    (>= 10, _) => 1\n    (_, _) => 0\n  }\n}\n";
         var output = Fmt(src);
         Assert.Equal(
-            "module M\n\npure F(x: Integer): Integer {\n  return table (x) {\n    (>= 10) => 1\n    (_) => 0\n  }\n}\n",
+            "module M\n\npure F(x: Integer): Integer {\n  return match (x, x) {\n    (>= 10, _) => 1\n    (_, _) => 0\n  }\n}\n",
             output,
             StringComparer.Ordinal);
     }

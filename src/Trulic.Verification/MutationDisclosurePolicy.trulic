@@ -59,7 +59,7 @@ union EditPosition {
 /// What an edit of `op` prints. A rounding step prints its precision, or the
 /// increment literal of a rounding `by` one.
 pure TextOf(op: EditOperator, byIncrement: Boolean): EditText {
-  return table (op, byIncrement) {
+  return match (op, byIncrement) {
     (RelationalSwap, _) => EditText.Operator
     (ArithmeticSwap, _) => EditText.Operator
     (BooleanConnectiveSwap, _) => EditText.Operator
@@ -100,7 +100,7 @@ pure TextOf(op: EditOperator, byIncrement: Boolean): EditText {
 /// of a function whose return carries a redacting tag reads as the
 /// placeholder; a value at a tagged field is masked apart from this.
 pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): Boolean {
-  return table (text, position, returnRedacts) {
+  return match (text, position, returnRedacts) {
     (Expression, Value, true) => false
     (_, _, _) => true
   }

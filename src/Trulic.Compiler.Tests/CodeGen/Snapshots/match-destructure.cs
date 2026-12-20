@@ -1235,7 +1235,7 @@ public static class MatchDestructureFunctions
     }
 
     /// <summary>
-    /// A <c>table</c> row dispatches on a variant with the same pattern grammar a match
+    /// A decision-table row dispatches on a variant with the same pattern grammar a match
     /// arm uses, so destructuring must lower identically there — and the payload it
     /// binds must be readable from the row RESULT. The rows bind rather than
     /// discard on purpose: a discarding row (<c>Circle(_)</c>) exercises the emitted

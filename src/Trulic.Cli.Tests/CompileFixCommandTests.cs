@@ -48,7 +48,7 @@ public sealed class CompileFixCommandTests : IDisposable
 
     [Theory]
     [InlineData("match n", "> 5", "> 3", "_")]
-    [InlineData("table (n)", "(> 5)", "(> 3)", "(_)")]
+    [InlineData("match (n, n)", "(> 5, _)", "(> 3, _)", "(_, _)")]
     public void DeadArmFix_PreservesTheProofAndPassesTheBuild(string decision, string first, string middle, string fallback)
     {
         Write("trulic.json", "{}");
@@ -1256,6 +1256,49 @@ public sealed class CompileFixCommandTests : IDisposable
         // Re-running finds nothing to fix and leaves the file byte-identical.
         var (exit2, _) = RunFix();
         Assert.Equal(0, exit2);
+        Assert.Equal(written, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void RetiredTables_BecomeMatches_ThatCompile_AndAreIdempotent()
+    {
+        const string retired = """
+            module Fees
+            pure Fee(kg: Integer, express: Boolean): Integer
+            {
+                // the band before the surcharge
+                let band = table (kg) {
+                    (< -1) => 0 // a refund
+                    (_) => 5
+                }
+                return table (kg, express) {
+                    (_, true) => band + 10
+                    (_, _) => band
+                }
+
+                verify "fees" {
+                    (-2, false) == 0
+                    (-1, false) == 5
+                    (3, true) == 15
+                    (3, false) == 5
+                }
+            }
+            """;
+        var path = Write("fees.trulic", retired);
+        Assert.Equal(1, CliCommandHarness.RunIn<CompileCommand>(_dir, "compile").ExitCode);
+
+        Assert.Equal(0, RunFix().ExitCode);
+        var written = File.ReadAllText(path);
+        var expected = retired
+            .Replace("table (kg) {", "match kg {", StringComparison.Ordinal)
+            .Replace("(< -1) => 0", "< -1 => 0", StringComparison.Ordinal)
+            .Replace("(_) => 5", "_ => 5", StringComparison.Ordinal)
+            .Replace("table (kg, express)", "match (kg, express)", StringComparison.Ordinal);
+        Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output, written);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.True(exit == 0, output);
+        Assert.Equal(0, RunFix().ExitCode);
         Assert.Equal(written, File.ReadAllText(path));
     }
 

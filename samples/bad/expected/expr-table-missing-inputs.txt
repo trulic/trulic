@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected `(` after `table` to list its input columns, found `{`
-  --> expr-table-missing-inputs.trulic:5:16
-  |
-5 |   return table {
-  |                ^ expected `(` here
-  |
-help: decision tables name their inputs: `table (input1, input2) { ... }`

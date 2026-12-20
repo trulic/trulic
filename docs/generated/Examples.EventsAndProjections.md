@@ -16,7 +16,7 @@ _Project: `examples`_
 > Examples.Core's Billable trait, so Core's trait-typed functions accept
 > it directly.
 
-**Evidence in this build** · source `0f7aa9f75291`
+**Evidence in this build** · source `cc38ff5df119`
 
 - **Build:** passed
 - **Examples:** 6 passed ([DiscountedTotal](Examples.EventsAndProjections.md#/declarations/function/446973636f756e746564546f74616c) 1, [SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) 2, [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 1, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 2)

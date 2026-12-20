@@ -124,9 +124,9 @@ public sealed class HirBinderTests
 
         pure Band(n: Integer): String
         {
-          return table (n) {
-            (< 10) => "low"
-            (_) => "high"
+          return match (n, n) {
+            (< 10, _) => "low"
+            (_, _) => "high"
           }
 
           verify "band" {
@@ -264,11 +264,11 @@ public sealed class HirBinderTests
     {
         var (_, module) = Bind();
         var table = Assert.IsType<BoundTable>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "Band"))));
-        Assert.Equal("Integer", HirBinder.Unwrap(Assert.Single(table.Inputs)).Type?.Name.Format());
+        Assert.Equal(["Integer", "Integer"], table.Inputs.Select(input => HirBinder.Unwrap(input).Type?.Name.Format()));
         Assert.Equal(2, table.Rows.Length);
-        var below = Assert.IsType<BoundComparisonPattern>(Assert.Single(table.Rows[0].Patterns));
+        var below = Assert.IsType<BoundComparisonPattern>(table.Rows[0].Patterns[0]);
         Assert.Equal(("<", "10", "Integer"), (below.Operator, ((BoundLiteral)HirBinder.Unwrap(below.Operand)).Value, below.Slot?.Name.Format()));
-        Assert.True(Assert.Single(table.Rows[1].Patterns).IsWildcard);
+        Assert.All(table.Rows[1].Patterns, cell => Assert.True(cell.IsWildcard));
         Assert.Equal(["low", "high"], table.Rows.Select(row => ((BoundLiteral)HirBinder.Unwrap(row.Result)).Value));
     }
 

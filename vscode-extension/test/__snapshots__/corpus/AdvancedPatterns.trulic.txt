@@ -118,103 +118,101 @@
     | "// Single-input predicate dispatch with `match`"→comment.line.double-slash.trulic
  76 | //
     | "//"→comment.line.double-slash.trulic
- 77 | // `match` admits the same comparison-predicate patterns as `table` in
-    | "// `match` admits the same comparison-predicate patterns as `table` in"→comment.line.double-slash.trulic
- 78 | // non-variant positions, so a single input can be classified directly without
-    | "// non-variant positions, so a single input can be classified directly without"→comment.line.double-slash.trulic
- 79 | // a degenerate one-column `table`. Like `table`, an open numeric domain needs a
-    | "// a degenerate one-column `table`. Like `table`, an open numeric domain needs a"→comment.line.double-slash.trulic
- 80 | // wildcard `_` catch-all; the arms evaluate top-down, so order them
-    | "// wildcard `_` catch-all; the arms evaluate top-down, so order them"→comment.line.double-slash.trulic
- 81 | // most-specific first.
-    | "// most-specific first."→comment.line.double-slash.trulic
- 82 | // -----------------------------------------------------------------------------
+ 77 | // A `match` over one input takes the comparison-predicate patterns that a
+    | "// A `match` over one input takes the comparison-predicate patterns that a"→comment.line.double-slash.trulic
+ 78 | // `match` over several inputs takes in each cell. As there, an open numeric
+    | "// `match` over several inputs takes in each cell. As there, an open numeric"→comment.line.double-slash.trulic
+ 79 | // domain needs a wildcard `_` catch-all; the arms evaluate top-down, so order
+    | "// domain needs a wildcard `_` catch-all; the arms evaluate top-down, so order"→comment.line.double-slash.trulic
+ 80 | // them most-specific first.
+    | "// them most-specific first."→comment.line.double-slash.trulic
+ 81 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
- 84 | pure DiscountTier(amount: Money): String {
+ 83 | pure DiscountTier(amount: Money): String {
     | "pure"→storage.type.function.trulic  "DiscountTier"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "amount"→variable.parameter.trulic  ": "→meta.function.trulic  "Money"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic  " {"→-
- 85 |   return match amount {
+ 84 |   return match amount {
     | "return"→keyword.control.trulic  "match"→keyword.control.trulic  " amount {"→-
- 86 |     >= 1000.00 => "platinum"
+ 85 |     >= 1000.00 => "platinum"
     | ">="→keyword.operator.comparison.trulic  "1000.00"→constant.numeric.decimal.trulic  "=>"→keyword.operator.arrow.trulic  "\""→punctuation.definition.string.begin.trulic  "platinum"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
- 87 |     >= 100.00 => "gold"
+ 86 |     >= 100.00 => "gold"
     | ">="→keyword.operator.comparison.trulic  "100.00"→constant.numeric.decimal.trulic  "=>"→keyword.operator.arrow.trulic  "\""→punctuation.definition.string.begin.trulic  "gold"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
- 88 |     _ => "standard"
+ 87 |     _ => "standard"
     | "    _ "→-  "=>"→keyword.operator.arrow.trulic  "\""→punctuation.definition.string.begin.trulic  "standard"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
- 89 |   }
+ 88 |   }
     | "  }"→-
- 91 |   verify "Discount tiers" {
+ 90 |   verify "Discount tiers" {
     | "verify"→keyword.declaration.verify.trulic  "\"Discount tiers\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 92 |     (1000.00) == "platinum"
+ 91 |     (1000.00) == "platinum"
     | "    ("→meta.verify.attached.trulic  "1000.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "platinum"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
- 93 |     (100.00) == "gold"
+ 92 |     (100.00) == "gold"
     | "    ("→meta.verify.attached.trulic  "100.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "gold"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
- 94 |     (0.00) == "standard"
+ 93 |     (0.00) == "standard"
     | "    ("→meta.verify.attached.trulic  "0.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "standard"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
- 95 |   }
+ 94 |   }
     | "}"→punctuation.section.block.end.trulic
- 96 | }
+ 95 | }
     | "}"→-
- 98 | // -----------------------------------------------------------------------------
+ 97 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
- 99 | // Contextual Functions
+ 98 | // Contextual Functions
     | "// Contextual Functions"→comment.line.double-slash.trulic
-100 | // -----------------------------------------------------------------------------
+ 99 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-102 | type UserId: String
+101 | type UserId: String
     | "type"→storage.type.definition.trulic  "UserId"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
-103 |   check value.Length > 0 rejects InvalidUserId("User ID cannot be empty")
+102 |   check value.Length > 0 rejects InvalidUserId("User ID cannot be empty")
     | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidUserId"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "User ID cannot be empty"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
-104 |   verify "not empty" {
+103 |   verify "not empty" {
     | "verify"→keyword.declaration.verify.trulic  "\"not empty\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-105 |     ("") rejects InvalidUserId
+104 |     ("") rejects InvalidUserId
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "InvalidUserId"→entity.name.type.custom.trulic
-106 |     ("u") == "u"
+105 |     ("u") == "u"
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "u"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "u"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
-107 |   }
+106 |   }
     | "}"→punctuation.section.block.end.trulic
-109 | contextual CreateAuditStamp(userId: UserId): String
+108 | contextual CreateAuditStamp(userId: UserId): String
     | "contextual"→storage.type.function.trulic  "CreateAuditStamp"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "userId"→variable.parameter.trulic  ": "→meta.function.contextual.trulic  "UserId"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
-110 |   using [Moment, CauseId]
+109 |   using [Moment, CauseId]
     | "using"→keyword.other.trulic  " ["→-  "Moment"→variable.language.capability.trulic  ", "→-  "CauseId"→variable.language.capability.trulic  "]"→-
-111 | {
+110 | {
     | "{"→-
-112 |   return userId
+111 |   return userId
     | "return"→keyword.control.trulic  " userId"→-
-114 |   verify "Audit stamp" {
+113 |   verify "Audit stamp" {
     | "verify"→keyword.declaration.verify.trulic  "\"Audit stamp\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-115 |     ("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001") == "user-1"
+114 |     ("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001") == "user-1"
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "user-1"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "Moment"→variable.language.capability.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-02-01T10:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "CauseId"→variable.language.capability.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "10000000-0000-0000-0000-000000000001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "user-1"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
-116 |   }
+115 |   }
     | "}"→punctuation.section.block.end.trulic
-117 | }
+116 | }
     | "}"→-
-119 | pure FirstPage(products: List<Product>): Page<Product> {
+118 | pure FirstPage(products: List<Product>): Page<Product> {
     | "pure"→storage.type.function.trulic  "FirstPage"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "products"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Product"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Page"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Product"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  " {"→-
-120 |   return Page<Product> {
+119 |   return Page<Product> {
     | "return"→keyword.control.trulic  "Page"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Product"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  " {"→-
-121 |     Items: products
+120 |     Items: products
     | "Items"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " products"→-
-122 |     PageNumber: 1
+121 |     PageNumber: 1
     | "PageNumber"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic
-123 |     PageSize: 50
+122 |     PageSize: 50
     | "PageSize"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "50"→constant.numeric.decimal.trulic
-124 |     TotalCount: products.Length
+123 |     TotalCount: products.Length
     | "TotalCount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " products"→-  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic
-125 |   }
+124 |   }
     | "  }"→-
-127 |   verify "First page envelope" {
+126 |   verify "First page envelope" {
     | "verify"→keyword.declaration.verify.trulic  "\"First page envelope\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-128 |     ([Product.Widget]) is {
+127 |     ([Product.Widget]) is {
     | "    (["→meta.verify.attached.trulic  "Product"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Widget"→variable.other.member.trulic  "]) "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
-129 |       PageNumber: 1
+128 |       PageNumber: 1
     | "PageNumber"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic
-130 |       PageSize: 50
+129 |       PageSize: 50
     | "PageSize"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "50"→constant.numeric.decimal.trulic
-131 |       TotalCount: 1
+130 |       TotalCount: 1
     | "TotalCount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic
-132 |     }
+131 |     }
     | "}"→punctuation.section.block.end.trulic
-133 |   }
+132 |   }
     | "}"→punctuation.section.block.end.trulic
-134 | }
+133 | }
     | "}"→-

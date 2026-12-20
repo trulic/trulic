@@ -74,11 +74,10 @@ pure AttachmentSize(a: Attachment): Integer {
 // -----------------------------------------------------------------------------
 // Single-input predicate dispatch with `match`
 //
-// `match` admits the same comparison-predicate patterns as `table` in
-// non-variant positions, so a single input can be classified directly without
-// a degenerate one-column `table`. Like `table`, an open numeric domain needs a
-// wildcard `_` catch-all; the arms evaluate top-down, so order them
-// most-specific first.
+// A `match` over one input takes the comparison-predicate patterns that a
+// `match` over several inputs takes in each cell. As there, an open numeric
+// domain needs a wildcard `_` catch-all; the arms evaluate top-down, so order
+// them most-specific first.
 // -----------------------------------------------------------------------------
 
 pure DiscountTier(amount: Money): String {

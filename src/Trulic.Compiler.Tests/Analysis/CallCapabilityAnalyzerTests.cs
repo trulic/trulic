@@ -1086,7 +1086,7 @@ public class CallCapabilityAnalyzerTests
             """);
 
         data.Add("a table row", """
-              return table (s, flag) {
+              return match (s, flag) {
                 (Ready(a), true) => a
                 (Ready(a), _) => a
                 (Idle, _) => 0
@@ -1115,7 +1115,7 @@ public class CallCapabilityAnalyzerTests
           };
         """)]
     [InlineData("a table row result", """
-          return table (s, flag) {
+          return match (s, flag) {
             (Ready(a), true) => Ready(a)
             (Ready(a), _) => false
             (Idle, _) => false

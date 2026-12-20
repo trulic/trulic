@@ -2098,7 +2098,7 @@ public static class NumericNarrowingAnalyzer
         {
             TernaryExpressionSyntax => "`? :`",
             MatchExpressionSyntax => "`match`",
-            TableExpressionSyntax => "`table`",
+            TableExpressionSyntax => "`match`",
             _ => "block",
         };
         var message = $"The branches of this {kind} give `{earlier}` and `{other}`, which have no common type: "

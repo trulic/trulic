@@ -2,7 +2,7 @@ module Test.Exprs
 
 pure Fn(x: String): Decimal
 {
-  return table (x) {
-    ("a") 1.00
+  return match () {
+    () => 1.00
   };
 }

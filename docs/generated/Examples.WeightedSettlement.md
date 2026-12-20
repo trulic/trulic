@@ -11,7 +11,7 @@ _Project: `examples`_
 > The second receives the balance and absorbs the first settlement remainder.
 > This ordered remainder policy preserves the total and the settlement grid.
 
-**Evidence in this build** · source `0f7aa9f75291`
+**Evidence in this build** · source `cc38ff5df119`
 
 - **Build:** passed
 - **Examples:** 23 passed ([Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74) 5, [Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465) 8, [ToStorage](Examples.WeightedSettlement.md#/declarations/function/546f53746f72616765) 1, [AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564) 3, [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) 6)

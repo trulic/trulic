@@ -3164,7 +3164,7 @@ internal sealed partial class HirTyping
                 else if (node is MatchExpressionSyntax)
                     Hole(node, "the arms of this `match` share no type", branchJoin: true);
                 else if (node is TableExpressionSyntax)
-                    Hole(node, "the rows of this `table` share no type", branchJoin: true);
+                    Hole(node, "the rows of this `match` share no type", branchJoin: true);
                 else
                     Hole(node, $"the type of `{SyntaxSpelling.Spell(node)}` cannot be inferred here"
                         + (expected is null && node is ConstructExpressionSyntax { Type: { TypeArgs.Count: 0, Name: { } braceName } } brace

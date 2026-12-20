@@ -1,6 +1,6 @@
 module Snapshot.TableUnion
 
-// Pins the emitted switch for a `table` whose columns dispatch on union
+// Pins the emitted switch for a decision table whose columns dispatch on union
 // variants alongside a Boolean: a bare variant pattern in a row must emit
 // the qualified `Union.Variants.Name` type pattern, exactly as a match arm
 // does. Regression pin for the rewriter gap where table rows leaked bare
@@ -14,7 +14,7 @@ union Signal {
 
 pure Advice(signal: Signal, urgent: Boolean): String
 {
-  return table (signal, urgent) {
+  return match (signal, urgent) {
     (Green, _) => "go"
     (Amber, true) => "go"
     (_, _) => "stop"

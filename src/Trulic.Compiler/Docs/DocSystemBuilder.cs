@@ -1181,7 +1181,7 @@ public static partial class DocSystemBuilder
                 BoundLambda lambda => SyntaxSpelling.LambdaHead([.. lambda.ParameterNames]) + " => " + Expr(lambda.Body, redacted),
                 BoundMatch match => "match " + Expr(match.Subject, redacted) + " {\n"
                     + string.Join("\n", match.Arms.Select(a => MatchArm(a, redacted))) + "\n}",
-                BoundTable table => "table (" + string.Join(", ", table.Inputs.Select(i => Expr(i, redacted))) + ") {\n"
+                BoundTable table => "match (" + string.Join(", ", table.Inputs.Select(i => Expr(i, redacted))) + ") {\n"
                     + string.Join("\n", table.Rows.Select(r => TableRow(r, redacted))) + "\n}",
                 BoundFieldInit fa => (fa.Key is { } key ? Expr(key, redacted) : string.Join(".", fa.Path)) + ": " + Expr(fa.Value, redacted),
                 BoundIndexedFieldUpdate ifa => string.Join(".", ifa.Segments.Select(s =>

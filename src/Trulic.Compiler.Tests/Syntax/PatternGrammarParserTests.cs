@@ -72,7 +72,7 @@ public class PatternGrammarParserTests
         Assert.Equal("-0xFF", Assert.IsType<LiteralPatternSyntax>(field.Fields[0].Value).RawValue);
 
         var table = Assert.IsType<TableExpressionSyntax>(
-            TrulicParser.ParseExpression("table (n) { (-1) => 1 }"));
+            TrulicParser.ParseExpression("match (n, n) { (-1, _) => 1 }"));
         Assert.Equal("-1", Assert.IsType<LiteralPatternSyntax>(table.Rows[0].Patterns[0]).RawValue);
     }
 
@@ -167,7 +167,7 @@ public class PatternGrammarParserTests
         Assert.Equal("List<Money>", typeCase.Type!.Format());
 
         Assert.IsType<TypeCasePatternSyntax>(Arm("List<Money>"));
-        var row = (TableExpressionSyntax)TrulicParser.ParseExpression("table (p) { (List<Money>, _) => 1 }");
+        var row = (TableExpressionSyntax)TrulicParser.ParseExpression("match (p, q) { (List<Money>, _) => 1 }");
         Assert.IsType<TypeCasePatternSyntax>(row.Rows[0].Patterns[0]);
     }
 
@@ -189,7 +189,7 @@ public class PatternGrammarParserTests
         Assert.IsType<NamePatternSyntax>(arm.Pattern);
         Assert.NotNull(arm.Guard);
 
-        var row = (TableExpressionSyntax)TrulicParser.ParseExpression("table (p, q) { (x, _) => 1 }");
+        var row = (TableExpressionSyntax)TrulicParser.ParseExpression("match (p, q) { (x, _) => 1 }");
         Assert.IsType<NamePatternSyntax>(row.Rows[0].Patterns[0]);
         Assert.IsType<WildcardPatternSyntax>(row.Rows[0].Patterns[1]);
     }

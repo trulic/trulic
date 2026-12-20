@@ -140,14 +140,14 @@ pure Wrap(s: Shape): Box
     }
 }
 
-/// A `table` row dispatches on a variant with the same pattern grammar a match
+/// A decision-table row dispatches on a variant with the same pattern grammar a match
 /// arm uses, so destructuring must lower identically there — and the payload it
 /// binds must be readable from the row RESULT. The rows bind rather than
 /// discard on purpose: a discarding row (`Circle(_)`) exercises the emitted
 /// pattern but not the binding, which is what let the row-scope defect hide.
 pure Score(s: Shape, urgent: Boolean): Integer
 {
-    return table (s, urgent) {
+    return match (s, urgent) {
         (Circle(r), true) => r * 2
         (Circle(r), false) => r
         (Rect { Width: w, Height: h }, _) => w * h

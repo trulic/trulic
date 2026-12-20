@@ -2321,7 +2321,7 @@ internal sealed partial class HirReader
         CallExpressionSyntax c => $"{DescribeReceiver(c.Target)}({(c.Arguments.Count == 0 ? "" : "…")})",
         TernaryExpressionSyntax => "… ? … : …",
         MatchExpressionSyntax => "match …",
-        TableExpressionSyntax => "table (…)",
+        TableExpressionSyntax => "match (…)",
         _ => "column",
     };
 

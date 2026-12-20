@@ -571,9 +571,9 @@ public class DivisionGuardAnalyzerTests
         }
         pure Ratio(a: Decimal, b: LocalDateTime, p: Payload): Rational
         {
-          return table (p) {
-            (Ready(b)) => a / b
-            (_) => 0.0
+          return match (p, p) {
+            (Ready(b), _) => a / b
+            (_, _) => 0.0
           }
         }
         """)]
@@ -751,9 +751,9 @@ public class DivisionGuardAnalyzerTests
     [InlineData("table-row", "if-expression", """
         pure Ratio(a: Decimal, p: P): Rational
         {
-          return table (p) {
-            (R(b)) => (b != 0.0 ? a / b : 0.0)
-            (_) => 0.0
+          return match (p, p) {
+            (R(b), _) => (b != 0.0 ? a / b : 0.0)
+            (_, _) => 0.0
           }
 
           verify "both rows" {
@@ -784,9 +784,9 @@ public class DivisionGuardAnalyzerTests
     [InlineData("table-row", "short-circuit", """
         pure Ratio(a: Decimal, p: P): Boolean
         {
-          return table (p) {
-            (R(b)) => b != 0.0 && a / b > 1.0
-            (_) => false
+          return match (p, p) {
+            (R(b), _) => b != 0.0 && a / b > 1.0
+            (_, _) => false
           }
 
           verify "both rows" {
@@ -859,9 +859,9 @@ public class DivisionGuardAnalyzerTests
     [InlineData("table-row", """
         pure Ratio(a: Decimal, p: P): Rational
         {
-          return table (p) {
-            (R(b)) => a / b
-            (_) => 0.0
+          return match (p, p) {
+            (R(b), _) => a / b
+            (_, _) => 0.0
           }
         }
         """)]
@@ -906,9 +906,9 @@ public class DivisionGuardAnalyzerTests
     /// </summary>
     [Theory]
     [InlineData("table-row", """
-        return table (p) {
-          (Ready(b)) => a / b
-          (_) => 0.0
+        return match (p, p) {
+          (Ready(b), _) => a / b
+          (_, _) => 0.0
         };
         """)]
     [InlineData("match-arm", """

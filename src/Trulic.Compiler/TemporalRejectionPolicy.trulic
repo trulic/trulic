@@ -2,7 +2,7 @@ module Trulic.Compiler.TemporalRejectionPolicy
 
 /// Whether a built-in constructor rules out all kinds of a temporal rejection.
 pure RulesOutRejection(channel: String, constructor: String, zeroMonthCounts: Boolean): Boolean {
-  return table (channel, constructor, zeroMonthCounts) {
+  return match (channel, constructor, zeroMonthCounts) {
     ("CalendarShiftFault", "CalendarDuration.Days", _) => true
     ("CalendarShiftFault", "CalendarDuration.Of", true) => true
     ("DaylightSavingFault", "Zone.Utc", _) => true

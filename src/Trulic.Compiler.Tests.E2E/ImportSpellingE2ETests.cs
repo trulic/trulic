@@ -253,7 +253,7 @@ public class ImportSpellingE2ETests
 
             pure Area(fig: Fig): Integer
             {
-              return table (fig) { ({{owner}}.Circle(r)) => r, (Fig.Square(s)) => s }
+              return match (fig, fig) { ({{owner}}.Circle(r), _) => r, (Fig.Square(s), _) => s }
 
               verify "area" {
                 (Fig.Circle(3)) == 3

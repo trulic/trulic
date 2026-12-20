@@ -10,7 +10,7 @@ internal static class Suggestions
 
     internal static readonly string[] StatementKeywords =
     [
-        "let", "return", "reject", "emit", "if", "match", "table",
+        "let", "return", "reject", "emit", "if", "match",
     ];
 
     public static string? ClosestKeyword(string word, IReadOnlyList<string> candidates)

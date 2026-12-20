@@ -175,7 +175,7 @@ public class ContextualCapabilityThreadingTests
 
         ["a table row pattern spelled like the callee"] = new(
             PatternHead("""
-                  return table (s, flag) {
+                  return match (s, flag) {
                     (Ready(a), true) => a
                     (Ready(a), _) => a
                     (Idle, _) => 0

@@ -136,13 +136,15 @@ describe("keyword highlighting", () => {
     expect(modeTexts).toContain("HalfUp");
   });
 
-  it("highlights 'table' as a control keyword", () => {
-    const lines = tokenize("  return table (zip, subtotal) {");
-    const keywordTexts = lines
-      .flat()
-      .filter((t) => t.scopes.some((s) => s.startsWith("keyword.control")))
-      .map((t) => t.text.trim());
-    expect(keywordTexts).toContain("table");
+  it("highlights a match over several inputs, and the retired 'table' keyword, as control keywords", () => {
+    for (const keyword of ["match", "table"]) {
+      const lines = tokenize(`  return ${keyword} (order.Zip, subtotal) {`);
+      const keywordTexts = lines
+        .flat()
+        .filter((t) => t.scopes.some((s) => s.startsWith("keyword.control")))
+        .map((t) => t.text.trim());
+      expect(keywordTexts).toEqual(["return", keyword]);
+    }
   });
 
   it("highlights the 'it' subject keyword inside a verify block (ADR-0012)", () => {

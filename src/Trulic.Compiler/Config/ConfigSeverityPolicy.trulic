@@ -97,7 +97,7 @@ pure ApplyOverride(o: ConfigSeverity): OverrideEffect {
 /// or project boundary checks below. A project cannot waive required
 /// evidence, a failed proof gate or a failure to build the program.
 pure IsOverridable(band: Integer, code: String): Boolean {
-  return table (band, code) {
+  return match (band, code) {
     (1, _) => false
     (2, "TRULIC2030") => true
     (2, "TRULIC2051") => true

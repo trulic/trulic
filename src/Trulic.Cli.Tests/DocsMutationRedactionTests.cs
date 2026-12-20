@@ -343,9 +343,9 @@ public sealed class DocsMutationRedactionTests : IDisposable
 
         pure Blend(op: String): @Secret Integer
         {
-          return table (op) {
-            ("+") => Spread(987654, 555111)
-            (_) => op.Length
+          return match op {
+            "+" => Spread(987654, 555111)
+            _ => op.Length
           }
 
           verify "blend" {

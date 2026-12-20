@@ -84,9 +84,9 @@ public sealed partial class CoreLowererTests
 
         pure Braced(n: Integer): Choice
         {
-          return table (n) {
-            (1) => Choice.Emit { Code: "x" }
-            (_) => Choice.Nothing
+          return match (n, n) {
+            (1, _) => Choice.Emit { Code: "x" }
+            (_, _) => Choice.Nothing
           }
 
           verify "emit" { (1) == Choice.Emit { Code: "x" } }

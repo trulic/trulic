@@ -163,7 +163,7 @@ internal static class MapReceiverFixture
         {
             "if" => $"(if (flag) {{ {one} }} else {{ {other} }})",
             "match" => $"(match flag {{ true => {one}, false => {other} }})",
-            "table" => $"(table (flag) {{ (true) => {one}, (false) => {other} }})",
+            "table" => $"(match (flag, flag) {{ (true, _) => {one}, (false, _) => {other} }})",
             "mixed" => $"(if (flag) {{ {one} }} else {{ Map {{ \"a\": c }} }})",
             _ => one,
         };

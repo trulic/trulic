@@ -328,7 +328,7 @@ internal sealed partial class ExpressionEmitSession
         {
             var staged = $"@__trulic_m{frame.Temps++}";
             writer.WriteLine($"{type} {staged} = default!;");
-            WriteCoreDecisionAssignment(writer, decision, staged, body => BranchAt(body, let.Local.Type ?? decision.Type));
+            WriteCoreDecisionAssignment(writer, decision, staged, body => BranchAt(body, let.Local.Type ?? decision.Type), frame);
             writer.WriteLine($"{type} {name} = {staged};");
         }
         else
@@ -467,7 +467,8 @@ internal sealed partial class ExpressionEmitSession
         var values = new HashSet<string>(StringComparer.Ordinal);
         foreach (var branch in live)
         {
-            if (branch is not { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null })
+            if (branch is not { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null }
+                || branch.Rejection() is not null)
                 return false;
             values.Add(value.ToLowerInvariant());
         }
@@ -644,10 +645,16 @@ internal sealed partial class ExpressionEmitSession
         foreach (var branch in staged.Live)
         {
             var test = CoreBranchCondition(branch, staged.Scope);
-            var result = RecordedOutcomeTaken(staged.BranchId, branch.SourceIndex, CoreResultOk(BranchAt(branch.Body, decision.Type), frame));
             using (writer.Block())
             {
                 writer.WriteRenderedLine($"if ({test})");
+                if (branch.Rejection() is { } reject)
+                {
+                    using (writer.Block())
+                        WriteBranchRejection(writer, staged.BranchId, branch, reject, frame);
+                    continue;
+                }
+                var result = RecordedOutcomeTaken(staged.BranchId, branch.SourceIndex, CoreResultOk(BranchAt(branch.Body, decision.Type), frame));
                 using (writer.Indent())
                     writer.WriteRenderedLine($"return {ReturnOperand(result)};");
             }
@@ -656,7 +663,8 @@ internal sealed partial class ExpressionEmitSession
     }
 
     /// <summary>Writes a decision whose value <paramref name="target"/> holds.</summary>
-    private void WriteCoreDecisionAssignment(IndentedCodeWriter writer, CoreDecision decision, string target, Func<CoreExpr, string> arm)
+    private void WriteCoreDecisionAssignment(
+        IndentedCodeWriter writer, CoreDecision decision, string target, Func<CoreExpr, string> arm, StatementFrame frame)
     {
         var staged = StageCoreDecision(decision);
         var matched = NextMatchTemp("matched");
@@ -665,20 +673,31 @@ internal sealed partial class ExpressionEmitSession
         foreach (var branch in staged.Live)
         {
             var test = CoreBranchCondition(branch, staged.Scope);
-            var result = RecordedOutcomeTaken(staged.BranchId, branch.SourceIndex, arm(branch.Body));
             using (writer.Block())
             {
                 writer.WriteRenderedLine($"if (!{matched} && ({test}))");
                 using (writer.Block())
                 {
                     writer.WriteLine($"{matched} = true;");
-                    writer.WriteRenderedLine($"{target} = {result};");
+                    if (branch.Rejection() is { } reject)
+                        WriteBranchRejection(writer, staged.BranchId, branch, reject, frame);
+                    else
+                        writer.WriteRenderedLine($"{target} = {RecordedOutcomeTaken(staged.BranchId, branch.SourceIndex, arm(branch.Body))};");
                 }
             }
         }
         writer.WriteLine($"if (!{matched})");
         using (writer.Indent())
             writer.WriteLine($"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
+    }
+
+    /// <summary>Writes a decision branch that leaves with <paramref name="reject"/>: it records the branch as taken,
+    /// then rejects.</summary>
+    private void WriteBranchRejection(IndentedCodeWriter writer, int branchId, CoreBranch branch, CoreReject reject, StatementFrame frame)
+    {
+        writer.WriteRendered(RecordBranchCall(branchId, branch.SourceIndex, writer.CurrentIndent));
+        WriteCoreLine(writer, reject);
+        WriteCoreCheckRejection(writer, reject.Error, frame);
     }
 
     private string RecordedOutcomeTaken(int branchId, int outcome, string written) =>

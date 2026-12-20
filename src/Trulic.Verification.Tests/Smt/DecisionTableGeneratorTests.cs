@@ -47,9 +47,9 @@ public class DecisionTableGeneratorTests
 module Test.Tables
 
 pure Classify(x: Decimal): String {
-  return table (x) {
-    (< 100.0) => ""lo""
-    (>= 100.0) => ""hi""
+  return match (x, x) {
+    (< 100.0, _) => ""lo""
+    (>= 100.0, _) => ""hi""
   }
 }
 ");
@@ -82,9 +82,9 @@ pure Classify(x: Decimal): String {
 module Test.Tables
 
 pure Gap(x: Decimal): String {
-  return table (x) {
-    (< 100.0) => ""lo""
-    (>= 150.0) => ""hi""
+  return match (x, x) {
+    (< 100.0, _) => ""lo""
+    (>= 150.0, _) => ""hi""
   }
 }
 ");
@@ -114,10 +114,10 @@ pure Gap(x: Decimal): String {
 module Test.Tables
 
 pure Shadow(x: Integer): String {
-  return table (x) {
-    (>= 5) => ""a""
-    (>= 10) => ""b""
-    (_) => ""c""
+  return match (x, x) {
+    (>= 5, _) => ""a""
+    (>= 10, _) => ""b""
+    (_, _) => ""c""
   }
 }
 ");
@@ -149,8 +149,8 @@ pure Shadow(x: Integer): String {
 module Test.Tables
 
 pure OpenLow(x: Rational): String {
-  return table (x) {
-    (>= 100) => ""hi""
+  return match (x, x) {
+    (>= 100, _) => ""hi""
   }
 }
 ");
@@ -179,7 +179,7 @@ union Status {
 }
 
 pure Route(s: Status, x: Integer): String {
-  return table (s, x) {
+  return match (s, x) {
     (Active, >= 100) => ""a""
     (Inactive, >= 100) => ""b""
   }
@@ -206,7 +206,7 @@ pure Route(s: Status, x: Integer): String {
 module Test.Tables
 
 pure Ship(zip: String, sub: Decimal): Decimal {
-  return table (zip, sub) {
+  return match (zip, sub) {
     (""90210"", _) => 15.00
     (""10001"", >= 100.00) => 0.00
     (""10001"", _) => 8.00
@@ -235,9 +235,9 @@ pure Ship(zip: String, sub: Decimal): Decimal {
 module Test.Tables
 
 pure Flag(a: Boolean): Integer {
-  return table (a) {
-    (true) => 1
-    (false) => 0
+  return match (a, a) {
+    (true, _) => 1
+    (false, _) => 0
   }
 }
 ");
@@ -258,9 +258,9 @@ pure Flag(a: Boolean): Integer {
 module Test.Tables
 
 pure Neg(x: Integer): String {
-  return table (x) {
-    (-10) => ""neg""
-    (_) => ""rest""
+  return match (x, x) {
+    (-10, _) => ""neg""
+    (_, _) => ""rest""
   }
 }
 ");
@@ -282,8 +282,8 @@ module Test.Tables
 type Score: Integer check value >= -50 rejects TooLow(""lo"") check value <= 50 rejects TooHigh(""hi"")
 
 pure Grade(x: Score): String {
-  return table (x) {
-    (>= 0) => ""ok""
+  return match (x, x) {
+    (>= 0, _) => ""ok""
   }
 }
 ");
@@ -310,8 +310,8 @@ module Test.Tables
 type PositiveInt: Integer check value > 0 rejects NonPositive(""must be > 0"")
 
 pure Tier(x: PositiveInt): String {
-  return table (x) {
-    (>= 1) => ""ok""
+  return match (x, x) {
+    (>= 1, _) => ""ok""
   }
 }
 ");
@@ -329,9 +329,9 @@ module Test.Tables
 type PositiveInt: Integer check value > 0 rejects NonPositive(""must be > 0"")
 
 pure Tier(x: PositiveInt): String {
-  return table (x) {
-    (< 10) => ""lo""
-    (>= 20) => ""hi""
+  return match (x, x) {
+    (< 10, _) => ""lo""
+    (>= 20, _) => ""hi""
   }
 }
 ");
@@ -356,9 +356,9 @@ module Test.Tables
 type PositiveInt: Integer check value > 0 rejects NonPositive(""must be > 0"")
 
 pure Tier(x: PositiveInt): String {
-  return table (x) {
-    (>= 1) => ""a""
-    (>= 10) => ""b""
+  return match (x, x) {
+    (>= 1, _) => ""a""
+    (>= 10, _) => ""b""
   }
 }
 ");
@@ -381,8 +381,8 @@ module Test.Tables
 type Pct: Integer check value >= 0 rejects TooSmall(""neg"") check value <= 100 rejects TooBig(""big"")
 
 pure Grade(x: Pct): String {
-  return table (x) {
-    (>= 50) => ""hi""
+  return match (x, x) {
+    (>= 50, _) => ""hi""
   }
 }
 ");
@@ -406,9 +406,9 @@ pure Grade(x: Pct): String {
 module Test.Tables
 
 pure Hole(x: Integer): String {
-  return table (x) {
-    (> 100) => ""hi""
-    (< 100) => ""lo""
+  return match (x, x) {
+    (> 100, _) => ""hi""
+    (< 100, _) => ""lo""
   }
 }
 ");
@@ -427,7 +427,7 @@ pure Hole(x: Integer): String {
 module Test.Tables
 
 pure Grid(x: Rational, y: Rational): String {
-  return table (x, y) {
+  return match (x, y) {
     (< 0, _) => ""neg""
     (> 0, _) => ""pos""
   }
@@ -453,9 +453,9 @@ pure Grid(x: Rational, y: Rational): String {
 module Test.Tables
 
 pure Guarded(x: Integer): Integer
-  check (table (x) {
-    (< 100) => true
-    (>= 150) => false
+  check (match (x, x) {
+    (< 100, _) => true
+    (>= 150, _) => false
   }) rejects Bad(""gap"")
 {
   return x
@@ -476,9 +476,9 @@ pure Guarded(x: Integer): Integer
         var results = RunResults(@"
 module Test.Tables
 
-type Gauge: Integer check (table (value) {
-    (< 100) => true
-    (>= 150) => false
+type Gauge: Integer check (match (value, value) {
+    (< 100, _) => true
+    (>= 150, _) => false
   }) rejects Bad(""gap"")
 ");
         var cov = Assert.Single(Coverage(results));
@@ -510,9 +510,9 @@ error Failure {
 
 pure Handle(e: Failure): String {
   return match e {
-    Bad(amount) => table (amount) {
-      (< 0) => ""neg""
-      (>= 0) => ""nonneg""
+    Bad(amount) => match (amount, amount) {
+      (< 0, _) => ""neg""
+      (>= 0, _) => ""nonneg""
     },
   }
 }
@@ -535,8 +535,8 @@ error Failure {
 
 pure Handle(e: Failure): String {
   return match e {
-    Bad(amount) => table (amount) {
-      (< 0) => ""neg""
+    Bad(amount) => match (amount, amount) {
+      (< 0, _) => ""neg""
     },
   }
 }
@@ -560,9 +560,9 @@ union Ev {
 
 pure Handle(e: Ev): String {
   return match e {
-    Bumped(amount) => table (amount) {
-      (< 0) => ""neg""
-      (>= 0) => ""nonneg""
+    Bumped(amount) => match (amount, amount) {
+      (< 0, _) => ""neg""
+      (>= 0, _) => ""nonneg""
     },
   }
 }
@@ -587,9 +587,9 @@ module Test.Tables
 
 pure Handle(f: ExternFault): String {
   return match f {
-    Unexpected { Extern: ex, ExceptionType: t, Detail: d } => table (d) {
-      (""timeout"") => ""t""
-      (_) => ""other""
+    Unexpected { Extern: ex, ExceptionType: t, Detail: d } => match (d, d) {
+      (""timeout"", _) => ""t""
+      (_, _) => ""other""
     },
   }
 }
@@ -619,10 +619,10 @@ module Test.Tables
 
 pure Handle(f: ExternFault): String {
   return match f {
-    Unexpected { Extern: ex, ExceptionType: t, Detail: d } => table (d) {
-      (""timeout"") => ""t""
-      (""timeout"") => ""dead""
-      (_) => ""other""
+    Unexpected { Extern: ex, ExceptionType: t, Detail: d } => match (d, d) {
+      (""timeout"", _) => ""t""
+      (""timeout"", _) => ""dead""
+      (_, _) => ""other""
     },
   }
 }
@@ -648,8 +648,8 @@ module Test.Tables
 
 pure Handle(f: ExternFault): String {
   return match f {
-    Unexpected { Extern: ex, ExceptionType: t, Detail: d } => table (d) {
-      (""timeout"") => ""t""
+    Unexpected { Extern: ex, ExceptionType: t, Detail: d } => match (d, d) {
+      (""timeout"", _) => ""t""
     },
   }
 }
@@ -682,9 +682,9 @@ error Failure {
 
 pure Handle(e: Failure): String {
   return match e {
-    Pay(amount) => table (amount) {
-      (< 0) => ""neg""
-      (>= 0) => ""nonneg""
+    Pay(amount) => match (amount, amount) {
+      (< 0, _) => ""neg""
+      (>= 0, _) => ""nonneg""
     },
   }
 }
@@ -709,8 +709,8 @@ module Test.Tables
 pure Grade(x: Integer): String {
   let s = x
   if (x > 0) {
-    return table (s) {
-      (> 0) => ""pos""
+    return match (s, s) {
+      (> 0, _) => ""pos""
     }
   }
   return ""nonpos""
@@ -733,8 +733,8 @@ pure Grade(x: Integer): String {
   let s = x
   let t = s
   if (x > 0) {
-    return table (t) {
-      (> 0) => ""pos""
+    return match (t, t) {
+      (> 0, _) => ""pos""
     }
   }
   return ""nonpos""
@@ -755,8 +755,8 @@ module Test.Tables
 pure Grade(x: Rational): String {
   let s = x + 1
   if (x > 0) {
-    return table (s) {
-      (> 1) => ""pos""
+    return match (s, s) {
+      (> 1, _) => ""pos""
     }
   }
   return ""nonpos""
@@ -780,8 +780,8 @@ module Test.Tables
 pure Grade(x: Rational, flag: Boolean): String {
   let s = x
   if (flag) {
-    return table (s) {
-      (> 0) => ""pos""
+    return match (s, s) {
+      (> 0, _) => ""pos""
     }
   }
   return ""nonpos""
@@ -800,7 +800,7 @@ module Test.Tables
 
 pure Grade(x: Integer): Integer {
   let s = x
-  return table (s, x) {
+  return match (s, x) {
     (< 0, >= 0) => 1
     (_, _) => 0
   }
@@ -828,9 +828,9 @@ shape Order {
 pure Fee(order: Order): String {
   let amount = order.Amount
   if (order.Amount < 100 || order.Amount >= 150) {
-    return table (amount) {
-      (< 100) => ""lo""
-      (>= 150) => ""hi""
+    return match (amount, amount) {
+      (< 100, _) => ""lo""
+      (>= 150, _) => ""hi""
     }
   }
   return ""mid""
@@ -857,8 +857,8 @@ pure Id(n: Integer): Integer { return n }
 pure Grade(x: Integer): Integer {
   let s = Id(x)
   if (s > 0) {
-    return table (s) {
-      (> 0) => 1
+    return match (s, s) {
+      (> 0, _) => 1
     }
   }
   return 0
@@ -891,8 +891,8 @@ pure Loop(n: Integer): Integer { return Loop(n) }
 pure Grade(x: Integer): Integer {
   let s = Loop(x)
   if (s > 0) {
-    return table (s) {
-      (> 0) => 1
+    return match (s, s) {
+      (> 0, _) => 1
     }
   }
   return 0
@@ -916,8 +916,8 @@ module Test.Tables
 pure Fee(i: Integer, d: Decimal): Decimal {
   let s = i + d
   if (i >= 5 && d >= 5.0) {
-    return table (s) {
-      (>= 10.0) => 1.0
+    return match (s, s) {
+      (>= 10.0, _) => 1.0
     }
   }
   return 0.0
@@ -938,8 +938,8 @@ module Test.Tables
 pure Fee(i: Integer, j: Integer): Integer {
   let s = i + j
   if (i >= 5 && j >= 5) {
-    return table (s) {
-      (>= 10) => 1
+    return match (s, s) {
+      (>= 10, _) => 1
     }
   }
   return 0
@@ -961,8 +961,8 @@ type PositiveInt: Rational check value > 0 rejects NonPositive(""np"")
 
 pure Grade(x: PositiveInt): Integer {
   let s = x + 1
-  return table (s) {
-    (> 1) => 1
+  return match (s, s) {
+    (> 1, _) => 1
   }
 }
 ");
@@ -984,8 +984,8 @@ module Test.Tables
 
 pure Pick(items: List<Integer>, x: Integer): Integer {
   if (items.Length < 0) {
-    return table (x) {
-      (> 0) => 1
+    return match (x, x) {
+      (> 0, _) => 1
     }
   }
   return 0
@@ -1010,8 +1010,8 @@ module Test.Tables
 
 pure Pick(items: List<Integer>, x: Integer): Integer {
   if (items.Length > 0) {
-    return table (x) {
-      (> 0) => 1
+    return match (x, x) {
+      (> 0, _) => 1
     }
   }
   return 0
@@ -1031,9 +1031,9 @@ type Email: String check value.contains(""@"") rejects BadEmail(""bad"")
 
 pure Route(e: Email): Integer {
   let s = e
-  return table (s) {
-    (""a@b"") => 1
-    (""noat"") => 2
+  return match (s, s) {
+    (""a@b"", _) => 1
+    (""noat"", _) => 2
   }
 }
 ");
@@ -1081,7 +1081,7 @@ shape Acct {
         var results = RunResults(NonNegCapShape + @"
   transitions on Status {
     Adjust(amount: Integer) {
-      Open => Closed(table (amount) { (>= 0) => amount })
+      Open => Closed(match (amount, amount) { (>= 0, _) => amount })
         check amount >= Cap rejects Bad(""bad"")
     }
   }
@@ -1132,7 +1132,7 @@ shape Acct {
 
   transitions on Status {
     Adjust(amount: Integer) {
-      Open => Closed(table (amount) { (>= 0) => amount })
+      Open => Closed(match (amount, amount) { (>= 0, _) => amount })
         check match Gap(amount - CAP) {
           G.Negative => false
           v => v >= 0
@@ -1184,7 +1184,7 @@ shape Acct {
 
   transitions on Status {
     Adjust(amount: Integer) {
-      Open => Closed(table (amount) { (>= 0) => amount })
+      Open => Closed(match (amount, amount) { (>= 0, _) => amount })
         check amount >= Twice(CAP) rejects E.Bad
     }
   }
@@ -1203,7 +1203,7 @@ shape Acct {
     Adjust(amount: Integer) {
       Open => Open
         check amount >= Cap rejects Bad(""bad"")
-        with { Extra: table (amount) { (>= 0) => amount } }
+        with { Extra: match (amount, amount) { (>= 0, _) => amount } }
     }
   }
 }
@@ -1219,7 +1219,7 @@ shape Acct {
   transitions on Status {
     Adjust(amount: Integer) {
       Open => Closed(amount)
-        check amount < Cap rejects TxErr.Bad(table (amount) { (> 0) => amount })
+        check amount < Cap rejects TxErr.Bad(match (amount, amount) { (> 0, _) => amount })
     }
   }
 }
@@ -1229,7 +1229,7 @@ error TxErr {
 }
 ");
         // The rejects payload runs only when the check FAILED — `amount >= Cap`, and
-        // `Cap > 0`, so `amount > 0` — narrowing the rejects `table (amount)` to
+        // `Cap > 0`, so `amount > 0` — narrowing the rejects `match (amount, amount)` to
         // `amount > 0` → `(> 0)` total → Verified (the ¬check precondition narrows
         // it, mirroring the passed case).
         var cov = Assert.Single(Coverage(results));
@@ -1242,7 +1242,7 @@ error TxErr {
         var results = RunResults(NonNegCapShape + @"
   transitions on Status {
     Adjust(amount: Integer, other: Integer) {
-      Open => Closed(table (other) { (>= 0) => other })
+      Open => Closed(match (other, other) { (>= 0, _) => other })
         check amount >= Cap rejects Bad(""bad"")
     }
   }
@@ -1284,9 +1284,9 @@ shape Acct {
       Open => Closed(match Status {
         Closed(cap) => {
           let x = cap
-          return table (x) {
-            (> 100) => x
-            (_) => 0
+          return match (x, x) {
+            (> 100, _) => x
+            (_, _) => 0
           }
         }
         Open => 0
@@ -1307,7 +1307,7 @@ shape Acct {
         var results = RunResults(NonNegCapShape + @"
   transitions on Status {
     Adjust(amount: Integer) {
-      Open => Closed(table (amount) { (>= 0) => amount })
+      Open => Closed(match (amount, amount) { (>= 0, _) => amount })
     }
   }
 }
@@ -1337,8 +1337,8 @@ shape Order {
 pure Classify(order: Order): Integer {
   let z = order.Zone
   if (order.Zone == ""def"") {
-    return table (z) {
-      (""abc"") => 1
+    return match (z, z) {
+      (""abc"", _) => 1
     }
   }
   return 0
@@ -1369,9 +1369,9 @@ module Test.Tables
 
 pure Neg(x: Rational): Integer {
   let n = -x
-  return table (n) {
-    (< 0) => 1
-    (>= 0) => 2
+  return match (n, n) {
+    (< 0, _) => 1
+    (>= 0, _) => 2
   }
 }
 ");
@@ -1389,9 +1389,9 @@ module Test.Tables
 
 pure Half(x: Integer): Integer {
   let q = x / 2
-  return table (q) {
-    (< 0) => 1
-    (>= 0) => 2
+  return match (q, q) {
+    (< 0, _) => 1
+    (>= 0, _) => 2
   }
 }
 ");
@@ -1410,15 +1410,15 @@ type Email: String check value.contains(""@"") rejects BadEmail(""bad"")
 
 pure Route(x: Integer, email: Email): Integer {
   let unused = email
-  return table (x) {
-    (< 0) => 0
-    (>= 0) => 1
+  return match (x, x) {
+    (< 0, _) => 0
+    (>= 0, _) => 1
   }
 }
 ");
         // The binding-relevance set is the transitive closure REACHABLE from
         // the table's columns and guards, not a flat scan of every in-scope let.
-        // `let unused = email` is unrelated to `table (x)` (neither the column nor a
+        // `let unused = email` is unrelated to `match (x, x)` (neither the column nor a
         // guard depends on it), so `email`'s unmodellable `value.contains(""@"")`
         // refinement is never asserted and the numeric partition still Verifies —
         // instead of an unrelated local spuriously Refusing a certifiable table.
@@ -1433,9 +1433,9 @@ module Test.Tables
 
 pure Route(x: Integer, flag: Boolean): Integer {
   if (flag ? x >= 0 : x >= 0) {
-    return table (x) {
-      (< 0) => 1
-      (>= 0) => 2
+    return match (x, x) {
+      (< 0, _) => 1
+      (>= 0, _) => 2
     }
   }
   return 0
@@ -1459,9 +1459,9 @@ module Test.Tables
 
 pure Pick(): Integer {
   let x = 42
-  return table (x) {
-    (< 100) => 1
-    (>= 100) => 2
+  return match (x, x) {
+    (< 100, _) => 1
+    (>= 100, _) => 2
   }
 }
 ");
@@ -1490,9 +1490,9 @@ type Amount: Integer
 
 pure Classify(o: Order): Integer {
   let t = o.Total
-  return table (t) {
-    (< 0) => 1
-    (>= 0) => 2
+  return match (t, t) {
+    (< 0, _) => 1
+    (>= 0, _) => 2
   }
 }");
         // `App` declares `type Amount: Integer` and imports `Billing.Order`,
@@ -1534,9 +1534,9 @@ union Ev {
 
 pure Handle(x: Ev): String {
   return match x {
-    Bumped(x) => table (x) {
-      (< 0) => ""neg""
-      (>= 0) => ""nonneg""
+    Bumped(x) => match (x, x) {
+      (< 0, _) => ""neg""
+      (>= 0, _) => ""nonneg""
     },
   }
 }
@@ -1560,9 +1560,9 @@ union Ev {
 
 pure Handle(x: Ev): String {
   return match x {
-    Bumped(amount) => table (amount) {
-      (< 0) => ""neg""
-      (>= 0) => ""nonneg""
+    Bumped(amount) => match (amount, amount) {
+      (< 0, _) => ""neg""
+      (>= 0, _) => ""nonneg""
     },
   }
 }
@@ -1583,8 +1583,8 @@ module Test.Tables
 type Capped: Integer check value >= 0 rejects Lo(""lo"") check value <= 50 + 50 rejects Hi(""hi"")
 
 pure Grade(x: Capped): String {
-  return table (x) {
-    (< 60) => ""lo""
+  return match (x, x) {
+    (< 60, _) => ""lo""
   }
 }
 ");
@@ -1610,9 +1610,9 @@ module Test.Tables
 type PositiveInt: Integer check value > 0 rejects NonPositive(""np"")
 
 pure First(x: PositiveInt): String {
-  return table (x) {
-    (< 0) => ""neg""
-    (_) => ""rest""
+  return match (x, x) {
+    (< 0, _) => ""neg""
+    (_, _) => ""rest""
   }
 }
 ");
@@ -1645,10 +1645,10 @@ pure First(x: PositiveInt): String {
 module Test.Tables
 
 pure Flag(b: Boolean): Integer {
-  return table (b) {
-    (true) => 1
-    (true) => 2
-    (false) => 3
+  return match (b, b) {
+    (true, _) => 1
+    (true, _) => 2
+    (false, _) => 3
   }
 }
 ");
@@ -1672,9 +1672,9 @@ pure Flag(b: Boolean): Integer {
 module Test.Tables
 
 pure Flag(b: Boolean): Integer {
-  return table (b) {
-    (true) => 1
-    (false) => 0
+  return match (b, b) {
+    (true, _) => 1
+    (false, _) => 0
   }
 }
 ");
@@ -1696,7 +1696,7 @@ union Status {
 }
 
 pure Route(s: Status, flag: Boolean): Integer {
-  return table (s, flag) {
+  return match (s, flag) {
     (Active, true) => 1
     (Inactive, false) => 0
   }
@@ -1726,7 +1726,7 @@ union Status {
 }
 
 pure Route(s: Status, flag: Boolean): Integer {
-  return table (s, flag) {
+  return match (s, flag) {
     (Active, true) => 1
     (_, _) => 0
   }
@@ -1748,7 +1748,7 @@ pure Route(s: Status, flag: Boolean): Integer {
 module Test.Tables
 
 pure Dup(x: Integer): String {
-  return table (x, x) {
+  return match (x, x) {
     (< 100, _) => ""lo""
     (_, >= 200) => ""hi""
   }
@@ -1769,7 +1769,7 @@ pure Dup(x: Integer): String {
 module Test.Tables
 
 pure Dup(x: Rational): String {
-  return table (x, x) {
+  return match (x, x) {
     (>= 100, _) => ""hi""
   }
 }
@@ -1789,9 +1789,9 @@ module Test.Tables
 type T: Integer check value + 50.0 >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
 
 pure Route(x: T): Integer {
-  return table (x) {
-    (> 20) => 1
-    (> 10) => 2
+  return match (x, x) {
+    (> 20, _) => 1
+    (> 10, _) => 2
   }
 }
 ");
@@ -1812,9 +1812,9 @@ module Test.Tables
 type T: Integer check value >= 0 rejects Lo(""lo"") check value + 0.0 + value <= 100 rejects Hi(""hi"")
 
 pure Route(x: T): Integer {
-  return table (x) {
-    (< 20) => 1
-    (< 30) => 2
+  return match (x, x) {
+    (< 20, _) => 1
+    (< 30, _) => 2
   }
 }
 ");
@@ -1835,9 +1835,9 @@ module Test.Tables
 type T: Rational check value + 50 >= 0 rejects Lo(""lo"")
 
 pure Route(x: T): Rational {
-  return table (x) {
-    (< 3) => 1
-    (< 5) => 2
+  return match (x, x) {
+    (< 3, _) => 1
+    (< 5, _) => 2
   }
 }
 ");
@@ -1855,9 +1855,9 @@ module Test.Tables
 type T: Integer check value * 1.0 * value <= 100 rejects Bad(""bad"")
 
 pure Route(x: T): Integer {
-  return table (x) {
-    (< 3) => 1
-    (< 5) => 2
+  return match (x, x) {
+    (< 3, _) => 1
+    (< 5, _) => 2
   }
 }
 ");
@@ -1882,8 +1882,8 @@ module Test.Tables
 
 pure Route(z: String): Integer {
   if (z == ""abc"") {
-    return table (z) {
-      (""xyz"") => 1
+    return match (z, z) {
+      (""xyz"", _) => 1
     }
   }
   return 0
@@ -1907,9 +1907,9 @@ pure Route(z: String): Integer {
 module Test.Tables
 
 pure NegDec(x: Decimal): String {
-  return table (x) {
-    (-10) => ""neg""
-    (_) => ""rest""
+  return match (x, x) {
+    (-10, _) => ""neg""
+    (_, _) => ""rest""
   }
 }
 ");
@@ -1944,10 +1944,10 @@ entity Account {
   transitions on Status {
     Deposit(amount: Integer) {
       Active => Active
-        check (table (amount) {
-          (< 100) => true
-          (>= 150) => false
-          (>= 200) => true
+        check (match (amount, amount) {
+          (< 100, _) => true
+          (>= 150, _) => false
+          (>= 200, _) => true
         }) rejects TooBig(""gap"")
     }
   }
@@ -1983,9 +1983,9 @@ entity Account {
   transitions on Status {
     Deposit(amount: Integer) {
       Active => Active
-        with { Balance: table (amount) {
-          (< 100) => 1
-          (>= 150) => 2
+        with { Balance: match (amount, amount) {
+          (< 100, _) => 1
+          (>= 150, _) => 2
         } }
     }
   }
@@ -2007,8 +2007,8 @@ entity Account {
         var results = RunResults(@"
 module Test.Tables
 
-type Flag: Boolean check (table (value) {
-    (true) => true
+type Flag: Boolean check (match (value, value) {
+    (true, _) => true
   }) rejects Bad(""gap"")
 ");
         // `false` is uncovered — a missing finite case.
@@ -2023,9 +2023,9 @@ type Flag: Boolean check (table (value) {
         var results = RunResults(@"
 module Test.Tables
 
-type Flag: Boolean check (table (value) {
-    (true) => true
-    (false) => false
+type Flag: Boolean check (match (value, value) {
+    (true, _) => true
+    (false, _) => false
   }) rejects Bad(""gap"")
 ");
         var cov = Assert.Single(Coverage(results));
@@ -2049,8 +2049,8 @@ union Status {
 }
 
 pure Route(s: Status): Integer {
-  return table (s) {
-    (Active) => 1
+  return match (s, s) {
+    (Active, _) => 1
   }
 }
 ");
@@ -2116,9 +2116,9 @@ union SeverityParse {
 }
 
 pure Grade(n: Integer): Integer {
-  return table (n) {
-    (< 100) => 1
-    (>= 150) => 2
+  return match (n, n) {
+    (< 100, _) => 1
+    (>= 150, _) => 2
   }
 }
 
@@ -2140,7 +2140,7 @@ shape Dash {
     }
 
     // ------------------------------------------------------------------
-    // Duplicate inputs (`table (x, x)`) share one const, so a row that
+    // Duplicate inputs (`match (x, x)`) share one const, so a row that
     // constrains the same input two incompatible ways is correctly unreachable.
     // ------------------------------------------------------------------
 
@@ -2151,7 +2151,7 @@ shape Dash {
 module Test.Tables
 
 pure Dup(x: Integer): String {
-  return table (x, x) {
+  return match (x, x) {
     (< 0, >= 0) => ""impossible""
     (_, _) => ""rest""
   }
@@ -2175,7 +2175,7 @@ pure Dup(x: Integer): String {
 module Test.Tables
 
 pure Dup(x: Integer): String {
-  return table (x, x) {
+  return match (x, x) {
     (< 0, < 0) => ""neg""
     (_, _) => ""rest""
   }
@@ -2188,14 +2188,14 @@ pure Dup(x: Integer): String {
     [Fact]
     public void DuplicateColumnLabels_EachContributeADistinctWitnessField()
     {
-        // `table (x, x)` parses; the two columns share the label `x`. The
+        // `match (x, x)` parses; the two columns share the label `x`. The
         // uncovered set is a bounded box [100,200) × [100,200), so the gap is
         // Failed with a two-field witness — and neither field is dropped.
         var results = RunResults(@"
 module Test.Tables
 
 pure Dup(x: Integer): String {
-  return table (x, x) {
+  return match (x, x) {
     (< 100, _) => ""a""
     (>= 200, _) => ""b""
     (_, < 100) => ""c""
@@ -2232,9 +2232,9 @@ type PositiveInt: Integer check value > 0 rejects NonPositive(""np"")
 
 pure Shadow(x: PositiveInt): String {
   let x = x + 1
-  return table (x) {
-    (< 0) => ""neg""
-    (>= 0) => ""rest""
+  return match (x, x) {
+    (< 0, _) => ""neg""
+    (>= 0, _) => ""rest""
   }
 }
 ");
@@ -2273,9 +2273,9 @@ union Ev {
 }
 
 pure Grade(n: Integer): Integer {
-  return table (n) {
-    (< 100) => 1
-    (>= 150) => 2
+  return match (n, n) {
+    (< 100, _) => 1
+    (>= 150, _) => 2
   }
 }
 
@@ -2315,9 +2315,9 @@ shape Bag {
 
 pure Put(b: Bag, i: Integer, x: Integer): Bag {
   return b with {
-    Items[i]: table (x) {
-      (< 100) => 1
-      (>= 150) => 2
+    Items[i]: match (x, x) {
+      (< 100, _) => 1
+      (>= 150, _) => 2
     },
   }
 }
@@ -2356,9 +2356,9 @@ entity Account {
   transitions on Status {
     Touch(s: AccountStatus) {
       Active => Active
-        check (table (s) {
-          (_) => true
-          (Active) => false
+        check (match (s, s) {
+          (_, _) => true
+          (Active, _) => false
         }) rejects Dead(""dead"")
     }
   }
@@ -2388,9 +2388,9 @@ union Status {
 }
 
 pure Route(s: Status): Integer {
-  return table (s) {
-    (_) => 1
-    (Active) => 2
+  return match (s, s) {
+    (_, _) => 1
+    (Active, _) => 2
   }
 }
 ");
@@ -2408,7 +2408,7 @@ pure Route(s: Status): Integer {
     public void LambdaParamShadowingOuter_DoesNotReasonOverOuterRefinedType()
     {
         // Outer `x` is PositiveInt (value > 0); the lambda param `x` shadows it
-        // and binds a list element. The nested `table (x)` must NOT be typed
+        // and binds a list element. The nested `match (x, x)` must NOT be typed
         // PositiveInt — otherwise `(< 0)` is falsely flagged unreachable.
         var results = RunResults(@"
 module Test.Tables
@@ -2416,9 +2416,9 @@ module Test.Tables
 type PositiveInt: Integer check value > 0 rejects NonPositive(""np"")
 
 pure Shadow(x: PositiveInt, xs: List<Integer>): List<String> {
-  return xs.map(x => table (x) {
-    (< 0) => ""neg""
-    (_) => ""rest""
+  return xs.map(x => match (x, x) {
+    (< 0, _) => ""neg""
+    (_, _) => ""rest""
   })
 }
 ");
@@ -2432,7 +2432,7 @@ pure Shadow(x: PositiveInt, xs: List<Integer>): List<String> {
     public void LambdaParamNotShadowing_OuterColumnStillTypesOverRefinedDomain()
     {
         // Contrast: the lambda param `y` does NOT shadow outer `x`, so the nested
-        // `table (x)` over PositiveInt still reasons over value > 0 — `(< 1)` is
+        // `match (x, x)` over PositiveInt still reasons over value > 0 — `(< 1)` is
         // genuinely unreachable there and MUST be flagged.
         var results = RunResults(@"
 module Test.Tables
@@ -2440,9 +2440,9 @@ module Test.Tables
 type PositiveInt: Integer check value > 0 rejects NonPositive(""np"")
 
 pure NoShadow(x: PositiveInt, xs: List<Integer>): List<String> {
-  return xs.map(y => table (x) {
-    (< 1) => ""neg""
-    (_) => ""rest""
+  return xs.map(y => match (x, x) {
+    (< 1, _) => ""neg""
+    (_, _) => ""rest""
   })
 }
 ");
@@ -2464,7 +2464,7 @@ pure NoShadow(x: PositiveInt, xs: List<Integer>): List<String> {
 module Test.Tables
 
 pure Route(x: Integer, flag: Boolean): Integer {
-  return table (x, flag) {
+  return match (x, flag) {
     (>= 100, true) => 1
     (_, _) => 0
   }
@@ -2483,7 +2483,7 @@ pure Route(x: Integer, flag: Boolean): Integer {
 module Test.Tables
 
 pure Route(x: Integer, flag: Boolean): Integer {
-  return table (x, flag) {
+  return match (x, flag) {
     (>= 100, true) => 1
     (< 100, true) => 2
     (>= 100, false) => 3
@@ -2506,7 +2506,7 @@ module Test.Tables
 type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
 
 pure Route(x: Pct, flag: Boolean): Integer {
-  return table (x, flag) {
+  return match (x, flag) {
     (>= 50, true) => 1
     (< 50, true) => 2
     (>= 50, false) => 3
@@ -2530,7 +2530,7 @@ pure Route(x: Pct, flag: Boolean): Integer {
 module Test.Tables
 
 pure Route(x: Rational, flag: Boolean): Rational {
-  return table (x, flag) {
+  return match (x, flag) {
     (>= 50, true) => 1
     (< 50, true) => 2
     (>= 50, false) => 3
@@ -2544,7 +2544,7 @@ pure Route(x: Rational, flag: Boolean): Rational {
 
     // ------------------------------------------------------------------
     // A table lowered in a transition TARGET payload
-    // (`Active => Closed(table (amount) {…})`) is collected; the target is a
+    // (`Active => Closed(match amount {…})`) is collected; the target is a
     // postfix expression the emitter renders, so a gap there must surface.
     // ------------------------------------------------------------------
 
@@ -2567,9 +2567,9 @@ entity Account {
 
   transitions on Status {
     Deposit(amount: Integer) {
-      Active => Closed(table (amount) {
-        (< 0) => 1
-        (>= 10) => 2
+      Active => Closed(match (amount, amount) {
+        (< 0, _) => 1
+        (>= 10, _) => 2
       })
     }
   }
@@ -2601,9 +2601,9 @@ entity Account {
 
   transitions on Status {
     Deposit(amount: Integer) {
-      Active => Closed(table (amount) {
-        (< 0) => 1
-        (>= 0) => 2
+      Active => Closed(match (amount, amount) {
+        (< 0, _) => 1
+        (>= 0, _) => 2
       })
     }
   }
@@ -2631,9 +2631,9 @@ union Ev {
 
 pure Handle(evt: Ev): Integer {
   return match evt {
-    Bumped(amount) => table (amount) {
-      (< 0) => 1
-      (>= 10) => 2
+    Bumped(amount) => match (amount, amount) {
+      (< 0, _) => 1
+      (>= 10, _) => 2
     }
     Reset => 0
   }
@@ -2659,9 +2659,9 @@ union Ev {
 
 pure Handle(evt: Ev): Integer {
   return match evt {
-    Bumped { Amount: a } => table (a) {
-      (< 0) => 1
-      (>= 10) => 2
+    Bumped { Amount: a } => match (a, a) {
+      (< 0, _) => 1
+      (>= 10, _) => 2
     }
     Reset => 0
   }
@@ -2677,7 +2677,7 @@ pure Handle(evt: Ev): Integer {
     public void MatchArmPayloadShadowingOuter_DoesNotReasonOverOuterRefinedType()
     {
         // The outer `amount` is PositiveInt (value > 0); the arm rebinds `amount`
-        // to Bumped's Integer payload. The nested `table (amount)` must reason
+        // to Bumped's Integer payload. The nested `match (amount, amount)` must reason
         // over Integer — where `(< 0)` is reachable — not over PositiveInt, which
         // would falsely flag `(< 0)` unreachable.
         var results = RunResults(@"
@@ -2692,9 +2692,9 @@ union Ev {
 
 pure Handle(evt: Ev, amount: PositiveInt): Integer {
   return match evt {
-    Bumped(amount) => table (amount) {
-      (< 0) => 1
-      (_) => 2
+    Bumped(amount) => match (amount, amount) {
+      (< 0, _) => 1
+      (_, _) => 2
     }
     Reset => amount
   }
@@ -2720,7 +2720,7 @@ pure Handle(evt: Ev, amount: PositiveInt): Integer {
 module Test.Tables
 
 pure Route(x: Integer, flag: Boolean): Integer {
-  return table (x, flag) {
+  return match (x, flag) {
     (_, true) => 1
     (_, false) => 0
   }
@@ -2742,7 +2742,7 @@ module Test.Tables
 type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
 
 pure Route(x: Pct, flag: Boolean): Integer {
-  return table (x, flag) {
+  return match (x, flag) {
     (_, true) => 1
   }
 }
@@ -2764,7 +2764,7 @@ pure Route(x: Pct, flag: Boolean): Integer {
 module Test.Tables
 
 pure Flag(a: Boolean, b: Boolean): Integer {
-  return table (a, b) {
+  return match (a, b) {
     (true, true) => 1
     (_, _) => 0
   }
@@ -2792,9 +2792,9 @@ union Ev {
 
 pure Handle(evt: Ev): Integer {
   return match evt {
-    Bumped(amount) => table (amount) {
-      (< 0) => 1
-      (>= 10) => 2
+    Bumped(amount) => match (amount, amount) {
+      (< 0, _) => 1
+      (>= 10, _) => 2
     }
     Reset => 0
   }
@@ -2832,9 +2832,9 @@ union Ev {
 
 pure Handle(evt: Ev): Integer {
   return match evt {
-    Bumped { Amount: a } => table (a) {
-      (< 0) => 1
-      (>= 10) => 2
+    Bumped { Amount: a } => match (a, a) {
+      (< 0, _) => 1
+      (>= 10, _) => 2
     }
     Reset => 0
   }
@@ -2868,8 +2868,8 @@ module Test.Tables
 type Zone: String check value == ""local"" rejects Bad(""not local"")
 
 pure Route(z: Zone): Integer {
-  return table (z) {
-    (""local"") => 1
+  return match (z, z) {
+    (""local"", _) => 1
   }
 }
 ");
@@ -2888,9 +2888,9 @@ module Test.Tables
 type Zone: String check value == ""local"" rejects Bad(""nl"")
 
 pure Route(z: Zone): Integer {
-  return table (z) {
-    (""remote"") => 1
-    (_) => 2
+  return match (z, z) {
+    (""remote"", _) => 1
+    (_, _) => 2
   }
 }
 ");
@@ -2913,8 +2913,8 @@ module Test.Tables
 type Ordered: String check value > ""m"" rejects Bad(""hi"")
 
 pure Route(z: Ordered): Integer {
-  return table (z) {
-    (""a"") => 1
+  return match (z, z) {
+    (""a"", _) => 1
   }
 }
 ");
@@ -2941,12 +2941,12 @@ module Test.Tables
 
 pure Route(x: Integer): Integer {
   if (x < 0) {
-    return table (x) {
-      (< 0) => 1
+    return match (x, x) {
+      (< 0, _) => 1
     }
   } else {
-    return table (x) {
-      (>= 0) => 2
+    return match (x, x) {
+      (>= 0, _) => 2
     }
   }
 }
@@ -2969,9 +2969,9 @@ pure Route(x: Integer): Integer {
   if (x < 10) {
     return 1
   }
-  return table (x) {
-    (< 5) => 3
-    (>= 10) => 2
+  return match (x, x) {
+    (< 5, _) => 3
+    (>= 10, _) => 2
   }
 }
 ");
@@ -2993,8 +2993,8 @@ module Test.Tables
 
 pure Route(x: Integer): Integer {
   if (Check(x)) {
-    return table (x) {
-      (< 0) => 1
+    return match (x, x) {
+      (< 0, _) => 1
     }
   }
   return 0
@@ -3009,7 +3009,7 @@ pure Route(x: Integer): Integer {
 
     // ------------------------------------------------------------------
     // A match-arm PATTERN (and the first-match exclusion
-    // of earlier arms) narrows a `table (v)` over the match subject `v`, so a
+    // of earlier arms) narrows a `match (v, v)` over the match subject `v`, so a
     // table exhaustive on the reachable arm isn't a false gap.
     // ------------------------------------------------------------------
 
@@ -3023,8 +3023,8 @@ type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects
 
 pure Route(x: Pct): Integer {
   return match x {
-    < 50 => table (x) {
-      (< 50) => 1
+    < 50 => match (x, x) {
+      (< 50, _) => 1
     }
     _ => 0
   }
@@ -3047,8 +3047,8 @@ type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects
 pure Route(x: Pct): Integer {
   return match x {
     < 50 => 0
-    _ => table (x) {
-      (>= 50) => 1
+    _ => match (x, x) {
+      (>= 50, _) => 1
     }
   }
 }
@@ -3068,8 +3068,8 @@ module Test.Tables
 
 pure Route(x: Rational, y: Rational): Rational {
   return match x {
-    < 50 => table (y) {
-      (< 50) => 1
+    < 50 => match (y, y) {
+      (< 50, _) => 1
     }
     _ => 0
   }
@@ -3088,8 +3088,8 @@ module Test.Tables
 
 pure Route(x: Integer, y: Integer): Integer {
   return match x {
-    < y => table (x) {
-      (< 0) => 1
+    < y => match (x, x) {
+      (< 0, _) => 1
     }
     _ => 0
   }
@@ -3162,9 +3162,9 @@ pure Route(n: Integer): Integer
   let x = Predecessor(n)
   return match x {
     m => 0
-    _ => table (x) {
-      (< 50) => 1
-      (>= 50) => 2
+    _ => match (x, x) {
+      (< 50, _) => 1
+      (>= 50, _) => 2
     }
   }
 
@@ -3192,8 +3192,8 @@ type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects
 pure Route(x: Pct): Integer {
   return match x {
     m => 0
-    _ => table (x) {
-      (< 50) => 1
+    _ => match (x, x) {
+      (< 50, _) => 1
     }
   }
 }
@@ -3210,8 +3210,8 @@ type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects
 pure Route(x: Pct): Integer {
   if (x < 50) {
     return match x {
-      < 30 => table (x) {
-        (< 30) => 1
+      < 30 => match (x, x) {
+        (< 30, _) => 1
       }
       _ => 0
     }
@@ -3243,7 +3243,7 @@ type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects
 pure Route(x: Pct, flag: Boolean): Integer {
   return match x {
     < 50 when flag => 0
-    _ => table (x, flag) {
+    _ => match (x, flag) {
       (< 50, false) => 1
       (>= 50, _) => 2
     }
@@ -3269,8 +3269,8 @@ type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects
 pure Route(x: Pct, flag: Boolean): Integer {
   return match x {
     < 50 when flag => 0
-    _ => table (x) {
-      (>= 50) => 1
+    _ => match (x, x) {
+      (>= 50, _) => 1
     }
   }
 }
@@ -3295,9 +3295,9 @@ type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects
 pure Route(x: Pct): Integer {
   return match x {
     < 50 when Check(x) => 0
-    _ => table (x) {
-      (< 50) => 1
-      (>= 50) => 2
+    _ => match (x, x) {
+      (< 50, _) => 1
+      (>= 50, _) => 2
     }
   }
 }
@@ -3335,9 +3335,9 @@ entity E {
   transitions on Status {
     Go(s: Zone) {
       A => A
-        check (table (s) {
-          (_) => true
-          (""x"") => false
+        check (match (s, s) {
+          (_, _) => true
+          (""x"", _) => false
         }) rejects Dead(""dead"")
     }
   }
@@ -3362,9 +3362,9 @@ entity E {
     /// as TRULIC2013 reports it on a function root.
     /// </summary>
     [Theory]
-    [InlineData("String", "(String { Length: n }) => n > 0", 2)]
-    [InlineData("Boolean", "(true) => true\n          (false) => false", 3)]
-    [InlineData("Option<Boolean>", "(Some(true)) => true\n          (Some(false)) => true\n          (None) => false", 4)]
+    [InlineData("String", "(String { Length: n }, _) => n > 0", 2)]
+    [InlineData("Boolean", "(true, _) => true\n          (false, _) => false", 3)]
+    [InlineData("Option<Boolean>", "(Some(true), _) => true\n          (Some(false), _) => true\n          (None, _) => false", 4)]
     public void RowAfterTheClosingRow_TransitionRoot_IsFlaggedUnreachable(string column, string closing, int deadRow)
     {
         var results = RunResults($@"
@@ -3382,9 +3382,9 @@ entity E {{
   transitions on Status {{
     Go(s: {column}) {{
       A => A
-        check (table (s) {{
+        check (match (s, s) {{
           {closing}
-          (_) => true
+          (_, _) => true
         }}) rejects Dead(""dead"")
     }}
   }}
@@ -3409,9 +3409,9 @@ module Test.Tables
 type Zone: String check value.startsWith(""x"") rejects BadZone(""bad"")
 
 pure Route(s: Zone): Boolean {
-  return table (s) {
-    (_) => true
-    (""x"") => false
+  return match (s, s) {
+    (_, _) => true
+    (""x"", _) => false
   }
 }
 ");
@@ -3441,9 +3441,9 @@ union Ev {
 
 pure Handle(evt: Ev): Integer {
   return match evt {
-    Bumped { Amount: a } => table (a) {
-      (< 0) => 1
-      (>= 10) => 2
+    Bumped { Amount: a } => match (a, a) {
+      (< 0, _) => 1
+      (>= 10, _) => 2
     }
     Reset => 0
   }
@@ -3481,11 +3481,11 @@ module Test.Tables
 type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
 
 pure Route(x: Pct): Integer {
-  return table (x) {
-    (< 50) => table (x) {
-      (< 50) => 1
+  return match (x, x) {
+    (< 50, _) => match (x, x) {
+      (< 50, _) => 1
     }
-    (_) => 0
+    (_, _) => 0
   }
 }
 ");
@@ -3505,10 +3505,10 @@ module Test.Tables
 type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
 
 pure Route(x: Pct): Integer {
-  return table (x) {
-    (< 50) => 0
-    (_) => table (x) {
-      (>= 50) => 1
+  return match (x, x) {
+    (< 50, _) => 0
+    (_, _) => match (x, x) {
+      (>= 50, _) => 1
     }
   }
 }
@@ -3527,11 +3527,11 @@ pure Route(x: Pct): Integer {
 module Test.Tables
 
 pure Route(x: Rational, y: Rational): Rational {
-  return table (x) {
-    (< 50) => table (y) {
-      (< 50) => 1
+  return match (x, x) {
+    (< 50, _) => match (y, y) {
+      (< 50, _) => 1
     }
-    (_) => 0
+    (_, _) => 0
   }
 }
 ");
@@ -3547,11 +3547,11 @@ pure Route(x: Rational, y: Rational): Rational {
 module Test.Tables
 
 pure Route(x: Integer, z: Integer): Integer {
-  return table (x) {
-    (< z) => table (x) {
-      (< 0) => 1
+  return match (x, x) {
+    (< z, _) => match (x, x) {
+      (< 0, _) => 1
     }
-    (_) => 0
+    (_, _) => 0
   }
 }
 ");
@@ -3573,11 +3573,11 @@ type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects
 
 pure Route(x: Pct): Integer {
   if (x < 40) {
-    return table (x) {
-      (< 50) => table (x) {
-        (< 40) => 1
+    return match (x, x) {
+      (< 50, _) => match (x, x) {
+        (< 40, _) => 1
       }
-      (_) => 0
+      (_, _) => 0
     }
   }
   return 0
@@ -3607,7 +3607,7 @@ module Test.Tables
 
 pure Route(a: String, b: String): Integer {
   if (a == b) {
-    return table (a, b) {
+    return match (a, b) {
       (""red"", ""blue"") => 1
       (_, _) => 0
     }
@@ -3633,7 +3633,7 @@ module Test.Tables
 
 pure Route(a: Integer, b: Integer): Integer {
   if (a == b) {
-    return table (a, b) {
+    return match (a, b) {
       (< 0, < 0) => 1
       (_, _) => 0
     }
@@ -3667,9 +3667,9 @@ module Test.Tables
 
 pure Route(z: String): Integer {
   if (!z.startsWith(""a"")) {
-    return table (z) {
-      (""abc"") => 1
-      (_) => 0
+    return match (z, z) {
+      (""abc"", _) => 1
+      (_, _) => 0
     }
   }
   return 0
@@ -3692,9 +3692,9 @@ module Test.Tables
 
 pure Route(z: String): Integer {
   if (z == ""abc"") {
-    return table (z) {
-      (""abc"") => 1
-      (_) => 0
+    return match (z, z) {
+      (""abc"", _) => 1
+      (_, _) => 0
     }
   }
   return 0
@@ -3737,9 +3737,9 @@ union Other {
 }
 
 pure Grade(n: Integer): Integer {
-  return table (n) {
-    (< 0) => 1
-    (>= 0) => 2
+  return match (n, n) {
+    (< 0, _) => 1
+    (>= 0, _) => 2
   }
 }
 
@@ -3786,9 +3786,9 @@ union Ev {
 
 pure Handle(evt: Ev): Integer {
   return match evt {
-    Bumped(amount) => table (amount) {
-      (< 0) => 1
-      (>= 0) => 2
+    Bumped(amount) => match (amount, amount) {
+      (< 0, _) => 1
+      (>= 0, _) => 2
     }
     Reset => 0
   }
@@ -3826,9 +3826,9 @@ pure Id(e: Ev): Ev {
 
 pure Handle(evt: Ev): Integer {
   return match Id(evt) {
-    Bumped(amount) => table (amount) {
-      (< 0) => 1
-      (>= 0) => 2
+    Bumped(amount) => match (amount, amount) {
+      (< 0, _) => 1
+      (>= 0, _) => 2
     }
     Reset => 0
   }
@@ -3865,9 +3865,9 @@ pure Choose(e: Ev): Ev {
 
 pure Handle(evt: Ev): Integer {
   return match Choose(evt) {
-    Bumped(amount) => table (amount) {
-      (< 0) => 1
-      (> 0) => 2
+    Bumped(amount) => match (amount, amount) {
+      (< 0, _) => 1
+      (> 0, _) => 2
     }
     Reset => 0
   }
@@ -3904,7 +3904,7 @@ union St {
 }
 
 pure Route(s: St, n: Integer): Integer {
-  return table (s, n) {
+  return match (s, n) {
     (_) => 1
     (A, < 0) => 2
   }
@@ -3932,7 +3932,7 @@ union St {
 }
 
 pure Route(s: St, n: Integer): Integer {
-  return table (s, n) {
+  return match (s, n) {
     (_, _) => 1
     (A) => 2
   }
@@ -3959,7 +3959,7 @@ pure Route(s: St, n: Integer): Integer {
 module Test.Tables
 
 pure Route(x: Integer, y: Integer): Integer {
-  return table (x, y) {
+  return match (x, y) {
     (_, _, _) => 1
   }
 }
@@ -3992,8 +3992,8 @@ pure Route(x: Integer): Integer
   rejects Err
   check x >= 0 rejects Err.Neg
 {
-  return table (x) {
-    (>= 0) => 1
+  return match (x, x) {
+    (>= 0, _) => 1
   }
 }
 ");
@@ -4013,8 +4013,8 @@ error Err {
 
 pure Route(x: Integer): Integer
   rejects Err
-  check x >= 0 rejects table (x) {
-    (< 0) => Err.Neg
+  check x >= 0 rejects match (x, x) {
+    (< 0, _) => Err.Neg
   }
 {
   return 0
@@ -4037,7 +4037,7 @@ error Err {
 pure Route(x: Integer): Integer
   rejects Err
   check x >= 0 rejects Err.Neg
-  check (table (x) { (>= 0) => true }) rejects Err.Neg
+  check (match (x, x) { (>= 0, _) => true }) rejects Err.Neg
 {
   return 0
 }
@@ -4060,7 +4060,7 @@ error Err {
 
 type T: Integer
   check value >= 0 rejects Err.Neg
-  check (table (value) { (>= 0) => true }) rejects Err.Neg
+  check (match (value, value) { (>= 0, _) => true }) rejects Err.Neg
 ");
         // A decl check_i (type-alias / shape / entity all share CheckRoots) is
         // evaluated under earlier decl checks passed — so the second check's
@@ -4090,8 +4090,8 @@ entity E {
 
   transitions on Status {
     Go(n: Integer) {
-      A => B(table (n) {
-        (>= 0) => 1
+      A => B(match (n, n) {
+        (>= 0, _) => 1
       })
         check n >= 0 rejects Err.Bad
     }
@@ -4116,9 +4116,9 @@ pure Route(x: Integer): Integer
   rejects Err
   check x >= 0 rejects Err.Neg
 {
-  return table (x) {
-    (< 5) => 1
-    (> 8) => 2
+  return match (x, x) {
+    (< 5, _) => 1
+    (> 8, _) => 2
   }
 }
 ");
@@ -4144,9 +4144,9 @@ pure Route(x: Integer): Integer
   rejects Err
   check Check(x) rejects Err.Neg
 {
-  return table (x) {
-    (< 0) => 1
-    (> 0) => 2
+  return match (x, x) {
+    (< 0, _) => 1
+    (> 0, _) => 2
   }
 }
 ");
@@ -4179,7 +4179,7 @@ error Err {
 pure Route(x: Integer): Integer
   rejects Err
   check x >= 0 rejects Err.Neg
-  check (table (x) { (>= 0) => true }) rejects Err.Neg
+  check (match (x, x) { (>= 0, _) => true }) rejects Err.Neg
 {
   return 0
 }
@@ -4200,8 +4200,8 @@ module Test.Tables
 
 pure Route(x: Integer): Integer {
   if (x >= 0 && x <= 10) {
-    return table (x) {
-      (< 0) => 1
+    return match (x, x) {
+      (< 0, _) => 1
     }
   }
   return 0
@@ -4223,8 +4223,8 @@ module Test.Tables
 
 pure Route(x: Rational): Rational {
   if (x >= 0) {
-    return table (x) {
-      (< 0) => 1
+    return match (x, x) {
+      (< 0, _) => 1
     }
   }
   return 0
@@ -4254,8 +4254,8 @@ union Ev {
 
 pure Route(e: Ev): Integer {
   return match e {
-    Bumped(x) when x < 0 => table (x) {
-      (< 0) => 1
+    Bumped(x) when x < 0 => match (x, x) {
+      (< 0, _) => 1
     }
     Reset => 0
   }
@@ -4278,8 +4278,8 @@ union Ev {
 
 pure Route(e: Ev): Integer {
   return match e {
-    Bumped(x) when Check(x) => table (x) {
-      (< 0) => 1
+    Bumped(x) when Check(x) => match (x, x) {
+      (< 0, _) => 1
     }
     Reset => 0
   }
@@ -4307,9 +4307,9 @@ pure Route(e: Ev, y: Integer): Integer {
   return match e {
     Bumped(x) when x < 0 => {
       let x = y
-      return table (x) {
-        (10) => 1
-        (_) => 2
+      return match (x, x) {
+        (10, _) => 1
+        (_, _) => 2
       }
     }
     Reset => 0
@@ -4346,9 +4346,9 @@ union OtherUnion {
 
 pure Route(e: SomeUnion): Integer {
   return match e {
-    Bumped { Amount: a } => table (a) {
-      (< 0) => 1
-      (>= 10) => 2
+    Bumped { Amount: a } => match (a, a) {
+      (< 0, _) => 1
+      (>= 10, _) => 2
     }
     Reset => 0
   }
@@ -4361,31 +4361,6 @@ pure Route(e: SomeUnion): Integer {
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
-    }
-
-    // ------------------------------------------------------------------
-    // A 0-arity table's vacuously-catch-all first row
-    // makes a later `()` row dead; the reachability discharge flags it.
-    // ------------------------------------------------------------------
-
-    [Fact]
-    public void ZeroArityTable_DuplicateCatchAllRow_IsFlaggedUnreachable()
-    {
-        var results = RunResults(@"
-module Test.Tables
-
-pure Route(): Integer {
-  return table () {
-    () => 1
-    () => 2
-  }
-}
-");
-        // A 0-column table's `()` row matches everything, so the second `()` row
-        // is dead under first-match. `RowConstraint` is `true` for a 0-pattern
-        // row, so row 1's `true ∧ ¬true` is UNSAT → flagged unreachable.
-        var dead = Assert.Single(Reachability(results), r => r.State == VerificationState.Failed);
-        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
     }
 
     // ------------------------------------------------------------------
@@ -4403,9 +4378,9 @@ module Test.Tables
 pure Route(x: Integer, y: Integer): Integer {
   if (x < 0) {
     let x = y
-    return table (x) {
-      (10) => 1
-      (_) => 2
+    return match (x, x) {
+      (10, _) => 1
+      (_, _) => 2
     }
   }
   return 0
@@ -4427,8 +4402,8 @@ module Test.Tables
 pure Route(x: Integer, y: Integer): Integer {
   if (x < 0) {
     let z = y
-    return table (x) {
-      (< 0) => 1
+    return match (x, x) {
+      (< 0, _) => 1
     }
   }
   return 0
@@ -4450,8 +4425,8 @@ module Test.Tables
 type Zone: String check value == ""local"" rejects Bad(""nl"")
 
 pure Route(z: Zone): Integer {
-  return table (z) {
-    (""remote"") => 1
+  return match (z, z) {
+    (""remote"", _) => 1
   }
 }
 ");
@@ -4472,8 +4447,8 @@ pure Route(z: Zone): Integer {
 module Test.Tables
 
 pure Route(z: String): Integer {
-  return table (z) {
-    (""a"") => 1
+  return match (z, z) {
+    (""a"", _) => 1
   }
 }
 ");
@@ -4490,8 +4465,8 @@ module Test.Tables
 
 pure Route(x: Rational, flag: Boolean): Rational {
   if (flag) {
-    return table (x) {
-      (< 0) => 1
+    return match (x, x) {
+      (< 0, _) => 1
     }
   }
   return 0
@@ -4523,9 +4498,9 @@ union Ev {
 
 pure Handle(evt: Ev): Integer {
   return match evt {
-    Bumped { Amount: a } => table (a) {
-      (< 0) => 1
-      (>= 10) => 2
+    Bumped { Amount: a } => match (a, a) {
+      (< 0, _) => 1
+      (>= 10, _) => 2
     }
     Reset => 0
   }
@@ -4566,7 +4541,7 @@ module Test.Tables
 
 pure Band(n: Integer, k: Integer): Integer {
   let b = n > 0;
-  return table (b, k) {
+  return match (b, k) {
     (true, _) => 1
     (false, < 5) => 2
     (false, {{TAIL}}) => 3
@@ -4621,9 +4596,9 @@ pure Doubled(n: Integer): Rational {
 
 pure Holed(n: Integer): String {
   let m = Doubled(n)
-  return table (m) {
-    (< 5) => ""lo""
-    (> 5) => ""hi""
+  return match (m, m) {
+    (< 5, _) => ""lo""
+    (> 5, _) => ""hi""
   }
 }
 ");
@@ -4690,16 +4665,16 @@ type Zip: String
   check value.Length == 5 rejects BadZip(""five characters"")
 
 pure Fee(z: Zip): Integer {
-  return table (z) {
-    (""90210"") => 1
-    (""10001"") => 2
+  return match (z, z) {
+    (""90210"", _) => 1
+    (""10001"", _) => 2
   }
 }
 ");
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
-        var zip = Assert.Single(cov.Witness!.Fields!).Value.PrimitiveValue!;
+        var zip = cov.Witness!.Fields!["z"].PrimitiveValue!;
         Assert.StartsWith("\"", zip);
         Assert.EndsWith("\"", zip);
         Assert.Equal(5, zip[1..^1].EnumerateRunes().Count());
@@ -4758,9 +4733,9 @@ type OneChar: String
   check value.Length == 1 rejects NotOne(""one character"")
 
 pure Pick(c: OneChar): Integer {
-  return table (c) {
-    (""😀"") => 1
-    (_) => 2
+  return match (c, c) {
+    (""😀"", _) => 1
+    (_, _) => 2
   }
 }
 ");
@@ -4785,9 +4760,9 @@ module Test.Tables
 type Zip: String check " + refinement + @" rejects BadZip(""bad"")
 
 pure Fee(z: Zip): Integer {
-  return table (z) {
-    (""90210"") => 1
-    (_) => 2
+  return match (z, z) {
+    (""90210"", _) => 1
+    (_, _) => 2
   };
 }
 ");
@@ -4818,9 +4793,9 @@ module Test.Tables
 type Zip: String check value.Length == value.Length + 1 rejects BadZip(""bad"")
 
 pure Fee(z: Zip): Integer {
-  return table (z) {
-    (""90210"") => 1
-    (_) => 2
+  return match (z, z) {
+    (""90210"", _) => 1
+    (_, _) => 2
   }
 }
 ");
@@ -4840,10 +4815,10 @@ type Zip: String
   check value.Length == 5 rejects BadZip(""five characters"")
 
 pure Fee(z: Zip): Integer {
-  return table (z) {
-    (""90210"") => 1
-    ({{ROW}}) => 2
-    (_) => 3
+  return match (z, z) {
+    (""90210"", _) => 1
+    ({{ROW}}, _) => 2
+    (_, _) => 3
   };
 }
 ";
@@ -4855,9 +4830,9 @@ module Test.Tables
 
 pure Fee(z: String): Integer {
   if (z.Length == {{LEN}}) {
-    return table (z) {
-      (""90210"") => 1
-      (_) => 2
+    return match (z, z) {
+      (""90210"", _) => 1
+      (_, _) => 2
     };
   }
   return 0;
@@ -4901,7 +4876,7 @@ shape Gate {
     Pass(go: Boolean) {
       Open => Closed when go
       Open => Open
-        with { Count: table (go) { (false) => 0 } }
+        with { Count: match (go, go) { (false, _) => 0 } }
     }
 "));
         var cov = Assert.Single(Coverage(results));
@@ -4914,7 +4889,7 @@ shape Gate {
         var results = RunResults(Gate(@"
     Pass(go: Boolean) {
       Open => Closed when go
-      Open => Shut when table (go) { (false) => true }
+      Open => Shut when match (go, go) { (false, _) => true }
       Open => Open
     }
 "));
@@ -4929,8 +4904,8 @@ shape Gate {
     Pass(go: Boolean) {
       Open => Closed when go
       Open => Shut
-        check Count >= 0 rejects GateErr.Bad(table (go) { (false) => 1 })
-        check table (go) { (false) => true } rejects GateErr.Bad(2)
+        check Count >= 0 rejects GateErr.Bad(match (go, go) { (false, _) => 1 })
+        check match (go, go) { (false, _) => true } rejects GateErr.Bad(2)
     }
 "));
         Assert.Equal(2, Coverage(results).Count);
@@ -4943,7 +4918,7 @@ shape Gate {
         var results = RunResults(Gate(@"
     Pass(go: Boolean) {
       Open => Closed when go
-      otherwise rejects GateErr.Bad(table (go) { (false) => 1 })
+      otherwise rejects GateErr.Bad(match (go, go) { (false, _) => 1 })
     }
 "));
         var cov = Assert.Single(Coverage(results));
@@ -4959,7 +4934,7 @@ shape Gate {
     Pass(go: Boolean) {
       Open => Closed when go
       [Open, Shut] => Open
-        with { Count: table (go) { (false) => 0 } }
+        with { Count: match (go, go) { (false, _) => 0 } }
     }
 "));
         var cov = Assert.Single(Coverage(results));
@@ -4978,7 +4953,7 @@ shape Gate {
       Open => Closed when go
       Shut => Closed when go
       [Open, Shut] => Open
-        with { Count: table (go) { (false) => 0 } }
+        with { Count: match (go, go) { (false, _) => 0 } }
     }
 "));
         var cov = Assert.Single(Coverage(results));
@@ -4992,7 +4967,7 @@ shape Gate {
     Pass(go: Boolean) {
       Open => Closed when go
       Shut => Closed when go
-      otherwise rejects GateErr.Bad(table (go) { (false) => 1 })
+      otherwise rejects GateErr.Bad(match (go, go) { (false, _) => 1 })
     }
 "));
         var cov = Assert.Single(Coverage(results));
@@ -5009,7 +4984,7 @@ shape Gate {
       Open => Closed when go
       Shut => Closed when !go
       [Open, Shut] => Open
-        with { Count: table (go) { (false) => 0 } }
+        with { Count: match (go, go) { (false, _) => 0 } }
     }
 "));
         var cov = Assert.Single(Coverage(results));

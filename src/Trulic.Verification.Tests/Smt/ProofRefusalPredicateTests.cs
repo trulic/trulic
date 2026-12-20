@@ -493,8 +493,8 @@ pure Pick(n: Integer): Integer
     /// after `(_)` it is refused nowhere.
     /// </summary>
     [Theory]
-    [InlineData("(0) => 1|(5) => Some(n) > None ? 3 : 4|(_) => 2", 8, 12, true)]
-    [InlineData("(0) => 1|(_) => 2|(5) => Some(n) > None ? 3 : 4", 0, 0, false)]
+    [InlineData("(0, _) => 1|(5, _) => Some(n) > None ? 3 : 4|(_, _) => 2", 8, 15, true)]
+    [InlineData("(0, _) => 1|(_, _) => 2|(5, _) => Some(n) > None ? 3 : 4", 0, 0, false)]
     public void Refuses_AnOptionOrderingOnlyInATableRowTheEmitterKeeps(string rows, int line, int column, bool refused)
     {
         var r = Check($@"
@@ -502,7 +502,7 @@ module Test.Refuse
 
 pure Pick(n: Integer): Integer
 {{
-  return table (n) {{
+  return match (n, n) {{
     {rows.Replace("|", "\n    ", StringComparison.Ordinal)}
   }};
 
@@ -1279,9 +1279,9 @@ module Test.Refuse
 
 pure Fee(zip: String, x: Decimal, n: Decimal): Decimal
 {
-  return table (zip) {
-    (""90210"") => Opaque(x)
-    (_) => 0.0
+  return match (zip, zip) {
+    (""90210"", _) => Opaque(x)
+    (_, _) => 0.0
   }
 
   verify ""table"" forall (zip) {
@@ -1300,9 +1300,9 @@ module Test.Accept
 
 pure Fee(zip: String): Decimal
 {
-  return table (zip) {
-    (""90210"") => 15.0
-    (_) => 10.0
+  return match (zip, zip) {
+    (""90210"", _) => 15.0
+    (_, _) => 10.0
   }
 
   verify ""table accept"" forall (zip) {
@@ -1665,9 +1665,9 @@ pure F(x: Decimal, n: Decimal): Decimal
         };
         """)]
     [InlineData("table row", """
-        return table (s) {
-          (Hash(a)) => a
-          (_) => n
+        return match (s, s) {
+          (Hash(a), _) => a
+          (_, _) => n
         };
         """)]
     public void AnExternSpelledInAPatternHead_DoesNotRefuseTheProof(
