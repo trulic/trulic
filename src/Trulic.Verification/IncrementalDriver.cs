@@ -183,6 +183,27 @@ public sealed class IncrementalDriver : IIncrementalDriver
             results.AddRange(output.Results);
         }
 
+        // A passing row of the function witnesses its declared rejection. A request can name the claim without the rows
+        // that witness it, so the rows of that function that this request did not run, run here on the current text.
+        IReadOnlySet<string> WitnessedVariants()
+        {
+            var witnessTargets = requestedList
+                .Where(d => d.Claim == ModuleVcClaim.RejectionCompleteness)
+                .Select(d => d.TargetFunction)
+                .ToHashSet(StringComparer.Ordinal);
+            var alreadyExecuted = new HashSet<(string, string)>(
+                filteredVerify.Select(e => (e.Name, e.TargetFunction)));
+            var witnessEntries = manifestEntries
+                .Where(e => witnessTargets.Contains(e.TargetFunction) &&
+                            !alreadyExecuted.Contains((e.Name, e.TargetFunction)))
+                .ToList();
+            if (witnessEntries.Count == 0)
+                return RejectionWitnessIndex.Build(moduleList, results);
+            var witnessResults = new List<VerificationResult>(results);
+            witnessResults.AddRange(stage.Execute(witnessEntries, cancellationToken));
+            return RejectionWitnessIndex.Build(moduleList, witnessResults);
+        }
+
         if (wantsAsync && requestedDead.Count > 0)
             deadReports.AddRange(AskDeadOutcomes(
                 requestedDead, moduleList, pathList, manifestEntries, results, filteredVerify, cancellationToken));
@@ -200,27 +221,12 @@ public sealed class IncrementalDriver : IIncrementalDriver
             claimOutcomes = propOutput.ClaimOutcomes;
 
             if (requestedModuleVcKeys.Count > 0)
-            {
-                var verifiedProofs = VerifyRunner.BuildVerifiedProofIndex(propOutput.Results);
-                var witnessResults = results;
-                var alreadyExecuted = new HashSet<(string, string)>(
-                    filteredVerify.Select(e => (e.Name, e.TargetFunction)));
-                var witnessEntries = manifestEntries
-                    .Where(e => requestedVcModules.Contains(ModuleOf(e.TargetFunction)) &&
-                                !alreadyExecuted.Contains((e.Name, e.TargetFunction)))
-                    .ToList();
-                if (witnessEntries.Count > 0)
-                {
-                    witnessResults = new List<VerificationResult>(results);
-                    witnessResults.AddRange(stage.Execute(witnessEntries, cancellationToken));
-                }
-                var witnessedVariants = RejectionWitnessIndex.Build(moduleList, witnessResults);
-                DischargeRequestedModuleVcs(verifiedProofs, witnessedVariants, cache);
-            }
+                DischargeRequestedModuleVcs(
+                    VerifyRunner.BuildVerifiedProofIndex(propOutput.Results), WitnessedVariants(), cache);
         }
         else if (requestedModuleVcKeys.Count > 0)
         {
-            DischargeRequestedModuleVcs();
+            DischargeRequestedModuleVcs(witnessedVariants: WitnessedVariants());
         }
 
         results.AddRange(deadReports.SelectMany(report => report.OperationalLosses));

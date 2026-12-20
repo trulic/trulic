@@ -1799,6 +1799,79 @@ public class LiveVerificationCoordinatorTests
         }
     }
 
+    // `Pay` rejects only through `Check`, so no construction site in `Pay` gives its rejection; a passing row does.
+    private static string WitnessSource(string payRows) => $$"""
+        module Coord.Witness
+
+        error PayError {
+          Negative
+        }
+
+        private pure Check(n: Integer): Integer
+          rejects PayError.Negative
+          check n >= 0 rejects PayError.Negative
+        {
+          return n
+
+          verify "check" {
+            (0) == 0
+            (-1) rejects PayError.Negative
+          }
+        }
+
+        pure Pay(n: Integer): Integer
+          rejects PayError
+        {
+          return Check(n)
+
+          verify "pay" {
+        {{payRows}}
+          }
+        }
+        """;
+
+    /// <summary>A passing row of `Pay` witnesses the rejection that only `Check` constructs (#1354). The live claim reads
+    /// the current rows as `trulic compile` does: on open, when the edit changes only another row, when the witness
+    /// goes or fails, and when it comes back. Before the fix the claim said "no passing verify row" in each step.</summary>
+    [Fact]
+    public async Task ARejectionThatOnlyACalleeConstructs_IsWitnessedByTheCurrentPassingRow()
+    {
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        const string witness = "    (-1) rejects PayError.Negative";
+        const string noWitness = "vc.reject.Pay.Negative Failed declared rejection variant `Negative` has no construction "
+            + "site in `Pay`, and no passing verify row of `Pay` rejects `PayError.Negative`; a function `Pay` calls declares it";
+        string[] witnessed =
+        [
+            "Check_check_Case1 Verified ",
+            "Check_check_Case2 Verified ",
+            "Pay_pay_Case1 Verified ",
+            "Pay_pay_Case2 Verified ",
+            "vc.reject.Pay.Negative Verified rejection variant `Negative` is producible: witnessed by a passing verify row",
+        ];
+        var steps = new (string Rows, string[] Expected)[]
+        {
+            ("    (1) == 1\n" + witness, witnessed),
+            // Only the other row changes, so the request names the claim and not the row that witnesses it.
+            ("    (2) == 2\n" + witness, witnessed),
+            ("    (2) == 2", ["Check_check_Case1 Verified ", "Check_check_Case2 Verified ", "Pay_pay Verified ", noWitness]),
+            ("    (2) == 2\n    (1) rejects PayError.Negative",
+            [
+                "Check_check_Case1 Verified ",
+                "Check_check_Case2 Verified ",
+                "Pay_pay_Case1 Verified ",
+                "Pay_pay_Case2 Failed Pay \"pay\" row 2 (n = 1). Check selected the true side of check `n >= 0` at 9:9",
+                noWitness,
+            ]),
+            ("    (2) == 2\n" + witness, witnessed),
+        };
+
+        foreach (var (rows, expected) in steps)
+        {
+            await coordinator.OnDocumentChangedAsync("witness.trulic", Parse(WitnessSource(rows)));
+            Assert.Equal(expected, await StatesOnceSettledAsync(coordinator, "witness.trulic", expected));
+        }
+    }
+
     private static SourceModule Parse(string source)
     {
         var (module, _) = SourceModule.TryParse(source);
