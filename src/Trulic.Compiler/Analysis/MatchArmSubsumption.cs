@@ -424,7 +424,7 @@ internal static class MatchArmSubsumption
         var valueClosingIndex = cached ? ValueClosingArmIndex(match, analysis) : ComputeValueClosingArmIndex(match, decided);
         var redundantNumeric = cached
             ? RedundantNumericArmIndices(match, analysis)
-            : ComputeRedundantNumericArmIndices(match, decided);
+            : ComputeRedundantNumericArmIndices(match, decided, typed is null ? analysis : null);
         var coveredVariants = new HashSet<string>(System.StringComparer.Ordinal);
         for (int i = 0; i < match.Arms.Count; i++)
         {
@@ -556,18 +556,19 @@ internal static class MatchArmSubsumption
     }
 
     public static ReadOnlyIndexSet RedundantNumericArmIndices(MatchExpressionSyntax match) =>
-        RedundantNumericIndices.GetValue(match, static current => ComputeRedundantNumericArmIndices(current, Undecided));
+        RedundantNumericIndices.GetValue(match, static current => ComputeRedundantNumericArmIndices(current, Undecided, analysis: null));
 
     public static ReadOnlyIndexSet RedundantNumericArmIndices(MatchExpressionSyntax match, ModuleAnalysis? analysis) =>
         analysis is not { IsTyping: false }
             ? RedundantNumericArmIndices(match)
             : TypedRedundantNumericIndices.GetValue(match, static _ => new())
-                .GetValue(analysis, _ => ComputeRedundantNumericArmIndices(match, DecisionOf(match, analysis)));
+                .GetValue(analysis, _ => ComputeRedundantNumericArmIndices(match, DecisionOf(match, analysis), analysis));
 
-    private static ReadOnlyIndexSet ComputeRedundantNumericArmIndices(MatchExpressionSyntax current, MatchDecision decided)
+    private static ReadOnlyIndexSet ComputeRedundantNumericArmIndices(
+        MatchExpressionSyntax current, MatchDecision decided, ModuleAnalysis? analysis)
     {
         Work.Value?.Computed(current.Arms.Count);
-        if (ParsedNumericArmsOf(current, decided) is not { } parsed)
+        if (ParsedNumericArmsOf(current, decided, analysis) is not { } parsed)
             return new ReadOnlyIndexSet([]);
         var ranges = new List<NumericCell>();
         var redundant = new HashSet<int>();
@@ -609,19 +610,28 @@ internal static class MatchArmSubsumption
             ? NumericConstant(pattern)
             : null;
 
-    private static ParsedNumericArms? ParsedNumericArmsOf(MatchExpressionSyntax match, MatchDecision decided)
+    /// <summary>The numeric range of each arm of <paramref name="match"/>. A bound that names a module constant reads
+    /// the constant's value through <paramref name="analysis"/>, so those ranges are never cached by the syntax alone.
+    /// </summary>
+    private static ParsedNumericArms? ParsedNumericArmsOf(MatchExpressionSyntax match, MatchDecision decided, ModuleAnalysis? analysis)
     {
         if (decided.Coverage is not { Kind: CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Rational } domain)
             return null;
-        var parsed = ParsedNumericRows.GetValue(match, current => Parse(current, domain.Kind));
-        return parsed.Kind == domain.Kind ? parsed : Parse(match, domain.Kind);
+        if (analysis is { IsTyping: false } && match.Arms.Any(arm => NamesABound(arm.Pattern)))
+            return Parse(match, domain.Kind, analysis);
+        var parsed = ParsedNumericRows.GetValue(match, current => Parse(current, domain.Kind, analysis: null));
+        return parsed.Kind == domain.Kind ? parsed : Parse(match, domain.Kind, analysis: null);
 
-        static ParsedNumericArms Parse(MatchExpressionSyntax current, CoverageKind kind)
+        static ParsedNumericArms Parse(MatchExpressionSyntax current, CoverageKind kind, ModuleAnalysis? analysis)
         {
             Work.Value?.Computed(current.Arms.Count);
             return new ParsedNumericArms(kind, current.Arms
-                .Select(arm => NumericRangeOf(kind, arm.Pattern)).ToArray());
+                .Select(arm => NumericRangeOf(kind, arm.Pattern, analysis)).ToArray());
         }
+
+        static bool NamesABound(SyntaxView? pattern) =>
+            UnwrapPattern(pattern) is { } written && AsLeadingComparison(written) is var (_, operand)
+            && NumericConstant(operand) is null;
     }
 
     public static int ValueClosingArmIndex(MatchExpressionSyntax match) =>
@@ -672,7 +682,7 @@ internal static class MatchArmSubsumption
         var handled = decided.Handled is not null;
         var subjectIsBoolean = !handled && decided.BooleanSubject;
         var patterns = new List<(SyntaxView Pattern, int Index)>();
-        var parsedNumeric = !handled ? ParsedNumericArmsOf(match, decided) : null;
+        var parsedNumeric = !handled ? ParsedNumericArmsOf(match, decided, analysis) : null;
         var numericKind = parsedNumeric?.Kind;
         var numericCover = numericKind is null ? null : new List<NumericCell>();
         var immediateCloser = -1;
@@ -1200,7 +1210,7 @@ internal static class MatchArmSubsumption
     private sealed record ParsedNumericArms(
         CoverageKind Kind, IReadOnlyList<NumericCell?> Ranges);
 
-    private static NumericCell? NumericRangeOf(CoverageKind kind, SyntaxView? written)
+    private static NumericCell? NumericRangeOf(CoverageKind kind, SyntaxView? written, ModuleAnalysis? analysis = null)
     {
         var pattern = UnwrapPattern(written);
         if (pattern is null) return null;
@@ -1210,7 +1220,7 @@ internal static class MatchArmSubsumption
                 ? new NumericCell(literal, true, literal, true)
                 : null;
         if (AsLeadingComparison(pattern) is not var (op, operand)
-            || NumericConstant(operand) is not { } boundary
+            || NumericConstant(operand, analysis) is not { } boundary
             || !InsideRationalBounds(kind, operand, boundary))
             return null;
         return op switch
@@ -1362,7 +1372,7 @@ internal static class MatchArmSubsumption
         var parsed = rows.Select(row => (
             Row: row,
             Wildcard: IsWildcardColumn(domain, row[0], analysis, typed),
-            Range: row[0].View is { } pattern ? NumericRangeOf(domain.Kind, pattern) : null)).ToList();
+            Range: row[0].View is { } pattern ? NumericRangeOf(domain.Kind, pattern, analysis) : null)).ToList();
         var kind = domain.Kind;
         if (tails.Count == 0)
         {
@@ -1481,7 +1491,10 @@ internal static class MatchArmSubsumption
             (byte)scale);
     }
 
-    private static decimal? NumericConstant(SyntaxView? pattern)
+    /// <summary>The number that <paramref name="pattern"/> states: a literal, a signed one, or, through a typed
+    /// <paramref name="analysis"/>, a module constant whose source states its value so. Null for any other value, which
+    /// the checks here then treat as no bound.</summary>
+    private static decimal? NumericConstant(SyntaxView? pattern, ModuleAnalysis? analysis = null, int depth = 0)
     {
         pattern = UnwrapPattern(pattern);
         if (pattern is null) return null;
@@ -1498,14 +1511,32 @@ internal static class MatchArmSubsumption
             return null;
         }
         if (pattern is UnaryPatternSyntax { Operator: "-", Operand: { } pOperand }
-            && NumericConstant(pOperand) is { } pUnsigned)
+            && NumericConstant(pOperand, analysis, depth) is { } pUnsigned)
             return CanonicalNumericZero(-pUnsigned);
         if (pattern is UnaryExpressionSyntax { Operator: "-", Operand: { } eOperand }
-            && NumericConstant(eOperand) is { } eUnsigned)
+            && NumericConstant(eOperand, analysis, depth) is { } eUnsigned)
             return CanonicalNumericZero(-eUnsigned);
+        if (pattern is NameExpressionSyntax or QualifiedNameExpressionSyntax)
+            return StatedConstant(pattern, analysis, depth);
         return AsLeadingComparison(pattern) is { Operand: var comparisonOperand }
-            ? NumericConstant(comparisonOperand)
+            ? NumericConstant(comparisonOperand, analysis, depth)
             : null;
+    }
+
+    /// <summary>The value of the module constant that <paramref name="name"/> reads, where its declaration states it
+    /// as a number or as another such constant. The build computes the same value, so a bound it gives is exact.
+    /// </summary>
+    private static decimal? StatedConstant(SyntaxView name, ModuleAnalysis? analysis, int depth)
+    {
+        if (analysis is not { IsTyping: false } || depth >= 8
+            || analysis.Facts.SymbolOf(name) is not Symbol.Declaration { Module: var module, Name: var constant }
+            || (string.Equals(module, analysis.Module.Name, System.StringComparison.Ordinal) ? analysis.Module : analysis.ModuleNamed(module))
+                is not { } declaring
+            || declaring.Declarations.OfType<ConstDeclarationSyntax>()
+                .FirstOrDefault(declared => string.Equals(declared.Name, constant, System.StringComparison.Ordinal))
+                is not { Value: { } value })
+            return null;
+        return NumericConstant(value, analysis.InModule(declaring), depth + 1);
     }
 
     private static decimal CanonicalNumericZero(decimal value) => value == 0m ? 0m : value;
