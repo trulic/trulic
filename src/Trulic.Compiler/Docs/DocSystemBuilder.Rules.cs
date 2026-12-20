@@ -52,7 +52,7 @@ public static partial class DocSystemBuilder
                         var bound = new HashSet<string>(StringComparer.Ordinal);
                         var cells = row.Patterns.Select((pattern, column) =>
                             disclosure.Pattern(pattern, hidden[column], bound)).ToList();
-                        return new DocRuleRow(cells, disclosure.Result(row.Result, bound, ModuleScope.FormatExpression),
+                        return new DocRuleRow(cells, disclosure.Result(row.Result, bound, ModuleScope.FormatArmBody),
                             Outcome(target, table.Location, BranchSiteKind.Table, ordinal));
                     })]);
             }

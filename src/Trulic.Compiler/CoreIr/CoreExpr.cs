@@ -379,7 +379,7 @@ internal sealed record CoreBranch(
 
     /// <summary>The <c>reject</c> a value-position branch leaves with, as in <c>(_, 0) => reject E.Empty</c>, or null
     /// when the branch gives a value.</summary>
-    public CoreReject? Rejection => Unwrap(Body) is CoreBlock { Statements: [CoreReject reject], Result: null } ? reject : null;
+    public CoreReject? Rejection() => Unwrap(Body) is CoreBlock { Statements: [CoreReject reject], Result: null } ? reject : null;
 
     private static CoreExpr Unwrap(CoreExpr core) => core switch
     {

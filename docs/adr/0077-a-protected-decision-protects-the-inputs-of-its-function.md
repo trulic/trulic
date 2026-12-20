@@ -17,7 +17,7 @@ The fix must not change a verdict, a failure count or a location. A public rule 
 ## Decision
 
 A function whose decision reads a protected value has protected evidence. A decision is an `if` or `?:`
-condition, a match subject, pattern or guard, a `table` input, or a `check` condition. It reads the value
+condition, a match subject, pattern or guard, an input of a decision table, or a `check` condition. It reads the value
 directly or through a `let`. A function that calls such a function also has protected evidence, because the
 result of the call depends on the value through control flow. The hints of the function name no input or row,
 `compile fix` and the editor add no row, and the reports and the guide hide its diagnostics as they hide those

@@ -467,7 +467,8 @@ internal sealed partial class ExpressionEmitSession
         var values = new HashSet<string>(StringComparer.Ordinal);
         foreach (var branch in live)
         {
-            if (branch is not { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null, Rejection: null })
+            if (branch is not { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null }
+                || branch.Rejection() is not null)
                 return false;
             values.Add(value.ToLowerInvariant());
         }
@@ -647,7 +648,7 @@ internal sealed partial class ExpressionEmitSession
             using (writer.Block())
             {
                 writer.WriteRenderedLine($"if ({test})");
-                if (branch.Rejection is { } reject)
+                if (branch.Rejection() is { } reject)
                 {
                     using (writer.Block())
                         WriteBranchRejection(writer, staged.BranchId, branch, reject, frame);
@@ -678,7 +679,7 @@ internal sealed partial class ExpressionEmitSession
                 using (writer.Block())
                 {
                     writer.WriteLine($"{matched} = true;");
-                    if (branch.Rejection is { } reject)
+                    if (branch.Rejection() is { } reject)
                         WriteBranchRejection(writer, staged.BranchId, branch, reject, frame);
                     else
                         writer.WriteRenderedLine($"{target} = {RecordedOutcomeTaken(staged.BranchId, branch.SourceIndex, arm(branch.Body))};");
@@ -695,6 +696,7 @@ internal sealed partial class ExpressionEmitSession
     private void WriteBranchRejection(IndentedCodeWriter writer, int branchId, CoreBranch branch, CoreReject reject, StatementFrame frame)
     {
         writer.WriteRendered(RecordBranchCall(branchId, branch.SourceIndex, writer.CurrentIndent));
+        WriteCoreLine(writer, reject);
         WriteCoreCheckRejection(writer, reject.Error, frame);
     }
 

@@ -199,7 +199,7 @@ internal sealed partial class CoreInterpreter
             var staged = Stage(decision, frame);
             var taken = Taken(staged, frame);
             RecordBranch(staged.Site, taken.SourceIndex);
-            if (taken.Rejection is { } reject)
+            if (taken.Rejection() is { } reject)
                 return ExecStatement(reject, frame);
             value = BranchAt(taken.Body, join, frame);
         }
@@ -451,7 +451,8 @@ internal sealed partial class CoreInterpreter
         var values = new HashSet<string>(StringComparer.Ordinal);
         foreach (var branch in live)
         {
-            if (branch is not { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null, Rejection: null })
+            if (branch is not { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null }
+                || branch.Rejection() is not null)
                 return false;
             values.Add(value.ToLowerInvariant());
         }
@@ -566,7 +567,7 @@ internal sealed partial class CoreInterpreter
         var staged = Stage(decision, frame);
         var taken = Taken(staged, frame);
         RecordBranch(staged.Site, taken.SourceIndex);
-        if (taken.Rejection is { } reject)
+        if (taken.Rejection() is { } reject)
             return ExecStatement(reject, frame) ?? throw Refuse(reject, "a `reject` that gives no rejection");
         return new Completion(ResultOk(BranchAt(taken.Body, decision.Type, frame), frame));
     }

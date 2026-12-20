@@ -148,6 +148,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.RejectsRows",
         "docs/language-reference.md#Docs.Rounding",
         "docs/language-reference.md#Docs.ScalarFieldPattern",
+        "docs/language-reference.md#Docs.ShippingRows",
         "docs/language-reference.md#Docs.SlotCaseNamed",
         "docs/language-reference.md#Docs.Tender",
         "docs/language-reference.md#Docs.TernaryConditional",
@@ -424,6 +425,7 @@ public class DocsSnippetsCompilationTests
         // §4.7.6's field pattern over a built-in scalar (#1249): a string's
         // `Length` counts code points.
         ("docs/language-reference.md#Docs.ScalarFieldPattern", 3),
+        ("docs/language-reference.md#Docs.ShippingRows", 4),
         ("docs/language-reference.md#Docs.SlotCaseNamed", 1),
         ("docs/language-reference.md#Docs.Tender", 3),
         ("docs/language-reference.md#Docs.TernaryConditional", 2),
@@ -614,8 +616,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(29, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(30, claims.Count);
+        Assert.Equal(35, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(36, claims.Count);
     }
 
     [Fact]

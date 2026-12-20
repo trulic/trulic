@@ -18,6 +18,10 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.63 — Decisions over one or more inputs (#1677)
+
+- A `match` over one input is a rule of the kind `cases`, so a former one-column `table` now emits `cases`. A `match` over two or more inputs is a rule of the kind `table`. Its `columns` hold two or more names or field paths, so `columns` is no longer empty. A row's `result` can be the `reject` of a declared rejection. The fields are unchanged.
+
 ## 0.62 — What a row checks, and no tag claims (#1673)
 
 - A concrete assertion has `checks`: each path the row compares, in source order, with how it compares. `value` compares under the declared equality. `identity` marks the identity fields of an entity that the row compares whole. `predicate` marks a condition, `member` marks the rejection's member, and `events` marks the event list (count, order and cases). `notChecked` marks the events of a success row that states no `emits` for a function that can emit. A law has none. Checks hold paths only, so they disclose no value.

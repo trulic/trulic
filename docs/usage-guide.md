@@ -494,12 +494,12 @@ shape Order {
 
 ## 9. Decision Tables & Rounding
 
-**Decision tables** map input patterns to outputs. They are a natural fit for business rules with combinatorial logic.
+**Decision tables** map input patterns to outputs. A `match` over two or more inputs is one, and it fits business rules with combinatorial logic. An input is a name or a field path, and each input runs once, from left to right.
 
 ```trulic ignore
 pure ShippingFee(zip: ZipCode, subtotal: Money): Money
 {
-  return table (zip, subtotal) {
+  return match (zip, subtotal) {
     ("90210", _)        => 15.00
     ("10001", >= 100.00) => 0.00
     ("10001", _)        => 8.00
@@ -515,7 +515,7 @@ pure ShippingFee(zip: ZipCode, subtotal: Money): Money
 }
 ```
 
-Patterns support exact values, wildcards (`_`), and comparison guards (`>=`, `<=`, `>`, `<`).
+Patterns support exact values, wildcards (`_`), and comparison guards (`>=`, `<=`, `>`, `<`), also with a negative number: `< -1`. A row can give `reject E.Kind` where the `match` is the whole value of a `return` or a `let`. Code that still uses the retired `table` keyword gets `TRULIC2225`; `trulic compile fix` rewrites it.
 
 **Rounding** — division can be decorated with a rounding strategy and precision:
 

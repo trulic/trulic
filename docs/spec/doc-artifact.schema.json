@@ -3233,7 +3233,7 @@
       "oneOf": [
         {
           "type": "object",
-          "description": "A body that returns one expression other than a conditional, a table or a match: the expression.",
+          "description": "A body that returns one expression other than a conditional or a `match`: the expression.",
           "required": [
             "kind",
             "text"
@@ -3293,7 +3293,7 @@
         },
         {
           "type": "object",
-          "description": "A body that returns a decision table: its columns and its rows, in source order.",
+          "description": "A body that returns a decision table, a `match` over two or more inputs: its columns and its rows, in source order.",
           "required": [
             "kind",
             "columns",
@@ -3309,7 +3309,7 @@
               "items": {
                 "$ref": "#/$defs/value"
               },
-              "description": "The value each column matches, in source order. Empty for a table with no input column (`table () { () => 7 }`), whose rows have no cell."
+              "description": "The input each column matches, a name or a field path, in source order."
             },
             "rows": {
               "type": "array",
@@ -3323,7 +3323,7 @@
         },
         {
           "type": "object",
-          "description": "A body that returns a match, or is a statement `match`: its subject and its cases, in source order.",
+          "description": "A body that returns a `match` over one input, or is a statement `match`: its subject and its cases, in source order. A `match` over two or more inputs is a rule of the kind `table`.",
           "required": [
             "kind",
             "subject",
@@ -3413,7 +3413,7 @@
         },
         "result": {
           "$ref": "#/$defs/value",
-          "description": "The row's result, as canonical source."
+          "description": "The row's result, as canonical source: a value, or a `reject` of a declared rejection."
         },
         "outcome": {
           "$ref": "#/$defs/outcomeId",

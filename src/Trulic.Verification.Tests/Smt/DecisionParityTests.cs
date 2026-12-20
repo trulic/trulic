@@ -85,6 +85,54 @@ public class DecisionParityTests
     }
 
     [Theory]
+    [InlineData(true, "-1")]
+    [InlineData(false, "-1")]
+    [InlineData(true, "(-1)")]
+    [InlineData(false, "(-1)")]
+    public void ASignedBoundaryHasTheSameGapAndEdits(bool table, string operand)
+    {
+        var source = Rates(table, "< " + operand, "> -1");
+        var gap = Assert.Single(Check(source).Results, r => r.State == VerificationState.Failed);
+        Assert.Equal("-1", gap.Witness!.Fields!["kg"].PrimitiveValue);
+        var variants = MutationVariantGenerator.Generate(source.Module, [source.Module], source);
+        Assert.Equal(new[] { ("<", "<="), (">", ">=") }, variants.Select(v => (v.Original, v.Replacement)));
+        Assert.Equal(source.Text.Replace("< " + operand, "<= " + operand), variants[0].Edit!.Text);
+    }
+
+    [Fact]
+    public void ARejectingRowIsCoveredAndReached()
+    {
+        var run = Check(SourceModule.Parse("""
+            module Audit.Bands
+            error E {
+              Heavy
+            }
+            pure Fee(kg: Integer, zip: String): Integer
+              rejects E
+            {
+              return match (kg, zip) {
+                (> 100, _) => reject E.Heavy
+                (_, "1") => 5
+                (_, _) => 12
+              }
+
+              verify "rates" {
+                (101, "1") rejects E.Heavy
+                (1, "1") == 5
+                (1, "2") == 12
+              }
+            }
+            """));
+        Assert.Empty(run.Diagnostics);
+        var reach = run.Results.Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability).ToList();
+        Assert.Equal(3, reach.Count);
+        // A passing verify row witnesses the rejection; this run has no rows, as for a reject under a `match` arm.
+        Assert.All(run.Results.Where(r => r.Claim != ModuleVcClaim.RejectionCompleteness),
+            row => Assert.Equal(VerificationState.Verified, row.State));
+        Assert.True(int.Parse(reach[0].Witness!.Fields!["kg"].PrimitiveValue!) > 100);
+    }
+
+    [Theory]
     [InlineData("match s { String { Length: < 2 } => 5, _ => 12 }")]
     [InlineData("match (s, s) { (String { Length: < 2 }, _) => 5, (_, _) => 12 }")]
     public void NestedBoundariesUseTheComparisonSite(string decision)

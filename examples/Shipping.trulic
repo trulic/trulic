@@ -1,0 +1,46 @@
+module Commerce.Shipping
+
+rationale {
+  An order ships for a flat fee and ships free from a threshold on the
+  amount due after its discount. A cancelled order does not ship.
+}
+
+union ShipmentStatus {
+  Open
+  Cancelled(Reason: String)
+}
+
+shape Parcel {
+  Status: ShipmentStatus
+  Total: Decimal
+}
+
+error ShippingError {
+  NotShippable
+}
+
+/// The amount due from which shipping is free.
+const FreeShippingFrom: Decimal = 100.00
+
+/// The fee to ship a parcel: a cancelled parcel does not ship, and an amount due at or above the threshold ships free.
+pure ShippingFee(parcel: Parcel, discount: Decimal): Decimal
+  rejects ShippingError.NotShippable
+{
+  let due = parcel.Total * (1.0 - discount)
+  let shipsFree = due >= FreeShippingFrom
+  return match (parcel.Status, shipsFree) {
+    (Cancelled(_), _) => reject ShippingError.NotShippable
+    (_, true) => 0.00
+    (_, false) => 4.90
+  }
+
+  verify "the fee follows the amount due" {
+    (Parcel { Status: ShipmentStatus.Open, Total: 110.00 }, 0.10) == 4.90
+    (Parcel { Status: ShipmentStatus.Open, Total: 100.00 }, 0.00) == 0.00
+    (Parcel { Status: ShipmentStatus.Open, Total: 120.00 }, 0.10) == 0.00
+    (Parcel {
+      Status: ShipmentStatus.Cancelled("late")
+      Total: 20.00
+    }, 0.00) rejects ShippingError.NotShippable
+  }
+}

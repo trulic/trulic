@@ -15,7 +15,7 @@ public abstract record DocRule
 {
     private DocRule() { }
 
-    [Description("A body that returns one expression other than a conditional, a table or a match: the expression.")]
+    [Description("A body that returns one expression other than a conditional or a `match`: the expression.")]
     public sealed record Formula(
         [property: Description("The returned expression as canonical source.")]
         DocValue Text) : DocRule;
@@ -40,15 +40,15 @@ public abstract record DocRule
         internal bool HasLiteralBranches { get; init; }
     }
 
-    [Description("A body that returns a decision table: its columns and its rows, in source order.")]
+    [Description("A body that returns a decision table, a `match` over two or more inputs: its columns and its rows, in source order.")]
     public sealed record Table(
-        [property: Description("The value each column matches, in source order. Empty for a table with no input column (`table () { () => 7 }`), whose rows have no cell.")]
+        [property: Description("The input each column matches, a name or a field path, in source order.")]
         IReadOnlyList<DocValue> Columns,
         [property: DocNonEmpty]
         [property: Description("Every row the source writes, in source order, a row no run can reach included.")]
         IReadOnlyList<DocRuleRow> Rows) : DocRule;
 
-    [Description("A body that returns a match, or is a statement `match`: its subject and its cases, in source order.")]
+    [Description("A body that returns a `match` over one input, or is a statement `match`: its subject and its cases, in source order. A `match` over two or more inputs is a rule of the kind `table`.")]
     public sealed record Cases(
         [property: Description("The value the cases match.")]
         DocValue Subject,
@@ -68,7 +68,7 @@ public sealed record DocParameterTest(string Parameter, DocComparison Operator,
 public sealed record DocRuleRow(
     [property: Description("The pattern of each column, as canonical source.")]
     IReadOnlyList<DocValue> Cells,
-    [property: Description("The row's result, as canonical source.")]
+    [property: Description("The row's result, as canonical source: a value, or a `reject` of a declared rejection.")]
     DocValue Result,
     [property: Description("The outcome the row selects.")]
     DocOutcomeId Outcome);
