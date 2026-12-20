@@ -6784,6 +6784,9 @@ internal sealed partial class HirTyping
                         + "an alias converts to its base, never to another alias")
                     : null;
             }
+            if (value.Name == "Decimal" && held.Name == "Integer" && _patternOperands.Contains(node))
+                return (DiagnosticCodes.LiteralPatternTypeMismatch,
+                    $"`{spelled}` is `Decimal`, and this pattern compares a whole number: compare in a guard (`_ when …`)");
             return value.Name == "Decimal" && held.Name == "Integer"
                 ? (DiagnosticCodes.DivisionResultRequiresExactConversion,
                     $"`{spelled}` is `Decimal`, and this slot is `{slot.Name.Format()}`, a whole number; "
@@ -6964,6 +6967,7 @@ internal sealed partial class HirTyping
         private void Operand(SyntaxView operand, BoundType? subject)
         {
             var start = _holes.Count;
+            _patternOperands.Add(Unwrap(operand));
             Value(operand, _patternEnv, subject);
             if (NotConstant(operand) is not { } part)
                 return;
@@ -6979,6 +6983,8 @@ internal sealed partial class HirTyping
             static bool Beneath(SyntaxView holder, SyntaxView node) =>
                 SyntaxWalk.Children(holder).Any(child => child.Equals(node) || Beneath(child, node));
         }
+
+        private readonly HashSet<SyntaxView> _patternOperands = [];
 
         private void NotAConstant(SyntaxView part)
         {

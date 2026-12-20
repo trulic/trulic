@@ -8191,9 +8191,13 @@ reaches a public constant by the rules for a function ([§2](#2-file-structure--
 Constants and functions share one namespace, so a constant cannot have the
 name of a function in the same module. A reader reads a member of a constant
 with a dot, as in `Standard.High` or `L.Standard.High`. A comparison pattern
-compares with a numeric constant as with a literal: `>= FreeShippingFrom` in
-a `match` arm or row ([§4.7.6](#476-predicate-patterns-in-match)). A sign
-or arithmetic on the name takes parentheses, as in `< (-Limit)`.
+compares with a numeric constant, as in `>= FreeShippingFrom` in a `match`
+arm or row ([§4.7.6](#476-predicate-patterns-in-match)). It compares the
+number itself, so a constant outside the subject's checked type is a boundary
+too. A sign or arithmetic on the name takes parentheses, as in `< (-Limit)`.
+The check for a missing `_` arm reads only literals: arms that a constant
+closes, `< Limit` and then `>= Limit`, warn `TRULIC2030` as guards do, and the
+proof still checks their coverage.
 
 ```trulic emit
 module Docs.Constants

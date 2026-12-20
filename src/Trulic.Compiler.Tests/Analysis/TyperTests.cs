@@ -875,7 +875,10 @@ public class TyperTests
               verify "one" { (2) == 1 }
             }
             """));
-        Assert.Equal((DiagnosticCodes.DivisionResultRequiresExactConversion, new SourceLocation(8, 7)), (error.Code, error.Location));
+        Assert.Equal(
+            (DiagnosticCodes.LiteralPatternTypeMismatch, new SourceLocation(8, 7),
+                "`Rate` is `Decimal`, and this pattern compares a whole number: compare in a guard (`_ when …`)"),
+            (error.Code, error.Location, error.Message));
     }
 
     [Theory]
