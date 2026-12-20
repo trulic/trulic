@@ -1,4 +1,6 @@
 using BenchmarkDotNet.Attributes;
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Trulic.Lsp;
 using Trulic.Lsp.Handlers;
 
@@ -24,7 +26,16 @@ public class LspBenchmarks
 
         _workspace = new TrulicWorkspace();
         _workspace.OpenDocument("file:///bench.trulic", _mediumSource);
+        _formatting = new TrulicDocumentFormattingHandler(_workspace);
+        _formatRequest = new DocumentFormattingParams
+        {
+            TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From("file:///bench.trulic") },
+            Options = new FormattingOptions { TabSize = 4, InsertSpaces = true },
+        };
     }
+
+    private TrulicDocumentFormattingHandler _formatting = null!;
+    private DocumentFormattingParams _formatRequest = null!;
 
     [Benchmark(Description = "Workspace.OpenDocument (small)")]
     public void WorkspaceOpen_Small()
@@ -78,4 +89,7 @@ public class LspBenchmarks
     {
         HoverProvider.GetHover(_workspace, "file:///bench.trulic", 5, 6);
     }
+
+    [Benchmark(Description = "Format Document (medium)")]
+    public Task<TextEditContainer?> FormatDocument() => _formatting.Handle(_formatRequest, CancellationToken.None);
 }

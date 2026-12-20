@@ -204,6 +204,7 @@ The VS Code extension provides language server support for `.trulic` files:
 - **Document symbols** — outline view of shapes, unions, functions, and tags
 - **Completions** — context-aware suggestions for keywords, types, and functions
 - **Semantic tokens** — rich syntax highlighting beyond TextMate grammar
+- **Format Document** — the layout of `trulic compile fix`, with the `formatting` settings of `trulic.json`, for the unsaved text of one document. It applies no fix and formats whole documents only. Format on save follows `editor.formatOnSave`; `"[trulic]": { "editor.formatOnSave": true }` turns it on for Trulic alone
 
 1. Install the extension from `vscode-extension/` (press `F5` for dev host, or install the `.vsix`)
 2. Ensure `trulic` is on your PATH, or set `trulic.lspPath` in VS Code settings
