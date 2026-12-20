@@ -33,7 +33,7 @@ public static class CompletionProvider
     private static readonly string[] BodyKeywords =
     [
         "let", "return", "reject", "emit", "if", "else", "match",
-        "table", "with", "check", "rejects", "because",
+        "with", "check", "rejects", "because",
         "when", "where", "not", "is", "as",
         "rounded", "to", "by", "tagged", "it", "assert",
         "Some", "None", "true", "false",

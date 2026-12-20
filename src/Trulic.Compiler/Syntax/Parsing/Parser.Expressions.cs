@@ -1262,6 +1262,15 @@ public sealed partial class Parser
         _armPatternDepth = 0;
         try
         {
+            if (Kind == TokenKind.Minus
+                && Peek().Kind is TokenKind.IntegerLiteral or TokenKind.DecimalLiteral or TokenKind.HexLiteral)
+            {
+                // `< -1` reads as `< (-1)`: a sign binds only to the numeric literal right after it.
+                using var negated = Node(SyntaxKind.UnaryExpression);
+                Advance();
+                AdvanceAs(SyntaxKind.LiteralExpression);
+                return;
+            }
             var start = Checkpoint();
             _ = ParsePostfixSuffixes(ParsePrimaryAtom(), start);
         }
@@ -1642,6 +1651,16 @@ public sealed partial class Parser
 
     private void ParseMatchExpr(bool statementPosition = false)
     {
+        if (StartsInputList())
+        {
+            if (statementPosition)
+                throw Error(
+                    "a `match` over several inputs gives a value; it cannot stand as a statement",
+                    Current,
+                    help: "return its value with `return match (…) { … }`, or name it with `let`");
+            ParseTableExpr();
+            return;
+        }
         using var node = Node(SyntaxKind.MatchExpression);
         Advance(); // match
         if (AllowLeadingNewlineInExpr)
@@ -1734,17 +1753,54 @@ public sealed partial class Parser
         ParseStandaloneStatement();
     }
 
+    /// <summary>Whether the <c>match</c> at the cursor lists its inputs: <c>match (a, b)</c> or <c>match ()</c>. One
+    /// parenthesized input, <c>match (a)</c>, is a subject in parentheses.</summary>
+    private bool StartsInputList()
+    {
+        var i = _pos + 1;
+        while (TokenAt(i).Kind == TokenKind.Newline) i++;
+        if (TokenAt(i).Kind != TokenKind.LParen)
+            return false;
+        var depth = 0;
+        for (; i < _tokens.Count; i++)
+        {
+            switch (TokenAt(i).Kind)
+            {
+                case TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace:
+                    depth++;
+                    break;
+                case TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace:
+                    depth--;
+                    if (depth == 0)
+                        return TokenAt(i - 1).Kind == TokenKind.LParen;
+                    break;
+                case TokenKind.Comma when depth == 1:
+                    return true;
+                case TokenKind.Eof:
+                    return false;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>A decision over a list of inputs: <c>match (a, b) { (p, q) => r }</c>, or the retired spelling
+    /// <c>table (a, b) { … }</c>, which analysis refuses with a fix (TRULIC2225).</summary>
     private void ParseTableExpr()
     {
         using var node = Node(SyntaxKind.TableExpression);
-        Advance(); // table
+        var keyword = Advance(); // match or table
         if (AllowLeadingNewlineInExpr)
             SkipNewlines();
-        ParseTableInputs();
+        var inputs = ParseTableInputs(keyword);
+        if (inputs == 0 && keyword.Kind == TokenKind.Match)
+            throw Error(
+                "a `match` needs at least one input",
+                Previous,
+                help: "list the values it decides on, as in `match (zip, total)`; a decision with no input is its result");
         if (Kind == TokenKind.Newline && PeekNonNewline().Kind == TokenKind.LBrace)
             SkipNewlines();
 
-        Expect(TokenKind.LBrace, "to open the table body");
+        Expect(TokenKind.LBrace, "to open the `match` body");
 
         using (Newlines(NewlineMode.Separator))
         {
@@ -1752,9 +1808,9 @@ public sealed partial class Parser
             if (Kind == TokenKind.RBrace)
             {
                 throw Error(
-                    "a decision table must have at least one row",
+                    "a `match` must have at least one arm",
                     Current,
-                    help: "add rows of the form `(pattern, ...) => result`");
+                    help: "add arms of the form `(pattern, ...) => result`");
             }
 
             ParseTableRow();
@@ -1769,30 +1825,23 @@ public sealed partial class Parser
             }
 
             SkipNewlines();
-            Expect(TokenKind.RBrace, "to close the table body");
+            Expect(TokenKind.RBrace, "to close the `match` body");
         }
     }
 
-    private void ParseTableInputs()
+    private int ParseTableInputs(Token keyword)
     {
         using (Newlines(NewlineMode.Whitespace))
         {
             using var node = Node(SyntaxKind.TableInputList);
-            Expect(TokenKind.LParen, "after `table` to list its input columns",
-                help: "decision tables name their inputs: `table (input1, input2) { ... }`");
+            Expect(TokenKind.LParen, $"after `{keyword.Value}` to list its inputs",
+                help: "a `match` over several inputs lists them: `match (input1, input2) { ... }`");
             SkipNewlines();
 
-            if (Kind == TokenKind.Identifier)
-            {
-                AdvanceAs(SyntaxKind.NameExpression);
-                while (TryConsumeListComma())
-                {
-                    using (Node(SyntaxKind.NameExpression))
-                        Expect(TokenKind.Identifier, "for the table input column");
-                }
-            }
+            var count = Kind == TokenKind.RParen ? 0 : ParseCommaSep(() => _ = ParseExpr(), TokenKind.RParen);
             SkipNewlines();
-            Expect(TokenKind.RParen, "to close the table input list");
+            Expect(TokenKind.RParen, "to close the input list");
+            return count;
         }
     }
 
@@ -1804,17 +1853,20 @@ public sealed partial class Parser
         {
             using (Newlines(NewlineMode.Whitespace))
             {
-                Expect(TokenKind.LParen, "to open the table row patterns");
+                Expect(TokenKind.LParen, "to open the arm's patterns");
                 SkipNewlines();
                 InArmPattern(() => _ = ParseCommaSep(() => _ = ParseExpr(), TokenKind.RParen));
                 SkipNewlines();
-                Expect(TokenKind.RParen, "to close the table row patterns");
+                Expect(TokenKind.RParen, "to close the arm's patterns");
             }
         }
-        Expect(TokenKind.Arrow, "between the table row patterns and its result",
-            help: "table rows are written `(pattern, ...) => result`");
+        Expect(TokenKind.Arrow, "between the arm's patterns and its result",
+            help: "an arm over several inputs is written `(pattern, ...) => result`");
         SkipNewlines();
-        _ = ParseExpr();
+        if (Kind == TokenKind.Reject)
+            ParseRejectStatement();
+        else
+            _ = ParseExpr();
     }
 
     private FieldAssignmentInfo ParseFieldAssignmentInternal() =>

@@ -1682,7 +1682,8 @@ internal sealed class SmtExprEncoder
 
     /// <summary>The value of <paramref name="table"/>: the result of the first live row whose cells all hold, each
     /// cell read as a <c>match</c> pattern over its column. As for a <c>match</c>, rows that do not close the inputs
-    /// refuse, so that no claim reads a value at an input that no row takes.</summary>
+    /// refuse, so that no claim reads a value at an input that no row takes. A row that rejects gives no value, as a
+    /// <c>match</c> arm that rejects does.</summary>
     private Expr EncodeTable(BoundTable table, IReadOnlyDictionary<string, Expr> env)
     {
         var closed = Hir?.Owning(table).ClosedByRows(table) ?? BoundModule.ClosedByRowsUntyped(table);
@@ -1712,7 +1713,7 @@ internal sealed class SmtExprEncoder
         }
 
         var conditions = new List<BoolExpr>(liveRows.Count);
-        var results = new List<Expr>(liveRows.Count);
+        var results = new List<Expr?>(liveRows.Count);
         var unmatchedSoFar = new List<BoolExpr>(liveRows.Count);
         var conditionLines = new List<int>(liveRows.Count);
         foreach (var (row, rowIndex) in liveRows)
@@ -1726,7 +1727,11 @@ internal sealed class SmtExprEncoder
             try
             {
                 OutcomeEntered?.Invoke(OutcomeKey.At(table.Location, BranchSiteKind.Table, rowIndex), null, []);
-                results.Add(Encode(row.Result, rowEnv));
+                results.Add(HirBinder.Unwrap(row.Result) is BoundBlock { Result: null } rejects
+                    ? StatementArm is { } encodeArm
+                        ? encodeArm(rejects, rowEnv)
+                        : throw new EncoderUnknownException("a row that rejects is not encoded in this context")
+                    : Encode(row.Result, rowEnv));
             }
             finally
             {
@@ -1736,11 +1741,16 @@ internal sealed class SmtExprEncoder
             unmatchedSoFar.Add((BoolExpr)_ctx.MkNot(condition));
         }
 
-        var unmatched = _ctx.MkConst($"{UnmatchedPrefix}{_unmatchedSerial++}", results[^1].Sort);
+        if (results.LastOrDefault(value => value is not null)?.Sort is not { } sort)
+            throw new EncoderUnknownException("every row of the `match` rejects, so the tier has no value to compare");
+        var unmatched = _ctx.MkConst($"{UnmatchedPrefix}{_unmatchedSerial++}", sort);
         _computed.Add(unmatched);
         var result = unmatched;
         for (var i = results.Count - 1; i >= 0; i--)
-            result = Ite(conditions[i], results[i], result, "a `table` row yields");
+        {
+            if (results[i] is { } value)
+                result = Ite(conditions[i], value, result, "a `table` row yields");
+        }
         return result;
     }
 

@@ -446,65 +446,91 @@ internal static class SurfaceRulesAnalyzer
         }
     }
 
+    /// <summary>TRULIC2050: an arm of a value-position <c>match</c> gives a value. A <c>reject</c> is a result where
+    /// the decision is the whole value of a function's <c>return</c> or <c>let</c>, so the rejection leaves the
+    /// function; a row of a <c>match</c> over several inputs follows the same rule.</summary>
     internal static IReadOnlyList<Diagnostic> ExpressionPositionMatches(BoundModule hir)
     {
         var diagnostics = new List<Diagnostic>();
         foreach (var decl in hir.Declarations)
         {
             if (decl is BoundProjectionDecl) continue;
-            VisitMatch(decl, inStatementPosition: false, diagnostics);
+            VisitMatch(decl, inStatementPosition: false, new Context(decl is BoundFunctionDecl, LeavesFunction: false), diagnostics);
         }
         return diagnostics;
 
-        static void VisitMatch(BoundNode? node, bool inStatementPosition, List<Diagnostic> diagnostics)
+        static void VisitMatch(BoundNode? node, bool inStatementPosition, Context context, List<Diagnostic> diagnostics)
         {
+            var inner = context with { LeavesFunction = false };
             switch (node)
             {
                 case null: return;
                 case BoundConversion conv:
-                    VisitMatch(conv.Operand, inStatementPosition, diagnostics);
+                    VisitMatch(conv.Operand, inStatementPosition, context, diagnostics);
                     return;
                 case BoundLanding landing:
-                    VisitMatch(landing.Operand, inStatementPosition, diagnostics);
+                    VisitMatch(landing.Operand, inStatementPosition, context, diagnostics);
                     return;
                 case BoundPresentRead read:
-                    VisitMatch(read.Operand, inStatementPosition, diagnostics);
+                    VisitMatch(read.Operand, inStatementPosition, context, diagnostics);
+                    return;
+                case BoundLambda lambda:
+                    foreach (var child in HirWalk.Children(lambda))
+                        VisitMatch(child, inStatementPosition: false, new Context(InFunction: false, LeavesFunction: false), diagnostics);
+                    return;
+                case BoundReturn @return:
+                    VisitMatch(@return.Value, inStatementPosition: false, context with { LeavesFunction = context.InFunction }, diagnostics);
+                    return;
+                case BoundLet let:
+                    VisitMatch(let.Value, inStatementPosition: false, context with { LeavesFunction = context.InFunction }, diagnostics);
                     return;
                 case BoundBlock { Form: BoundBlockForm.Block } block:
-                    foreach (var statement in block.Statements) VisitMatch(statement, inStatementPosition: true, diagnostics);
+                    foreach (var statement in block.Statements) VisitMatch(statement, inStatementPosition: true, inner, diagnostics);
                     return;
                 case BoundBlock { Form: BoundBlockForm.ExpressionStatement } exprBlock:
-                    VisitMatch(exprBlock.Result, inStatementPosition, diagnostics);
+                    VisitMatch(exprBlock.Result, inStatementPosition, inner, diagnostics);
                     return;
                 case BoundBlock { Form: BoundBlockForm.Statement } stmtBlock:
-                    foreach (var statement in stmtBlock.Statements) VisitMatch(statement, inStatementPosition: false, diagnostics);
+                    foreach (var statement in stmtBlock.Statements) VisitMatch(statement, inStatementPosition: false, inner, diagnostics);
                     return;
                 case BoundExpressionStatement exprStatement:
-                    VisitMatch(exprStatement.Expression, inStatementPosition, diagnostics);
+                    VisitMatch(exprStatement.Expression, inStatementPosition, inner, diagnostics);
                     return;
                 case BoundMatch match:
-                    VisitMatch(match.Subject, inStatementPosition: false, diagnostics);
+                    VisitMatch(match.Subject, inStatementPosition: false, inner, diagnostics);
                     foreach (var arm in match.Arms)
                     {
-                        VisitMatch(arm.Guard, inStatementPosition: false, diagnostics);
-                        if (!inStatementPosition && NonExpressionKind(arm.Body) is { } kind)
-                        {
-                            diagnostics.Add(new Diagnostic(
-                                DiagnosticCodes.NonExpressionMatchArm,
-                                $"This match is used as an expression, so every arm must have an expression body, "
-                                + $"but this arm's body is {kind}. Block- and statement-bodied arms are only allowed "
-                                + "where the match is used as a statement.",
-                                DiagnosticSeverity.Error, arm.Body.Location)
-                            { Help = "give the arm an expression body, or move the match into statement position" });
-                        }
-                        VisitMatch(arm.Body, inStatementPosition, diagnostics);
+                        VisitMatch(arm.Guard, inStatementPosition: false, inner, diagnostics);
+                        if (!inStatementPosition && !(context.LeavesFunction && IsRejection(arm.Body)) && NonExpressionKind(arm.Body) is { } kind)
+                            diagnostics.Add(ValueArm(kind, arm.Body.Location));
+                        VisitMatch(arm.Body, inStatementPosition, inner, diagnostics);
+                    }
+                    return;
+                case BoundTable table:
+                    foreach (var input in table.Inputs) VisitMatch(input, inStatementPosition: false, inner, diagnostics);
+                    foreach (var row in table.Rows)
+                    {
+                        if (!context.LeavesFunction && IsRejection(row.Result))
+                            diagnostics.Add(ValueArm("a `reject`", row.Result.Location));
+                        VisitMatch(row.Result, inStatementPosition: false, inner, diagnostics);
                     }
                     return;
                 default:
-                    foreach (var child in HirWalk.Children(node)) VisitMatch(child, inStatementPosition: false, diagnostics);
+                    foreach (var child in HirWalk.Children(node)) VisitMatch(child, inStatementPosition: false, inner, diagnostics);
                     return;
             }
         }
+
+        static bool IsRejection(BoundExpr body) =>
+            HirBinder.Unwrap(body) is BoundBlock { Form: BoundBlockForm.Statement, Statements: [BoundReject], Result: null };
+
+        static Diagnostic ValueArm(string kind, SourceLocation location) => new(
+            DiagnosticCodes.NonExpressionMatchArm,
+            $"This match is used as an expression, so every arm must give a value, but this arm's body is {kind}. "
+            + "A `reject` gives the result only where the match is the whole value of a function's `return` or `let`; "
+            + "other block- and statement-bodied arms are only allowed where the match is used as a statement.",
+            DiagnosticSeverity.Error, location)
+        { Help = "give the arm a value, return the match from the function, or move the match into statement position" };
 
         static string? NonExpressionKind(BoundExpr body) => HirBinder.Unwrap(body) switch
         {
@@ -523,6 +549,8 @@ internal static class SurfaceRulesAnalyzer
             _ => null,
         };
     }
+
+    private readonly record struct Context(bool InFunction, bool LeavesFunction);
 
     internal static IEnumerable<Diagnostic> GenericTypeArgumentSpellings(BoundModule hir)
     {

@@ -505,6 +505,13 @@ public static class DiagnosticCodes
     /// row does not check that field.</summary>
     public const string IgnoredEntityField = "TRULIC2222";
 
+    /// <summary>A decision is written with the retired <c>table</c> keyword; a decision over one or more inputs is a
+    /// <c>match</c>.</summary>
+    public const string RetiredTableKeyword = "TRULIC2225";
+
+    /// <summary>An input of a <c>match</c> over several inputs is not a name or a field path.</summary>
+    public const string DecisionInputNotPath = "TRULIC2226";
+
     public const string DeclaredMethodCall = "TRULIC2230";
 
     // Config errors (TRULIC4xxx)

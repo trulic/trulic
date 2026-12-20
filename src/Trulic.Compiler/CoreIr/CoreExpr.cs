@@ -376,6 +376,17 @@ internal sealed record CoreBranch(
 
     /// <summary>An earlier branch already takes every value this branch takes, so it never runs.</summary>
     public bool Shadowed { get; init; }
+
+    /// <summary>The <c>reject</c> a value-position branch leaves with, as in <c>(_, 0) => reject E.Empty</c>, or null
+    /// when the branch gives a value.</summary>
+    public CoreReject? Rejection => Unwrap(Body) is CoreBlock { Statements: [CoreReject reject], Result: null } ? reject : null;
+
+    private static CoreExpr Unwrap(CoreExpr core) => core switch
+    {
+        CoreConversion conversion => Unwrap(conversion.Operand),
+        CoreLanding landing => Unwrap(landing.Operand),
+        _ => core,
+    };
 }
 
 internal sealed record CoreBinding(CoreOrigin Origin, CoreLocal Local, CoreExpr Value) : CoreNode(Origin);

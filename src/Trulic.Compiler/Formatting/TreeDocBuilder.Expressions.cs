@@ -431,8 +431,10 @@ internal sealed partial class TreeDocBuilder
 
     private Doc BuildTable(SyntaxNode tb)
     {
-        var inputs = string.Join(", ", tb.ChildNode(SyntaxKind.TableInputList)!.ChildNodes().Select(NameText));
-        var header = T("table (" + inputs + ")");
+        var inputs = tb.ChildNode(SyntaxKind.TableInputList)!.ChildNodes().Select(Expr).ToList();
+        // The retired `table` keyword keeps its spelling; `trulic compile fix` rewrites it (TRULIC2225).
+        var keyword = tb.FirstToken()?.Value ?? "match";
+        var header = Doc.Concat(T(keyword + " ("), Doc.Join(T(", "), inputs), T(")"));
         var rows = tb.ChildNodes(SyntaxKind.TableRow).Select(r => Member(r, () => BuildTableRow(r))).ToList();
         return BracedMembers(header, LineOf(tb), rows, Closing(tb));
     }
@@ -441,7 +443,8 @@ internal sealed partial class TreeDocBuilder
     {
         var patterns = row.ChildNode(SyntaxKind.TablePatternList)!.ChildNodes().Select(BuildPattern).ToList();
         var head = Doc.Concat(T("("), Doc.Join(T(", "), patterns), T(")"));
-        return Doc.Concat(head, T(" => "), Expr(row.ChildNodes().Last()));
+        var result = row.ChildNodes().Last();
+        return Doc.Concat(head, T(" => "), result.Kind == SyntaxKind.RejectStatement ? BuildStatement(result) : Expr(result));
     }
 
     private Doc BuildPattern(SyntaxNode pattern)
@@ -485,6 +488,11 @@ internal sealed partial class TreeDocBuilder
                 var target = operand.ChildNodes().First();
                 return !(Prec(target) < PostfixLevel) && NeedsParenthesesAsComparisonOperand(target);
             case SyntaxKind.LiteralExpression or SyntaxKind.LiteralPattern:
+                return false;
+            // `< -1`: a sign on a numeric literal reads as the operand.
+            case SyntaxKind.UnaryExpression when operand.ChildToken(TokenKind.Minus) is not null
+                && operand.ChildNodes().SingleOrDefault() is { Kind: SyntaxKind.LiteralExpression } literal
+                && literal.FirstToken()?.Kind is TokenKind.IntegerLiteral or TokenKind.DecimalLiteral or TokenKind.HexLiteral:
                 return false;
             case SyntaxKind.NameExpression or SyntaxKind.NamePattern or SyntaxKind.WildcardPattern
                 or SyntaxKind.QualifiedNameExpression or SyntaxKind.CasePattern:

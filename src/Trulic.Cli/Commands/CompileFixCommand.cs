@@ -146,6 +146,14 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             systemSources[i] = subjects[i].Output;
             modules[i] = SourceModule.TryParse(subjects[i].Output, systemPaths[i]).Module!;
         }
+        // A decision written with `table` is a `match` (TRULIC2225).
+        var tables = systemSources.Select(RetiredTableSpelling.Rewrite).ToArray();
+        for (var i = 0; i < tables.Length; i++)
+        {
+            if (tables[i].Applied == 0) continue;
+            systemSources[i] = tables[i].Output;
+            modules[i] = SourceModule.TryParse(tables[i].Output, systemPaths[i]).Module!;
+        }
         var forallBindings = systemSources.Select(source => ForallBindingRewriter.Rewrite(source, modules)).ToArray();
         var qualifiers = QualifierSpellingRewriter.Rewrite(
             forallBindings.Select(result => result.Output!).ToList(), system.Config, systemPaths, system.Directory, projects);
@@ -205,7 +213,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         for (var i = 0; i < systemPaths.Count; i++)
             spellingByPath[systemPaths[i]] =
                 (rows[i].Output,
-                 layouts[i].Applied + subjects[i].Applied + forallBindings[i].Applied + qualifiers[i].Applied + imports[i].Applied + valueNames[i].Applied + members[i].Applied + letMatches[i].Applied + deadOutcomes[i].Applied
+                 layouts[i].Applied + subjects[i].Applied + tables[i].Applied + forallBindings[i].Applied + qualifiers[i].Applied + imports[i].Applied + valueNames[i].Applied + members[i].Applied + letMatches[i].Applied + deadOutcomes[i].Applied
                  + preconditions[i].Applied + rowLabels[i].Applied
                  + rows[i].Applied);
 

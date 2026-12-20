@@ -1626,7 +1626,7 @@ internal static partial class LandingProofGenerator
                 + " }",
             BoundConditional conditional =>
                 $"if ({Describe(conditional.Condition)}) {Describe(conditional.Then)} else {Describe(conditional.Else)}",
-            BoundTable table => $"table ({string.Join(", ", table.Inputs.Select(Describe))}) {{ … }}",
+            BoundTable table => $"match ({string.Join(", ", table.Inputs.Select(Describe))}) {{ … }}",
             BoundBlock { Form: BoundBlockForm.Block, Statements.Length: 0, Result: { } trailing } => $"{{ {Describe(trailing)} }}",
             BoundBlock { Form: BoundBlockForm.Block } => "{ … }",
             BoundBlock { Form: BoundBlockForm.Statement, Statements: [var only] } => Describe(only),

@@ -239,6 +239,8 @@
 | TRULIC2220 | RetiredIsComparison |
 | TRULIC2221 | RowTagClaim |
 | TRULIC2222 | IgnoredEntityField |
+| TRULIC2225 | RetiredTableKeyword |
+| TRULIC2226 | DecisionInputNotPath |
 | TRULIC2230 | DeclaredMethodCall |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)

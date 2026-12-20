@@ -360,7 +360,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 or DiagnosticCodes.DeclaredMethodCall or DiagnosticCodes.VariantsHolderSpelling or DiagnosticCodes.UndefinedSymbol
                 or DiagnosticCodes.UndefinedType or DiagnosticCodes.VerificationBeforeBody
                 or DiagnosticCodes.RowLeadingSubject or DiagnosticCodes.MissingCapabilityLabel or DiagnosticCodes.CapabilityLabelCaseMismatch
-                or DiagnosticCodes.RetiredIsComparison or DiagnosticCodes.RowTagClaim or DiagnosticCodes.IgnoredEntityField)).ToList();
+                or DiagnosticCodes.RetiredIsComparison or DiagnosticCodes.RowTagClaim or DiagnosticCodes.IgnoredEntityField
+                or DiagnosticCodes.RetiredTableKeyword)).ToList();
         if (candidates.Count == 0) yield break;
         var tree = snapshot.Tree;
         var offered = new HashSet<SourceFix>();
