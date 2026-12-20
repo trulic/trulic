@@ -277,6 +277,62 @@ public class ImportSpellingE2ETests
         Assert.True(comparison.Compared == 4 && comparison.Mismatches.Count == 0, comparison.Report);
     }
 
+    /// <summary>A row that expects the payload of an error it names through an import qualifier checks each field, in
+    /// both executors (#1982): a wrong field fails the row, alone or with the other field right. A <c>check … rejects</c>
+    /// clause that builds the error compiles.</summary>
+    [Theory]
+    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"x\", Note: \"real\"", false, VerificationState.Verified)]
+    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"zz\", Note: \"real\"", false, VerificationState.Failed)]
+    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"x\", Note: \"zz\"", false, VerificationState.Failed)]
+    [InlineData("import Hf.Lib", "Lib.Bad", "Code: \"zz\", Note: \"real\"", false, VerificationState.Failed)]
+    [InlineData("import Hf.Lib", "Hf.Lib.Bad", "Code: \"x\", Note: \"zz\"", false, VerificationState.Failed)]
+    [InlineData("import Hf.Lib", "Bad", "Code: \"zz\", Note: \"real\"", false, VerificationState.Failed)]
+    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"x\", Note: \"real\"", true, VerificationState.Verified)]
+    [InlineData("import Hf.Lib as L", "L.Bad", "Code: \"x\", Note: \"zz\"", true, VerificationState.Failed)]
+    public void AnImportedRejectionPayload_IsCheckedFieldByField_InBothExecutors(
+        string import, string error, string payload, bool check, VerificationState expected)
+    {
+        var rejection = check
+            ? $"  check code != \"x\" rejects {error}.Pair {{ Code: code, Note: \"real\" }}\n{{"
+            : $"{{\n  if (code == \"x\") {{\n    reject {error}.Pair {{ Code: code, Note: \"real\" }}\n  }}";
+        const string library = """
+            module Hf.Lib
+
+            error Bad {
+              Pair(Code: String, Note: String)
+            }
+            """;
+        var app = $$"""
+            module Hf.App
+
+            {{import}}
+
+            pure Check(code: String): Integer
+              rejects {{error}}.Pair
+            {{rejection}}
+              return 1
+
+              verify "imported" {
+                ("x") rejects {{error}}.Pair { {{payload}} }
+                ("y") == 1
+              }
+            }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(library), TrulicParser.Parse(app)]);
+        Assert.Empty(analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        var modules = analysis.Modules.ToList();
+        var paths = modules.Select(m => m.Name + ".trulic").ToArray();
+        var emitted = ExecutionStage.Run(modules, paths, null, VerificationPipeline.BuildReferences(), null, default);
+        Assert.Empty(emitted.Diagnostics);
+        Assert.Equal(
+            [(1, expected), (2, VerificationState.Verified)],
+            emitted.Results.OrderBy(row => row.Line).Select((row, i) => (i + 1, row.State)));
+        var evaluator = CoreEvaluator.Build(modules, paths, config: null);
+        var comparison = CoreEvaluatorParity.Compare(emitted.Results, emitted.BranchTables, evaluator,
+            CoreEvaluatorParity.Run(evaluator, filter: null, default));
+        Assert.True(comparison.Compared == 2 && comparison.Mismatches.Count == 0, comparison.Report);
+    }
+
     /// <summary>A type named <c>Variants</c> keeps its own reading, and an enum's holder stays an undefined name.</summary>
     [Fact]
     public void AVariantsThatTheAuthorNames_KeepsItsReading()
