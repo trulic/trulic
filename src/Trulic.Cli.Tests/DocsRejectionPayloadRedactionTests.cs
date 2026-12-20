@@ -228,6 +228,45 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
             (code: "PUB6660007") == 10
           }
         }
+        private pure Inner(code: String, n: Integer): Integer
+          rejects Bad.Leak
+        {
+          if (n == 0) {
+            reject Bad.Leak(code)
+          }
+          return 1
+        }
+
+        pure Shadow(token: @Secret String, code: String, n: Integer): Integer
+          rejects Bad.Leak
+        {
+          match token {
+            code => {
+              return Inner(code, n)
+            }
+          }
+
+          verify "arm name of a parameter" {
+            (token: "KEY6660025", code: "PUB6660008", n: 0) rejects Bad.Leak("KEY6660025")
+            (token: "KEY6660026", code: "PUB6660008", n: 1) == 1
+          }
+        }
+
+        pure LandShadow(token: @Secret String, code: String): Integer
+          rejects Size.Short
+        {
+          match token {
+            code => {
+              let t: Token = code
+              return t.Length
+            }
+          }
+
+          verify "landing of an arm name of a parameter" {
+            (token: "K64", code: "PUB6660009") rejects Size.Short("K64")
+            (token: "KEY6660027", code: "PUB6660009") == 10
+          }
+        }
         """;
 
     private static readonly string[] Protected =
@@ -235,6 +274,7 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
         "KEY6660001", "KEY6660002", "KEY6660004", "KEY6660006", "KEY6660007", "KEY6660008", "KEY6660011", "KEY6660013",
         "KEY6660014", "K61", "KEY6660015", "KEY6660016", "K62", "KEY6660017", "KEY6660018", "KEY6660019", "KEY6660020",
         "KEY6660021", "KEY6660022", "KEY6660023", "K63", "KEY6660024",
+        "KEY6660025", "KEY6660026", "K64", "KEY6660027",
     ];
 
     public DocsRejectionPayloadRedactionTests()
@@ -279,9 +319,11 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
                 "`token: [redacted]` rejects Size.Short([redacted]) _[verified]_",
                 "`(token: [redacted], code: \"x\", open: false)` rejects Bad.Leak([redacted]) _[verified]_",
                 "`(token: [redacted], code: \"PUB6660006\", open: false)` rejects Bad.Pair { Code: \"PUB6660006\", N: 2 } _[verified]_",
-                // The run does not yet check a rejection of a parameter type (#1983).
+                // An input that fails the checks of its parameter type gets no row credit; #1983 makes it an error at the input.
                 "`token: [redacted]` rejects Size.Short([redacted]) _[unverified]_",
                 "`code: \"PB7\"` rejects Size.Short(\"PB7\") _[unverified]_",
+                "`(token: [redacted], code: \"PUB6660008\", n: 0)` rejects Bad.Leak([redacted]) _[verified]_",
+                "`(token: [redacted], code: \"PUB6660009\")` rejects Size.Short([redacted]) _[verified]_",
             ],
             markdown.Split('\n')
                 .Where(line => line.StartsWith("  - ", StringComparison.Ordinal) && line.Contains("` rejects ", StringComparison.Ordinal))
@@ -309,7 +351,7 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
         {
             foreach (var value in Protected)
                 Assert.False(text.Contains(value, StringComparison.Ordinal), $"{name} shows {value}");
-            foreach (var value in new[] { "PUB6660001", "PUB6660002", "PUB6660003", "PUB6660004", "PUB6660005", "PUB6660006", "PB7" })
+            foreach (var value in new[] { "PUB6660001", "PUB6660002", "PUB6660003", "PUB6660004", "PUB6660005", "PUB6660006", "PB7", "PUB6660008", "PUB6660009" })
                 Assert.True(text.Contains(value, StringComparison.Ordinal), $"{name} hides the public {value}");
         }
     }

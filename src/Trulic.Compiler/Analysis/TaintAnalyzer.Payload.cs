@@ -241,11 +241,13 @@ public static partial class TaintAnalyzer
         return errors;
     }
 
-    /// <summary>Whether every name <paramref name="value"/> reads is bound in <paramref name="scope"/>.</summary>
+    /// <summary>Whether every name <paramref name="value"/> reads is a parameter bound in <paramref name="scope"/>.
+    /// A local or an arm name can have the name of a parameter.</summary>
     private static bool ReadsOnly(BoundExpr value, LocalScope scope) =>
         HirWalk.DescendantsAndSelf(value).All(node => node switch
         {
-            BoundReference reference => scope.IsBound(reference.Name),
+            BoundParameterReference parameter => scope.IsBound(parameter.Name),
+            BoundReference => false,
             BoundLambda or BoundIt => false,
             _ => true,
         });
