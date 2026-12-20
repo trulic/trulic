@@ -25,13 +25,16 @@ public static class RetiredRowForms
         return changes.Count == 0 ? (source, 0) : (TextChange.Apply(source, changes), changes.Count);
     }
 
-    internal static IEnumerable<Diagnostic> Analyze(ModuleSyntax module)
+    /// <param name="hides">Whether a page hides a written value; the diagnostics write such a value as the guide does.</param>
+    internal static IEnumerable<Diagnostic> Analyze(ModuleSyntax module, Func<SyntaxNode, bool>? hides = null)
     {
         foreach (var expected in Expectations(module))
         {
             var tree = expected.Node.Tree;
             var change = Comparison(expected);
-            var value = expected.EqualityValue is { } written ? SyntaxSpelling.Spell(written.Node) : null;
+            var value = expected.EqualityValue is not { } written ? null
+                : hides?.Invoke(written.Node) == true ? Docs.DocRedaction.Placeholder
+                : SyntaxSpelling.Spell(written.Node);
             if (expected.Tagged is { } tagged)
             {
                 // The fix keeps the value check: `is v tagged [...]` becomes `== v`, and another form loses the claim.

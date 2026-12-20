@@ -750,6 +750,136 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(0, declaration.GetProperty("Survivors").GetArrayLength());
     }
 
+    /// <summary>A private helper rejects with a protected constant. Its survivor keeps the safe input, the case of the
+    /// rejection and the blank draft, and the guide shows its row as it shows the same row written in a verify block.
+    /// A tag that a warm build adds or removes changes each copy, and the row that the author adds passes.</summary>
+    [Fact]
+    public void AProtectedRejectionPayload_StaysOutOfTheSuggestedRow_AcrossTagEdits()
+    {
+        Write("trulic.json", """{ "docs": { "formats": ["markdown", "json", "html"] } }""");
+        static string Source(string tag, string repair = "") => $$"""
+            module Probe.Mutant
+
+            tag Secret
+
+            error E { Leak(Code: String) }
+
+            {{tag}}
+            const Key: String = "KEY5550001"
+
+            private pure Direct(n: Integer): Integer
+              rejects E
+              check n > 0 rejects E.Leak(Key)
+            {
+              return n
+            }
+
+            pure Outer(n: Integer): Integer
+              rejects E
+            {
+              return Direct(n) + 1
+
+              verify "outer" {
+                (1) == 2{{repair}}
+                (-1) rejects E.Leak("KEY5550001")
+              }
+            }
+            """;
+        string[] Copies(string output) =>
+        [
+            .. Directory.EnumerateFiles(Path.Combine(_dir, "docs", "generated")).Append(Path.Combine(_dir, "cases.xml"))
+                .Append(Path.Combine(_dir, "cases.trx"))
+                .Where(file => File.ReadAllText(file).Contains("KEY5550001", StringComparison.Ordinal))
+                .Select(file => Path.GetFileName(file)).Order(StringComparer.Ordinal),
+            .. output.Contains("KEY5550001", StringComparison.Ordinal) ? ["console"] : Array.Empty<string>(),
+        ];
+
+        foreach (var tag in new[] { "@Secret", "", "@Secret" })
+        {
+            Write("Probe.trulic", Source(tag));
+            var (exit, output) = Compile("--report", "junit=cases.xml", "--report", "trx=cases.trx");
+            Assert.Equal(1, exit);
+            Assert.Equal("ERR TRULIC3017 Probe.trulic(12,9): Indistinguishable mutation variant of 'Probe.Mutant.Direct': "
+                + "`>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart (n = 0): add the row `(0) == ___` "
+                + "to a verify block of `Direct`, and state the result the rule requires.",
+                SurvivorDiagnostic(output, "Probe.Mutant.Direct"));
+            // The constant is public documentation once its tag is gone, so only the guide shows it then.
+            Assert.Equal(tag.Length > 0 ? [] : ["Probe.Mutant.md", "docs.json", "index.html"], Copies(output));
+            var rows = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(_dir, "docs", "generated", "docs.json")))!["evidence"]!["variants"]!
+                .AsArray().Select(variant => variant!["row"]?.GetValue<string>()).OfType<string>();
+            Assert.Equal([tag.Length > 0 ? "(0) rejects E.Leak([redacted])" : "(0) rejects E.Leak(\"KEY5550001\")"], rows);
+            // The editor drafts `(0) == ___` from the row the run recorded, so the constant stays out of the edit.
+            using var results = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
+            Assert.Equal(["(0) rejects E.Leak(\"KEY5550001\")"], results.RootElement.GetProperty("Declarations")
+                .GetProperty("Probe.Mutant.Direct").GetProperty("Survivors").EnumerateArray()
+                .Select(survivor => survivor.GetProperty("Row").GetString()));
+        }
+
+        Write("Probe.trulic", Source("@Secret", "\n    (0) rejects E.Leak(\"KEY5550001\")"));
+        var (repaired, repairedOutput) = Compile("--report", "junit=cases.xml", "--report", "trx=cases.trx");
+        Assert.True(repaired == 0, repairedOutput);
+        Assert.Equal([], Copies(repairedOutput));
+    }
+
+    /// <summary>The rejection that a variant raises hides each payload field the guide hides in a rejection of its
+    /// function, in the build output, the reports and the guide. The case stays.</summary>
+    [Theory]
+    [InlineData("@Secret")]
+    [InlineData("")]
+    public void TheRejectionOfAVariant_HidesAProtectedPayload(string tag)
+    {
+        Write("trulic.json", """{ "docs": { "formats": ["markdown", "json", "html"] } }""");
+        Write("Probe.trulic", $$"""
+            module Probe.Mutant
+
+            tag Secret
+
+            error E { Leak(Code: String) }
+
+            {{tag}}
+            const Key: String = "KEY5550001"
+
+            private pure Direct(n: Integer): Integer
+              rejects E
+              check n > 0 || n == -5 rejects E.Leak(Key)
+            {
+              return n
+            }
+
+            pure Outer(n: Integer): Integer
+              rejects E
+            {
+              return Direct(n) + 1
+
+              verify "outer" {
+                (1) == 2
+                (-1) rejects E.Leak("KEY5550001")
+              }
+            }
+            """);
+        var (exit, output) = Compile("--report", "junit=cases.xml", "--report", "trx=cases.trx");
+        Assert.Equal(1, exit);
+        var shown = tag.Length > 0 ? "E.Leak([redacted])" : "E.Leak(KEY5550001)";
+        Assert.Equal("ERR TRULIC3017 Probe.trulic(12,9): Indistinguishable mutation variant of 'Probe.Mutant.Direct': "
+            + "drop `|| n == -5` from its check — 2 oracle row(s) ran and passed. An input tells it apart (n = -5): add the row "
+            + "`(-5) == ___` to a verify block of `Direct`, and state the result the rule requires. "
+            + $"If the rule should reject that input with {shown}, delete the alternative instead.",
+            SurvivorDiagnostic(output, "Probe.Mutant.Direct", "drop `|| n == -5`"));
+        var displays = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(_dir, "docs", "generated", "docs.json")))!["evidence"]!["variants"]!
+            .AsArray().Select(variant => variant!["variantRejectionDisplay"]?.GetValue<string>()).OfType<string>();
+        Assert.Equal([shown], displays);
+        string[] copies =
+        [
+            .. Directory.EnumerateFiles(Path.Combine(_dir, "docs", "generated")).Append(Path.Combine(_dir, "cases.xml"))
+                .Append(Path.Combine(_dir, "cases.trx"))
+                .Where(file => File.ReadAllText(file).Contains("KEY5550001", StringComparison.Ordinal))
+                .Select(file => Path.GetFileName(file)).Order(StringComparer.Ordinal),
+            .. output.Contains("KEY5550001", StringComparison.Ordinal) ? ["console"] : Array.Empty<string>(),
+        ];
+        // A public constant is public documentation, so the hint and every copy name it.
+        Assert.Equal(tag.Length > 0 ? [] : ["Probe.Mutant.md", "README.md", "cases.trx", "cases.xml", "docs.json", "index.html", "console"], copies);
+    }
+
     [Fact]
     public void ACheckOperandDrop_RendersTheRemovalAndItsAliasRow()
     {

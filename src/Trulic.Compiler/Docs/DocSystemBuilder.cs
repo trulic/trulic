@@ -496,7 +496,7 @@ public static partial class DocSystemBuilder
     private static DocConstant Constant(ModuleScope scope, BoundConstDecl constant)
     {
         var symbol = new BoundDeclarationSymbol(scope.Name, constant.Name);
-        var hidden = scope.Context.Redaction.Results.Contains(symbol);
+        var hidden = scope.Context.Redaction.HidesDefinition(scope.Hir, constant);
         var fields = scope.Context.Redaction.Fields;
         var definition = hidden ? null : fields.Disclosed(constant.Value, scope.ProtectedArguments);
         // A value computed from a hidden part of the definition would disclose it.

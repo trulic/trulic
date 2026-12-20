@@ -42,9 +42,8 @@ internal static class DocRowDisclosure
         TaintAnalyzer.HiddenPayloadFields? events, TaintAnalyzer.HiddenPayloadFields? rejections,
         bool transitionRows, BoundModule hir, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields)
     {
-        var taggedRedacted = fields.CollectRedacted(row, ProtectedArguments(row, transitionRows, hir, redactingTagNames));
-        var shownRedacted = AddShownRedactions(row, taggedRedacted, redacted, result);
-        var payloadRedacted = AddPayloadRedactions(row.Expectation, events, rejections, hir.Analysis, shownRedacted);
+        var (taggedRedacted, shownRedacted, payloadRedacted) =
+            Hidden(row, redacted, result, events, rejections, transitionRows, hir, redactingTagNames, fields);
         DisclosedValue Disclosed(BoundExpr display, BoundExpr bound) =>
             new(shownRedacted is not null && (shownRedacted.Contains(display.Syntax) || shownRedacted.Contains(HirBinder.Unwrap(display).Syntax))
                 ? null
@@ -91,6 +90,18 @@ internal static class DocRowDisclosure
         {
             Law = bound.Law is { } law ? DisclosedExpr(law) : null,
         };
+    }
+
+    /// <summary>The values of <paramref name="row"/> that <see cref="Disclose"/> hides: <c>Tagged</c> by a tagged field
+    /// or a protected argument, <c>Shown</c> with the inputs and the result, and <c>All</c> with the payload fields.</summary>
+    public static (HashSet<SyntaxNode>? Tagged, HashSet<SyntaxNode>? Shown, HashSet<SyntaxNode>? All) Hidden(
+        BoundVerifyRow row, IReadOnlyCollection<int>? redacted, bool result,
+        TaintAnalyzer.HiddenPayloadFields? events, TaintAnalyzer.HiddenPayloadFields? rejections,
+        bool transitionRows, BoundModule hir, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields)
+    {
+        var tagged = fields.CollectRedacted(row, ProtectedArguments(row, transitionRows, hir, redactingTagNames));
+        var shown = AddShownRedactions(row, tagged, redacted, result);
+        return (tagged, shown, AddPayloadRedactions(row.Expectation, events, rejections, hir.Analysis, shown));
     }
 
     private static bool IsHidden(BoundExpr value, HashSet<SyntaxNode>? hidden) =>

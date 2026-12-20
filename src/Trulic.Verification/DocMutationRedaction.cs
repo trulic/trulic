@@ -6,6 +6,7 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Verification.Mutation;
+using Trulic.Verification.Smt;
 using Policy = Trulic.Verification.MutationDisclosurePolicy;
 
 namespace Trulic.Verification;
@@ -17,6 +18,7 @@ internal sealed class DocMutationRedaction
     private readonly Dictionary<string, HashSet<SyntaxNode>> _hiddenValues = new(StringComparer.Ordinal);
     private readonly HashSet<string> _secretSubjects = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BoundFunctionDecl> _functions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, BoundModule> _functionOwners = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), bool>> _edits =
         new(StringComparer.Ordinal);
 
@@ -29,8 +31,8 @@ internal sealed class DocMutationRedaction
             foreach (var declaration in module.Declarations)
             {
                 var subject = module.Name + "." + declaration.Name;
-                if (declaration is BoundFunctionDecl function)
-                    _functions.TryAdd(subject, function);
+                if (declaration is BoundFunctionDecl function && _functions.TryAdd(subject, function))
+                    _functionOwners[subject] = module;
                 var hidden = _redaction.HiddenValues(module, declaration);
                 if (hidden is not null)
                     _hiddenValues[subject] = hidden;
@@ -58,10 +60,12 @@ internal sealed class DocMutationRedaction
             CaughtBy = caught is { Length: > 0 } ? caught : null,
             Cause = Text(variant.Cause, statesInputs: true),
             Witness = Text(variant.Witness, statesInputs: true),
-            Row = Text(variant.Row, statesInputs: true),
+            Row = Text(variant.Row, statesInputs: true) is { } row && row != DocRedaction.Placeholder ? ShownRow(row, variant.Subject) : Text(variant.Row, statesInputs: true),
             ComparedInput = variant.ComparedInput?.Select(value =>
                 value with { Display = Text(value.Display, statesInputs: true)! }).ToArray(),
-            VariantRejectionDisplay = Text(variant.VariantRejectionDisplay, statesInputs: true),
+            VariantRejectionDisplay = Text(variant.VariantRejectionDisplay, statesInputs: true) is { } rejection && rejection != DocRedaction.Placeholder
+                ? ShownRejection(rejection, variant.Subject)
+                : Text(variant.VariantRejectionDisplay, statesInputs: true),
             Sampling = variant.Sampling is { } sampling
                 ? sampling with
                 {
@@ -73,12 +77,72 @@ internal sealed class DocMutationRedaction
         };
     }
 
-    private bool ShowsEdit(DocMutationVariant variant)
+    /// <summary><paramref name="row"/>, a row the run suggests for <paramref name="subject"/>, as a page shows the same
+    /// row written in a verify block of the subject (<see cref="DocRedaction.HiddenIn"/>).</summary>
+    private string ShownRow(string row, string subject)
     {
-        var module = _modules
-            .Where(candidate => variant.Subject.StartsWith(candidate.Name + ".", StringComparison.Ordinal))
+        if (_redaction.Results.IsEmpty && _redaction.Fields.IsEmpty)
+            return row;
+        if (_shownRows.TryGetValue((subject, row), out var known))
+            return known;
+        return _shownRows[(subject, row)] = Disclosed() ?? DocRedaction.Placeholder;
+
+        string? Disclosed()
+        {
+            if (ModuleOf(subject) is not { } module)
+                return null;
+            var name = subject[(module.Name.Length + 1)..];
+            var alias = !_functions.ContainsKey(subject);
+            if (ConjectureSampler.WithRow(module, name, alias, row) is not var (edited, label, _, _, start))
+                return null;
+            var bound = HirBinder.Bind([.. _modules.Select(other => ReferenceEquals(other, module) ? edited : other)]);
+            var owner = bound.First(candidate => ReferenceEquals(candidate.Syntax, edited));
+            BoundDecl? host = alias ? owner.Declaration<BoundTypeAliasDecl>(name) : owner.Declaration<BoundFunctionDecl>(name);
+            var verify = host switch
+            {
+                BoundFunctionDecl function => function.Verify,
+                BoundTypeAliasDecl type => type.Verify,
+                _ => [],
+            };
+            if (verify.FirstOrDefault(block => block.Name == label) is not { Rows: [var written] })
+                return null;
+            if (new DocRedaction(bound).HiddenIn(owner, host!, written) is not { Count: > 0 } hidden)
+                return row;
+            // Replace each outermost hidden value, from the last, so the earlier offsets hold.
+            var text = row;
+            foreach (var value in hidden.Where(node => node.Parent is not { } parent || !DocHiddenSource.Hides(hidden, parent))
+                         .OrderByDescending(node => node.Span.Start))
+            {
+                var at = value.Span.Start - start;
+                if (at < 0 || at + value.Span.Length > text.Length)
+                    return null;
+                text = text[..at] + DocRedaction.Placeholder + text[(at + value.Span.Length)..];
+            }
+            return text;
+        }
+    }
+
+    private readonly Dictionary<(string Subject, string Row), string> _shownRows = [];
+
+    /// <summary><paramref name="rejection"/>, the rejection a variant of <paramref name="subject"/> raised, with each
+    /// payload field hidden that a page hides in a rejection of the subject. The subject's own protected inputs
+    /// already hide the whole text, so the fields hidden here come from protected values the subject reads.</summary>
+    private string ShownRejection(string rejection, string subject) =>
+        _functions.TryGetValue(subject, out var function)
+            && _redaction.Results.HiddenPayload(function, protectedArguments: [], PayloadKind.Rejection) is { } hidden
+            ? Coverage.CallerRows.ShownRejection(
+                rejection, function.ChannelsIn(_functionOwners[subject].Analysis.RejectionDomains).Kinds, hidden)
+            : rejection;
+
+    private ParsedModule? ModuleOf(string subject) =>
+        _modules
+            .Where(candidate => subject.StartsWith(candidate.Name + ".", StringComparison.Ordinal))
             .OrderByDescending(candidate => candidate.Name.Length)
             .FirstOrDefault();
+
+    private bool ShowsEdit(DocMutationVariant variant)
+    {
+        var module = ModuleOf(variant.Subject);
         if (module is not null && EditsOf(module).TryGetValue((variant.Subject, variant.Op, variant.Edit, variant.Occurrence), out var shows))
             return shows;
         _functions.TryGetValue(variant.Subject, out var function);

@@ -167,3 +167,31 @@ argument follows the same protection as a rule when it calls a helper.
 - `@PII` without `redacts` stays visible. Example values are authored source; the
   governance docs state the stance — treat sample values as public
   documentation and never paste real data into them.
+
+## Text that writes source again (amendment 2026-12-20)
+
+In #1975 a failed build showed a protected value in the help of `TRULIC2067`,
+and the guide hid the same value in the row. A passing build showed one in the
+help of `TRULIC6006`, and a `TRULIC3017` survivor showed one in its suggested
+row. Each of these texts wrote the row again, but did not read the decision that
+hides the values of a row.
+
+The help of `TRULIC2067` and `TRULIC6006` and the messages of `TRULIC2220` and
+`TRULIC2221` write a row or a definition again. They now read that decision. Each
+shows `[redacted]` for each value that the guide hides, and it keeps the case,
+the field names, the labels and each public value. The build output, the reports,
+the guide and the editor show the same text. A fix still writes the source as
+the author wrote it. The guide binds a suggested row in a verify block of its
+function, so it hides the values that the same written row hides.
+
+We rejected two other designs:
+
+- Drop the whole help when a row holds a protected value. The author then loses
+  the case, the field names and the safe inputs.
+- Match the value text in the help. A renderer cannot recover the source of a
+  value from text alone.
+
+The decision assumes that a diagnostic can read the bound modules of its build.
+A diagnostic that the parser reports before the binder runs reads them after the
+binding. Other messages that quote a row, such as `TRULIC2188`, do not read the
+decision yet.

@@ -10840,11 +10840,18 @@ non-configurable policy:
   expected payload. In a payload the item keeps its path:
   `Bill.Token: != "…"` shows `Bill.Token: [redacted]`.
   The same rule applies to checks,
-  caller quotes, search and failed builds. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
+  caller quotes, search and failed builds. The help of `TRULIC2067` and
+  `TRULIC6006` and the messages of `TRULIC2220` and `TRULIC2221` write a row or a
+  definition again. They show `[redacted]` for each value that the guide hides
+  there, in the build output, the reports, the guide and the editor. Their fixes
+  keep the source. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
   A module constant follows the same rule, and so does a constant whose value
   reads a protected one ([§4.9](#49-module-constants)).
   The guide hides a mutation edit that quotes a protected value or could
-  disclose a protected result. Operators, modes and precisions stay visible.
+  disclose a protected result. A row that a survivor suggests shows each value
+  as the same row written in a verify block of its function shows it. The
+  rejection that the variant raises hides the payload fields that a rejection
+  of the function hides. Operators, modes and precisions stay visible.
   A `TRULIC3017` hint in the build output, the job summary and the editor hides
   the same text: it says that an input tells the variant apart, but names no
   input or row, and the editor offers no row. A decision that reads a protected

@@ -1330,4 +1330,140 @@ public sealed class FailedBuildDocsTests : IDisposable
         Assert.Equal("E.Wrong([redacted])", Expected(graph, 1));
         Assert.Equal("E.Wrong([redacted])", Expected(module["functions"]![0]!, 1));
     }
+
+    /// <summary>A help that writes a row or a definition again hides each value the guide hides there, in the build output
+    /// and in every page. The case, the field names and each public value stay, as a public row shows them all.</summary>
+    [Theory]
+    [InlineData("@Secret ")]
+    [InlineData("")]
+    public void QuotedRowHelp_HidesWhatTheGuideHides(string tag)
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Help.trulic"), $$"""
+            module Probe.Help
+
+            tag Secret
+
+            union Audit {
+                Stamped(Code: String, Count: Integer)
+            }
+
+            error Refusal {
+                Held(Code: String, Count: Integer)
+            }
+
+            {{tag}}const Key: String = "KEY7770003"
+            const Seed: Audit = Audit.Stamped("PRE" + Key, 3)
+
+            pure Save(token: {{tag}}String, n: Integer): Integer
+                rejects Refusal
+                check n > 0 rejects Refusal.Held { Code: token, Count: n }
+            {
+                emit Audit.Stamped { Code: token, Count: n }
+                return n
+
+                verify "save" {
+                    ("KEY7770001", 2) == 2 emits [Audit.Stamped("KEY7770001", 2)]
+                    ("KEY7770002", 0) rejects Refusal.Held("KEY7770002", 0)
+                }
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        // A positional rejection shows no field of its payload once one is protected, and a constant that reads a
+        // protected one shows no part of its definition (§9.6).
+        string[] helps = tag.Length > 0
+            ? ["write `Audit.Stamped { Code: [redacted], Count: [redacted] }`", "write `Audit.Stamped { Code: [redacted], Count: 2 }`",
+                "write `Refusal.Held { Code: [redacted], Count: [redacted] }`"]
+            : ["write `Audit.Stamped { Code: \"PRE\" + Key, Count: 3 }`", "write `Audit.Stamped { Code: \"KEY7770001\", Count: 2 }`",
+                "write `Refusal.Held { Code: \"KEY7770002\", Count: 0 }`"];
+        Assert.Equal(helps, output.ReplaceLineEndings("\n").Split('\n')
+            .Where(line => line.StartsWith("       write ", StringComparison.Ordinal)).Select(line => line.Trim()));
+        using var docs = JsonDocument.Parse(ReadGenerated(root, "docs.json"));
+        Assert.Equal([("TRULIC2067", 14, 21, helps[0]), ("TRULIC2067", 24, 39, helps[1]), ("TRULIC2067", 25, 35, helps[2])],
+            docs.RootElement.GetProperty("build").GetProperty("diagnostics").EnumerateArray().Select(d => (
+                d.GetProperty("code").GetString(), d.GetProperty("line").GetInt32(), d.GetProperty("column").GetInt32(),
+                d.GetProperty("help").GetString())));
+        Assert.Equal(tag.Length == 0, output.Contains("KEY777000", StringComparison.Ordinal));
+        foreach (var file in new[] { "README.md", "docs.json", "index.html" })
+            Assert.Equal(tag.Length == 0, ReadGenerated(root, file).Contains("KEY777000", StringComparison.Ordinal));
+    }
+
+    /// <summary>The label help of a row hides a protected input and keeps the public one, and <c>compile fix</c> names
+    /// the inputs without a change to their values.</summary>
+    [Theory]
+    [InlineData("@Secret ")]
+    [InlineData("")]
+    public void LabelHelp_HidesAProtectedInput_AndTheFixKeepsItsValue(string tag)
+    {
+        var root = NewRoot();
+        string Source(string row) => $$"""
+            module Probe.Inputs
+
+            tag Secret
+
+            pure Echo(token: {{tag}}String, code: String): String {
+                return token + code
+
+                verify "echo" { {{row}} == "KEY7770001o" }
+            }
+
+            """;
+        File.WriteAllText(Path.Combine(root, "Echo.trulic"), Source("(\"KEY7770001\", \"o\")"));
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.True(exit == 0, output);
+        Assert.Equal([tag.Length > 0 ? "write (token: [redacted], code: \"o\")" : "write (token: \"KEY7770001\", code: \"o\")"],
+            output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("       write ", StringComparison.Ordinal))
+                .Select(line => line.Trim()));
+        Assert.Contains("WRN TRULIC6006 Echo.trulic(8,22)", output, StringComparison.Ordinal);
+        Assert.Equal(tag.Length == 0, output.Contains("KEY7770001", StringComparison.Ordinal));
+
+        var (fixExit, fixOutput) = CliCommandHarness.RunIn<CompileFixCommand>(root, "fix");
+        Assert.True(fixExit == 0, fixOutput);
+        Assert.Equal(Source("(token: \"KEY7770001\", code: \"o\")"), File.ReadAllText(Path.Combine(root, "Echo.trulic")));
+        var (after, afterOutput) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.True(after == 0, afterOutput);
+        Assert.DoesNotContain("TRULIC6006", afterOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>A retired <c>is v</c> row quotes its expected value in the build output and the guide only where the
+    /// guide shows the value, and <c>compile fix</c> writes <c>==</c> before the same value.</summary>
+    [Theory]
+    [InlineData("@Secret ")]
+    [InlineData("")]
+    public void RetiredRowSpelling_HidesAProtectedResult_AndTheFixKeepsIt(string tag)
+    {
+        var root = NewRoot();
+        string Source(string expectation) => $$"""
+            module Probe.Retired
+
+            tag Secret
+
+            pure Echo(token: {{tag}}String): String {
+                return token
+
+                verify "echo" { ("KEY7770001") {{expectation}} "KEY7770001" }
+            }
+
+            """;
+        File.WriteAllText(Path.Combine(root, "Echo.trulic"), Source("is"));
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        var value = tag.Length > 0 ? "[redacted]" : "\"KEY7770001\"";
+        var message = $"`is {value}` is a retired spelling; write `== {value}`";
+        Assert.Contains($"ERR TRULIC2220 Echo.trulic(8,36): {message}", output, StringComparison.Ordinal);
+        using (var docs = JsonDocument.Parse(ReadGenerated(root, "docs.json")))
+            Assert.Equal([("TRULIC2220", message)], docs.RootElement.GetProperty("build").GetProperty("diagnostics").EnumerateArray()
+                .Select(d => (d.GetProperty("code").GetString(), d.GetProperty("message").GetString())));
+        Assert.Equal(tag.Length == 0, output.Contains("KEY7770001", StringComparison.Ordinal));
+        foreach (var file in new[] { "README.md", "docs.json", "index.html" })
+            Assert.Equal(tag.Length == 0, ReadGenerated(root, file).Contains("KEY7770001", StringComparison.Ordinal));
+
+        var (fixExit, fixOutput) = CliCommandHarness.RunIn<CompileFixCommand>(root, "fix");
+        Assert.True(fixExit == 0, fixOutput);
+        Assert.Equal(Source("=="), File.ReadAllText(Path.Combine(root, "Echo.trulic")));
+    }
 }
