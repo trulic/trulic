@@ -202,7 +202,8 @@ The VS Code extension provides language server support for `.trulic` files:
 - **Go-to-definition** — jump to shape, type, function, and module declarations
 - **Hover documentation** — a declaration's signature and doc comment, and for a function or alias with claims one status line counting its rows and claims by outcome; the module name shows the module's rationale
 - **Document symbols** — outline view of shapes, unions, functions, and tags
-- **Completions** — context-aware suggestions for keywords, types, and functions
+- **Completions** — suggestions for the unsaved text, with the values that fit the expected type first: in a call or a `verify` row, the parameters and the labels still open; after `rejects`, the declared errors; in a `match`, the cases that no arm covers yet
+- **Signature help** — the parameters of the call or `verify` row at the cursor, with the active parameter marked, also after a label in any order
 - **Semantic tokens** — rich syntax highlighting beyond TextMate grammar
 - **Format Document** — the layout of `trulic compile fix`, with the `formatting` settings of `trulic.json`, for the unsaved text of one document. It applies no fix and formats whole documents only. Format on save follows `editor.formatOnSave`; `"[trulic]": { "editor.formatOnSave": true }` turns it on for Trulic alone
 

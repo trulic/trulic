@@ -48,7 +48,7 @@ public class TypeUnionLspTests
     }
 
     [Fact]
-    public void AnArmHead_CompletesToTheSubjectsCases_TypeCasesByTheirPatternName()
+    public void AnArmHead_CompletesToTheRemainingCases_TypeCasesByTheirPatternName()
     {
         var (workspace, line, column) = Open("""
                 Card c => c.Number
@@ -58,8 +58,9 @@ public class TypeUnionLspTests
 
         var completions = CompletionProvider.GetCompletions(workspace, Uri, line, column);
 
+        // An earlier arm takes `Card`, so only the remaining cases are offered.
         Assert.Equal(
-            ["Card:Type", "List<Integer>:Type", "Cash:EnumMember"],
+            ["List<Integer>:Type", "Cash:EnumMember"],
             completions.Select(c => $"{c.Label}:{c.Kind}"));
         Assert.Equal("type case of Tender", completions[0].Detail);
     }
@@ -102,18 +103,37 @@ public class TypeUnionLspTests
         Assert.Equal(offered, completions.Any(c => c.Label == "List<Integer>"));
     }
 
+    /// <summary>An arm body completes as a value: it offers the value its own pattern binds, at the type of its case,
+    /// and no binder of a sibling arm, also while the body is not written yet (#1980).</summary>
+    [Theory]
+    [InlineData("    Card c => ‸c.Number\n    List<Integer> l => 0\n    Cash(a) => a", "c: Card, t: Tender")]
+    [InlineData("    Card c => ‸\n    List<Integer> l => 0\n    Cash(a) => a", "c: Card, t: Tender")]
+    [InlineData("    Card c => c.Number\n    List<Integer> l => ‸0\n    Cash(a) => a", "l: List<Integer>, t: Tender")]
+    [InlineData("    Card c => c.Number\n    List<Integer> l => 0\n    Cash k => ‸k.Amount", "k: Tender.Cash, t: Tender")]
+    public void AnArmBody_OffersTheValueItsOwnPatternBinds(string arms, string locals)
+    {
+        var (workspace, line, column) = Open(arms);
+
+        var completions = CompletionProvider.GetCompletions(workspace, Uri, line, column);
+
+        Assert.Equal(locals, string.Join(", ", completions
+            .Where(c => c.Kind == CompKind.Variable)
+            .Select(c => $"{c.Label}: {c.Detail}")
+            .Order(StringComparer.Ordinal)));
+        Assert.DoesNotContain(completions, c => c.Label is "List<Integer>" or "let");
+    }
+
     [Fact]
-    public void AnArmBody_IsNoArmHead_AndCompletesAsABody()
+    public void TheValueATypeCaseBinds_CompletesToTheFieldsOfItsCase()
     {
         var (workspace, line, column) = Open("""
-                Card c => ‸c.Number
+                Card c => c.‸Number
                 _ => 0
             """);
 
         var completions = CompletionProvider.GetCompletions(workspace, Uri, line, column);
 
-        Assert.DoesNotContain(completions, c => c.Label == "List<Integer>");
-        Assert.Contains(completions, c => c.Label == "let" && c.Kind == CompKind.Keyword);
+        Assert.Equal(["Number"], completions.Select(c => c.Label));
     }
 
     [Fact]

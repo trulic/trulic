@@ -961,8 +961,8 @@ internal sealed partial class CoreInterpreter
     }
 
     private bool? ComputedCondition(Held value, CoreBinaryOperator op, CoreExpr operand, Frame frame) =>
-        PatternNumericType(value.Type, frame.Analysis) is not null && Stripped(operand) is CoreBinary computed
-            ? Holds(ToRational(ScalarRead(value.Type, value.Value, frame.Analysis), operand)
-                .CompareTo(ToRational(Eval(computed, frame), operand)), op)
-            : null;
+        PatternNumericType(value.Type, frame.Analysis) is null
+            ? null
+            : Holds(ToRational(ScalarRead(value.Type, value.Value, frame.Analysis), operand)
+                .CompareTo(ToRational(ScalarValue(Stripped(operand), frame), operand)), op);
 }

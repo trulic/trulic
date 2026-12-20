@@ -836,12 +836,63 @@ public class TyperTests
     }
 
     [Theory]
+    [InlineData("Integer", "match w {\n    >= Limit => 1\n    _ => 0\n  }")]
+    [InlineData("Integer", "match w {\n    >= Test.Pattern.Limit => 1\n    _ => 0\n  }")]
+    [InlineData("Integer", "match w {\n    > (Limit - 1) => 1\n    < (-Limit) => 2\n    _ => 0\n  }")]
+    [InlineData("Integer", "match (w, w) {\n    (>= Limit, _) => 1\n    (_, _) => 0\n  }")]
+    [InlineData("Decimal", "match w {\n    >= Limit => 1\n    _ => 0\n  }")]
+    public void AModuleConstant_IsAPatternOperand(string subject, string decision)
+    {
+        Assert.Empty(Errors($$"""
+            module Test.Pattern
+
+            const Limit: Integer = 10
+
+            pure F(w: {{subject}}): Integer
+            {
+              return {{decision}}
+
+              verify "one" { (11) == 1 }
+            }
+            """));
+    }
+
+    [Theory]
+    [InlineData("Integer", "> Rate", 7, "`Rate` is `Decimal`, and this pattern compares a whole number")]
+    [InlineData("Integer", "> (-Rate)", 8, "`-Rate` is `Rational`, and this pattern compares a whole number")]
+    [InlineData("Decimal", "< (-Rate)", 8, "`-Rate` is `Rational`, and this pattern compares a `Decimal`")]
+    public void ANarrowingConstantOperand_IsToldToUseAGuard(string subject, string arm, int column, string lead)
+    {
+        var error = Assert.Single(Errors($$"""
+            module Test.Pattern
+
+            const Rate: Decimal = 1.5
+
+            pure F(w: {{subject}}): Integer
+            {
+              return match w {
+                {{arm}} => 1
+                _ => 0
+              }
+
+              verify "one" { (2) == 1 }
+            }
+            """));
+        Assert.Equal(
+            (DiagnosticCodes.LiteralPatternTypeMismatch, new SourceLocation(8, column), lead + ": compare in a guard (`_ when …`)"),
+            (error.Code, error.Location, error.Message));
+    }
+
+    [Theory]
     [InlineData("> limits.Heavy => 1", "limits.Heavy")]
     [InlineData("> cap => 1", "cap")]
+    [InlineData("> (Limit + cap) => 1", "cap")]
     public void APatternOperandThatIsNoConstant_IsRefused(string arm, string named)
     {
         var errors = Errors($$"""
             module Test.Pattern
+
+            const Limit: Integer = 1
 
             shape Limits {
               Heavy: Integer

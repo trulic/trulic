@@ -26,6 +26,15 @@ public class LspBenchmarks
 
         _workspace = new TrulicWorkspace();
         _workspace.OpenDocument("file:///bench.trulic", _mediumSource);
+
+        // A call the author is still typing: its parenthesis is open and the analysis has not read the text.
+        const string call = "\npure BenchCall(a: Integer, b: Boolean): Integer {\n  return BenchCall(a, ";
+        var typing = _mediumSource + call + "\n}\n";
+        _callLine = typing[..(_mediumSource.Length + call.Length)].Count(c => c == '\n') + 1;
+        _callColumn = call.Length - call.LastIndexOf('\n');
+        _typing = new TrulicWorkspace();
+        _typing.OpenDocument("file:///typing.trulic", _mediumSource, version: 1);
+        _typing.ReceiveText("file:///typing.trulic", typing, version: 2);
         _formatting = new TrulicDocumentFormattingHandler(_workspace);
         _formatRequest = new DocumentFormattingParams
         {
@@ -33,6 +42,10 @@ public class LspBenchmarks
             Options = new FormattingOptions { TabSize = 4, InsertSpaces = true },
         };
     }
+
+    private TrulicWorkspace _typing = null!;
+    private int _callLine;
+    private int _callColumn;
 
     private TrulicDocumentFormattingHandler _formatting = null!;
     private DocumentFormattingParams _formatRequest = null!;
@@ -83,6 +96,14 @@ public class LspBenchmarks
     {
         CompletionProvider.GetCompletions(_workspace, "file:///bench.trulic", 5, 10);
     }
+
+    [Benchmark(Description = "Completion in a call being typed (medium)")]
+    public object CompletionInACall() =>
+        CompletionProvider.GetCompletions(_typing, "file:///typing.trulic", _callLine, _callColumn);
+
+    [Benchmark(Description = "Signature help in a call being typed (medium)")]
+    public object? SignatureHelpInACall() =>
+        SignatureHelpProvider.GetSignatureHelp(_typing, "file:///typing.trulic", _callLine, _callColumn, CancellationToken.None);
 
     [Benchmark(Description = "HoverProvider.GetHover")]
     public void Hover()

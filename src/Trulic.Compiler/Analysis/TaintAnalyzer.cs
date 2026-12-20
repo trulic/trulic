@@ -1409,7 +1409,8 @@ public static partial class TaintAnalyzer
         private readonly Dictionary<BoundFunctionDecl, TaintContext> _contexts = new(SameSyntax.Instance);
         private readonly Dictionary<string, TaintContext> _modules = new(StringComparer.Ordinal);
         private readonly IReadOnlyCollection<string> _protectedTags;
-        private readonly Dictionary<BoundFunctionDecl, Dictionary<string, HashSet<string>>> _emitted = new(SameSyntax.Instance);
+        private readonly Dictionary<BoundFunctionDecl, Dictionary<string, HashSet<string>>>[] _payloads =
+            [new(SameSyntax.Instance), new(SameSyntax.Instance)];
 
         public ProtectedResults(IReadOnlyList<BoundModule> modules, IReadOnlyCollection<string> protectedTags, bool protectedFields)
         {
@@ -1619,15 +1620,28 @@ public static partial class TaintAnalyzer
         public bool HidesExpectation(BoundFunctionDecl? function, BoundVerifyRow row) =>
             Contains(function) || (Arguments(function, row) is { } hidden && DependsOn(function, hidden));
 
-        /// <summary>The payload fields of the events a row of <paramref name="function"/> expects that a page hides:
-        /// those an emit of the function fills from a protected value, or from an input the row protects.</summary>
-        public HiddenEventFields? HiddenEvents(BoundFunctionDecl? function, BoundVerifyRow row)
+        /// <summary>The payload fields of the values of <paramref name="kind"/> a row of <paramref name="function"/>
+        /// expects that a page hides: those the function fills from a protected value, or from an input the row
+        /// protects.</summary>
+        public HiddenPayloadFields? HiddenPayload(BoundFunctionDecl? function, BoundVerifyRow row, PayloadKind kind) =>
+            HiddenPayload(function, kind, () => Arguments(function, row));
+
+        /// <summary>The payload fields of the values of <paramref name="kind"/> a call of <paramref name="function"/>
+        /// produces that a page hides, when the call passes a protected value at each of
+        /// <paramref name="protectedArguments"/>; null means every argument.</summary>
+        public HiddenPayloadFields? HiddenPayload(
+            BoundFunctionDecl? function, IReadOnlyCollection<int>? protectedArguments, PayloadKind kind) =>
+            HiddenPayload(function, kind, () => protectedArguments, everyArgument: protectedArguments is null);
+
+        private HiddenPayloadFields? HiddenPayload(
+            BoundFunctionDecl? function, PayloadKind kind, Func<IReadOnlyCollection<int>?> protectedArguments, bool everyArgument = false)
         {
             if (function is null || !_contexts.TryGetValue(function, out var context))
                 return null;
-            if (!_emitted.TryGetValue(function, out var flow))
-                _emitted[function] = flow = EmittedPayload(function, context);
-            HashSet<int>? arguments = null;
+            var cache = _payloads[(int)kind];
+            if (!cache.TryGetValue(function, out var flow))
+                cache[function] = flow = PayloadFlow(function, context, kind);
+            IReadOnlyCollection<int>? arguments = null;
             var argumentsRead = false;
             var hidden = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in flow)
@@ -1642,8 +1656,8 @@ public static partial class TaintAnalyzer
                     if (!TryParseParamMarker(tag, out var index, out _))
                         continue;
                     if (!argumentsRead)
-                        (arguments, argumentsRead) = (Arguments(function, row), true);
-                    if (arguments?.Contains(index) == true)
+                        (arguments, argumentsRead) = (protectedArguments(), true);
+                    if (everyArgument || arguments?.Contains(index) == true)
                     {
                         hidden.Add(pair.Key);
                         break;
@@ -1652,7 +1666,7 @@ public static partial class TaintAnalyzer
             }
             return hidden.Count == 0
                 ? null
-                : new HiddenEventFields(hidden, new HashSet<string>(flow.Keys.Where(key => key != AnyEvent), StringComparer.Ordinal));
+                : new HiddenPayloadFields(hidden, new HashSet<string>(flow.Keys.Where(key => key != AnyPayload), StringComparer.Ordinal));
         }
 
         public bool DependsOn(BoundFunctionDecl? function, IReadOnlyCollection<int>? protectedArguments)

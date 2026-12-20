@@ -163,13 +163,15 @@ internal sealed class TrulicCompletionHandler : CompletionHandlerBase
         var uri = request.TextDocument.Uri.ToString();
         var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
 
-        var items = Handlers.CompletionProvider.GetCompletions(_workspace, uri, line, col);
+        var items = Handlers.CompletionProvider.GetCompletions(_workspace, uri, line, col, token);
 
         var lspItems = items.Select(i => new OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItem
         {
             Label = i.Label,
             Kind = CompletionItemKindMapper.Map(i.Kind),
             Detail = i.Detail,
+            InsertText = i.InsertText,
+            SortText = $"{i.Rank}{i.Label}",
         }).ToList();
 
         return Task.FromResult(new CompletionList(lspItems));

@@ -6784,6 +6784,11 @@ internal sealed partial class HirTyping
                         + "an alias converts to its base, never to another alias")
                     : null;
             }
+            if (numeric && numericSlot && _patternOperands.Contains(node))
+                return (DiagnosticCodes.LiteralPatternTypeMismatch,
+                    $"`{spelled}` is `{type.Name.Format()}`, and this pattern compares "
+                    + (held.Name == "Integer" ? "a whole number" : $"a `{slot.Name.Format()}`")
+                    + ": compare in a guard (`_ when …`)");
             return value.Name == "Decimal" && held.Name == "Integer"
                 ? (DiagnosticCodes.DivisionResultRequiresExactConversion,
                     $"`{spelled}` is `Decimal`, and this slot is `{slot.Name.Format()}`, a whole number; "
@@ -6964,6 +6969,7 @@ internal sealed partial class HirTyping
         private void Operand(SyntaxView operand, BoundType? subject)
         {
             var start = _holes.Count;
+            _patternOperands.Add(Unwrap(operand));
             Value(operand, _patternEnv, subject);
             if (NotConstant(operand) is not { } part)
                 return;
@@ -6979,6 +6985,8 @@ internal sealed partial class HirTyping
             static bool Beneath(SyntaxView holder, SyntaxView node) =>
                 SyntaxWalk.Children(holder).Any(child => child.Equals(node) || Beneath(child, node));
         }
+
+        private readonly HashSet<SyntaxView> _patternOperands = [];
 
         private void NotAConstant(SyntaxView part)
         {
@@ -7000,6 +7008,9 @@ internal sealed partial class HirTyping
                 BinaryPatternSyntax { Left: { } l, Right: { } r } => NotConstant(l) ?? NotConstant(r),
                 NameExpressionSyntax or QualifiedNameExpressionSyntax or NamePatternSyntax or CasePatternSyntax
                     when _typed.SymbolOf(current) is Symbol.Variant => null,
+                NameExpressionSyntax or QualifiedNameExpressionSyntax
+                    when _typed.SymbolOf(current) is Symbol.Declaration declaration
+                        && typer.ConstantNamed(declaration.Module, declaration.Name) is not null => null,
                 // A list is no constant; name the element that is not one either.
                 ListExpressionSyntax list => list.Elements.Select(NotConstant).FirstOrDefault(part => part is not null) ?? list,
                 ListPatternSyntax listPat => listPat.Elements.Select(NotConstant).FirstOrDefault(part => part is not null) ?? listPat,

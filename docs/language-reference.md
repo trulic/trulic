@@ -7850,7 +7850,7 @@ No rule over inferred candidates can accept the first and reject the second, and
 **Analysis of variant and predicate matches.** The build also applies §4.7.3. They report different domains and have different severities:
 
 - `TRULIC2077` (variant) reports a missing union case as a locked, non-overridable error.
-- `TRULIC2030` (predicate) derives numeric intervals over the host range. It warns only when a representable gap remains; `>= 0` beside `< 0` is total, while `> 0` beside `< 0` leaves zero. It defaults to a warning that strict teams can escalate per project:
+- `TRULIC2030` (predicate) derives numeric intervals over the host range. It warns only when a representable gap remains; `>= 0` beside `< 0` is total, while `> 0` beside `< 0` leaves zero. An arm whose bound is a module constant covers nothing here ([§4.9](#49-module-constants)). It defaults to a warning that strict teams can escalate per project:
 
 ```json
 // trulic.json — treat every incomplete predicate match as a build break
@@ -8190,7 +8190,15 @@ public, or `private const` when only its own module reads it. An import
 reaches a public constant by the rules for a function ([§2](#2-file-structure--modules)).
 Constants and functions share one namespace, so a constant cannot have the
 name of a function in the same module. A reader reads a member of a constant
-with a dot, as in `Standard.High` or `L.Standard.High`.
+with a dot, as in `Standard.High` or `L.Standard.High`. A comparison pattern
+compares with a numeric constant, as in `>= FreeShippingFrom` in a `match`
+arm or row ([§4.7.6](#476-predicate-patterns-in-match)). It compares the
+number itself, so a constant outside the subject's checked type is a boundary
+too. Arithmetic on the name takes parentheses, as in `> (Limit - 1)`. A sign
+makes a `Decimal` a `Rational`, so declare a negative `Decimal` threshold
+negative instead of writing `(-Limit)`. The check for a missing arm reads only
+literal bounds, so `< Limit` and then `>= Limit` warn `TRULIC2030`. Write the
+last arm as `_`; the proof checks the coverage of the arms either way.
 
 ```trulic emit
 module Docs.Constants
@@ -10769,16 +10777,25 @@ non-configurable policy:
   A rejection keeps its own field tags. A transition hides protected command
   arguments and writes to protected fields in `init` and `with`. A rejection
   or a transition result also hides each field that receives a protected
-  value. Other fields stay visible. An event that a row expects hides each
-  payload field that an emit of the function fills from a protected value,
-  directly, through a `let` or in a branch. The case, the other fields and a
-  case with no payload stay visible. When the guide hides a field of an
-  event, it also hides each expected field that no emit of the function
-  fills, such as a field of a case that the function does not emit. For
-  calls to functions that emit and for other `emit` positions, the guide
-  checks the whole function. If it receives or reads a protected value, or a
-  called function emits one, the guide hides every payload field of every
-  expected event.
+  value. Other fields stay visible. An event or a rejection that a row
+  expects hides each payload field that the function fills from a protected
+  value, directly, through a `let`, in a branch or in a `check … rejects`
+  clause. A rejection that a called function forwards follows the rule of
+  that function, with each argument in place of its parameter. A value that
+  lands at a type with checks can raise each error those checks name, so a
+  protected value there hides every payload field of those errors. A row
+  that expects such an error for a protected argument that fails the checks
+  of its parameter type hides the same fields. The case, the
+  other fields and a case with no payload stay visible. When the guide hides
+  a field of an event or a rejection, it also hides each expected field that
+  the function does not fill, such as a field of a case that the function
+  does not produce. For calls to functions that emit, for other `emit`
+  positions and for other calls that forward a rejection, the guide checks
+  the whole function. If it receives or reads a protected value, or a called
+  function puts one in its payload, the guide hides every payload field of
+  each expected event, or of each error that such a call raises. The
+  evidence of a private function hides the same fields in the rejection
+  that a run observed.
   The same rule applies to checks,
   caller quotes, search and failed builds. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).
   A module constant follows the same rule, and so does a constant whose value
