@@ -1,31 +1,14 @@
 ---
-status: accepted (numeric arithmetic and boundaries superseded by ADR-0044)
+status: accepted
 date: 2026-06-13
-amended: 2026-11-06
 ---
 
-# No IEEE 754 floating-point types in the language
+# ADR-0007. Exclude floating point from domain values
 
-Trulic's domain core uses Integer, Decimal and Rational. It admits no float,
-double, NaN, infinity or signed-zero domain semantics. The exact numeric contract
-is [ADR-0044](0044-exact-rational-arithmetic.md) and language reference §4.8.
+A proof over real numbers cannot account for floating-point rounding, infinities or the equality rules of NaN.
+A conversion from a host floating-point value to an exact number would hide where precision was lost.
 
-## Decision
-
-Generated boundary parsers reject float and double rather than converting them
-into apparently exact values. An adapter that starts with an approximate measurement
-must explicitly define its approximation before supplying an exact domain value.
-A supplied Decimal is preserved exactly; Trulic cannot recover information lost
-upstream. Plain JSON numeric tokens are scanned without a floating-point intermediate.
-
-Real-based verification cannot silently stand for IEEE 754 arithmetic. NaN equality,
-rounding and platform-dependent operations would require a different model and
-contract. Exact business quantities use Rational arithmetic, explicit quantization
-and bounded storage conversion. Domain aliases state the business restrictions.
-
-## Consequences
-
-The prior float/double coercion boundary and Decimal arithmetic/refusal statements
-are superseded by ADR-0044. Floating point remains excluded as a domain type.
-An extern capability may supply an explicitly modeled approximate calculation;
-its verification limits remain visible under ADR-0001.
+Require the host to choose how an approximate measurement becomes a domain input.
+Read JSON numbers without a floating-point intermediate.
+Keep [arithmetic and settlement](../language-reference.md#48-arithmetic-division-and-rounding) exact until the rule explicitly selects a representation ([ADR-0044](0044-exact-rational-arithmetic.md)).
+This costs an adapter for approximate inputs, but keeps that policy visible to the application.

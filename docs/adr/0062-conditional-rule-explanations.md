@@ -3,26 +3,16 @@ status: accepted
 date: 2026-12-17
 ---
 
-# ADR-0062. Explain both sides of a condition from the disclosed rule
+# ADR-0062. Derive both sides of a condition from the rule
 
-## Context
+A fee description can stay unchanged when an author replaces `>` with `>=`.
+A reader still needs to know which price applies at exactly 20.
 
-A reader of [#1816](https://github.com/trulic/trulic/issues/1816) needs to know which price applies at exactly 20.
-An author can change `>` to `>=` and leave the description unchanged.
-A tool must be able to answer the same question without an English parser.
+Keep the expression and the identities of both outcomes.
+Derive labels only from a disclosed comparison that identifies its parameter and literal, or from a Boolean test.
+A second parse of formatted text or a guess from a parameter name could invent a unit or contradict the rule.
+Keep an unsupported expression intact.
 
-## Decision
-
-Keep the exact condition and the identities of its outcomes.
-Record a comparison only when the compiler can identify the parameter and literal directly and the disclosure policy permits the condition.
-Normalize the parameter to the left. Treat a Boolean parameter and its negation as tests for true and false.
-
-Derive both English labels from that comparison. Keep them separate from the rule and its evidence.
-Use the parameter name as written. A name such as `weightKg` does not declare a unit.
-Keep an unsupported expression intact. A guess from an author comment or a second parse of formatted text could contradict the compiled rule.
-
-## Consequences
-
-The two labels assume that a Boolean has two values and that the supported numbers have a total order.
-Revisit the complement of each comparison before admitting a type with unordered or missing values.
-A tool can drop the language layer and still recover the decision. A reader can inspect the expression and follow each outcome to its own evidence.
+This assumes that the two labels cover all possibilities.
+For numbers that requires a total order. A type with missing or unordered values would require a new rule for the complement.
+The [guide](../language-reference.md#225-what-the-rendered-pages-add) keeps each explanation separate from the evidence behind it.

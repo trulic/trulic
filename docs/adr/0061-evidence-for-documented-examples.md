@@ -3,36 +3,17 @@ status: accepted
 date: 2026-12-17
 ---
 
-# ADR-0061. Evidence for individual examples
+# ADR-0061. Attach evidence to the exact example that ran
 
-Extends [ADR-0053](0053-domain-governance-explicit-restoration-and-living-docs.md) for [#1752](https://github.com/trulic/trulic/issues/1752).
+One failed example can make a whole block fail. A sibling can still pass.
+Two rules can share a label. A comment can move a row without a change to the [Logic Hash](../language-reference.md#67-logic-hash).
 
-## Context
+Match each result to the declaration, entry and position in the same revision of the verification inputs.
+Check each workspace member before combining its pages.
+If the revision is absent or ambiguous, withhold the evidence and keep the build verdict visible.
+A reusable proof alone cannot identify the current line.
 
-A block can fail when only one example fails. A reader who follows a citation needs the result of that example.
-The same title can occur in two declarations. A change to an expectation can leave the Logic Hash intact.
-A comment can move the source position of an assertion.
-
-## Decision
-
-Require the source digest of the verification inputs for evidence that depends on source positions.
-Withhold evidence if the digest differs or is absent. Keep the outcome of the current build visible.
-Check each workspace member before the workspace combines the pages.
-
-Use the qualified target, entry and source position to identify one concrete row within that revision.
-An absent or ambiguous answer cannot certify the row. A block result alone supports only the block.
-An independent example keeps its own result when the build fails.
-
-Separate the written expectation from the outcome of the subject call.
-A trace can include calls from the inputs, the subject and the expectation.
-If the trace cannot isolate one subject, report the execution outcome as unknown.
-Show a returned literal only if the disclosed rule and the recorded return agree.
-
-## Consequences
-
-The Logic Hash still supports reuse of verification work. The documentation requires the current source positions even when a previous proof remains valid.
-This assumes the verifier associates reused results with the current source before it supplies them.
-
-Copying diagnostic text into the documentation could expose protected values.
-The literal restriction leaves some results without a displayed value, including computed records.
-The assertion and its verdict remain available. Neither execution nor coverage alone establishes the assertion.
+A trace can contain calls from the inputs, the subject and the expectation.
+Report the subject's result only when the trace identifies it.
+A written expectation cannot establish what ran, and diagnostic text can contain protected values.
+These limits can leave a row with an assertion and verdict but no displayed return value.

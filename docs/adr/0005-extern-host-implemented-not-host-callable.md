@@ -1,145 +1,25 @@
 ---
 status: accepted
 date: 2026-05-31
-amended: 2026-10-22
 ---
 
-# Externs are host-implemented, not host-callable — and verified pure
+# ADR-0005. The library supplies an extern and controls who can call it
 
-> **Amendment 2026-10-22 (#922, #1046).** The purity gate checks *how* an
-> implementation computes, and verify vectors check *what* it returns on the
-> inputs they name. Neither states what the domain relies on for every other
-> input. An extern now records that in a `because "…"` clause after its
-> signature. A `public extern` without one warns `TRULIC3019`, and every stdlib
-> extern has one. The text is documentation of trust, not logic: it reaches the
-> doc artifact (`because`, schema 0.24), the trust report of every module that
-> reaches the extern, the hover and the `TRULIC3013` message, and it moves no
-> Logic Hash.
+An application that imports a domain primitive must get the same implementation that the library verified.
+If each host supplied its own body, the library's examples would say little about the application.
 
-[ADR-0001](0001-extern-restricted-to-extern-modules.md) restricts `extern` to
-dedicated extern modules and frames externs as *domain primitives*: conceptually
-pure (deterministic, no side effects, no ambient input) but inexpressible in
-Trulic source. It does not say **who** provides the body, how the body binds, or
-what keeps the trusted-pure contract honest. This ADR locks those decisions.
+The library bundles the C# body with its [extern module](../language-reference.md#extern-functions).
+A private implementation behind a generated wrapper lets the compiler check the signature.
+The wrapper checks returned values before Trulic uses them and reports unexpected faults separately from domain rejections.
+A bare `extern` keeps that wrapper internal. A `public extern` lets a host call it.
 
-## Decision
+## Limits of trust
 
-**The library that declares an extern ships its C# implementation.** Not the
-host. Earlier framing had the host supply extern bodies; that makes the stdlib
-unusable (every consumer would reimplement `Sha256`) and is incompatible with
-the source-as-canonical distribution model. The declaring library bundles the
-implementation in its own source tree; consumers `import` and call, and never
-see or write extern bodies.
+An ambient clock or a mutable global can change the answer to an identical call.
+The purity gate rejects prohibited operations. A project cannot relax that rule without weakening every caller's assumptions.
+[ADR-0058](0058-standalone-domain-library-boundary.md) covers the declarations that may share the library.
 
-**Binding is a partial class declared via an `impl "…"` clause.** An
-`extern module` names its host C# file(s) in source:
-
-```trulic
-extern module Standard.Security impl "Security.impl.cs"
-
-public extern Sha256(data: Bytes): Bytes
-```
-
-The compiler emits the wrapper as `public static partial class
-SecurityFunctions` with a partial-method *declaration* per extern (no body); the
-library author writes the matching partial body:
-
-```csharp
-public static partial class SecurityFunctions
-{
-    public static partial TrulicBytes Sha256(TrulicBytes data) =>
-        TrulicBytes.From(SHA256.HashData(data.AsSpan()));
-}
-```
-
-An implementation takes and returns the VALUE type, never a `byte[]`
-(ADR-0033). That is what closes the argument-mutation gap the purity gate does
-not check: an implementation holds no writable view of its input.
-
-The C# compiler enforces the match — an unimplemented partial is a compile
-error, so a missing body cannot ship silently. The `impl` path is resolved
-relative to the declaring `.trulic`; the verify pipeline compiles those files
-into its in-memory compilation so verifies that touch an extern run against the
-real implementation. A clause naming a missing file is `TRULIC3012`. The clause
-is meaningful only on an extern module (`TRULIC2041` otherwise).
-
-**Visibility is per-function, internal by default.** A bare `extern` maps to C#
-`internal` (library-internal); `public extern` maps to `public` (host-callable).
-Most library externs are implementation-detail helpers, so the unmarked common
-case is internal; authors opt into host-facing API surface deliberately. The
-host's only contact with an extern is *providing* its body, not *calling* it —
-host code orchestrates the domain through ordinary Trulic functions, which
-dispatch to externs internally.
-
-**The trusted-pure contract is enforced, not assumed — the purity gate.** A
-host C# body could call `File.ReadAllText`, `DateTime.Now`, `Console.WriteLine`,
-or read mutable static state, silently poisoning every verified function that
-transitively depends on it. The verify pipeline therefore purity-checks the
-ingested impl trees and rejects impurity as `TRULIC3011`. The model is a
-**symbol denylist within a closed assembly-allowlist**:
-
-- A curated `BannedSymbols.txt` (BannedApiAnalyzers format), embedded in
-  `Trulic.Verification` and versioned with the toolchain (extern authors cannot
-  weaken it), bans the impure BCL surface: filesystem, network, console,
-  ambient clock and locale, randomness, sync-over-async, reflection, interop. It
-  is matched at **symbol** level for the two mixed namespaces —
-  `System.Security.Cryptography` (the pure hashers stay usable; only the RNG
-  types are banned) and `System.IO` (in-memory streams stay; only filesystem
-  types are banned).
-- A small non-symbol complement flags what a symbol denylist cannot express.
-  It holds `unsafe`/pointer/`stackalloc`/`fixed`. It held **mutable static
-  fields**, which are static fields that are neither `const` nor `readonly`;
-  [ADR-0058](0058-standalone-domain-library-boundary.md) moves that
-  declaration-shape rule to `TRULIC4025`.
-  It also holds the **zone promotion** of a zone-less value to an instant.
-  The promotion takes the machine's offset. It is the only host-zone route a
-  denylist entry cannot name. The compiler inserts one spelling. The other
-  needs a bare `#ctor`, and that takes the legal two-argument form with it
-  (#795, ADR-0029).
-- The **closed reference set** the pipeline already imposes (`TPA +
-  Trulic.Runtime`) means a call into any third-party assembly does not resolve
-  at all — impurity cannot be laundered through a NuGet package, because the
-  package is not referenceable.
-
-`TRULIC3011` is a **soundness floor**: fixed `error` severity, **not**
-overridable via `trulic.json` (#194) — a severity knob would be suppression by
-another name, and under source-as-canonical it would ship to every consumer.
-There is no in-source suppression. The designed escape for genuine impurity is a
-**capability** (`Moment`, `CauseId` or `Collation`), not an extern.
-
-**An extern result is a host entry.** A host can return an unchecked record
-or alias. The wrapper runs the [entry walk](../language-reference.md#36-shapes-domain-records)
-inside its `try`. A failed check becomes the extern's `Unexpected` fault
-before the caller reads the value.
-
-## Boundaries
-
-- **Assembly boundary.** C# enforces `internal` access at the assembly
-  boundary. This assumes one Trulic library per C# assembly.
-- **Third-party dependencies.** The verification reference set excludes
-  third-party assemblies.
-- **SMT proof discharge is unchanged.** The encoder still cannot see through any
-  C# body, pure or not, so proof discharge across an extern still refuses
-  (#280). The purity gate only makes the *runtime-execution* verify path
-  trustworthy; the two are complementary layers.
-
-## Residual gaps (accepted for v1)
-
-- Mutating the *contents* of a `static readonly` reference (e.g. a
-  `static readonly byte[]` lookup table) is not flagged — escape/mutation
-  analysis is disproportionate, and constant lookup tables (crypto S-boxes) are
-  the common legitimate shape the `readonly` allowance exists to permit.
-  Mutating an ARGUMENT is a separate gap, and it is closed by the type rather
-  than by the gate (ADR-0033): a domain value grants no write.
-
-## Consequences
-
-- Codegen emits extern modules as `partial` wrapper classes with partial-method
-  declarations carrying per-function accessibility.
-- The stdlib ships pure-BCL companion impls for its retained externs; the
-  verify pipeline ingests and purity-checks them.
-- The doc artifact surfaces `module.implPaths` and per-extern `visibility`
-  (schema 0.7) so a contract's implementation binding and host-callability are
-  documented even though the body is not host-invocable.
-- `#306`'s `namespace_prefix` knob has no meaningful effect on internal
-  externs, so any extern-specific carve-out there can be dropped.
+These checks cannot establish the result of arbitrary C# for every input.
+For example, a read-only reference alone cannot prevent a change to the contents of an array.
+Examples check specific results. A `because` clause states what callers rely on beyond them.
+Keep that assumption visible in the [trust report](../language-reference.md#225-what-the-rendered-pages-add).

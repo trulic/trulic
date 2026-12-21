@@ -1,50 +1,16 @@
 ---
-status: accepted (the pattern bullet superseded in part by ADR-0040)
+status: accepted
 date: 2026-07-15
-amended: 2026-11-04
 ---
 
-# Variant construction and patterns: named-record required at two or more fields
+# ADR-0013. Name the fields of a multi-field variant
 
-> **Amendment 2026-10-24 (#1241).** [ADR-0040](0040-one-pattern-grammar-read-by-case.md)
-> reads every pattern by case. The arity rule below still governs construction
-> and a payload pattern. A field's pattern no longer always binds: a
-> lowercase name binds and a PascalCase name is a case, so `{ St: Draft }`
-> matches the case `Draft` and `{ St: s }` binds.
+An order identifier and a customer identifier can share a type.
+A positional constructor would accept them in reverse order. A positional pattern could make the same mistake on the way out.
 
-> **Amendment 2026-11-04 (#748).** Function verify rows can label parameters
-> with `name: value`. This syntax identifies call inputs; it does not construct
-> a variant. Multi-field variants continue to use the record form below.
+Require field names when a [variant](../language-reference.md#351-variant-construction-and-patterns-adr-0013) carries two or more fields.
+With one field there is no pair to swap, so the shorter form remains useful.
+The extra names matter especially in a rejection, where a caller needs to know which value exceeded which limit.
 
-A union/error variant with named payload fields could be constructed both
-positionally (`OrderSubmitted(order.Id, order.CustomerId, Moment)`) and as a
-named record (`OrderSubmitted { OrderId: …, CustomerId: …, At: … }`) — and the
-positional form compiles with two same-typed fields swapped, reintroducing the
-argument-order bug class that named fields exist to remove (#384).
-
-## Decision
-
-The permitted construction form is derived from the variant's payload arity:
-
-- **Zero or one payload field → positional** (`Pending`,
-  `InvalidZipCode("…")`). Nothing can be misordered; naming would be ceremony.
-- **Two or more payload fields → named-record required**
-  (`TooManyItems { Count: order.Items.length + 1, Max: 10 }`). Positional
-  construction is a diagnostic.
-- The same arity rule applies to **patterns**: destructuring a multi-field
-  variant in `match` binds by field name, closing the mirror-image swap bug.
-- Named form remains legal at any arity.
-
-The rule explains itself: *if the order could lie, you must name.* Reject
-sites pay the most ceremony (`rejects E.Kind { … }`), deliberately — that
-payload feeds structured error data and generated docs, where field names are
-the point. Construction (`{ Field: value }`), immutable update
-(`with { Field: value }`), and verification expectations
-(`is { Field: expectation }`, ADR-0012) now present one consistent
-fields-bind-by-colon surface.
-
-## Consequences
-
-- Variant construction does not accept C#-style named arguments
-  (`TooManyItems(count: x, max: 10)`). Function verify rows use labelled call
-  inputs, while variants use the record form.
+Use the same field syntax as a record. [ADR-0040](0040-one-pattern-grammar-read-by-case.md) explains how a pattern distinguishes a case from a new name.
+Labels on a function call serve a different purpose ([ADR-0083](0083-bind-call-arguments-by-name.md)).

@@ -3,109 +3,50 @@ status: accepted
 date: 2026-11-06
 ---
 
-# Exact Rational arithmetic and explicit bounded storage
+# ADR-0044. Keep fractional arithmetic exact until the rule chooses a grid
 
-Fractional business arithmetic must preserve the exact supplied value. Decimal
-storage cannot represent every quotient or product. Using host Decimal operators
-therefore allowed a computation to lose information before settlement.
+A share of an amount can have an exact value that no finite decimal represents.
+If division silently rounds to the storage type, the application loses information before it can apply its settlement policy.
+Rounding each share independently can also change the total.
 
-## Decision
+Use `Rational` for [fractional arithmetic](../language-reference.md#48-arithmetic-division-and-rounding).
+The operands determine the arithmetic. A destination cannot change earlier operations ([ADR-0008](0008-bounded-runtime-integers-unbounded-verification.md)).
+Represent equal fractions identically so that equality, order and hashing agree.
 
-The numeric contract is [language reference §4.8](../language-reference.md#48-arithmetic-division-and-rounding).
-`Rational` is an immutable canonical fraction backed by BigInteger. Its default
-is zero; equality, hashing and ordering use the value. It targets netstandard2.0.
-Integer-only arithmetic remains checked. Fractional arithmetic produces Rational
-independently of its destination. Fractional literals default to Rational; exact
-contextual literal capture does not choose arithmetic for a surrounding term.
+## Three separate decisions
 
-Quantization chooses a positive zero-origin grid and retains Rational, including
-`to 0`. Exact representation methods separately check Decimal or Integer storage.
-A grid point retains Rational even when its value does not change; removing the
-quantization can therefore change later arithmetic. Whole-number quantization
-has no redundant-operation refusal. A nominal domain checks meaning after those choices. WeightedSettlement separates
-its cent-grid Money domain from its explicit Decimal storage adapter. Its ordered
-remainder policy preserves the total rather than rounding each share independently.
+A rule can select a point on a grid, require a value to fit a storage type and check a business constraint.
+Each answers a different question.
+For example, a payment can fall on a cent boundary yet exceed the range of its ledger or the limit of an account.
 
-Generated parsers enforce the exact numeric host boundary in the
-[language reference §3.1.4](../language-reference.md#314-decimal-precision-scale-and-range).
-It also governs opaque generic fields and dictionary keys.
+Keep the result of quantization rational even for a whole-number grid.
+Otherwise a change in precision could also change the arithmetic of the next operation.
+Make bounded conversion explicit and exact.
+An arbitrary cap on fraction size would add an unstated business precondition.
 
-The SMT encoding uses Real as an overapproximation, not as a claim that every
-Real model inhabits Rational. Permitted universal absence follows from UNSAT.
-SAT evidence requires exact Rational inputs, refinements, path and outcome replay.
-Algebraic-only models grant neither positive witnesses nor concrete failures.
-Unsupported native quantified Real patterns refuse honestly. Decimal and Integer
-inputs retain their typed bounds and representation restrictions. Conversion and
-checked Integer operations retain definedness obligations. Strict alias gates
-require proof; samples cannot replace it.
+## What the solver can establish
 
-`rounded` encodes exactly. The encoder divides the value by the grid step and
-floors the result with `to_int`. Each mode then selects the floor or the next
-grid index from the remainder against one half, the sign, and, for HalfEven,
-the parity of the floor. Three shortcuts return the operand without this logic
-or a grid numeral: an Integer operand at `to N`, a declared Decimal input at
-`to N` with `N >= 28`, and a constant already on the grid. Random samples
-almost never meet a tie, so `RoundingTieGridTests` sends each decision point
-through Z3 and the run: a tie for a half mode, a grid point for a directed mode,
-for each sign, grid form and operand. Its shortcut cells use a grid past the
-numeral budget, so a lost shortcut becomes visible. A hand edit of each mode's
-rule turned that mode's cells red once (#1261); CI does not repeat that edit.
-An exact conversion of a rounded value keeps its definedness obligation: Z3
-proves it on a bounded domain, and on an unbounded domain Z3 gives an input
-outside the range, which the run confirms (ADR-0009, amendment 2026-11-09).
+The reals include every rational and also values no rational can represent.
+Absence of a counterexample over the larger domain suffices.
+A candidate witness in that domain requires exact inputs and a replay of the path and result.
+An irrational model alone establishes neither a defect nor the existence of a legal value.
+Rejecting all such proofs would lose useful evidence for variable allocations.
 
-There is no mathematical bit cap. Allocation, cancellation and solver budgets are
-operational failures; they grant no proof, rejection or successful sample. Finite
-sampling retains its bounds, provenance and loss. Mutants are retyped, and invalid
-variants remain separate from row kills. Changed toolchain assemblies invalidate
-proof/landing caches. Committed mutation counts are ratchet expectations, not current
-producer evidence. Reusing a verdict requires matching source, catalog and a complete
-live measurement under the current toolchain fingerprint; a cold or expired build
-remeasures. The editor exposes only current-producer measurements. The existing
-outcome cache keeps warm runs efficient.
-
-Check-edit equivalence compares predicates under earlier checks. Checked aliases
-use their shared evaluation parameters at the base type, preserving parent-domain
-restrictions without assuming the edited check. Unchanged rejecting bodies do not
-enter this comparison. Error-label edits still refuse; alias disproofs report exact
-inputs without offering a synthetic Boolean row as a constructor row.
-`MutationProofAndEquivalenceTests` covers numeric bases, parent aliases, grid fixed
-points, rational witnesses and irrational-only refusal.
-
-Pure classifications and mappings stay in dogfooded Trulic policies. Host JSON codecs inspect CLR numeric interfaces in C# so the netstandard2.0 bootstrap can reject newer host scalars without referencing their framework types or loading compiler policies into the host. BigInteger
-arithmetic and exact text scanning remain C# because the language lacks the required
-primitive arithmetic and scanning facilities. Z3 interop, CLR emission and I/O stay
-thin C# adapters at their existing owners.
-
-## Consequences and alternatives
-
-This supersedes the Decimal arithmetic/refusal portions of ADR-0002, ADR-0007,
-ADR-0009 and ADR-0042. ADR-0008's checked Integer rule remains. ADR-0038 retains
-one spelling per built-in; Rational adds a fractional value, not another Integer width.
-
-Implicit Decimal rounding was rejected because it loses information before the
-business policy can choose a grid. A Rational bit cap was rejected because it adds
-an unstated mathematical precondition. Treating every Real SAT model as Rational
-was rejected because irrational witnesses can invent inhabitants and failures.
-Rejecting every Rational proof was rejected because ordinary variable-weight
-allocation has a useful exact proof. The remaining solver incompleteness is visible.
-
-Existing computed Decimal slots must widen to Rational or request an explicit exact
-conversion after settlement. No compatibility cast restores the old rounding path.
-The reference, generated artifacts and corpus migrate with the implementation.
+Preserve bounds and representation requirements for each input.
+A check under examination cannot supply its own assumption, including when a mutation changes that check.
+For rounding, exact ties and the sign of the value matter. Random samples rarely reach a tie.
 
 ## Backend encoding resources
 
-The backend bounds decimal-grid numeral encoding at 1024 places, through
-`NumericEvidencePolicy.EncodesDecimalGrid`. This bounds power construction,
-decimal rendering and the numeral sent to the solver. It is an operational
-budget, not a mathematical value limit or a runtime arithmetic precondition.
-Already-on-grid Integer terms, declared Decimal inputs and exact constants need no such numeral. A conditional conversion tag alone supplies no input-domain guarantee.
-An exhausted encoding budget yields operational Unverified evidence, never a
-sampled success or a domain rejection.
+A decimal grid can require a large power of ten just to state the solver query.
+Limit that encoding to 1024 places.
+An operand already on the grid can avoid the numeral when its declared domain or exact value establishes that fact.
+A conversion on one branch alone gives no such guarantee.
 
-An implicit conversion of a stored List, Option or Map into checked alias
-elements requires an element proof. The current encoder declines this
-conversion with TRULIC3020. Construct each checked element before storing the container, proving its checks
-or handling its rejection. Existing checked containers and explicit element
-construction retain their ordinary rules.
+This budget limits proof work. It places no mathematical limit on a fraction.
+An exhausted budget grants no evidence and cannot become a domain rejection.
+See [numeric evidence](../language-reference.md#488-smt-evidence-and-operational-limits).
+
+An implicit conversion of stored container elements to checked aliases would need a proof for each element.
+Without that proof the [landing gate](0042-an-unproven-landing-does-not-build.md) must refuse the conversion.
+The author can construct and check each element before storage.

@@ -3,80 +3,27 @@ status: accepted
 date: 2026-10-22
 ---
 
-# Transitions on the state type, `never` claims, and a block-owned refusal
+# ADR-0039. Put transitions and refusals on the state they govern
 
-Issue #744 records the decision. This ADR records the parts that change the
-language contract in the first of its four pull requests. It supersedes the
-`forbidden` declaration, which no earlier ADR recorded: the language reference
-(§3.6.1) and ADR-0003's out-of-scope list described it. ADR-0003 keeps its
-reasoning; its pointer to the transition graph now reads as the `never` claims
-below. ADR-0053 extends item 3 and whole-value governance so that `init`
-controls creation for governed records and unions and any `with` edit outside
-the `transitions` block is refused.
+A single status can have a lifecycle without a record around it.
+A record can also have other fields that must change with the status.
+Put the [transitions](../language-reference.md#361-declarative-state-transitions-transitions-block) on the union itself or on the record that owns the state field.
+This keeps the allowed changes with the values they protect ([ADR-0053](0053-domain-governance-explicit-restoration-and-living-docs.md)).
 
-## Context
+## Who owns a refusal
 
-A host that owns a status column had to write a carrier shape to state the
-rules of its lifecycle. The shape held one field, the generated entry returned
-`Result<Self, E>`, and the host unwrapped the record to read the field back.
+A payment command can be unavailable in the current state even when every business check passes.
+Adding a synthetic case to the author's error type would change every exhaustive match over that error.
+The transitions block owns `NotAllowed`. It carries a domain rejection separately when an applicable rule refuses the command.
+The host can tell which happened without a new error declaration for every machine.
 
-A transition refused a state it listed no arrow from with a member that the
-compiler injected into the author's `error` union. When the block declared no
-`check … rejects`, the compiler synthesized a whole error type for that one
-member. The injected member was in every exhaustive `match` over the author's
-union, in the doc artifact and in the variant domain of every analyzer. The
-author never wrote it.
+## What the graph establishes
 
-The `forbidden` keyword carried two claims. A direct arrow that contradicted
-it was an error. A route of several arrows was a warning, which an author
-could leave in place.
+A missing direct arrow and the absence of any route are different claims.
+A rule that forbids a direct return to draft can still allow a return through review.
+Let the author state either `never` or `never ever` and treat a contradiction of either as an error.
+Report the route for an indirect contradiction.
 
-## Decision
-
-1. **The graph lives on the state type.** A `union` can declare a
-   `transitions { … }` block, and the whole union value is the state. A shape
-   or an entity keeps `transitions on Field`. The union block generates a
-   `{Union}Transitions` class with one entry per transition and
-   `IsTerminal(state)`.
-2. **One spelling per arrow.** `Name(params): From => To` is one arrow, and
-   `Name(params) { … }` holds several. A transition with no parameters has no
-   parentheses. `=> unchanged` accepts the command and keeps the state. An
-   empty `with { }` is refused. A source that binds a payload is reserved.
-3. **`init` is the entry.** A block declares `init State`, or uses `init` as
-   the source of creation arrows, and never both. The entry gives the diagram
-   its start node and reachability its root. Only a union can create its
-   state from nothing.
-4. **`never` and `never ever`.** `never A => B` claims that no arrow goes from
-   `A` to `B` (TRULIC2020). `never ever A => B` claims that no route goes from
-   `A` to `B` (TRULIC2026). Both are errors when false, and TRULIC2026 prints
-   the route. A `never` claim that holds while a route exists gets a hint
-   (TRULIC2162). Neither takes a guard or a payload pattern.
-5. **The refusal belongs to the block.** A generated entry returns
-   `Result<Self, TransitionRejection<State, E>>`. `NotAllowed(State, Command)`
-   is the refusal of a state the transition lists no arrow from.
-   `Rejected(E)` carries the member a `check … rejects` clause names. `E` is
-   the author's union, unchanged, or `NoRejection` when the block rejects
-   nothing. A verify row asserts the refusal as `rejects NotAllowed`.
-6. **Terminal states are inferred.** A final state is one the graph enters
-   and no arrow leaves. The dead-end heuristic (TRULIC2022) is retired.
-
-## Consequences
-
-- An author's `error` union has exactly the members the author declared. An
-  exhaustive `match` over it no longer has to cover a member that only a
-  transition produced.
-- A host reads a refusal by its kind: `IsNotAllowed`, or the author's error
-  through `RejectedError`. This is a breaking change for every host that
-  matched the injected member.
-- The doc artifact moves to version 0.25: the `never` array, `startStates`,
-  `finalStates` and a union's own `transitionGraph`.
-- The Mermaid diagram is a flowchart, because only a flowchart can style an
-  edge, so a `never` edge is red and dashed (#790).
-
-## Alternatives
-
-| Option | Outcome |
-| --- | --- |
-| Keep the injected member and add the union block | Rejected. The author's union keeps a member nobody declared, and the synthesized error type survives for blocks that reject nothing. |
-| Keep `forbidden` and make the route case an error | Rejected. One word still carries two claims, and the reader cannot tell which one the author meant. |
-| `stateDiagram-v2` with a label prefix for `never` edges | Rejected. Mermaid's state grammar has no edge style, and `linkStyle` adds states that do not exist (#790). |
+Infer terminal states from the graph.
+A state with no exit can be the intended end of a lifecycle.
+Only the domain can say which routes must be impossible.

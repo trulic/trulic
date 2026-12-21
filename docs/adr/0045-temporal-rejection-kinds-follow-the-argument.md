@@ -3,22 +3,15 @@ status: accepted
 date: 2026-12-01
 ---
 
-# Temporal rejection kinds follow the argument
+# ADR-0045. Let the argument determine possible time rejections
 
-`day.plus(CalendarDuration.Days(1))` and `local.at(Zone.Utc)` need no `rejects`
-clause or rejection row. This amends [ADR-0029](0029-replace-the-time-model-with-instant-and-zone.md).
+A shift by one calendar day cannot ask for a missing day of the month.
+UTC has no daylight-saving gap or overlap.
+A rejection contract that included those cases would oblige an author to demonstrate an impossible outcome ([ADR-0010](0010-witness-first-rejection-completeness.md)).
 
-The constructor rules in [§3.1](../language-reference.md#31-primitives) determine
-the kinds before verification. An immutable `let` preserves the decision.
-Parameters, fields and calls that return a value keep the built-in's channel.
-Named zones keep their channel across changes to the bundled zone data.
+Use the [constructor rules](../language-reference.md#31-primitives) to remove impossible cases before verification.
+An immutable local can preserve that information.
+A general parameter conveys less, and the rules of a named zone can change with the bundled data ([ADR-0029](0029-replace-the-time-model-with-instant-and-zone.md)).
 
-The emitted call uses the original built-in and reads its successful result.
-An unexpected rejection throws a defect. The compiler rejects a handling arm
-for a kind the call rules out. TRULIC3003 makes every dead contract member an
-error by default. Keeping a dead member would leave callers with an obligation
-they cannot meet.
-
-The solver runs after typing. Its inference cannot settle whether a call needs
-a clause for `dotnet build`. A separate policy member would require the author
-to choose a fallback for a case the constructor already rules out.
+A solver cannot decide the signature because the host build also needs it and runs no solver.
+A fallback chosen by the author would imply a business choice where the input already settles the question.

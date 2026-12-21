@@ -17,8 +17,10 @@ A boundary function that may read explicitly declared **capabilities** via a `us
 _Avoid_: impure function, effectful function.
 
 **Extern function**:
-A signature-only declaration of a **domain primitive** — conceptually pure but with a body that cannot be expressed in Trulic (e.g. cryptographic hash). Permitted only inside an `extern module`. Marked with `extern`. The body is **host-implemented but not host-callable**: the library that declares the extern bundles a C# implementation (bound by the module's `impl "…"` clause), and the verify pipeline **purity-checks** that implementation (TRULIC3011) so the trusted-pure contract is enforced, not merely assumed. A bare `extern` is library-`internal`; `public extern` exports a host-callable wrapper. See [ADR-0001](docs/adr/0001-extern-restricted-to-extern-modules.md) and [ADR-0005](docs/adr/0005-extern-host-implemented-not-host-callable.md).
-_Avoid_: FFI, intrinsic, native function. _Note_: an extern is host-**implemented**, not host-**invoked** — the host provides the body, the domain calls it.
+A domain primitive declared in an `extern module`. The declaring library supplies the private C# implementation.
+The generated wrapper is internal for a bare `extern`. A `public extern` makes that wrapper callable from the host.
+See [extern functions](docs/language-reference.md#extern-functions) and [ADR-0005](docs/adr/0005-extern-host-implemented-not-host-callable.md).
+_Avoid_: FFI, intrinsic, native function.
 
 **Module constant**:
 A named, typed value that a module declares with `const Name: Type = value`. The build computes it once from literals, other constants and pure functions, and refuses a cycle (TRULIC2210) or a value it cannot compute (TRULIC2211). See [§4.9](docs/language-reference.md#49-module-constants).
@@ -36,7 +38,7 @@ The verify-time check (ADR-0005, TRULIC3011) that an extern's host C# implementa
 _Avoid_: linter, style check.
 
 **Capability**:
-A named, host-supplied input passed implicitly to a contextual function — `Moment` (frozen now), `CauseId` (deterministic causality root), or `Collation` (linguistic text order). Capabilities are *parameters*, never globals or ambient context; at the host boundary they are required, non-nullable inputs (ADR-0011).
+A named input the host supplies to a contextual function or a transitions block — `Moment` (frozen now), `CauseId` (deterministic causality root), or `Collation` (linguistic text order). Capabilities are *parameters*, never globals or ambient context; at the host boundary they are required, non-nullable inputs (ADR-0011).
 _Avoid_: effect, side effect, dependency, service.
 
 **Explicit locale**:
@@ -143,7 +145,10 @@ The order in which a statement runs what it reaches: each operand and argument o
 _Avoid_: hoisting, early call.
 
 **Defect**:
-A programmer error surfaced at runtime by a **closed, named list** of partial operations: checked Integer overflow, division by zero, out-of-bounds list updates, and unrepresentable explicit numeric conversions (ADR-0044). Operational allocation, cancellation and budget failures are losses, never domain outcomes or successful evidence. A defect **throws** at runtime; it is never a domain outcome, never appears in a `rejects` contract, and is the author's responsibility to make unreachable. The proof tier does not ignore defects: a `Verified` quantified claim asserts the claim holds **and** no defect is reachable over the quantified domain (defect-freedom side-conditions). A defect Z3 reaches at an input where the run meets it fails the claim with that input; where defect-freedom otherwise cannot be discharged, the claim is **refused**, never silently passed (ADR-0009). The list is closed — new operations do not become defects without an ADR.
+A programmer error that causes a runtime exception outside the domain rejection contract.
+[§3.11](docs/language-reference.md#311-defects-vs-rejections-adr-0009) defines the closed set.
+A proof must rule out defects across its domain. A sample can expose a defect only on an input it tries.
+See [ADR-0009](docs/adr/0009-defects-throw-verified-means-defect-free.md).
 An emitted bounded-integer comparison with a literal outside the 64-bit `Integer` runtime range is `TRULIC2054` before it can reach the host compiler.
 _Avoid_: exception, panic, fault, error (reserve **rejection** for domain-level "no").
 
@@ -188,10 +193,14 @@ A row of a function's forall claim written `assert <condition>`: a `Boolean` tha
 _Avoid_: property row, predicate row.
 
 **Proven**:
-The badge of a forall claim Z3 discharged over the whole domain, defect-freedom included. Each assertion has a reachable input. The written filter must return a Boolean on every input the binding types admit ([§6.9.3](docs/language-reference.md#693-four-state-outcome)). The verification drivers can pass an index of proven claims to module VCs. No module VC asserts those claims ([ADR-0003](docs/adr/0003-whole-module-verification-conditions.md)). [#1260](https://github.com/trulic/trulic/issues/1260) decides whether a callee's proven claims become axioms.
+The badge of a forall claim that holds throughout its domain, including defect-freedom.
+Each assertion has a reachable input. The written filter must return a Boolean on every input the binding types admit.
+A [verified result](docs/language-reference.md#693-four-state-outcome) alone can also mean that a sample passed.
 
 **Sampled(N)**:
-The badge of a forall claim Z3 refused and each assertion passed on at least N samples. A completed sample that misses an assertion leaves the claim **Unverified** unless another case fails ([ADR-0065](docs/adr/0065-evidence-for-each-sampled-assertion.md)). Evidence, never proof: its refusal still warns (`TRULIC3006`). The sampler refuses inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead), and the claim is then **Refused**.
+The badge of a forall claim for which every assertion passed on at least N admitted samples after a proof refusal.
+A completed sample that misses an assertion leaves the claim **Unverified** unless another case fails.
+See [ADR-0065](docs/adr/0065-evidence-for-each-sampled-assertion.md).
 
 **Evidence** (of a decision outcome):
 What establishes that a decision outcome of a reported owner is exercised, strongest first (#1276): **by example** (an executed verify row took it), **by proof only** (a proven forall claim's domain reaches it), **sampled only** (a sampled claim's run took it), **unverified only** (an `Unverified` row, one whose run threw, took it: the report counts it, and it meets no obligation, #1281) and **dead** (Z3 proves no legal input reaches it). Source coverage credits each outcome with the strongest kind and reports the **mix**, the count per kind, never a bare percentage. A failed row also takes an outcome and meets no obligation; the docs keep both kinds ([ADR-0076](docs/adr/0076-lead-each-module-with-what-its-build-establishes.md)). See [docs/coverage.md](docs/coverage.md#what-a-proof-covers).
@@ -237,7 +246,7 @@ The verify rows entitled to judge a variant — those whose expression closure e
 _Avoid_: test suite, killing tests.
 
 **Core-IR evaluator**:
-The canonical interpreter of Trulic: it runs pure Trulic over the lowered Core IR with the runtime's value semantics, and gives a verify row the evidence the emitted C# gives. Conjecture sampling and the build's judgement of a constant landing (`TRULIC2173`) run on it too. A construct it does not run, host code, or a spent step or call-depth budget is a **refusal**: the caller runs compiled C# instead, and the refusal says nothing about the row. Mutation runs a variant of a pure scope on it once the scope's baseline rows give the emitted evidence on it. The editor's live mutation and live verification run the rows of a pure import closure on it too, so neither compiles anything. See [ADR-0049](docs/adr/0049-core-ir-evaluator.md).
+The canonical interpreter of Trulic: it runs pure Trulic over the lowered Core IR with the runtime's value semantics, and gives a verify row the evidence the emitted C# gives. Sampling after a proof refusal and the build's judgement of a constant landing (`TRULIC2173`) run on it too. A construct it does not run, host code, or a spent step or call-depth budget is a **refusal**: the caller runs compiled C# instead, and the refusal says nothing about the row. Mutation runs a variant of a pure scope on it once the scope's baseline rows give the emitted evidence on it. The editor's live mutation and live verification run the rows of a pure import closure on it too, so neither compiles anything. See [ADR-0049](docs/adr/0049-core-ir-evaluator.md).
 _Avoid_: interpreter (unqualified), simulator, schema (the retired mutant schemata).
 
 **Equivalent variant**:
@@ -318,7 +327,7 @@ _Avoid_: verification runner, test runner, spec runner.
 
 **Verification surface**:
 A place a verification result reaches a person. There are three: the LSP at edit time, `trulic compile` at gate time, and the test surface (Test Explorer, `dotnet test`, Rider) at development time. Only `trulic compile` runs every tier, so only it enforces. In the editor, the LSP runs rows-only live mutation in memory after idle edits and states that tier boundary on hover, while proof and equivalence mutation tiers remain build-only ([ADR-0046](docs/adr/0046-live-editor-mutation-evidence.md)). The test surface runs the `verify` tier and states the boundary rather than hiding it — a `verify … forall` claim appears there as an explicit skipped row. `dotnet build` is deliberately not a surface. See [ADR-0016](docs/adr/0016-verification-channels-not-dotnet-build.md) and [ADR-0025](docs/adr/0025-test-surface-on-microsoft-testing-platform.md).
-_Avoid_: channel (ADR-0016's original word — it counted two, and there are three), integration, reporter.
+_Avoid_: channel, integration, reporter.
 
 **`trulic compile`**:
 The build (#922): the one CLI command that analyzes the whole system, executes every verification through the verification runtime, runs the mutation step, renders the docs into `docs/generated` and writes the [CI reports](docs/getting-started.md#ci-reports) that `--report` requests. By default, `failed` and `unverified` stop the build. An optional refusal gives a warning. `verify.failOn` in `trulic.json` replaces that set (`[]` is the empty set; `sampled` may join it). Locked errors still stop the build, including [incomplete decisions](docs/language-reference.md#473-semantics--tooling-guarantees), an empty assertion domain and a confirmed defect in a forall claim ([§6.9.7](docs/language-reference.md#697-the-run-checks-z3s-answer)). A failed or unverified `verify` row prevents mutation analysis of its declaration and fails the build even with `[]` ([ADR-0067](docs/adr/0067-one-verification-standard.md)). The verdict names any states the build excluded. A failed claim still renders, with its badge, before the build exits 1 (#939). `trulic compile fix` applies the automatic fixes and the formatter. Replaces v0.1's `compile run` and the `compile check`, `verify`, `docs`, `emit`, `format` and `mutate` commands.
@@ -400,7 +409,9 @@ The LSP-side owner (`DriverPool` in `Trulic.Lsp`) of one incremental driver + ve
 _Avoid_: driver fleet, shard manager, partition (for the closure itself).
 
 **Live decoration**:
-The per-assertion UI state (`verified` / `failed` / `running` / `refused`) published by the LSP to the VSCode extension via the `trulic/liveDecorations` custom notification and rendered as an inline coloured dot plus a gutter column. Distinct from LSP diagnostics, which carry only failure squigglies and the Problems-panel rows. The two channels coexist by design; other LSP clients gracefully degrade to the standard primitives. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+The state the language server sends to the editor for an individual assertion.
+It distinguishes an unknown or pending result from a verified, failed, unverified or refused check.
+Standard diagnostics report problems separately. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
 _Avoid_: live indicator, inline marker, verify status icon.
 
 ## Flagged ambiguities
@@ -423,27 +434,7 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 **"CalendarDuration"** — the Trulic type that names a span of years, months and days. Interpret a span against a calendar. A `Duration` gives an exact count of ticks. Say *span* for a calendar span and *window* for an exact one. **`CalendarShiftFault`** is the error union a shift can reject with. Its one variant is **`NoSuchDayInMonth`**. Say *a day the shifted month does not have*. The argument can rule out the kind. See [ADR-0045](docs/adr/0045-temporal-rejection-kinds-follow-the-argument.md).
 
-ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794 landed the type set above: `Instant`, the zoneless label (spelled `LocalDateTime` since ADR-0038), and the literal spellings. `ZonedDate` is withdrawn. #795 landed `Zone`, `DayOfWeek`, `at.in(zone)` and the civil components. #797 landed the conversion up — `local.at(zone)`, its two total alternatives `.atEarlier`/`.atLater`, and `DaylightSavingFault`. #798 landed `CalendarDuration`, its three constructors, and the shift members `.plus` / `.plusClamping` / `.calendarDurationUntil` on both zoneless labels.
-
-## Example dialogue
-
-> **Maintainer A:** The new `Refund` transition on `Order` rejects with `RefundError.AlreadyShipped`, but I don't see that variant declared on the function. Build is going to fail.
->
-> **Maintainer B:** Right — the closed rejection set. Either declare it in the contract or remove the `reject` statement.
->
-> **A:** I'll add it. While I'm there — does this need to be `contextual`? It reads the current `Moment` to stamp `RefundedAt`.
->
-> **B:** Yes. Declare `using [Moment]` on the transition. Keep the surrounding function `pure` if you can — only the transition needs the capability.
->
-> **A:** And we have a `never ever Shipped => Draft` already. The new `Refund` arrow goes `Shipped => Refunded`, so that's fine.
->
-> **B:** Check the routes too — if anything goes `Refunded => Draft`, the claim fails with `TRULIC2026` and prints the route. Also, add a `because` on the claim — auditors read those.
->
-> **A:** Verify block — one happy path is enough? There's one `if`.
->
-> **B:** Enough rows to take both its sides, or `TRULIC3005` names the one you missed. The [contract evidence rule](docs/language-reference.md#661-contract-verification-obligations) tells you which rejections need a row here. Exact entitlement and grid settlement can be proven with `forall`. A proof still owes definedness, domain landings and valid Rational evidence. A worked verify example pins the policy.
->
-> **A:** Got it. I'll tag `RefundedAmount` `@PII` too — it propagates into the `CustomerLedger` read model.
+See [the time model](docs/language-reference.md#31-primitives) for the supported conversions and [ADR-0029](docs/adr/0029-replace-the-time-model-with-instant-and-zone.md) for their rationale.
 
 ### Rational, quantization and storage
 

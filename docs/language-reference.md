@@ -518,13 +518,9 @@ The following capabilities can be declared:
 
 The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause and a verify-row capability label use the exact declared spelling (`Moment:`, not `moment:`). An explicit capability always needs its label ([§6.1.2](#612-the-it-subject-adr-0012)). No Trulic value has the type `Collation`, so a `Collation` slot takes a literal locale text (`"sv-SE"`), or a `?:` or `match` whose every result is one, and nothing else: a number, a computed `String` such as `"e" + "n"`, or a name bound to a text is `TRULIC2115`, at the leading inputs and in an `it(…)` alike.
 
-Capabilities are:
-
-- Not globals or ambient context
-- Only accessible inside contextual functions
-- Must be explicitly declared per function
-
-Only a `contextual` function declares capabilities, because only its capabilities become parameters of the generated method. A `pure` function with a capability in its `using [...]` clause is refused with `TRULIC2008`; declare it `contextual`, or delete the clause. An `extern` takes no `using` clause at all ([§4.1](#extern-functions)). A clause names each capability once: `using [Moment, CauseId, Moment]` is `TRULIC2008` as well, on a function and on a `transitions` block alike. An empty `using []` declares nothing on any function kind, and `trulic compile fix` deletes it.
+The host supplies capabilities explicitly. A `contextual` function or a [transitions block](#361-declarative-state-transitions-transitions-block) declares the capabilities it needs with `using [...]`.
+A `pure` function cannot declare a capability (`TRULIC2008`). An [extern](#extern-functions) takes no `using` clause.
+A repeated capability in the same clause also gives `TRULIC2008`. An empty `using []` declares nothing and `trulic compile fix` removes it.
 
 ### Handling Contextual Logic in Verifications
 
@@ -1823,15 +1819,10 @@ of ONE of those names. Everything else over them is `TRULIC2107`:
 - A `Date` against a `Time`, or either against a `Duration`, is refused: they
   share no scale.
 
-`LocalDateTime + Duration` is refused for the same reason, and this is where the sort
-table in ADR-0029 has to be read carefully. Its `Duration` row promises that
-**timeline** arithmetic discharges, and a `LocalDateTime` is not on the timeline —
-#831 took it off, because converting a host `System.DateTime` to a
-`DateTimeOffset` reads `TimeZoneInfo.Local`. So the refusal is right and the
-promise is not broken; the ADR now says which tier each column of that table
-speaks for. Ordering over two `LocalDateTime` values is accepted here and still
-refuses one tier down, at the proof tier, where the name carries an
-uninterpreted sort.
+`LocalDateTime + Duration` is invalid because a civil label has no position on the timeline.
+A host conversion that supplies the machine zone could give a different instant on another machine.
+Two `LocalDateTime` values support ordering at runtime. The [proof tier](#692-discharge) treats them as opaque and declines that comparison.
+See [ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md).
 
 A string literal on either side of a comparison reads as the other operand's
 type. So `window >= "180.00:00:00"` states one `Duration` against another. A
@@ -5284,7 +5275,7 @@ rejection: the function rejects with it when its `rejects` clause carries it,
 and otherwise the landing throws `AliasValidationException`, as a host
 construction does.
 
-Defects are prevented by construction rather than caught:
+The compiler rejects some unsafe operations. Others throw at runtime.
 
 - Integer-only arithmetic is `checked`, so overflow **throws** rather than
   wrapping silently. Fractional arithmetic returns Rational; bounded storage
@@ -5296,8 +5287,8 @@ Defects are prevented by construction rather than caught:
   is the compile error `TRULIC2053` (§4.8.3), so division by zero cannot reach
   runtime.
 
-`Verified` proofs additionally assert defect-freedom over the quantified domain
-(§6.9): a proof of an arithmetic law also proves the arithmetic never overflows.
+A [proven universal claim](#693-four-state-outcome) establishes defect-freedom over its domain.
+For example, a proof of an arithmetic law also rules out overflow on those inputs.
 
 **Note**: See section 3.9 for comprehensive details on `Result<T, E>` as part of the generic type system.
 
@@ -6598,9 +6589,10 @@ error EncodingError {
 
 The compiler emits the wrapper as a `public static partial class` with a renamed partial implementation method per extern (for example `Sha256__Impl`) plus a generated wrapper `Sha256(...)`. The wrapper is always surrounded by `try/catch`, so **no exception may escape the extern boundary**: even an implementation bug is converted into a domain-visible `Result.Error`. A clause naming a missing file is `TRULIC3012`; the clause is rejected on a non-extern module with `TRULIC2041`.
 
-**Visibility — host-implemented, not host-callable.** A bare `extern` is library-`internal`; `public extern` exports a host-callable wrapper. The host's job is to *implement* a primitive the domain depends on, not to *call* it — host code drives the domain through ordinary Trulic functions, which dispatch to externs internally. Most externs are internal helpers, so `public` is the deliberate opt-in.
+**Visibility.** The library supplies the private implementation. A bare `extern` gives the wrapper internal visibility.
+A `public extern` exports the wrapper so a host can call it directly.
 
-**Conceptual purity is enforced, not assumed.** An extern function must behave as if it were pure: same inputs, same outputs, no observable side effects, no ambient state (time, randomness, identifiers, locale, the network). The verify pipeline **purity-checks** the bound implementation and rejects impure constructs — banned BCL APIs, `unsafe` blocks, pointers — as `TRULIC3011`, a non-suppressible soundness floor. The implementation file may declare only its module's functions class with private static methods, constants, and get-only properties; anything else, including mutable static state, fails as `TRULIC4025` ([ADR-0058](adr/0058-standalone-domain-library-boundary.md)). Nondeterminism is the job of **capabilities** (`Moment`, `CauseId`) on contextual functions, never an extern. See [ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md).
+**Conceptual purity is enforced, not assumed.** An extern function must behave as if it were pure: same inputs, same outputs, no observable side effects, no ambient state (time, randomness, identifiers, locale, the network). The verify pipeline **purity-checks** the bound implementation and rejects impure constructs — banned BCL APIs, `unsafe` blocks, pointers — as `TRULIC3011`, a non-suppressible soundness floor. The implementation file may declare only its module's functions class with private static methods, constants, and get-only properties; anything else, including mutable static state, fails as `TRULIC4025` ([ADR-0058](adr/0058-standalone-domain-library-boundary.md)). A rule that depends on a host input such as the current time must declare a [capability](#21-function-kinds-and-capabilities). See [ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md).
 
 **Clauses and body.** Extern functions have no Trulic body and cannot carry `rejects`, `using`, or `emits` clauses in source. Instead, every extern has an **implicit rejection**:
 
@@ -8898,7 +8890,7 @@ default is a different input. Distinct inputs (`it(b, a)`) and nested calls
 ### 6.1.3 Rejection Expectations
 
 A function, transition, or row-of-facts `rejects` row asserts that the call
-rejects with the member the row names. Four spellings name a member, and each is compared.
+rejects with the member the row names. The row can also check fields of the payload.
 Alias construction rejections follow [§6.1.4](#614-alias-construction-verification).
 
 | Spelling | Example | What the row asserts |
@@ -8990,9 +8982,7 @@ rejection channel. Analysis refuses these rows:
 | A payload value at a governed scalar slot the same rule refuses for a construction | **TRULIC2115** |
 | A row whose subject declares no rejection channel | **TRULIC2007** |
 
-Four spellings name a member (the table at the top of this section). A FIFTH
-shape parses and names none of them: a member applied twice. It states two
-payloads for one member, so it is refused rather than resolved to either.
+Applying a member twice would specify two payloads for one rejection. The compiler rejects that form.
 
 A member of ANOTHER visible error type is a claim the call can never meet
 rather than a malformed program, so it compiles and the row reports `Failed`,
@@ -9801,7 +9791,7 @@ After a proof refusal, a completed sample that misses an assertion gives `unveri
 
 Real UNSAT can establish permitted universal claims over Rational. A SAT answer needs complete exact Rational inputs and validation of refinements, path and observed outcome. Algebraic-only models provide no Rational witness. Unsupported Real quantifiers refuse honestly. Operational allocation, cancellation and solver failures grant no proof or domain outcome. The same evidence admission applies to inhabitation, alias landing, coverage, reachability, invariants, rejections and mutation comparisons.
 
-The time types encode as whole numbers, so timeline arithmetic discharges (ADR-0029). A time LITERAL encodes to the whole number its unit gives, read by the runtime's own boundary parser, so a `where` clause can state a concrete bound. The literal carries no type of its own, so the count comes from the position — a parameter slot, a sibling operand, a call argument, or a declared return. A text the literal rule refuses (§3.3) reaches no count and the claim is refused; a literal of a name off the `Int` rows below reaches none either.
+The proof tier uses whole numbers for the time types marked `Int` below (ADR-0029). A time LITERAL encodes to the whole number its unit gives, read by the runtime's own boundary parser, so a `where` clause can state a concrete bound. The literal carries no type of its own, so the count comes from the position — a parameter slot, a sibling operand, a call argument, or a declared return. A text the literal rule refuses (§3.3) reaches no count and the claim is refused; a literal of a name off the `Int` rows below reaches none either.
 
 Reading a civil COMPONENT off a time value refuses: `.Year`, `.Month`, `.Day`, `.DayOfWeek`, `.DayOfYear`, `.StartOfMonth`, `.EndOfMonth`, `.DaysInMonth`, `.Hour`, `.Minute`, `.Second`, `LocalDateTime.Date`, `LocalDateTime.Time`, `.StartOfDay` — every zero-argument member of the temporal table in §3.1. Civil conversion is not linear integer arithmetic, so no term over the count the value encodes as gives the component. `daysUntil` is a difference rather than a component and still discharges. A shape's own declared field of the same name is unaffected: the refusal is keyed on the receiver's declared type, not on the member's name.
 
@@ -9863,8 +9853,9 @@ The project can change diagnostic severities in `trulic.json` except for locked 
 
 `trulic compile` defaults to one concurrent SMT worker per available processor.
 Set `verify.maxParallelSmt` to a positive integer in `trulic.json` to override
-the limit. The editor keeps a separate conservative default; see
-[ADR-0004](adr/0004-live-verification-lsp-integration.md#worker-pool--min8-processorcount---1-configurable-single-pool).
+the limit. The editor defaults to one fewer worker than the available processor count,
+with a minimum of one and a maximum of eight.
+[ADR-0004](adr/0004-live-verification-lsp-integration.md#worker-pool) explains why the editor reserves capacity for edits.
 
 For eligible ground linear, boolean, exact-`Decimal`, and bounded uninterpreted-function queries, the verification runtime discharges in-process through a pure-C# internal SMT solver and falls back to Z3 child-process workers for all other queries, tracked unsat cores, optimization, and proof artifacts ([ADR-0047](adr/0047-internal-smt-solver-and-z3-cross-check.md)). Every internal `SAT` model is self-validated against the original assertions, and `TRULIC_SMT_SOLVER=cross-check` verifies internal solver verdicts directly against Z3 (run in unit tests on every PR and across the verification suite and dogfood gate in `main` CI). This fast path does not change the four-state verdicts, refusal boundary, or the runtime check in §6.9.7.
 
@@ -9890,9 +9881,9 @@ The toolchain reports only assumptions that the encoder encoded. The result,
 proof cache, LSP Problems panel, and generated Markdown
 and JSON documentation carry the same evidence.
 
-**`Verified` means defect-free (ADR-0009).** A quantified `Verified` claim
-asserts the law holds *and* that no defect (overflow, division by zero,
-out-of-bounds list updates — §3.11) is reachable anywhere in the quantified domain.
+**A proof covers defects (ADR-0009).** A `proven` claim establishes the law and rules out [defects](#311-defects-vs-rejections-adr-0009) across its quantified domain.
+A `sampled(N)` claim can also have state `verified`. It establishes only what held on the sampled inputs.
+
 The proof tier discharges these defect-freedom side-conditions over ℤ for a
 whole-number term and over ℝ for a `Decimal` one, assuming
 the function's `check` preconditions and refined-alias constraints. The bound a

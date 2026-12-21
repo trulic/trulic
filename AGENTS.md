@@ -24,6 +24,11 @@ Trulic is in early development. **Breaking changes are allowed and expected.** P
 
 The code shows what Trulic does, not why. A `verify` block or a diagnostic pins an invariant. An ADR keeps the reason for it, so that a later change does not undo a decision by accident.
 
+- Keep one current decision in each accepted record. Link to the reference for syntax and supported behavior.
+- Fold amendments into the decision. Keep proposals in the issue tracker and revision history in Git.
+- Use `status: accepted` or `status: superseded` and the original decision date. Link a superseded record to its replacement.
+- Keep the record number and path stable. Add the record to the [index](docs/adr/README.md).
+
 - **Write an ADR when you choose between viable designs** for a language construct, a public contract, or a constraint that later changes must respect, whether the user or you made the choice. When you made it, name the assumption it rests on. Put a smaller trade-off in the PR body.
 - **Give the reasoning that the code cannot hold.** Say what prompted the decision (an issue, a defect, a measurement), the constraints, the decision, the alternatives you rejected and why, and the consequences and risks.
 - **Name the constraints that the decision depends on**, so that a later reader can check whether they still hold. When one no longer holds, reopen the decision as **An ADR is a record, not a lock** says.
@@ -80,7 +85,11 @@ Triage labels carry workflow state, and the Priority field carries importance. S
 
 ### Domain docs
 
-Before exploring an area, read `CONTEXT.md` (the glossary) and the ADRs in `docs/adr/` that touch it.
+Start with the [README](README.md) for what Trulic does and [CONTEXT.md](CONTEXT.md) for its vocabulary.
+Use the [language reference](docs/language-reference.md) for supported syntax, behavior and limits.
+Use the [usage guide](docs/usage-guide.md) for examples.
+Read the relevant [decision records](docs/adr/README.md) for the reasons and constraints behind a design.
+Check any disagreement against the toolchain before you describe a feature as supported.
 
 ## Compiler
 

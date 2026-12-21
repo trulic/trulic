@@ -3,53 +3,17 @@ status: accepted
 date: 2026-09-21
 ---
 
-# Maps and sort use one recursive orderability rule
+# ADR-0036. Check orderability before a map or sort needs a comparison
 
-`Map<K, V>` stores entries in ascending key order, and `sort` orders selector
-results. Both operations accepted types that the runtime could not compare.
-A shape or union then failed only when two values reached the comparer.
+A map with one key can appear to work until the second key requires a comparison.
+A nested field can cause the same failure even when its outer shape has a host comparer.
 
-## Decision
+Use one recursive [orderability rule](../../CONTEXT.md#compiler-and-runtime) for map keys and sort results.
+Check the concrete type arguments at the use site.
+A generic wrapper can admit both an orderable integer and a list that lacks an order.
+Report the field or variant that prevents comparison.
 
-Module analysis owns one recursive orderability rule. A map key and a sort key
-must satisfy that rule. TRULIC2125 reports the first unsupported leaf and its
-field or variant path.
-
-A runtime scalar is orderable when its emitted type implements `IComparable`,
-except `Bytes`. `Locale`, `DayOfWeek`, `Zone`, `CalendarDuration`, `Collation`,
-and `ExternFault` are explicitly not orderable. Containers, entities, and
-traits are not orderable.
-
-A shape orders fields lexicographically in declaration order. A union orders
-variants in declaration order, then orders payload fields lexicographically.
-Each field and payload comparison calls `TrulicOrdering`, so `String` keeps the
-code-point order from ADR-0032. Reordering fields or variants changes the
-observable order.
-
-Generated shapes and unions implement `IComparable<T>` so a generic type such
-as `Box<T>` can become orderable at a concrete use such as `Box<Integer>`.
-The interface provides runtime availability. Analysis decides semantic
-eligibility at each instantiated ordering position. Thus `Box<List<Integer>>`
-is refused even though its generated class carries the interface. A bare type
-parameter is refused because Trulic has no generic constraint system.
-
-The generated implementation is explicit and uses the qualified host
-interface, so a source field or union variant named `CompareTo` remains valid.
-
-Relational source operators remain scalar-only. TRULIC2126 refuses a shape,
-union, entity, trait, or container operand. Generated shapes and unions expose
-no relational operators. This boundary keeps aggregate order out of the SMT
-model while maps and sort can use it internally.
-
-An explicit `Map<K, V> { ... }` constructor parses each key as an expression.
-The constructor type removes the ambiguity with a shape field assignment.
-
-## Consequences
-
-Map iteration stays deterministic. Shape and union keys work in literals,
-`set`, folds, and sort selectors. Unsupported positions fail during analysis
-instead of throwing from the host comparer.
-
-The runtime keeps a constraint on `TrulicSortBy` as a leak guard. `TrulicMap`
-keeps its existing unconstrained host ABI because host code can declare maps
-before inserting values, and Trulic analysis governs source key positions.
+Declaration order gives shapes and unions a deterministic order without a separate comparator language.
+A change to field or variant order can therefore change observable results.
+The ability to order keys does not grant aggregate relational operators in source.
+That would require a corresponding model in proofs.
