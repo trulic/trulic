@@ -122,3 +122,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0076. Lead each module with what its build establishes](0076-lead-each-module-with-what-its-build-establishes.md)
 - [0077. Protect inputs that could reveal a private decision](0077-a-protected-decision-protects-the-inputs-of-its-function.md)
 - [0084. Show named calculations before the result](0084-named-calculations-in-the-guide.md)
+
+## Distribution
+
+- [0088. Keep one stable line while the next minor develops on main](0088-release-channels.md)

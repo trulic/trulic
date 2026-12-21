@@ -2,7 +2,9 @@
 
 ## Supported Versions
 
-Only the latest released version of Trulic receives security fixes.
+Only the latest stable release of Trulic receives security fixes.
+A preview or nightly does not end support for that release.
+See the [maintenance policy](CONTRIBUTING.md#maintenance).
 
 ## Reporting a Vulnerability
 

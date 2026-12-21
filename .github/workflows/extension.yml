@@ -2,7 +2,7 @@ name: VS Code Extension
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/*']
   pull_request:
     # No branch filter: a stacked PR targets its parent branch, not main,
     # and still needs CI.

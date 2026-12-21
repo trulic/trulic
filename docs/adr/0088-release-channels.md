@@ -1,0 +1,23 @@
+---
+status: accepted
+date: 2026-12-21
+---
+
+# ADR-0088. Keep one stable line while the next minor develops on main
+
+A Trulic author needs to try a fix before the next release without an ordinary install selecting an experimental compiler.
+The CLI also pins its own version in new projects. Distribute the matching packages together.
+
+Use [three release channels](../../CONTRIBUTING.md#releasing).
+Keep daily builds in short-lived archives. A daily registry upload would leave permanent versions for commits that few authors need.
+Assume authors can use a local package source for these trials. Revisit that choice if projects need unattended nightly restores.
+Publish selected previews through the ordinary registries so authors can test the install and upgrade path.
+
+[VS Code requires distinct numeric versions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#pre-release-extensions).
+Reserve space above stable patches and below the next minor so a preview user can update to the stable release.
+This assumes a minor release has fewer than 10000 patches and previews.
+
+Keep one development branch while previews and the next release share the same work.
+A separate preview branch would require duplicate fixes without a separate stabilization period.
+Maintain only the latest stable line. A false verification success or incorrect generated decision warrants a patch even if the build succeeds.
+A preview does not move that support commitment.

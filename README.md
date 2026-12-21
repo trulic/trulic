@@ -274,6 +274,8 @@ trulic compile
 
 For the editor, install [Trulic from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=trulic.trulic). It uses the `trulic` CLI on your PATH.
 
+To try changes before the next stable release, [install a preview or nightly](docs/getting-started.md#previews-and-nightlies).
+
 To build the toolchain from this repository instead, run these commands. The first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
 
 ```bash

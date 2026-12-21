@@ -298,35 +298,54 @@ npm ci
 
 ## Releasing
 
-1. Push a `v*` tag. [Release](.github/workflows/release.yml) prepares a draft with the packages, VS Code extension, docs, website and agent skill.
-   The workflow requires all seven .NET suites and the extension type check, tests and bundle.
-   It reuses successful CI steps for the same commit and runs each missing check before it packs the CLI.
-   A pull request can test a merge commit, so only pushes and manual CI runs qualify.
-   The job summary lists the commit and links each result to its CI or tag job.
-   The workflow builds the solution once, packs the CLI with `--no-build` and installs that package.
-   The [workspace check](.github/actions/verify-workspace/action.yml) runs that CLI on all projects and checks the mutation baselines and generated docs.
-   The site generator verifies the parcel fee example before and after the fix and builds the previews from the compiler output.
-   A failed check blocks the draft.
-2. [Check both sign-ins](#trusted-publishing). Review and publish the draft. [Publish](.github/workflows/publish.yml) sends the attached packages to NuGet.org and the extension to the VS Code Marketplace.
-   For the latest stable release of a public repository, **Publish** deploys the approved website archive after it publishes the packages and extension.
-   See [Website](#website) for independent updates.
+Develop the next minor release on `main`. Cut each preview from a commit on that branch.
+[ADR-0088](docs/adr/0088-release-channels.md) explains the policy. See [installation](docs/getting-started.md#previews-and-nightlies) to try a build.
 
-**The git tag is the single source of truth for every built version number.**
-[MinVer](https://github.com/adamralph/minver) stamps the .NET assemblies and
-packages from the latest reachable `v*` tag at build time, and the release
-workflow stamps `vscode-extension/package.json` (committed as a `0.0.0`
-placeholder) from the same tag before packaging. No file that feeds a build
-carries a version to bump; concrete versions appearing in docs are
-illustrative examples only.
+| Channel | Trigger | Distribution |
+| --- | --- | --- |
+| Nightly | Daily at 02:17 UTC or manual on `main` | GitHub Actions artifact for 30 days |
+| Preview | A milestone tag such as `v0.5.0-preview.1` | GitHub prerelease, NuGet.org prerelease and VS Code pre-release |
+| Stable | A tag such as `v0.5.0` or `v0.4.1` | GitHub Release, NuGet.org and VS Code Marketplace |
 
-To publish a release (substituting the version being released for `X.Y.Z`):
+[Nightly](.github/workflows/nightly.yml) selects the newest commit on `main` that passed both push workflows.
+If that commit already has a nightly, the summary links to it.
+The workflow creates no tag or GitHub Release.
 
-1. Tag and push with `git tag vX.Y.Z && git push origin vX.Y.Z`.
-2. Review the generated notes in the draft GitHub Release.
-3. Publish the release to trigger external publishing.
+[MinVer](https://github.com/adamralph/minver) uses the exact tag for releases.
+After a stable tag, development builds on `main` use the next minor, such as `0.5.0-alpha.0.4`.
+Nightlies use the UTC date and run number, such as `0.5.0-nightly.20261221.1`.
+The VSIX file name includes the Trulic version. Stable extensions use that version.
+Use the previous minor for other extension builds. Reserve patches 0–9999 for stable releases.
+Add 10000 to the run number for a nightly or 50000 to the preview number for a preview.
+For example, Trulic `0.5.0-preview.1` carries extension `0.4.50001`.
 
-Untagged builds (CI on `main`, local dev) version as the next patch with an
-`-alpha.0.<height>` pre-release suffix, e.g. `0.2.1-alpha.0.5`.
+### Release checks
+
+[Nightly and Release](.github/actions/build-release/action.yml) require all seven .NET suites and the extension type check, tests and bundle.
+They reuse successful steps from push or manual runs for the exact commit and run each missing check.
+A pull request can test a merge commit. The summary links each result to its job.
+Both workflows install the packaged CLI and build a starter project from the new packages.
+They [check the workspace](.github/actions/verify-workspace/action.yml), compare mutation baselines and generated docs, and verify the website examples.
+
+### Publish a preview or stable release
+
+1. Push the chosen tag. For example, use `git tag v0.5.0-preview.1 && git push origin v0.5.0-preview.1`.
+2. Review the [Release](.github/workflows/release.yml) draft. Add migration instructions for changes that affect users.
+3. [Check both sign-ins](#trusted-publishing). Keep the prerelease flag on for a preview and off for a stable release.
+4. Publish the draft to approve distribution. [Publish](.github/workflows/publish.yml) checks the flag and uploads the reviewed packages and extension.
+   Only the latest stable release of a public repository deploys its website. See [Website](#website) for independent updates.
+
+### Maintenance
+
+Support the latest stable minor until the next stable minor ships.
+For the first 0.4 fix, create `release/0.4` from `v0.4.0`. Keep development of 0.5 on `main`.
+The tag predates the push checks for `release/*`. Bring over the branch filters for .NET and VS Code when you create the branch.
+Fix the defect on `main` first when practical. Backport the fix and its regression test, then tag the patch on the maintenance branch.
+Follow the [security policy](SECURITY.md) for private fixes.
+
+Backport security fixes, incorrect generated logic, false verification success, crashes on valid source and installation failures.
+Assess severe performance regressions individually. Keep features, refactors and routine improvements on `main`.
+End 0.4 support at `v0.5.0`.
 
 ### Website
 

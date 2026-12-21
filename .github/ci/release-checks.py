@@ -47,7 +47,7 @@ def results(workflow, sha):
 
 
 def main():
-    sha = os.environ["GITHUB_SHA"]
+    sha = os.environ["RELEASE_SHA"]
     if subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != sha:
         raise SystemExit(f"Expected the release checkout at {sha}")
 
@@ -61,7 +61,7 @@ def main():
         print(f"## Release checks for `{sha}`\n", file=summary)
 
         def record(name, prior):
-            link = f"[CI]({prior})" if prior else f"[Tag]({build})"
+            link = f"[CI]({prior})" if prior else f"[Build]({build})"
             print(f"- {name} — {link}", file=summary)
 
         for suite, key in SUITES.items():
