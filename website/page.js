@@ -110,7 +110,7 @@ for (const panel of document.querySelectorAll("[data-module]")) {
   const links = document.createElement("div");
   links.className = "caption resource-links";
   const source = document.createElement("a");
-  source.textContent = "Download full module";
+  source.textContent = "Download standalone module";
   source.download = "";
   source.href = "examples/" + panel.querySelector(".source").dataset.file;
   const docs = document.createElement("a");
