@@ -84,6 +84,60 @@ public sealed class DocsVerificationStatusTests
         CliCommandHarness.RunIn<CompileCommand>(input, "compile");
 
     [Fact]
+    public void ReasonsAndDomainRestrictionsAgreeAcrossTheGuideAndVerboseOutput()
+    {
+        var (input, output) = Workspace();
+        File.WriteAllText(Path.Combine(input, "Module.trulic"), """
+            module Shop
+            error E { Invalid }
+            pure Price(n: Integer): Integer
+              rejects E
+              check n > 0 rejects E.Invalid
+            {
+              return n
+              verify "boundary"
+                because "zero has no price"
+              {
+                (0) rejects E.Invalid
+                (1) is { value > 0 }
+              }
+              verify "positive"
+                because "the price must be positive"
+                forall (n) where n > 0 {
+                (n) never rejects
+                (n) >= Price(1)
+              }
+              verify "negative" forall (n) where n <= 0 {
+                (n) rejects E.Invalid
+              }
+            }
+            """);
+        var (exit, text) = CliCommandHarness.RunIn<CompileCommand>(input, "compile", "-v");
+        Assert.True(exit == 0, text);
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
+        var function = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        Assert.Equal("zero has no price", function.GetProperty("verifications")[0].GetProperty("because").GetString());
+        var claims = function.GetProperty("forallClaims");
+        Assert.Equal("the price must be positive", claims[0].GetProperty("because").GetString());
+        Assert.Equal(["neverRejects", "compares", "rejects"], claims.EnumerateArray()
+            .SelectMany(c => c.GetProperty("assertions").EnumerateArray())
+            .Select(a => a.GetProperty("expected").GetProperty("kind").GetString()));
+        Assert.Empty(claims[1].GetProperty("narrowedBy").EnumerateArray());
+        Assert.Equal([("Shop.Price", 2, 18, 5), ("Shop.Price", 2, 18, 12)],
+            claims[0].GetProperty("narrowedBy").EnumerateArray().Select(c =>
+                (c.GetProperty("target").GetString(), c.GetProperty("row").GetInt32(),
+                 c.GetProperty("line").GetInt32(), c.GetProperty("column").GetInt32())));
+        Assert.Equal([
+            "row 2 excludes inputs that Shop.Price rejects (line 18, column 5)",
+            "row 2 excludes inputs that Shop.Price rejects (line 18, column 12)",
+        ], text.Split('\n').Select(l => l.Trim()).Where(l => l.Contains("excludes inputs", StringComparison.Ordinal)));
+        Assert.Equal([
+            "  - Row 2 excludes inputs that `Shop.Price` rejects (line 18, column 5).",
+            "  - Row 2 excludes inputs that `Shop.Price` rejects (line 18, column 12).",
+        ], File.ReadLines(Path.Combine(output, "Shop.md")).Where(l => l.Contains("excludes inputs", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void ByDefault_RefusedForall_IsMarkedRefused_InMarkdownAndJson()
     {
         // The build runs every claim, and the refused claim is annotated in

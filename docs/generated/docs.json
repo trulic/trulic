@@ -1,5 +1,5 @@
 {
-  "version": "0.66",
+  "version": "0.67",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 913,
@@ -312293,6 +312293,14 @@
                       }
                     ]
                   }
+                ],
+                "narrowedBy": [
+                  {
+                    "target": "Examples.Core.DeletionStatus.Fail",
+                    "row": 1,
+                    "line": 271,
+                    "column": 7
+                  }
                 ]
               },
               {
@@ -312347,6 +312355,14 @@
                         "by": "value"
                       }
                     ]
+                  }
+                ],
+                "narrowedBy": [
+                  {
+                    "target": "Examples.Core.DeletionStatus.Retry",
+                    "row": 1,
+                    "line": 274,
+                    "column": 7
                   }
                 ]
               }
@@ -332727,7 +332743,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "narrowedBy": []
             }
           ]
         },
@@ -335108,7 +335125,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "narrowedBy": []
             }
           ]
         },
@@ -335271,7 +335289,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "narrowedBy": []
             },
             {
               "name": "adding zero reaches no defect",
@@ -335331,7 +335350,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "narrowedBy": []
             }
           ]
         },
@@ -335498,7 +335518,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "narrowedBy": []
             }
           ]
         },
@@ -335650,7 +335671,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "narrowedBy": []
             },
             {
               "name": "non-negative rate never inflates a non-negative amount",
@@ -335714,7 +335736,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "narrowedBy": []
             }
           ]
         }
@@ -346565,6 +346588,14 @@
                     }
                   }
                 }
+              ],
+              "narrowedBy": [
+                {
+                  "target": "Examples.WeightedSettlement.Entitlement",
+                  "row": 1,
+                  "line": 49,
+                  "column": 12
+                }
               ]
             }
           ]
@@ -347662,6 +347693,14 @@
                     }
                   ]
                 }
+              ],
+              "narrowedBy": [
+                {
+                  "target": "Examples.WeightedSettlement.Allocate",
+                  "row": 1,
+                  "line": 80,
+                  "column": 5
+                }
               ]
             }
           ]
@@ -347796,7 +347835,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "narrowedBy": []
             }
           ]
         },

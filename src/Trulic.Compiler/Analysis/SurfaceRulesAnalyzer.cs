@@ -1100,6 +1100,7 @@ internal static class SurfaceRulesAnalyzer
             && item.Predicate is { } predicate
             && HirBinder.Unwrap(predicate) is BoundBinary { Operator: "<" or ">" or "<=" or ">=" or "==" or "!=" } cmp
             && HirBinder.Unwrap(cmp.Left) is var left
+            && left is not BoundFieldReference { Name: "value" }
             && (left.WrittenPath is not null || left.WrittenName is { } name && name != "_")
                 ? left
                 : null;

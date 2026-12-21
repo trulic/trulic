@@ -18115,11 +18115,13 @@ flowchart LR
 <ul>
 <li><a id="m-Examples.Core/unions/DeletionStatus/forall/1" data-passage="Claim" data-verdict="proven"></a>Author label · <strong>a permanent failure needs a person</strong> <span class="badge proven">proven</span> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (state, attempts)</code>
 <ul>
+<li>Row 1 excludes inputs that <code>Examples.Core.DeletionStatus.Fail</code> rejects (line 271, column 7).</li>
 <li><code>Fail(state, FailureReason.Permanent, attempts)</code> == NeedsManualDeletion — inferred: <code>Fail(state, FailureReason.Permanent, attempts): DeletionStatus</code>, <code>NeedsManualDeletion: DeletionStatus</code></li>
 </ul>
 </li>
 <li><a id="m-Examples.Core/unions/DeletionStatus/forall/2" data-passage="Claim" data-verdict="proven"></a>Author label · <strong>a retry returns to review</strong> <span class="badge proven">proven</span> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (state, attempts)</code>
 <ul>
+<li>Row 1 excludes inputs that <code>Examples.Core.DeletionStatus.Retry</code> rejects (line 274, column 7).</li>
 <li><code>Retry(state, attempts)</code> == DeletionCandidate — inferred: <code>Retry(state, attempts): DeletionStatus</code>, <code>DeletionCandidate: DeletionStatus</code></li>
 </ul>
 </li>
@@ -22077,6 +22079,7 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 <ul>
 <li><a id="m-Examples.WeightedSettlement/functions/Entitlement/forall/1" data-passage="Claim" data-verdict="proven"></a>Author label · <strong>variable divisor</strong> <span class="badge proven">proven</span> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (total, weight, totalWeight)</code>
 <ul>
+<li>Row 1 excludes inputs that <code>Examples.WeightedSettlement.Entitlement</code> rejects (line 49, column 12).</li>
 <li>law <code>it(total, weight, totalWeight) * totalWeight == total * weight</code></li>
 </ul>
 </li>
@@ -22215,6 +22218,7 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 <ul>
 <li><a id="m-Examples.WeightedSettlement/functions/Allocate/forall/1" data-passage="Claim" data-verdict="proven"></a>Author label · <strong>conservation</strong> <span class="badge proven">proven</span> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (total, firstWeight, secondWeight)</code>
 <ul>
+<li>Row 1 excludes inputs that <code>Examples.WeightedSettlement.Allocate</code> rejects (line 80, column 5).</li>
 <li><code>(total, firstWeight, secondWeight)</code> is { First + Second == total.Value } — inferred: <code>total: Money</code>, <code>firstWeight: Rational</code>, <code>secondWeight: Rational</code></li>
 </ul>
 </li>

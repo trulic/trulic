@@ -1,15 +1,16 @@
 module Test.Forall
 
 error Fault {
-  Negative
+  Negative(N: Integer)
 }
 
 pure Checked(n: Integer): Integer
   rejects Fault
+  check n >= 0 rejects Fault.Negative(n)
 {
   return n
 
-  verify "never negative" forall (n) {
-    (n) rejects Fault.Negative
+  verify "negative inputs" forall (n) where n < 0 {
+    (n) rejects Fault.Negative(n)
   }
 }

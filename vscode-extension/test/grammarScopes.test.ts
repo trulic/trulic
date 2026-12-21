@@ -774,6 +774,14 @@ describe("P13 — the `verify … forall` header contract", () => {
     );
   });
 
+  it("keeps the reason and the rejection claim inside the verification", () => {
+    const all = tokens('verify "valid" fulfills("A") because "positive" forall (n) {\n  (n) never rejects\n}');
+    expect(scopeOf(all, "because")).toBe("keyword.control.trulic");
+    expect(scopeOf(all, '"positive"')).toBe("string.quoted.double.trulic");
+    expect(scopeOf(all, "n")).toBe("variable.parameter.trulic");
+    expect(allScopesOn(all, "rejects")).toContain("meta.forall.trulic");
+  });
+
   it("scopes `forall` as a control keyword", () => {
     expect(scopeOf(tokens(PROOF), "forall")).toBe("keyword.control.trulic");
   });

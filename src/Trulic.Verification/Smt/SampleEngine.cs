@@ -143,12 +143,8 @@ internal sealed class SampleProgram
 
 /// <summary>
 /// One sampler run over the evaluator: the run context the evaluator records calls and branches on, and the observer
-/// that turns a failed check into the sampler's outcome. A forall row evaluates a rejection before it excludes
-/// the input; a failed check of a transition's claim function excludes it with no rejection
-/// (<see cref="TransitionClaimFunctions.IsClaimFunction"/>). Other observers can inspect the enclosing check via <see cref="SampleCheckRejectedException"/>. A failed
-/// landing the enclosing body carries stops it with <see cref="SampleLandingRejectedException"/>. A nested function
-/// that rejects returns its rejection, so its caller propagates it or a handling <c>match</c> takes it. A failed
-/// landing nothing carries throws on, and <see cref="LandingOf"/> reads where it failed.
+/// that records failures. A forall row observes the subject's returned rejection, including a failed landing
+/// it carries. A synthetic transition signals its outcome through <see cref="SampleCheckRejectedException"/>.
 /// </summary>
 internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
 {
@@ -241,8 +237,13 @@ internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
     public void FunctionCheckFailed(CoreProgramFunction function, int clause, Func<object?> rejection)
     {
         if (TransitionClaimFunctions.IsClaimFunction(function.Declared))
+        {
+            // A synthetic command has no return channel to evaluate the payload after this callback.
+            if (function.Declared.Checks[clause].RejectionForm is { HasPayload: true })
+                rejection();
             throw new SampleCheckRejectedException(function, clause, rejection);
-        // ForallRow excludes a returned rejection after its payload runs.
+        }
+        // ForallRow judges the returned rejection after its payload runs.
         if (EvaluatesForall)
             return;
         if (InEnclosingBody && string.Equals(function.Target, Enclosing, StringComparison.Ordinal))
@@ -254,7 +255,7 @@ internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
 
     public void ValueCheckCarried(Exception thrown)
     {
-        if (_calls.Count == 0 || InEnclosingBody)
+        if (_calls.Count == 0 || (!EvaluatesForall && InEnclosingBody))
             throw new SampleLandingRejectedException(LandingOf(thrown)?.Failure
                 ?? throw new InvalidOperationException("a carried landing that failed no observed check"));
     }

@@ -21,7 +21,7 @@ Reject empty expectations and direct comparisons of the same call with itself on
 These checks catch mistakes visible in the source. They cannot establish that every predicate can fail.
 
 In a [result pattern](../language-reference.md#63-pattern-matching-in-verifications), a colon associates an expectation with one field.
-A bare predicate can relate several fields. [ADR-0087](0087-a-payload-holds-pattern-items.md) applies the same distinction to payloads.
+A bare predicate can relate several fields. For a scalar, `value` gives the predicate the same subject name as an alias check. [ADR-0087](0087-a-payload-holds-pattern-items.md) applies the same distinction to payloads.
 
 ## Keep the invocation context
 

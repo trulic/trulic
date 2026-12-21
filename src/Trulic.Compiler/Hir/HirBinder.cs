@@ -415,7 +415,7 @@ internal sealed partial class HirBinder
 
     private ImmutableArray<BoundVerify> BindVerifyBlocks(IEnumerable<VerifyBlockSyntax> blocks) => [.. blocks.Select(block =>
         Register(new BoundVerify(
-            block.Node, block.Name ?? "", BindRows(block.Assertions), [.. block.Fulfills], DocOf(block.Doc))))];
+            block.Node, block.Name ?? "", BindRows(block.Assertions), [.. block.Fulfills], DocOf(block.Doc), block.Because)))];
 
     private ImmutableArray<BoundForall> BindForallBlocks(IEnumerable<ForallBlockSyntax> blocks) => [.. blocks.Select(block =>
         Register(new BoundForall(
@@ -424,7 +424,7 @@ internal sealed partial class HirBinder
                 binding.Node, binding.Name ?? "", ForallBindingTypes.Resolved(binding, _facts), _facts.TypeOf(binding),
                 _facts.UsedAtTwoTypes(binding))))],
             block.Where is null ? null : BindExpr(block.Where),
-            BindRows(block.Assertions), [.. block.Fulfills], DocOf(block.Doc))))];
+            BindRows(block.Assertions), [.. block.Fulfills], DocOf(block.Doc), block.Because)))];
 
     private ImmutableArray<BoundVerifyRow> BindRows(IEnumerable<VerifyRowSyntax> rows) => [.. rows.Select(BindRow)];
 
@@ -451,6 +451,7 @@ internal sealed partial class HirBinder
         expected.RejectsValue is null ? null : BindExpr(expected.RejectsValue),
         expected.EmitsValues is null ? null : [.. expected.EmitsValues.Select(BindExpr)])
     {
+        NeverRejects = expected.NeverRejects,
         Law = expected.Law is null ? null : BindExpr(expected.Law),
     });
 

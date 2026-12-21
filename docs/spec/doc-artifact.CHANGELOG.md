@@ -18,6 +18,13 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.67 — Verification reasons and rejection claims (#1574)
+
+Example blocks and universal claims carry an optional `because` reason.
+A universal row can expect `neverRejects` or name an error kind with `rejects`.
+Each claim lists the calls that must return a value in `narrowedBy`.
+Each call gives the target, one-based row, line and column.
+
 ## 0.66 — Event flow (#1586)
 
 The optional `events` list joins each event case to its functions and fact groups.

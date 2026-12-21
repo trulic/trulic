@@ -1761,6 +1761,22 @@ public class AssertLawParserTests
             (diagnostic.Severity, diagnostic.Location.Line, diagnostic.Location.Column, diagnostic.Message));
     }
 
+    [Theory]
+    [InlineData("E.Bad(1)")]
+    [InlineData("E.Bad { N: 1 }")]
+    public void UniversalRejectionClaimsNameOnlyTheKind(string error)
+    {
+        var (_, diagnostics) = TrulicParser.TryParse($$"""
+            module Shop
+            pure Price(n: Integer): Integer {
+              return n
+              verify "bad" forall (n) { (n) rejects {{error}} }
+            }
+            """);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("a universal rejection claim names only an error kind", diagnostic.Message);
+    }
+
     [Fact]
     public void ALawInATransitionClaim_IsAParseError()
     {

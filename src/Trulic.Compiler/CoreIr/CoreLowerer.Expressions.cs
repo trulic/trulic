@@ -109,6 +109,8 @@ internal sealed partial class CoreLowerer
                 return ResolveLocal(reference) is { } local
                     ? new CoreLocalRef(origin, type ?? local.Type, local)
                     : new CoreUnresolved(origin, type, $"`{reference.Name}` names no local in scope", []);
+            case BoundFieldReference { Name: "value" } when _scope.Subject is not null:
+                return new CoreIt(origin, _scope.Subject);
             case BoundFieldReference field:
                 return _scope.Self is { } self
                     ? new CoreMember(origin, type, self(origin), field.Name)
@@ -159,6 +161,7 @@ internal sealed partial class CoreLowerer
                 ?? (owner?.Type is { } ownerType ? _module.MemberTypeOf(ownerType, path.Parts[parts - 1]) : null);
             var head = path.Head switch
             {
+                BoundFieldSymbol { Name: "value" } when _scope.Subject is not null => new CoreIt(origin, _scope.Subject),
                 BoundFieldSymbol when path.Parts[0] == "self" && _scope.Self is { } self => self(origin),
                 BoundFieldSymbol field when _scope.Self is { } self => FieldOf(origin, self(origin), field.Name, null),
                 BoundCapabilitySymbol capability => new CoreCapabilityRef(origin, PrefixType(1, null), capability.Name),

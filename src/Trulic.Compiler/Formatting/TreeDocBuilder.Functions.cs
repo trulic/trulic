@@ -181,6 +181,8 @@ internal sealed partial class TreeDocBuilder
         var header = T("verify " + Quote(v.ChildToken(TokenKind.StringLiteral)!.Value));
         if (v.ChildNode(SyntaxKind.FulfillsClause) is { } fulfills)
             header = Doc.Concat(header, T(" "), FulfillsClause(fulfills));
+        if (v.ChildNode(SyntaxKind.BecauseClause) is { } reason)
+            header = Doc.Concat(header, T(" because " + Quote(reason.ChildToken(TokenKind.StringLiteral)!.Value)));
         var assertions = v.ChildNodes(SyntaxKind.VerifyRow).ToList();
         // A block of one row and no comment stays on one line when it fits.
         if (assertions is [var only]
@@ -250,6 +252,8 @@ internal sealed partial class TreeDocBuilder
             case SyntaxKind.IsPatternExpectation:
                 return Doc.Concat(T("is "), BraceFields(e, e.ChildNodes(SyntaxKind.FieldExpectation), BuildPatternItem));
 
+            case SyntaxKind.RejectsExpectation when e.ChildToken(TokenKind.Never) is not null:
+                return T("never rejects");
             case SyntaxKind.RejectsExpectation:
                 return Doc.Concat(T("rejects "), Expr(e.ChildNodes().Single()));
 
@@ -282,6 +286,8 @@ internal sealed partial class TreeDocBuilder
         var sb = new StringBuilder("verify " + Quote(block.ChildToken(TokenKind.StringLiteral)!.Value) + " ");
         if (block.ChildNode(SyntaxKind.FulfillsClause) is { } fulfills)
             sb.Append("fulfills(").Append(string.Join(", ", fulfills.ChildTokens(TokenKind.StringLiteral).Select(r => Quote(r.Value)))).Append(") ");
+        if (block.ChildNode(SyntaxKind.BecauseClause) is { } reason)
+            sb.Append("because ").Append(Quote(reason.ChildToken(TokenKind.StringLiteral)!.Value)).Append(' ');
         sb.Append("forall (");
         var bindings = block.ChildNode(SyntaxKind.ForallBindingList)!.ChildNodes(SyntaxKind.ForallBinding).Select(b =>
         {

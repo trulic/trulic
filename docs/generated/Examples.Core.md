@@ -324,8 +324,10 @@ flowchart LR
 **Forall claims:**
 
 - <a id="/unions/DeletionStatus/forall/1"></a>**a permanent failure needs a person** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (state, attempts)`
+  - Row 1 excludes inputs that `Examples.Core.DeletionStatus.Fail` rejects (line 271, column 7).
   - `Fail(state, FailureReason.Permanent, attempts)` == NeedsManualDeletion — inferred: `Fail(state, FailureReason.Permanent, attempts): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
 - <a id="/unions/DeletionStatus/forall/2"></a>**a retry returns to review** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (state, attempts)`
+  - Row 1 excludes inputs that `Examples.Core.DeletionStatus.Retry` rejects (line 274, column 7).
   - `Retry(state, attempts)` == DeletionCandidate — inferred: `Retry(state, attempts): DeletionStatus`, `DeletionCandidate: DeletionStatus`
 
 **Evidence:**

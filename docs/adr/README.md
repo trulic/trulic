@@ -82,6 +82,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0073. Put a function's verification last inside its body](0073-a-functions-verification-goes-last-in-its-body.md)
 - [0080. A row checks what it says it compares](0080-a-row-checks-what-it-compares.md)
 - [0087. Check fields inside event and rejection payloads](0087-a-payload-holds-pattern-items.md)
+- [0090. Observe rejections before they restrict a claim](0090-rejection-claims.md)
 
 ## The .NET boundary and test tools
 

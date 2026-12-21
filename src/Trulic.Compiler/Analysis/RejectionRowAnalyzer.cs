@@ -371,10 +371,10 @@ public static class RejectionRowAnalyzer
                             if (row.Expectation.Rejects is not null)
                                 return true;
                     break;
-                case BoundRecordDecl { Transitions: { Verify.Length: > 0 } rt }:
+                case BoundRecordDecl { Transitions: { } rt }:
                     if (HasTransitionRejectionRows(rt)) return true;
                     break;
-                case BoundUnionDecl { Transitions: { Verify.Length: > 0 } ut }:
+                case BoundUnionDecl { Transitions: { } ut }:
                     if (HasTransitionRejectionRows(ut)) return true;
                     break;
             }
@@ -382,14 +382,11 @@ public static class RejectionRowAnalyzer
         return false;
     }
 
-    private static bool HasTransitionRejectionRows(BoundTransitions block)
-    {
-        foreach (var vb in block.Verify)
-            foreach (var row in vb.Rows)
-                if (row.Expectation.Rejects is not null)
-                    return true;
-        return false;
-    }
+    private static IEnumerable<BoundVerifyRow> TransitionAssertions(BoundTransitions block) =>
+        block.Verify.SelectMany(b => b.Rows).Concat(block.Forall.SelectMany(b => b.Rows));
+
+    private static bool HasTransitionRejectionRows(BoundTransitions block) =>
+        TransitionAssertions(block).Any(row => row.Expectation.Rejects is not null);
 
     private static IEnumerable<BoundVerifyRow> RowsOf(BoundFunctionDecl fn)
     {
@@ -454,12 +451,12 @@ public static class RejectionRowAnalyzer
                     break;
                 }
 
-                case BoundRecordDecl { Transitions: { Verify.Length: > 0 } recordTransitions } record:
+                case BoundRecordDecl { Transitions: { } recordTransitions } record:
                     foreach (var row in TransitionRows(recordTransitions, record.Name, module, scopeModules, analysis))
                         yield return row;
                     break;
 
-                case BoundUnionDecl { Transitions: { Verify.Length: > 0 } unionTransitions } union:
+                case BoundUnionDecl { Transitions: { } unionTransitions } union:
                     foreach (var row in TransitionRows(unionTransitions, union.Name, module, scopeModules, analysis))
                         yield return row;
                     break;
@@ -498,7 +495,7 @@ public static class RejectionRowAnalyzer
     private static IEnumerable<Row> TransitionRows(
         BoundTransitions block, string ownerName, ParsedModule module, IReadOnlyList<ParsedModule> scopeModules, ModuleAnalysis analysis)
     {
-        foreach (var verifyRow in block.Verify.SelectMany(b => b.Rows))
+        foreach (var verifyRow in TransitionAssertions(block))
         {
             if (verifyRow.Expectation.Rejects is not { } value)
                 continue;
