@@ -299,7 +299,7 @@ npm ci
 ## Releasing
 
 Develop the next release on `main`. Cut each preview from a commit on that branch.
-[ADR-0088](docs/adr/0088-release-channels.md) explains the policy. See [installation](docs/getting-started.md#previews-and-nightlies) to try a build.
+[ADR-0089](docs/adr/0089-release-channels.md) explains the policy. See [installation](docs/getting-started.md#previews-and-nightlies) to try a build.
 
 | Channel | Trigger | Distribution |
 | --- | --- | --- |

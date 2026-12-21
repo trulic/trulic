@@ -18,6 +18,14 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.66 — Event flow (#1586)
+
+The optional `events` list joins each event case to its functions and fact groups.
+The declaring module and union distinguish cases with the same name.
+`emitters` includes callers. `possibleEmitters` lists functions for which the build knows only the union.
+`handlers` includes a machine even when its arrow leaves the state unchanged.
+An event site keeps its module, kind and name when a referenced project has no page. Only sites with a page include an `anchor`.
+
 ## 0.65 — Evidence for each command signature (#1835)
 
 - Each entry in `stateCommands` has a `key`. A unique command keeps its name. Overloads include the parameter types, as in `Take(Integer)`. An overloaded creation command starts with `init `.

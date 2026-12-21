@@ -1,5 +1,5 @@
 {
-  "version": "0.65",
+  "version": "0.66",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -1929,6 +1929,30 @@
     }
   ],
   "trackers": {},
+  "events": [
+    {
+      "module": "Test.FullCoverage",
+      "union": "OrderEvent",
+      "case": "OrderPlaced",
+      "emitters": [
+        {
+          "module": "Test.FullCoverage",
+          "kind": "function",
+          "name": "SubmitOrder",
+          "anchor": "/declarations/function/5375626d69744f72646572"
+        }
+      ],
+      "possibleEmitters": [],
+      "handlers": [
+        {
+          "module": "Test.FullCoverage",
+          "kind": "shape",
+          "name": "OrderCount",
+          "anchor": "/declarations/shape/4f72646572436f756e74"
+        }
+      ]
+    }
+  ],
   "revision": {
     "sourceDigest": "aba005e2ad5ff66b11549f8ef8061407039295714c26914a865328b3d1a92cb7",
     "logicDigest": "d881cacd3eb39684f1df94d81d34d9bd41ee14d5a16eaf6c9b377cedbe3aeda8",

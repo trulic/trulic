@@ -373,6 +373,7 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <li><a href="#m-Examples.TrustEntries"><span class="status verified" role="img" aria-label="verified" title="verified"></span>Examples.TrustEntries</a></li>
 <li><a href="#m-Examples.WeightedSettlement"><span class="status verified" role="img" aria-label="verified" title="verified"></span>Examples.WeightedSettlement</a></li>
 <li><a href="#requirements">Requirements</a></li>
+<li><a href="#event-flow">Event flow</a></li>
 <li><a href="#governance">Tag governance</a></li>
 <li><a href="#trust-report">Trust report</a></li>
 <li><a href="#unresolved-comparisons">Unresolved mutation comparisons</a></li>
@@ -474,6 +475,7 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <h2>Derived views</h2>
 <ul>
 <li><a href="#requirements">Requirements Coverage</a></li>
+<li><a href="#event-flow">Event flow</a></li>
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
@@ -19220,6 +19222,9 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.</p>
 </tbody>
 </table>
 </section>
+<section class="contract">
+<p><strong>Event</strong> · <a href="#event-flow">Examples.EventsAndProjections.OrderEvent.OrderSubmitted</a> · Handled by <a href="#m-Examples.EventsAndProjections/declarations/shape/437573746f6d657244617368626f617264">Examples.EventsAndProjections.CustomerDashboard</a>, <a href="#m-Examples.EventsAndProjections/declarations/shape/5061796d656e744c6564676572">Examples.EventsAndProjections.PaymentLedger</a></p>
+</section>
 <table class="business checked contextual"><thead><tr><th>Order</th><th>Moment</th><th>Verified expectation</th></tr></thead><tbody><tr><td><a href="#m-Examples.EventsAndProjections/functions/SubmitOrder/verify/1/row/1">Order.Draft</a></td><td>"2026-01-20T12:00:00Z"</td><td>== Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]</td></tr><tr><td><a href="#m-Examples.EventsAndProjections/functions/SubmitOrder/verify/2/row/1">Order.Submitted</a></td><td>"2026-01-20T12:00:00Z"</td><td>rejects OrderError.InvalidStateTransition</td></tr></tbody></table>
 <details class="fold examples"><summary>Example details</summary>
 <p><strong>Examples</strong></p>
@@ -19297,6 +19302,11 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.</p>
 <p><a id="m-Examples.EventsAndProjections/declarations/union/4f726465724576656e74"></a></p>
 <h3><code>OrderEvent</code></h3>
 <h4 class="rule-name"><small>Examples.EventsAndProjections · OrderEvent</small>Order event</h4>
+<section class="contract">
+<p><strong>Event</strong> · <a href="#event-flow">Examples.EventsAndProjections.OrderEvent.InventoryReserved</a> · Host supplied · Handled by <a href="#m-Examples.EventsAndProjections/declarations/shape/437573746f6d657244617368626f617264">Examples.EventsAndProjections.CustomerDashboard</a>, <a href="#m-Examples.EventsAndProjections/declarations/shape/5061796d656e744c6564676572">Examples.EventsAndProjections.PaymentLedger</a></p>
+<p><strong>Event</strong> · <a href="#event-flow">Examples.EventsAndProjections.OrderEvent.OrderSubmitted</a> · Emitted by <a href="#m-Examples.EventsAndProjections/declarations/function/5375626d69744f72646572">Examples.EventsAndProjections.SubmitOrder</a> · Handled by <a href="#m-Examples.EventsAndProjections/declarations/shape/437573746f6d657244617368626f617264">Examples.EventsAndProjections.CustomerDashboard</a>, <a href="#m-Examples.EventsAndProjections/declarations/shape/5061796d656e744c6564676572">Examples.EventsAndProjections.PaymentLedger</a></p>
+<p><strong>Event</strong> · <a href="#event-flow">Examples.EventsAndProjections.OrderEvent.PaymentCaptured</a> · Host supplied · Handled by <a href="#m-Examples.EventsAndProjections/declarations/shape/437573746f6d657244617368626f617264">Examples.EventsAndProjections.CustomerDashboard</a>, <a href="#m-Examples.EventsAndProjections/declarations/shape/5061796d656e744c6564676572">Examples.EventsAndProjections.PaymentLedger</a></p>
+</section>
 <ul>
 <li><strong><code>OrderSubmitted</code>(OrderId: <code>Uuid</code>, CustomerId: <code>Uuid</code>, At: <code>Instant</code>)</strong></li>
 <li><strong><code>PaymentCaptured</code>(OrderId: <code>Uuid</code>, Amount: <a href="#m-Examples.Shared/declarations/alias/4d6f6e6579">Money</a>, At: <code>Instant</code>)</strong></li>
@@ -19389,6 +19399,11 @@ Total: 120.00
 <p><a id="m-Examples.EventsAndProjections/declarations/shape/437573746f6d657244617368626f617264"></a></p>
 <h3><code>CustomerDashboard</code></h3>
 <h4 class="rule-name"><small>Examples.EventsAndProjections · CustomerDashboard</small>Customer dashboard</h4>
+<section class="contract">
+<p><strong>Event</strong> · <a href="#event-flow">Examples.EventsAndProjections.OrderEvent.InventoryReserved</a> · Host supplied</p>
+<p><strong>Event</strong> · <a href="#event-flow">Examples.EventsAndProjections.OrderEvent.OrderSubmitted</a> · Emitted by <a href="#m-Examples.EventsAndProjections/declarations/function/5375626d69744f72646572">Examples.EventsAndProjections.SubmitOrder</a></p>
+<p><strong>Event</strong> · <a href="#event-flow">Examples.EventsAndProjections.OrderEvent.PaymentCaptured</a> · Host supplied</p>
+</section>
 <details class="fold"><summary>Fields</summary>
 <table>
 <thead>
@@ -19506,6 +19521,11 @@ Total: 120.00
 <p><a id="m-Examples.EventsAndProjections/declarations/shape/5061796d656e744c6564676572"></a></p>
 <h3><code>PaymentLedger</code></h3>
 <h4 class="rule-name"><small>Examples.EventsAndProjections · PaymentLedger</small>Payment ledger</h4>
+<section class="contract">
+<p><strong>Event</strong> · <a href="#event-flow">Examples.EventsAndProjections.OrderEvent.InventoryReserved</a> · Host supplied</p>
+<p><strong>Event</strong> · <a href="#event-flow">Examples.EventsAndProjections.OrderEvent.OrderSubmitted</a> · Emitted by <a href="#m-Examples.EventsAndProjections/declarations/function/5375626d69744f72646572">Examples.EventsAndProjections.SubmitOrder</a></p>
+<p><strong>Event</strong> · <a href="#event-flow">Examples.EventsAndProjections.OrderEvent.PaymentCaptured</a> · Host supplied</p>
+</section>
 <details class="fold"><summary>Fields</summary>
 <table>
 <thead>
@@ -22470,6 +22490,40 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 <ul>
 <li><strong>Examples.Governance</strong> — verification <code>RedactEmail</code> / verify <code>Redaction masks the email</code> — verified</li>
 </ul>
+</section>
+<section id="event-flow" class="page">
+<h1>Event flow</h1>
+<p>Functions can emit events directly or through calls. A rejection discards the events. The host supplies events to each fact group. A handler can leave the state unchanged.</p>
+<table>
+<thead>
+<tr><th>Event case</th><th>Functions</th><th>Fact groups</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="#m-Examples.EventsAndProjections/declarations/union/4f726465724576656e74">Examples.EventsAndProjections.OrderEvent.InventoryReserved</a></td><td>Host supplied</td><td><a href="#m-Examples.EventsAndProjections/declarations/shape/437573746f6d657244617368626f617264">Examples.EventsAndProjections.CustomerDashboard</a>, <a href="#m-Examples.EventsAndProjections/declarations/shape/5061796d656e744c6564676572">Examples.EventsAndProjections.PaymentLedger</a></td></tr>
+<tr><td><a href="#m-Examples.EventsAndProjections/declarations/union/4f726465724576656e74">Examples.EventsAndProjections.OrderEvent.OrderSubmitted</a></td><td><a href="#m-Examples.EventsAndProjections/declarations/function/5375626d69744f72646572">Examples.EventsAndProjections.SubmitOrder</a></td><td><a href="#m-Examples.EventsAndProjections/declarations/shape/437573746f6d657244617368626f617264">Examples.EventsAndProjections.CustomerDashboard</a>, <a href="#m-Examples.EventsAndProjections/declarations/shape/5061796d656e744c6564676572">Examples.EventsAndProjections.PaymentLedger</a></td></tr>
+<tr><td><a href="#m-Examples.EventsAndProjections/declarations/union/4f726465724576656e74">Examples.EventsAndProjections.OrderEvent.PaymentCaptured</a></td><td>Host supplied</td><td><a href="#m-Examples.EventsAndProjections/declarations/shape/437573746f6d657244617368626f617264">Examples.EventsAndProjections.CustomerDashboard</a>, <a href="#m-Examples.EventsAndProjections/declarations/shape/5061796d656e744c6564676572">Examples.EventsAndProjections.PaymentLedger</a></td></tr>
+</tbody>
+</table>
+<h2>System diagram</h2>
+<pre class="mermaid">
+flowchart LR
+    e0(["Examples.EventsAndProjections.OrderEvent.InventoryReserved"])
+    host["Host"]
+    host --&gt; e0
+    n0["Examples.EventsAndProjections.CustomerDashboard"]
+    e0 --&gt; n0
+    n1["Examples.EventsAndProjections.PaymentLedger"]
+    e0 --&gt; n1
+    e1(["Examples.EventsAndProjections.OrderEvent.OrderSubmitted"])
+    n2["Examples.EventsAndProjections.SubmitOrder"]
+    n2 --&gt; e1
+    e1 --&gt; n0
+    e1 --&gt; n1
+    e2(["Examples.EventsAndProjections.OrderEvent.PaymentCaptured"])
+    host --&gt; e2
+    e2 --&gt; n0
+    e2 --&gt; n1
+</pre>
 </section>
 <section id="governance" class="page">
 <h1>Tag Governance</h1>

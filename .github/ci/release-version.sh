@@ -6,7 +6,7 @@ extension_line() {
   if (( minor > 0 )); then
     echo "$major.$((minor - 1))"
   else
-    # The last minor of the previous major depends on which releases shipped (ADR-0088).
+    # The last minor of the previous major depends on which releases shipped (ADR-0089).
     previous=$(git describe --first-parent --tags --abbrev=0 --match "v$((major - 1)).[0-9]*")
     [[ "$previous" =~ ^v([0-9]+\.[0-9]+)\.[0-9]+ ]] || return 1
     echo "${BASH_REMATCH[1]}"

@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-21
 ---
 
-# ADR-0088. Keep one stable line while the next release develops on main
+# ADR-0089. Keep one stable line while the next release develops on main
 
 A Trulic author needs to try a fix before the next release without an ordinary install selecting an experimental compiler.
 The CLI also pins its own version in new projects. Distribute the matching packages together.

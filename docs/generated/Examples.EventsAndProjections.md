@@ -62,6 +62,8 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 | `Draft` | `{ emit OrderEvent.OrderSubmitted { OrderId: order.Id, CustomerId: order.CustomerId, At: Moment }; return order with { Status: OrderStatus.Submitted } }` | ["Submit emits OrderSubmitted", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/1/row/1) |
 | `_` | `reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }` | ["Submitting an order that is not a draft is refused", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/2/row/1) |
 
+**Event** · [Examples.EventsAndProjections.OrderEvent.OrderSubmitted](EVENT-FLOW.md) · Handled by [Examples.EventsAndProjections.CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264), [Examples.EventsAndProjections.PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572)
+
 **Verified behaviors:**
 
 - **Submit emits OrderSubmitted** _[verified]_ — listed examples checked
@@ -89,6 +91,12 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 <a id="/declarations/union/4f726465724576656e74"></a>
 
 ### `OrderEvent`
+
+**Event** · [Examples.EventsAndProjections.OrderEvent.InventoryReserved](EVENT-FLOW.md) · Host supplied · Handled by [Examples.EventsAndProjections.CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264), [Examples.EventsAndProjections.PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572)
+
+**Event** · [Examples.EventsAndProjections.OrderEvent.OrderSubmitted](EVENT-FLOW.md) · Emitted by [Examples.EventsAndProjections.SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) · Handled by [Examples.EventsAndProjections.CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264), [Examples.EventsAndProjections.PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572)
+
+**Event** · [Examples.EventsAndProjections.OrderEvent.PaymentCaptured](EVENT-FLOW.md) · Host supplied · Handled by [Examples.EventsAndProjections.CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264), [Examples.EventsAndProjections.PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572)
 
 - **`OrderSubmitted`(OrderId: `Uuid`, CustomerId: `Uuid`, At: `Instant`)**
 - **`PaymentCaptured`(OrderId: `Uuid`, Amount: [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579), At: `Instant`)**
@@ -145,6 +153,12 @@ Total: 120.00
 
 ### `CustomerDashboard`
 
+**Event** · [Examples.EventsAndProjections.OrderEvent.InventoryReserved](EVENT-FLOW.md) · Host supplied
+
+**Event** · [Examples.EventsAndProjections.OrderEvent.OrderSubmitted](EVENT-FLOW.md) · Emitted by [Examples.EventsAndProjections.SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572)
+
+**Event** · [Examples.EventsAndProjections.OrderEvent.PaymentCaptured](EVENT-FLOW.md) · Host supplied
+
 | Field | Type |
 |-------|------|
 | `CustomerId` | `Uuid` |
@@ -193,6 +207,12 @@ Total: 120.00
 <a id="/declarations/shape/5061796d656e744c6564676572"></a>
 
 ### `PaymentLedger`
+
+**Event** · [Examples.EventsAndProjections.OrderEvent.InventoryReserved](EVENT-FLOW.md) · Host supplied
+
+**Event** · [Examples.EventsAndProjections.OrderEvent.OrderSubmitted](EVENT-FLOW.md) · Emitted by [Examples.EventsAndProjections.SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572)
+
+**Event** · [Examples.EventsAndProjections.OrderEvent.PaymentCaptured](EVENT-FLOW.md) · Host supplied
 
 | Field | Type |
 |-------|------|

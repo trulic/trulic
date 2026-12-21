@@ -132,6 +132,8 @@ internal static class DocSchema
                 value["description"] = said.Description;
             if (property.Name == "kind" && (type == typeof(DocDeclarationTarget) || type == typeof(DocReferenceEdge)))
                 value["enum"] = new[] { "alias", "trait", "union", "enum", "error", "shape", "entity", "function", "const" };
+            if (property.Name == "kind" && type == typeof(DocEventSite))
+                value["enum"] = new[] { "function", "union", "shape", "entity" };
             properties[property.Name] = value;
         }
 

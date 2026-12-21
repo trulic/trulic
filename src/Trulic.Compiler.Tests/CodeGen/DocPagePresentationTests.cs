@@ -235,6 +235,10 @@ public class DocPagePresentationTests
 
             ### `Event`
 
+            **Event** · [Probe.Page.Event.Closed](EVENT-FLOW.md) · Host supplied · Handled by [Probe.Page.Tally](Probe.Page.md#/declarations/shape/54616c6c79)
+
+            **Event** · [Probe.Page.Event.Opened](EVENT-FLOW.md) · Host supplied · Handled by [Probe.Page.Tally](Probe.Page.md#/declarations/shape/54616c6c79)
+
             - **`Opened`**
             - **`Closed`**
 
@@ -251,6 +255,10 @@ public class DocPagePresentationTests
             <a id="/declarations/shape/54616c6c79"></a>
 
             ### `Tally`
+
+            **Event** · [Probe.Page.Event.Closed](EVENT-FLOW.md) · Host supplied
+
+            **Event** · [Probe.Page.Event.Opened](EVENT-FLOW.md) · Host supplied
 
             | Field | Type |
             |-------|------|

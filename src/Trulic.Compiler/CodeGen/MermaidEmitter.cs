@@ -61,11 +61,71 @@ public static class MermaidEmitter
 
         return sb.ToString();
 
-        static string Label(string text) =>
-            "\"" + SanitizeLabel(text).Replace("\"", "#quot;").Replace("|", "#124;") + "\"";
-
         static string EdgeLabel(string name, string? when) =>
-            Label(when is null ? name : $"{name} when {when}").Replace("<", "#lt;").Replace(">", "#gt;");
+            DiagramLabel(when is null ? name : $"{name} when {when}");
+    }
+
+    private static string Label(string text) =>
+        "\"" + SanitizeLabel(text).Replace("\"", "#quot;").Replace("|", "#124;") + "\"";
+
+    private static string DiagramLabel(string text) => Label(text).Replace("<", "#lt;").Replace(">", "#gt;");
+
+    internal static List<string> EventFlow(IReadOnlyList<DocEventCase> events)
+    {
+        // The bundled Mermaid parser limits each graph to 500 edges and 50,000 characters.
+        const string header = "flowchart LR\n";
+        const int maxLength = 50_000;
+        static string EventLabel(string name, string id)
+        {
+            var label = DiagramLabel(name);
+            // Two labels, their ids and the edge must fit even in an empty graph.
+            if (label.Length <= (maxLength - 128) / 2) return label;
+            var start = char.IsHighSurrogate(name[31]) ? 31 : 32;
+            var end = name.Length - 16;
+            if (char.IsLowSurrogate(name[end])) end++;
+            return DiagramLabel($"{name.Substring(0, start)}…{name.Substring(end)} ({id})");
+        }
+
+        var graphs = new List<string>();
+        var graph = new StringBuilder(header);
+        var ids = new Dictionary<DocEventSite, string>();
+        var drawn = new HashSet<string>(StringComparer.Ordinal);
+        var edges = 0;
+        for (var i = 0; i < events.Count; i++)
+        {
+            var row = events[i];
+            var id = $"e{i}";
+            var label = $"    {id}([{EventLabel(row.QualifiedName, id)}])\n";
+            if (row.Emitters.Count + row.PossibleEmitters.Count + row.Handlers.Count == 0)
+                Add(null, null);
+            if (row.HostSupplied) Add(null, "-->");
+            foreach (var emitter in row.Emitters) Add(emitter, "-->");
+            foreach (var emitter in row.PossibleEmitters) Add(emitter, "-.->");
+            foreach (var handler in row.Handlers) Add(handler, "-->", incoming: false);
+
+            void Add(DocEventSite? site, string? arrow, bool incoming = true)
+            {
+                var node = "host";
+                if (site is not null && !ids.TryGetValue(site, out node))
+                    ids[site] = node = $"n{ids.Count}";
+                var declaration = site is null ? "    host[\"Host\"]\n" : $"    {node}[{EventLabel(site.Module + "." + site.Name, node)}]\n";
+                var edge = arrow is null ? "" : incoming ? $"    {node} {arrow} {id}\n" : $"    {id} {arrow} {node}\n";
+                if (edges == 500 || graph.Length + label.Length + declaration.Length + edge.Length > maxLength)
+                {
+                    graphs.Add(graph.ToString());
+                    graph.Clear().Append(header);
+                    drawn.Clear();
+                    edges = 0;
+                }
+                if (drawn.Add(id)) graph.Append(label);
+                if (arrow is null) return;
+                if (drawn.Add(node)) graph.Append(declaration);
+                graph.Append(edge);
+                edges++;
+            }
+        }
+        if (drawn.Count > 0) graphs.Add(graph.ToString());
+        return graphs;
     }
 
     internal static string SanitizeLabel(string label)

@@ -173,6 +173,80 @@ public sealed class DocsIndexTests : IDisposable
         return exit;
     }
 
+    [Fact]
+    public void EventCasesLinkFunctionsAndFactGroupsInAllFormats()
+    {
+        var (input, output) = WorkspaceWith("""{ "docs": { "formats": ["markdown", "json", "html"] } }""",
+            """
+            module Shop.Events
+            union Notice { Sent, Lost }
+            pure Send(n: Integer): Integer {
+              emit Notice.Sent
+              return n
+              verify "sent" { (1) == 1 emits [Notice.Sent] }
+            }
+            """,
+            """
+            module Shop.Read
+            import Shop.Events
+            shape Log {
+              Count: Integer
+              transitions {
+                init { Count: 0 }
+                Notice {
+                  Sent: _ => with { Count: Count + 1 }
+                  Lost: _ => unchanged
+                }
+                verify "count" { [Notice.Sent, Notice.Lost] is { Count: 1 } }
+              }
+            }
+            """);
+        Assert.Equal(0, Build(input));
+        string Read(string file) => File.ReadAllText(Path.Combine(output, file));
+        var index = Read("README.md");
+        Assert.Contains("[Event flow](EVENT-FLOW.md)", index, StringComparison.Ordinal);
+        var page = Read("EVENT-FLOW.md");
+        const string send = "[Shop.Events.Send](Shop.Events.md#/declarations/function/53656e64)";
+        const string log = "[Shop.Read.Log](Shop.Read.md#/declarations/shape/4c6f67)";
+        const string notice = "Shop.Events.md#/declarations/union/4e6f74696365";
+        Assert.Equal([
+            $"| [Shop.Events.Notice.Lost]({notice}) | Host supplied | {log} |",
+            $"| [Shop.Events.Notice.Sent]({notice}) | {send} | {log} |",
+        ], page.Split('\n').Where(line => line.StartsWith("| [", StringComparison.Ordinal)));
+        Assert.Equal("""
+            flowchart LR
+                e0(["Shop.Events.Notice.Lost"])
+                host["Host"]
+                host --> e0
+                n0["Shop.Read.Log"]
+                e0 --> n0
+                e1(["Shop.Events.Notice.Sent"])
+                n1["Shop.Events.Send"]
+                n1 --> e1
+                e1 --> n0
+            """, page.Split("```mermaid\n")[1].Split("\n```")[0]);
+        const string sent = "**Event** · [Shop.Events.Notice.Sent](EVENT-FLOW.md)";
+        const string lost = "**Event** · [Shop.Events.Notice.Lost](EVENT-FLOW.md)";
+        string[] Links(string file) => Read(file).Split('\n').Where(l => l.StartsWith("**Event**", StringComparison.Ordinal)).ToArray();
+        Assert.Equal([
+            $"{sent} · Handled by {log}",
+            $"{lost} · Host supplied · Handled by {log}",
+            $"{sent} · Emitted by {send} · Handled by {log}",
+        ], Links("Shop.Events.md"));
+        Assert.Equal([$"{lost} · Host supplied", $"{sent} · Emitted by {send}"], Links("Shop.Read.md"));
+        var html = Read("index.html");
+        Assert.Contains("href=\"#event-flow\"", html, StringComparison.Ordinal);
+        Assert.Equal(1, Regex.Count(html, "id=\"event-flow\""));
+        foreach (Match link in Regex.Matches(page, @"\]\(([^)]+)\.md#([^)]+)\)"))
+        {
+            var destination = $"m-{link.Groups[1].Value}{link.Groups[2].Value}";
+            Assert.Contains($"href=\"#{destination}\"", html, StringComparison.Ordinal);
+            Assert.Equal(1, Regex.Count(html, Regex.Escape($"id=\"{destination}\"")));
+        }
+        using var doc = JsonDocument.Parse(Read("docs.json"));
+        Assert.Equal(["Lost", "Sent"], doc.RootElement.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("case").GetString()));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

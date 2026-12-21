@@ -54,6 +54,8 @@ governed by the transitions block.
 
 _No run joined these cases to examples._
 
+**Event** · [Test.FullCoverage.OrderEvent.OrderPlaced](EVENT-FLOW.md) · Handled by [Test.FullCoverage.OrderCount](Test.FullCoverage.md#/declarations/shape/4f72646572436f756e74)
+
 <a id="/declarations/function/416e6f6e796d697a65456d61696c"></a>
 
 ### `pure AnonymizeEmail`(\_email: @PII `String`): @Public `String`
@@ -135,6 +137,8 @@ Possible lifecycle states of an order.
 
 ### `OrderEvent`
 
+**Event** · [Test.FullCoverage.OrderEvent.OrderPlaced](EVENT-FLOW.md) · Emitted by [Test.FullCoverage.SubmitOrder](Test.FullCoverage.md#/declarations/function/5375626d69744f72646572) · Handled by [Test.FullCoverage.OrderCount](Test.FullCoverage.md#/declarations/shape/4f72646572436f756e74)
+
 - **`OrderPlaced`(OrderId: `Uuid`)**
 
 <a id="/declarations/union/41756469744576656e74"></a>
@@ -195,6 +199,8 @@ Satisfies Billable through a field alias.
 <a id="/declarations/shape/4f72646572436f756e74"></a>
 
 ### `OrderCount`
+
+**Event** · [Test.FullCoverage.OrderEvent.OrderPlaced](EVENT-FLOW.md) · Emitted by [Test.FullCoverage.SubmitOrder](Test.FullCoverage.md#/declarations/function/5375626d69744f72646572)
 
 | Field | Type |
 |-------|------|
