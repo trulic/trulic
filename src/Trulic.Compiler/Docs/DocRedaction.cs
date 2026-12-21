@@ -108,10 +108,12 @@ internal sealed class DocRedaction
             var seed = new WrittenResult(Fields.HideValue);
             if (row.IsFactSequence)
             {
+                var from = TransitionFacts.FromStateOf(row);
                 if (block.InitRecord is { } initial)
                     foreach (var field in initial)
-                        seed.AddWrite(field, inputs);
-                if (TransitionFacts.FromStateOf(row) is { } from)
+                        if (from is null || field.Path.FirstOrDefault() != block.TargetField)
+                            seed.AddWrite(field, inputs);
+                if (from is not null)
                     seed.Add(from, inputs, block.TargetField);
             }
             else if (block.EntryCalledBy(row) is not { IsCreation: true }

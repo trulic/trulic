@@ -170,10 +170,12 @@ public sealed class HistoryStepsTests : IDisposable
             Assert.DoesNotContain("987654321", text);
     }
 
-    [Fact]
-    public void ARejectedFactRetainsTheProtectedPayloadOfTheGovernedField()
+    [Theory]
+    [InlineData("Empty")]
+    [InlineData("Full { Count: Pin }")]
+    public void ARejectedFactRetainsTheProtectedPayloadOfTheGovernedField(string initial)
     {
-        var (exit, output) = Compile("""
+        var (exit, output) = Compile($$"""
             module Secrets
             tag Secret propagates redacts
             tag Public
@@ -187,7 +189,7 @@ public sealed class HistoryStepsTests : IDisposable
               Status: State
               Tag: Integer
               transitions on Status {
-                init { Status: Empty, Tag: 1 }
+                init { Status: {{initial}}, Tag: 1 }
                 Event {
                   Kept(ok): _ => unchanged
                     check ok rejects E.Stop
@@ -197,11 +199,18 @@ public sealed class HistoryStepsTests : IDisposable
                   [Event.Kept(true)] is { Tag: 1 }
                   [Event.Kept(false)] from Full { Count: Pin } rejects E.Stop
                   then Read is { Tag: 12 }
+                  [Event.Kept(false)] from Empty rejects E.Stop
+                  and IsEmpty() == true
                 }
               }
             }
+            pure IsEmpty(log: Log): Boolean {
+              return log.Status == State.Empty
+              verify "empty" { (Log { Status: Empty, Tag: 1 }) == true }
+            }
             """);
         Assert.True(exit == 0, output);
+        Assert.Contains("and IsEmpty()` == true _[verified]_", Page("Secrets.md"));
         var quotes = Page("Secrets.md").Split('\n').Where(line => line.StartsWith("- `Replace(", StringComparison.Ordinal));
         Assert.Equal(["- `Replace([redacted]) → 12 (via Log \"secret\": then Read() is { Tag: 12 })`"], quotes);
         foreach (var text in new[] { output, Page("Secrets.md"), Page("docs.json"), Page("index.html") })
