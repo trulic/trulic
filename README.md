@@ -7,6 +7,8 @@
 
 Trulic (from Truth + Logic) is a small language for the rules at the core of a business application: what is valid, which state transitions are allowed, and how decisions follow from inputs. You write `.trulic` modules. The toolchain compiles them to C# through a .NET source generator, runs the verifications written beside each function, and renders documentation from the same model. The host application keeps I/O, persistence, and orchestration.
 
+See [trulic.io](https://trulic.io) for a guided example and the living documentation that Trulic generates.
+
 > [!IMPORTANT]
 > Trulic 0.x is an early preview. The generated C# ABI, the `Trulic.Runtime` ABI, the `trulic.json` schema, and `.trulic` source compatibility may change between 0.x releases without a migration path.
 
@@ -261,7 +263,18 @@ private static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.Trans
 
 ## Try it
 
-Build the toolchain from this repository. It needs the .NET 11 SDK (C# 15), and the first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
+Install the CLI from NuGet and create a domain library. It needs the .NET 11 SDK (C# 15).
+
+```bash
+dotnet tool install --global Trulic.Cli
+trulic init Orders.Domain
+cd Orders.Domain
+trulic compile
+```
+
+For the editor, install [Trulic from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=trulic.trulic). It uses the `trulic` CLI on your PATH.
+
+To build the toolchain from this repository instead, run these commands. The first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
 
 ```bash
 git clone https://github.com/trulic/trulic.git
@@ -354,6 +367,10 @@ The mark is a gate: a purple lintel that rests on two green pillars, as a claim 
 | Teal   | `#01696E` | Types and capabilities in code. |
 
 [The brand guide](docs/brand/README.md) holds the full ramps, the dark-mode values, the variants of the mark, and the badge of each claim result.
+
+## Sponsor
+
+If Trulic helps you, you can [sponsor its development on GitHub](https://github.com/sponsors/trulic).
 
 ## License
 

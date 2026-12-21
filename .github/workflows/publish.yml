@@ -171,8 +171,11 @@ jobs:
           node_modules/.bin/vsce publish --oidc --packagePath "$vsix"
 
   pages:
-    needs: prepare
-    if: needs.prepare.outputs.pages == 'true'
+    # The site tells readers to install this version, so it goes live after the packages.
+    needs: [prepare, nuget, marketplace]
+    if: >-
+      !cancelled() && needs.prepare.outputs.pages == 'true' &&
+      (inputs.target == 'pages-only' || (needs.nuget.result == 'success' && needs.marketplace.result == 'success'))
     runs-on: ubuntu-latest
     concurrency:
       group: github-pages

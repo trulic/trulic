@@ -323,6 +323,12 @@ details[open] summary::after { content: "−" }
 .paths .flag { white-space: nowrap }
 :is(.paths .starter, #trial-code) .row:last-child:empty { display: none }
 .paths .prompt { font: 15px/1.6 Inter, sans-serif }
+.packages { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 25px; max-width: 1060px; margin: 25px auto 0 }
+.packages a { display: flex; flex-direction: column; gap: 6px; padding: 22px 24px }
+.packages .eyebrow { margin: 0 }
+.packages strong { color: var(--accent); font-size: 18px; letter-spacing: -.02em }
+.packages span:last-child { color: var(--body); font-size: 15px; text-wrap: pretty }
+.packages a:hover strong { text-decoration: underline }
 footer { gap: 32px; padding-block: 36px; font-size: 14px; color: var(--muted) }
 footer .brand { margin-right: auto; font-size: 22px; color: var(--ink) }
 footer .mark { width: 30px; height: 30px }
@@ -384,7 +390,8 @@ footer .mark { width: 30px; height: 30px }
   .walk .source pre { padding-block: 14px; line-height: 1.7 }
   .walk-actions { padding-top: 16px }
   #agents .garden { order: 2 }
-  .paths { gap: 16px }
+  .paths, .packages { gap: 16px }
+  .packages { grid-template-columns: 100% }
   .paths > div { padding: 22px }
   #examples .section-head { align-items: stretch }
   #examples .tabs { flex-wrap: wrap }
