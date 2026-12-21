@@ -505,13 +505,13 @@ internal sealed partial class CoreInterpreter
     /// <summary>A row of a <c>transitions</c> block, as the emitted entry runs it: a row of facts folds them, any other
     /// row calls the transition it names.</summary>
     private void TransitionRow(
-        IVerificationRunContext ctx, CoreProgramModule module, string declName, BoundVerifyRow written, CoreVerifyRow row, Frame frame)
+        IVerificationRunContext ctx, CoreProgramModule module, string declName, BoundVerifyRow written, CoreVerifyRow row, Frame frame, bool carry = false)
     {
         var machine = MachineOf(module, declName, row);
         if (written.IsFactSequence)
-            FactSequenceRow(ctx, machine, written, row, frame);
+            FactSequenceRow(ctx, machine, written, row, frame, carry);
         else
-            CommandRow(ctx, machine, written, row, frame);
+            CommandRow(ctx, machine, written, row, frame, carry);
     }
 
     private static CoreExpr Unconverted(CoreExpr value) => value switch
@@ -521,7 +521,7 @@ internal sealed partial class CoreInterpreter
         _ => value,
     };
 
-    private void CommandRow(IVerificationRunContext ctx, MachineInfo machine, BoundVerifyRow written, CoreVerifyRow row, Frame frame)
+    private void CommandRow(IVerificationRunContext ctx, MachineInfo machine, BoundVerifyRow written, CoreVerifyRow row, Frame frame, bool carry)
     {
         var block = machine.Block;
         if (written.CalledTransition is not { } name)
@@ -578,6 +578,11 @@ internal sealed partial class CoreInterpreter
 
         var expected = written.Expectation;
         var core = row.Expectation;
+        if (carry)
+        {
+            frame.It = expected.Rejects is not null ? Eval(lowered.Arguments[0], frame) : ResultOf(Call(), row).Value;
+            return;
+        }
         if (expected.RejectsNotAllowed)
         {
             var result = ResultOf(Call(), row);
@@ -650,7 +655,7 @@ internal sealed partial class CoreInterpreter
     }
 
     private void FactSequenceRow(
-        IVerificationRunContext ctx, MachineInfo machine, BoundVerifyRow written, CoreVerifyRow row, Frame frame)
+        IVerificationRunContext ctx, MachineInfo machine, BoundVerifyRow written, CoreVerifyRow row, Frame frame, bool carry)
     {
         var module = machine.Module;
         var block = machine.Block;
@@ -685,13 +690,20 @@ internal sealed partial class CoreInterpreter
             else
             {
                 values = [.. facts.Select(fact => Eval(fact, frame))];
-                state = Seed(machine, row);
+                state = written.ContinuesHistory ? frame.It : Seed(machine, row);
             }
+            if (carry && written.Expectation.Rejects is not null) return state;
             return VerificationContext.EndSubject(begun, ReplayFacts(machine, index, state, values, row));
         }
 
         var expected = written.Expectation;
         var core = row.Expectation;
+        if (carry)
+        {
+            var result = Call();
+            frame.It = error is null || expected.Rejects is not null ? result : ResultOf(result, row).Value;
+            return;
+        }
         object? folded;
         if (error is not null)
         {

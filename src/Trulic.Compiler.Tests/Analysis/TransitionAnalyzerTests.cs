@@ -7,6 +7,39 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TransitionAnalyzerTests
 {
+    [Theory]
+    [InlineData("and IsDraft(1) == 12")]
+    [InlineData("and IsDraft(\"text\") == true")]
+    [InlineData("and IsDraft() == true")]
+    [InlineData("and Unknown() == true")]
+    [InlineData("then Pay(1) == Order.Paid")]
+    [InlineData("then Missing == Order.Paid")]
+    public void InvalidStepsFailAtTheSource(string step)
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Shop
+            union Order {
+              Draft
+              Paid
+              transitions {
+                init Draft
+                Pay: Draft => Paid
+                verify "history" {
+                  Pay(Order.Draft) == Order.Paid
+                  {{step}}
+                }
+              }
+            }
+            pure IsDraft(order: Order, n: Integer): Boolean {
+              return order == Order.Draft
+              verify "draft" { (Order.Draft, 1) == true }
+            }
+            """)]);
+        var errors = analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.NotEmpty(errors);
+        Assert.All(errors, d => Assert.Equal(10, d.Location.Line));
+    }
+
     [Fact]
     public void ConditionalRejection_BareCaseNeedsItsOwner()
     {

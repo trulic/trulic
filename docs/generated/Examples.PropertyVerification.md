@@ -22,7 +22,24 @@ _Project: `examples`_
 > Together they extend `verify`'s by-row enumeration to whole
 > input domains without leaving the language.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Guarantees
+
+- doubling equals self addition · `Double` · proven
+- addition commutes · `Sum` · proven
+- adding zero reaches no defect · `Sum` · proven
+- non-negative input passes through unchanged · `Abs` · proven
+- zero rate is the identity · `ApplyDiscount` · proven
+- non-negative rate never inflates a non-negative amount · `ApplyDiscount` · proven
+
+## Scenarios
+
+- concrete case · `Double` · verified
+- concrete case · `Sum` · verified
+- negative input flips sign · `Abs` · verified
+- 10% off 100 · `ApplyDiscount` · verified
+- both bounds belong to the range · `Amount` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 8 passed ([Double](Examples.PropertyVerification.md#/declarations/function/446f75626c65) 1, [Sum](Examples.PropertyVerification.md#/declarations/function/53756d) 1, [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 1, [ApplyDiscount](Examples.PropertyVerification.md#/declarations/function/4170706c79446973636f756e74) 1, [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74) 4)

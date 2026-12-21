@@ -49,12 +49,12 @@ internal sealed class DocRedaction
     /// the row (<see cref="Disclose"/>). Text that quotes the row hides the same values.</summary>
     public HashSet<SyntaxNode>? HiddenIn(BoundModule module, BoundDecl host, BoundVerifyRow row)
     {
-        var function = host as BoundFunctionDecl;
+        var function = row.ObservationIn(module) ?? host as BoundFunctionDecl;
         return DocRowDisclosure.Hidden(row, DocRowDisclosure.RedactedInputs(function, Tags, row),
             Results.HidesExpectation(function, row),
             Results.HiddenPayload(function, row, PayloadKind.Event),
             Results.HiddenPayload(function, row, PayloadKind.Rejection),
-            transitionRows: host is BoundRecordDecl or BoundUnionDecl, module, Tags, Fields).All;
+            transitionRows: function is null && host is BoundRecordDecl or BoundUnionDecl, module, Tags, Fields).All;
     }
 
     private readonly Dictionary<(SyntaxNode Row, SyntaxNode Function), HashSet<int>> _commandArguments = [];

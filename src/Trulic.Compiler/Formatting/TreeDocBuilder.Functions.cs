@@ -208,7 +208,7 @@ internal sealed partial class TreeDocBuilder
         }
         else if (row.ChildNode(SyntaxKind.VerifyInputList) is { } list)
         {
-            var items = VerifyInputs(list).Select(Expr).ToList();
+            var items = VerifyInputs(list).Where(a => a.Kind != SyntaxKind.HistoryState).Select(Expr).ToList();
             var head = list.ChildToken(TokenKind.It) is not null ? T("it(") : T("(");
             inputs = Doc.Concat(head, Doc.Join(T(", "), items), T(")"));
         }
@@ -223,6 +223,11 @@ internal sealed partial class TreeDocBuilder
             }
         }
 
+        if (row.ChildToken(TokenKind.Identifier)?.Value is "then" or "and" && row.FirstToken() is { } step)
+        {
+            var prefix = step.Value == "and" ? "and " + row.ChildToken(TokenKind.TypeIdentifier)!.Value : "then ";
+            inputs = Doc.Concat(T(prefix), inputs);
+        }
         return Doc.Concat(inputs, T(" "), BuildExpectation(row.ChildNodes().Last()));
     }
 

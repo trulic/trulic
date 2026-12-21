@@ -18,7 +18,26 @@ _Project: `examples`_
 > The goal is clarity over coverage: this is intentionally concise,
 > not an exhaustive catalog.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Guarantees
+
+- a permanent failure needs a person · `DeletionStatus` · proven
+- a retry returns to review · `DeletionStatus` · proven
+
+## Scenarios
+
+- every channel has a label · `ChannelLabel` · verified
+- 10% off an Order · `ApplyDiscount` · verified
+- Exact division · `SplitEvenly` · verified
+- Integer division returns Rational · `CompletionRatio` · verified
+- Decorated division with Ceiling · `PageCount` · verified
+- Decorated division with HalfUp · `SplitBill` · verified
+- Shipping Fee Grid · `ShippingFee` · verified
+- review · `DeletionStatus` · verified
+- failures · `DeletionStatus` · verified
+- retries · `DeletionStatus` · verified
+- lifecycle transitions · `Order` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 37 passed ([ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [ApplyDiscount](Examples.Core.md#/declarations/function/4170706c79446973636f756e74) 1, [SplitEvenly](Examples.Core.md#/declarations/function/53706c69744576656e6c79) 2, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 3, [SplitBill](Examples.Core.md#/declarations/function/53706c697442696c6c) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 5, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 10, [Order](Examples.Core.md#/declarations/entity/4f72646572) 9)

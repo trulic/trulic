@@ -9,7 +9,11 @@ _Project: `src/Trulic.Compiler`_
 > A configured maximum is a source style ceiling for each executable owner.
 > Coverage obligations do not depend on this decision.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- Strict ceiling · `Exceeds` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 6 passed ([Exceeds](Trulic.Compiler.Analysis.ComplexityPolicy.md#/declarations/function/45786365656473) 6)

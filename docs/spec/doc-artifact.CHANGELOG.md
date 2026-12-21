@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.68 — Histories of a machine (#1574)
+
+Each assertion in a history has a `history` object. Its `firstRow` and `step` start at one.
+The `kind` is `command`, `facts` or `query`. Commands and queries also give the `name`.
+The inputs omit the state that the previous step supplies. Each step retains its own evidence.
+
 ## 0.67 — Verification reasons and rejection claims (#1574)
 
 Example blocks and universal claims carry an optional `because` reason.

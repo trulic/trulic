@@ -4,7 +4,11 @@
 
 _Project: `examples`_
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- boundary · `RadiusKm` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 2 passed ([RadiusKm](Examples.AliasVerification.md#/declarations/alias/5261646975734b6d) 2)

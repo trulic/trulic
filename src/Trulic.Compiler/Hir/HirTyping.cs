@@ -666,6 +666,15 @@ internal sealed partial class HirTyping
             transitions.ForallBlocks.SelectMany(block => block.Assertions));
         foreach (var assertion in rows)
         {
+            if (assertion.ContinuesHistory && assertion.Inputs.Count > 0)
+                _rootNames[assertion.Inputs[0]] = new(StringComparer.Ordinal) { [NameExpressionSyntax.HistoryName] = owner };
+            if (assertion.Query is { } query)
+            {
+                if (_analysis.FunctionsByName.TryGetValue(query, out var function))
+                    FunctionRows([assertion], function, _analysis.BindType(ExternContracts.GetSuccessType(function)),
+                        function.Rejects is null ? null : _analysis.BindType(function.Rejects));
+                continue;
+            }
             if (assertion.TransitionHead() is { Target: NameExpressionSyntax { Name: { } targetName } } head)
             {
                 var generic = transitions.TargetField is null && state is { TypeArguments.Count: > 0 }

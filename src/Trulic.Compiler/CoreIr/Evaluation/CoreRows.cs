@@ -120,10 +120,36 @@ internal sealed partial class CoreInterpreter
                 {
                     var written = block.Rows[i];
                     var row = RowOf(written);
+                    var index = i;
                     entries.Add(new CoreRowEntry(
                         bound.Name, row, VerifyEntryNaming.EntryName(host.Name, block.Name, i, block.Rows.Length), block.Name,
                         module.SourceFile, written.Location, target, HashOf(target),
-                        ctx => RunRow(ctx, row, written, frame => TransitionRow(ctx, module, host.Name, written, row!, frame))));
+                        ctx => RunRow(ctx, row, written, frame =>
+                        {
+                            if (written.ContinuesHistory)
+                            {
+                                frame.It = VerificationContext.Unrecorded(() =>
+                                {
+                                    object? state = null;
+                                    foreach (var prior in block.StateStepsBefore(index))
+                                    {
+                                        var core = RowOf(prior) ?? throw Refuse(row!, "a history step has no core IR");
+                                        var earlier = new Frame(module, CoreProgram.FrameSizeOf(core.Locals))
+                                        {
+                                            InRow = true, HasIt = prior.ContinuesHistory, It = state,
+                                        };
+                                        TransitionRow(ctx, module, host.Name, prior, core, earlier, carry: true);
+                                        state = earlier.It;
+                                    }
+                                    return state;
+                                });
+                                frame.HasIt = true;
+                            }
+                            if (written.ObservationIn(bound) is { } query)
+                                FunctionRow(ctx, module, query, written, row!, frame);
+                            else
+                                TransitionRow(ctx, module, host.Name, written, row!, frame);
+                        })));
                 }
             }
         }

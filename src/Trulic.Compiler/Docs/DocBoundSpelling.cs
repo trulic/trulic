@@ -72,7 +72,7 @@ internal static class DocBoundSpelling
         BoundUnary un => FormatUnary(un, redacted),
         BoundRounded rounded => FormatRounded(rounded, redacted),
         BoundCall call => Format(call.Callee, redacted)
-            + "(" + string.Join(", ", call.WrittenArguments.Select(a => Format(a, redacted))) + ")",
+            + "(" + string.Join(", ", call.WrittenArguments.Where(a => a.Syntax.Kind != SyntaxKind.HistoryState).Select(a => Format(a, redacted))) + ")",
         BoundMemberAccess member => FormatMemberObject(member.Object, redacted) + "." + member.Member,
         BoundIndex idx => FormatMemberObject(idx.Collection, redacted) + "[" + Format(idx.Index, redacted) + "]",
         BoundWith with => FormatWithBase(with.Base, redacted)

@@ -583,42 +583,45 @@ public sealed partial class TypeChecker
         BoundModule hir,
         Dictionary<string, FunctionDeclarationSyntax> moduleFunctions)
     {
+        foreach (var (rows, scope, kind) in RowsOf(fn))
+            foreach (var row in rows)
+                CheckFunctionExample(fn, hir, moduleFunctions, row, scope, kind);
+    }
+
+    private void CheckFunctionExample(
+        BoundFunctionDecl fn, BoundModule hir, Dictionary<string, FunctionDeclarationSyntax> moduleFunctions,
+        BoundVerifyRow row, Dictionary<string, string> emptyScope, string rowKind)
+    {
         var successType = Spelled(fn.SuccessType);
         var effectiveRejects = fn.EffectiveRejects?.Head;
-        foreach (var (rows, emptyScope, rowKind) in RowsOf(fn))
+        foreach (var (value, slot) in DeclaredRowSlots(row, hir))
         {
-            foreach (var row in rows)
-            {
-                foreach (var (value, slot) in DeclaredRowSlots(row, hir))
-                {
-                    var what = slot.Kind == RowSlotKind.Capability ? "capability" : "parameter";
-                    CheckValueAgainst(
-                        value,
-                        slot.Declared!,
-                        $"{what} '{slot.Name}' of function '{fn.Name}'",
-                        emptyScope);
-                }
-
-                if (row.Expectation.Equality is { } expected)
-                {
-                    CheckValueFlow(
-                        expected,
-                        successType,
-                        $"the expected value of a {rowKind} row on function '{fn.Name}'",
-                        emptyScope,
-                        boundNames: null,
-                        origin: null,
-                        unionRule: false);
-                }
-                CheckExpectationValues(
-                    row.Expectation, successType, $"function '{fn.Name}'",
-                    hir, moduleFunctions, equalityValueChecked: true,
-                    effectiveRejects, emptyScope, rowKind, subject: fn);
-
-                foreach (var input in row.Inputs)
-                    CheckValueSitesUnder(input.Value, owningFunction: null, hir, moduleFunctions, fallbackScope: emptyScope);
-            }
+            var what = slot.Kind == RowSlotKind.Capability ? "capability" : "parameter";
+            CheckValueAgainst(
+                value,
+                slot.Declared!,
+                $"{what} '{slot.Name}' of function '{fn.Name}'",
+                emptyScope);
         }
+
+        if (row.Expectation.Equality is { } expected)
+        {
+            CheckValueFlow(
+                expected,
+                successType,
+                $"the expected value of a {rowKind} row on function '{fn.Name}'",
+                emptyScope,
+                boundNames: null,
+                origin: null,
+                unionRule: false);
+        }
+        CheckExpectationValues(
+            row.Expectation, successType, $"function '{fn.Name}'",
+            hir, moduleFunctions, equalityValueChecked: true,
+            effectiveRejects, emptyScope, rowKind, subject: fn);
+
+        foreach (var input in row.Inputs)
+            CheckValueSitesUnder(input.Value, owningFunction: null, hir, moduleFunctions, fallbackScope: emptyScope);
     }
 
     private void CheckAliasVerifyInputs(
@@ -685,6 +688,11 @@ public sealed partial class TypeChecker
         {
             foreach (var row in rows)
             {
+                if (row.ObservationIn(hir) is { } query)
+                {
+                    CheckFunctionExample(query, hir, moduleFunctions, row, emptyScope, "verify");
+                    continue;
+                }
                 if (row.CalledTransition is not { } entryName)
                 {
                     CheckFactRow(declName, typeParams, fields, transitions, row, hir, moduleFunctions);

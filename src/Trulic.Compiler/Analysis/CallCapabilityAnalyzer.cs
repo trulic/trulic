@@ -82,10 +82,12 @@ public static class CallCapabilityAnalyzer
                     for (var i = 0; i < row.Inputs.Length; i++)
                     {
                         var inputExpr = row.Inputs[i].Value;
-                        var skipTopCall = isTransitionVerify && i == 0 && !row.IsFactSequence;
+                        var skipTopCall = isTransitionVerify && i == 0 && row.CalledTransition is not null;
                         CheckSpecRoot(inputExpr, skipTopCall, declaration, [], kind, name, analysis, diagnostics);
                     }
-                    CheckExpectation(row.Expectation, declaration, row.IsFactSequence ? [] : held, kind, name, analysis, diagnostics);
+                    var query = row.ObservationIn(hir);
+                    CheckExpectation(row.Expectation, query ?? declaration, query?.Capabilities ?? (row.IsFactSequence ? [] : held),
+                        kind, name, analysis, diagnostics);
                 }
             }
 

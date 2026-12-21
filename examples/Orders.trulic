@@ -53,7 +53,10 @@ entity Order {
     verify "lifecycle" {
       Pay(Order.Draft, 20.00) is { Status: OrderStatus.Paid }
       Pay(Order.Draft, 19.99) rejects OrderError.InvalidPayment
-      Ship(Order.Draft with { Status: OrderStatus.Paid }) is { Status: OrderStatus.Shipped }
+      then Pay(20.00) is { Status: OrderStatus.Paid }
+      and IsOverdue(Moment: "2026-03-02T00:00:00Z") == false
+      and AmountDue(0.10) == 18.00
+      then Ship() is { Status: OrderStatus.Shipped }
       Ship(Order.Draft) rejects NotAllowed
       Cancel(Order.Draft, "customer request") is {
         Status: OrderStatus.Cancelled { Reason: "customer request" }

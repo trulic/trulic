@@ -4,7 +4,7 @@
   "Declarations": {
     "Commerce.Orders.AmountDue": {
       "Logic": "ba05225102a5388e",
-      "Rows": "8a4a59be47383b3d",
+      "Rows": "a64e78c6ba4a3fe1",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 1,
@@ -33,7 +33,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 2,
+          "OracleRows": 3,
           "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
@@ -54,9 +54,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 2,
+          "OracleRows": 3,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
+          "ExecutedRows": 3,
           "SiteReached": true,
           "InDenominator": true
         }
@@ -64,7 +64,7 @@
     },
     "Commerce.Orders.IsOverdue": {
       "Logic": "022d92b9ae0b60a8",
-      "Rows": "31b39bea18e8e0d9",
+      "Rows": "54187e010315e1a6",
       "Verdicts": {
         "Variants": 4,
         "ByRow": 4,
@@ -93,9 +93,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 5,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -114,9 +114,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 5,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -135,9 +135,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 5,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -156,9 +156,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 5,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         }
@@ -166,7 +166,7 @@
     },
     "Commerce.Orders.Money": {
       "Logic": "f162e61c5ebc8068",
-      "Rows": "b633a9295fe5698d",
+      "Rows": "8a17a9c9e46f552a",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 1,
@@ -196,7 +196,7 @@
           "Row": null,
           "Sampling": null,
           "OracleRows": 3,
-          "DisqualifiedRows": 13,
+          "DisqualifiedRows": 16,
           "ExecutedRows": 3,
           "SiteReached": true,
           "InDenominator": true
@@ -217,7 +217,7 @@
           "Row": null,
           "Sampling": null,
           "OracleRows": 3,
-          "DisqualifiedRows": 13,
+          "DisqualifiedRows": 16,
           "ExecutedRows": 0,
           "SiteReached": false,
           "InDenominator": false
@@ -238,7 +238,7 @@
           "Row": null,
           "Sampling": null,
           "OracleRows": 3,
-          "DisqualifiedRows": 13,
+          "DisqualifiedRows": 16,
           "ExecutedRows": 0,
           "SiteReached": false,
           "InDenominator": false
@@ -247,7 +247,7 @@
     },
     "Commerce.Orders.Order": {
       "Logic": "25d02d74beb8eebc",
-      "Rows": "452238a6a246e320",
+      "Rows": "78c5af79e352a722",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 3,
@@ -276,9 +276,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 5,
+          "OracleRows": 8,
           "DisqualifiedRows": 6,
-          "ExecutedRows": 5,
+          "ExecutedRows": 8,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -297,9 +297,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 5,
+          "OracleRows": 8,
           "DisqualifiedRows": 6,
-          "ExecutedRows": 5,
+          "ExecutedRows": 8,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -318,9 +318,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 5,
+          "OracleRows": 8,
           "DisqualifiedRows": 6,
-          "ExecutedRows": 5,
+          "ExecutedRows": 8,
           "SiteReached": true,
           "InDenominator": true
         }
@@ -328,7 +328,7 @@
     },
     "Commerce.Orders.OrderError": {
       "Logic": "f162e61c5ebc8068",
-      "Rows": "c0cefa82109c423a",
+      "Rows": "f8235f6d8e700b91",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -345,7 +345,7 @@
     },
     "Commerce.Orders.OrderStatus": {
       "Logic": "2c25109bbd576071",
-      "Rows": "8e29aca828110eff",
+      "Rows": "73793a9806671fd7",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -362,7 +362,7 @@
     },
     "Commerce.Orders.Rate": {
       "Logic": "8572d6fd16ef9586",
-      "Rows": "b87587a6c045f8e3",
+      "Rows": "c8050b02da883732",
       "Verdicts": {
         "Variants": 6,
         "ByRow": 1,
@@ -392,7 +392,7 @@
           "Row": null,
           "Sampling": null,
           "OracleRows": 5,
-          "DisqualifiedRows": 0,
+          "DisqualifiedRows": 1,
           "ExecutedRows": 0,
           "SiteReached": false,
           "InDenominator": false
@@ -413,7 +413,7 @@
           "Row": null,
           "Sampling": null,
           "OracleRows": 5,
-          "DisqualifiedRows": 0,
+          "DisqualifiedRows": 1,
           "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
@@ -434,7 +434,7 @@
           "Row": null,
           "Sampling": null,
           "OracleRows": 5,
-          "DisqualifiedRows": 0,
+          "DisqualifiedRows": 1,
           "ExecutedRows": 0,
           "SiteReached": false,
           "InDenominator": false
@@ -455,7 +455,7 @@
           "Row": null,
           "Sampling": null,
           "OracleRows": 5,
-          "DisqualifiedRows": 0,
+          "DisqualifiedRows": 1,
           "ExecutedRows": 0,
           "SiteReached": false,
           "InDenominator": false
@@ -476,7 +476,7 @@
           "Row": null,
           "Sampling": null,
           "OracleRows": 5,
-          "DisqualifiedRows": 0,
+          "DisqualifiedRows": 1,
           "ExecutedRows": 4,
           "SiteReached": true,
           "InDenominator": true
@@ -497,7 +497,7 @@
           "Row": null,
           "Sampling": null,
           "OracleRows": 5,
-          "DisqualifiedRows": 0,
+          "DisqualifiedRows": 1,
           "ExecutedRows": 0,
           "SiteReached": false,
           "InDenominator": false

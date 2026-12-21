@@ -14,7 +14,32 @@ _Project: `src/Trulic.Verification.Execution`_
 > and commands call the functions generated from this module instead of
 > re-implementing the policy — the toolchain is its own first adopter.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- Refusal classification · `RefusalOutcome` · verified
+- the phrase per defect kind · `DefectLabel` · verified
+- TRX outcome per state · `TrxOutcome` · verified
+- JUnit outcome per state · `JUnitOutcome` · verified
+- Test node outcome per state · `TestNodeOutcome` · verified
+- Failure counting per state · `CountsAsFailure` · verified
+- Skip counting per state · `CountsAsSkipped` · verified
+- Doc badge per state · `DocBadge` · verified
+- Forall badge per state · `ForallDocBadge` · verified
+- Precedence ranks · `SeverityRank` · verified
+- Worst outcome wins · `WorstOf` · verified
+- Unanswered claim contributes Unverified · `FoldWithUnanswered` · verified
+- Engine outcome classification · `ProofOutcomeState` · verified
+- Sampler outcome after a Z3 refusal · `SampledForallState` · verified
+- Reported state · `StateAfterResourceLoss` · verified
+- Cache eligibility per state · `IsCacheable` · verified
+- Diagnostic selection · `DiagnosticFor` · verified
+- Rejection discharge tiers · `RejectionVerdict` · verified
+- Rejection discharge state · `RejectionState` · verified
+- Fail-on selection · `FailingCount` · verified
+- Exit code decision · `VerifyExitCode` · verified
+- Each build result has the same effect in both reports · `BuildOutcome` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 131 passed ([RefusalOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/5265667573616c4f7574636f6d65) 3, [DefectLabel](Trulic.Verification.VerificationPolicy.md#/declarations/function/4465666563744c6162656c) 4, [TrxOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/5472784f7574636f6d65) 4, [JUnitOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/4a556e69744f7574636f6d65) 4, [TestNodeOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/546573744e6f64654f7574636f6d65) 4, [CountsAsFailure](Trulic.Verification.VerificationPolicy.md#/declarations/function/436f756e747341734661696c757265) 4, [CountsAsSkipped](Trulic.Verification.VerificationPolicy.md#/declarations/function/436f756e74734173536b6970706564) 4, [DocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/446f634261646765) 4, [ForallDocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f72616c6c446f634261646765) 8, [SeverityRank](Trulic.Verification.VerificationPolicy.md#/declarations/function/536576657269747952616e6b) 4, [WorstOf](Trulic.Verification.VerificationPolicy.md#/declarations/function/576f7273744f66) 4, [FoldWithUnanswered](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f6c6457697468556e616e737765726564) 8, [ProofOutcomeState](Trulic.Verification.VerificationPolicy.md#/declarations/function/50726f6f664f7574636f6d655374617465) 5, [SampledForallState](Trulic.Verification.VerificationPolicy.md#/declarations/function/53616d706c6564466f72616c6c5374617465) 6, [StateAfterResourceLoss](Trulic.Verification.VerificationPolicy.md#/declarations/function/537461746541667465725265736f757263654c6f7373) 8, [IsCacheable](Trulic.Verification.VerificationPolicy.md#/declarations/function/4973436163686561626c65) 4, [DiagnosticFor](Trulic.Verification.VerificationPolicy.md#/declarations/function/446961676e6f73746963466f72) 18, [RejectionVerdict](Trulic.Verification.VerificationPolicy.md#/declarations/function/52656a656374696f6e56657264696374) 9, [RejectionState](Trulic.Verification.VerificationPolicy.md#/declarations/function/52656a656374696f6e5374617465) 6, [FailingCount](Trulic.Verification.VerificationPolicy.md#/declarations/function/4661696c696e67436f756e74) 8, [VerifyExitCode](Trulic.Verification.VerificationPolicy.md#/declarations/function/56657269667945786974436f6465) 8, [BuildOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/4275696c644f7574636f6d65) 4)

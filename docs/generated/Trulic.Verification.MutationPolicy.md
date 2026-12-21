@@ -14,7 +14,24 @@ _Project: `src/Trulic.Verification`_
 > runner calls the generated functions instead of re-implementing the fold;
 > the C# adapter translates vocabulary only.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- Row signal per state and reason · `SignalOf` · verified
+- Signal fold precedence · `CombineSignals` · verified
+- Variant classification · `Classify` · verified
+- Proof flip per variant outcome · `ProofFlipDistinguishes` · verified
+- Proof tier application · `ApplyProofTier` · verified
+- Comparison guidance · `GuidanceForComparison` · verified
+- Equivalence application · `ApplyEquivalence` · verified
+- Channel denominator membership · `ChannelCountsInDenominator` · verified
+- Measurement loss · `MutateMeasurementLoss` · verified
+- Contract diagnostic surface · `SurfacesContractDiagnostic` · verified
+- Denominator membership · `CountsInDenominator` · verified
+- all executed row loss states · `ExecutedRowReason` · verified
+- all reuse states · `ReuseEvidence` · verified
+- every outcome's column · `ProgressTallyOf` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 105 passed ([SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 12, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 9, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 4, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 5, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 7, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 6, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 4, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 7, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 7, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 8, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 4, [ReuseEvidence](Trulic.Verification.MutationPolicy.md#/declarations/function/526575736545766964656e6365) 16, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 9)

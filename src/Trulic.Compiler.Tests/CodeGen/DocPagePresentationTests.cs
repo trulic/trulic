@@ -183,6 +183,12 @@ public class DocPagePresentationTests
         Assert.Equal("""
             # Module: Probe.Page
 
+            ## Scenarios
+
+            - doubles · `Double` · not run
+            - a share · `Rate` · not run
+            - paying · `Order` · not run
+
             ## Functions
 
             <a id="/declarations/function/446f75626c65"></a>

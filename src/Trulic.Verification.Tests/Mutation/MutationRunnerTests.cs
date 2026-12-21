@@ -119,6 +119,39 @@ public sealed class MutationRunnerTests : IDisposable
     }
 
     [Fact]
+    public void OnlyStateChangesCarryAnEntangledInputToLaterSteps()
+    {
+        var baseline = Baseline("""
+            module Shop
+
+            private pure Read(order: Order, n: Integer): Integer {
+              return n + 1
+            }
+
+            union Order {
+              Draft
+              Paid
+
+              transitions {
+                init Draft
+                Pay(n: Integer): Draft => Paid
+                verify "two orders" {
+                  Pay(Order.Draft, 1) == Order.Paid
+                  and Read(Read(Order.Draft, 0)) == 2
+                  and Read(2) == 3
+                  Pay(Order.Draft, Read(Order.Draft, 0)) == Order.Paid
+                  and Read(4) == 5
+                }
+              }
+            }
+            """);
+        using var runner = new MutationRunner();
+        var variant = Assert.Single(runner.Run(baseline).Variants, v => v.Variant.Op == MutationOp.ArithmeticSwap);
+        Assert.Equal((MutationVariantOutcome.DistinguishedByRowFailure, 1, 1, 2),
+            (variant.Outcome, variant.OracleRowCount, variant.ExecutedRowCount, variant.DisqualifiedRowCount));
+    }
+
+    [Fact]
     public void PrivateHelper_IsMutatedAndKilledOnlyThroughCallerRows()
     {
         var baseline = Baseline("""

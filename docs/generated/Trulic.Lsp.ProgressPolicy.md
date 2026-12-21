@@ -10,7 +10,11 @@ _Project: `src/Trulic.Lsp`_
 > snapshot. The editor's progress and the "measuring now" hover call the
 > function generated from this module.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- process and age · `MutationProgressIsLive` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 4 passed ([MutationProgressIsLive](Trulic.Lsp.ProgressPolicy.md#/declarations/function/4d75746174696f6e50726f677265737349734c697665) 4)

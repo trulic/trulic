@@ -15,7 +15,14 @@ _Project: `src/Trulic.Compiler`_
 > Trulic.Compiler itself through the checked-in bootstrap snapshot
 > (ADR-0018), the first Trulic inside the compiler.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- Recognized tokens · `ParseSeverityToken` · verified
+- Severity rendering · `RenderSeverity` · verified
+- Override effect · `ApplyOverride` · verified
+- Override bands · `IsOverridable` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 53 passed ([ParseSeverityToken](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/50617273655365766572697479546f6b656e) 5, [RenderSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/52656e6465725365766572697479) 4, [ApplyOverride](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/4170706c794f76657272696465) 4, [IsOverridable](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/49734f76657272696461626c65) 40)

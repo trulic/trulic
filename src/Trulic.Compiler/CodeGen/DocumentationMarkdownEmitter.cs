@@ -495,6 +495,7 @@ public static partial class DocumentationMarkdownEmitter
             page.Reader?.Fold(start, sb.Length, "Author’s rationale", passage: ("/rationale", "Rationale"));
         }
 
+        WriteClaimOverview(page, module);
         if (module.Summary is not null || docs.Build is not null)
             WriteSummary(page, docs, module);
         else if (module.Badge is { } badge)
@@ -1370,7 +1371,9 @@ public static partial class DocumentationMarkdownEmitter
                 };
                 var anchor = DocEvidenceLinks.RowAnchor(anchorBase, block, row);
                 sb.Append("  - ").Append(page.Reader?.Example(anchor, assertion) ?? page.AnchorAt(anchor));
-                sb.Append(FormatVerifyAssertion(assertion)).Append(startBadge);
+                if (assertion.History is { } history)
+                    sb.Append("Step ").Append(history.Step).Append(" · ");
+                sb.Append(FormatVerifyAssertion(assertion)).Append(assertion.History is { Step: > 1 } ? "" : startBadge);
                 foreach (var cap in assertion.Capabilities)
                     if (cap.VerificationDefault is { } value)
                         sb.Append(" · ").Append(InlineCode(cap.Name)).Append(" verification default ").Append(InlineCode(value));
@@ -1900,6 +1903,10 @@ public static partial class DocumentationMarkdownEmitter
         // A row of facts that names its starting state (#744) reads as written.
         var inputs = assertion.Inputs.Select(input =>
             input.Path is null ? ValueText(input.Value) : $"{input.Path}: {ValueText(input.Value)}").ToList();
+        if (assertion.History is { Kind: DocHistoryKind.Query } query)
+            return $"and {query.Name}({string.Join(", ", inputs)})";
+        if (assertion.History is { Step: > 1 })
+            return "then " + inputs[0];
         return assertion.From is { } from
             ? $"{inputs[0]} from {from}"
             : inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";

@@ -78,7 +78,14 @@ public static partial class LogicHasher
         if (node is null) throw new ArgumentNullException(nameof(node));
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));
         var references = new HashSet<string>(StringComparer.Ordinal);
-        CollectBoundReferences(node, analysis, references);
+        if (node is BoundVerifyRow { Query: not null } row)
+        {
+            // Mutation checks need the dependencies of the oracle apart from the query it judges.
+            foreach (var input in row.Inputs) CollectBoundReferences(input, analysis, references);
+            CollectBoundReferences(row.Expectation, analysis, references);
+        }
+        else
+            CollectBoundReferences(node, analysis, references);
         return references;
     }
 

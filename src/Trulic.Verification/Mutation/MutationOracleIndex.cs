@@ -21,6 +21,7 @@ internal sealed class MutationOracleIndex
     private readonly Dictionary<string, HashSet<string>> _refs;
     private readonly Dictionary<string, HashSet<string>> _subjectClosure = new(StringComparer.Ordinal);
     private readonly Dictionary<RowKey, HashSet<string>?> _rowClosure = new();
+    private readonly Dictionary<RowKey, string> _queries = new();
     private readonly Dictionary<RowKey, MutationSubjectKind> _rowKinds = new();
     private readonly HashSet<MutationSubject> _failedOwners = new();
     public IReadOnlySet<MutationSubject> FailedOwners => _failedOwners;
@@ -52,10 +53,16 @@ internal sealed class MutationOracleIndex
         {
             var key = new RowKey(row.TargetFunction, row.Line, row.Column);
             if (_rowClosure.ContainsKey(key)) continue;
-            _rowClosure[key] = assertions.TryGetValue(key, out var indexed)
-                ? ClosureOf(LogicHasher.BoundReferences(indexed.Assertion, indexed.Analysis))
-                : null;
-            if (indexed is not null) _rowKinds[key] = indexed.SubjectKind;
+            if (!assertions.TryGetValue(key, out var indexed)) continue;
+            var assertion = indexed.Block.Rows[indexed.Index];
+            _rowKinds[key] = indexed.SubjectKind;
+            if (assertion.Query is { } name)
+                _queries[key] = $"{indexed.Analysis.Module.Name}.{name}";
+            var references = LogicHasher.BoundReferences(assertion, indexed.Analysis);
+            if (assertion.ContinuesHistory)
+                foreach (var prior in indexed.Block.StateStepsBefore(indexed.Index))
+                    references.UnionWith(LogicHasher.BoundReferences(prior, indexed.Analysis));
+            _rowClosure[key] = ClosureOf(references);
         }
     }
 
@@ -65,6 +72,10 @@ internal sealed class MutationOracleIndex
 
     public bool SubjectReaches(VerificationResult row, MutationVariant variant)
     {
+        if (_queries.TryGetValue(new RowKey(row.TargetFunction, row.Line, row.Column), out var query)
+            && (query == variant.TargetFqn && variant.SubjectKind == MutationSubjectKind.Function
+                || _subjectClosure.TryGetValue(query, out var called) && called.Contains(variant.TargetFqn)))
+            return true;
         if (string.Equals(CheckOwners.DeclarationTarget(row.TargetFunction), variant.TargetFqn, StringComparison.Ordinal))
         {
             if (!_rowKinds.TryGetValue(
@@ -350,7 +361,7 @@ internal sealed class MutationOracleIndex
         return closure;
     }
 
-    private sealed record IndexedAssertion(BoundVerifyRow Assertion, MutationSubjectKind SubjectKind, ModuleAnalysis Analysis);
+    private sealed record IndexedAssertion(BoundVerify Block, int Index, MutationSubjectKind SubjectKind, ModuleAnalysis Analysis);
 
     private static Dictionary<RowKey, IndexedAssertion> IndexAssertions(IReadOnlyList<ParsedModule> modules)
     {
@@ -390,9 +401,12 @@ internal sealed class MutationOracleIndex
         MutationSubjectKind subjectKind, ModuleAnalysis analysis)
     {
         foreach (var block in blocks)
-            foreach (var assertion in block.Rows)
+            for (var i = 0; i < block.Rows.Length; i++)
+            {
+                var assertion = block.Rows[i];
                 index[new RowKey(target, assertion.Location.Line, assertion.Location.Column)] =
-                    new IndexedAssertion(assertion, subjectKind, analysis);
+                    new IndexedAssertion(block, i, subjectKind, analysis);
+            }
     }
 
     private static void RecordTokens(Dictionary<string, HashSet<string>> map, string name, SyntaxNode node)

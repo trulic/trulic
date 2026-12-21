@@ -19,7 +19,13 @@ _Project: `src/Trulic.Verification`_
 > row. Source coverage calls the functions generated from this module; the
 > C# adapter translates vocabulary only.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- Evidence precedence over every combination · `EvidenceOf` · verified
+- Report credit per evidence kind · `CountsInReport` · verified
+- Obligation credit per evidence kind · `MeetsObligation` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 44 passed ([EvidenceOf](Trulic.Verification.CoveragePolicy.md#/declarations/function/45766964656e63654f66) 32, [CountsInReport](Trulic.Verification.CoveragePolicy.md#/declarations/function/436f756e7473496e5265706f7274) 6, [MeetsObligation](Trulic.Verification.CoveragePolicy.md#/declarations/function/4d656574734f626c69676174696f6e) 6)

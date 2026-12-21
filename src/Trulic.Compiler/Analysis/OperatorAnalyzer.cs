@@ -229,6 +229,8 @@ internal static class OperatorAnalyzer
 
     private static void CheckClaimRowComparisons(BoundModule hir, List<Diagnostic> diagnostics)
     {
+        foreach (var (row, query) in hir.Observations())
+            CheckRows([row], hir.SuccessTypeOf(query), hir, diagnostics);
         foreach (var fn in hir.DeclarationsOf<BoundFunctionDecl>())
         {
             var successType = hir.SuccessTypeOf(fn);

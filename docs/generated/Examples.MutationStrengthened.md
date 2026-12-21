@@ -13,7 +13,11 @@ _Project: `examples`_
 > variant a 20 kg parcel takes the bulk rate, so the row fails and
 > the oracle has done its job.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- Bulk and standard rates · `ParcelFee` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 3 passed ([ParcelFee](Examples.MutationStrengthened.md#/declarations/function/50617263656c466565) 3)

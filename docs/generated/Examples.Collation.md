@@ -10,7 +10,13 @@ _Project: `examples`_
 > the table for that order. A verify row names the order with a BCP 47
 > collation identifier.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- å follows z in Swedish · `SortNames` · verified
+- Swedish differs from ordinal · `SortNames` · verified
+- English differs from ordinal · `SortNames` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 3 passed ([SortNames](Examples.Collation.md#/declarations/function/536f72744e616d6573) 3)

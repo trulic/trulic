@@ -100,7 +100,7 @@ internal sealed class ManifestEmitSession
                 foreach (var alias in hir.DeclarationsOf<BoundTypeAliasDecl>().Where(a => a.Verify.Length > 0))
                     EmitAliasEntries(alias, sourceFile, targetHashes);
                 foreach (var (host, transitions) in ManifestSurface.TransitionDeclsWithVerify(hir))
-                    EmitTransitionEntries(host, transitions, module, importedModules, sourceFile, targetHashes);
+                    EmitTransitionEntries(host, transitions, module, importedModules, sourceFile, targetHashes, inferredEmits);
                 foreach (var judged in ManifestSurface.ValueJudgements(hir))
                     EmitValueJudgementEntry(judged, sourceFile, targetHashes);
             }
@@ -1191,11 +1191,25 @@ internal sealed class ManifestEmitSession
 
     private void EmitTransitionEntries(
         BoundDecl host, BoundTransitions transitions, ParsedModule module, IReadOnlyList<ParsedModule> importedModules,
-        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
+        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes, IReadOnlyDictionary<string, string> inferredEmits)
     {
         var declName = host.Name;
         var target = $"{_hir.Name}.{declName}";
         var logicHash = HashFor(targetHashes, target);
+        void Write(BoundVerifyRow item, CoreVerifyRow core, string? state, bool carry)
+        {
+            InRow(core, () =>
+            {
+                using var receiver = state is null ? null : Expressions.ReadingSubject(state);
+                if (item.ObservationIn(_hir) is { } query)
+                    EmitFunctionRunBody(query, item.Expectation, core, inferredEmits.ContainsKey(query.Name));
+                else if (item.IsFactSequence)
+                    EmitFactSequenceRunBody(host, transitions, item, core, module, importedModules, state, carry);
+                else
+                    EmitTransitionRunBody(host, transitions, item, core, carry);
+            });
+        }
+
         foreach (var block in transitions.Verify)
         {
             for (var i = 0; i < block.Rows.Length; i++)
@@ -1205,13 +1219,21 @@ internal sealed class ManifestEmitSession
                 EmitVerifyEntry(
                     VerifyEntryNaming.EntryName(declName, block.Name, i, block.Rows.Length), block.Name, sourceFile,
                     written.Location, target, logicHash,
-                    () => InRow(row, () =>
+                    () =>
                     {
-                        if (written.IsFactSequence)
-                            EmitFactSequenceRunBody(host, transitions, written, row, module, importedModules);
-                        else
-                            EmitTransitionRunBody(host, transitions, written, row);
-                    }));
+                        string? state = null;
+                        var step = 0;
+                        if (written.ContinuesHistory)
+                            foreach (var prior in block.StateStepsBefore(i))
+                            {
+                                var next = $"__state{step++}";
+                                Line($"var {next} = {Vc}.Unrecorded(() =>");
+                                using (_w.Block(closingSuffix: ");"))
+                                    Write(prior, RowOf(prior), state, carry: true);
+                                state = next;
+                            }
+                        Write(written, row, state, carry: false);
+                    });
             }
         }
     }
@@ -1228,7 +1250,7 @@ internal sealed class ManifestEmitSession
     /// union.</remarks>
     private void EmitFactSequenceRunBody(
         BoundDecl host, BoundTransitions transitions, BoundVerifyRow written, CoreVerifyRow row,
-        ParsedModule module, IReadOnlyList<ParsedModule> importedModules)
+        ParsedModule module, IReadOnlyList<ParsedModule> importedModules, string? state, bool carry)
     {
         var declName = host.Name;
         var group = transitions.FactGroupOf(written, _analysis, module, importedModules)
@@ -1237,12 +1259,22 @@ internal sealed class ManifestEmitSession
         var stateCs = Common.ResolveTypeName(declName);
         var events = Unconverted(row.Inputs[0].Value) is CoreListLiteral list ? list.Elements.Select(Value) : [];
         var eventArray = $"new {ResolveDomainType(group.Union)}[] {{ {string.Join(", ", events)} }}";
-        var replay = row.Inputs.Length > 1 && written.HasFromState
-            ? transitions.TargetField is { } governed
-                ? $"{transitionsType}.Replay({transitionsType}.Initial.__VerifyWith({EmittedTypeNames.VerificationContext}.RequireToken(), {CSharpSpelling.EscapeCSharpIdentifier(governed)}: {Value(row.Inputs[1].Value)}), {eventArray})"
-                : $"{transitionsType}.Replay({Value(row.Inputs[1].Value)}, {eventArray})"
-            : $"{transitionsType}.Replay({eventArray})";
+        if (row.Inputs.Length > 1 && written.HasFromState)
+            state = transitions.TargetField is { } governed
+                ? $"{transitionsType}.Initial.__VerifyWith({EmittedTypeNames.VerificationContext}.RequireToken(), {CSharpSpelling.EscapeCSharpIdentifier(governed)}: {Value(row.Inputs[1].Value)})"
+                : Value(row.Inputs[1].Value);
+        if (carry && written.Expectation.Rejects is not null)
+        {
+            Line($"return {state ?? $"{transitionsType}.Initial"};");
+            return;
+        }
+        var replay = state is null ? $"{transitionsType}.Replay({eventArray})" : $"{transitionsType}.Replay({state}, {eventArray})";
         var error = group.ErrorIn(_analysis);
+        if (carry)
+        {
+            Line($"return {replay}{(error is null ? "" : ".Value")};");
+            return;
+        }
         var errorType = error is null ? null : Transitions.ErrorTypeName(error, _analysis);
         var call = SubjectCall(new RowCall(replay, errorType is null ? stateCs : $"{EmittedTypeNames.Result}<{stateCs}, {errorType}>"), function: null);
         var expected = written.Expectation;
@@ -1285,7 +1317,7 @@ internal sealed class ManifestEmitSession
     }
 
     private void EmitTransitionRunBody(
-        BoundDecl host, BoundTransitions transitions, BoundVerifyRow written, CoreVerifyRow row)
+        BoundDecl host, BoundTransitions transitions, BoundVerifyRow written, CoreVerifyRow row, bool carry)
     {
         var declName = host.Name;
         var transitionName = written.CalledTransition
@@ -1342,6 +1374,14 @@ internal sealed class ManifestEmitSession
 
         var expected = written.Expectation;
         var core = row.Expectation;
+        if (carry)
+        {
+            if (expected.Rejects is not null)
+                Line($"return ({ownerCs})({arguments[0]});");
+            else
+                Line($"return {call.Expression}.Value;");
+            return;
+        }
         if (expected.RejectsNotAllowed)
         {
             Line($"{call.Type} __result = {call.Expression};");

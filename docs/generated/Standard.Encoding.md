@@ -13,7 +13,16 @@ _Implemented by: `Encoding.impl.cs`_
 > All conversions are pure and deterministic, implemented in
 > Encoding.impl.cs and purity-checked at verify time (ADR-0005).
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- RFC 4648 hex encoding · `ToHex` · verified
+- decodes valid hex, rejects invalid · `FromHex` · verified
+- RFC 4648 base64 encoding · `ToBase64` · verified
+- decodes valid base64, rejects invalid · `FromBase64` · verified
+- UTF-8 encoding · `ToUtf8` · verified
+- decodes valid UTF-8, rejects invalid bytes · `FromUtf8` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 16 passed ([ToHex](Standard.Encoding.md#/declarations/function/546f486578) 2, [FromHex](Standard.Encoding.md#/declarations/function/46726f6d486578) 2, [ToBase64](Standard.Encoding.md#/declarations/function/546f426173653634) 2, [FromBase64](Standard.Encoding.md#/declarations/function/46726f6d426173653634) 5, [ToUtf8](Standard.Encoding.md#/declarations/function/546f55746638) 3, [FromUtf8](Standard.Encoding.md#/declarations/function/46726f6d55746638) 2)

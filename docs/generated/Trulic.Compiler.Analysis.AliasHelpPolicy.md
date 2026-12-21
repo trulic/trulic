@@ -15,7 +15,15 @@ _Project: `src/Trulic.Compiler`_
 > advice. Compiled into Trulic.Compiler through the checked-in bootstrap
 > snapshot (ADR-0018).
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- sibling advice · `SiblingAdvice` · verified
+- base advice · `BaseAdvice` · verified
+- builder advice · `BuilderAdvice` · verified
+- argument advice · `ArgumentAdvice` · verified
+- advice texts · `Text` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 33 passed ([SiblingAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/5369626c696e67416476696365) 6, [BaseAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/42617365416476696365) 4, [BuilderAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/4275696c646572416476696365) 4, [ArgumentAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/417267756d656e74416476696365) 4, [Text](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/54657874) 15)

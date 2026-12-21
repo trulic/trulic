@@ -1905,7 +1905,7 @@ public static class UndefinedReferenceAnalyzer
             context.Diagnostics.Add(SuggestedRowBlank(reference.Location));
             return;
         }
-        if (name == "_" || scope.Contains(name))
+        if (name is "_" or NameExpressionSyntax.HistoryName || scope.Contains(name))
             return;
         if (context.IsFunction(name) || context.VariantNames.Contains(name) || context.IsTypeName(name))
             return;

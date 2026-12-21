@@ -534,7 +534,7 @@ internal sealed partial class TreeDocBuilder
 
     private Doc ArgList(SyntaxNode list)
     {
-        var args = list.ChildNodes().ToList();
+        var args = list.ChildNodes().Where(a => a.Kind != SyntaxKind.HistoryState).ToList();
         if (args.Count == 0)
             return T("()");
         return Doc.Concat(T("("), Doc.Join(T(", "), args.Select(Expr).ToList()), T(")"));

@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.67";
+    public const string ArtifactVersion = "0.68";
 
     [DocOptional]
     [Description("Cases of unions that functions emit or machines take as facts. Sorted by declaring module, union and case.")]
@@ -695,6 +695,20 @@ public sealed record DocBinding(
     [property: Description("The written type. A binding can also take its type from its uses.")]
     string? Type);
 
+[Description("The position and subject of an example step that shares state with other steps.")]
+public sealed record DocHistory(
+    [property: DocRange(1), Description("The first assertion of this history in its verify block, from one.")]
+    int FirstRow,
+    [property: DocRange(1), Description("The position in the history, from one.")]
+    int Step,
+    [property: Description("A command or fact sequence can advance the state. A query observes it.")]
+    DocHistoryKind Kind,
+    [property: DocOptional, Description("The command or query name. A fact sequence has no call name.")]
+    string? Name);
+
+[JsonConverter(typeof(DocEnumConverter<DocHistoryKind>))]
+public enum DocHistoryKind { Command, Facts, Query }
+
 public sealed record DocAssertion(
     [property: Description("Inputs as written, in source order.")]
     IReadOnlyList<DocRowInput> Inputs,
@@ -716,6 +730,10 @@ public sealed record DocAssertion(
     [property: Description("The outcomes the row's subject took when the build ran it, each with the owner whose body holds it, sorted: the outcomes coverage credits to the row. A call the row's inputs or expected value make takes none. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row.")]
     IReadOnlyList<DocOutcomeId>? Taken)
 {
+    [DocOptional]
+    [Description("The step of a multi-step example. An independent row has no history.")]
+    public DocHistory? History { get; init; }
+
     [DocOptional]
     [Description("For a transition verification row: `initial` (starts in declared `init`), `demonstrated` (chained through prior transitions or `Replay`), or `assumed` (starts directly from a non-initial example, `with` copy, or literal without exercising prior transitions) (#1767).")]
     public string? StartKind { get; init; }

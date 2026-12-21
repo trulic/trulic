@@ -1,5 +1,5 @@
 {
-  "version": "0.67",
+  "version": "0.68",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 913,
@@ -19628,6 +19628,11 @@
             "kind": "row"
           },
           {
+            "target": "Commerce.Orders.Order",
+            "entry": "Order_lifecycle_Case5",
+            "kind": "row"
+          },
+          {
             "target": "check:Commerce.Orders.Money",
             "entry": "type_Money_zero_is_money_Case2",
             "kind": "row"
@@ -19736,6 +19741,11 @@
             "target": "Commerce.Orders.Order",
             "entry": "Order_lifecycle_Case2",
             "kind": "row"
+          },
+          {
+            "target": "Commerce.Orders.Order",
+            "entry": "Order_lifecycle_Case3",
+            "kind": "row"
           }
         ],
         "obligation": "ByExample"
@@ -19774,6 +19784,11 @@
             "target": "Commerce.Orders.Order",
             "entry": "Order_lifecycle_Case1",
             "kind": "row"
+          },
+          {
+            "target": "Commerce.Orders.Order",
+            "entry": "Order_lifecycle_Case3",
+            "kind": "row"
           }
         ],
         "obligation": "ByExample"
@@ -19791,7 +19806,7 @@
         "references": [
           {
             "target": "Commerce.Orders.Order",
-            "entry": "Order_lifecycle_Case3",
+            "entry": "Order_lifecycle_Case6",
             "kind": "row"
           }
         ],
@@ -19810,7 +19825,7 @@
         "references": [
           {
             "target": "Commerce.Orders.Order",
-            "entry": "Order_lifecycle_Case5",
+            "entry": "Order_lifecycle_Case8",
             "kind": "row"
           }
         ],
@@ -52795,7 +52810,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 2,
+        "oracleRows": 3,
         "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
@@ -52816,15 +52831,20 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 2,
+        "oracleRows": 3,
         "disqualifiedRows": 0,
-        "executedRows": 2,
+        "executedRows": 3,
         "siteReached": true,
         "inDenominator": true,
         "caughtBy": [
           {
             "target": "Commerce.Orders.AmountDue",
             "entry": "AmountDue_discount_applies_to_the_total_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Commerce.Orders.Order",
+            "entry": "Order_lifecycle_Case5",
             "kind": "row"
           }
         ]
@@ -52844,9 +52864,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 4,
+        "oracleRows": 5,
         "disqualifiedRows": 0,
-        "executedRows": 4,
+        "executedRows": 5,
         "siteReached": true,
         "inDenominator": true,
         "caughtBy": [
@@ -52863,6 +52883,11 @@
           {
             "target": "Commerce.Orders.IsOverdue",
             "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Commerce.Orders.Order",
+            "entry": "Order_lifecycle_Case4",
             "kind": "row"
           }
         ]
@@ -52882,9 +52907,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 4,
+        "oracleRows": 5,
         "disqualifiedRows": 0,
-        "executedRows": 4,
+        "executedRows": 5,
         "siteReached": true,
         "inDenominator": true,
         "caughtBy": [
@@ -52896,6 +52921,11 @@
           {
             "target": "Commerce.Orders.IsOverdue",
             "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Commerce.Orders.Order",
+            "entry": "Order_lifecycle_Case4",
             "kind": "row"
           }
         ]
@@ -52915,9 +52945,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 4,
+        "oracleRows": 5,
         "disqualifiedRows": 0,
-        "executedRows": 4,
+        "executedRows": 5,
         "siteReached": true,
         "inDenominator": true,
         "caughtBy": [
@@ -52929,6 +52959,11 @@
           {
             "target": "Commerce.Orders.IsOverdue",
             "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Commerce.Orders.Order",
+            "entry": "Order_lifecycle_Case4",
             "kind": "row"
           }
         ]
@@ -52948,9 +52983,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 4,
+        "oracleRows": 5,
         "disqualifiedRows": 0,
-        "executedRows": 4,
+        "executedRows": 5,
         "siteReached": true,
         "inDenominator": true,
         "caughtBy": [
@@ -52977,7 +53012,7 @@
         "row": null,
         "sampling": null,
         "oracleRows": 3,
-        "disqualifiedRows": 13,
+        "disqualifiedRows": 16,
         "executedRows": 3,
         "siteReached": true,
         "inDenominator": true,
@@ -53005,7 +53040,7 @@
         "row": null,
         "sampling": null,
         "oracleRows": 3,
-        "disqualifiedRows": 13,
+        "disqualifiedRows": 16,
         "executedRows": 0,
         "siteReached": false,
         "inDenominator": false
@@ -53026,7 +53061,7 @@
         "row": null,
         "sampling": null,
         "oracleRows": 3,
-        "disqualifiedRows": 13,
+        "disqualifiedRows": 16,
         "executedRows": 0,
         "siteReached": false,
         "inDenominator": false
@@ -53046,15 +53081,25 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 5,
+        "oracleRows": 8,
         "disqualifiedRows": 6,
-        "executedRows": 5,
+        "executedRows": 8,
         "siteReached": true,
         "inDenominator": true,
         "caughtBy": [
           {
             "target": "Commerce.Orders.Order",
             "entry": "Order_lifecycle_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Commerce.Orders.Order",
+            "entry": "Order_lifecycle_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Commerce.Orders.Order",
+            "entry": "Order_lifecycle_Case6",
             "kind": "row"
           }
         ]
@@ -53074,9 +53119,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 5,
+        "oracleRows": 8,
         "disqualifiedRows": 6,
-        "executedRows": 5,
+        "executedRows": 8,
         "siteReached": true,
         "inDenominator": true,
         "caughtBy": [
@@ -53102,9 +53147,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 5,
+        "oracleRows": 8,
         "disqualifiedRows": 6,
-        "executedRows": 5,
+        "executedRows": 8,
         "siteReached": true,
         "inDenominator": true,
         "caughtBy": [
@@ -53116,6 +53161,11 @@
           {
             "target": "Commerce.Orders.Order",
             "entry": "Order_lifecycle_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Commerce.Orders.Order",
+            "entry": "Order_lifecycle_Case3",
             "kind": "row"
           }
         ]
@@ -53136,7 +53186,7 @@
         "row": null,
         "sampling": null,
         "oracleRows": 5,
-        "disqualifiedRows": 0,
+        "disqualifiedRows": 1,
         "executedRows": 0,
         "siteReached": false,
         "inDenominator": false
@@ -53157,7 +53207,7 @@
         "row": null,
         "sampling": null,
         "oracleRows": 5,
-        "disqualifiedRows": 0,
+        "disqualifiedRows": 1,
         "executedRows": 5,
         "siteReached": true,
         "inDenominator": true,
@@ -53185,7 +53235,7 @@
         "row": null,
         "sampling": null,
         "oracleRows": 5,
-        "disqualifiedRows": 0,
+        "disqualifiedRows": 1,
         "executedRows": 0,
         "siteReached": false,
         "inDenominator": false
@@ -53206,7 +53256,7 @@
         "row": null,
         "sampling": null,
         "oracleRows": 5,
-        "disqualifiedRows": 0,
+        "disqualifiedRows": 1,
         "executedRows": 0,
         "siteReached": false,
         "inDenominator": false
@@ -53227,7 +53277,7 @@
         "row": null,
         "sampling": null,
         "oracleRows": 5,
-        "disqualifiedRows": 0,
+        "disqualifiedRows": 1,
         "executedRows": 4,
         "siteReached": true,
         "inDenominator": true
@@ -53248,7 +53298,7 @@
         "row": null,
         "sampling": null,
         "oracleRows": 5,
-        "disqualifiedRows": 0,
+        "disqualifiedRows": 1,
         "executedRows": 0,
         "siteReached": false,
         "inDenominator": false
@@ -329814,6 +329864,11 @@
                 "kind": "row"
               },
               {
+                "target": "Commerce.Orders.Order",
+                "entry": "Order_lifecycle_Case5",
+                "kind": "row"
+              },
+              {
                 "target": "check:Commerce.Orders.Money",
                 "entry": "type_Money_zero_is_money_Case2",
                 "kind": "row"
@@ -329922,6 +329977,11 @@
                 "target": "Commerce.Orders.Order",
                 "entry": "Order_lifecycle_Case2",
                 "kind": "row"
+              },
+              {
+                "target": "Commerce.Orders.Order",
+                "entry": "Order_lifecycle_Case3",
+                "kind": "row"
               }
             ],
             "obligation": "ByExample"
@@ -329960,6 +330020,11 @@
                 "target": "Commerce.Orders.Order",
                 "entry": "Order_lifecycle_Case1",
                 "kind": "row"
+              },
+              {
+                "target": "Commerce.Orders.Order",
+                "entry": "Order_lifecycle_Case3",
+                "kind": "row"
               }
             ],
             "obligation": "ByExample"
@@ -329977,7 +330042,7 @@
             "references": [
               {
                 "target": "Commerce.Orders.Order",
-                "entry": "Order_lifecycle_Case3",
+                "entry": "Order_lifecycle_Case6",
                 "kind": "row"
               }
             ],
@@ -329996,7 +330061,7 @@
             "references": [
               {
                 "target": "Commerce.Orders.Order",
-                "entry": "Order_lifecycle_Case5",
+                "entry": "Order_lifecycle_Case8",
                 "kind": "row"
               }
             ],
@@ -330019,7 +330084,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 2,
+            "oracleRows": 3,
             "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
@@ -330040,15 +330105,20 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 2,
+            "oracleRows": 3,
             "disqualifiedRows": 0,
-            "executedRows": 2,
+            "executedRows": 3,
             "siteReached": true,
             "inDenominator": true,
             "caughtBy": [
               {
                 "target": "Commerce.Orders.AmountDue",
                 "entry": "AmountDue_discount_applies_to_the_total_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Commerce.Orders.Order",
+                "entry": "Order_lifecycle_Case5",
                 "kind": "row"
               }
             ]
@@ -330068,9 +330138,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 4,
+            "oracleRows": 5,
             "disqualifiedRows": 0,
-            "executedRows": 4,
+            "executedRows": 5,
             "siteReached": true,
             "inDenominator": true,
             "caughtBy": [
@@ -330087,6 +330157,11 @@
               {
                 "target": "Commerce.Orders.IsOverdue",
                 "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Commerce.Orders.Order",
+                "entry": "Order_lifecycle_Case4",
                 "kind": "row"
               }
             ]
@@ -330106,9 +330181,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 4,
+            "oracleRows": 5,
             "disqualifiedRows": 0,
-            "executedRows": 4,
+            "executedRows": 5,
             "siteReached": true,
             "inDenominator": true,
             "caughtBy": [
@@ -330120,6 +330195,11 @@
               {
                 "target": "Commerce.Orders.IsOverdue",
                 "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Commerce.Orders.Order",
+                "entry": "Order_lifecycle_Case4",
                 "kind": "row"
               }
             ]
@@ -330139,9 +330219,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 4,
+            "oracleRows": 5,
             "disqualifiedRows": 0,
-            "executedRows": 4,
+            "executedRows": 5,
             "siteReached": true,
             "inDenominator": true,
             "caughtBy": [
@@ -330153,6 +330233,11 @@
               {
                 "target": "Commerce.Orders.IsOverdue",
                 "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Commerce.Orders.Order",
+                "entry": "Order_lifecycle_Case4",
                 "kind": "row"
               }
             ]
@@ -330172,9 +330257,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 4,
+            "oracleRows": 5,
             "disqualifiedRows": 0,
-            "executedRows": 4,
+            "executedRows": 5,
             "siteReached": true,
             "inDenominator": true,
             "caughtBy": [
@@ -330201,7 +330286,7 @@
             "row": null,
             "sampling": null,
             "oracleRows": 3,
-            "disqualifiedRows": 13,
+            "disqualifiedRows": 16,
             "executedRows": 3,
             "siteReached": true,
             "inDenominator": true,
@@ -330229,7 +330314,7 @@
             "row": null,
             "sampling": null,
             "oracleRows": 3,
-            "disqualifiedRows": 13,
+            "disqualifiedRows": 16,
             "executedRows": 0,
             "siteReached": false,
             "inDenominator": false
@@ -330250,7 +330335,7 @@
             "row": null,
             "sampling": null,
             "oracleRows": 3,
-            "disqualifiedRows": 13,
+            "disqualifiedRows": 16,
             "executedRows": 0,
             "siteReached": false,
             "inDenominator": false
@@ -330270,15 +330355,25 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 5,
+            "oracleRows": 8,
             "disqualifiedRows": 6,
-            "executedRows": 5,
+            "executedRows": 8,
             "siteReached": true,
             "inDenominator": true,
             "caughtBy": [
               {
                 "target": "Commerce.Orders.Order",
                 "entry": "Order_lifecycle_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Commerce.Orders.Order",
+                "entry": "Order_lifecycle_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Commerce.Orders.Order",
+                "entry": "Order_lifecycle_Case6",
                 "kind": "row"
               }
             ]
@@ -330298,9 +330393,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 5,
+            "oracleRows": 8,
             "disqualifiedRows": 6,
-            "executedRows": 5,
+            "executedRows": 8,
             "siteReached": true,
             "inDenominator": true,
             "caughtBy": [
@@ -330326,9 +330421,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 5,
+            "oracleRows": 8,
             "disqualifiedRows": 6,
-            "executedRows": 5,
+            "executedRows": 8,
             "siteReached": true,
             "inDenominator": true,
             "caughtBy": [
@@ -330340,6 +330435,11 @@
               {
                 "target": "Commerce.Orders.Order",
                 "entry": "Order_lifecycle_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Commerce.Orders.Order",
+                "entry": "Order_lifecycle_Case3",
                 "kind": "row"
               }
             ]
@@ -330360,7 +330460,7 @@
             "row": null,
             "sampling": null,
             "oracleRows": 5,
-            "disqualifiedRows": 0,
+            "disqualifiedRows": 1,
             "executedRows": 0,
             "siteReached": false,
             "inDenominator": false
@@ -330381,7 +330481,7 @@
             "row": null,
             "sampling": null,
             "oracleRows": 5,
-            "disqualifiedRows": 0,
+            "disqualifiedRows": 1,
             "executedRows": 5,
             "siteReached": true,
             "inDenominator": true,
@@ -330409,7 +330509,7 @@
             "row": null,
             "sampling": null,
             "oracleRows": 5,
-            "disqualifiedRows": 0,
+            "disqualifiedRows": 1,
             "executedRows": 0,
             "siteReached": false,
             "inDenominator": false
@@ -330430,7 +330530,7 @@
             "row": null,
             "sampling": null,
             "oracleRows": 5,
-            "disqualifiedRows": 0,
+            "disqualifiedRows": 1,
             "executedRows": 0,
             "siteReached": false,
             "inDenominator": false
@@ -330451,7 +330551,7 @@
             "row": null,
             "sampling": null,
             "oracleRows": 5,
-            "disqualifiedRows": 0,
+            "disqualifiedRows": 1,
             "executedRows": 4,
             "siteReached": true,
             "inDenominator": true
@@ -330472,7 +330572,7 @@
             "row": null,
             "sampling": null,
             "oracleRows": 5,
-            "disqualifiedRows": 0,
+            "disqualifiedRows": 1,
             "executedRows": 0,
             "siteReached": false,
             "inDenominator": false
@@ -330549,6 +330649,11 @@
                     "kind": "row"
                   },
                   {
+                    "target": "Commerce.Orders.Order",
+                    "entry": "Order_lifecycle_Case5",
+                    "kind": "row"
+                  },
+                  {
                     "target": "check:Commerce.Orders.Money",
                     "entry": "type_Money_zero_is_money_Case2",
                     "kind": "row"
@@ -330574,7 +330679,7 @@
                 "row": null,
                 "sampling": null,
                 "oracleRows": 3,
-                "disqualifiedRows": 13,
+                "disqualifiedRows": 16,
                 "executedRows": 3,
                 "siteReached": true,
                 "inDenominator": true,
@@ -330602,7 +330707,7 @@
                 "row": null,
                 "sampling": null,
                 "oracleRows": 3,
-                "disqualifiedRows": 13,
+                "disqualifiedRows": 16,
                 "executedRows": 0,
                 "siteReached": false,
                 "inDenominator": false
@@ -330623,7 +330728,7 @@
                 "row": null,
                 "sampling": null,
                 "oracleRows": 3,
-                "disqualifiedRows": 13,
+                "disqualifiedRows": 16,
                 "executedRows": 0,
                 "siteReached": false,
                 "inDenominator": false
@@ -330760,7 +330865,7 @@
                 "row": null,
                 "sampling": null,
                 "oracleRows": 5,
-                "disqualifiedRows": 0,
+                "disqualifiedRows": 1,
                 "executedRows": 0,
                 "siteReached": false,
                 "inDenominator": false
@@ -330781,7 +330886,7 @@
                 "row": null,
                 "sampling": null,
                 "oracleRows": 5,
-                "disqualifiedRows": 0,
+                "disqualifiedRows": 1,
                 "executedRows": 5,
                 "siteReached": true,
                 "inDenominator": true,
@@ -330809,7 +330914,7 @@
                 "row": null,
                 "sampling": null,
                 "oracleRows": 5,
-                "disqualifiedRows": 0,
+                "disqualifiedRows": 1,
                 "executedRows": 0,
                 "siteReached": false,
                 "inDenominator": false
@@ -330830,7 +330935,7 @@
                 "row": null,
                 "sampling": null,
                 "oracleRows": 5,
-                "disqualifiedRows": 0,
+                "disqualifiedRows": 1,
                 "executedRows": 0,
                 "siteReached": false,
                 "inDenominator": false
@@ -330851,7 +330956,7 @@
                 "row": null,
                 "sampling": null,
                 "oracleRows": 5,
-                "disqualifiedRows": 0,
+                "disqualifiedRows": 1,
                 "executedRows": 4,
                 "siteReached": true,
                 "inDenominator": true
@@ -330872,7 +330977,7 @@
                 "row": null,
                 "sampling": null,
                 "oracleRows": 5,
-                "disqualifiedRows": 0,
+                "disqualifiedRows": 1,
                 "executedRows": 0,
                 "siteReached": false,
                 "inDenominator": false
@@ -330926,7 +331031,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 2,
+                "oracleRows": 3,
                 "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
@@ -330947,15 +331052,20 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 2,
+                "oracleRows": 3,
                 "disqualifiedRows": 0,
-                "executedRows": 2,
+                "executedRows": 3,
                 "siteReached": true,
                 "inDenominator": true,
                 "caughtBy": [
                   {
                     "target": "Commerce.Orders.AmountDue",
                     "entry": "AmountDue_discount_applies_to_the_total_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Commerce.Orders.Order",
+                    "entry": "Order_lifecycle_Case5",
                     "kind": "row"
                   }
                 ]
@@ -331009,9 +331119,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 4,
+                "oracleRows": 5,
                 "disqualifiedRows": 0,
-                "executedRows": 4,
+                "executedRows": 5,
                 "siteReached": true,
                 "inDenominator": true,
                 "caughtBy": [
@@ -331028,6 +331138,11 @@
                   {
                     "target": "Commerce.Orders.IsOverdue",
                     "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Commerce.Orders.Order",
+                    "entry": "Order_lifecycle_Case4",
                     "kind": "row"
                   }
                 ]
@@ -331047,9 +331162,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 4,
+                "oracleRows": 5,
                 "disqualifiedRows": 0,
-                "executedRows": 4,
+                "executedRows": 5,
                 "siteReached": true,
                 "inDenominator": true,
                 "caughtBy": [
@@ -331061,6 +331176,11 @@
                   {
                     "target": "Commerce.Orders.IsOverdue",
                     "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Commerce.Orders.Order",
+                    "entry": "Order_lifecycle_Case4",
                     "kind": "row"
                   }
                 ]
@@ -331080,9 +331200,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 4,
+                "oracleRows": 5,
                 "disqualifiedRows": 0,
-                "executedRows": 4,
+                "executedRows": 5,
                 "siteReached": true,
                 "inDenominator": true,
                 "caughtBy": [
@@ -331094,6 +331214,11 @@
                   {
                     "target": "Commerce.Orders.IsOverdue",
                     "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Commerce.Orders.Order",
+                    "entry": "Order_lifecycle_Case4",
                     "kind": "row"
                   }
                 ]
@@ -331113,9 +331238,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 4,
+                "oracleRows": 5,
                 "disqualifiedRows": 0,
-                "executedRows": 4,
+                "executedRows": 5,
                 "siteReached": true,
                 "inDenominator": true,
                 "caughtBy": [
@@ -331180,6 +331305,11 @@
                     "target": "Commerce.Orders.Order",
                     "entry": "Order_lifecycle_Case2",
                     "kind": "row"
+                  },
+                  {
+                    "target": "Commerce.Orders.Order",
+                    "entry": "Order_lifecycle_Case3",
+                    "kind": "row"
                   }
                 ],
                 "obligation": "ByExample"
@@ -331218,6 +331348,11 @@
                     "target": "Commerce.Orders.Order",
                     "entry": "Order_lifecycle_Case1",
                     "kind": "row"
+                  },
+                  {
+                    "target": "Commerce.Orders.Order",
+                    "entry": "Order_lifecycle_Case3",
+                    "kind": "row"
                   }
                 ],
                 "obligation": "ByExample"
@@ -331239,15 +331374,25 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 5,
+                "oracleRows": 8,
                 "disqualifiedRows": 6,
-                "executedRows": 5,
+                "executedRows": 8,
                 "siteReached": true,
                 "inDenominator": true,
                 "caughtBy": [
                   {
                     "target": "Commerce.Orders.Order",
                     "entry": "Order_lifecycle_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Commerce.Orders.Order",
+                    "entry": "Order_lifecycle_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Commerce.Orders.Order",
+                    "entry": "Order_lifecycle_Case6",
                     "kind": "row"
                   }
                 ]
@@ -331267,9 +331412,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 5,
+                "oracleRows": 8,
                 "disqualifiedRows": 6,
-                "executedRows": 5,
+                "executedRows": 8,
                 "siteReached": true,
                 "inDenominator": true,
                 "caughtBy": [
@@ -331295,9 +331440,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 5,
+                "oracleRows": 8,
                 "disqualifiedRows": 6,
-                "executedRows": 5,
+                "executedRows": 8,
                 "siteReached": true,
                 "inDenominator": true,
                 "caughtBy": [
@@ -331309,6 +331454,11 @@
                   {
                     "target": "Commerce.Orders.Order",
                     "entry": "Order_lifecycle_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Commerce.Orders.Order",
+                    "entry": "Order_lifecycle_Case3",
                     "kind": "row"
                   }
                 ]
@@ -331360,7 +331510,7 @@
                 "references": [
                   {
                     "target": "Commerce.Orders.Order",
-                    "entry": "Order_lifecycle_Case3",
+                    "entry": "Order_lifecycle_Case6",
                     "kind": "row"
                   }
                 ],
@@ -331414,7 +331564,7 @@
                 "references": [
                   {
                     "target": "Commerce.Orders.Order",
-                    "entry": "Order_lifecycle_Case5",
+                    "entry": "Order_lifecycle_Case8",
                     "kind": "row"
                   }
                 ],
@@ -332055,6 +332205,12 @@
                         "ordinal": 0
                       }
                     ],
+                    "history": {
+                      "firstRow": 2,
+                      "step": 1,
+                      "kind": "command",
+                      "name": "Pay"
+                    },
                     "startKind": "initial",
                     "example": {
                       "reference": {
@@ -332081,7 +332237,198 @@
                       {
                         "value": {
                           "kind": "shown",
-                          "text": "Ship(Order.Draft with { Status: OrderStatus.Paid })",
+                          "text": "Pay(20.00)",
+                          "type": "Order"
+                        }
+                      }
+                    ],
+                    "inputTypes": [
+                      "Order"
+                    ],
+                    "expected": {
+                      "kind": "matches",
+                      "items": [
+                        {
+                          "kind": "field",
+                          "path": "Status",
+                          "value": {
+                            "kind": "shown",
+                            "text": "OrderStatus.Paid",
+                            "type": "OrderStatus"
+                          }
+                        }
+                      ]
+                    },
+                    "inferred": [
+                      {
+                        "value": "Pay(20.00)",
+                        "type": "Order"
+                      }
+                    ],
+                    "taken": [
+                      {
+                        "owner": "Commerce.Orders.Order.Pay",
+                        "line": 45,
+                        "column": 25,
+                        "kind": "Arrow",
+                        "ordinal": 0
+                      },
+                      {
+                        "owner": "Commerce.Orders.Order.Pay",
+                        "line": 46,
+                        "column": 13,
+                        "kind": "Check",
+                        "ordinal": 1
+                      }
+                    ],
+                    "history": {
+                      "firstRow": 2,
+                      "step": 2,
+                      "kind": "command",
+                      "name": "Pay"
+                    },
+                    "startKind": "demonstrated",
+                    "example": {
+                      "reference": {
+                        "target": "Commerce.Orders.Order",
+                        "entry": "Order_lifecycle_Case3",
+                        "kind": "row"
+                      },
+                      "line": 56,
+                      "column": 7,
+                      "result": {
+                        "kind": "verified"
+                      },
+                      "execution": "returned"
+                    },
+                    "checks": [
+                      {
+                        "path": "result.Status",
+                        "by": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "inputs": [
+                      {
+                        "path": "Moment",
+                        "value": {
+                          "kind": "shown",
+                          "text": "\"2026-03-02T00:00:00Z\"",
+                          "type": "Instant"
+                        }
+                      }
+                    ],
+                    "inputTypes": [
+                      "Instant"
+                    ],
+                    "expected": {
+                      "kind": "compares",
+                      "op": "==",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    "taken": [],
+                    "history": {
+                      "firstRow": 2,
+                      "step": 3,
+                      "kind": "query",
+                      "name": "IsOverdue"
+                    },
+                    "startKind": "demonstrated",
+                    "example": {
+                      "reference": {
+                        "target": "Commerce.Orders.Order",
+                        "entry": "Order_lifecycle_Case4",
+                        "kind": "row"
+                      },
+                      "line": 57,
+                      "column": 7,
+                      "result": {
+                        "kind": "verified"
+                      },
+                      "execution": "returned"
+                    },
+                    "checks": [
+                      {
+                        "path": "result",
+                        "by": "value"
+                      }
+                    ],
+                    "capabilities": [
+                      {
+                        "name": "Moment",
+                        "input": 0
+                      }
+                    ]
+                  },
+                  {
+                    "inputs": [
+                      {
+                        "value": {
+                          "kind": "shown",
+                          "text": "0.10",
+                          "type": "Order"
+                        }
+                      }
+                    ],
+                    "inputTypes": [
+                      "Order"
+                    ],
+                    "expected": {
+                      "kind": "compares",
+                      "op": "==",
+                      "value": {
+                        "kind": "shown",
+                        "text": "18.00",
+                        "type": "Rational"
+                      }
+                    },
+                    "taken": [
+                      {
+                        "owner": "check:Commerce.Orders.Money",
+                        "line": 9,
+                        "column": 9,
+                        "kind": "Check",
+                        "ordinal": 1
+                      }
+                    ],
+                    "history": {
+                      "firstRow": 2,
+                      "step": 4,
+                      "kind": "query",
+                      "name": "AmountDue"
+                    },
+                    "startKind": "demonstrated",
+                    "example": {
+                      "reference": {
+                        "target": "Commerce.Orders.Order",
+                        "entry": "Order_lifecycle_Case5",
+                        "kind": "row"
+                      },
+                      "line": 58,
+                      "column": 7,
+                      "result": {
+                        "kind": "verified"
+                      },
+                      "execution": "returned"
+                    },
+                    "checks": [
+                      {
+                        "path": "result",
+                        "by": "value"
+                      }
+                    ]
+                  },
+                  {
+                    "inputs": [
+                      {
+                        "value": {
+                          "kind": "shown",
+                          "text": "Ship()",
                           "type": "Order"
                         }
                       }
@@ -332105,7 +332452,7 @@
                     },
                     "inferred": [
                       {
-                        "value": "Ship(Order.Draft with { Status: OrderStatus.Paid })",
+                        "value": "Ship()",
                         "type": "Order"
                       }
                     ],
@@ -332118,14 +332465,20 @@
                         "ordinal": 0
                       }
                     ],
-                    "startKind": "assumed",
+                    "history": {
+                      "firstRow": 2,
+                      "step": 5,
+                      "kind": "command",
+                      "name": "Ship"
+                    },
+                    "startKind": "demonstrated",
                     "example": {
                       "reference": {
                         "target": "Commerce.Orders.Order",
-                        "entry": "Order_lifecycle_Case3",
+                        "entry": "Order_lifecycle_Case6",
                         "kind": "row"
                       },
-                      "line": 56,
+                      "line": 59,
                       "column": 7,
                       "result": {
                         "kind": "verified"
@@ -332179,10 +332532,10 @@
                     "example": {
                       "reference": {
                         "target": "Commerce.Orders.Order",
-                        "entry": "Order_lifecycle_Case4",
+                        "entry": "Order_lifecycle_Case7",
                         "kind": "row"
                       },
-                      "line": 57,
+                      "line": 60,
                       "column": 7,
                       "result": {
                         "kind": "verified"
@@ -332242,10 +332595,10 @@
                     "example": {
                       "reference": {
                         "target": "Commerce.Orders.Order",
-                        "entry": "Order_lifecycle_Case5",
+                        "entry": "Order_lifecycle_Case8",
                         "kind": "row"
                       },
-                      "line": 58,
+                      "line": 61,
                       "column": 7,
                       "result": {
                         "kind": "verified"
@@ -332328,6 +332681,11 @@
                         "target": "Commerce.Orders.Order",
                         "entry": "Order_lifecycle_Case2",
                         "kind": "row"
+                      },
+                      {
+                        "target": "Commerce.Orders.Order",
+                        "entry": "Order_lifecycle_Case3",
+                        "kind": "row"
                       }
                     ],
                     "checks": [
@@ -332356,7 +332714,7 @@
                     "references": [
                       {
                         "target": "Commerce.Orders.Order",
-                        "entry": "Order_lifecycle_Case5",
+                        "entry": "Order_lifecycle_Case8",
                         "kind": "row"
                       }
                     ]
@@ -332379,7 +332737,7 @@
                     "references": [
                       {
                         "target": "Commerce.Orders.Order",
-                        "entry": "Order_lifecycle_Case3",
+                        "entry": "Order_lifecycle_Case6",
                         "kind": "row"
                       }
                     ]
@@ -332608,7 +332966,7 @@
                       "entry": "AmountDue_discount_applies_to_the_total_Case1",
                       "kind": "row"
                     },
-                    "line": 76,
+                    "line": 79,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -332667,7 +333025,7 @@
                       "entry": "AmountDue_discount_applies_to_the_total_Case2",
                       "kind": "row"
                     },
-                    "line": 77,
+                    "line": 80,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -332821,7 +333179,7 @@
                       "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case1",
                       "kind": "row"
                     },
-                    "line": 90,
+                    "line": 93,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -332879,7 +333237,7 @@
                       "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case2",
                       "kind": "row"
                     },
-                    "line": 91,
+                    "line": 94,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -332937,7 +333295,7 @@
                       "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case3",
                       "kind": "row"
                     },
-                    "line": 92,
+                    "line": 95,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -332995,7 +333353,7 @@
                       "entry": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case4",
                       "kind": "row"
                     },
-                    "line": 93,
+                    "line": 96,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -333308,6 +333666,60 @@
             "reference": {
               "target": "Commerce.Orders.Order",
               "entry": "Order_lifecycle_Case5",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Commerce.Orders",
+              "kind": "entity",
+              "name": "Order",
+              "anchor": "/declarations/entity/4f72646572"
+            },
+            "label": "lifecycle",
+            "row": 6,
+            "reference": {
+              "target": "Commerce.Orders.Order",
+              "entry": "Order_lifecycle_Case6",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Commerce.Orders",
+              "kind": "entity",
+              "name": "Order",
+              "anchor": "/declarations/entity/4f72646572"
+            },
+            "label": "lifecycle",
+            "row": 7,
+            "reference": {
+              "target": "Commerce.Orders.Order",
+              "entry": "Order_lifecycle_Case7",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Commerce.Orders",
+              "kind": "entity",
+              "name": "Order",
+              "anchor": "/declarations/entity/4f72646572"
+            },
+            "label": "lifecycle",
+            "row": 8,
+            "reference": {
+              "target": "Commerce.Orders.Order",
+              "entry": "Order_lifecycle_Case8",
               "kind": "row"
             },
             "result": {
@@ -349410,9 +349822,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "cc38ff5df119d5d81e7324465a81e5f1802e5cc26b9d8553b1e1ec58e377d3e5",
+    "sourceDigest": "3992cbf102ea1d837ac1e030b6318063e71bfe44e3688ebafa0d8b9fe77779dc",
     "logicDigest": "250a25a63937dd40fd410ef25fc11d5a7d098387eedad7fab90ee3bf15692379",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "cc38ff5df119d5d81e7324465a81e5f1802e5cc26b9d8553b1e1ec58e377d3e5"
+    "evidenceRevision": "3992cbf102ea1d837ac1e030b6318063e71bfe44e3688ebafa0d8b9fe77779dc"
   }
 }

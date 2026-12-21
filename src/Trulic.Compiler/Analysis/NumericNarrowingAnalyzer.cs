@@ -83,6 +83,11 @@ public static class NumericNarrowingAnalyzer
             {
                 foreach (var row in block.Rows)
                 {
+                    if (row.ObservationIn(hir) is { } query)
+                    {
+                        CheckFunctionExamples([row], query, ctx);
+                        continue;
+                    }
                     var unions = TransitionFacts.UnionsIn(ctx.Analysis);
                     if (TransitionFacts.SequenceOf(row) is { } sequenceExpr
                         && TransitionFacts.GroupOf(transitions, sequenceExpr, ctx.Analysis, unions) is { } group
@@ -579,23 +584,26 @@ public static class NumericNarrowingAnalyzer
     private static void CheckRowInputs(BoundFunctionDecl func, Context ctx)
     {
         foreach (var block in func.Verify)
-        {
-            CheckAssertionInputs(block.Rows, func, ctx);
-            foreach (var row in block.Rows)
-            {
-                if (row.Expectation.Equality is { } expected)
-                {
-                    if (func.ReturnType.AsScopeType is { } returnSlot)
-                        TargetExpectedLists(expected, returnSlot, ctx);
-                    if (row.Expectation.Comparison is "==" or "!=" && func.SuccessType.AsScopeType is { } successSlot)
-                        CheckExpectedResults(expected, successSlot, held: false, ctx);
-                }
-                if (row.Expectation.Rejects is { } rejected)
-                    CheckRejectedPayload(rejected, ctx);
-            }
-        }
+            CheckFunctionExamples(block.Rows, func, ctx);
         foreach (var block in func.Forall)
             CheckAssertionInputs(block.Rows, func, ctx with { Surface = Surface.Forall });
+    }
+
+    private static void CheckFunctionExamples(ImmutableArray<BoundVerifyRow> rows, BoundFunctionDecl func, Context ctx)
+    {
+        CheckAssertionInputs(rows, func, ctx);
+        foreach (var row in rows)
+        {
+            if (row.Expectation.Equality is { } expected)
+            {
+                if (func.ReturnType.AsScopeType is { } returnSlot)
+                    TargetExpectedLists(expected, returnSlot, ctx);
+                if (row.Expectation.Comparison is "==" or "!=" && func.SuccessType.AsScopeType is { } successSlot)
+                    CheckExpectedResults(expected, successSlot, held: false, ctx);
+            }
+            if (row.Expectation.Rejects is { } rejected)
+                CheckRejectedPayload(rejected, ctx);
+        }
     }
 
     private static void CheckExpectedResults(BoundExpr value, ScopeType slot, bool held, Context ctx)

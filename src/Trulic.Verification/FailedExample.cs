@@ -78,6 +78,27 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
                 $"{arm.Name} selected {(hide ? DocRedaction.Placeholder : arm.What)} at {arm.At.Line}:{arm.At.Column}"));
             if (!hide && row.Message is { Length: > 0 } reason)
                 details = details.Length == 0 ? reason : $"{details}. {reason}";
+            if (located is { TransitionRows: true } step)
+            {
+                var index = step.Block.Rows.IndexOf(step.Row);
+                var first = index;
+                while (first > 0 && step.Block.Rows[first].ContinuesHistory) first--;
+                if (index != first || index + 1 < step.Block.Rows.Length && step.Block.Rows[index + 1].ContinuesHistory)
+                {
+                    var history = new List<string>();
+                    for (var i = first; i <= index; i++)
+                    {
+                        var item = step.Block.Rows[i];
+                        var outcome = results.FirstOrDefault(r => r.TargetFunction == row.TargetFunction
+                            && r.Line == item.Location.Line && r.Column == item.Location.Column && RowOutcomes.Ran(r));
+                        var name = item.Query ?? item.CalledTransition ?? "facts";
+                        var state = outcome?.State.ToString().ToLowerInvariant() ?? "no result";
+                        history.Add($"Step {i - first + 1} · {name} · {state} (line {item.Location.Line})");
+                    }
+                    if (details.Length > 0) history.Add(details);
+                    details = string.Join("\n", history);
+                }
+            }
             var boolean = owners.TryGetValue(row.TargetFunction, out var target) && target.fn.Function?.SuccessType.Head == "Boolean";
             string? Show(string? value) => value is null ? null : hide ? DocRedaction.Placeholder
                 : boolean && value is "True" or "False" ? value.ToLowerInvariant() : value;

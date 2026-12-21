@@ -16,7 +16,12 @@ _Project: `src/Trulic.Verification`_
 > declaration; this module decides. The mutation baseline keeps every edit
 > as the run measured it.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- Text per operator · `TextOf` · verified
+- Shown unless it can state a protected result · `ShowsEdit` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 27 passed ([TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 21, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 6)

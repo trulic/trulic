@@ -2760,9 +2760,19 @@ public sealed partial class Parser
                     ParseFactSequenceRow();
                 else
                     ParseTransitionVerifyAssertion();
-                if (Kind != TokenKind.Newline)
-                    break;
-                SkipNewlines();
+                while (true)
+                {
+                    var separated = Kind == TokenKind.Newline;
+                    SkipNewlines();
+                    if (IsContextual("then") && NextPastNewlinesIsFact())
+                        ParseFactSequenceRow(continuation: true);
+                    else if (IsContextual("then") || IsContextual("and"))
+                        ParseTransitionVerifyAssertion(continuation: true);
+                    else if (separated)
+                        break;
+                    else
+                        return;
+                }
             }
         });
 
@@ -2770,9 +2780,21 @@ public sealed partial class Parser
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
     }
 
-    private void ParseFactSequenceRow()
+    private bool NextPastNewlinesIsFact()
+    {
+        var offset = 1;
+        while (Peek(offset).Kind == TokenKind.Newline) offset++;
+        return Peek(offset).Kind == TokenKind.LBracket;
+    }
+
+    private void ParseFactSequenceRow(bool continuation = false)
     {
         using var node = Node(SyntaxKind.VerifyRow);
+        if (continuation)
+        {
+            Advance();
+            SkipNewlines();
+        }
         using (Node(SyntaxKind.VerifyFactSequence))
         {
             Advance(); // [
@@ -2782,7 +2804,7 @@ public sealed partial class Parser
             Expect(TokenKind.RBracket, "to close the sequence of facts");
         }
         SkipNewlines();
-        if (Kind == TokenKind.Identifier && Current.Value == "from")
+        if (!continuation && Kind == TokenKind.Identifier && Current.Value == "from")
         {
             using (Node(SyntaxKind.VerifyFromClause))
             {
@@ -2792,27 +2814,64 @@ public sealed partial class Parser
             }
             SkipNewlines();
         }
-        ParseVerifyExpectation(VerifyExpectationSet.Transition);
+        ParseStepExpectation(VerifyExpectationSet.Transition);
     }
 
-    private void ParseTransitionVerifyAssertion(bool forall = false)
+    private bool _inStepExpectation;
+
+    private void ParseStepExpectation(VerifyExpectationSet set)
+    {
+        _inStepExpectation = true;
+        try { ParseVerifyExpectation(set); }
+        finally { _inStepExpectation = false; }
+    }
+
+    private void ParseTransitionVerifyAssertion(bool forall = false, bool continuation = false)
     {
         using var node = Node(SyntaxKind.VerifyRow);
-        using (Node(SyntaxKind.CallExpression))
+        var query = continuation && IsContextual("and");
+        if (continuation)
         {
-            var name = AdvanceAs(SyntaxKind.NameExpression); // TypeIdentifier (dispatched by caller)
+            Advance();
+            SkipNewlines();
+        }
 
-            using (Node(SyntaxKind.VerifyInputList))
-            {
-                Expect(TokenKind.LParen, $"after the transition name `{name.Value}`",
-                    help: "transition verify cases call the transition: `Activate(Order.Pending) == ...`");
-                _ = ParseCommaSep(ParseVerifyInput, TokenKind.RParen);
-                Expect(TokenKind.RParen, "to close the transition call");
-            }
+        if (query)
+        {
+            Expect(TokenKind.TypeIdentifier, "after `and`");
+            Inputs();
+        }
+        else
+        {
+            using var call = Node(SyntaxKind.CallExpression);
+            if (Kind != TokenKind.TypeIdentifier)
+                throw Error("Expected a command or a list of facts after `then`.", Current);
+            AdvanceAs(SyntaxKind.NameExpression);
+            Inputs();
         }
 
         SkipNewlines();
-        ParseVerifyExpectation(VerifyExpectationSet.Transition, forall);
+        if (forall)
+            ParseVerifyExpectation(VerifyExpectationSet.Transition, forall);
+        else
+            ParseStepExpectation(query ? VerifyExpectationSet.Full : VerifyExpectationSet.Transition);
+
+        void Inputs()
+        {
+            using var list = Node(SyntaxKind.VerifyInputList);
+            var bare = continuation && !query && Kind != TokenKind.LParen;
+            if (!bare)
+                Expect(TokenKind.LParen, "after the " + (query ? "query" : "transition") + " name",
+                    help: "transition verify cases call the transition: `Activate(Order.Pending) == ...`");
+            if (continuation)
+            {
+                // A zero-width argument occupies the receiver slot without adding source text.
+                using var receiver = Node(SyntaxKind.HistoryState);
+            }
+            if (bare) return;
+            _ = ParseCommaSep(ParseVerifyInput, TokenKind.RParen);
+            Expect(TokenKind.RParen, "to close the " + (query ? "query" : "transition") + " call");
+        }
     }
 
     private void ParseProjectionVerifyBlock()

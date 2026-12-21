@@ -11,7 +11,17 @@ _Project: `examples`_
 > The import makes Clamp available by name. Shared.Clamp identifies the
 > module that declares the same function.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- below range is clamped up · `BoundedValue` · verified
+- above range is clamped down · `BoundedValue` · verified
+- value in range is unchanged · `BoundedValue` · verified
+- equal bounds give that bound · `BoundedValue` · verified
+- crossed bounds are rejected · `BoundedValue` · verified
+- qualified call below range · `BoundedValueQualified` · verified
+- qualified call above range · `BoundedValueQualified` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 9 passed ([BoundedValue](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c7565) 5, [BoundedValueQualified](Examples.FunctionImports.md#/declarations/function/426f756e64656456616c75655175616c6966696564) 4)
