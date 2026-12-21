@@ -735,11 +735,8 @@ public class ExtractEngineTests
             ApplyEdits(source, edits));
     }
 
-    /// <summary>
-    /// Applies range edits to source text (last edit first so positions stay
-    /// valid), mirroring how an LSP client applies a WorkspaceEdit.
-    /// </summary>
-    /// <summary>Applies <paramref name="edits"/> as an editor does, which refuses edits that overlap.</summary>
+    /// <summary>Applies <paramref name="edits"/> as an editor does: last edit first, so positions stay valid, and
+    /// never two edits that overlap.</summary>
     internal static string ApplyEdits(string source, IReadOnlyList<RangeEdit> edits)
     {
         var ordered = edits.OrderBy(e => (e.Uri, e.StartLine, e.StartColumn, e.EndLine, e.EndColumn)).ToList();

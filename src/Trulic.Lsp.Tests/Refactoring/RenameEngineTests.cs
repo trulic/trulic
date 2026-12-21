@@ -2175,9 +2175,9 @@ public class RenameEngineTests
     /// <summary>A new name that the transition already uses would collide with a parameter or capture a read:
     /// <c>tries</c> is the other parameter and <c>n</c> is bound by the sources the guard is read under.</summary>
     [Theory]
-    [InlineData("tries", "'tries' is already in scope in 'Status.Retry#1' at line 9.")]
-    [InlineData("n", "its transition already uses the name 'n', so the renamed parameter would collide with it or change what its reads name.")]
-    public void Rename_TransitionParameter_RefusedWhenItsTransitionUsesTheNewName(string newName, string reason)
+    [InlineData("tries")]
+    [InlineData("n")]
+    public void Rename_TransitionParameter_RefusedWhenItsTransitionUsesTheNewName(string newName)
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///retry.trulic", RetryModule);
@@ -2186,7 +2186,9 @@ public class RenameEngineTests
 
         Assert.Null(outcome.Edits);
         Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal?.Code);
-        Assert.Equal($"Cannot rename 'attempts' to '{newName}': {reason}", outcome.Refusal?.Message);
+        Assert.Equal(
+            $"Cannot rename 'attempts' to '{newName}': its transition already uses the name '{newName}', so the renamed parameter would collide with it or change what its reads name.",
+            outcome.Refusal?.Message);
     }
 
     private const string DecoratedModule = """

@@ -421,6 +421,14 @@ public static class RenameEngine
                     }
                 }
 
+                if (graph.TransitionParameterScope(key) is { } scope && scope.Names.Contains(newName))
+                {
+                    return new RenameRefusal(
+                        DiagnosticCodes.RenameConflict,
+                        $"Cannot rename '{key.Name}' to '{newName}': its transition already uses the name '{newName}', so the renamed parameter would collide with it or change what its reads name.",
+                        span.Uri, span.Line, span.Column);
+                }
+
                 var sibling = graph.AllDefinitions.FirstOrDefault(d =>
                     d.Key.Kind == SymbolKind.Local &&
                     d.Key.Module == key.Module &&
@@ -435,13 +443,6 @@ public static class RenameEngine
                         span.Uri, span.Line, span.Column);
                 }
 
-                if (graph.TransitionParameterScope(key) is { } scope && scope.Names.Contains(newName))
-                {
-                    return new RenameRefusal(
-                        DiagnosticCodes.RenameConflict,
-                        $"Cannot rename '{key.Name}' to '{newName}': its transition already uses the name '{newName}', so the renamed parameter would collide with it or change what its reads name.",
-                        span.Uri, span.Line, span.Column);
-                }
                 break;
             }
 
