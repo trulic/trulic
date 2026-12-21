@@ -112,7 +112,13 @@ contextual IsOverdue(order: Order): Boolean
 }
 ```
 
-Every block runs. `trulic compile` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `never ever` claim is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. The `verify … forall` claim on `AmountDue` is not run: the SMT solver proves it for every `Order`, where the two rows above it check two. When Z3 refuses a claim, the sampler answers it and the badge reads `sampled(N)`, never `proven`; when to reach for `forall` is in the [usage guide](docs/usage-guide.md#7a-beyond-verify-verify--forall).
+`trulic compile` runs the examples and checks the claims. The build fails when a public function lacks the evidence its contract requires.
+Only the `transitions` block can change `Status`. The `never ever` claim checks every route through the graph.
+The host supplies `Moment` to `IsOverdue`. Each example supplies its own time.
+
+The two `AmountDue` examples check individual calls. Its `forall` claim proves that a zero discount preserves the total for every valid order.
+When the proof tier refuses a claim, the sampler can try individual inputs.
+The [usage guide](docs/usage-guide.md#7a-beyond-verify-verify--forall) explains what that evidence establishes.
 
 The module is [`examples/Orders.trulic`](examples/Orders.trulic), quoted here verbatim, and `ReadmeExampleTests` holds the two equal. The documentation Trulic renders from it is [`docs/generated/Commerce.Orders.md`](docs/generated/Commerce.Orders.md), state diagram included. The same test compiles and runs the host program below and compares its output with the lines quoted under it.
 
@@ -255,7 +261,7 @@ private static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.Trans
 
 ## Try it
 
-Nothing is published to NuGet or the VS Code Marketplace yet. Build the toolchain from this repository. It needs the .NET 11 SDK (C# 15), and the first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
+Build the toolchain from this repository. It needs the .NET 11 SDK (C# 15), and the first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
 
 ```bash
 git clone https://github.com/trulic/trulic.git
@@ -284,12 +290,12 @@ Trulic is also built with Trulic. The toolchain's own decision logic, such as ve
 - Every function is deterministic. Time and identity arrive only as declared capabilities, never ambiently.
 - A value that exists is valid. The one exception is a host `default(T)` of a constrained alias, which runs no check ([§3.3](docs/language-reference.md#33-constrained-aliases-validated-types)).
 - A value never changes after it exists. What crosses the host boundary, in either direction, is copied or read-only.
-- A function exits only through the rejections it declares.
+- A function can reject only with a rejection it declares.
 - A `never ever` claim holds: no route reaches its target.
 - Accepted source compiles. Trulic never emits C# that fails to build or means something other than the source.
 - Every public function carries the verifications its contract requires, or the build fails.
-- A verdict is Verified, Failed, Unverified, or Refused. Trulic refuses out loud rather than reporting a weaker check as green.
-- Verified means the claim holds and no defect is reachable. Optional Z3 proof artifacts preserve the primary proof query without changing this verdict ([ADR-0035](docs/adr/0035-opt-in-z3-proof-artifacts.md)).
+- The [verification result](docs/language-reference.md#693-four-state-outcome) distinguishes success, failure, missing evidence and a refusal.
+- Only a `proven` universal claim establishes the result and defect-freedom for every input in its domain. A `sampled(N)` claim covers only the cases checked.
 - The mutation step of `trulic compile` reports edits that the verifications fail to catch, even on the first build without a baseline.
 - The documentation is rendered from the same model as the code.
 
@@ -317,6 +323,7 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 | [Usage Guide](docs/usage-guide.md) | Practical walkthrough of modeling domains with Trulic |
 | [Language Reference](docs/language-reference.md) | Full syntax, type system, functions, verification, events, and tags |
 | [Diagnostic Codes](docs/diagnostics.md) | `TRULICnnnn` code ranges and the no-renumber stability contract |
+| [Decision records](docs/adr/README.md) | Why Trulic makes these design choices |
 | [Design Philosophy](docs/design-philosophy.md) | Core philosophy and design principles |
 | [Architecture & Tooling](docs/architecture.md) | Compiler pipeline, interoperability, and host integration |
 | [Generated Docs](docs/generated/README.md) | Living documentation rendered from every source the root `trulic.json` holds: `examples/`, `stdlib/`, `patterns/`, and the toolchain's own policy modules |

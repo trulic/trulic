@@ -1,35 +1,19 @@
-# ADR-0034: Collation is a capability, not a table
+---
+status: accepted
+date: 2026-09-15
+---
 
-**Status:** Accepted
+# ADR-0034. Make linguistic order a capability
 
-## Context
+A Swedish directory and an English directory can require different orders for the same text.
+Even the same locale name can select different data on different hosts.
+An ordinary parameter that hid a host comparer would make a pure rule depend on undeclared state.
 
-Linguistic text order depends on locale data. A pure rule cannot read a host table and remain machine-independent.
+Use the [Collation capability](../language-reference.md#21-function-kinds-and-capabilities) for linguistic order.
+An ordinary sort retains the reproducible order of [ADR-0032](0032-string-orders-by-code-point.md).
+A verification can name a locale, but that example cannot establish agreement across versions of the host tables.
+The proof tier cannot assume a table the toolchain does not supply.
 
-The host ICU resolves Swedish, English, pinyin, and stroke orders. The available data can differ by host and version.
-
-## Decision
-
-`Collation` is a closed contextual capability. A contextual rule declares `using [Collation]` and calls `sort(key, Collation)`.
-
-The host supplies a required `Trulic.Runtime.Collation`. A verify row can supply a BCP 47 identifier. An omitted row value uses `Collation.Ordinal`.
-
-The proof tier refuses a collated sort because it has no pinned host table. Mutation analysis removes the capability argument to test the linguistic dependency.
-
-The one-argument `sort(key)` keeps the Unicode code-point order from [ADR-0032](0032-string-orders-by-code-point.md).
-
-## Consequences
-
-Analysis validates an identifier against the current host ICU data. A moved precompiled manifest can encounter different host data and retains a runtime refusal.
-
-`Collation.From` lets a host supply its own stable comparer for one invocation. Trulic does not bundle ICU or promise cross-host linguistic reproducibility.
-
-`Collation.For` returns a caller-owned value that the caller disposes. Generated rows and compiler services dispose each temporary value at the row or analysis scope.
-
-`Collation.From` does not own the supplied comparer. Disposing its wrapper ends wrapper use and leaves the comparer under host ownership. `Collation.Ordinal` is shared, so disposing it has no effect.
-
-## Alternatives
-
-A bundled ICU payload would pin verification data but would add a distribution and update policy. This change leaves that work outside the language core.
-
-An ordinary `Collation` parameter would let pure rules hide a host table in domain data. The type checker refuses that shape.
+Bundling those tables would add a distribution and update obligation.
+The host owns the lifetime of a comparer it supplies and must keep it stable for the call.
+A rule that requires the same order everywhere must account for that choice.

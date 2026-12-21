@@ -14,11 +14,11 @@ Logic in Trulic is deterministic. Trulic separates domain logic into three funct
 - **`contextual` functions**: boundary adapters that may access explicitly declared **capabilities** (`Moment`, `CauseId`, `Collation`) via a `using [...]` clause.
 - **`extern` functions**: signature-only declarations for **domain primitives** — operations that are conceptually pure but whose body cannot be expressed in Trulic source (e.g., cryptographic hashes, encoding routines). Extern declarations are only legal inside dedicated `extern module Foo` files; application code does not declare extern (see [ADR-0001](adr/0001-extern-restricted-to-extern-modules.md)).
 
-Capabilities are never global or ambient. They are explicitly declared per `contextual` function and supplied by the host/runtime.
+The host supplies each capability that a contextual function or transitions block declares ([ADR-0011](adr/0011-capabilities-required-host-supplied.md)).
 
 This keeps the domain core predictable and testable while still allowing controlled interaction at the boundary when required.
 
-**Termination by construction:** every Trulic function provably terminates. User functions cannot recurse, directly or transitively — the compiler rejects recursive call graphs. Iteration is reserved for built-in bounded operations: collection ops over finite collections, and compiler-controlled `projections` / `transitions` over event streams and state machines. This removes a class of correctness risk (non-termination, stack overflow) from the domain core and lets the verifier discharge claims without termination proofs. Recursive *type* definitions remain allowed for modeling self-referential domains; their traversal is a host concern.
+**Termination by construction:** every Trulic function provably terminates. User functions cannot recurse, directly or transitively — the compiler rejects recursive call graphs. Iteration is reserved for built-in bounded operations: collection ops over finite collections, and transitions over finite sequences of facts or commands. This removes a class of correctness risk (non-termination, stack overflow) from the domain core and lets the verifier discharge claims without termination proofs. Recursive *type* definitions remain allowed for modeling self-referential domains; their traversal is a host concern.
 
 ### 2. Contract-First (Valid by Construction)
 
@@ -30,12 +30,10 @@ Behavior is defined via explicit preconditions and data invariants (`check`).
 
 ### 3. Verified Builds (Executable Specifications)
 
-In Trulic, **tests are not separate from domain logic**. Verification blocks are written alongside the functions they specify.
-
-- Verification blocks are executed by a verification runner against the domain logic artifacts produced by tooling.
-- If a verification fails during execution, the build fails.
-- Verifications serve as executable documentation of allowed business behavior.
-- Verifications run against the same domain logic that the host uses in production, keeping test behavior aligned with runtime behavior.
+Authors write examples and universal claims beside the business rules they specify.
+`trulic compile` checks the evidence and applies the [build policy](getting-started.md#ci-reports).
+A passing example establishes one case. A successful sample establishes the cases it reached.
+Only a [proven claim](language-reference.md#693-four-state-outcome) covers the entire domain it states.
 
 ### 4. Explicit Domain Failures
 
@@ -185,7 +183,7 @@ Examples of this principle in action:
 - **User recursion**: the verifier has no general termination check, so the language rejects user-written recursion outright rather than silently assuming termination.
 - **Sampling a raw `String`**: random Unicode sampling gives false confidence on a function whose interesting inputs depend on lexical structure. The language refuses the claim and asks for a constrained alias (`Email`, `CountryCode`, etc.) with a generator derived from its `check` predicate.
 - **Exact arithmetic and solver evidence**: Rational arithmetic and explicit grids retain exact values. A Real model can contain irrational values, so positive witness evidence requires exact Rational validation. Unsupported evidence remains refused or sampled with its provenance; see [reference §4.8.8](language-reference.md#488-smt-evidence-and-operational-limits).
-- **Unprovable claims**: a `verify … forall` claim Z3 reached but could not close is a hard error (`TRULIC3007`), not a polite warning, and it is not sampled. The author must restrict the claim, or wait for the toolchain to widen.
+- **Universal claims.** A proof refusal lets the sampler try individual inputs. A timeout leaves the claim unverified. The [result](language-reference.md#693-four-state-outcome) identifies the evidence available.
 - **A civil label converted to an instant**: a date and a time of day with no zone do not always name one point on the timeline, so `LocalDateTime.at(Zone)` refuses the two cases where they do not. This is the clearest example the language has, and it is worked below.
 
 **The worked example: a label plus a zone is not always an instant.**
@@ -246,16 +244,12 @@ A `refused` state surfaced to the developer (yellow decoration in the LSP, disti
 
 ### 7. Always-Up-to-Date Documentation
 
-Trulic separates audiences by artifact. Source code is authored by developers using a syntax tuned for rigour. Living documentation, generated from the same source, is the surface stakeholders read — rationale blocks, `because` clauses, fulfills IDs, and rendered narrative are designed for non-developer comprehension. The two audiences collaborate; they do not both author.
+Trulic generates the [guide](language-reference.md#225-what-the-rendered-pages-add) from the same model as the host code.
+The author supplies business context through comments, rationale and `because` clauses.
+The build supplies the evidence. Even a failed build can show which checks failed and which examples passed.
 
-Trulic generates **product-owner-friendly documentation** directly from the same source that produces host-language artifacts.
-
-- **Always Current**: Documentation is derived from the tooling semantic model (types, rules, functions, and verification blocks), so it stays in lockstep with the logic.
-- **Verification-Driven Specs**: Verifications are emitted as readable specifications, alongside the domain rules they assert.
-- **No Failing Docs**: If a verification fails during execution, the build fails—so published docs are inherently consistent with verified behavior.
-- **Two Delivery Channels**: Documentation is delivered through two surfaces, both produced from the same semantic model:
-  - **IDE Integration**: XML doc comments emitted into generated C# for IntelliSense. Functions carry a `<remarks>` block listing their verified behaviors.
-  - **Static Artifacts**: JSON and Markdown that every `trulic compile` renders. The JSON shape is locked to a versioned schema (`docs/spec/doc-artifact.schema.json`) for stable downstream consumption.
+The source generator also supplies XML comments for the IDE.
+An ordinary .NET build runs no verification, so its comments make no claim about the results ([ADR-0016](adr/0016-verification-channels-not-dotnet-build.md)).
 
 ---
 
@@ -263,4 +257,6 @@ Trulic generates **product-owner-friendly documentation** directly from the same
 
 Trulic unifies the mechanism, distinguishes the meaning. Two constructs that share an underlying mechanism but expose a distinction the language is **about** — capability contract, refusal tier, equality semantics, verification metric — stay distinct, because the distinction is the value. Two constructs that share both mechanism **and** user-visible meaning collapse to one. New features are evaluated on both axes before being added: does this introduce a new mechanism, a new meaning, or just a sibling of something we already have?
 
-This explains, for example, why `pure` / `contextual` / `extern` stay three keywords (distinct capability contracts), why `verify` stay three keywords (distinct refusal tiers), and why `shape` / `entity` stay distinct (distinct equality semantics) — while `check` collapses across attachment sites, intents flatten into a single `IDomainIntent` bag, and division modes coexist under one `/` operator.
+For example, `pure`, `contextual` and `extern` have distinct contracts. A shape and an entity use different definitions of equality.
+A decision over one input and a decision over several share first-match order and coverage rules.
+Both use [`match`](adr/0081-match-decides-over-one-or-more-inputs.md).

@@ -162,15 +162,11 @@ Use the **Extension + LSP Debug** compound launch configuration to debug both th
 
 ### Packaging
 
-The committed `package.json` version is a `0.0.0` placeholder — the release
-workflow stamps the real version from the release git tag before packaging
-(see CONTRIBUTING.md "Releasing"). To build a local `.vsix`:
+The release workflow sets the version from the Git tag. A local build uses the
+`0.0.0` version in `package.json`. Run these commands from `vscode-extension`
+to build and install a local copy.
 
 ```bash
-npm version --no-git-tag-version 0.2.0   # or whatever version you want stamped
 npm run package
-git checkout package.json                # discard the local stamp
+code --install-extension ./trulic-0.0.0.vsix
 ```
-
-This produces a `trulic-<version>.vsix` file that can be installed via
-`code --install-extension trulic-<version>.vsix`.

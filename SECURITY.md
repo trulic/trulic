@@ -2,13 +2,7 @@
 
 ## Supported Versions
 
-Trulic is in public preview. Security fixes are applied to the latest released
-version only.
-
-| Version | Supported |
-| ------- | --------- |
-| 0.2.x   | ✅        |
-| 0.1.x   | ❌        |
+Only the latest released version of Trulic receives security fixes.
 
 ## Reporting a Vulnerability
 

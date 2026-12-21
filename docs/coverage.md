@@ -496,28 +496,9 @@ and a `String` input the decision reads only by equality with other String
 inputs, or not at all, as letters that keep the model's equalities.
 When there is no such row, the message says so and suggests none.
 
-**The limit, measured.** Over the root system (34 files, 92 functions with
-decisions, 513 outcomes Z3 does not prove dead), asking `RowSuggestion.Rows`
-for a row for every outcome as if no row took it, 188 outcomes get one: 40
-functions get a row for every outcome, and 41 for none (#1292, measured
-when this rule shipped). What blocks the other 325, the encoder's stops
-sorted by what the body holds:
-
-| Cause | Functions | Outcomes |
-|---|---|---|
-| The encoder stops in the body before the outcome, and the body holds a `String` literal, which the encoder refuses (ADR-0028) | 39 | 278 |
-| The same, at a decision table with no `String` literal | 4 | 21 |
-| The same, at another form | 4 | 13 |
-| A call to a function whose body the module cannot see | 1 | 6 |
-| The reaching input is a union variant with a payload | 4 | 5 |
-| The function takes a capability | 1 | 2 |
-
-The functions with a `String` literal include 7 with a decision table too, and
-one function is listed under two causes. So in a typical policy module,
-which matches on `String` names, `TRULIC3005` suggests no row.
-An outcome every reaching input overflows on the way to gets no row either.
-Encoding a `String` literal as a value of its own is the change that would
-reach most of them.
+A decision that compares a `String` with a literal can prevent the encoder
+from finding an input. Trulic also withholds the suggestion if every input
+that reaches the outcome overflows on the way.
 
 `if` conditions record each `&&`/`||` leaf as a false/true pair in a sibling
 condition site. Short-circuited leaves record nothing;

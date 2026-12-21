@@ -3,51 +3,15 @@ status: accepted
 date: 2026-08-13
 ---
 
-# Sameness is `entity` identity
+# ADR-0021. An entity's identity determines sameness
 
-A specification says when two things are the same thing. Trulic answers with
-`entity` identity. An entity's identity fields name what makes two values the
-same value. `==` applies DECLARED equality, and applies it at every depth.
-§3.7.5 defines what each type declares. It also names the one position this
-does not reach: a trait-typed operand.
+A customer can change address and remain the same customer.
+Reference identity would lose that fact after a reload. Structural equality would lose it after an edit.
 
-## Decision
+Let the domain declare which fields identify an [entity](../language-reference.md#37-entities-identity-bearing-records).
+Those values can appear in a failure report and a proof can compare them without a model of host memory.
+Apply the same equality inside a composite.
 
-**`entity` identity models sameness, in the domain.**
-
-`entity Customer { Id, Name }` says two customers are the same customer exactly
-when their `Id` matches. That sentence is the whole model. It carries three
-properties a specification needs.
-
-**A reader can evaluate it.** The declaration names the fields that decide
-sameness. A `check` predicate, a `match` arm and a verify row all mean the same
-thing by `==`. A reviewer can therefore tell whether a rule is right.
-
-**A failure can show it.** When a row fails, the identity fields are values that
-render. The report names which customer the code produced, and which the row
-expected.
-
-**The SMT layer can encode it.** Identity compares values, and an obligation
-discharges over values. So the encoder expands an identity comparison, and a
-proof about sameness closes. Where a position stays opaque, the encoder refuses
-the obligation rather than discharge it (§6.9.2).
-
-The domain therefore decides what makes two values the same. It does so in terms
-it can also verify. Two values with the same identity fields ARE the same value.
-To distinguish them, give the domain a field that says how.
-
-## Consequences
-
-- **An emitted record carries the rule.** A Trulic type may lower to a host
-  reference type. Its emitted record applies declared equality to the fields
-  its own equality selects. An entity selects its identity fields. ADR-0020
-  applies this to `Bytes`, whose host type is `Trulic.Runtime.TrulicBytes`
-  (ADR-0033). A comparison reaching
-  no record routes through the same runtime helper, so it answers alike.
-- **Physical instance is a host concern.** A host may key a cache or a registry
-  by object identity. It does that in host code, at the boundary. The
-  specification makes no such claim.
-- **The declaration decides identity.** A shape carrying an entity field
-  compares that field by the entity's identity. So `==` on the outer value
-  answers the domain's question.
-
+An identity comparison cannot tell whether the customer's address changed.
+A row that needs that guarantee must check the field directly ([ADR-0080](0080-a-row-checks-what-it-compares.md)).
+Use a shape when all fields determine equality.

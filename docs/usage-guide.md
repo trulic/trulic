@@ -389,7 +389,7 @@ A confirmed defect gives `TRULIC3026`. Both errors stop the build even with a se
 A contradiction between Z3 and the run gives `TRULIC3024`. Report that claim to the toolchain maintainers.
 See [§6.9.7](language-reference.md#697-the-run-checks-z3s-answer).
 
-The sampler refuses a raw `String` or `Bytes` binding until a generator for those types exists, so a claim over one that Z3 refuses is `refused`. See [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) and language-reference §6.9–6.10 for the full surface.
+The sampler refuses a raw `String` or `Bytes` binding, so a claim over one that Z3 refuses is `refused`. See [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) and language-reference §6.9–6.10 for the full surface.
 
 ### When to use which
 
@@ -399,7 +399,7 @@ Start at `verify` and climb only when a claim earns it.
 2. **Add a `verify … forall` block when the property is a law over a domain.** A proof covers every assertion and the filter. An identity such as `(order, 0.0) == order.Total`, commutativity, monotonicity, an upper or lower bound. When the claim is not one call compared with one value, write it as a law: `assert it(total, weight, totalWeight) * totalWeight == total * weight` ([§6.9.8](language-reference.md#698-laws-assert)). Exact Rational arithmetic, guarded division, grids, comparisons, `if`, shape and entity equality, and timeline differences can discharge. A proof also discharges modeled defects: checked Integer overflow and explicit bounded conversion failures remain obligations.
 3. **When a defect stops the proof, bound the claim before you accept a sample.** A defect Z3 reaches fails the claim with the input where it happens, once the run meets it there. `TRULIC3016` names the range a term left when Z3 cannot show such an input. A `where` clause or a `check` precondition usually lands the claim back in the tier, and a bound the code already writes counts too: a term on the right of `&&` is discharged under the left operand, and one on the right of `||` under its negation, so `x >= -1000 && x <= 1000 && x * x < 1000000` protects the product. [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) shows `Double` proven with a bound.
 4. **Accept `sampled(N)` only when the body is outside the tier for good.** An unsupported collection fold or civil calendar component. Exact division and grid selection may prove; refusal describes the actual unsupported obligation. The sampler keeps the claim written down and machine-checked. It is where a claim lands, never where it starts, and it is not a cheaper proof: a pass over a few hundred samples of an infinite domain is evidence, and the badge says `sampled(N)` so nobody reads it as more.
-5. **Know what neither tier can state yet.** A `rejects` row inside `forall` is a parse error; a rejection belongs in a `verify` block without `forall`. A claim on a function that reaches an `extern` is `unverified` (`TRULIC3013`) and is not sampled. A raw `String` or `Bytes` field can prevent the sampler from drawing a record. A sample can use a fixed `Moment`. It gives no proof for every clock value.
+5. **Know the limits of each tier.** A `rejects` row inside `forall` is a parse error; a rejection belongs in a `verify` block without `forall`. A claim on a function that reaches an `extern` is `unverified` (`TRULIC3013`) and is not sampled. A raw `String` or `Bytes` field can prevent the sampler from drawing a record. A sample can use a fixed `Moment`. It gives no proof for every clock value.
 
 The README module is the smallest worked case: `AmountDue` keeps its two rows, gains one identity claim Z3 proves for every `Order`. A proof can cover a record even when the sampler lacks a generator for a field.
 
@@ -931,10 +931,7 @@ and that is the whole reason there are two. [Language reference
 §3.1](language-reference.md) states the split, the two answers, and the laws
 that apply to each operation.
 
-#### Related
-
-- `Recurrence` as a first-class value type — distinct concern (what schedules look like as data); see backlog.
-- For recurring rules that need cron-like cadence in the *spec*, capture the recurrence as input data the predicate reads, not as embedded scheduling logic.
+For a recurring rule, pass the schedule to the predicate as data. The host decides when to run it.
 
 ### 15.3 Accumulating Boundary Validation
 
@@ -1009,7 +1006,7 @@ The cross-field `Total >= Subtotal` check is **deferred until the fields it refe
 
 #### Conforming by hand
 
-While codegen is pending for a type, a host conforms by writing the wrapper directly — the same shape the generator emits:
+This partial C# example shows how a host can collect errors by hand. It omits the item and amount parsers.
 
 ```csharp
 public static ParseResult<OrderForm> Parse(IReadOnlyDictionary<string, object?> input)

@@ -1,7 +1,13 @@
 ---
 status: accepted
+date: 2026-05-26
 ---
 
-# Restrict `extern` to dedicated extern modules
+# ADR-0001. Keep domain primitives in extern modules
 
-`extern` declares a *domain primitive* — a function that is conceptually pure (deterministic, no side effects, no ambient input) but whose body cannot be expressed in Trulic source, such as a cryptographic hash or an encoding routine. To prevent `extern` being used as a generic FFI for arbitrary host functions, `extern` declarations are legal only inside modules introduced as `extern module Foo`, which may contain only externs and the error/union types referenced in their signatures. Nondeterminism is the job of capabilities (`Moment`, `Seed`, `CauseId`), not extern; application code does not declare extern, and any need is met by importing an extern module from the stdlib or a trusted library.
+A business rule can depend on a primitive such as a text encoding that Trulic cannot express.
+An unrestricted call into C# would also let a rule read a file or the clock without a declared input.
+
+Confine these primitives to [extern modules](../language-reference.md#extern-functions).
+A library can then supply the implementation and expose its assumptions for review ([ADR-0005](0005-extern-host-implemented-not-host-callable.md)).
+An application that needs the current time must make that dependency visible through a [capability](../../CONTEXT.md#functions-and-capabilities) ([ADR-0011](0011-capabilities-required-host-supplied.md)).

@@ -126,8 +126,7 @@ Clarifies two boundary semantics that were unspecified; no change to the
 - **null ≡ absent ≡ `None`** — for an `Option` field, a present-but-null key and
   an omitted key are indistinguishable and both bind to `None`; for a required
   field both carry `MissingRequired`. This is the v1 contract, matching how
-  mainstream JSON serializers render an unset optional. (PATCH-style
-  clear-vs-leave-unchanged is deferred to a separate tri-state artifact.)
+  mainstream JSON serializers render an unset optional. This format cannot distinguish clearing a field from leaving it unchanged.
 - **Draft-mode tightening** — `ParseDraft` still defers `MissingRequired` for a
   genuinely **absent** required field, but an **explicit `null`** on a required
   field (including a union variant payload field) is now reported as
