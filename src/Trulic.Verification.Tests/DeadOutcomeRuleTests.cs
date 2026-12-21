@@ -45,7 +45,8 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         }
         var indent = nested ? "    " : "  ";
         var body = Chain(0, indent) + "\n" + indent + "let x = 99;\n" + indent + "return x;";
-        var rows = string.Join("\n", Enumerable.Range(0, links).Select(i => $"    ({i - 1}, true) == {i}"));
+        var rows = string.Join("\n", Enumerable.Range(0, links).Select(i =>
+            FormattableString.Invariant($"    ({i - 1}, true) == {i}")));
         var source = "module Test.Location\npure Pick(n: Integer, flag: Boolean): Integer\n"
             + "{\n"
             + (nested ? "  if (flag) {\n" + body + "\n  } else {\n    return 0;\n  }" : body)

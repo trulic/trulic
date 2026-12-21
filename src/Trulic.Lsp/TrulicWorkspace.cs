@@ -707,12 +707,10 @@ public sealed class TrulicWorkspace
     internal DocumentSnapshot? AnalyzeDraft(string uri, SourceModule draft, IReadOnlyList<Token> tokens, int? version, CancellationToken token)
     {
         var state = new DocumentState(draft.Text, draft, tokens, [], [], null, IsOpen: true, version, DiskContent: null);
+        IReadOnlyList<(string Uri, SourceModule Source)> run;
         ProjectRun? planned = null;
-        List<(string Uri, ParsedModule Module, SourceModule Source)>? loose = null;
-        TrulicProjectConfig? config;
         lock (_gate)
         {
-            config = _projectConfig;
             var documents = _documents.Select(d => d.Key == uri ? new KeyValuePair<string, DocumentState>(uri, state) : d).ToList();
             if (!_documents.ContainsKey(uri))
                 documents.Add(new(uri, state));
@@ -732,32 +730,40 @@ public sealed class TrulicWorkspace
                     }
                 }
                 planned = PlanRun(set, project, p => byProject.TryGetValue(p.Directory, out var files) ? files : []);
+                if (planned is null)
+                    return null;
+                run = [.. planned.Run.Select(f => (f.Uri, f.State.Source!))];
             }
             else
             {
-                loose = [.. documents.Where(d => d.Value.Module is not null).Select(d => (d.Key, d.Value.Module!, d.Value.Source!))];
+                run = [.. documents.Where(d => d.Value.Source is not null).Select(d => (d.Key, d.Value.Source!))];
             }
         }
         token.ThrowIfCancellationRequested();
-        IReadOnlyList<(string Uri, SourceModule Source)> run;
-        IReadOnlyList<BoundModule> hir;
-        Dictionary<string, SymbolTable> tables;
-        if (planned is not null)
+        var modules = planned is null
+            ? [.. run.Select(m => m.Source.Module)]
+            : SemanticAnalyzer.ResolveIdentities(planned.Modules, [.. planned.Run.Select(f => f.Path)],
+                planned.Project.Config, planned.Project.Directory, planned.Boundaries).Modules;
+
+        // A draft needs the same scope as a full analysis, but only the modules the answer reads need types.
+        var fold = TransitionDecoration.Fold(modules);
+        var scope = run.Select((item, i) =>
         {
-            (var analysis, tables) = AnalyzeRun(planned);
-            hir = analysis.Hir;
-            run = [.. planned.Run.Select(f => (f.Uri, f.State.Source!))];
-        }
-        else
-        {
-            var modules = loose!.Select(m => m.Module).ToList();
-            hir = SemanticAnalyzer.Analyze(modules, config).Hir;
-            tables = BuildSymbolTables(modules);
-            run = [.. loose!.Select(m => (m.Uri, m.Source))];
-        }
+            var module = modules[i];
+            var source = item.Source.WithResolvedIdentity(module.Name, module.ImplPaths);
+            return new ScopeModule(item.Uri, source, () =>
+            {
+                token.ThrowIfCancellationRequested();
+                return HirBinder.Bind(module, modules, fold);
+            });
+        }).ToList();
+        var index = scope.FindIndex(m => m.Uri == uri);
+        if (index < 0)
+            return null;
+        var table = SymbolTable.ForModule(modules[index], ModuleVisibility.BuildModuleLookup(modules));
+        table.ShareInjectedErrors(ExternContracts.InjectedErrors(modules));
+        var hir = scope[index].Bound;
         token.ThrowIfCancellationRequested();
-        var index = run.Select(m => m.Uri).ToList().IndexOf(uri);
-        IReadOnlyList<ScopeModule> scope = [.. run.Select((m, i) => new ScopeModule(m.Uri, m.Source, i < hir.Count ? hir[i] : null))];
         return new DocumentSnapshot(
             uri,
             draft.Text,
@@ -765,8 +771,8 @@ public sealed class TrulicWorkspace
             draft,
             () => draft.Tree,
             tokens,
-            tables.GetValueOrDefault(draft.Name),
-            index >= 0 && index < hir.Count ? hir[index] : null,
+            table,
+            hir,
             [],
             [],
             isReadOnly: false,

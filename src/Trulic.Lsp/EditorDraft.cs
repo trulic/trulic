@@ -15,18 +15,26 @@ internal sealed record EditorDraft(DocumentSnapshot Snapshot, SourceLocation Sta
 {
     public const string Blank = "___";
 
-    /// <summary>The draft at the cursor, or null when the server holds no analysis for the document or no draft
-    /// parses. Throws <see cref="OperationCanceledException"/> when <paramref name="token"/> is cancelled or the
-    /// client's text changes while the draft is analyzed, so no answer describes a text the client no longer
-    /// holds.</summary>
-    /// <param name="writtenFirst">Try the text as written before a blank, for a request that reads what is around
-    /// the cursor and not a value at it.</param>
-    public static EditorDraft? At(
-        TrulicWorkspace workspace, string uri, int line, int column, CancellationToken token, bool writtenFirst = false)
+    /// <summary>Check the version after the answer has read all the modules it needs, including lazy imports.</summary>
+    public static T Read<T>(
+        TrulicWorkspace workspace, string uri, int line, int column, Func<EditorDraft?, T> answer,
+        bool writtenFirst, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(workspace);
+        token.ThrowIfCancellationRequested();
         var latest = workspace.Latest(uri);
-        var text = latest?.Content ?? workspace.Snapshot(uri)?.Content;
+        var result = answer(At(workspace, uri, line, column, latest, writtenFirst, token));
+        token.ThrowIfCancellationRequested();
+        if (workspace.Latest(uri) != latest)
+            throw new OperationCanceledException("The document changed while the request ran.");
+        return result;
+    }
+
+    private static EditorDraft? At(
+        TrulicWorkspace workspace, string uri, int line, int column, LatestText? latest,
+        bool writtenFirst, CancellationToken token)
+    {
+        var text = latest?.Content ?? workspace.GetDocumentContent(uri);
         if (text is null)
             return null;
         var map = new LineMap(text);
@@ -54,8 +62,6 @@ internal sealed record EditorDraft(DocumentSnapshot Snapshot, SourceLocation Sta
             var location = map.GetLocation(start);
             token.ThrowIfCancellationRequested();
             var snapshot = workspace.AnalyzeDraft(uri, parsed.Source, parsed.Tokens, latest?.Version, token);
-            if (latest is not null && workspace.Latest(uri) != latest)
-                throw new OperationCanceledException("The document changed while the request ran.");
             return snapshot is null ? null : new EditorDraft(snapshot, location, insert.Length == 0 ? null : location);
         }
         return null;

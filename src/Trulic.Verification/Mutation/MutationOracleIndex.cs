@@ -99,8 +99,8 @@ internal sealed class MutationOracleIndex
     {
         if (variant.SubjectKind is not (MutationSubjectKind.Function or MutationSubjectKind.TypeAlias
                 or MutationSubjectKind.Shape or MutationSubjectKind.Entity)
-            || !HirBinder.Bind(variant.Module, [variant.Module]).Declarations.Any(declaration =>
-                SubjectKindOf(declaration) == variant.SubjectKind
+            || !variant.Module.Declarations.Any(declaration =>
+                MutationVariantGenerator.SubjectKindOf(declaration) == variant.SubjectKind
                 && $"{variant.Module.Name}.{LogicHasher.DeclName(declaration)}" == variant.TargetFqn)
             || !_branchTables.TryGetValue(OutcomeTarget(variant), out var sites))
             return Array.Empty<(int, int)>();
@@ -349,16 +349,6 @@ internal sealed class MutationOracleIndex
         }
         return closure;
     }
-
-    private static MutationSubjectKind SubjectKindOf(BoundDecl decl) => decl switch
-    {
-        BoundFunctionDecl => MutationSubjectKind.Function,
-        BoundTypeAliasDecl => MutationSubjectKind.TypeAlias,
-        BoundShapeDecl => MutationSubjectKind.Shape,
-        BoundEntityDecl => MutationSubjectKind.Entity,
-        BoundUnionDecl => MutationSubjectKind.Union,
-        _ => MutationSubjectKind.Unknown,
-    };
 
     private sealed record IndexedAssertion(BoundVerifyRow Assertion, MutationSubjectKind SubjectKind, ModuleAnalysis Analysis);
 

@@ -20,6 +20,7 @@ public class LspRefactoringBenchmarks
 
     private string _rootDir = null!;
     private TrulicWorkspace _workspace = null!;
+    private string _consumerUri = null!;
     private string _coreUri = null!;
     private string _coreContent = null!;
 
@@ -72,6 +73,11 @@ public class LspRefactoringBenchmarks
         _workspace.InitializeRoot(_rootDir);
         _coreUri = _workspace.GetUriForModule("Bench.Core")!;
 
+        _consumerUri = _workspace.GetUriForModule("Bench.Consumer1")!;
+        if (SignatureAtCall() is not SignatureHelpResult { ActiveParameter: 1, Label: "Discount(amount: Money, rate: Decimal): Money" }
+            || !CompletionAtCall().Any(item => item.Label == "rate:"))
+            throw new InvalidOperationException("The call must resolve the imported Discount and offer its second parameter.");
+
         // Prime the graph cache so warm benchmarks measure queries, not builds
         _workspace.GetSymbolGraph();
     }
@@ -82,6 +88,14 @@ public class LspRefactoringBenchmarks
         if (Directory.Exists(_rootDir))
             Directory.Delete(_rootDir, recursive: true);
     }
+
+    [Benchmark(Description = "Completion at an imported call in 200 modules")]
+    public IReadOnlyList<CompletionItem> CompletionAtCall() =>
+        CompletionProvider.GetCompletions(_workspace, _consumerUri, 12, 31);
+
+    [Benchmark(Description = "Signature help at an imported call in 200 modules")]
+    public object? SignatureAtCall() =>
+        SignatureHelpProvider.GetSignatureHelp(_workspace, _consumerUri, 12, 31, CancellationToken.None);
 
     [Benchmark(Description = "SymbolGraph cold: edit core module + rebuild graph")]
     public SymbolGraph SymbolGraph_ColdRebuildAfterEdit()

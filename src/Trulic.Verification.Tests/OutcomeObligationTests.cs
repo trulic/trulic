@@ -1093,7 +1093,8 @@ public sealed class OutcomeObligationTests : IDisposable
                 "Test.NestedInput.F(0) caps=[] checks=0 body=True line=15 exit=Returned result=0 path=1:2 parent=-1",
                 "Test.NestedInput.Clamp(0) caps=[] checks=0 body=True line=8 exit=Returned result=0 path=1:2 parent=2",
             ],
-            run.Results.SelectMany(r => r.Calls!).Select(c => $"{c.Function}({string.Join(",", c.Arguments)}) caps=[{string.Join(",", c.Capabilities)}] checks={c.ChecksReached} body={c.BodyEntered} line={c.LastLine} exit={c.Exit} result={c.Result} path={c.PathFrom}:{c.PathTo} parent={c.Parent}").ToArray());
+            run.Results.SelectMany(r => r.Calls!).Select(c => FormattableString.Invariant(
+                $"{c.Function}({string.Join(",", c.Arguments)}) caps=[{string.Join(",", c.Capabilities)}] checks={c.ChecksReached} body={c.BodyEntered} line={c.LastLine} exit={c.Exit} result={c.Result} path={c.PathFrom}:{c.PathTo} parent={c.Parent}")).ToArray());
         var error = Assert.Single(Errors(run));
         AssertIntWitnessOutcome(
             error,

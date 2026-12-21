@@ -82,6 +82,43 @@ public sealed class MutationRunnerTests : IDisposable
     }
 
     [Fact]
+    public void BranchSelection_Allocations_StayLocal_WhenUnrelatedFunctionsGrow()
+    {
+        var small = Allocated(0);
+        var large = Allocated(16);
+        Assert.True(large < 3 * small, $"Branch selection allocated {small} bytes alone and {large} bytes with unrelated functions.");
+
+        long Allocated(int others)
+        {
+            var baseline = Baseline("""
+                module Probe.Selection
+
+                pure Pick(n: Integer): Integer {
+                  if (n > 0) { return n + 1 }
+                  return 0
+                  verify "pick" {
+                    (1) == 2
+                    (0) == 0
+                  }
+                }
+                """ + string.Concat(Enumerable.Range(0, others).Select(i =>
+                    $"\npure Other{i}(n: Integer): Integer {{ return n\n verify \"one\" {{ (1) == 1 }}\n}}")));
+            var module = Assert.Single(baseline.Modules);
+            var variant = Assert.Single(MutationVariantGenerator.Generate(baseline.SourceOf(module)!),
+                v => v.Op == MutationOp.ArithmeticSwap);
+            var oracle = new MutationOracleIndex(baseline);
+            var site = Assert.Single(baseline.BranchTables[variant.TargetFqn]);
+            var expected = (site.BranchId, site.Outcomes[0].OutcomeId);
+            Assert.Equal(expected, Assert.Single(oracle.RequiredSteps(variant)));
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var steps = oracle.RequiredSteps(variant);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(expected, Assert.Single(steps));
+            return allocated;
+        }
+    }
+
+    [Fact]
     public void PrivateHelper_IsMutatedAndKilledOnlyThroughCallerRows()
     {
         var baseline = Baseline("""
