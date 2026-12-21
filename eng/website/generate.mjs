@@ -145,6 +145,8 @@ const pages = [
     directory: "",
     title: "Trulic — Verify business rules for .NET",
     description: "Write business rules in Trulic. Check state transitions, prove claims and find gaps in your tests. Generate C# and documentation from the same rules.",
+    socialTitle: "Trulic — Business rules you can trust.",
+    socialDescription: "An open-source specification language for .NET that finds gaps in your tests, proves claims and generates C# and documentation.",
     render: metadata => renderTemplate("index.template.html", metadata),
   },
   {
@@ -161,7 +163,7 @@ const pages = [
   },
 ];
 
-function metadata({ directory, title, description }) {
+function metadata({ directory, title, description, socialTitle = title, socialDescription = description }) {
   const url = origin + directory;
   const data = {
     "@context": "https://schema.org",
@@ -175,11 +177,14 @@ function metadata({ directory, title, description }) {
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Trulic">
   <meta property="og:url" content="${url}">
-  <meta property="og:title" content="${escape(title)}">
-  <meta property="og:description" content="${escape(description)}">
-  <meta property="og:image" content="${origin}assets/logo.png">
-  <meta property="og:image:alt" content="Trulic logo">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:title" content="${escape(socialTitle)}">
+  <meta property="og:description" content="${escape(socialDescription)}">
+  <meta property="og:image" content="${origin}assets/social.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Trulic — Business rules you can trust. A purple and green gate stands on a floating island.">
+  <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`;
 }
 
@@ -191,7 +196,6 @@ for (const path of ["assets", "style.css", "page.js"]) {
   cpSync(join(root, "website", path), join(site, path), { recursive: true });
 }
 cpSync(join(root, "docs/generated/docs.json"), join(site, "docs/docs.json"));
-cpSync(join(root, "logo.png"), join(site, "assets/logo.png"));
 for (const page of pages) {
   const tags = metadata(page);
   const html = page.render(tags);
