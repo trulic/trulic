@@ -2247,10 +2247,15 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     [MemberData(nameof(AliasNumericDomains))]
     public void AliasCheckEquivalence_PreservesParentDomains(string type, int depth)
     {
+        string BaseType(int level) => level == 0 ? type : FormattableString.Invariant($"Parent{level - 1}");
+
         var parents = string.Join("\n", Enumerable.Range(0, depth).Select(index =>
-            $"type Parent{index}: {(index == 0 ? type : "Parent" + (index - 1))}\n  check value >= {index - 2} rejects BadParent"));
+            FormattableString.Invariant($"""
+                type Parent{index}: {BaseType(index)}
+                  check value >= {index - 2} rejects BadParent
+                """)));
         var source = $"module Probe.ParentEquivalence\n{parents}\n"
-            + $"type Amount: {(depth == 0 ? type : "Parent" + (depth - 1))}\n"
+            + $"type Amount: {BaseType(depth)}\n"
             + "  check value >= 1 rejects BadAmount\n";
         var baseline = Baseline(source);
         var changed = Trulic.Compiler.Syntax.TrulicParser.Parse(
