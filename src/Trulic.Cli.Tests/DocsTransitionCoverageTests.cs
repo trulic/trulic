@@ -159,7 +159,9 @@ public sealed class DocsTransitionCoverageTests
             "| `Closed` | not allowed |",
         }, md.Split('\n').Where(line => line.StartsWith("| `Open` |", StringComparison.Ordinal)
             || line.StartsWith("| `Closed` |", StringComparison.Ordinal)));
-        AssertEachLinkReachesOneAnchor(md, "Test.Docs.Decorated", links: 19);
+        AssertEachLinkReachesOneAnchor(md, "Test.Docs.Decorated", links: 20);
+        Assert.Equal("""- `Open => Closed when label < "m" -> Open => Open when label < "m"` (occurrence 1) caught by `Test.Docs.Decorated.Door` ["shutting", row 1](Test.Docs.Decorated.md#/unions/Door/verify/1/row/1), `Test.Docs.Decorated.Office` ["counts", row 1](Test.Docs.Decorated.md#/shapes/Office/verify/1/row/1)""",
+            Assert.Single(md.Split('\n'), line => line.StartsWith("""- `Open => Closed when label < "m" -> Open => Open""", StringComparison.Ordinal)));
         Assert.Equal("""- `+ -> -` (occurrence 1) caught by `Test.Docs.Decorated.Office` ["counts", row 1](Test.Docs.Decorated.md#/shapes/Office/verify/1/row/1)""",
             Assert.Single(md.Split('\n'), line => line.StartsWith("- `+ -> -`", StringComparison.Ordinal)));
         // Below the module summary, which links each declaration that holds examples.
