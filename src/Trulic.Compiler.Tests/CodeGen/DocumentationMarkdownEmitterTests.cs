@@ -19,6 +19,36 @@ public class DocumentationMarkdownEmitterTests
     private static List<ParsedModule> ParseModules(params string[] sources) =>
         sources.Select(TrulicParser.Parse).ToList();
 
+    [Fact]
+    public void GenericOverloadLabelsKeepTypeArgumentsInMarkdownProse()
+    {
+        var md = EmitMarkdown("""
+            module Shop.Test
+            union State {
+              Open
+              Shut
+              transitions {
+                /// By count.
+                Take(n: List<Integer>): Open => Shut
+                  because "Count"
+                  fulfills("REQ-1")
+                /// By label.
+                Take(s: List<String>): Open => Shut
+                  because "Label"
+                  fulfills("REQ-2")
+              }
+            }
+            """);
+        Assert.Equal([
+            @"- **Take(List\<Integer\>)** — By count.",
+            @"- **Take(List\<String\>)** — By label.",
+            @"- **Take(List\<Integer\>): Open -> Shut** — fulfills `REQ-1`",
+            @"- **Take(List\<String\>): Open -> Shut** — fulfills `REQ-2`",
+            @"- **Take(List\<Integer\>): Open -> Shut** — Count",
+            @"- **Take(List\<String\>): Open -> Shut** — Label",
+        ], md.Split('\n').Where(line => line.StartsWith("- **Take(", StringComparison.Ordinal)));
+    }
+
     [Theory]
     [InlineData("/home/user/Fees.trulic", false, null)]
     [InlineData("D:/work/Fees.trulic", false, null)]
