@@ -315,8 +315,7 @@ internal sealed class TransitionEmitSession
 
     private static string RunName(string name, bool emits) => emits ? "__Run" + name : name;
 
-    private const string Intents = EmittedTypeNames.IDomainIntent + "[]";
-    private const string EmitParameter = $"global::System.Func<global::System.Func<{Intents}>, {Intents}>? __emit";
+    private const string EmitParameter = "global::System.Func<bool> __emit";
 
     private static string WithEmitter(CommandEntry entry, string args, string emitter) =>
         !entry.Emits ? args : args.Length == 0 ? emitter : emitter + ", " + args;
@@ -325,15 +324,15 @@ internal sealed class TransitionEmitSession
         string types, string parameters, string arguments)
     {
         if (entry.Emits)
-            writer.WriteLine($"{access} static {result} {entry.Name}{types}({parameters}) => {RunName(entry)}{types}({WithEmitter(entry, arguments, "static __events => __events()")});");
+            writer.WriteLine($"{access} static {result} {entry.Name}{types}({parameters}) => {RunName(entry)}{types}({WithEmitter(entry, arguments, "static () => true")});");
     }
 
     private string WithEvents(CommandEntry entry, CoreTransitionArm arm, string success, string result)
     {
         if (!entry.Emits) return success;
-        var events = arm.Events.Select(Expressions.EventValue);
-        if (entry.UnionEmits) events = events.Prepend(".. __unionEvents()");
-        return $"new {result}({success}, __emit?.Invoke(() => [{string.Join(", ", events)}]) ?? [])";
+        var events = arm.Events.Select(value => LineValue(Expressions.EventValue(value), value.Origin.Location));
+        if (entry.UnionEmits) events = events.Prepend(".. __moved.Value.Intents");
+        return $"new {result}({success}, __emit() ? [{string.Join(", ", events)}] : [])";
     }
 
     private static List<CommandEntry> CommandEntries(BoundTransitions block) => block.Decorating
@@ -934,7 +933,7 @@ internal sealed class TransitionEmitSession
     {
         var args = TransitionSurface.EntryArguments(entry.IsCreation, entry.Parameters.Length, capabilities.Count)
             .Select(argument => EntryArgumentReference(entry, capabilities, argument));
-        writer.WriteLine($"public static bool {CanName(entry.Name)}{typeParamList}({paramStr}) => {RunName(entry)}{typeParamList}({WithEmitter(entry, string.Join(", ", args), "null")}).IsOk;");
+        writer.WriteLine($"public static bool {CanName(entry.Name)}{typeParamList}({paramStr}) => {RunName(entry)}{typeParamList}({WithEmitter(entry, string.Join(", ", args), "static () => false")}).IsOk;");
         writer.WriteLine();
     }
 
@@ -1461,15 +1460,29 @@ internal sealed class TransitionEmitSession
         var run = RunName(delegation.Call.Name, entry.UnionEmits);
         if (entry.UnionEmits)
         {
-            // The shape can still reject after the union moves. Only its success path evaluates the payloads.
-            writer.WriteLine($"global::System.Func<{Intents}> __unionEvents = static () => [];");
-            args = args.Prepend("__events => { __unionEvents = __events; return []; }");
+            // Run the shape's checks after the union moves but before it evaluates events, within the union's call span.
+            writer.WriteLine($"{EmittedTypeNames.Result}<bool, {errorType}> __accepted = default;");
+            using (writer.Block("bool __accept()"))
+            {
+                writer.Write("__accepted = ");
+                WriteOutcome(writer, operation.Arms[0], operation.Arms[0], "true", "bool", errorType);
+                writer.WriteLine(";");
+                writer.WriteLine("return __accepted.IsOk && __emit();");
+            }
+            args = args.Prepend("__accept");
         }
         writer.WriteLine($"{EmittedTypeNames.Result}<{OutcomeType(state.Type, entry.UnionEmits)}, {unionChannel}> __moved = {unionTransitions}.{run}{instance}({string.Join(", ", args)});");
         writer.WriteLine($"if (!__moved.IsOk) return {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({passedOn});");
         using var moved = Expressions.ReadingLocals([new KeyValuePair<CoreLocal, string>(delegation.Moved, entry.UnionEmits ? "__moved.Value.Result" : "__moved.Value")]);
+        var success = WithEvents(entry, operation.Arms[0], Success(operation.Arms[0], operation.State), selfType);
+        if (entry.UnionEmits)
+        {
+            writer.WriteLine($"if (!__accepted.IsOk) return {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(__accepted.Error);");
+            writer.WriteRenderedLine($"return {EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>({success});");
+            return;
+        }
         writer.Write("return ");
-        WriteOutcome(writer, operation.Arms[0], operation.Arms[0], WithEvents(entry, operation.Arms[0], Success(operation.Arms[0], operation.State), selfType), selfType, errorType);
+        WriteOutcome(writer, operation.Arms[0], operation.Arms[0], success, selfType, errorType);
         writer.WriteLine(";");
     }
 

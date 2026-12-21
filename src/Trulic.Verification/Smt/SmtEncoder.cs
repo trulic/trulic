@@ -1222,7 +1222,7 @@ internal sealed partial class SmtEncoder : IDisposable
             _rowPassedChecks = null;
         }
         BoolExpr? eventsHold = null;
-        if (!Function.CommandEvents.IsEmpty || assertion.Expectation.Emits is not null)
+        if (assertion.Expectation.Rejects is null && (!Function.CommandEvents.IsEmpty || assertion.Expectation.Emits is not null))
         {
             _rowPassedChecks = passedRowChecks;
             try { eventsHold = EncodeCommandEvents(assertion.Expectation.Emits, callEnv, env); }
@@ -1488,6 +1488,11 @@ internal sealed partial class SmtEncoder : IDisposable
                 var matches = events.Length == wanted.Length ? selected : _ctx.MkFalse();
                 for (var i = 0; i < events.Length; i++)
                 {
+                    if (expected is null)
+                    {
+                        _ = Encode(events[i], inputs);
+                        continue;
+                    }
                     var (owner, actual) = Event(events[i], inputs);
                     if (i >= wanted.Length || owner != wanted[i].Owner)
                         matches = _ctx.MkFalse();

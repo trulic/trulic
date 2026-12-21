@@ -22,7 +22,7 @@ internal sealed class MutationOracleIndex
     private readonly Dictionary<string, HashSet<string>> _subjectClosure = new(StringComparer.Ordinal);
     private readonly Dictionary<RowKey, HashSet<string>?> _rowClosure = new();
     private readonly Dictionary<RowKey, List<VerificationResult>> _prefixes = new();
-    private readonly HashSet<RowKey> _commandOracles = [];
+    private readonly HashSet<RowKey> _independentFixtures = [];
     private readonly Dictionary<RowKey, string> _queries = new();
     private readonly Dictionary<RowKey, MutationSubjectKind> _rowKinds = new();
     private readonly HashSet<MutationSubject> _failedOwners = new();
@@ -74,7 +74,7 @@ internal sealed class MutationOracleIndex
                         prefix.AddRange(executed[new(row.TargetFunction, prior.Location.Line, prior.Location.Column)]);
                 }
             }
-            if (callsCommand) _commandOracles.Add(key);
+            if (indexed.StateReferences is not null && !callsCommand) _independentFixtures.Add(key);
             _rowClosure[key] = ClosureOf(references);
         }
     }
@@ -114,9 +114,7 @@ internal sealed class MutationOracleIndex
             : null;
         // A state fixture can name the union that lends the command. Only a separate command
         // in the oracle can observe a change to that union's command arrows.
-        if (closure is not null && variant.SubjectKind == MutationSubjectKind.Union
-            && variant.Op is MutationOp.EventDeletion or MutationOp.EventReorder or MutationOp.ArrowTargetSwap
-            && !_commandOracles.Contains(key))
+        if (variant.SubjectKind == MutationSubjectKind.Union && _independentFixtures.Contains(key))
             return false;
         return closure is null || closure.Contains(variant.TargetFqn);
     }
@@ -393,10 +391,12 @@ internal sealed class MutationOracleIndex
         public HashSet<string> OracleReferences(BoundVerifyRow row, string owner, out bool callsCommand)
         {
             var references = LogicHasher.BoundReferences(row, Analysis);
+            callsCommand = false;
+            if (StateReferences is null) return references;
             var subject = row.CalledTransition is not null ? HirBinder.Unwrap(row.Inputs[0].Value) : null;
             callsCommand = HirWalk.DescendantsAndSelf(row).OfType<BoundCall>()
                 .Any(call => call.Target is BoundTransitionSymbol && !ReferenceEquals(call, subject));
-            if (StateReferences is null || !references.Contains(owner) || callsCommand)
+            if (!references.Contains(owner) || callsCommand)
                 return references;
             references.Remove(owner);
             references.UnionWith(StateReferences);

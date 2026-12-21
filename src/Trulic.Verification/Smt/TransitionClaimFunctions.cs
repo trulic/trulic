@@ -502,7 +502,8 @@ internal static class TransitionClaimFunctions
             Synthesized = true,
             SynthesizedAt = at,
             SamplesDecoratedCommand = transitions.Decorating,
-            CommandEvents = entry.Emits || block.Rows.Any(row => row.Expectation.Emits is not null)
+            CommandEvents = block.Rows.Any(row => row.Expectation.Emits is not null
+                || entry.Emits && row.Expectation.Rejects is null)
                 ? [.. taken.Select(item => (item.When, item.Arrow.Events.Select(Rebind).ToImmutableArray()))]
                 : [],
         };

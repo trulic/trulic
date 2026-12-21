@@ -318,6 +318,111 @@ public sealed class CommandEventTests : IDisposable
     }
 
     [Fact]
+    public void TheShapeCoversTheUnionBranchThatBuildsItsEvent()
+    {
+        var (exit, output) = Compile("""
+            module Test
+            union Notice { Added(N: Integer) }
+            union State {
+              Open, Shut
+              transitions {
+                init Open
+                Close(n: Integer): Open => Shut
+                  emits Notice.Added(n > 0 ? 1 : 0)
+                verify "positive" {
+                  Close(Open, 1) == Shut emits [Notice.Added(1)]
+                }
+              }
+            }
+            shape Box {
+              Status: State
+              transitions on Status {
+                verify "zero" {
+                  Close(Box { Status: State.Open }, 0) is { Status: State.Shut } emits [Notice.Added(0)]
+                }
+              }
+            }
+            """, "--update-baseline");
+        Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var variants = docs.RootElement.GetProperty("evidence").GetProperty("variants").EnumerateArray();
+        var comparison = Assert.Single(variants, v => v.GetProperty("op").GetString() == "RelationalSwap");
+        Assert.Equal("DistinguishedByRowFailure", comparison.GetProperty("verdict").GetString());
+        Assert.Equal("Test.Box", Assert.Single(comparison.GetProperty("caughtBy").EnumerateArray()).GetProperty("target").GetString());
+    }
+
+    [Fact]
+    public void ARejectionClaimDoesNotNeedThePayloadOfASuccess()
+    {
+        var (exit, output) = Compile("""
+            module Test
+            error Fault { Invalid }
+            union Notice { Added(N: Integer), Closed }
+            union State {
+              Open, Shut
+              transitions {
+                init Open
+                Add(n: Integer): Open => Shut
+                  check n > 0 rejects Fault.Invalid
+                  emits (n > 1 ? Notice.Added(n) : Notice.Closed)
+                verify "cases" {
+                  Add(Open, 0) rejects Fault.Invalid
+                  Add(Open, 1) == Shut emits [Notice.Closed]
+                  Add(Open, 2) == Shut emits [Notice.Added(2)]
+                }
+                verify "invalid" forall (n) where n <= 0 {
+                  Add(Open, n) rejects Fault.Invalid
+                }
+              }
+            }
+            """);
+        Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var graph = docs.RootElement.GetProperty("modules")[0].GetProperty("unions")[1].GetProperty("transitionGraph");
+        Assert.Equal("proven", graph.GetProperty("forallClaims")[0].GetProperty("result").GetProperty("kind").GetString());
+    }
+
+    [Fact]
+    public void AStateClaimDoesNotCompareAComputedEvent()
+    {
+        var (exit, output) = Compile("""
+            module Test
+            union Notice { First, Last }
+            union State {
+              Open, Shut
+              transitions {
+                init Open
+                Add(n: Integer): Open => Shut
+                  emits (n > 0 ? Notice.First : Notice.Last)
+                verify "cases" {
+                  Add(Open, 1) == Shut emits [Notice.First]
+                  Add(Open, 0) == Shut emits [Notice.Last]
+                }
+                verify "state" forall (n) {
+                  Add(Open, n) == Shut
+                }
+              }
+            }
+            """);
+        Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var graph = docs.RootElement.GetProperty("modules")[0].GetProperty("unions")[1].GetProperty("transitionGraph");
+        Assert.Equal("proven", graph.GetProperty("forallClaims")[0].GetProperty("result").GetProperty("kind").GetString());
+    }
+
+    [Fact]
+    public void EachExecutedEventHasItsOwnLineCoverage()
+    {
+        var source = Commands[..Commands.IndexOf("verify \"all\"", StringComparison.Ordinal)] + "}\n}";
+        var (exit, output) = Compile(source, "--report", "cobertura=coverage.xml");
+        Assert.True(exit == 0, output);
+        var coverage = System.Xml.Linq.XDocument.Load(Path.Combine(_root, "coverage.xml"));
+        var command = coverage.Descendants("class").Single(c => (string?)c.Attribute("name") == "Test.State.Add");
+        Assert.Equal([(7, 2), (8, 2), (9, 2)], command.Descendants("line")
+            .Select(line => ((int)line.Attribute("number")!, (int)line.Attribute("hits")!)));
+    }
+
+    [Fact]
     public void TheGuideShowsTheOrderedEventsOfEachCommand()
     {
         var (exit, output) = Compile(Commands);

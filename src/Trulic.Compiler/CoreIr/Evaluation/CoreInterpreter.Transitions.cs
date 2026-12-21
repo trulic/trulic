@@ -345,6 +345,7 @@ internal sealed partial class CoreInterpreter
             return Result.Ok<object?, object?>(state);
         foreach (var value in arm.Events)
         {
+            frame.Line = value.Origin.Location.Line;
             var item = UnwrapAlias(Eval(value, frame), AliasHopsOf(value.Type, frame.Analysis));
             events.Add(item as IDomainIntent ?? throw Refuse(value, "a command emitted a value that is no event"));
         }
