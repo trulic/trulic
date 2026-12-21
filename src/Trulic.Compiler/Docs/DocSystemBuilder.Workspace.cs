@@ -80,7 +80,7 @@ public static partial class DocSystemBuilder
             trackers)
         {
             Build = buildStatus,
-            Events = MergeEvents(systems.SelectMany(system => system.Events), modules),
+            Events = MergeEvents(systems.SelectMany(system => system.Events), modules, buildStatus),
             Revision = mergedRevision,
             Explanations = DocExplanations.English(modules),
         };

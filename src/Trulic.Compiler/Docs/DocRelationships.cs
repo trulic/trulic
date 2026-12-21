@@ -2,13 +2,18 @@ using System.ComponentModel;
 
 namespace Trulic.Compiler.Docs;
 
+public sealed record DocEventSite(string Module, string Kind, string Name,
+    [property: DocOptional]
+    [property: Description("Declaration anchor. Absent for a referenced module without a page in this build.")]
+    string? Anchor);
+
 public sealed record DocEventCase(string Module, string Union, string Case,
     [property: Description("Functions that name this case in an emit, and their callers. A rejection can discard the event.")]
-    IReadOnlyList<DocDeclarationTarget> Emitters,
+    IReadOnlyList<DocEventSite> Emitters,
     [property: Description("Functions that emit a value of this union whose case is unknown, and their callers. Excludes functions already in emitters.")]
-    IReadOnlyList<DocDeclarationTarget> PossibleEmitters,
+    IReadOnlyList<DocEventSite> PossibleEmitters,
     [property: Description("Machines with a fact group that takes this case, including unchanged arrows. The host supplies the facts.")]
-    IReadOnlyList<DocDeclarationTarget> Handlers)
+    IReadOnlyList<DocEventSite> Handlers)
 {
     internal string QualifiedName => $"{Module}.{Union}.{Case}";
     internal bool HostSupplied => Emitters.Count == 0 && PossibleEmitters.Count == 0 && Handlers.Count > 0;

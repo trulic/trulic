@@ -85,7 +85,7 @@ public sealed class DocEventTests
             new DocMemberBuild("other", Build([Sources[3]])),
         };
         var workspace = DocSystemBuilder.Merge(reverse ? members.Reverse().ToList() : members, new Dictionary<string, string>());
-        static string Names(IReadOnlyList<DocDeclarationTarget> targets) =>
+        static string Names(IReadOnlyList<DocEventSite> targets) =>
             string.Join(", ", targets.Select(t => t.Module + "." + t.Name));
         foreach (var system in new[] { docs, workspace })
             Assert.Equal([
@@ -94,7 +94,39 @@ public sealed class DocEventTests
                 ("Sales.Notice.Lost", "", "Sales.Forward", "Read.Summary"),
                 ("Sales.Notice.Sent", "Sales.Send, Service.Relay, Service.Start", "Sales.Forward", "Read.Summary"),
             ], system.Events.Select(e => ($"{e.Module}.{e.Union}.{e.Case}", Names(e.Emitters), Names(e.PossibleEmitters), Names(e.Handlers))));
-        Assert.Equal(DocumentationMarkdownEmitter.EmitEvents(docs), DocumentationMarkdownEmitter.EmitEvents(workspace));
+        var page = DocumentationMarkdownEmitter.EmitEvents(docs)!;
+        Assert.Equal(page, DocumentationMarkdownEmitter.EmitEvents(workspace));
+        Assert.Equal([
+            "A dotted line marks a possible case. The compiler knows the union but cannot identify the case.",
+            "| [Other.Notice.Sent](Other.md#/declarations/union/4e6f74696365) | No emitter | No fact group |",
+            "    n1 -.-> e2",
+            "    n1 -.-> e3",
+        ], page.Split('\n').Where(line => line.StartsWith("A dotted", StringComparison.Ordinal)
+            || line.StartsWith("| [Other.Notice.Sent]", StringComparison.Ordinal) || line.Contains("-.->", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ReferencedEndpointsKeepTheirNamesWithoutLinksToAbsentPages()
+    {
+        var read = Build([Sources[0], Sources[2]], "Read");
+        var sales = Build([Sources[0], Sources[2]], "Sales");
+        foreach (var single in new[] { read, sales })
+        {
+            var name = single.System.Modules.Single().Name;
+            var merged = DocSystemBuilder.Merge([new(name, single)], new Dictionary<string, string>());
+            foreach (var docs in new[] { single.System, merged })
+            {
+                var sent = Assert.Single(docs.Events, row => row.Case == "Sent");
+                Assert.Equal("Send", Assert.Single(sent.Emitters).Name);
+                Assert.Equal("Summary", Assert.Single(sent.Handlers).Name);
+                var page = DocumentationMarkdownEmitter.EmitEvents(docs)!;
+                var links = page.Split('\n').Single(line => line.StartsWith("| ", StringComparison.Ordinal)
+                    && line.Contains("Notice.Sent", StringComparison.Ordinal));
+                Assert.Equal(name == "Read"
+                    ? "| Sales.Notice.Sent | Sales.Send, Sales.Forward (possible) | [Read.Summary](Read.md#/declarations/shape/53756d6d617279) |"
+                    : "| [Sales.Notice.Sent](Sales.md#/declarations/union/4e6f74696365) | [Sales.Send](Sales.md#/declarations/function/53656e64), [Sales.Forward](Sales.md#/declarations/function/466f7277617264) (possible) | Read.Summary |", links);
+            }
+        }
     }
 
     [Fact]
@@ -118,6 +150,63 @@ public sealed class DocEventTests
             """]).System;
         Assert.Equal([("Cancelled", true, "Order"), ("Payment", true, "Order")],
             docs.Events.Select(e => (e.Case, e.HostSupplied, Assert.Single(e.Handlers).Name)));
+    }
+
+    [Fact]
+    public void GenericEventLabelsKeepTheirTypeArguments()
+    {
+        var docs = Build(["""
+            module Shop
+            union Notice(List<Integer>) { Sent }
+            pure Relay_On(message: Notice): Integer {
+              emit message
+              return 1
+              verify "sent" { (Notice.Sent) == 1 emits [Notice.Sent] }
+            }
+            """]).System;
+        var page = DocumentationMarkdownEmitter.EmitEvents(docs)!;
+        Assert.Equal([
+            @"| [Shop.Notice.List\<Integer\>](Shop.md#/declarations/union/4e6f74696365) | [Shop.Relay\_On](Shop.md#/declarations/function/52656c61795f4f6e) (possible) | No fact group |",
+            "    e0([\"Shop.Notice.List#lt;Integer#gt;\"])",
+        ], page.Split('\n').Where(line => line.Contains("Notice.List", StringComparison.Ordinal)));
+        Assert.Equal([
+            @"**Event** · [Shop.Notice.List\<Integer\>](EVENT-FLOW.md) (possible) · No fact group",
+            @"**Event** · [Shop.Notice.List\<Integer\>](EVENT-FLOW.md) · Emitted by [Shop.Relay\_On](Shop.md#/declarations/function/52656c61795f4f6e) (possible) · No fact group",
+        ], DocumentationMarkdownEmitter.Emit(docs, docs.Modules.Single()).Split('\n').Where(line => line.Contains("Notice.List", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void LargeDiagramsKeepEachPossibleEdgeWithinTheOfflineLimit()
+    {
+        var cases = Enumerable.Range(0, 22).Select(i => $"Case{i}").ToArray();
+        var functions = Enumerable.Range(0, 23).Select(i => $"Send{i}").ToArray();
+        var source = "module Shop\nunion Notice { " + string.Join(", ", cases) + " }\n" +
+            string.Join("\n", functions.Select(f => $$"""
+                pure {{f}}(message: Notice): Integer {
+                  emit message
+                  return 1
+                  verify "sent" { (Notice.Case0) == 1 emits [Notice.Case0] }
+                }
+                """));
+        var page = DocumentationMarkdownEmitter.EmitEvents(Build([source]).System)!;
+        var diagrams = page.Split("```mermaid\n").Skip(1).Select(part => part.Split("```")[0]).ToList();
+        Assert.Equal(2, diagrams.Count);
+        var edges = new List<string>();
+        foreach (var diagram in diagrams)
+        {
+            var lines = diagram.Split('\n').Select(l => l.Trim()).ToArray();
+            var labels = lines.Where(l => l.Contains('[', StringComparison.Ordinal))
+                .ToDictionary(l => l.Split('[')[0].TrimEnd('('), l => l.Split('"')[1]);
+            var links = lines.Where(l => l.Contains(" -.-> ", StringComparison.Ordinal)).ToList();
+            Assert.InRange(links.Count, 1, 500);
+            foreach (var link in links)
+            {
+                var ids = link.Split(" -.-> ");
+                edges.Add(labels[ids[0]] + " " + labels[ids[1]]);
+            }
+        }
+        Assert.Equal(cases.SelectMany(c => functions.Select(f => $"Shop.{f} Shop.Notice.{c}")).Order(StringComparer.Ordinal),
+            edges.Order(StringComparer.Ordinal));
     }
 
     [Fact]

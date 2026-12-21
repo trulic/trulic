@@ -24,6 +24,7 @@ The optional `events` list joins each event case to its functions and fact group
 The declaring module and union distinguish cases with the same name.
 `emitters` includes callers. `possibleEmitters` lists functions for which the build knows only the union.
 `handlers` includes a machine even when its arrow leaves the state unchanged.
+An event site keeps its module, kind and name when a referenced project has no page. Only sites with a page include an `anchor`.
 
 ## 0.65 — Evidence for each command signature (#1835)
 

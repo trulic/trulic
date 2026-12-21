@@ -1182,23 +1182,53 @@
         "emitters": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/declarationTarget"
+            "$ref": "#/$defs/eventSite"
           },
           "description": "Functions that name this case in an emit, and their callers. A rejection can discard the event."
         },
         "possibleEmitters": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/declarationTarget"
+            "$ref": "#/$defs/eventSite"
           },
           "description": "Functions that emit a value of this union whose case is unknown, and their callers. Excludes functions already in emitters."
         },
         "handlers": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/declarationTarget"
+            "$ref": "#/$defs/eventSite"
           },
           "description": "Machines with a fact group that takes this case, including unchanged arrows. The host supplies the facts."
+        }
+      }
+    },
+    "eventSite": {
+      "type": "object",
+      "required": [
+        "module",
+        "kind",
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "function",
+            "union",
+            "shape",
+            "entity"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "anchor": {
+          "type": "string",
+          "description": "Declaration anchor. Absent for a referenced module without a page in this build."
         }
       }
     },

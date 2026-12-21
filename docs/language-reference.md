@@ -773,7 +773,8 @@ pure CalculateDiscount(amount: Money): Money
 The **Event flow** page (`EVENT-FLOW.md` and the offline guide) lists each case of a union that a function emits or a machine takes as facts.
 Follow the links from an event to its functions and machines, or from either declaration to the other.
 The table and diagram include callers (§7.4). A dotted arrow marks a possible case when the build knows only the union.
-“Host supplied” means a fact group takes the case and no function in the view emits it.
+“Host supplied” means a fact group takes the case and no function in the build emits it.
+The view names functions and machines in referenced projects. A name links to its declaration only when the build renders that page.
 The host decides which instances receive facts. A link does not establish that a call succeeded, an event reached a machine or its state changed.
 See [ADR-0088](adr/0088-event-links.md).
 

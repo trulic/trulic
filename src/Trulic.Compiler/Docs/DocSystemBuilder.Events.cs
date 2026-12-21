@@ -45,7 +45,7 @@ public static partial class DocSystemBuilder
                     BoundRecordDecl r => r.Transitions,
                     _ => null,
                 };
-                if (block is not { Handles.Length: > 0 } || documented?.Contains(source.Name) == false)
+                if (block is not { Handles.Length: > 0 })
                     continue;
                 var kind = declaration is BoundUnionDecl ? "union" : declaration is BoundEntityDecl ? "entity" : "shape";
                 if (!links.TryGetValue((source.Name, kind, declaration.Name), out var machine)) continue;
@@ -66,9 +66,13 @@ public static partial class DocSystemBuilder
                 if (emitting.Contains(caller))
                     emissions.Enqueue((next.Module, next.Union, next.Case, caller));
         }
-        var emitted = seen.Where(e => documented?.Contains(e.Function.Module) != false)
+        var emitted = seen
             .ToLookup(e => (e.Module, e.Union, e.Case), e => e.Function);
         var handled = handlers.ToLookup(h => (h.Module, h.Union, h.Case), h => h.Machine);
+        List<DocEventSite> Sites(IEnumerable<DocDeclarationTarget> targets) =>
+            [.. Ordered(targets).Select(t => new DocEventSite(t.Module, t.Kind, t.Name,
+                documented?.Contains(t.Module) == false ? null : t.Anchor))];
+
         var rows = new List<DocEventCase>();
         foreach (var (module, name) in emitted.Select(g => (g.Key.Module, g.Key.Union))
                      .Union(handled.Select(g => (g.Key.Module, g.Key.Union))))
@@ -76,36 +80,50 @@ public static partial class DocSystemBuilder
             if (!unions.TryGetValue((module, name), out var union)) continue;
             foreach (var variant in union.States)
             {
-                var known = Ordered(emitted[(module, name, variant)]);
-                rows.Add(new(module, name, variant, known,
-                    Ordered(emitted[(module, name, null)].Except(known)), Ordered(handled[(module, name, variant)])));
+                var known = emitted[(module, name, variant)];
+                rows.Add(new(module, name, variant, Sites(known),
+                    Sites(emitted[(module, name, null)].Except(known)), Sites(handled[(module, name, variant)])));
             }
         }
-        return SortedEvents(rows);
+        return SortedEvents(rows, documented);
     }
 
-    private static List<DocEventCase> MergeEvents(IEnumerable<DocEventCase> rows, List<DocModule> modules)
+    private static List<DocEventCase> MergeEvents(IEnumerable<DocEventCase> rows, List<DocModule> modules, DocBuildStatus? status)
     {
         var kept = new HashSet<string>(modules.Select(m => m.Name), StringComparer.Ordinal);
-        List<DocDeclarationTarget> Targets(IEnumerable<DocDeclarationTarget> targets) =>
-            Ordered(targets.Where(t => kept.Contains(t.Module)));
+        var unavailable = new HashSet<string>(status?.UnavailableModules.Select(m => m.Name) ?? [], StringComparer.Ordinal);
+        // A referenced declaration can have a page in another member of this workspace.
+        List<DocEventSite> Sites(IEnumerable<DocEventSite> sites) =>
+            [.. sites.Where(t => !unavailable.Contains(t.Module))
+                .GroupBy(t => (t.Module, t.Kind, t.Name))
+                .Select(g => g.FirstOrDefault(t => t.Anchor is not null) ?? g.First())
+                .OrderBy(t => t.Module, StringComparer.Ordinal).ThenBy(t => t.Kind, StringComparer.Ordinal)
+                .ThenBy(t => t.Name, StringComparer.Ordinal)];
         var merged = new List<DocEventCase>();
-        foreach (var group in rows.GroupBy(e => (e.Module, e.Union, e.Case)))
+        foreach (var group in rows.Where(e => !unavailable.Contains(e.Module)).GroupBy(e => (e.Module, e.Union, e.Case)))
         {
-            var emitters = Targets(group.SelectMany(e => e.Emitters));
+            var emitters = Sites(group.SelectMany(e => e.Emitters));
             merged.Add(group.First() with
             {
                 Emitters = emitters,
-                PossibleEmitters = Targets(group.SelectMany(e => e.PossibleEmitters).Except(emitters)),
-                Handlers = Targets(group.SelectMany(e => e.Handlers)),
+                PossibleEmitters = Sites(group.SelectMany(e => e.PossibleEmitters)).Except(emitters).ToList(),
+                Handlers = Sites(group.SelectMany(e => e.Handlers)),
             });
         }
-        return SortedEvents(merged.GroupBy(e => (e.Module, e.Union))
-            .Where(group => group.Any(e => e.Emitters.Count + e.PossibleEmitters.Count + e.Handlers.Count > 0))
-            .SelectMany(group => group));
+        return SortedEvents(merged, kept);
     }
 
-    private static List<DocEventCase> SortedEvents(IEnumerable<DocEventCase> rows) =>
-        [.. rows.OrderBy(e => e.Module, StringComparer.Ordinal).ThenBy(e => e.Union, StringComparer.Ordinal)
+    private static List<DocEventCase> SortedEvents(List<DocEventCase> rows, ISet<string>? documented)
+    {
+        if (documented is not null)
+        {
+            var local = new HashSet<(string Module, string Union)>(rows
+                .Where(e => documented.Contains(e.Module)
+                    || e.Emitters.Concat(e.PossibleEmitters).Concat(e.Handlers).Any(t => documented.Contains(t.Module)))
+                .Select(e => (e.Module, e.Union)));
+            rows.RemoveAll(e => !local.Contains((e.Module, e.Union)));
+        }
+        return [.. rows.OrderBy(e => e.Module, StringComparer.Ordinal).ThenBy(e => e.Union, StringComparer.Ordinal)
             .ThenBy(e => e.Case, StringComparer.Ordinal)];
+    }
 }

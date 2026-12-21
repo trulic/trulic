@@ -61,45 +61,59 @@ public static class MermaidEmitter
 
         return sb.ToString();
 
-        static string Label(string text) =>
-            "\"" + SanitizeLabel(text).Replace("\"", "#quot;").Replace("|", "#124;") + "\"";
-
         static string EdgeLabel(string name, string? when) =>
-            Label(when is null ? name : $"{name} when {when}").Replace("<", "#lt;").Replace(">", "#gt;");
+            DiagramLabel(when is null ? name : $"{name} when {when}");
     }
 
-    internal static string EventFlow(IReadOnlyList<DocEventCase> events)
+    private static string Label(string text) =>
+        "\"" + SanitizeLabel(text).Replace("\"", "#quot;").Replace("|", "#124;") + "\"";
+
+    private static string DiagramLabel(string text) => Label(text).Replace("<", "#lt;").Replace(">", "#gt;");
+
+    internal static List<string> EventFlow(IReadOnlyList<DocEventCase> events)
     {
-        var sb = new StringBuilder("flowchart LR\n");
-        var nodes = new Dictionary<DocDeclarationTarget, string>();
-        string Node(DocDeclarationTarget target)
-        {
-            if (!nodes.TryGetValue(target, out var id))
-            {
-                nodes[target] = id = $"n{nodes.Count}";
-                sb.Append($"    {id}[\"{target.Module}.{target.Name}\"]\n");
-            }
-            return id;
-        }
-        var host = false;
+        // The bundled Mermaid parser limits each graph to 500 edges and 50,000 characters.
+        const string header = "flowchart LR\n";
+        var graphs = new List<string>();
+        var graph = new StringBuilder(header);
+        var ids = new Dictionary<DocEventSite, string>();
+        var drawn = new HashSet<string>(StringComparer.Ordinal);
+        var edges = 0;
         for (var i = 0; i < events.Count; i++)
         {
             var row = events[i];
-            sb.Append($"    e{i}([\"{row.QualifiedName}\"])\n");
-            foreach (var emitter in row.Emitters)
-                sb.Append($"    {Node(emitter)} --> e{i}\n");
-            foreach (var emitter in row.PossibleEmitters)
-                sb.Append($"    {Node(emitter)} -.-> e{i}\n");
-            if (row.HostSupplied)
+            var id = $"e{i}";
+            var label = $"    {id}([{DiagramLabel(row.QualifiedName)}])\n";
+            if (row.Emitters.Count + row.PossibleEmitters.Count + row.Handlers.Count == 0)
+                Add(null, null);
+            if (row.HostSupplied) Add(null, "-->");
+            foreach (var emitter in row.Emitters) Add(emitter, "-->");
+            foreach (var emitter in row.PossibleEmitters) Add(emitter, "-.->");
+            foreach (var handler in row.Handlers) Add(handler, "-->", incoming: false);
+
+            void Add(DocEventSite? site, string? arrow, bool incoming = true)
             {
-                if (!host) sb.Append("    host[\"Host\"]\n");
-                host = true;
-                sb.Append($"    host --> e{i}\n");
+                var node = "host";
+                if (site is not null && !ids.TryGetValue(site, out node))
+                    ids[site] = node = $"n{ids.Count}";
+                var declaration = site is null ? "    host[\"Host\"]\n" : $"    {node}[{DiagramLabel(site.Module + "." + site.Name)}]\n";
+                var edge = arrow is null ? "" : incoming ? $"    {node} {arrow} {id}\n" : $"    {id} {arrow} {node}\n";
+                if (edges == 500 || (graph.Length > header.Length && graph.Length + label.Length + declaration.Length + edge.Length > 50000))
+                {
+                    graphs.Add(graph.ToString());
+                    graph.Clear().Append(header);
+                    drawn.Clear();
+                    edges = 0;
+                }
+                if (drawn.Add(id)) graph.Append(label);
+                if (arrow is null) return;
+                if (drawn.Add(node)) graph.Append(declaration);
+                graph.Append(edge);
+                edges++;
             }
-            foreach (var handler in row.Handlers)
-                sb.Append($"    e{i} --> {Node(handler)}\n");
         }
-        return sb.ToString();
+        if (drawn.Count > 0) graphs.Add(graph.ToString());
+        return graphs;
     }
 
     internal static string SanitizeLabel(string label)

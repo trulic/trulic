@@ -414,7 +414,7 @@ public static partial class DocumentationMarkdownEmitter
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
         if (module is null) throw new ArgumentNullException(nameof(module));
-        return Emit(docs, module, new Page(docs, module, badgeMark, DocEvidenceLinks.Of(docs), EventsByDeclaration(docs), null));
+        return Emit(docs, module, new Page(docs, module, badgeMark, DocEvidenceLinks.Of(docs), EventsByDeclaration(docs, module.Name), null));
     }
 
     public static IEnumerable<HtmlDocPage> ModulePages(DocSystem docs, string badgeMark, CancellationToken cancellationToken = default)
@@ -573,7 +573,7 @@ public static partial class DocumentationMarkdownEmitter
     }
 
     private sealed class Page(DocSystem docs, DocModule module, string badgeMark, DocEvidenceLinks evidenceLinks,
-        ILookup<(string Module, string Kind, string Name), DocEventCase> events, ReaderPage? reader)
+        Dictionary<(string Module, string Kind, string Name), List<DocEventCase>> events, ReaderPage? reader)
     {
         public StringBuilder Builder { get; } = new();
 
@@ -651,7 +651,8 @@ public static partial class DocumentationMarkdownEmitter
             }
             Write("Calls", links.Calls);
             Write("Called by Trulic functions", links.CalledBy);
-            WriteEventLinks(Builder, events[(Module, links.Target.Kind, links.Target.Name)], links.Target);
+            if (events.TryGetValue((Module, links.Target.Kind, links.Target.Name), out var rows))
+                WriteEventLinks(Builder, rows, links.Target);
             if (links.Reads.Count > 0)
                 Builder.Append("**Reads constants:** ").Append(string.Join(", ", links.Reads.Select(t =>
                     $"[{t.Module}.{t.Name}]({t.Module}.md#{t.Anchor})"
