@@ -23,6 +23,7 @@ When the shape changes:
 Each assertion in a history has a `history` object. Its `firstRow` and `step` start at one.
 The `kind` is `command`, `facts` or `query`. Commands and queries also give the `name`.
 The inputs omit the state that the previous step supplies. Each step retains its own evidence.
+Later commands and fact lists keep an `assumed` start. Queries omit `startKind`.
 
 ## 0.67 — Verification reasons and rejection claims (#1574)
 

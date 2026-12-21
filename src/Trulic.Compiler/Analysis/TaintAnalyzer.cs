@@ -1487,7 +1487,7 @@ public static partial class TaintAnalyzer
 
         public Func<BoundExpr, bool> FlowOf(BoundModule module, IEnumerable<BoundParameter> parameters,
             BoundRecordDecl? record = null, IReadOnlyDictionary<string, BoundExpr>? arguments = null,
-            ProtectedState? carried = null)
+            ProtectedState? carried = null, BoundTransitionArrow? arrow = null)
         {
             var context = _modules[module.Name];
             var locals = new LocalScope();
@@ -1499,6 +1499,15 @@ public static partial class TaintAnalyzer
                         tags.UnionWith(_protectedTags);
                     locals.Bind(field.Name, tags, tags, context.Bind(field.Type));
                 }
+            if (arrow is { SourcePatterns.Length: > 0 })
+            {
+                var direct = new HashSet<string>();
+                if (carried?.Whole == true || record?.Transitions?.TargetField is { } field && carried?.Has(field) == true)
+                    direct.UnionWith(_protectedTags);
+                var payload = record is null ? ProtectedPayload(carried) : null;
+                foreach (var source in arrow.SourcePatterns)
+                    BindPayloadPattern(locals, source, direct, payload, source.Slot, context);
+            }
             foreach (var parameter in parameters)
             {
                 var tags = new HashSet<string>(parameter.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
@@ -1534,6 +1543,10 @@ public static partial class TaintAnalyzer
                 && InferExpressionTags(member ?? value, function, context, scope).Overlaps(_protectedTags);
         }
 
+        private Dictionary<string, HashSet<string>> ProtectedPayload(ProtectedState? carried) =>
+            carried?.Fields.ToDictionary(name => name, _ => new HashSet<string>(_protectedTags), StringComparer.Ordinal)
+                ?? new(StringComparer.Ordinal);
+
         public (HashSet<string> Fields, bool Whole) FactResult(
             BoundModule module, BoundRecordDecl? record, BoundTransitions block, BoundList sequence, BoundExpr? from,
             ProtectedState? carried, Action<BoundTransitionArrow, Func<BoundExpr, bool>> visit)
@@ -1547,7 +1560,7 @@ public static partial class TaintAnalyzer
             var domain = context.VariantDomainOf(union);
             var fields = record?.Fields ?? [];
             var current = new HashSet<string>();
-            var state = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            var state = ProtectedPayload(carried);
             if (carried?.Whole == true)
                 current.UnionWith(_protectedTags);
             foreach (var field in fields)

@@ -102,12 +102,30 @@ internal sealed class DocRedaction
                 ProtectArrow(clauses, parameters);
         }
 
+        var inputs = Results.FlowOf(module, []);
+        ProtectedState? Seed(BoundVerifyRow row)
+        {
+            var seed = new WrittenResult(Fields.HideValue);
+            if (row.IsFactSequence)
+            {
+                if (block.InitRecord is { } initial)
+                    foreach (var field in initial)
+                        seed.AddWrite(field, inputs);
+                if (TransitionFacts.FromStateOf(row) is { } from)
+                    seed.Add(from, inputs, block.TargetField);
+            }
+            else if (block.EntryCalledBy(row) is not { IsCreation: true }
+                && row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall { Arguments.Length: > 0 } call)
+                seed.Add(call.Arguments[0], inputs);
+            return seed.State;
+        }
+
         var rows = block.Verify.SelectMany(v => v.Rows).Concat(block.Forall.SelectMany(f => f.Rows));
         ProtectedState? carried = null;
         foreach (var row in rows)
         {
             if (!row.ContinuesHistory)
-                carried = null;
+                carried = Seed(row);
             if (carried is not null)
                 Results.ProtectReceiver(row);
             if (row.Query is not null)
@@ -152,17 +170,16 @@ internal sealed class DocRedaction
             if (ShouldRedact(parameter.Tags, Tags))
                 Fields.HideValue(value);
         }
-        var flows = Results.FlowOf(module, parameters, record, arguments, carried);
-        var rejections = arrows.SelectMany(a => a.Checks).Select(check => check.Rejects);
         if (!block.Decorating && block.Entries[index].OtherwiseRejects is { } otherwise)
-            rejections = rejections.Append(otherwise);
-        ProtectRejections([row], rejections, flows);
+            ProtectRejections([row], [otherwise], Results.FlowOf(module, parameters, record, arguments, carried));
         foreach (var arrow in arrows)
         {
+            var flows = Results.FlowOf(module, parameters, record, arguments, carried, arrow);
+            ProtectRejections([row], arrow.Checks.Select(check => check.Rejects), flows);
             foreach (var update in arrow.Updates)
                 output.AddWrite(update, flows);
             if (arrow.Target is { } target)
-                output.Add(target, flows);
+                output.Add(target, flows, block.TargetField);
             ProtectCalls(module, row, arrow, flows);
         }
     }
@@ -217,9 +234,14 @@ internal sealed class DocRedaction
                 _names.Add(field.Path[0]);
         }
 
-        public void Add(BoundExpr value, Func<BoundExpr, bool> flows)
+        public void Add(BoundExpr value, Func<BoundExpr, bool> flows, string? governed = null)
         {
-            if (HirBinder.Unwrap(value) is BoundRecord record)
+            if (governed is not null)
+            {
+                if (flows(value))
+                    _names.Add(governed);
+            }
+            else if (HirBinder.Unwrap(value) is BoundRecord record)
             {
                 foreach (var field in record.Fields)
                     AddWrite(field, flows);

@@ -735,7 +735,7 @@ public sealed record DocAssertion(
     public DocHistory? History { get; init; }
 
     [DocOptional]
-    [Description("For a transition verification row: `initial` (starts in declared `init`), `demonstrated` (chained through prior transitions or `Replay`), or `assumed` (starts directly from a non-initial example, `with` copy, or literal without exercising prior transitions) (#1767).")]
+    [Description("A command or fact list starts at `initial` for the declared initial state, `assumed` for a non-initial fixture, or `demonstrated` for a state reached through prior steps or replay. Later steps retain an assumed start. Queries omit this field.")]
     public string? StartKind { get; init; }
 
     [DocOptional]

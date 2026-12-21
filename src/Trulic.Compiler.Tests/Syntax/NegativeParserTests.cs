@@ -10,7 +10,9 @@ public class NegativeParserTests
     [InlineData("Go(Open) is { A and B }", "Use `&&` in place of `and`.")]
     [InlineData("then Go == Open", "Start a history with a command or a list of facts.")]
     [InlineData("and Check() == true", "Start a history with a command or a list of facts.")]
-    public void HistoryKeywordsGiveContextualAdvice(string row, string message)
+    [InlineData("Go(Open) == Open\n      and IsOpen == true", "expected `(` after the query name, found `==`", 8,
+        "the query receives the state first, as in `and IsOpen() == true`")]
+    public void HistoryKeywordsGiveContextualAdvice(string row, string message, int line = 7, string? help = null)
     {
         var (_, diagnostics) = TrulicParser.TryParse($$"""
             module Test
@@ -25,7 +27,7 @@ public class NegativeParserTests
             }
             """);
         var error = Assert.Single(diagnostics);
-        Assert.Equal(("TRULIC1001", message, 7), (error.Code, error.Message, error.Location.Line));
+        Assert.Equal(("TRULIC1001", message, line, help), (error.Code, error.Message, error.Location.Line, error.Help));
     }
 
     [Theory]

@@ -171,7 +171,7 @@
         },
         "startKind": {
           "type": "string",
-          "description": "For a transition verification row: `initial` (starts in declared `init`), `demonstrated` (chained through prior transitions or `Replay`), or `assumed` (starts directly from a non-initial example, `with` copy, or literal without exercising prior transitions) (#1767)."
+          "description": "A command or fact list starts at `initial` for the declared initial state, `assumed` for a non-initial fixture, or `demonstrated` for a state reached through prior steps or replay. Later steps retain an assumed start. Queries omit this field."
         },
         "example": {
           "$ref": "#/$defs/exampleEvidence",

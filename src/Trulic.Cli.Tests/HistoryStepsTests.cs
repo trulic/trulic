@@ -122,6 +122,133 @@ public sealed class HistoryStepsTests : IDisposable
     }
 
     [Theory]
+    [InlineData("command")]
+    [InlineData("rejection")]
+    [InlineData("facts")]
+    public void TheFirstReceiverProtectsTheHistory(string start)
+    {
+        var step = start switch
+        {
+            "facts" => "[Event.Kept] is { Tag: 1 }",
+            "rejection" => "Keep(Log { Count: Pin, Tag: 1 }, false) rejects E.Stop",
+            _ => "Keep(Log { Count: Pin, Tag: 1 }, true) is { Tag: 1 }",
+        };
+        var (exit, output) = Compile($$"""
+            module Secrets
+            tag Secret propagates redacts
+            @Secret
+            const Pin: Integer = 987654321
+            error E { Stop }
+            union Event { Kept }
+            shape Log {
+              Count: Integer
+              Tag: Integer
+              transitions {
+                init { Count: Pin, Tag: 1 }
+                Keep(ok: Boolean): _ => with { Tag: 1 }
+                  check ok rejects E.Stop
+                Event {
+                  Kept: _ => with { Tag: 1 }
+                }
+                verify "secret" {
+                  Keep(Log { Count: 0, Tag: 1 }, true) is { Tag: 1 }
+                  Keep(Log { Count: 0, Tag: 1 }, false) rejects E.Stop
+                  [Event.Kept] is { Tag: 1 }
+                  {{step}}
+                  and Read() == 987654321
+                }
+              }
+            }
+            pure Read(log: Log): Integer {
+              return log.Count
+              verify "empty" { (Log { Count: 0, Tag: 1 }) == 0 }
+            }
+            """);
+        Assert.True(exit == 0, output);
+        Assert.Contains("and Read()` == [redacted]", Page("Secrets.md"));
+        foreach (var text in new[] { output, Page("Secrets.md"), Page("docs.json"), Page("index.html") })
+            Assert.DoesNotContain("987654321", text);
+    }
+
+    [Fact]
+    public void ARejectedFactRetainsTheProtectedPayloadOfTheGovernedField()
+    {
+        var (exit, output) = Compile("""
+            module Secrets
+            tag Secret propagates redacts
+            tag Public
+            @Secret
+            const Pin: Integer = 987654321
+            error E { Stop }
+            private pure Replace(_n: Integer): @Public Integer { return 12 }
+            union Event { Kept(Ok: Boolean) }
+            union State { Empty, Full(Count: Integer) }
+            shape Log {
+              Status: State
+              Tag: Integer
+              transitions on Status {
+                init { Status: Empty, Tag: 1 }
+                Event {
+                  Kept(ok): _ => unchanged
+                    check ok rejects E.Stop
+                }
+                Read: Full(n) => unchanged with { Tag: Replace(n) }
+                verify "secret" {
+                  [Event.Kept(true)] is { Tag: 1 }
+                  [Event.Kept(false)] from Full { Count: Pin } rejects E.Stop
+                  then Read is { Tag: 12 }
+                }
+              }
+            }
+            """);
+        Assert.True(exit == 0, output);
+        var quotes = Page("Secrets.md").Split('\n').Where(line => line.StartsWith("- `Replace(", StringComparison.Ordinal));
+        Assert.Equal(["- `Replace([redacted]) → 12 (via Log \"secret\": then Read() is { Tag: 12 })`"], quotes);
+        foreach (var text in new[] { output, Page("Secrets.md"), Page("docs.json"), Page("index.html") })
+            Assert.DoesNotContain("987654321", text);
+    }
+
+    [Fact]
+    public void CommandsAndFactsProtectValuesFromASourcePatternInCallerQuotes()
+    {
+        var (exit, output) = Compile("""
+            module Secrets
+            tag Secret propagates redacts
+            tag Public
+            private pure Replace(_n: Integer): @Public Integer { return 12 }
+            union Event { Label }
+            union Store {
+              Empty
+              Full(Count: Integer, Label: Integer)
+              transitions {
+                init Empty
+                Put(n: @Secret Integer): Empty => Full { Count: n, Label: 12 }
+                Relabel: Full { Count: n, Label: _ } => Full { Count: n, Label: Replace(n) }
+                Event {
+                  Label: Full { Count: n, Label: _ } => Full { Count: n, Label: Replace(n) }
+                  Label: Empty => unchanged
+                }
+                verify "secret" {
+                  Put(Empty, 918274) == Store.Full { Count: 918274, Label: 12 }
+                  then Relabel == Store.Full { Count: 918274, Label: 12 }
+                  then [Event.Label] == Store.Full { Count: 918274, Label: 12 }
+                }
+              }
+            }
+            """);
+        Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var quotes = docs.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("callers").GetProperty("quotes");
+        Assert.Equal(new[]
+        {
+            "Replace([redacted]) → 12 (via Store \"secret\": then Relabel() == Store.Full { Count: [redacted], Label: 12 })",
+            "Replace([redacted]) → 12 (via Store \"secret\": then [Event.Label] == Store.Full { Count: [redacted], Label: 12 })",
+        }, quotes.EnumerateArray().Select(quote => quote.GetString()));
+        foreach (var text in new[] { output, Page("Secrets.md"), Page("docs.json"), Page("index.html") })
+            Assert.DoesNotContain("918274", text);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void AQueryCannotRevealAProtectedWrite(bool passes)

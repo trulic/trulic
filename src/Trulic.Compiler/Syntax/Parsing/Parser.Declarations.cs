@@ -2864,7 +2864,8 @@ public sealed partial class Parser
             var bare = continuation && !query && Kind != TokenKind.LParen;
             if (!bare)
                 Expect(TokenKind.LParen, "after the " + (query ? "query" : "transition") + " name",
-                    help: "transition verify cases call the transition: `Activate(Order.Pending) == ...`");
+                    help: query ? "the query receives the state first, as in `and IsOpen() == true`"
+                        : "transition verify cases call the transition: `Activate(Order.Pending) == ...`");
             if (continuation)
             {
                 // A zero-width argument occupies the receiver slot without adding source text.
