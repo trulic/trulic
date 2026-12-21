@@ -251,6 +251,118 @@ public class ExtractEngineTests
     // Extract Function
     // -------------------------------------------------------------------------
 
+    private const string TwiceModule = """
+        module Ex.Twice
+
+        error E { TooYoung }
+
+        pure Admit(age: Integer): Boolean
+          rejects E
+          check age >= 18 rejects E.TooYoung
+          check age >= 18 rejects E.TooYoung
+        {
+          return true
+        }
+        """;
+
+    /// <summary>Two matching clauses on one parameter go, and the parameter's type changes once (#1795).</summary>
+    [Fact]
+    public void ExtractType_TwoMatchingClausesOnOneParameter_RetypeItOnce()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///twice.trulic", TwiceModule);
+
+        var outcome = ExtractEngine.ExtractType(workspace, "file:///twice.trulic", 7, 3, "Adult");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal("""
+            module Ex.Twice
+
+            error E { TooYoung }
+
+            type Adult: Integer
+              check value >= 18 rejects E.TooYoung
+
+            pure Admit(age: Adult): Boolean
+              rejects E
+            {
+              return true
+            }
+            """.Replace("\r\n", "\n"), ApplyEdits(TwiceModule, outcome.Edits));
+    }
+
+    private const string ValueBinderModule = """
+        module Ex.Binder
+
+        error E { TooYoung }
+
+        pure Admit(age: Integer): Boolean
+          rejects E
+          check match age + 1 { value => age >= 18 && value <= 65 } rejects E.TooYoung
+        {
+          return true
+        }
+
+        pure Enter(years: Integer): Boolean
+          rejects E
+          check match years + 1 { value => value >= 18 && value <= 65 } rejects E.TooYoung
+        {
+          return true
+        }
+        """;
+
+    /// <summary>In <c>Admit</c> the arm binds <c>value</c> and reads <c>age</c>, so over <c>value</c> the read would
+    /// name the arm's binding and 17 would pass (#1795): the extraction is refused.</summary>
+    [Fact]
+    public void ExtractType_ReadUnderABindingNamedValue_IsRefused()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///binder.trulic", ValueBinderModule);
+
+        var outcome = ExtractEngine.ExtractType(workspace, "file:///binder.trulic", 7, 3, "Adult");
+
+        Assert.Null(outcome.Edits);
+        Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal?.Code);
+        Assert.Equal(
+            "Cannot extract: the check reads 'age' where it binds 'value', so in the alias that read would name the binding instead of the alias's value. Rename the binding 'value' first.",
+            outcome.Refusal?.Message);
+    }
+
+    /// <summary><c>Enter</c> reads <c>years</c> outside its arm, so it extracts. <c>Admit</c>'s clause has the same
+    /// text once its parameter is written <c>value</c>, but its read is the arm's binding there, so it is not a
+    /// match and keeps its type and its clause (#1795).</summary>
+    [Fact]
+    public void ExtractType_ClauseWhoseReadABindingNamedValueHolds_IsNotAMatch()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///binder.trulic", ValueBinderModule);
+
+        var outcome = ExtractEngine.ExtractType(workspace, "file:///binder.trulic", 14, 3, "Adult");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal("""
+            module Ex.Binder
+
+            error E { TooYoung }
+
+            pure Admit(age: Integer): Boolean
+              rejects E
+              check match age + 1 { value => age >= 18 && value <= 65 } rejects E.TooYoung
+            {
+              return true
+            }
+
+            type Adult: Integer
+              check match value + 1 { value => value >= 18 && value <= 65 } rejects E.TooYoung
+
+            pure Enter(years: Adult): Boolean
+              rejects E
+            {
+              return true
+            }
+            """.Replace("\r\n", "\n"), ApplyEdits(ValueBinderModule, outcome.Edits));
+    }
+
     private const string BodyModule = """
         module Ex.Body
 
@@ -627,8 +739,18 @@ public class ExtractEngineTests
     /// Applies range edits to source text (last edit first so positions stay
     /// valid), mirroring how an LSP client applies a WorkspaceEdit.
     /// </summary>
+    /// <summary>Applies <paramref name="edits"/> as an editor does, which refuses edits that overlap.</summary>
     internal static string ApplyEdits(string source, IReadOnlyList<RangeEdit> edits)
     {
+        var ordered = edits.OrderBy(e => (e.Uri, e.StartLine, e.StartColumn, e.EndLine, e.EndColumn)).ToList();
+        for (var i = 1; i < ordered.Count; i++)
+        {
+            var (before, after) = (ordered[i - 1], ordered[i]);
+            Assert.False(
+                before.Uri == after.Uri && (after.StartLine, after.StartColumn).CompareTo((before.EndLine, before.EndColumn)) < 0,
+                $"Overlapping edits: {before} and {after}");
+        }
+
         var lines = source.Replace("\r\n", "\n").Split('\n').ToList();
 
         foreach (var edit in edits

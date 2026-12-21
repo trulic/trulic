@@ -506,6 +506,8 @@ internal sealed class DocumentSymbolWalker
         {
             var locals = new Dictionary<string, BoundType?>(entityLocals);
             var parameters = new Dictionary<string, IReadOnlyList<SymbolKey>>(StringComparer.Ordinal);
+            // A union arrow a decorating block took over reads the parameters of the overload it comes from.
+            Func<BoundTransitionArrow, Dictionary<string, IReadOnlyList<SymbolKey>>?> inheritedParameters = _ => null;
             if (entry.Clauses is not null)
             {
                 var foundLent = false;
@@ -527,9 +529,15 @@ internal sealed class DocumentSymbolWalker
                                 locals.TryAdd(param.Name, param.Type.Type);
                             parameters.TryAdd(param.Name, [.. declaredEntries
                                 .Where(e => e.Parameters.Any(p => p.Name == param.Name))
-                                .Select(e => new SymbolKey(SymbolKind.Local, decorated!.ModuleName,
-                                    TransitionContainer(decorated.Name, unionTransitions.Entries, e), param.Name))]);
+                                .Select(e => LentKey(e, param.Name))]);
                         }
+                    inheritedParameters = arrow => declaredEntries
+                        .FirstOrDefault(e => e.Arrows.Any(a => a.Location == arrow.Location)) is { } origin
+                        ? origin.Parameters.ToDictionary(
+                            p => p.Name, p => (IReadOnlyList<SymbolKey>)[LentKey(origin, p.Name)], StringComparer.Ordinal)
+                        : null;
+                    SymbolKey LentKey(BoundTransitionEntry declared, string name) => new(SymbolKind.Local, decorated!.ModuleName,
+                        TransitionContainer(decorated.Name, unionTransitions.Entries, declared), name);
                 }
             }
             var container = TransitionContainer(entityName, transitions.Entries, entry);
@@ -544,9 +552,10 @@ internal sealed class DocumentSymbolWalker
             var used = new HashSet<string>(locals.Keys, StringComparer.Ordinal);
             used.UnionWith(transitions.CapabilitiesInForce.IsDefaultOrEmpty ? transitions.Capabilities : transitions.CapabilitiesInForce);
             used.UnionWith(NamesIn(entry));
-            foreach (var keys in parameters.Values)
+            var readHere = ParametersReadIn(entry);
+            foreach (var (name, keys) in parameters)
                 foreach (var key in keys)
-                    _parameterScopes.Add(new TransitionParameterScope(key, used, keys.Count > 1));
+                    _parameterScopes.Add(new TransitionParameterScope(key, used, keys.Count > 1 && readHere.Contains(name)));
 
             var outerParameters = _transitionParameters;
             _transitionParameters = parameters;
@@ -564,7 +573,13 @@ internal sealed class DocumentSymbolWalker
                 }
 
                 foreach (var arrow in entry.Arrows)
+                {
+                    var walking = _transitionParameters;
+                    if (arrow.Inherited)
+                        _transitionParameters = inheritedParameters(arrow) ?? walking;
                     WalkArrowWithSources(arrow, entityName, unionTypeName);
+                    _transitionParameters = walking;
+                }
 
                 if (entry.OtherwiseRejects is { } otherwise)
                     WalkExpr(otherwise);
@@ -658,6 +673,20 @@ internal sealed class DocumentSymbolWalker
             BoundLambda lambda => lambda.Parameters.Select(parameter => parameter.Name),
             _ => [],
         });
+
+    /// <summary>The parameters <paramref name="entry"/> reads outside the arrows it takes over from a union.</summary>
+    private static HashSet<string> ParametersReadIn(BoundTransitionEntry entry) =>
+        new(new BoundNode?[] { entry.HeadPattern, entry.Clauses, entry.OtherwiseRejects }
+            .Concat(entry.Arrows.Where(arrow => !arrow.Inherited))
+            .OfType<BoundNode>()
+            .SelectMany(HirWalk.DescendantsAndSelf)
+            .Select(node => node switch
+            {
+                BoundParameterReference reference => reference.Name,
+                BoundPath { Head: BoundParameterSymbol head } => head.Name,
+                _ => null,
+            })
+            .OfType<string>(), StringComparer.Ordinal);
 
     /// <summary>The keys of a read of the local <paramref name="name"/>: the parameter of the transition being walked
     /// when the binder resolves the read to a parameter, else the local of the container.</summary>
