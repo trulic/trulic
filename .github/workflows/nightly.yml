@@ -1,0 +1,61 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency: nightly
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select the latest green commit on main
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/ci/select-nightly.py
+
+      - name: Check out the selected commit
+        if: steps.select.outputs.sha
+        run: git switch --detach "${{ steps.select.outputs.sha }}"
+
+      - uses: ./.github/actions/build-release
+        if: steps.select.outputs.sha
+        with:
+          sha: ${{ steps.select.outputs.sha }}
+
+      - name: Record the version and source
+        if: steps.select.outputs.sha
+        run: |
+          echo "$RELEASE_VERSION" > artifacts/release/version.txt
+          git rev-parse HEAD > artifacts/release/commit.txt
+
+      - uses: actions/upload-artifact@v4
+        if: steps.select.outputs.sha
+        id: upload
+        with:
+          name: trulic-nightly-${{ steps.select.outputs.sha }}
+          path: artifacts/release/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Link the latest nightly
+        if: steps.upload.outputs.artifact-url || steps.select.outputs.previous
+        env:
+          DOWNLOAD: ${{ steps.upload.outputs.artifact-url || steps.select.outputs.previous }}
+        run: echo "[Download the latest nightly]($DOWNLOAD)" >> "$GITHUB_STEP_SUMMARY"

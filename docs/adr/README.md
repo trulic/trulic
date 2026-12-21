@@ -123,3 +123,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0077. Protect inputs that could reveal a private decision](0077-a-protected-decision-protects-the-inputs-of-its-function.md)
 - [0084. Show named calculations before the result](0084-named-calculations-in-the-guide.md)
 - [0088. Distinguish event links from observed delivery](0088-event-links.md)
+
+## Distribution
+
+- [0089. Keep one stable line while the next release develops on main](0089-release-channels.md)

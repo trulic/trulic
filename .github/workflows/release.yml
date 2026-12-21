@@ -8,12 +8,6 @@ on:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  PACKAGES: >-
-    Trulic.Cli
-    Trulic.Runtime
-    Trulic.SourceGenerator
-    Trulic.Verification.Execution
-    Trulic.Testing
 
 jobs:
   build:
@@ -28,96 +22,9 @@ jobs:
           # MinVer derives the version from git tags; a shallow clone hides them.
           fetch-depth: 0
 
-      - name: Setup .NET 11
-        uses: actions/setup-dotnet@v4
+      - uses: ./.github/actions/build-release
         with:
-          dotnet-version: '11.0.x'
-
-      - name: Cache Z3 package feed
-        uses: ./.github/actions/cache-z3-feed
-
-      - name: Cache NuGet packages
-        uses: ./.github/actions/cache-nuget
-
-      - name: Restore dependencies
-        run: dotnet restore src/Trulic.sln
-
-      - name: Build
-        run: dotnet build src/Trulic.sln --no-restore -c Release
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Install extension dependencies
-        working-directory: vscode-extension
-        # Use the same lockfile that extension.yml checks (#590).
-        run: npm ci --no-audit --no-fund
-
-      - name: Check the tagged commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python .github/ci/release-checks.py
-
-      - name: Pack NuGet packages
-        run: |
-          for proj in $PACKAGES; do
-            dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts/release
-          done
-
-      - name: Verify packed version matches tag
-        # MinVer reads the tag on HEAD, so this can only diverge if the tag
-        # was moved or the checkout is wrong — fail loudly instead of
-        # publishing a mislabelled package.
-        #
-        # Every package is checked, not just the first. One name proved the
-        # MinVer stamp but said nothing about the others, and the loop grows:
-        # a package that failed to pack, or that carries a version of its own,
-        # would ship unnoticed behind a green check on a sibling.
-        run: |
-          expected="${GITHUB_REF_NAME#v}"
-          missing=""
-          for proj in $PACKAGES; do
-            if [ ! -f "artifacts/release/${proj}.${expected}.nupkg" ]; then
-              missing="${missing} ${proj}"
-            fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::No package at version ${expected} for:${missing}"
-            ls artifacts/release/
-            exit 1
-          fi
-
-      - name: Install the release CLI
-        run: >-
-          dotnet tool install Trulic.Cli --version "${GITHUB_REF_NAME#v}"
-          --source "$PWD/artifacts/release" --tool-path "$RUNNER_TEMP/cli"
-
-      - name: Package the agent skill for the release CLI
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          test "$("$RUNNER_TEMP/cli/trulic" --version)" = "$version"
-          bash eng/skill/package.sh "$version" artifacts/release
-
-      - uses: ./.github/actions/verify-workspace
-        env:
-          TRULIC_CLI: ${{ runner.temp }}/cli/trulic
-      - uses: ./.github/actions/verify-website
-        env:
-          TRULIC_CLI: ${{ runner.temp }}/cli/trulic
-
-      - name: Package the generated site and documentation
-        working-directory: bin/site
-        run: |
-          node ../../eng/website/standalone.mjs > "$GITHUB_WORKSPACE/artifacts/release/trulic-docs-$GITHUB_REF_NAME.html"
-          zip -qr "$GITHUB_WORKSPACE/artifacts/release/trulic-site-$GITHUB_REF_NAME.zip" .
-
-      - name: Package VS Code extension
-        working-directory: vscode-extension
-        run: |
-          npm version --no-git-tag-version "${GITHUB_REF_NAME#v}"
-          npm run package
-          mv trulic-*.vsix ../artifacts/release/
+          sha: ${{ github.sha }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -147,16 +54,19 @@ jobs:
             exit 1
           fi
           assets=(artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix artifacts/trulic-docs-*.html artifacts/trulic-site-*.zip artifacts/trulic-skill-*.zip)
+          preview=false
+          if [[ "$GITHUB_REF_NAME" == *-preview.* ]]; then preview=true; fi
           if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
             if [ "$draft" != true ]; then
               echo "::error::Cannot replace assets on a published release."
               exit 1
             fi
+            gh release edit "$GITHUB_REF_NAME" --prerelease="$preview"
             gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
           else
             gh release create "$GITHUB_REF_NAME" \
               --verify-tag \
-              --draft \
+              --draft --prerelease="$preview" \
               --generate-notes \
               --title "$GITHUB_REF_NAME" \
               "${assets[@]}"

@@ -76,14 +76,10 @@
     <EnableCodeCoverage>true</EnableCodeCoverage>
   </PropertyGroup>
 
-  <!-- Versioning: the git tag is the single source of truth. MinVer derives
-       every assembly/package version from the latest reachable v* tag —
-       tagged commits build as that exact version, untagged commits as the
-       next patch with an -alpha.0.<height> pre-release suffix. Nothing is
-       hand-maintained: the VS Code extension is stamped from the same tag by
-       the release workflow (see CONTRIBUTING.md "Releasing"). -->
+  <!-- Development follows the next minor. A tag still selects the exact release version. -->
   <PropertyGroup>
     <MinVerTagPrefix>v</MinVerTagPrefix>
+    <MinVerAutoIncrement>minor</MinVerAutoIncrement>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MinVer" PrivateAssets="All" />

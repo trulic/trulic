@@ -1,0 +1,97 @@
+name: Build Trulic for distribution
+description: Check the selected commit and package the toolchain.
+inputs:
+  sha:
+    description: Commit to check and package
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '11.0.x'
+    - uses: ./.github/actions/cache-z3-feed
+    - uses: ./.github/actions/cache-nuget
+
+    - name: Restore dependencies
+      shell: bash
+      run: dotnet restore src/Trulic.sln
+
+    - name: Select package versions
+      shell: bash
+      run: bash .github/ci/release-version.sh
+
+    - name: Build
+      shell: bash
+      run: dotnet build src/Trulic.sln --no-restore -c Release
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Install extension dependencies
+      shell: bash
+      working-directory: vscode-extension
+      run: npm ci --no-audit --no-fund
+
+    - name: Check the selected commit
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_SHA: ${{ inputs.sha }}
+      run: python .github/ci/release-checks.py
+
+    - name: Pack and install the checked CLI
+      shell: bash
+      run: |
+        for proj in Trulic.{Cli,Runtime,SourceGenerator,Verification.Execution,Testing}; do
+          dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts/release
+          test -s "artifacts/release/$proj.$RELEASE_VERSION.nupkg"
+          test -s "artifacts/release/$proj.$RELEASE_VERSION.snupkg"
+        done
+        dotnet tool install Trulic.Cli --version "$RELEASE_VERSION" \
+          --source "$PWD/artifacts/release" --tool-path "$RUNNER_TEMP/cli"
+        test "$("$RUNNER_TEMP/cli/trulic" --version)" = "$RELEASE_VERSION"
+
+    - name: Restore and build the starter project from the new packages
+      shell: bash
+      run: |
+        feed="$PWD/artifacts/release"
+        cd -P "$RUNNER_TEMP"
+        ./cli/trulic init Shipping.Domain
+        cd Shipping.Domain
+        dotnet tool restore --add-source "$feed"
+        test "$(dotnet trulic --version)" = "$RELEASE_VERSION"
+        dotnet build --source "$feed" --source https://api.nuget.org/v3/index.json -warnaserror:NU1603
+
+    - name: Package the agent skill
+      shell: bash
+      env:
+        SOURCE_REF: ${{ github.ref_type == 'tag' && github.ref_name || inputs.sha }}
+      run: bash eng/skill/package.sh "$RELEASE_VERSION" artifacts/release "$SOURCE_REF"
+
+    - uses: ./.github/actions/verify-workspace
+      env:
+        TRULIC_CLI: ${{ runner.temp }}/cli/trulic
+    - uses: ./.github/actions/verify-website
+      env:
+        TRULIC_CLI: ${{ runner.temp }}/cli/trulic
+
+    - name: Package the generated documentation
+      shell: bash
+      working-directory: bin/site
+      run: |
+        out="$GITHUB_WORKSPACE/artifacts/release"
+        node ../../eng/website/standalone.mjs > "$out/trulic-docs-v$RELEASE_VERSION.html"
+        if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+          zip -qr "$out/trulic-site-v$RELEASE_VERSION.zip" .
+        fi
+
+    - name: Package the VS Code extension
+      shell: bash
+      working-directory: vscode-extension
+      run: |
+        flags=()
+        if [[ "$RELEASE_VERSION" == *-* ]]; then flags+=(--pre-release); fi
+        npm version --no-git-tag-version "$VSIX_VERSION"
+        npm run package -- "${flags[@]}" --out "../artifacts/release/trulic-$RELEASE_VERSION.vsix"

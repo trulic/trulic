@@ -162,7 +162,11 @@ Use the **Extension + LSP Debug** compound launch configuration to debug both th
 
 ### Packaging
 
-The release workflow sets the version from the Git tag. A local build uses the
+Stable extensions use the Trulic version. For a preview or nightly, match the CLI to the
+[Trulic download](https://github.com/trulic/trulic/blob/main/docs/getting-started.md#previews-and-nightlies).
+The extension uses a [separate numeric version](https://github.com/trulic/trulic/blob/main/CONTRIBUTING.md#releasing).
+
+A local build uses the
 `0.0.0` version in `package.json`. Run these commands from `vscode-extension`
 to build and install a local copy.
 

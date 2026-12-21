@@ -312,6 +312,34 @@ Invalid command lines write no reports.
 
 When a verification fails, `trulic compile` re-runs that row and prints the parameter and `let` binding values that produced the failure inline beneath it — a value-level trace, no debugger or breakpoints (see language-reference §6.11). Runtime faults also resolve back to the `.trulic` line via emitted `#line` mapping.
 
+### Previews and nightlies
+
+The default install selects the stable release. Use the same Trulic version for the CLI and project packages.
+
+For a **preview**, choose a version from [GitHub Releases](https://github.com/trulic/trulic/releases).
+Use its exact version without the `v` prefix. For example, after the first 0.5 preview ships, run
+`dotnet tool install --tool-path ./preview Trulic.Cli --version 0.5.0-preview.1`.
+In VS Code, select **Switch to Pre-Release Version** for Trulic to follow the latest preview.
+Set `trulic.lspPath` to the absolute path of the matching CLI executable.
+
+For a **nightly**, sign in to GitHub and open the newest [successful Nightly run](https://github.com/trulic/trulic/actions/workflows/nightly.yml?query=branch%3Amain+is%3Asuccess).
+Select **Download the latest nightly** in the summary. Extract the archive into an empty `nightly` folder outside the Trulic repository.
+Run these commands from its parent to try the build in a new project.
+
+```bash
+feed="$PWD/nightly"
+version=$(cat "$feed/version.txt")
+dotnet tool install Trulic.Cli --tool-path ./tools --source "$feed" --version "$version"
+./tools/trulic init Shipping.Domain
+cd Shipping.Domain
+dotnet tool restore --add-source "$feed"
+dotnet build --source "$feed" --source https://api.nuget.org/v3/index.json
+```
+
+For later restores, [add the folder as a package source](#pin-the-cli-version-with-dotnet-toolsjson).
+Install the included VSIX with **Extensions: Install from VSIX** and set `trulic.lspPath` to the nightly executable.
+The archive includes the documentation and agent skill. `commit.txt` identifies the source commit. Keep a copy if you need it beyond 30 days.
+
 ## Solution-Wide Documentation Generation
 
 For teams running Trulic across multiple domain libraries in one solution, give each domain library its own `trulic.json` and create a workspace `trulic.json` at the solution root with `trulic init --workspace` (see [ADR-0050](adr/0050-projects-references-and-workspaces.md)). Each member keeps its own standalone library boundary (`"layout": "library"` by default) and references, while `trulic compile` at the workspace root compiles every member in reference order and renders **one merged doc set** in `docs/generated` under the workspace root.

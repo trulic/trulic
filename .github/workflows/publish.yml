@@ -37,7 +37,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NUGET_USER: ${{ vars.NUGET_USER }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           case "$TARGET" in
             publish|check-trust) : "${NUGET_USER:?Set the NUGET_USER Actions variable to the profile name of the NuGet policy creator.}" ;;
@@ -48,13 +47,20 @@ jobs:
             test -z "$TAG" || { echo "::error::Leave the tag blank to check trust."; exit 1; }
             exit 0
           fi
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Specify a release tag such as v0.4.0."
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.(0|[1-9][0-9]{0,3})$ ]]; then
+            preview=false
+          elif [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.0-preview\.[1-9][0-9]{0,3}$ && "$TAG" != v0.0.* ]]; then
+            preview=true
+          else
+            echo "::error::Specify a stable or preview tag."
+            exit 1
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets > release.json
+          if ! jq -e --argjson preview "$preview" '.isDraft == false and .isPrerelease == $preview' release.json >/dev/null; then
+            echo "::error::Publish the draft with the prerelease flag set only for preview tags."
             exit 1
           fi
           if [[ "$TARGET" == publish ]]; then
-            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets > release.json
-            jq -e '.isDraft == false' release.json >/dev/null || { echo "::error::Publish the draft first."; exit 1; }
             version=${TAG#v}
             packages=(Trulic.{Cli,Runtime,SourceGenerator,Verification.Execution,Testing}."$version")
             matrix=$(jq -cn --args '$ARGS.positional' "${packages[@]}")
@@ -68,7 +74,7 @@ jobs:
           fi
 
           visibility=$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)
-          if [[ "$visibility" == public && "$PRERELEASE" != true && "$TAG" != *-* ]]; then
+          if [[ "$visibility" == public && "$preview" == false ]]; then
             latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
             if [[ "$TAG" == "$latest" ]]; then
               echo "pages=true" >> "$GITHUB_OUTPUT"
@@ -168,7 +174,9 @@ jobs:
           vsix="trulic-${TAG#v}.vsix"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$vsix"
           test -s "$vsix"
-          node_modules/.bin/vsce publish --oidc --packagePath "$vsix"
+          flags=()
+          if [[ "$TAG" == *-preview.* ]]; then flags+=(--pre-release); fi
+          node_modules/.bin/vsce publish --oidc --packagePath "$vsix" "${flags[@]}"
 
   pages:
     # The site tells readers to install this version, so it goes live after the packages.
