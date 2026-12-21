@@ -418,6 +418,9 @@ with its docs, fields, and verify assertions intact.</p>
 </table>
 <p><em>No run joined these cases to examples.</em></p>
 </section>
+<section class="contract">
+<p><strong>Event</strong> · Test.FullCoverage.OrderEvent.OrderPlaced · Handled by <a href="#m-Test.FullCoverage/declarations/shape/4f72646572436f756e74">Test.FullCoverage.OrderCount</a></p>
+</section>
 <details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Test.FullCoverage/declarations/function/5375626d69744f72646572/description" data-passage="Author’s description">
 <p>Records the submission of a draft order by emitting a tracking event.
@@ -543,6 +546,9 @@ governed by the transitions block.</p>
 <p><a id="m-Test.FullCoverage/declarations/union/4f726465724576656e74"></a></p>
 <h3><code>OrderEvent</code></h3>
 <h4 class="rule-name"><small>Test.FullCoverage · OrderEvent</small>Order event</h4>
+<section class="contract">
+<p><strong>Event</strong> · Test.FullCoverage.OrderEvent.OrderPlaced · Emitted by <a href="#m-Test.FullCoverage/declarations/function/5375626d69744f72646572">Test.FullCoverage.SubmitOrder</a> · Handled by <a href="#m-Test.FullCoverage/declarations/shape/4f72646572436f756e74">Test.FullCoverage.OrderCount</a></p>
+</section>
 <ul>
 <li><strong><code>OrderPlaced</code>(OrderId: <code>Uuid</code>)</strong></li>
 </ul>
@@ -623,6 +629,9 @@ ReservationToken: [redacted]
 <p><a id="m-Test.FullCoverage/declarations/shape/4f72646572436f756e74"></a></p>
 <h3><code>OrderCount</code></h3>
 <h4 class="rule-name"><small>Test.FullCoverage · OrderCount</small>Order count</h4>
+<section class="contract">
+<p><strong>Event</strong> · Test.FullCoverage.OrderEvent.OrderPlaced · Emitted by <a href="#m-Test.FullCoverage/declarations/function/5375626d69744f72646572">Test.FullCoverage.SubmitOrder</a></p>
+</section>
 <details class="fold"><summary>Fields</summary>
 <table>
 <thead>

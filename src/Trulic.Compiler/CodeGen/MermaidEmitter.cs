@@ -68,6 +68,40 @@ public static class MermaidEmitter
             Label(when is null ? name : $"{name} when {when}").Replace("<", "#lt;").Replace(">", "#gt;");
     }
 
+    internal static string EventFlow(IReadOnlyList<DocEventCase> events)
+    {
+        var sb = new StringBuilder("flowchart LR\n");
+        var nodes = new Dictionary<DocDeclarationTarget, string>();
+        string Node(DocDeclarationTarget target)
+        {
+            if (!nodes.TryGetValue(target, out var id))
+            {
+                nodes[target] = id = $"n{nodes.Count}";
+                sb.Append($"    {id}[\"{target.Module}.{target.Name}\"]\n");
+            }
+            return id;
+        }
+        var host = false;
+        for (var i = 0; i < events.Count; i++)
+        {
+            var row = events[i];
+            sb.Append($"    e{i}([\"{row.QualifiedName}\"])\n");
+            foreach (var emitter in row.Emitters)
+                sb.Append($"    {Node(emitter)} --> e{i}\n");
+            foreach (var emitter in row.PossibleEmitters)
+                sb.Append($"    {Node(emitter)} -.-> e{i}\n");
+            if (row.HostSupplied)
+            {
+                if (!host) sb.Append("    host[\"Host\"]\n");
+                host = true;
+                sb.Append($"    host --> e{i}\n");
+            }
+            foreach (var handler in row.Handlers)
+                sb.Append($"    e{i} --> {Node(handler)}\n");
+        }
+        return sb.ToString();
+    }
+
     internal static string SanitizeLabel(string label)
     {
         var result = new StringBuilder(label.Length);

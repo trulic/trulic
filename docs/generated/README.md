@@ -85,6 +85,7 @@ _Revision: source `cc38ff5df119` · logic `250a25a63937` · toolchain `1.0.0.0`.
 ## Derived views
 
 - [Requirements Coverage](REQUIREMENTS.md)
+- [Event flow](EVENT-FLOW.md)
 - [Tag Governance](GOVERNANCE.md)
 
 ## System evidence

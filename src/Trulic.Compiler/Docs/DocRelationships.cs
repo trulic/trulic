@@ -2,6 +2,18 @@ using System.ComponentModel;
 
 namespace Trulic.Compiler.Docs;
 
+public sealed record DocEventCase(string Module, string Union, string Case,
+    [property: Description("Functions that name this case in an emit, and their callers. A rejection can discard the event.")]
+    IReadOnlyList<DocDeclarationTarget> Emitters,
+    [property: Description("Functions that emit a value of this union whose case is unknown, and their callers. Excludes functions already in emitters.")]
+    IReadOnlyList<DocDeclarationTarget> PossibleEmitters,
+    [property: Description("Machines with a fact group that takes this case, including unchanged arrows. The host supplies the facts.")]
+    IReadOnlyList<DocDeclarationTarget> Handlers)
+{
+    internal string QualifiedName => $"{Module}.{Union}.{Case}";
+    internal bool HostSupplied => Emitters.Count == 0 && PossibleEmitters.Count == 0 && Handlers.Count > 0;
+}
+
 public sealed record DocDeclarationTarget(string Module,
     [property: Description("Declaration kind; `alias` names an entry in the module's `types` section, and `const` an entry in its `constants` section.")]
     string Kind, string Name, string Anchor);

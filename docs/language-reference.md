@@ -770,6 +770,13 @@ pure CalculateDiscount(amount: Money): Money
 
 ### 2.2.5 What the Rendered Pages Add
 
+The **Event flow** page (`EVENT-FLOW.md` and the offline guide) lists each case of a union that a function emits or a machine takes as facts.
+Follow the links from an event to its functions and machines, or from either declaration to the other.
+The table and diagram include callers (§7.4). A dotted arrow marks a possible case when the build knows only the union.
+“Host supplied” means a fact group takes the case and no function in the view emits it.
+The host decides which instances receive facts. A link does not establish that a call succeeded, an event reached a machine or its state changed.
+See [ADR-0088](adr/0088-event-links.md).
+
 A module page opens with what a reader needs first (#1384): the module's `rationale`, the evidence summary of the current build, then each public function in source order, before the types and records that support them. Each function states its rule above its examples: the returned expression as a formula, a returned `?:` conditional, or an `if` that returns one of two values, as two branches in a table (or separate blocks when a part spans multiple lines), a returned `match` over several inputs as a decision table, a returned `match` over one input or a `match` statement as its cases, and any other body as its source, collapsed. Each row of a conditional or table and each case names the verify rows that took its outcome, links to them, and says when no row took it or when only a proof or a sample reached it. An `extern` has no rule.
 
 The guide shows each pure `let` calculation before the result, in source order. In `docs.json`, `rule.steps` gives each name, any written type and the expression that computes the value. The result refers to those names. A step that can reject, emit or contain a separate decision keeps the whole body as source. [ADR-0084](adr/0084-named-calculations-in-the-guide.md) explains the limit.

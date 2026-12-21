@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.65",
+      "const": "0.66",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -62,6 +62,13 @@
         "type": "string"
       },
       "description": "The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier."
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/eventCase"
+      },
+      "description": "Cases of unions that functions emit or machines take as facts. Sorted by declaring module, union and case."
     },
     "explanations": {
       "$ref": "#/$defs/explanations",
@@ -1150,6 +1157,50 @@
           }
         }
       ]
+    },
+    "eventCase": {
+      "type": "object",
+      "required": [
+        "module",
+        "union",
+        "case",
+        "emitters",
+        "possibleEmitters",
+        "handlers"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "type": "string"
+        },
+        "union": {
+          "type": "string"
+        },
+        "case": {
+          "type": "string"
+        },
+        "emitters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/declarationTarget"
+          },
+          "description": "Functions that name this case in an emit, and their callers. A rejection can discard the event."
+        },
+        "possibleEmitters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/declarationTarget"
+          },
+          "description": "Functions that emit a value of this union whose case is unknown, and their callers. Excludes functions already in emitters."
+        },
+        "handlers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/declarationTarget"
+          },
+          "description": "Machines with a fact group that takes this case, including unchanged arrows. The host supplies the facts."
+        }
+      }
     },
     "evidenceReference": {
       "type": "object",

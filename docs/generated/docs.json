@@ -1,5 +1,5 @@
 {
-  "version": "0.65",
+  "version": "0.66",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 913,
@@ -349253,6 +349253,78 @@
   "trackers": {
     "PRIV": "https://example.com/privacy/{id}"
   },
+  "events": [
+    {
+      "module": "Examples.EventsAndProjections",
+      "union": "OrderEvent",
+      "case": "InventoryReserved",
+      "emitters": [],
+      "possibleEmitters": [],
+      "handlers": [
+        {
+          "module": "Examples.EventsAndProjections",
+          "kind": "shape",
+          "name": "CustomerDashboard",
+          "anchor": "/declarations/shape/437573746f6d657244617368626f617264"
+        },
+        {
+          "module": "Examples.EventsAndProjections",
+          "kind": "shape",
+          "name": "PaymentLedger",
+          "anchor": "/declarations/shape/5061796d656e744c6564676572"
+        }
+      ]
+    },
+    {
+      "module": "Examples.EventsAndProjections",
+      "union": "OrderEvent",
+      "case": "OrderSubmitted",
+      "emitters": [
+        {
+          "module": "Examples.EventsAndProjections",
+          "kind": "function",
+          "name": "SubmitOrder",
+          "anchor": "/declarations/function/5375626d69744f72646572"
+        }
+      ],
+      "possibleEmitters": [],
+      "handlers": [
+        {
+          "module": "Examples.EventsAndProjections",
+          "kind": "shape",
+          "name": "CustomerDashboard",
+          "anchor": "/declarations/shape/437573746f6d657244617368626f617264"
+        },
+        {
+          "module": "Examples.EventsAndProjections",
+          "kind": "shape",
+          "name": "PaymentLedger",
+          "anchor": "/declarations/shape/5061796d656e744c6564676572"
+        }
+      ]
+    },
+    {
+      "module": "Examples.EventsAndProjections",
+      "union": "OrderEvent",
+      "case": "PaymentCaptured",
+      "emitters": [],
+      "possibleEmitters": [],
+      "handlers": [
+        {
+          "module": "Examples.EventsAndProjections",
+          "kind": "shape",
+          "name": "CustomerDashboard",
+          "anchor": "/declarations/shape/437573746f6d657244617368626f617264"
+        },
+        {
+          "module": "Examples.EventsAndProjections",
+          "kind": "shape",
+          "name": "PaymentLedger",
+          "anchor": "/declarations/shape/5061796d656e744c6564676572"
+        }
+      ]
+    }
+  ],
   "explanations": {
     "language": "en",
     "items": {
