@@ -423,6 +423,36 @@ public sealed class CommandEventTests : IDisposable
     }
 
     [Fact]
+    public void TheShapeUpdatesBeforeTheUnionEvaluatesAnEvent()
+    {
+        var (exit, output) = Compile("""
+            module Test
+            union Notice { First(N: Integer) }
+            union State {
+              Open, Shut
+              transitions {
+                init Open
+                Close(n: Integer): Open => Shut
+                  emits Notice.First(n + 1)
+              }
+            }
+            shape Box {
+              Status: State
+              Count: Integer
+              transitions on Status {
+                Close
+                  with { Count: (Count / 2).toIntegerExact() }
+                verify "close" {
+                  Close(Box { Status: State.Open, Count: 3 }, 9223372036854775807) is { Status: State.Shut }
+                }
+              }
+            }
+            """, "-v");
+        Assert.Equal(1, exit);
+        Assert.Contains("The fraction is not integral.", output);
+    }
+
+    [Fact]
     public void TheGuideShowsTheOrderedEventsOfEachCommand()
     {
         var (exit, output) = Compile(Commands);
