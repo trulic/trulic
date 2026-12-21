@@ -57,7 +57,8 @@ jobs:
             jq -e '.isDraft == false' release.json >/dev/null || { echo "::error::Publish the draft first."; exit 1; }
             version=${TAG#v}
             packages=(Trulic.{Cli,Runtime,SourceGenerator,Verification.Execution,Testing}."$version")
-            echo "packages=${packages[*]}" >> "$GITHUB_OUTPUT"
+            matrix=$(jq -cn --args '$ARGS.positional' "${packages[@]}")
+            echo "packages=$matrix" >> "$GITHUB_OUTPUT"
             for asset in "${packages[@]/%/.nupkg}" "${packages[@]/%/.snupkg}" "trulic-$version.vsix"; do
               if ! jq -e --arg name "$asset" 'any(.assets[]; .name == $name and .size > 0)' release.json >/dev/null; then
                 echo "::error::Missing or empty release asset $asset."
@@ -79,62 +80,78 @@ jobs:
             exit 1
           fi
 
+  # Separate jobs let GitHub retry a failed file without resending accepted versions.
   nuget:
     needs: prepare
     if: inputs.target != 'pages-only'
     runs-on: ubuntu-latest
-    permissions:
+    permissions: &registry-permissions
       contents: read
       id-token: write
-    steps:
+    strategy: &packages
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.prepare.outputs.packages || '["check-trust"]') }}
+    env:
+      SUFFIX: nupkg
+    steps: &nuget-steps
       - uses: actions/setup-dotnet@v4
         if: env.TARGET == 'publish'
         with:
           dotnet-version: '11.0.x'
-      - name: Download the reviewed packages
+      - name: Download the reviewed file
         if: env.TARGET == 'publish'
         env:
           GH_TOKEN: ${{ github.token }}
+          FILE: ${{ matrix.package }}.${{ env.SUFFIX }}
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir artifacts \
-            --pattern '*.nupkg' --pattern '*.snupkg'
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$FILE"
+          test -s "$FILE"
       - name: Sign in to NuGet.org
         id: login
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ vars.NUGET_USER }}
-      - name: Check the credential and push the requested packages
+      - name: Check the credential and push the requested file
         env:
-          PACKAGES: ${{ needs.prepare.outputs.packages }}
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          FILE: ${{ matrix.package }}.${{ env.SUFFIX }}
         run: |
           : "${NUGET_API_KEY:?NuGet did not issue a temporary API key.}"
           if [[ "$TARGET" == check-trust ]]; then exit 0; fi
-          : "${PACKAGES:?No NuGet assets selected.}"
-          read -ra packages <<< "$PACKAGES"
-          cd artifacts
-          for package in "${packages[@]}"; do
-            test -s "$package.nupkg"
-            test -s "$package.snupkg"
-          done
-          # NuGet.org accepts the adjacent symbol package in the same push command.
-          for package in "${packages[@]}"; do
-            dotnet nuget push "$package.nupkg" --source https://api.nuget.org/v3/index.json
-          done
+          dotnet nuget push "$FILE" --source https://api.nuget.org/v3/index.json
+
+  symbols:
+    needs: [prepare, nuget]
+    if: github.event_name == 'release' || inputs.target == 'publish'
+    runs-on: ubuntu-latest
+    permissions: *registry-permissions
+    strategy: *packages
+    env:
+      SUFFIX: snupkg
+    steps: *nuget-steps
 
   marketplace:
     needs: prepare
     if: inputs.target != 'pages-only'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
+    permissions: *registry-permissions
+    defaults:
+      run:
+        working-directory: vscode-extension
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /vscode-extension/package.json
+            /vscode-extension/package-lock.json
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Install the Marketplace client
-        run: npm install --ignore-scripts --no-audit --no-fund @vscode/vsce@4.1.1
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check Marketplace trust without an upload
         if: env.TARGET == 'check-trust'
         # The pinned client exposes the exchange used by publish. verify-pat lacks --oidc.
@@ -194,7 +211,7 @@ jobs:
 
   result:
     if: always()
-    needs: [prepare, nuget, marketplace, pages]
+    needs: [prepare, nuget, symbols, marketplace, pages]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -202,6 +219,7 @@ jobs:
         env:
           PREPARE: ${{ needs.prepare.result }}
           NUGET: ${{ needs.nuget.result }}
+          SYMBOLS: ${{ needs.symbols.result }}
           MARKETPLACE: ${{ needs.marketplace.result }}
           PAGES: ${{ needs.pages.result }}
           DEPLOY_SITE: ${{ needs.prepare.outputs.pages }}
@@ -211,6 +229,7 @@ jobs:
             test "$NUGET" = success
             test "$MARKETPLACE" = success
           fi
+          if [[ "$TARGET" == publish ]]; then test "$SYMBOLS" = success; fi
           if [[ "$TARGET" == pages-only || "$DEPLOY_SITE" == true ]]; then
             test "$PAGES" = success
           fi

@@ -376,7 +376,7 @@ Leave the environment blank. Each job exchanges its GitHub identity for a short-
    Check the NuGet policy status before release. If activation is still pending, NuGet allows seven days and lets you restart that window.
 
 A full run requires all five packages, their symbols and the extension. A missing asset, failed sign-in or duplicate version fails the run.
-Use **Re-run failed jobs** to retry only the failed destinations. Check which versions reached a registry before retrying a partial upload.
+Each NuGet package and each symbol package has its own job. Use **Re-run failed jobs** to retry failed uploads without repeating successful ones.
 To start a new full run, select **publish** and supply the tag of a published release.
 
 ## Analyzer Suppressions
