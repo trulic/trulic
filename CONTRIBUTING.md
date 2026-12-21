@@ -377,6 +377,7 @@ Leave the environment blank. Each job exchanges its GitHub identity for a short-
 
 A full run requires all five packages, their symbols and the extension. A missing asset, failed sign-in or duplicate version fails the run.
 Each NuGet package and each symbol package has its own job. Use **Re-run failed jobs** to retry failed uploads without repeating successful ones.
+If a retry reports a duplicate version, check NuGet.org. The registry may have accepted the earlier upload before the connection failed.
 To start a new full run, select **publish** and supply the tag of a published release.
 
 ## Analyzer Suppressions
