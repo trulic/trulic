@@ -1639,6 +1639,47 @@ public class TrulicCoverageTests : IDisposable
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
     }
 
+    [Theory]
+    [InlineData("n >= 0 && n <= 10", "rejects E.Invalid", false, 0, 0)]
+    [InlineData("n >= 0 && n <= 10", "rejects E.Invalid", true, 0, 0)]
+    [InlineData("n < 0 || n > 5", "== n", false, 1, 0)]
+    [InlineData("n < 0 || n > 5", "== n", true, 0, 1)]
+    public void OnlyTheWholeCheckCanAdmitAClaimToTheBody(
+        string condition, string expectation, bool sample, int proofs, int samples)
+    {
+        var path = Path.Combine(_dir, "Check.trulic");
+        var scope = sample ? "n, s: Scope) where s.Items == s.Items &&" : "n) where";
+        var acceptsLarge = expectation == "== n";
+        File.WriteAllText(path, $$"""
+            module Test
+            error E { Invalid }
+            pure Check(n: Integer): Integer
+              rejects E
+              check {{condition}} rejects E.Invalid
+            {
+              return n
+              verify "examples" {
+                (-1) {{(acceptsLarge ? "== -1" : "rejects E.Invalid")}}
+                (0) {{(acceptsLarge ? "rejects E.Invalid" : "== 0")}}
+                (11) {{(acceptsLarge ? "== 11" : "rejects E.Invalid")}}
+              }
+              verify "large" forall ({{scope}} n > 10 { (n) {{expectation}} }
+            }
+            shape Scope { Items: List<Integer> }
+            """);
+        var cache = Path.Combine(_dir, "cache");
+        for (var build = 0; build < 2; build++)
+        {
+            var run = VerifyRunner.RunFiles([path], cacheRoot: cache);
+            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+            var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+            Assert.Equal(VerificationState.Verified, claim.State);
+            Assert.Equal(sample, claim.SampledCases is > 0);
+            var body = Assert.Single(Assert.Single(TrulicCoverage.Compute(run)).Lines, line => line.Line == 7);
+            Assert.Equal((proofs, samples), (body.ProofHits, body.SampledHits));
+        }
+    }
+
     [Fact]
     public void ProvenForallClaim_CreditsTheOutcomeItsWhereReaches_ByProofOnly()
     {

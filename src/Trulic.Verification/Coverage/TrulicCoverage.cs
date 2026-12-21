@@ -682,8 +682,11 @@ public static class TrulicCoverage
             });
             if (state.Evidence.Claims.Length > 0)
             {
-                var passed = OutcomeKey.At(fn.Checks[clause].Condition.Location, BranchSiteKind.Check, 1);
-                var onward = state.Evidence.Claims.Where(c => c.Reached?.Contains(passed) == true).ToArray();
+                var condition = fn.Checks[clause].Condition;
+                var passing = new List<int>();
+                GuardLeaves.Of(condition, passing);
+                var onward = state.Evidence.Claims.Where(c => c.Reached is { } reached
+                    && passing.Any(id => reached.Contains(OutcomeKey.At(condition.Location, BranchSiteKind.Check, id)))).ToArray();
                 state = state with { Evidence = state.Evidence with { Claims = onward } };
             }
         }

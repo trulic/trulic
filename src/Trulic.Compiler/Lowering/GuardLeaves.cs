@@ -9,20 +9,22 @@ namespace Trulic.Compiler.Lowering;
 internal static class GuardLeaves
 {
     /// <summary>The leaves of a guard of the typed IR: each leaf keeps the slot it fills.</summary>
-    public static List<BoundExpr> Of(BoundExpr guard)
+    public static List<BoundExpr> Of(BoundExpr guard, List<int>? passingOutcomes = null)
     {
         var leaves = new List<BoundExpr>();
-        Collect(guard, leaves);
+        Collect(guard, leaves, passingOutcomes);
         return leaves;
 
-        static void Collect(BoundExpr node, List<BoundExpr> leaves)
+        static void Collect(BoundExpr node, List<BoundExpr> leaves, List<int>? passing)
         {
             if (HirBinder.Unwrap(node) is BoundBinary { Operator: "&&" or "||" } binary)
             {
-                Collect(binary.Left, leaves);
-                Collect(binary.Right, leaves);
+                // A true left operand ends a disjunction. A conjunction still needs its right operand.
+                Collect(binary.Left, leaves, binary.Operator == "||" ? passing : null);
+                Collect(binary.Right, leaves, passing);
                 return;
             }
+            passing?.Add(2 * leaves.Count + 1);
             leaves.Add(node);
         }
     }
