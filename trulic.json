@@ -22,6 +22,7 @@
     "PRIV": "https://example.com/privacy/{id}"
   },
   "exclude": [
+    "artifacts/**",
     "samples/bad/**",
     "samples/refactors/**",
     "src/Trulic.Compiler.Tests/**",

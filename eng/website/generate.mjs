@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishedDocs, root, read } from "./docs.mjs";
-import { version, boundaryRow, declaration, excerpt, fixed, parcelEvidence, verifyDownload, walkthrough } from "./verify.mjs";
+import { version, boundaryRow, checkedDownload, declaration, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
 
 const { modules, build } = JSON.parse(read("docs/generated/docs.json"));
 assert.equal(build.outcome, "passed");
@@ -50,16 +50,18 @@ const { before, after } = walkthrough();
 assert.deepEqual(after.rows, parcel.rows);
 const json = JSON.stringify(parcel.fn, null, 2);
 const eligibility = declaration("Core", "pure ShippingFee(");
-const downloads = new Map(["MutationUnderConstrained", "MutationStrengthened", "Orders", "WeightedSettlement"]
-  .map(name => [name + ".trulic", read("examples/" + name + ".trulic")]));
+const downloads = new Map();
+for (const name of ["MutationUnderConstrained", "MutationStrengthened", "Orders", "WeightedSettlement"]) {
+  const file = name + ".trulic";
+  downloads.set(file, checkedDownload(file, read("examples/" + file)));
+}
 // ShippingFee imports two aliases. Include their checks and examples in the standalone module.
-downloads.set("Eligibility.trulic", [
-  "module Shipping.Eligibility",
+downloads.set("Core.trulic", checkedDownload("Core.trulic", [
+  "module Examples.Core",
   excerpt("Shared", "type Money:", "\n\n"),
   excerpt("Shared", "type ZipCode:", "\n\n"),
   eligibility,
-].join("\n\n") + "\n");
-for (const [file, source] of downloads) verifyDownload(file, source);
+].join("\n\n") + "\n"));
 
 const documentation = read("docs/generated/index.html");
 const styles = documentation.match(/<style>[\s\S]*?<\/style>/)?.[0];

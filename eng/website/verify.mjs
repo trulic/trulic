@@ -37,19 +37,24 @@ export const boundaryRow = "(20) == 5";
 const starter = code => "module Shipping.Parcels\n\n" + code.replace(/^ +/gm, spaces => spaces.repeat(2)) + "\n";
 
 // Each download must work without the repository's other modules or mutation baseline.
-export function verifyDownload(file, source) {
+export function checkedDownload(file, source) {
   const project = mkdtempSync(join(tmpdir(), "trulic-download-"));
   try {
     writeFileSync(join(project, "trulic.json"), JSON.stringify({ docs: { formats: ["markdown", "json"] } }));
-    writeFileSync(join(project, file), source);
+    const path = join(project, file);
+    writeFileSync(path, source);
+    // The starter uses four spaces. The repository uses two, so line breaks can change too.
+    run(project, ["compile", "fix"]);
     const weak = file === "MutationUnderConstrained.trulic";
     const output = run(project, ["compile"], weak ? 1 : 0);
+    assert.doesNotMatch(output, /\bWRN TRULIC\d+/, output);
     const { build, modules } = JSON.parse(readFileSync(join(project, "docs/generated/docs.json"), "utf8"));
     assert.equal(build.outcome, weak ? "failed" : "passed", output);
     assert.deepEqual((build.diagnostics ?? []).map(d => d.code), weak ? ["TRULIC3017"] : [], output);
     assert.equal(modules.length, 1, file);
     if (weak || file === "MutationStrengthened.trulic") parcelEvidence(modules[0], !weak);
     console.log("%s: %s", file, build.outcome + (weak ? " as expected (TRULIC3017)" : ""));
+    return readFileSync(path, "utf8");
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
