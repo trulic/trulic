@@ -136,7 +136,7 @@ public sealed class MutationRatchetTests
     public void TheCatalogVersion_MovesWithTheOperatorSet()
     {
         Assert.Equal(
-            (9, "ArgumentTransposition ArithmeticSwap ArrowGuardEdit ArrowReorder ArrowTargetSwap "
+            (10, "ArgumentTransposition ArithmeticSwap ArrowGuardEdit ArrowReorder ArrowTargetSwap "
                 + "BooleanConnectiveSwap CheckOperandDrop CollationCapabilityElision ConditionNegation GuardDeletion IntrinsicCallReplacement "
                 + "MatchArmResultStep NegationRemoval ParameterTransposition RejectionKindSwap RelationalSwap "
                 + "RoundingDigitStep RoundingModeFlip TableCellFlip VariantValueStep"),
