@@ -296,6 +296,14 @@ public static class RenameEngine
                 span.Uri, span.Line, span.Column);
         }
 
+        if (graph.TransitionParameterScope(key) is { Shared: true })
+        {
+            return new RenameRefusal(
+                DiagnosticCodes.RenameAmbiguousSymbol,
+                $"Cannot rename '{key.Name}': a decorating block reads it in a clause that decorates more than one overload of its transition, so the rename cannot tell the overloads' parameters apart. Rename it in every overload by hand.",
+                span.Uri, span.Line, span.Column);
+        }
+
         return null;
     }
 
@@ -413,6 +421,14 @@ public static class RenameEngine
                     }
                 }
 
+                if (graph.TransitionParameterScope(key) is { } scope && scope.Names.Contains(newName))
+                {
+                    return new RenameRefusal(
+                        DiagnosticCodes.RenameConflict,
+                        $"Cannot rename '{key.Name}' to '{newName}': its transition already uses the name '{newName}', so the renamed parameter would collide with it or change what its reads name.",
+                        span.Uri, span.Line, span.Column);
+                }
+
                 var sibling = graph.AllDefinitions.FirstOrDefault(d =>
                     d.Key.Kind == SymbolKind.Local &&
                     d.Key.Module == key.Module &&
@@ -426,6 +442,7 @@ public static class RenameEngine
                         $"Cannot rename '{key.Name}' to '{newName}': '{newName}' is already in scope in '{key.Container}' at line {sibling.NameSpan.Line}.",
                         span.Uri, span.Line, span.Column);
                 }
+
                 break;
             }
 

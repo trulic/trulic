@@ -11,11 +11,21 @@ public sealed class SymbolGraph
     private readonly HashSet<SymbolKey> _ambiguousKeys;
     private readonly Dictionary<SymbolKey, List<SymbolReference>> _references;
     private readonly Dictionary<string, List<(SymbolSpan Span, SymbolKey Key)>> _spansByUri;
+    private readonly Dictionary<SymbolKey, (HashSet<string> Names, bool Shared)> _parameterScopes = [];
 
     private SymbolGraph(
         List<SymbolDefinition> definitions,
-        List<SymbolReference> references)
+        List<SymbolReference> references,
+        List<TransitionParameterScope> parameterScopes)
     {
+        foreach (var scope in parameterScopes)
+        {
+            if (!_parameterScopes.TryGetValue(scope.Parameter, out var known))
+                known = (new HashSet<string>(StringComparer.Ordinal), false);
+            known.Names.UnionWith(scope.Names);
+            _parameterScopes[scope.Parameter] = (known.Names, known.Shared || scope.Shared);
+        }
+
         _definitions = new Dictionary<SymbolKey, SymbolDefinition>();
         _ambiguousKeys = new HashSet<SymbolKey>();
         foreach (var def in definitions)
@@ -56,6 +66,7 @@ public sealed class SymbolGraph
     {
         var definitions = new List<SymbolDefinition>();
         var references = new List<SymbolReference>();
+        var parameterScopes = new List<TransitionParameterScope>();
         var documents = workspace.GetAllDocumentUris()
             .Select(uri => (Uri: uri, Module: workspace.GetDocumentModule(uri)))
             .Where(document => document.Module is not null)
@@ -90,16 +101,21 @@ public sealed class SymbolGraph
                 document.Uri, table, tokens, hir,
                 subject => subjectUnions.TryGetValue(subject.Syntax, out var union) ? union : null,
                 boundModules);
-            walker.Walk(definitions, references);
+            walker.Walk(definitions, references, parameterScopes);
         }
 
-        return new SymbolGraph(definitions, references);
+        return new SymbolGraph(definitions, references, parameterScopes);
     }
 
     public SymbolDefinition? GetDefinition(SymbolKey key) =>
         _definitions.TryGetValue(key, out var def) ? def : null;
 
     public bool HasAmbiguousDefinitions(SymbolKey key) => _ambiguousKeys.Contains(key);
+
+    /// <summary>For a transition parameter: the names its transition already uses, and whether a read of it in a
+    /// decorating block's clauses is also a read of a parameter of another overload. Null for any other symbol.</summary>
+    internal (IReadOnlySet<string> Names, bool Shared)? TransitionParameterScope(SymbolKey key) =>
+        _parameterScopes.TryGetValue(key, out var scope) ? (scope.Names, scope.Shared) : null;
 
     public IReadOnlyList<SymbolReference> GetReferences(SymbolKey key) =>
         _references.TryGetValue(key, out var refs) ? refs : [];
@@ -128,6 +144,11 @@ public sealed class SymbolGraph
     public IEnumerable<SymbolReference> AllReferences => _references.Values.SelectMany(r => r);
 }
 
+/// <summary>The names a transition uses where <paramref name="Parameter"/> is in scope: its parameters, the fields and
+/// capabilities it sees, and each name it binds or reads. <paramref name="Shared"/> holds when a decorating block reads
+/// the parameter in a clause that decorates more than one overload.</summary>
+internal sealed record TransitionParameterScope(SymbolKey Parameter, IReadOnlyCollection<string> Names, bool Shared);
+
 internal sealed class DocumentSymbolWalker
 {
     private readonly string _uri;
@@ -139,6 +160,11 @@ internal sealed class DocumentSymbolWalker
 
     private List<SymbolDefinition> _definitions = null!;
     private List<SymbolReference> _references = null!;
+    private List<TransitionParameterScope> _parameterScopes = null!;
+
+    // While a transition is walked: the key of each of its parameters, by name. A parameter a decorating block takes
+    // over from a union is the union's, and one clause can decorate several overloads, so a name can have several keys.
+    private Dictionary<string, IReadOnlyList<SymbolKey>>? _transitionParameters;
 
     // Context flags for usage-kind classification
     private bool _inVerify;
@@ -173,10 +199,12 @@ internal sealed class DocumentSymbolWalker
         _boundModules = boundModules;
     }
 
-    public void Walk(List<SymbolDefinition> definitions, List<SymbolReference> references)
+    public void Walk(
+        List<SymbolDefinition> definitions, List<SymbolReference> references, List<TransitionParameterScope> parameterScopes)
     {
         _definitions = definitions;
         _references = references;
+        _parameterScopes = parameterScopes;
 
         WalkModuleDeclaration();
         WalkImports();
@@ -477,6 +505,9 @@ internal sealed class DocumentSymbolWalker
         foreach (var entry in transitions.Entries)
         {
             var locals = new Dictionary<string, BoundType?>(entityLocals);
+            var parameters = new Dictionary<string, IReadOnlyList<SymbolKey>>(StringComparer.Ordinal);
+            // A union arrow a decorating block took over reads the parameters of the overload it comes from.
+            Func<BoundTransitionArrow, Dictionary<string, IReadOnlyList<SymbolKey>>?> inheritedParameters = _ => null;
             if (entry.Clauses is not null)
             {
                 var foundLent = false;
@@ -487,20 +518,47 @@ internal sealed class DocumentSymbolWalker
                         if (param.Own is null)
                             locals.TryAdd(param.Name, param.Type);
                 }
-                if (!foundLent && unionTypeName is not null
-                    && BoundDeclOf(_table.ResolveType(unionTypeName)) is BoundUnionDecl { Transitions: { } unionTransitions })
+                var decorated = unionTypeName is null ? null : _table.ResolveType(unionTypeName);
+                if (BoundDeclOf(decorated) is BoundUnionDecl { Transitions: { } unionTransitions })
                 {
-                    foreach (var declared in unionTransitions.Entries.Where(e => e.Name == entry.Name && !e.IsCreation))
+                    var declaredEntries = unionTransitions.Entries.Where(e => e.Name == entry.Name && !e.IsCreation).ToList();
+                    foreach (var declared in declaredEntries)
                         foreach (var param in declared.Parameters)
-                            locals.TryAdd(param.Name, param.Type.Type);
+                        {
+                            if (!foundLent)
+                                locals.TryAdd(param.Name, param.Type.Type);
+                            parameters.TryAdd(param.Name, [.. declaredEntries
+                                .Where(e => e.Parameters.Any(p => p.Name == param.Name))
+                                .Select(e => LentKey(e, param.Name))]);
+                        }
+                    inheritedParameters = arrow => declaredEntries
+                        .FirstOrDefault(e => e.Arrows.Any(a => a.Location == arrow.Location)) is { } origin
+                        ? origin.Parameters.ToDictionary(
+                            p => p.Name, p => (IReadOnlyList<SymbolKey>)[LentKey(origin, p.Name)], StringComparer.Ordinal)
+                        : null;
+                    SymbolKey LentKey(BoundTransitionEntry declared, string name) => new(SymbolKind.Local, decorated!.ModuleName,
+                        TransitionContainer(decorated.Name, unionTransitions.Entries, declared), name);
                 }
             }
+            var container = TransitionContainer(entityName, transitions.Entries, entry);
             foreach (var param in entry.Parameters)
             {
                 locals[param.Name] = param.Type.Type;
                 WalkTypeRef(param.Type);
+                AddDefinition(SymbolKind.Local, container, param.Name, param, param.Location);
+                parameters[param.Name] = [new SymbolKey(SymbolKind.Local, _hir.Name, container, param.Name)];
             }
 
+            var used = new HashSet<string>(locals.Keys, StringComparer.Ordinal);
+            used.UnionWith(transitions.CapabilitiesInForce.IsDefaultOrEmpty ? transitions.Capabilities : transitions.CapabilitiesInForce);
+            used.UnionWith(NamesIn(entry));
+            var readHere = ParametersReadIn(entry);
+            foreach (var (name, keys) in parameters)
+                foreach (var key in keys)
+                    _parameterScopes.Add(new TransitionParameterScope(key, used, keys.Count > 1 && readHere.Contains(name)));
+
+            var outerParameters = _transitionParameters;
+            _transitionParameters = parameters;
             WithLocals(entityName, locals, () =>
             {
                 if (entry.Clauses is { } clauses)
@@ -515,11 +573,18 @@ internal sealed class DocumentSymbolWalker
                 }
 
                 foreach (var arrow in entry.Arrows)
+                {
+                    var walking = _transitionParameters;
+                    if (arrow.Inherited)
+                        _transitionParameters = inheritedParameters(arrow) ?? walking;
                     WalkArrowWithSources(arrow, entityName, unionTypeName);
+                    _transitionParameters = walking;
+                }
 
                 if (entry.OtherwiseRejects is { } otherwise)
                     WalkExpr(otherwise);
             });
+            _transitionParameters = outerParameters;
         }
 
         foreach (var group in transitions.Handles)
@@ -586,6 +651,49 @@ internal sealed class DocumentSymbolWalker
                     binding => ForallTypeOf(binding)));
         }
     }
+
+    /// <summary>The container of the parameters of <paramref name="entry"/>, a transition of <paramref name="owner"/>:
+    /// the owner and the transition's name, and the overload's place among <paramref name="entries"/> when the name
+    /// has several.</summary>
+    private static string TransitionContainer(string owner, ImmutableArray<BoundTransitionEntry> entries, BoundTransitionEntry entry)
+    {
+        var overloads = entries.Where(e => e.Name == entry.Name).ToList();
+        return overloads.Count == 1
+            ? $"{owner}.{entry.Name}"
+            : $"{owner}.{entry.Name}#{overloads.FindIndex(e => ReferenceEquals(e, entry)) + 1}";
+    }
+
+    /// <summary>Each name <paramref name="entry"/> binds or reads.</summary>
+    private static IEnumerable<string> NamesIn(BoundTransitionEntry entry) =>
+        HirWalk.DescendantsAndSelf(entry).SelectMany(node => node switch
+        {
+            BoundReference reference => [reference.Name],
+            BoundPath { Parts.Length: > 0 } path => [path.Parts[0]],
+            BoundPattern pattern => pattern.Binders.Select(binder => binder.Name),
+            BoundLambda lambda => lambda.Parameters.Select(parameter => parameter.Name),
+            _ => [],
+        });
+
+    /// <summary>The parameters <paramref name="entry"/> reads outside the arrows it takes over from a union.</summary>
+    private static HashSet<string> ParametersReadIn(BoundTransitionEntry entry) =>
+        new(new BoundNode?[] { entry.HeadPattern, entry.Clauses, entry.OtherwiseRejects }
+            .Concat(entry.Arrows.Where(arrow => !arrow.Inherited))
+            .OfType<BoundNode>()
+            .SelectMany(HirWalk.DescendantsAndSelf)
+            .Select(node => node switch
+            {
+                BoundParameterReference reference => reference.Name,
+                BoundPath { Head: BoundParameterSymbol head } => head.Name,
+                _ => null,
+            })
+            .OfType<string>(), StringComparer.Ordinal);
+
+    /// <summary>The keys of a read of the local <paramref name="name"/>: the parameter of the transition being walked
+    /// when the binder resolves the read to a parameter, else the local of the container.</summary>
+    private IReadOnlyList<SymbolKey> LocalKeys(string name, bool readsParameter) =>
+        readsParameter && _transitionParameters is not null && _transitionParameters.TryGetValue(name, out var keys)
+            ? keys
+            : [new SymbolKey(SymbolKind.Local, _hir.Name, _containerFunction, name)];
 
     private void WalkArrowWithSources(BoundTransitionArrow arrow, string entityName, string? unionTypeName)
     {
@@ -1263,14 +1371,12 @@ internal sealed class DocumentSymbolWalker
             case BoundTable table:
                 foreach (var input in table.Inputs)
                 {
-                    if (HirBinder.Unwrap(input) is BoundReference { WrittenName: { } inputName } && _locals.ContainsKey(inputName))
+                    if (HirBinder.Unwrap(input) is BoundReference { WrittenName: { } inputName } inputRead && _locals.ContainsKey(inputName))
                     {
                         var inputSpan = FindNameSpan(table.Location, inputName);
                         if (inputSpan is not null)
-                        {
-                            var inputKey = new SymbolKey(SymbolKind.Local, _hir.Name, _containerFunction, inputName);
-                            _references.Add(new SymbolReference(inputKey, inputSpan, Effective(UsageKind.ValuePosition)));
-                        }
+                            foreach (var inputKey in LocalKeys(inputName, inputRead is BoundParameterReference))
+                                _references.Add(new SymbolReference(inputKey, inputSpan, Effective(UsageKind.ValuePosition)));
                     }
                 }
                 foreach (var row in table.Rows)
@@ -1382,8 +1488,8 @@ internal sealed class DocumentSymbolWalker
         // Lexical locals shadow the remaining name classes.
         if (_locals.ContainsKey(id.Name))
         {
-            var key = new SymbolKey(SymbolKind.Local, _hir.Name, _containerFunction, id.Name);
-            AddRefAt(key, id.Location, id.Name, Effective(UsageKind.ValuePosition));
+            foreach (var key in LocalKeys(id.Name, id is BoundParameterReference))
+                AddRefAt(key, id.Location, id.Name, Effective(UsageKind.ValuePosition));
             return;
         }
 
@@ -1578,9 +1684,9 @@ internal sealed class DocumentSymbolWalker
         // Case 3: first part is a local -> field access chain
         if (_locals.TryGetValue(first, out var localType))
         {
-            var localKey = new SymbolKey(SymbolKind.Local, _hir.Name, _containerFunction, first);
             if (firstSpan is not null)
-                _references.Add(new SymbolReference(localKey, firstSpan, Effective(UsageKind.ValuePosition)));
+                foreach (var localKey in LocalKeys(first, PathHeadOf(node) is BoundParameterSymbol))
+                    _references.Add(new SymbolReference(localKey, firstSpan, Effective(UsageKind.ValuePosition)));
 
             if (localType is not null)
             {

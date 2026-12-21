@@ -588,4 +588,53 @@ public class MoveEngineTests
         Assert.Contains("Moved", importLines[0]);
         AssertParses(source);
     }
+
+    /// <summary>The target imports the moved shape and the shape needs another name from its module: the one import
+    /// loses the one name and gains the other in one edit (#1795).</summary>
+    [Fact]
+    public void Move_TargetImportLosesTheMovedNameAndGainsItsDependency_InOneEdit()
+    {
+        const string source = """
+            module Mv.Source
+
+            type Keep: String
+            type Amount: Integer
+
+            shape Invoice {
+                Cost: Amount
+            }
+            """;
+        const string target = """
+            module Mv.Target
+
+            import Mv.Source { Invoice, Keep }
+
+            shape Entry {
+                Value: Invoice
+                Tag: Keep
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", source);
+        workspace.OpenDocument("file:///target.trulic", target);
+
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 6, 8, "Mv.Target");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal("""
+            module Mv.Target
+
+            import Mv.Source { Amount, Keep }
+
+            shape Entry {
+                Value: Invoice
+                Tag: Keep
+            }
+
+            shape Invoice {
+                Cost: Amount
+            }
+
+            """.Replace("\r\n", "\n"), ApplyFor(target, outcome.Edits, "file:///target.trulic"));
+    }
 }

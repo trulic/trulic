@@ -2108,4 +2108,231 @@ public class RenameEngineTests
         Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
         Assert.Equal(expected, outcome.Edits.Select(e => (e.Line, e.Column)).Order());
     }
+
+    // -------------------------------------------------------------------------
+    // #1973: a transition's parameter
+    // -------------------------------------------------------------------------
+
+    private const string RetryModule = """
+        module Rn.Retry
+
+        union Status {
+          Failed(N: Integer)
+          Candidate
+
+          transitions {
+            init Candidate
+            Retry(attempts: Integer, tries: Integer) {
+              Failed(n) => Candidate when attempts < 3
+              Failed(n) => Failed(n + tries)
+            }
+            Retry(attempts: Integer) {
+              Failed(n) => Candidate when attempts < 3
+              Failed(n) => Failed(n)
+            }
+            Again(attempts: Integer) {
+              Failed(n) => Candidate when attempts < 3
+              Failed(n) => Failed(n)
+            }
+
+            verify "retries" {
+              Retry(Failed(0), 2, 2) == Candidate
+              Retry(Failed(0), 3, 3) == Failed(3)
+              Retry(Failed(0), 2, 3) == Candidate
+              Retry(Failed(0), 2) == Candidate
+              Retry(Failed(0), 3) == Failed(0)
+              Again(Failed(0), 2) == Candidate
+              Again(Failed(0), 3) == Failed(0)
+            }
+          }
+        }
+        """;
+
+    /// <summary>A rename from the guard or the declaration of the first <c>Retry</c>'s <c>attempts</c> rewrites
+    /// both and nothing in the other overload or in <c>Again</c>, and the rows still pass. The row
+    /// <c>Retry(Failed(0), 2, 3)</c> tells the two parameters apart.</summary>
+    [Theory]
+    [InlineData(10, 35)]
+    [InlineData(9, 11)]
+    public void Rename_TransitionParameter_RewritesItsDeclarationAndReadsInItsOverloadOnly(int line, int column)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///retry.trulic", RetryModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///retry.trulic", line, column, "count");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        var renamed = ApplyRename(RetryModule, outcome.Edits, "file:///retry.trulic");
+        Assert.Equal(
+            RetryModule.Replace("\r\n", "\n")
+                .Replace("Retry(attempts: Integer, tries", "Retry(count: Integer, tries")
+                .Replace("Candidate when attempts < 3\n      Failed(n) => Failed(n + tries)",
+                    "Candidate when count < 3\n      Failed(n) => Failed(n + tries)"),
+            renamed);
+        AssertRowsPass(renamed, rows: 7);
+    }
+
+    /// <summary>A new name that the transition already uses would collide with a parameter or capture a read:
+    /// <c>tries</c> is the other parameter and <c>n</c> is bound by the sources the guard is read under.</summary>
+    [Theory]
+    [InlineData("tries")]
+    [InlineData("n")]
+    public void Rename_TransitionParameter_RefusedWhenItsTransitionUsesTheNewName(string newName)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///retry.trulic", RetryModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///retry.trulic", 10, 35, newName);
+
+        Assert.Null(outcome.Edits);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal?.Code);
+        Assert.Equal(
+            $"Cannot rename 'attempts' to '{newName}': its transition already uses the name '{newName}', so the renamed parameter would collide with it or change what its reads name.",
+            outcome.Refusal?.Message);
+    }
+
+    private const string DecoratedModule = """
+        module Rn.Decorated
+
+        error OrderError {
+          WrongAmount
+          BadReference
+        }
+
+        union OrderStatus {
+          Draft
+          Paid
+
+          transitions {
+            init Draft
+            Pay(reference: Integer): Draft => Paid
+              check reference > 0 rejects OrderError.BadReference
+
+            verify "lifecycle" {
+              Pay(Draft, 7) == Paid
+              Pay(Draft, 0) rejects OrderError.BadReference
+            }
+          }
+        }
+
+        shape Order {
+          Status: OrderStatus
+          Total: Integer
+
+          transitions on Status {
+            Pay(amount: Integer)
+              check amount == Total && reference < 100 rejects OrderError.WrongAmount
+
+            verify "payment" {
+              Pay(Order { Status: OrderStatus.Draft, Total: 5 }, 7, 5) is { Status: OrderStatus.Paid }
+              Pay(Order { Status: OrderStatus.Draft, Total: 5 }, 7, 4) rejects OrderError.WrongAmount
+              Pay(Order { Status: OrderStatus.Draft, Total: 5 }, 100, 5) rejects OrderError.WrongAmount
+            }
+          }
+        }
+        """;
+
+    /// <summary>A shape's clause reads the parameter of the union transition it decorates: a rename from that read
+    /// rewrites the union's declaration and both reads, and one to the shape's own parameter is refused.</summary>
+    [Fact]
+    public void Rename_UnionTransitionParameter_FromADecoratingClause_RewritesTheUnionsDeclaration()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///decorated.trulic", DecoratedModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///decorated.trulic", 30, 34, "code");
+        var refused = RenameEngine.Rename(workspace, "file:///decorated.trulic", 30, 34, "amount");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        var renamed = ApplyRename(DecoratedModule, outcome.Edits, "file:///decorated.trulic");
+        Assert.Equal(DecoratedModule.Replace("\r\n", "\n").Replace("reference", "code"), renamed);
+        AssertRowsPass(renamed, rows: 5);
+        Assert.Equal(DiagnosticCodes.RenameConflict, refused.Refusal?.Code);
+    }
+
+    private const string DecoratedOverloadsModule = """
+        module Rn.Overloads
+
+        error E { Bad }
+
+        union St {
+          Open
+          Done
+
+          transitions {
+            init Open
+            Go(limit: Integer) {
+              Open => Done when limit > 0
+              Open => Open
+            }
+            Go(limit: Integer, extra: Integer) {
+              Open => Done when limit > extra
+              Open => Open
+            }
+          }
+        }
+
+        shape Box {
+          State: St
+          Total: Integer
+
+          transitions on State {
+            Go(n: Integer)
+              check n == Total READ rejects E.Bad
+          }
+        }
+        """;
+
+    /// <summary>A shape's clause decorates both overloads of <c>Go</c>. While it reads no <c>limit</c>, a rename
+    /// rewrites one overload's <c>limit</c> only; once it reads <c>limit</c>, that read belongs to both overloads and
+    /// the rename is refused.</summary>
+    [Theory]
+    [InlineData("", 12, "Go(limit: Integer) {|Done when limit > 0", "Go(cap: Integer) {|Done when cap > 0")]
+    [InlineData("", 16, "Go(limit: Integer, extra|Done when limit > extra", "Go(cap: Integer, extra|Done when cap > extra")]
+    [InlineData("&& limit > 0", 12, null, null)]
+    public void Rename_ParameterOfAnOverloadADecoratingBlockTakesOver_StaysInItsOverload(
+        string read, int line, string? before, string? after)
+    {
+        var source = DecoratedOverloadsModule.Replace("READ", read).Replace("Total  rejects", "Total rejects");
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///overloads.trulic", source);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///overloads.trulic", line, 25, "cap");
+
+        if (before is null)
+        {
+            Assert.Null(outcome.Edits);
+            Assert.Equal(DiagnosticCodes.RenameAmbiguousSymbol, outcome.Refusal?.Code);
+            return;
+        }
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        var expected = source.Replace("\r\n", "\n");
+        foreach (var (from, to) in before.Split('|').Zip(after!.Split('|')))
+            expected = expected.Replace(from, to);
+        Assert.Equal(expected, ApplyRename(source, outcome.Edits, "file:///overloads.trulic"));
+    }
+
+    /// <summary>Builds <paramref name="source"/> as <c>trulic compile</c> does: no error, and every row passes, of at
+    /// least <paramref name="rows"/>.</summary>
+    private static void AssertRowsPass(string source, int rows)
+    {
+        var directory = Directory.CreateTempSubdirectory("trulic-rename-").FullName;
+        try
+        {
+            var path = Path.Combine(directory, "Renamed.trulic");
+            File.WriteAllText(path, source);
+            var run = Trulic.Verification.VerifyRunner.RunFiles([path]);
+            Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+            Assert.Empty(run.Results.Where(r => r.State != Trulic.Verification.VerificationState.Verified)
+                .Select(r => $"{r.EntryName} {r.State}: {r.Message}"));
+            Assert.True(run.Results.Count(r => r.Claim == Trulic.Verification.ModuleVcClaim.None) >= rows,
+                string.Join("\n", run.Results.Select(r => $"{r.EntryName} {r.Claim}")));
+        }
+        finally
+        {
+            try { Directory.Delete(directory, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+        }
+    }
 }

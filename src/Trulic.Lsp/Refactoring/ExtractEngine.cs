@@ -20,7 +20,7 @@ public static class ExtractEngine
     {
         ArgumentNullException.ThrowIfNull(workspace);
         // Every step reads this one snapshot, so the plan and its ranges come from one version.
-        if (workspace.Snapshot(uri) is not { Source: not null, SymbolTable: { } table, Module: { } module } snapshot)
+        if (workspace.Snapshot(uri) is not { Source: not null, SymbolTable: { } table, Module: { } module, Hir: { } hir } snapshot)
             return ExtractOutcome.NotApplicable();
         var tree = snapshot.Tree;
 
@@ -52,42 +52,53 @@ public static class ExtractEngine
         }
 
         // The check must constrain exactly one parameter
-        var subjectParam = SingleConstrainedParameter(function, check);
-        if (subjectParam is null)
+        var extracted = SubjectOf(hir, function, check);
+        if (extracted is null)
         {
             return ExtractOutcome.Refused(new RenameRefusal(
                 DiagnosticCodes.ExtractInvalidSelection,
                 "The check clause must constrain exactly one parameter to be extractable as a type alias.",
                 uri, line, column));
         }
+        var (subjectParam, subjectReads, captured) = extracted.Value;
+        if (captured)
+        {
+            return ExtractOutcome.Refused(new RenameRefusal(
+                DiagnosticCodes.ExtractInvalidSelection,
+                $"Cannot extract: the check reads '{subjectParam.Name}' where it binds 'value', so in the alias that "
+                + $"read would name the binding instead of the alias's value. Rename the binding 'value' first.",
+                uri, line, column));
+        }
 
         var baseTypeName = subjectParam.Type?.Name;
 
-        var canonical = string.Join("\n", CheckLines(checkNode, subjectParam.Name!, comments: false));
+        if (CanonicalText(checkNode, subjectReads) is not { } canonical)
+            return ExtractOutcome.NotApplicable();
         // The selected clause's comments go to the alias, so its removal drops none of them.
         var selectedRemoval = RefactorSpan.OfClause(checkNode).Removal(blankLineAfter: false);
 
         // A matching clause elsewhere that holds a comment stays as written.
-        var matches = new List<(FunctionDeclarationSyntax Function, ParameterSyntax Param, TextChange Removal)>();
+        var matches = new List<(ParameterSyntax Param, TextChange Removal, int DeclarationStart)>();
         foreach (var declaration in module.Declarations.OfType<FunctionDeclarationSyntax>())
         {
+            var declarationStart = RefactorSpan.OfDeclaration(declaration).LineStart;
             foreach (var candidate in declaration.Checks)
             {
-                if (candidate.Equals(check))
+                var candidateNode = candidate.Node;
+                if (candidateNode.Span == checkNode.Span)
                 {
-                    matches.Add((declaration, subjectParam, selectedRemoval));
+                    matches.Add((subjectParam, selectedRemoval, declarationStart));
                     continue;
                 }
 
-                var candidateParam = SingleConstrainedParameter(declaration, candidate);
-                if (candidateParam is null || candidateParam.Type?.Name != baseTypeName)
+                if (SubjectOf(hir, declaration, candidate) is not ({ } candidateParam, var candidateReads, false)
+                    || candidateParam.Type?.Name != baseTypeName)
                     continue;
 
-                var candidateNode = candidate.Node;
                 var candidateSpan = RefactorSpan.OfClause(candidateNode);
-                if (string.Join("\n", CheckLines(candidateNode, candidateParam.Name!, comments: false)) == canonical
+                if (CanonicalText(candidateNode, candidateReads) == canonical
                     && SyntaxEdits.CommentIn(tree, candidateSpan.Start, candidateSpan.End) is null)
-                    matches.Add((declaration, candidateParam, candidateSpan.Removal(blankLineAfter: false)));
+                    matches.Add((candidateParam, candidateSpan.Removal(blankLineAfter: false), declarationStart));
             }
         }
 
@@ -95,39 +106,46 @@ public static class ExtractEngine
         var lineBreak = tree.Lines.LineBreak;
         var changes = new List<TextChange>();
 
-        var insertAt = matches
-            .Select(m => RefactorSpan.OfDeclaration(m.Function).LineStart)
-            .Min();
-        var typeNodes = matches.Select(m => m.Param.Type?.Node).ToList();
+        var insertAt = matches.Min(m => m.DeclarationStart);
+        // Two matching clauses can constrain one parameter, whose type changes once.
+        var typeNodes = matches.Select(m => m.Param.Type?.Node).DistinctBy(n => n?.Span).ToList();
         if (typeNodes.Any(n => n is null))
             return ExtractOutcome.NotApplicable();
 
-        var body = string.Join(lineBreak, CheckLines(checkNode, subjectParam.Name!, comments: true).Select(l => "  " + l));
+        var body = string.Join(lineBreak, CheckLines(checkNode, subjectReads, comments: true).Select(l => "  " + l));
         changes.Add(TextChange.Insert(
             insertAt, $"type {newTypeName}: {baseTypeName}{lineBreak}{body}{lineBreak}{lineBreak}"));
 
-        for (var i = 0; i < matches.Count; i++)
-        {
-            changes.Add(SyntaxEdits.Replace(typeNodes[i]!, newTypeName));
-            changes.Add(matches[i].Removal);
-        }
+        changes.AddRange(typeNodes.Select(n => SyntaxEdits.Replace(n!, newTypeName)));
+        changes.AddRange(matches.Select(m => m.Removal));
 
         return new ExtractOutcome(
             changes.Select(c => RangeEdit.From(uri, tree.Lines, c, snapshot.Version))
                 .OrderBy(e => e.StartLine).ThenBy(e => e.StartColumn).ToList(), null);
     }
 
-    /// <summary>The lines of a check clause written over <c>value</c>: the clause's tokens with each use of
-    /// <paramref name="subjectName"/> renamed, its continuation lines without the clause's indentation, and,
-    /// with <paramref name="comments"/>, the comments that go with it (<see cref="RefactorSpan.OfClause"/>).</summary>
-    private static List<string> CheckLines(SyntaxNode check, string subjectName, bool comments)
+    /// <summary>The text of a check clause written over <c>value</c>, without comments, which tells two matching clauses
+    /// apart; null when a read in <paramref name="reads"/> is not a name of the clause.</summary>
+    private static string? CanonicalText(SyntaxNode check, IReadOnlySet<int> reads)
     {
+        var lines = CheckLines(check, reads, comments: false, out var renamed);
+        return renamed == reads.Count ? string.Join("\n", lines) : null;
+    }
+
+    private static List<string> CheckLines(SyntaxNode check, IReadOnlySet<int> reads, bool comments) =>
+        CheckLines(check, reads, comments, out _);
+
+    /// <summary>The lines of a check clause written over <c>value</c>: the clause's tokens with each read of the
+    /// subject in <paramref name="reads"/> renamed, its continuation lines without the clause's indentation, and,
+    /// with <paramref name="comments"/>, the comments that go with it (<see cref="RefactorSpan.OfClause"/>).</summary>
+    private static List<string> CheckLines(SyntaxNode check, IReadOnlySet<int> reads, bool comments, out int renamed)
+    {
+        renamed = 0;
         var span = comments ? RefactorSpan.OfClause(check) : new RefactorSpan(check.Tree, check.Span.Start, check.Span.End);
         var indentation = SyntaxEdits.Indentation(check).Length;
         var lines = new List<string>();
         var line = new System.Text.StringBuilder();
         var atLineStart = false;
-        SyntaxToken? previous = null;
         foreach (var piece in span.Pieces())
         {
             if (piece.IsLineBreak)
@@ -150,11 +168,11 @@ public static class ExtractEngine
             }
             else if (piece.Token is { } token)
             {
-                var renamed = token.Kind == TokenKind.Identifier && token.Text == subjectName
-                    && previous?.Kind != TokenKind.Dot;
-                line.Append(renamed ? "value" : piece.Text);
+                var read = token.Kind == TokenKind.Identifier && reads.Contains(token.Span.Start);
+                if (read)
+                    renamed++;
+                line.Append(read ? "value" : piece.Text);
                 atLineStart = false;
-                previous = token;
             }
         }
         lines.Add(line.ToString().TrimEnd());
@@ -181,15 +199,41 @@ public static class ExtractEngine
         return null;
     }
 
-    private static ParameterSyntax? SingleConstrainedParameter(FunctionDeclarationSyntax function, CheckClauseSyntax check)
+    /// <summary>The one parameter that <paramref name="check"/> reads, as the binder resolves its names, with the offset
+    /// of each read. <c>Captured</c> holds when a read stands where the clause binds <c>value</c>, so in the alias the
+    /// read would name that binding. Null when the clause reads no parameter or more than one.</summary>
+    private static (ParameterSyntax Param, IReadOnlySet<int> Reads, bool Captured)? SubjectOf(
+        BoundModule hir, FunctionDeclarationSyntax function, CheckClauseSyntax check)
     {
-        if (check.Condition is not { } condition)
+        var bound = hir.DeclarationsOf<BoundFunctionDecl>().FirstOrDefault(f => f.Location == function.Location)
+            ?.Checks.FirstOrDefault(c => !c.Synthesized && c.Syntax.Span == check.Node.Span);
+        if (bound is null)
             return null;
-        var referenced = new HashSet<string>(StringComparer.Ordinal);
-        CollectEvaluatedHeads(condition.Node, referenced);
 
-        var constrained = function.Params.Where(p => p.Name is { } name && referenced.Contains(name)).ToList();
-        return constrained.Count == 1 ? constrained[0] : null;
+        var nodes = HirWalk.DescendantsAndSelf(bound.Condition).Concat(HirWalk.DescendantsAndSelf(bound.Rejects))
+            .Where(node => !node.Synthesized).ToList();
+        var reads = nodes
+            .Select(node => (Node: node, Name: node switch
+            {
+                BoundParameterReference reference => reference.Name,
+                BoundPath { Head: BoundParameterSymbol head } => head.Name,
+                _ => null,
+            }))
+            .Where(read => read.Name is not null)
+            .ToList();
+        if (reads.Select(read => read.Name).Distinct().Count() != 1
+            || function.Params.SingleOrDefault(p => p.Name == reads[0].Name) is not { } param)
+            return null;
+
+        var bindsValue = param.Name != "value" && nodes.Any(node => node switch
+        {
+            BoundPattern pattern => pattern.Binders.Any(binder => binder.Name == "value"),
+            BoundLambda lambda => lambda.Parameters.Any(parameter => parameter.Name == "value"),
+            _ => false,
+        });
+        var captured = bindsValue
+            && reads.Any(read => hir.ScopeAt(read.Node)?.Binders.Contains("value") ?? true);
+        return (param, reads.Select(read => read.Node.Syntax.Span.Start).ToHashSet(), captured);
     }
 
     public static ExtractOutcome ExtractFunction(

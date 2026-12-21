@@ -1201,9 +1201,9 @@ Rename refuses, with the offending name and location:
 | Built-in types and intrinsics | `TRULIC5001` |
 | Symbols defined outside the workspace root (stdlib, vendored libraries) | `TRULIC5002` |
 | `fulfills` spec IDs (owned by external systems) | `TRULIC5003` |
-| The new name collides with a visible declaration | `TRULIC5004` |
+| The new name collides with a visible declaration, or, for a transition's parameter, with a name that transition already binds or reads | `TRULIC5004` |
 | The new name violates Trulic naming conventions | `TRULIC5005` |
-| The symbol has more than one declaration with the same name (duplicate declarations, or same-named bindings in sibling scopes) | `TRULIC5010` |
+| The symbol has more than one declaration with the same name (duplicate declarations, or same-named bindings in sibling scopes), or is a union transition's parameter that a decorating clause reads for several overloads | `TRULIC5010` |
 
 ### Move
 
@@ -1213,7 +1213,7 @@ Comments travel by one rule. The declaration takes its doc comment, the comments
 
 ### Extract
 
-- **Extract type alias** — on a function `check` clause constraining a single parameter: the check becomes a named `type` alias (rewritten over `value`), the parameter is retyped, and every structurally identical check in the module is replaced the same way. The comments in the selected clause, before it on its first line and after it on its last line go to the alias. An identical clause that holds a comment stays as written.
+- **Extract type alias** — on a function `check` clause constraining a single parameter: the check becomes a named `type` alias, with each read of the parameter rewritten to `value`, and the parameter is retyped. Every other check in the module that reads the same once its parameter is written `value` is replaced the same way, and each parameter is retyped once. A check that reads its parameter where it binds `value` itself is refused (`TRULIC5009`), since the read would name that binding in the alias; such a check is never a match either. The comments in the selected clause, before it on its first line and after it on its last line go to the alias. An identical clause that holds a comment stays as written.
 - **Extract function** — on a selected expression: free variables become typed parameters and the new function's kind follows the selection's capability footprint (`contextual` carrying the capability when the selection touches one, `pure` otherwise).
 
 ### Convert `if`-reject to a precondition `check`
