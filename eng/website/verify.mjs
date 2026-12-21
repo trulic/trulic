@@ -17,8 +17,11 @@ function run(cwd, args, expected = 0) {
 
 export const version = run(root, ["--version"]);
 assert.match(version, /^\d+\.\d+\.\d+[-.\w]*$/);
-if (process.env.GITHUB_REF_TYPE === "tag") {
-  assert.equal("v" + version, process.env.GITHUB_REF_NAME, "The installed CLI must match the release tag");
+export const releaseTag = process.env.GITHUB_REF_TYPE === "tag"
+  ? process.env.GITHUB_REF_NAME
+  : process.env.TRULIC_SITE_TAG;
+if (releaseTag !== undefined) {
+  assert.equal("v" + version, releaseTag, "The installed CLI must match the release tag");
 }
 
 export function excerpt(file, start, end) {

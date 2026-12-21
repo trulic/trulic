@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishedDocs, root, read } from "./docs.mjs";
-import { version, boundaryRow, checkedDownload, declaration, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
+import { version, releaseTag, boundaryRow, checkedDownload, declaration, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
 
 const { modules, build } = JSON.parse(read("docs/generated/docs.json"));
 assert.equal(build.outcome, "passed");
@@ -107,8 +107,7 @@ function escape(value) {
 const slug = process.env.GITHUB_REPOSITORY || "trulic/trulic";
 const repo = "https://github.com/" + slug;
 const tag = "v" + version;
-const release = process.env.GITHUB_REF_TYPE === "tag";
-const ref = release ? tag : execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+const ref = releaseTag ?? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const run = process.env.GITHUB_RUN_ID;
 const fields = {
   version: tag, cli: escape(version), tree: escape(repo + "/tree/" + ref), source: escape(repo + "/blob/" + ref),
