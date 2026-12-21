@@ -121,7 +121,7 @@ public static partial class DocSystemBuilder
                         arrow.Rationale,
                         entry.Rationale,
                         Checks(scope, arrow.Checks, $"{anchorBase}/{CheckAnchor.TransitionScope(drawn, entry, arrow, source, to, entered)}", aliasName: null),
-                        arrow.Fulfills.ToList()));
+                        arrow.Fulfills.ToList()) { Emits = EventsOf(scope, arrow.Events) });
                 }
             }
         }
@@ -206,6 +206,19 @@ public static partial class DocSystemBuilder
         : fact.Binding is { } binding ? $"{fact.Name} {binding}"
         : fact.Name;
 
+    private static IReadOnlyList<DocArrowEvent> EventsOf(ModuleScope scope, IReadOnlyList<BoundExpr> values)
+    {
+        if (values.Count == 0) return [];
+        return [.. values.Select(value =>
+        {
+            var expression = scope.Disclose(value);
+            if (HirBinder.Unwrap(value).Type is not { } type) return new DocArrowEvent(expression, expression);
+            var name = TransitionFacts.KnownCaseOf(value, type);
+            var union = HirInferredTypes.Spell(type);
+            return new DocArrowEvent(name is null ? union : $"{union}.{name}", expression);
+        })];
+    }
+
     private static string ArrowText(ModuleScope scope, BoundTransitionArrow arrow, IReadOnlyList<string>? taken)
     {
         var listed = (taken ?? arrow.Sources)
@@ -221,7 +234,7 @@ public static partial class DocSystemBuilder
             ? scope.Disclose(written) + (updates is null ? "" : " " + updates)
             : updates ?? "unchanged";
         var guard = arrow.Guard is { } condition ? " when " + scope.Disclose(condition) : "";
-        return $"{source} => {target}{guard}";
+        return $"{source} => {target}{guard}" + string.Concat(EventsOf(scope, arrow.Events).Select(e => $" emits {e.Name}"));
     }
 
     private static List<DocCommand> RecordCommands(ModuleScope scope, BoundTransitions transitions, string anchorBase) =>
@@ -246,6 +259,7 @@ public static partial class DocSystemBuilder
                     ArrowText(scope, arrow, null))
                 {
                     Anchor = $"{anchor}/{index}",
+                    Emits = EventsOf(scope, arrow.Events),
                 });
             }
             return new DocCommand(
@@ -294,6 +308,7 @@ public static partial class DocSystemBuilder
                     Checks(scope, step.Checks, $"{anchorBase}/{step.CheckScope}", aliasName: null))
                 {
                     Route = $"{anchorBase}/{step.CheckScope}",
+                    Emits = EventsOf(scope, step.Events),
                 })],
                 cell.Otherwise,
                 cell.Uncertified))

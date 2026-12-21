@@ -488,6 +488,8 @@ internal sealed partial class TreeDocBuilder
         var with = node.ChildNodes(SyntaxKind.ArrowWithClause).LastOrDefault();
         if (withUpdates && with is not null && with.ChildNodes().Any())
             extras.Add(Doc.Concat(T("with "), WithUpdates(with)));
+        foreach (var emit in node.ChildNodes(SyntaxKind.EmitStatement))
+            extras.Add(Doc.Concat(T("emits "), Expr(emit.ChildNodes().Single())));
         if (node.ChildNode(SyntaxKind.FulfillsClause) is { } fulfills)
             extras.Add(FulfillsClause(fulfills));
         return extras;

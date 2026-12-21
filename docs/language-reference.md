@@ -770,10 +770,10 @@ pure CalculateDiscount(amount: Money): Money
 
 ### 2.2.5 What the Rendered Pages Add
 
-The **Event flow** page (`EVENT-FLOW.md` and the offline guide) lists each case of a union that a function emits or a machine takes as facts.
+The **Event flow** page (`EVENT-FLOW.md` and the offline guide) lists each case of a union that a function or command emits or a machine takes as facts.
 Follow the links from an event to its functions and machines, or from either declaration to the other.
 The table and diagram include callers (§7.4). A dotted arrow marks a possible case when the build knows only the union.
-“Host supplied” means a fact group takes the case and no function in the build emits it.
+“Host supplied” means a fact group takes the case and no function or command in the build emits it.
 The view names functions and machines in referenced projects. A name links to its declaration only when the build renders that page.
 The host decides which instances receive facts. A link does not establish that a call succeeded, an event reached a machine or its state changed.
 See [ADR-0088](adr/0088-event-links.md).
@@ -4083,7 +4083,7 @@ union DeletionStatus {
 
 **Key Semantics:**
 
-1. **One-line and block forms**: `Name(params): From => To` is one arrow, and the clauses (`when`, `because`, `check`, `with`, `fulfills`) follow on the next lines. `Name(params) { … }` holds several arrows. A transition with no parameters omits the parentheses: `Ship: Paid => Shipped`, never `Ship()`.
+1. **One-line and block forms**: `Name(params): From => To` is one arrow, and the clauses (`when`, `because`, `check`, `with`, `emits`, `fulfills`) follow on the next lines. `Name(params) { … }` holds several arrows. A transition with no parameters omits the parentheses: `Ship: Paid => Shipped`, never `Ship()`.
 2. **Source lists**: `[Draft, Submitted] => Paid` allows the arrow from each listed state.
 3. **`unchanged`**: `From => unchanged` accepts the command and keeps the state. On a field machine its `with { … }` updates still apply. The arrow adds no edge to the graph.
 4. **`init`**: the entry and creation rule. Declare it as a value (`init Draft`), or use it as the source of creation arrows (`Write: init => Draft`), never both in one block (`TRULIC2161`). A creation transition takes no state, so it lists no other source, and it has one arrow, `init => State`, or a guarded chain of them (see **Guarded arrows**); a creation chain that an unguarded arrow closes before its last arrow, so that the arrows after it are never taken, and `init => unchanged`, which keeps nothing, are `TRULIC2163`. Only a union can create its state from nothing; on a field machine the record is built by construction, so `init =>` is `TRULIC2163` there too. When a governed record declares `init State`, omitting the governed field in a record literal supplies `State`, an explicit `State` is accepted, and any other, null, or dynamic value is refused (`TRULIC2200`). When a governed record or standalone union declares no `init` (and no creation arrows on a union), direct public construction is refused (`TRULIC2201`). Direct construction of a non-initial state on a governed union is also `TRULIC2200`. `init` gives the diagram its start node and reachability its entry. Without `init`, a state is unreachable when it is neither a source nor a target of an arrow.
@@ -4132,18 +4132,18 @@ The language has no terminal-state syntax. A final state is one that an arrow or
 - **Direct State Writes** (`TRULIC2092`): a `with` update that assigns the governed state field outside the transitions block.
 - **Ungoverned State Fields** (`TRULIC2164`): a field holding a union with its own graph that no block governs; see item 12.
 
-**Documentation:** tooling emits a **Mermaid.js** flowchart beside the generated documentation: one node per state, a start node when the block has an entry, one labelled edge per arrow (a guarded arrow's label carries its guard, `Fail when attempts >= 3`), and a dashed red edge per `never` claim. The "Commands by state" table has one row per state and one column per command signature. An `init` row comes first when a command creates an instance. For overloads, the diagram and table show parameter types and mark creation with `init`. Each column cites only the examples for that signature and source state. Each cell says what the command does from that state: `→ Paid when amount >= 10` for an arrow, `keeps Open` for `=> unchanged`, the arrows of a guarded chain in order followed by `otherwise rejects E.Member`, `not allowed` where the command lists no arrow from the state, and `—` where the command takes no part in the row (a creation command on a state). A cell is marked `(uncertified)` when the solver could not state the guards of its chain (`TRULIC3006`). `docs.json` carries the same cells as `transitionCoverage`.
+**Documentation:** tooling emits a **Mermaid.js** flowchart beside the generated documentation: one node per state, a start node when the block has an entry, one labelled edge per arrow (a guarded arrow's label carries its guard, `Fail when attempts >= 3`), and a dashed red edge per `never` claim. The "Commands by state" table has one row per state and one column per command signature. An `init` row comes first when a command creates an instance. For overloads, the diagram and table show parameter types and mark creation with `init`. The cell and edge list the events of each successful arrow in order (§7.3). Each column cites only the examples for that signature and source state. Each cell says what the command does from that state: `→ Paid when amount >= 10` for an arrow, `keeps Open` for `=> unchanged`, the arrows of a guarded chain in order followed by `otherwise rejects E.Member`, `not allowed` where the command lists no arrow from the state, and `—` where the command takes no part in the row (a creation command on a state). A cell is marked `(uncertified)` when the solver could not state the guards of its chain (`TRULIC3006`). `docs.json` carries the same cells as `transitionCoverage`.
 
 **Generated host API:** a block generates a static class `<Type>Transitions` that holds, for each transition:
 
-- the entry, `Pay(state, params…)`, which returns the new state or the block's rejection (a creation transition takes no state);
-- `CanPay(state, params…)`, a `Boolean` that is true exactly when the entry succeeds for the same arguments, so a `check` that does not hold answers false as the entry does;
+- the entry, `Pay(state, params…)`, which returns the new state, with events if the command declares them (§7.3), or the block’s rejection. A creation transition takes no state;
+- `CanPay(state, params…)`, a Boolean that tests whether the command can succeed without constructing events;
 
 and, for the block as a whole:
 
 - `IsTerminal(state)`, true for the final states;
-- `Apply(state, command)`, which runs the transition the command names and returns what that entry returns, and a rejection that is `NotAllowed` for a creation command, which takes no state;
-- `Replay(commands)`, on a union block, and on a shape's or entity's block seeded by `init { … }`. With a declared `init State` (a union's) or a record seed, it applies the commands in order from the seed. Without one, the first command must be a creation one, which makes the first state, and the rest apply from there; a list that starts with any other command, or an empty list, is `NotAllowed` with no state. Either way it stops at the first rejection. A union block with neither has no `Replay` and no start node, and a field machine with only `init State` has none;
+- `Apply(state, command)`, which runs the named command. If any command emits, every success holds a `DomainOutcome<State>`, with an empty list for commands that emit nothing. A creation command gives `NotAllowed`;
+- `Replay(commands)`, on a union block, and on a shape's or entity's block seeded by `init { … }`. With a declared `init State` (a union's) or a record seed, it applies the commands in order from the seed. Without one, the first command must be a creation one, which makes the first state, and the rest apply from there; a list that starts with any other command, or an empty list, is `NotAllowed` with no state. It discards the events and returns the state or the first rejection. A union block with neither has no `Replay` and no start node, and a field machine with only `init State` has none;
 - `Initial`, the record a shape's or entity's `init { … }` seeds, so such a block's transition named `Initial` is `TRULIC2104`, as one named `Apply`, `Replay`, `IsTerminal` or `Command` is;
 - for each group of facts over `E`, `Apply(state, E)`, which takes one fact and returns the new state (or, when a fact's `check` rejects into `Err`, a `Result` whose error is `Err`), and `Replay(state, facts)` and, with a seed, `Replay(facts)`, which fold a sequence and stop at the first rejection.
 
@@ -9770,7 +9770,7 @@ verify "<label>" [ fulfills("<req>", ...) ] [ because "<reason>" ] forall (<bind
 - The optional `fulfills(...)` clause links the claim to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "verification"`, as a `verify` block's do.
 - `<op>` is one of `==`, `!=`, `<`, `<=`, `>`, `>=`. The ordering forms are also accepted in `verify` rows without `forall` (§6.1.1); a `forall` block additionally accepts `forall`-bound names in `<args>` so the same row is answered over a domain rather than a single tuple.
 - `never rejects` requires success on every admitted input. `rejects Fault.Negative` requires that rejection kind on every admitted input. A different kind or a success fails the assertion. Check a payload in a concrete example (§6.1.3).
-- The solver and the sampler refuse a `forall` row with `emits`. Use a concrete `verify` row to check events.
+- For functions, check events in concrete rows. The solver and the sampler refuse function claims with `emits`. Command claims follow §6.9.6.
 - Each label names one verification entry, so labels that name the same entry are an error, **`TRULIC2156`**. A label is unique within its declaration: a function (with or without `forall`), a type alias, or a shape's, entity's or union's transitions (its rows of facts among them). Labels that differ only where the entry name drops them also name the same entry: a `forall` entry turns every character that is not a letter or digit into `_` (`a-b` and `a b` are both `forall_F_a_b`), a `verify` entry drops punctuation (`a-b` and `ab` are both `F_ab`) and numbers the rows of a block with more than one row (`x` and `x Case1` share `F_x_Case1`), and the owner and label join with `_` (`c` on `A_b` and `b c` on `A` are both `A_b_c`). The message names both labels. The same label on two declarations is fine when the entries differ.
 
 ### 6.9.2 Discharge
@@ -9978,9 +9978,10 @@ A `transitions` block (§3.6.1) may hold `verify … forall` blocks beside its `
 - **Bindings.** A binding that writes no type takes the type of the transition's parameter of its name; a binding named `state` takes the host's type, the union for a union's block and the record for a shape's or an entity's. Any other binding writes its type. A row may name a union's variants bare where a value of that union goes, as a `verify` row of the block does.
 - **What is claimed.** A value assertion checks the result when the transition succeeds. The first arrow whose guard holds supplies the target. For a record the result includes the governed field and the arrow’s `with` updates. `unchanged` keeps the state. An `is { … }` row reads the record’s fields.
 - **Rejections.** `never rejects` requires the transition to succeed. `rejects NotAllowed` checks a refusal. A named error checks the rejection from the selected arrow or the `otherwise` clause. A defect in a guard, a check or a rejection payload can still fail the claim.
+- **Events.** A success assertion can add `emits [...]` (§7.3). Z3 compares the selected arrow’s list in order, including case identity and each payload field. The sampler checks a payload form outside the solver’s range or a command that a shape takes from its union. If the sampler cannot draw the inputs, the report gives the reason.
 - **Inputs from the block's rows.** Before it draws, the sampler tries the arguments of each `verify` row of the block that calls the same transition (§6.10). A binding that the claim passes directly as a parameter takes the row's argument for that parameter, and a `state` binding takes the row's state. The claim keeps its other inputs, its filter and its expected result, and the row's expected result gives no verdict. A row with a named argument, or one that selects another overload, supplies no input. The row `Retry(Failed, 2, "x") == DeletionCandidate` supplies `attempts = 2` to `forall (attempts) { Retry(Failed, attempts, "x") == … }`, so a claim that expects `Failed` at 2 fails there. An input that the transition rejects supplies no sample for a value assertion. A rejection assertion checks that outcome.
 - **Discharge and report.** The claim is answered as a function's is (§6.9.2), with the same badges, cache and evidence. It is reported under its host and its label (`forall_DeletionStatus_three_attempts_need_a_person`), and its label must be unique among the block's labels (`TRULIC2156`). A row compared with a payload-free state, `== Paid` or `is Paid`, is that state's recogniser over the result, also where another state of the union carries a payload: every value of a payload-free variant is that value (§3.7.5). The sampler draws no union, so a claim Z3 refuses over a union `state` is refused at that binding (**TRULIC3008**); a claim whose bindings it draws, such as `forall (amount)` over `Pay(Submitted, amount) == Paid`, is sampled, with the state and the payload-free states the rows name read as values.
-- **What the tier refuses.** A transition of a block that uses capabilities, a `with` on a union's block, and a row with a named argument are not encoded: the claim is `refused` with the reason, never proven. An arrow into a state with a payload (`=> Hold(until)`, or the record form `=> Checking { Rid: rid, Nights: n }`) builds the claim's function, and Z3 builds the case the arrow enters and compares it field by field: a true claim is proven and a false one is `failed` with the counter-example. An arrow from a state with a payload (`Hold => Free`, a row `Leave(Hold(n)) == Free`) tests the state's case, as a `match` arm naming the case does, and the sampler reads that arm too. A `String` literal in a row is a value this tier cannot state (ADR-0028), so a claim that writes one is `refused` with that reason when the sampler cannot draw its inputs either. A transition a shape takes from the union it decorates (§3.6.1) is not encoded either: the shape's entry runs the union's guards and checks through the union's entry, which this tier does not read on the shape, so a claim about it is `refused` with that reason. The later route is to compose the union's claim function for that transition with the shape's own clauses.
+- **What the tier refuses.** A transition of a block that uses capabilities, a `with` on a union's block, and a row with a named argument are not encoded: the claim is `refused` with the reason, never proven. An arrow into a state with a payload (`=> Hold(until)`, or the record form `=> Checking { Rid: rid, Nights: n }`) builds the claim's function, and Z3 builds the case the arrow enters and compares it field by field: a true claim is proven and a false one is `failed` with the counter-example. An arrow from a state with a payload (`Hold => Free`, a row `Leave(Hold(n)) == Free`) tests the state's case, as a `match` arm naming the case does, and the sampler reads that arm too. A `String` literal in a row is a value this tier cannot state (ADR-0028), so a claim that writes one is `refused` with that reason when the sampler cannot draw its inputs either. Z3 also declines a transition a shape takes from the union it decorates (§3.6.1). For a state claim without events, the shape's entry runs the union's guards and checks through the union's entry, which this tier does not read on the shape, so a claim about it is `refused` with that reason.
 
 ### 6.9.7 The run checks Z3's answer
 
@@ -10133,6 +10134,8 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 Verification has two instruments beside the contract obligations: the [outcome obligation](#outcome-owners-and-entry-domains) and **mutation analysis**. Mutation analysis measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. The mutation step of `trulic compile` derives **variants** of every executable declaration (one deliberate edit each: relational/arithmetic/boolean operator swaps, with an `Integer` `*` swapped to `+` because `/` would change its type, one operand removed from a `check` connective, a sole check predicate replaced by `true`, negation removal (`!x` and `-x` to `x`; a negative literal is not edited), rounding-mode flips, rounding precision steps (`to N` to `to N-1` and `to N+1`, `by inc` to a tenth and ten times), rejection-kind substitution, variant steps and Boolean literal flips in a decision-table cell, a match arm result or any other value position, guard deletion (an `if` without `else`, or a match arm's `when` guard), the negated condition of an `if` with an `else` whose condition holds no comparison, connective or negation, transposition of two adjacent same-typed arguments at a call or parameters in a body, a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal, or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`). A variant step takes the next declared variant whose payload has the same shape, and a transposition the declaration reads symmetrically (`a + b`) is not derived. The step judges each variant against its **oracle**: the verify rows entitled to judge it. An edit the type system rejects, such as Integer-only `+` replaced by `/` at an Integer return slot, leaves the denominator as distinguished by analysis. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
 
 The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
+
+**Events.** The mutation step removes one command `emits` clause or function `emit` statement. It also exchanges two adjacent events whose expressions differ. A survivor identifies the event or pair that the examples and claims did not distinguish.
 
 **Decision boundaries.** Mutation analysis exchanges `<` with `<=` and `>` with `>=` in both `match` arms and table cells.
 An example at the threshold can distinguish an edit that examples on either side miss.
@@ -10293,13 +10296,49 @@ The emitted event stream is the **write-side output** of the domain — hosts co
 
 ## 7.3 Transitions and Events
 
-A transition does not emit. An arrow takes no `emit` statement and no
-`emits` clause: an `emits` after an arrow is a parse error (TRULIC1001). An
-arrow's `with` update, its `check` and its target payload lower as values
-with no intent list, so a call there to a function that emits is
-**TRULIC2141** at the call (§4.3), whichever spelling the function's `emit`
-uses. A function emits the events of a change,
-and a read model folds them as facts (§3.6.1).
+A command arrow can return events with its new state. Write one `emits`
+clause per event after the checks and field updates, before `fulfills`.
+
+```trulic emit
+module Docs.CommandEvents
+
+union Notice { Added(Amount: Integer), Closed }
+union Account {
+  Open, Shut
+  transitions {
+    init Open
+    Settle(amount: Integer): Open => Shut
+      emits Notice.Added(amount)
+      emits Notice.Closed
+
+    verify "settlement" {
+      Settle(Open, 10) == Shut emits [Notice.Added(10), Notice.Closed]
+    }
+  }
+}
+```
+
+Only the selected arrow emits. Each value must belong to a union
+(`TRULIC2189`). It can read the previous state, parameters, source bindings
+and capabilities. To include a new field value, write the calculation in
+the event as well. A call to an emitting function anywhere in the arrow,
+including the payload, is `TRULIC2141`.
+
+Creation commands, whole-record commands and arrows to `unchanged` can
+emit. A shape that decorates a union can add clauses under the command name.
+Each successful arrow then returns the union's events followed by the
+shape's events. Order and duplicates matter. Any rejection, including
+`NotAllowed` or `otherwise rejects`, discards the entire list (§7.2.1).
+A fact arrow cannot declare events.
+
+The first `emits` on any arrow changes that command's success value to
+`DomainOutcome<State>` inside the result. Its other arrows return an empty
+list. The host stores the state and outgoing events together. To rebuild
+only the state, use `Replay` (§3.6.1).
+
+A successful row can check the exact list with `emits [...]`, including
+`emits []` for no events. Omit the list to check only the state. See §6.9.6
+for universal claims and §7.5 for payload assertions.
 
 ## 7.4 Automatic Propagation
 
@@ -10361,7 +10400,7 @@ expression edges inside a rejection expression retain the same restrictions.
 
 ## 7.5 Verification Syntax
 
-Function `verify` blocks use the `emits` operator to assert on these side-outputs.
+Function and command `verify` blocks use the `emits` operator to assert on these side-outputs.
 
 **Event Matching Strategies:**
 
@@ -10423,10 +10462,10 @@ verify "Order Submission" {
   The value written alone (`emits [1]` over `union Ev(Integer)`) is a value of its
   type, which takes no union, and is **TRULIC2189**, naming the union to write it
   through
-- **Events Only**: an event union is a union some function `emit`s. An `emits`
+- **Events Only**: an event union is a union a function or command emits. An `emits`
   value that is no case of an event union is **TRULIC2189** at the value: a literal,
   a record, a type case's value written alone, a `?:` or a `match`, an error's
-  case, or a case of a union no function emits. A call of a
+  case, or a case of a union no function or command emits. A call of a
   function gives the run nothing to compare, so its row is unverified with that
   reason, and the unverified row fails the build (§6.12)
 - **Partial Matching**: Omit properties you don't need to verify. An expectation

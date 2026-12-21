@@ -79,6 +79,9 @@ internal sealed class DocRedaction
         {
             foreach (var update in arrow.Updates)
                 ProtectWrite(update);
+            foreach (var value in arrow.Events)
+                if (ReadsHidden(module, value, parameters))
+                    Fields.HideValue(value);
             if (arrow.Guard is { } guard && ReadsHidden(module, guard, parameters))
                 Fields.HideValue(guard);
             foreach (var check in arrow.Checks)
@@ -173,6 +176,21 @@ internal sealed class DocRedaction
         }
         if (!block.Decorating && block.Entries[index].OtherwiseRejects is { } otherwise)
             ProtectRejections([row], [otherwise], Results.FlowOf(module, parameters, record, arguments, carried));
+        void ProtectEvents(BoundTransitionArrow arrow, Func<BoundExpr, bool> flows)
+        {
+            foreach (var value in arrow.Events)
+            {
+                var payload = new WrittenResult(Fields.HideValue);
+                payload.Add(value, flows);
+                payload.Protect(value);
+                foreach (var expected in row.Expectation.Emits ?? [])
+                    payload.Protect(expected);
+            }
+        }
+        if (block.Decorating && block.Lent[index].UnionEmits && record is not null
+            && module.GovernedUnion(record)?.Transitions is { } union)
+            foreach (var inherited in union.Entries[block.Lent[index].LentFrom].Arrows)
+                ProtectEvents(inherited, Results.FlowOf(module, parameters, record, arguments, carried, inherited));
         if (arrows.Length == 0 && carried is not null)
             output.Include(carried.Fields, carried.Whole);
         foreach (var arrow in arrows)
@@ -180,6 +198,7 @@ internal sealed class DocRedaction
             output.Retain(carried, arrow, block.TargetField);
             var flows = Results.FlowOf(module, parameters, record, arguments, carried, arrow);
             ProtectRejections([row], arrow.Checks.Select(check => check.Rejects), flows);
+            ProtectEvents(arrow, flows);
             foreach (var update in arrow.Updates)
                 output.AddWrite(update, flows);
             if (arrow.Target is { } target)

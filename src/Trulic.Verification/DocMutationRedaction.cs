@@ -236,6 +236,8 @@ internal sealed class DocMutationRedaction
         MutationOp.ParameterTransposition => Policy.EditOperator.ParameterTransposition,
         MutationOp.RoundingDigitStep => Policy.EditOperator.RoundingDigitStep,
         MutationOp.VariantValueStep => Policy.EditOperator.VariantValueStep,
+        MutationOp.EventDeletion => Policy.EditOperator.EventDeletion,
+        MutationOp.EventReorder => Policy.EditOperator.EventReorder,
         MutationOp.GuardDeletion => Policy.EditOperator.GuardDeletion,
         MutationOp.CheckOperandDrop => Policy.EditOperator.CheckOperandDrop,
         MutationOp.ConditionNegation => Policy.EditOperator.ConditionNegation,

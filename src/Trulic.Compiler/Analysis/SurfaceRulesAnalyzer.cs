@@ -412,6 +412,7 @@ internal static class SurfaceRulesAnalyzer
             FlagIt(arrow.Inherited ? null : arrow.Target, false, diagnostics);
             FlagIt(arrow.Guard, false, diagnostics);
             foreach (var chk in arrow.Checks) { FlagIt(chk.Condition, false, diagnostics); FlagIt(chk.Rejects, false, diagnostics); }
+            foreach (var value in arrow.Events) FlagIt(value, false, diagnostics);
             foreach (var upd in arrow.Updates) FlagIt(upd, false, diagnostics);
         }
 
@@ -656,6 +657,7 @@ internal static class SurfaceRulesAnalyzer
             if (arrow.Guard is { } guard) yield return guard;
             if (!arrow.Inherited && arrow.Target is { } target) yield return target;
             foreach (var chk in arrow.Checks) { yield return chk.Condition; yield return chk.Rejects; }
+            foreach (var value in arrow.Events) yield return value;
             foreach (var upd in arrow.Updates) yield return upd;
         }
 
@@ -897,24 +899,28 @@ internal static class SurfaceRulesAnalyzer
         BoundModule hir, HashSet<string> eventUnions, bool eventUnionsKnown)
     {
         var analysis = hir.Analysis;
-        foreach (var fn in hir.DeclarationsOf<BoundFunctionDecl>())
-        {
-            if (fn.Body is not { } body) continue;
-            foreach (var emit in HirWalk.EvaluatedDescendantsAndSelf(body).OfType<BoundEmit>())
+        var functions = hir.DeclarationsOf<BoundFunctionDecl>().Where(fn => fn.Body is not null)
+            .SelectMany(fn => HirWalk.EvaluatedDescendantsAndSelf(fn.Body!).OfType<BoundEmit>().Select(e => e.Event));
+        var events = hir.Declarations.SelectMany(declaration => declaration switch
             {
-                var value = HirBinder.Unwrap(emit.Event);
-                if (value.Type is not { } type || EmittedUnion(type, analysis) is not null)
-                    continue;
-                var msg = ErrorOf(type, analysis) is { } err
-                    ? $"`emit` takes an event, and {Spelled(value)} is a case of the error `{err}`: an error is rejected, never emitted"
-                    : $"`emit` takes an event, and {Spelled(value)} is a value of `{HirInferredTypes.Spell(type)}`: "
-                      + (WriteThroughUnion(type, analysis, hir.Name, _ => true) ?? "an event is a case of a union");
-                yield return new Diagnostic(DiagnosticCodes.NotAnEvent, msg, DiagnosticSeverity.Error, value.Location);
-            }
+                BoundRecordDecl r => r.Transitions?.Entries ?? [],
+                BoundUnionDecl u => u.Transitions?.Entries ?? [],
+                _ => ImmutableArray<BoundTransitionEntry>.Empty,
+            })
+            .SelectMany(entry => entry.Arrows.SelectMany(a => a.Events).Concat(entry.Clauses?.Events ?? []));
+        foreach (var emitted in functions.Concat(events))
+        {
+            var value = HirBinder.Unwrap(emitted);
+            if (value.Type is not { } type || EmittedUnion(type, analysis) is not null)
+                continue;
+            var msg = ErrorOf(type, analysis) is { } err
+                ? $"`emit` takes an event, and {Spelled(value)} is a case of the error `{err}`: an error is rejected, never emitted"
+                : $"`emit` takes an event, and {Spelled(value)} is a value of `{HirInferredTypes.Spell(type)}`: "
+                  + (WriteThroughUnion(type, analysis, hir.Name, _ => true) ?? "an event is a case of a union");
+            yield return new Diagnostic(DiagnosticCodes.NotAnEvent, msg, DiagnosticSeverity.Error, value.Location);
         }
 
-        foreach (var rawValue in hir.DeclarationsOf<BoundFunctionDecl>()
-                     .SelectMany(fn => fn.Verify.SelectMany(b => b.Rows).Concat(fn.Forall.SelectMany(b => b.Rows)))
+        foreach (var rawValue in hir.Declarations.SelectMany(d => d.VerificationRows())
                      .SelectMany(row => row.Expectation.Emits ?? ImmutableArray<BoundExpr>.Empty))
         {
             var value = HirBinder.Unwrap(rawValue);
@@ -926,10 +932,10 @@ internal static class SurfaceRulesAnalyzer
             else if (EmittedUnion(type, analysis) is not { } union)
                 msg = $"{spelled} is a value of `{HirInferredTypes.Spell(type)}`, not an event: "
                     + (WriteThroughUnion(type, analysis, hir.Name, h => eventUnions.Contains(IntentInferrer.QualifiedName(h)))
-                       ?? "an event is a case of a union that a function emits");
+                       ?? "an event is a case of a union that a function or command emits");
             else if (!eventUnions.Contains(IntentInferrer.QualifiedName(union)))
                 msg = eventUnionsKnown
-                    ? $"{spelled} names a case of `{union.Name}`, which no function emits, so no event can match it"
+                    ? $"{spelled} names a case of `{union.Name}`, which no function or command emits, so no event can match it"
                       + (WriteThroughUnion(type, analysis, hir.Name, h => eventUnions.Contains(IntentInferrer.QualifiedName(h))) is { } hint ? $": {hint}" : "")
                     : null;
             else if (value is BoundCall { Target: BoundDeclarationSymbol fnDecl }

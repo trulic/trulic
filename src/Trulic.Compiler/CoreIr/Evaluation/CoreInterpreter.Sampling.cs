@@ -133,7 +133,7 @@ internal sealed partial class CoreInterpreter
         var expectation = row.Expectation;
         if (expectation.Law is { } law)
             return AsBool(Eval(law, frame), law) ? CoreForallRowOutcome.Held : CoreForallRowOutcome.Failed;
-        if (expectation.Emits is not null)
+        if (expectation.Emits is not null && scope.Function.Declared.CommandEvents.IsEmpty)
             throw Refuse(row, "a forall row that expects events");
         var function = scope.Function;
         var ctx = VerificationContext.Current ?? throw Refuse(row, "a sample outside a run");
@@ -168,8 +168,6 @@ internal sealed partial class CoreInterpreter
             }
             if (written.NeverRejects) return CoreForallRowOutcome.Held;
             if (written.Rejects is not null) return CoreForallRowOutcome.Failed;
-            if (function.Emits)
-                result = OutcomeOf(result).Result;
 
             var verdict = new RowVerdict();
             var subjectType = function.Declared.Synthesized
@@ -177,6 +175,18 @@ internal sealed partial class CoreInterpreter
                 : function.Module.Core.Source.SuccessTypeOf(function.Declared);
             // The emitted body returns its value converted to the declared type, as C# widens a Decimal it returns
             // as a Rational.
+            if (expectation.Emits is { } events)
+            {
+                EmitsCheck(verdict, () => result, written, expectation, events, subjectType, false, function.Module, frame);
+                return verdict.Held switch
+                {
+                    true => CoreForallRowOutcome.Held,
+                    false => CoreForallRowOutcome.Failed,
+                    null => throw Refuse(row, "a command event that the sampler cannot compare"),
+                };
+            }
+            if (function.Emits)
+                result = OutcomeOf(result).Result;
             result = SettleTo(result, subjectType, function.Module);
             if (expectation.Value is { } expected)
                 Comparison(verdict, expected, written.Equality is not null, subjectType, expectation.Comparison, result, frame);

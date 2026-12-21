@@ -244,6 +244,10 @@ public sealed class TransitionArrowSyntax : SyntaxView
     public IReadOnlyList<FieldAssignmentSyntax> WithUpdates =>
         _withUpdates ??= With is { } with ? ChildrenOf<FieldAssignmentSyntax>(with, SyntaxKind.FieldAssignment) : [];
 
+    private IReadOnlyList<SyntaxView>? _events;
+    public IReadOnlyList<SyntaxView> Events => _events ??=
+        [.. Children<EmitStatementSyntax>(SyntaxKind.EmitStatement).Select(e => e.Event).OfType<SyntaxView>()];
+
     public bool WithTrailingComma => With is { } with && TrailingCommaBefore(with, TokenKind.RBrace);
 
     public bool EmptyWith => With is { } with && with.ChildNode(SyntaxKind.FieldAssignment) is null;

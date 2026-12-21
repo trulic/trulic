@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.68";
+    public const string ArtifactVersion = "0.69";
 
     [DocOptional]
     [Description("Cases of unions that functions emit or machines take as facts. Sorted by declaring module, union and case.")]

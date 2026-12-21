@@ -1,5 +1,5 @@
 {
-  "version": "0.68",
+  "version": "0.69",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 913,
@@ -12,10 +12,10 @@
       "none": 2
     },
     "mutation": {
-      "variants": 1042,
+      "variants": 1043,
       "byRow": 956,
       "byDefect": 7,
-      "byAnalysis": 46,
+      "byAnalysis": 47,
       "byProof": 0,
       "equivalentZ3": 22,
       "equivalentExhaustive": 11,
@@ -13952,7 +13952,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-          "line": 62,
+          "line": 64,
           "column": 10,
           "kind": "Table",
           "ordinal": 0
@@ -13971,7 +13971,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-          "line": 62,
+          "line": 64,
           "column": 10,
           "kind": "Table",
           "ordinal": 1
@@ -13990,7 +13990,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-          "line": 62,
+          "line": 64,
           "column": 10,
           "kind": "Table",
           "ordinal": 2
@@ -14009,7 +14009,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-          "line": 62,
+          "line": 64,
           "column": 10,
           "kind": "Table",
           "ordinal": 3
@@ -14028,7 +14028,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-          "line": 62,
+          "line": 64,
           "column": 10,
           "kind": "Table",
           "ordinal": 4
@@ -14038,7 +14038,7 @@
         "references": [
           {
             "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-            "entry": "TextOf_Text_per_operator_Case15",
+            "entry": "TextOf_Text_per_operator_Case17",
             "kind": "row"
           }
         ],
@@ -14047,7 +14047,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-          "line": 62,
+          "line": 64,
           "column": 10,
           "kind": "Table",
           "ordinal": 5
@@ -14057,7 +14057,7 @@
         "references": [
           {
             "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-            "entry": "TextOf_Text_per_operator_Case16",
+            "entry": "TextOf_Text_per_operator_Case18",
             "kind": "row"
           }
         ],
@@ -14066,29 +14066,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-          "line": 62,
+          "line": 64,
           "column": 10,
           "kind": "Table",
           "ordinal": 6
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-            "entry": "TextOf_Text_per_operator_Case19",
-            "kind": "row"
-          }
-        ],
-        "obligation": "ByExample"
-      },
-      {
-        "id": {
-          "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-          "line": 62,
-          "column": 10,
-          "kind": "Table",
-          "ordinal": 7
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -14104,7 +14085,26 @@
       {
         "id": {
           "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-          "line": 62,
+          "line": 64,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 7
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case23",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+          "line": 64,
           "column": 10,
           "kind": "Table",
           "ordinal": 8
@@ -14139,17 +14139,27 @@
           },
           {
             "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-            "entry": "TextOf_Text_per_operator_Case17",
+            "entry": "TextOf_Text_per_operator_Case15",
             "kind": "row"
           },
           {
             "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-            "entry": "TextOf_Text_per_operator_Case18",
+            "entry": "TextOf_Text_per_operator_Case16",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case19",
             "kind": "row"
           },
           {
             "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
             "entry": "TextOf_Text_per_operator_Case20",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case22",
             "kind": "row"
           },
           {
@@ -14183,7 +14193,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-          "line": 103,
+          "line": 107,
           "column": 10,
           "kind": "Table",
           "ordinal": 0
@@ -14202,7 +14212,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-          "line": 103,
+          "line": 107,
           "column": 10,
           "kind": "Table",
           "ordinal": 1
@@ -41949,7 +41959,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 21,
+        "oracleRows": 23,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -41977,7 +41987,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 21,
+        "oracleRows": 23,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -42005,7 +42015,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 21,
+        "oracleRows": 23,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -42033,7 +42043,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 21,
+        "oracleRows": 23,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -42061,7 +42071,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 21,
+        "oracleRows": 23,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -42069,7 +42079,7 @@
         "caughtBy": [
           {
             "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-            "entry": "TextOf_Text_per_operator_Case15",
+            "entry": "TextOf_Text_per_operator_Case17",
             "kind": "row"
           }
         ]
@@ -42089,7 +42099,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 21,
+        "oracleRows": 23,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -42097,7 +42107,7 @@
         "caughtBy": [
           {
             "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-            "entry": "TextOf_Text_per_operator_Case16",
+            "entry": "TextOf_Text_per_operator_Case18",
             "kind": "row"
           }
         ]
@@ -42117,7 +42127,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 21,
+        "oracleRows": 23,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -42125,7 +42135,7 @@
         "caughtBy": [
           {
             "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-            "entry": "TextOf_Text_per_operator_Case19",
+            "entry": "TextOf_Text_per_operator_Case21",
             "kind": "row"
           }
         ]
@@ -42145,7 +42155,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 21,
+        "oracleRows": 23,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -42153,7 +42163,7 @@
         "caughtBy": [
           {
             "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-            "entry": "TextOf_Text_per_operator_Case21",
+            "entry": "TextOf_Text_per_operator_Case23",
             "kind": "row"
           }
         ]
@@ -42173,9 +42183,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 21,
+        "oracleRows": 23,
         "disqualifiedRows": 0,
-        "executedRows": 13,
+        "executedRows": 15,
         "siteReached": true,
         "inDenominator": true,
         "caughtBy": [
@@ -42206,17 +42216,27 @@
           },
           {
             "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-            "entry": "TextOf_Text_per_operator_Case17",
+            "entry": "TextOf_Text_per_operator_Case15",
             "kind": "row"
           },
           {
             "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-            "entry": "TextOf_Text_per_operator_Case18",
+            "entry": "TextOf_Text_per_operator_Case16",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case19",
             "kind": "row"
           },
           {
             "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
             "entry": "TextOf_Text_per_operator_Case20",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case22",
             "kind": "row"
           },
           {
@@ -55301,6 +55321,27 @@
             "kind": "row"
           }
         ]
+      },
+      {
+        "subject": "Examples.EventsAndProjections.SubmitOrder",
+        "owners": [
+          "Examples.EventsAndProjections.SubmitOrder"
+        ],
+        "op": "EventDeletion",
+        "edit": "OrderEvent.OrderSubmitted { OrderId: order.Id, CustomerId: order.CustomerId, At: Moment } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByAnalysis",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 2,
+        "disqualifiedRows": 0,
+        "executedRows": 0,
+        "siteReached": false,
+        "inDenominator": false
       },
       {
         "subject": "Examples.EventsAndProjections.SubmitOrder",
@@ -222739,7 +222780,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-              "line": 62,
+              "line": 64,
               "column": 10,
               "kind": "Table",
               "ordinal": 0
@@ -222758,7 +222799,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-              "line": 62,
+              "line": 64,
               "column": 10,
               "kind": "Table",
               "ordinal": 1
@@ -222777,7 +222818,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-              "line": 62,
+              "line": 64,
               "column": 10,
               "kind": "Table",
               "ordinal": 2
@@ -222796,7 +222837,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-              "line": 62,
+              "line": 64,
               "column": 10,
               "kind": "Table",
               "ordinal": 3
@@ -222815,7 +222856,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-              "line": 62,
+              "line": 64,
               "column": 10,
               "kind": "Table",
               "ordinal": 4
@@ -222825,7 +222866,7 @@
             "references": [
               {
                 "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                "entry": "TextOf_Text_per_operator_Case15",
+                "entry": "TextOf_Text_per_operator_Case17",
                 "kind": "row"
               }
             ],
@@ -222834,7 +222875,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-              "line": 62,
+              "line": 64,
               "column": 10,
               "kind": "Table",
               "ordinal": 5
@@ -222844,7 +222885,7 @@
             "references": [
               {
                 "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                "entry": "TextOf_Text_per_operator_Case16",
+                "entry": "TextOf_Text_per_operator_Case18",
                 "kind": "row"
               }
             ],
@@ -222853,29 +222894,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-              "line": 62,
+              "line": 64,
               "column": 10,
               "kind": "Table",
               "ordinal": 6
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                "entry": "TextOf_Text_per_operator_Case19",
-                "kind": "row"
-              }
-            ],
-            "obligation": "ByExample"
-          },
-          {
-            "id": {
-              "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-              "line": 62,
-              "column": 10,
-              "kind": "Table",
-              "ordinal": 7
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -222891,7 +222913,26 @@
           {
             "id": {
               "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-              "line": 62,
+              "line": 64,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 7
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case23",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+              "line": 64,
               "column": 10,
               "kind": "Table",
               "ordinal": 8
@@ -222926,17 +222967,27 @@
               },
               {
                 "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                "entry": "TextOf_Text_per_operator_Case17",
+                "entry": "TextOf_Text_per_operator_Case15",
                 "kind": "row"
               },
               {
                 "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                "entry": "TextOf_Text_per_operator_Case18",
+                "entry": "TextOf_Text_per_operator_Case16",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case19",
                 "kind": "row"
               },
               {
                 "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
                 "entry": "TextOf_Text_per_operator_Case20",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case22",
                 "kind": "row"
               },
               {
@@ -222970,7 +223021,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-              "line": 103,
+              "line": 107,
               "column": 10,
               "kind": "Table",
               "ordinal": 0
@@ -222989,7 +223040,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-              "line": 103,
+              "line": 107,
               "column": 10,
               "kind": "Table",
               "ordinal": 1
@@ -223118,7 +223169,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 21,
+            "oracleRows": 23,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -223146,7 +223197,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 21,
+            "oracleRows": 23,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -223174,7 +223225,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 21,
+            "oracleRows": 23,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -223202,7 +223253,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 21,
+            "oracleRows": 23,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -223230,7 +223281,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 21,
+            "oracleRows": 23,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -223238,7 +223289,7 @@
             "caughtBy": [
               {
                 "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                "entry": "TextOf_Text_per_operator_Case15",
+                "entry": "TextOf_Text_per_operator_Case17",
                 "kind": "row"
               }
             ]
@@ -223258,7 +223309,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 21,
+            "oracleRows": 23,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -223266,7 +223317,7 @@
             "caughtBy": [
               {
                 "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                "entry": "TextOf_Text_per_operator_Case16",
+                "entry": "TextOf_Text_per_operator_Case18",
                 "kind": "row"
               }
             ]
@@ -223286,7 +223337,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 21,
+            "oracleRows": 23,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -223294,7 +223345,7 @@
             "caughtBy": [
               {
                 "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                "entry": "TextOf_Text_per_operator_Case19",
+                "entry": "TextOf_Text_per_operator_Case21",
                 "kind": "row"
               }
             ]
@@ -223314,7 +223365,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 21,
+            "oracleRows": 23,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -223322,7 +223373,7 @@
             "caughtBy": [
               {
                 "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                "entry": "TextOf_Text_per_operator_Case21",
+                "entry": "TextOf_Text_per_operator_Case23",
                 "kind": "row"
               }
             ]
@@ -223342,9 +223393,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 21,
+            "oracleRows": 23,
             "disqualifiedRows": 0,
-            "executedRows": 13,
+            "executedRows": 15,
             "siteReached": true,
             "inDenominator": true,
             "caughtBy": [
@@ -223375,17 +223426,27 @@
               },
               {
                 "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                "entry": "TextOf_Text_per_operator_Case17",
+                "entry": "TextOf_Text_per_operator_Case15",
                 "kind": "row"
               },
               {
                 "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                "entry": "TextOf_Text_per_operator_Case18",
+                "entry": "TextOf_Text_per_operator_Case16",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case19",
                 "kind": "row"
               },
               {
                 "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
                 "entry": "TextOf_Text_per_operator_Case20",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case22",
                 "kind": "row"
               },
               {
@@ -223449,7 +223510,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -223468,7 +223529,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -223487,7 +223548,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 2
@@ -223506,7 +223567,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 3
@@ -223525,7 +223586,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 4
@@ -223535,7 +223596,7 @@
                 "references": [
                   {
                     "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                    "entry": "TextOf_Text_per_operator_Case15",
+                    "entry": "TextOf_Text_per_operator_Case17",
                     "kind": "row"
                   }
                 ],
@@ -223544,7 +223605,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 5
@@ -223554,7 +223615,7 @@
                 "references": [
                   {
                     "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                    "entry": "TextOf_Text_per_operator_Case16",
+                    "entry": "TextOf_Text_per_operator_Case18",
                     "kind": "row"
                   }
                 ],
@@ -223563,29 +223624,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 6
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                    "entry": "TextOf_Text_per_operator_Case19",
-                    "kind": "row"
-                  }
-                ],
-                "obligation": "ByExample"
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
-                  "column": 10,
-                  "kind": "Table",
-                  "ordinal": 7
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -223601,7 +223643,26 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 7
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case23",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 8
@@ -223636,17 +223697,27 @@
                   },
                   {
                     "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                    "entry": "TextOf_Text_per_operator_Case17",
+                    "entry": "TextOf_Text_per_operator_Case15",
                     "kind": "row"
                   },
                   {
                     "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                    "entry": "TextOf_Text_per_operator_Case18",
+                    "entry": "TextOf_Text_per_operator_Case16",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case19",
                     "kind": "row"
                   },
                   {
                     "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
                     "entry": "TextOf_Text_per_operator_Case20",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case22",
                     "kind": "row"
                   },
                   {
@@ -223694,7 +223765,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 21,
+                "oracleRows": 23,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -223722,7 +223793,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 21,
+                "oracleRows": 23,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -223750,7 +223821,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 21,
+                "oracleRows": 23,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -223778,7 +223849,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 21,
+                "oracleRows": 23,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -223806,7 +223877,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 21,
+                "oracleRows": 23,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -223814,7 +223885,7 @@
                 "caughtBy": [
                   {
                     "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                    "entry": "TextOf_Text_per_operator_Case15",
+                    "entry": "TextOf_Text_per_operator_Case17",
                     "kind": "row"
                   }
                 ]
@@ -223834,7 +223905,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 21,
+                "oracleRows": 23,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -223842,7 +223913,7 @@
                 "caughtBy": [
                   {
                     "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                    "entry": "TextOf_Text_per_operator_Case16",
+                    "entry": "TextOf_Text_per_operator_Case18",
                     "kind": "row"
                   }
                 ]
@@ -223862,7 +223933,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 21,
+                "oracleRows": 23,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -223870,7 +223941,7 @@
                 "caughtBy": [
                   {
                     "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                    "entry": "TextOf_Text_per_operator_Case19",
+                    "entry": "TextOf_Text_per_operator_Case21",
                     "kind": "row"
                   }
                 ]
@@ -223890,7 +223961,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 21,
+                "oracleRows": 23,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -223898,7 +223969,7 @@
                 "caughtBy": [
                   {
                     "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                    "entry": "TextOf_Text_per_operator_Case21",
+                    "entry": "TextOf_Text_per_operator_Case23",
                     "kind": "row"
                   }
                 ]
@@ -223918,9 +223989,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 21,
+                "oracleRows": 23,
                 "disqualifiedRows": 0,
-                "executedRows": 13,
+                "executedRows": 15,
                 "siteReached": true,
                 "inDenominator": true,
                 "caughtBy": [
@@ -223951,17 +224022,27 @@
                   },
                   {
                     "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                    "entry": "TextOf_Text_per_operator_Case17",
+                    "entry": "TextOf_Text_per_operator_Case15",
                     "kind": "row"
                   },
                   {
                     "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                    "entry": "TextOf_Text_per_operator_Case18",
+                    "entry": "TextOf_Text_per_operator_Case16",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case19",
                     "kind": "row"
                   },
                   {
                     "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
                     "entry": "TextOf_Text_per_operator_Case20",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case22",
                     "kind": "row"
                   },
                   {
@@ -224027,7 +224108,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-                  "line": 103,
+                  "line": 107,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -224046,7 +224127,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-                  "line": 103,
+                  "line": 107,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -224217,6 +224298,12 @@
               "name": "ArrowReorder"
             },
             {
+              "name": "EventDeletion"
+            },
+            {
+              "name": "EventReorder"
+            },
+            {
               "name": "ArgumentTransposition"
             },
             {
@@ -224289,6 +224376,14 @@
             },
             {
               "name": "ArrowReorder",
+              "kind": "inline"
+            },
+            {
+              "name": "EventDeletion",
+              "kind": "inline"
+            },
+            {
+              "name": "EventReorder",
               "kind": "inline"
             },
             {
@@ -224452,7 +224547,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -224475,7 +224570,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -224498,7 +224593,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 2
@@ -224521,7 +224616,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 3
@@ -224544,7 +224639,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 4
@@ -224567,7 +224662,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 5
@@ -224590,7 +224685,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 6
@@ -224613,7 +224708,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 7
@@ -224636,7 +224731,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                  "line": 62,
+                  "line": 64,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 8
@@ -224684,7 +224779,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 0
@@ -224696,7 +224791,7 @@
                       "entry": "TextOf_Text_per_operator_Case1",
                       "kind": "row"
                     },
-                    "line": 75,
+                    "line": 77,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -224743,7 +224838,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 1
@@ -224755,7 +224850,7 @@
                       "entry": "TextOf_Text_per_operator_Case2",
                       "kind": "row"
                     },
-                    "line": 76,
+                    "line": 78,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -224802,7 +224897,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 2
@@ -224814,7 +224909,7 @@
                       "entry": "TextOf_Text_per_operator_Case3",
                       "kind": "row"
                     },
-                    "line": 77,
+                    "line": 79,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -224861,7 +224956,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -224873,7 +224968,7 @@
                       "entry": "TextOf_Text_per_operator_Case4",
                       "kind": "row"
                     },
-                    "line": 78,
+                    "line": 80,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -224920,7 +225015,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 3
@@ -224932,7 +225027,7 @@
                       "entry": "TextOf_Text_per_operator_Case5",
                       "kind": "row"
                     },
-                    "line": 79,
+                    "line": 81,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -224979,7 +225074,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -224991,7 +225086,7 @@
                       "entry": "TextOf_Text_per_operator_Case6",
                       "kind": "row"
                     },
-                    "line": 80,
+                    "line": 82,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225038,7 +225133,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -225050,7 +225145,7 @@
                       "entry": "TextOf_Text_per_operator_Case7",
                       "kind": "row"
                     },
-                    "line": 81,
+                    "line": 83,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225097,7 +225192,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -225109,7 +225204,7 @@
                       "entry": "TextOf_Text_per_operator_Case8",
                       "kind": "row"
                     },
-                    "line": 82,
+                    "line": 84,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225156,7 +225251,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -225168,7 +225263,7 @@
                       "entry": "TextOf_Text_per_operator_Case9",
                       "kind": "row"
                     },
-                    "line": 83,
+                    "line": 85,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225215,7 +225310,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -225227,7 +225322,7 @@
                       "entry": "TextOf_Text_per_operator_Case10",
                       "kind": "row"
                     },
-                    "line": 84,
+                    "line": 86,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225274,7 +225369,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -225286,7 +225381,7 @@
                       "entry": "TextOf_Text_per_operator_Case11",
                       "kind": "row"
                     },
-                    "line": 85,
+                    "line": 87,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225333,7 +225428,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -225345,7 +225440,7 @@
                       "entry": "TextOf_Text_per_operator_Case12",
                       "kind": "row"
                     },
-                    "line": 86,
+                    "line": 88,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225392,7 +225487,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -225404,7 +225499,125 @@
                       "entry": "TextOf_Text_per_operator_Case13",
                       "kind": "row"
                     },
-                    "line": 87,
+                    "line": 89,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.EventDeletion",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                      "line": 64,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 8
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                      "entry": "TextOf_Text_per_operator_Case14",
+                      "kind": "row"
+                    },
+                    "line": 90,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.EventReorder",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                      "line": 64,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 8
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                      "entry": "TextOf_Text_per_operator_Case15",
+                      "kind": "row"
+                    },
+                    "line": 91,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225451,7 +225664,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -225460,10 +225673,10 @@
                   "example": {
                     "reference": {
                       "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "entry": "TextOf_Text_per_operator_Case14",
+                      "entry": "TextOf_Text_per_operator_Case16",
                       "kind": "row"
                     },
-                    "line": 88,
+                    "line": 92,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225510,7 +225723,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 4
@@ -225519,10 +225732,10 @@
                   "example": {
                     "reference": {
                       "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "entry": "TextOf_Text_per_operator_Case15",
+                      "entry": "TextOf_Text_per_operator_Case17",
                       "kind": "row"
                     },
-                    "line": 89,
+                    "line": 93,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225569,7 +225782,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 5
@@ -225578,10 +225791,10 @@
                   "example": {
                     "reference": {
                       "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "entry": "TextOf_Text_per_operator_Case16",
+                      "entry": "TextOf_Text_per_operator_Case18",
                       "kind": "row"
                     },
-                    "line": 90,
+                    "line": 94,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225628,7 +225841,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -225637,10 +225850,10 @@
                   "example": {
                     "reference": {
                       "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "entry": "TextOf_Text_per_operator_Case17",
+                      "entry": "TextOf_Text_per_operator_Case19",
                       "kind": "row"
                     },
-                    "line": 91,
+                    "line": 95,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225687,7 +225900,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -225696,10 +225909,10 @@
                   "example": {
                     "reference": {
                       "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "entry": "TextOf_Text_per_operator_Case18",
+                      "entry": "TextOf_Text_per_operator_Case20",
                       "kind": "row"
                     },
-                    "line": 92,
+                    "line": 96,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225746,7 +225959,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 6
@@ -225755,10 +225968,10 @@
                   "example": {
                     "reference": {
                       "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "entry": "TextOf_Text_per_operator_Case19",
+                      "entry": "TextOf_Text_per_operator_Case21",
                       "kind": "row"
                     },
-                    "line": 93,
+                    "line": 97,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225805,7 +226018,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 8
@@ -225814,10 +226027,10 @@
                   "example": {
                     "reference": {
                       "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "entry": "TextOf_Text_per_operator_Case20",
+                      "entry": "TextOf_Text_per_operator_Case22",
                       "kind": "row"
                     },
-                    "line": 94,
+                    "line": 98,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225864,7 +226077,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "line": 62,
+                      "line": 64,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 7
@@ -225873,10 +226086,10 @@
                   "example": {
                     "reference": {
                       "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
-                      "entry": "TextOf_Text_per_operator_Case21",
+                      "entry": "TextOf_Text_per_operator_Case23",
                       "kind": "row"
                     },
-                    "line": 95,
+                    "line": 99,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -225959,7 +226172,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-                  "line": 103,
+                  "line": 107,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -225986,7 +226199,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-                  "line": 103,
+                  "line": 107,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -226042,7 +226255,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-                      "line": 103,
+                      "line": 107,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 0
@@ -226054,7 +226267,7 @@
                       "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case1",
                       "kind": "row"
                     },
-                    "line": 109,
+                    "line": 113,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -226113,7 +226326,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-                      "line": 103,
+                      "line": 107,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 1
@@ -226125,7 +226338,7 @@
                       "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case2",
                       "kind": "row"
                     },
-                    "line": 110,
+                    "line": 114,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -226184,7 +226397,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-                      "line": 103,
+                      "line": 107,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 1
@@ -226196,7 +226409,7 @@
                       "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case3",
                       "kind": "row"
                     },
-                    "line": 111,
+                    "line": 115,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -226255,7 +226468,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-                      "line": 103,
+                      "line": 107,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 1
@@ -226267,7 +226480,7 @@
                       "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case4",
                       "kind": "row"
                     },
-                    "line": 112,
+                    "line": 116,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -226326,7 +226539,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-                      "line": 103,
+                      "line": 107,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 1
@@ -226338,7 +226551,7 @@
                       "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case5",
                       "kind": "row"
                     },
-                    "line": 113,
+                    "line": 117,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -226397,7 +226610,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
-                      "line": 103,
+                      "line": 107,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 1
@@ -226409,7 +226622,7 @@
                       "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case6",
                       "kind": "row"
                     },
-                    "line": 114,
+                    "line": 118,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -226810,6 +227023,42 @@
             "reference": {
               "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
               "entry": "TextOf_Text_per_operator_Case21",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.MutationDisclosurePolicy",
+              "kind": "function",
+              "name": "TextOf",
+              "anchor": "/declarations/function/546578744f66"
+            },
+            "label": "Text per operator",
+            "row": 22,
+            "reference": {
+              "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+              "entry": "TextOf_Text_per_operator_Case22",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.MutationDisclosurePolicy",
+              "kind": "function",
+              "name": "TextOf",
+              "anchor": "/declarations/function/546578744f66"
+            },
+            "label": "Text per operator",
+            "row": 23,
+            "reference": {
+              "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+              "entry": "TextOf_Text_per_operator_Case23",
               "kind": "row"
             },
             "result": {
@@ -320987,10 +321236,10 @@
           "none": 2
         },
         "mutation": {
-          "variants": 7,
+          "variants": 8,
           "byRow": 5,
           "byDefect": 0,
-          "byAnalysis": 2,
+          "byAnalysis": 3,
           "byProof": 0,
           "equivalentZ3": 0,
           "equivalentExhaustive": 0,
@@ -321343,6 +321592,27 @@
             "owners": [
               "Examples.EventsAndProjections.SubmitOrder"
             ],
+            "op": "EventDeletion",
+            "edit": "OrderEvent.OrderSubmitted { OrderId: order.Id, CustomerId: order.CustomerId, At: Moment } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByAnalysis",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 2,
+            "disqualifiedRows": 0,
+            "executedRows": 0,
+            "siteReached": false,
+            "inDenominator": false
+          },
+          {
+            "subject": "Examples.EventsAndProjections.SubmitOrder",
+            "owners": [
+              "Examples.EventsAndProjections.SubmitOrder"
+            ],
             "op": "VariantValueStep",
             "edit": "OrderStatus.Submitted -> OrderStatus.Paid",
             "occurrence": 1,
@@ -321418,10 +321688,10 @@
               "none": 0
             },
             "mutation": {
-              "variants": 1,
+              "variants": 2,
               "byRow": 1,
               "byDefect": 0,
-              "byAnalysis": 0,
+              "byAnalysis": 1,
               "byProof": 0,
               "equivalentZ3": 0,
               "equivalentExhaustive": 0,
@@ -321470,6 +321740,27 @@
               }
             ],
             "variants": [
+              {
+                "subject": "Examples.EventsAndProjections.SubmitOrder",
+                "owners": [
+                  "Examples.EventsAndProjections.SubmitOrder"
+                ],
+                "op": "EventDeletion",
+                "edit": "OrderEvent.OrderSubmitted { OrderId: order.Id, CustomerId: order.CustomerId, At: Moment } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 2,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false
+              },
               {
                 "subject": "Examples.EventsAndProjections.SubmitOrder",
                 "owners": [
@@ -349805,9 +350096,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "3992cbf102ea1d837ac1e030b6318063e71bfe44e3688ebafa0d8b9fe77779dc",
-    "logicDigest": "250a25a63937dd40fd410ef25fc11d5a7d098387eedad7fab90ee3bf15692379",
+    "sourceDigest": "16d70ed40e39674a40777caf888b4b21e94bc13eb42692adab48b81d8a7b7d22",
+    "logicDigest": "9643d77733c02fd14736c99a8f8c98c5d620c5ab352de687059a4b8d9ec70604",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "3992cbf102ea1d837ac1e030b6318063e71bfe44e3688ebafa0d8b9fe77779dc"
+    "evidenceRevision": "16d70ed40e39674a40777caf888b4b21e94bc13eb42692adab48b81d8a7b7d22"
   }
 }

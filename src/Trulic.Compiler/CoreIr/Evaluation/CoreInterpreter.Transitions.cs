@@ -178,6 +178,7 @@ internal sealed partial class CoreInterpreter
             var frame = new Frame(machine.Module, CoreProgram.FrameSizeOf(operation.Locals))
             {
                 Self = creation ? null : self,
+                Intents = entry.Emits ? [] : null,
                 Capabilities = normalized,
                 BranchTarget = target,
             };
@@ -334,7 +335,15 @@ internal sealed partial class CoreInterpreter
             if (!Guard(check.Condition, frame))
                 return Rejected(machine, RejectionValue(check.Rejects, frame));
         }
-        return Result.Ok<object?, object?>(Success(arm, operation.State, self, frame));
+        var state = Success(arm, operation.State, self, frame);
+        if (frame.Intents is not { } events)
+            return Result.Ok<object?, object?>(state);
+        foreach (var value in arm.Events)
+        {
+            var item = UnwrapAlias(Eval(value, frame), AliasHopsOf(value.Type, frame.Analysis));
+            events.Add(item as IDomainIntent ?? throw Refuse(value, "a command emitted a value that is no event"));
+        }
+        return Result.Ok<object?, object?>(new DomainOutcome<object?>(state, events));
     }
 
     /// <summary>The state an arm moves to: the state itself, the value it becomes, or the state with its fields moved
@@ -457,7 +466,15 @@ internal sealed partial class CoreInterpreter
             if (!Guard(check.Condition, frame))
                 return Result.Error<object?, object?>(RejectionValue(check.Rejects, frame));
         }
-        return Result.Ok<object?, object?>(Success(arm, operation.State, self, frame));
+        var state = Success(arm, operation.State, self, frame);
+        if (frame.Intents is not { } events)
+            return Result.Ok<object?, object?>(state);
+        foreach (var value in arm.Events)
+        {
+            var item = UnwrapAlias(Eval(value, frame), AliasHopsOf(value.Type, frame.Analysis));
+            events.Add(item as IDomainIntent ?? throw Refuse(value, "a command emitted a value that is no event"));
+        }
+        return Result.Ok<object?, object?>(new DomainOutcome<object?>(state, events));
     }
 
     /// <summary>Takes <paramref name="facts"/> in order into <paramref name="state"/>, as the block's <c>Replay</c>
@@ -575,7 +592,12 @@ internal sealed partial class CoreInterpreter
             var self = creation ? null : positional[0];
             before = self;
             var parameters = creation ? positional.ToArray() : positional.Skip(1).ToArray();
-            return VerificationContext.EndSubject(begun, InvokeTransition(machine, index, self, parameters, capabilities, row));
+            var result = VerificationContext.EndSubject(begun, InvokeTransition(machine, index, self, parameters, capabilities, row));
+            if (!result.IsOk) return result;
+            if (carry == 0 && row.Expectation.Emits is not null)
+                return result.Value is DomainOutcome<object?> ? result
+                    : Result.Ok<object?, object?>(new DomainOutcome<object?>(result.Value, []));
+            return result.Value is DomainOutcome<object?> emitted ? Result.Ok<object?, object?>(emitted.Result) : result;
         }
 
         var expected = written.Expectation;
@@ -604,6 +626,10 @@ internal sealed partial class CoreInterpreter
             RejectsCheck(
                 ctx, Call, expected, rejectsCore, error?.Name, error is null ? null : RejectionHeads.SingleChannel(error),
                 NamesOf(machine.Module), machine.Module, frame, RejectedError);
+        }
+        else if (core.Emits is { } events)
+        {
+            EmitsCheck(ctx, Call, expected, core, events, lowered.Type, true, machine.Module, frame);
         }
         else if (core.Items is { } items)
         {

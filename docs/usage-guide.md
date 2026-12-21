@@ -565,7 +565,9 @@ Contextual functions remain deterministic — the same inputs always produce the
 
 ## 11. Domain Events & Projections
 
-**Events** are emitted from functions using `emit` and verified as part of the specification.
+A function uses `emit`. A command arrow uses one `emits` clause per event.
+A verification row can check the ordered list with `emits [...]`.
+See [command events](language-reference.md#73-transitions-and-events) for the host API.
 
 ```trulic ignore
 union OrderEvent {

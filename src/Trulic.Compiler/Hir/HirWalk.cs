@@ -159,6 +159,7 @@ internal static class HirWalk
                 if (arrow.Target is not null) destination.Add(arrow.Target);
                 AddAll(arrow.Checks, destination);
                 AddAll(arrow.Updates, destination);
+                AddAll(arrow.Events, destination);
                 break;
             case BoundHandlesGroup group:
                 destination.Add(group.Union);

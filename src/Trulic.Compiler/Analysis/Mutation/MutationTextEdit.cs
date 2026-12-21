@@ -302,7 +302,7 @@ internal static class StructuralHir
             [.. arrow.Fulfills],
             arrow.StatedRationale,
             arrow.FromInit,
-            arrow.FromAny);
+            arrow.FromAny) { Events = [.. arrow.Events.Select(Expression)] };
     }
 
     private static BoundTypeRef TypeRef(TypeReferenceSyntax type) => new(type.Node, null);

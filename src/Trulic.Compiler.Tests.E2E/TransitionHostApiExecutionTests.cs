@@ -48,6 +48,48 @@ public class TransitionHostApiExecutionTests
     }
 
     [Fact]
+    public void ApplyKeepsDuplicatesAndReplayReturnsOnlyTheState()
+    {
+        var machine = new Machine(Compile("""
+            module Test.Events
+            error E { Invalid }
+            union Notice { Added(N: Integer), Closed }
+            union State {
+              Open, Shut
+              transitions {
+                init Open
+                Add(n: Integer): Open => Shut
+                  check n > 0 rejects E.Invalid
+                  emits Notice.Added(n)
+                  emits Notice.Added(n)
+                  emits Notice.Closed
+                Reset: Shut => Open
+              }
+            }
+            """), "Test.Events", "State");
+        var open = machine.State("Open");
+        var shut = machine.State("Shut");
+        var add = machine.Command("Add", 2L);
+        Assert.True((bool)machine.Call("CanAdd", open, 2L));
+        Assert.False((bool)machine.Call("CanAdd", open, 0L));
+        Assert.False((bool)Property(machine.Call("Apply", open, machine.Command("Add", 0L)), "IsOk"));
+        foreach (var call in new[] { machine.Call("Add", open, 2L), machine.Call("Apply", open, add) })
+        {
+            var outcome = Property(call, "Value");
+            Assert.Equal(shut, Property(outcome, "Result"));
+            var events = ((IEnumerable<IDomainEvent>)Property(outcome, "Events")).ToArray();
+            Assert.Equal(["Added", "Added", "Closed"], events.Select(e => e.GetType().Name));
+            Assert.Equal([2L, 2L], events.Take(2).Select(e => (long)Property(e, "N")));
+        }
+        var reset = Property(machine.Call("Apply", shut, machine.Command("Reset")), "Value");
+        Assert.Empty((IEnumerable<IDomainEvent>)Property(reset, "Events"));
+        Assert.Equal(open, Property(machine.Call("Reset", shut), "Value"));
+        var commands = Array.CreateInstance(machine.Commands, 1);
+        commands.SetValue(add, 0);
+        Assert.Equal(shut, Property(machine.Call("Replay", commands), "Value"));
+    }
+
+    [Fact]
     public void DecoratedChecksUseTheArithmeticOfEachOverload()
     {
         const string source = """

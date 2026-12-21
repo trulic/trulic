@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 10,
+  "Catalog": 11,
   "Declarations": {
     "Trulic.Verification.CoveragePolicy.CountsInReport": {
       "Logic": "c4398f4652161295",
@@ -536,8 +536,8 @@
       "Variants": []
     },
     "Trulic.Verification.MutationDisclosurePolicy.EditOperator": {
-      "Logic": "e6f7d7511c2712ee",
-      "Rows": "d418f885dbd3c6d8",
+      "Logic": "c38f26a528494a8f",
+      "Rows": "9ef1ba9bc3f12c69",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -571,7 +571,7 @@
     },
     "Trulic.Verification.MutationDisclosurePolicy.EditText": {
       "Logic": "67e3f48b16194ac4",
-      "Rows": "9b1c352d377c1184",
+      "Rows": "72d790dc823c09fe",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -647,8 +647,8 @@
       ]
     },
     "Trulic.Verification.MutationDisclosurePolicy.TextOf": {
-      "Logic": "e1f658e254028792",
-      "Rows": "e35b2bd6ef49b76b",
+      "Logic": "d3e367f7eea487e7",
+      "Rows": "b8139a53c18f86a9",
       "Verdicts": {
         "Variants": 9,
         "ByRow": 9,
@@ -677,7 +677,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 21,
+          "OracleRows": 23,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -698,7 +698,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 21,
+          "OracleRows": 23,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -719,7 +719,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 21,
+          "OracleRows": 23,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -740,7 +740,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 21,
+          "OracleRows": 23,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -761,7 +761,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 21,
+          "OracleRows": 23,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -782,7 +782,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 21,
+          "OracleRows": 23,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -803,7 +803,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 21,
+          "OracleRows": 23,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -824,7 +824,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 21,
+          "OracleRows": 23,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -845,9 +845,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 21,
+          "OracleRows": 23,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 13,
+          "ExecutedRows": 15,
           "SiteReached": true,
           "InDenominator": true
         }

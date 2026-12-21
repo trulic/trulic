@@ -32,11 +32,12 @@ public static class MermaidEmitter
         }
 
         var drawn = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var transition in graph.Transitions.Where(edge => !edge.Unchanged))
+        foreach (var transition in graph.Transitions.Where(edge => !edge.Unchanged || edge.Emits.Count > 0))
         {
             var source = transition.From == DocTransitionGraph.Entry ? StartNode : transition.From;
             // A source pattern (#744 with #1241, D16) names what the guard reads.
             var name = transition.Pattern is { } pattern ? $"{transition.Name} from {pattern}" : transition.Name;
+            name += string.Concat(transition.Emits.Select(e => $", emits {e.Name}"));
             var edge = $"    {source} -->|{EdgeLabel(name, transition.When)}| {transition.To}";
             if (!drawn.Add(edge))
                 continue;
@@ -108,7 +109,7 @@ public static class MermaidEmitter
                 var node = "host";
                 if (site is not null && !ids.TryGetValue(site, out node))
                     ids[site] = node = $"n{ids.Count}";
-                var declaration = site is null ? "    host[\"Host\"]\n" : $"    {node}[{EventLabel(site.Module + "." + site.Name, node)}]\n";
+                var declaration = site is null ? "    host[\"Host\"]\n" : $"    {node}[{EventLabel(site.Label, node)}]\n";
                 var edge = arrow is null ? "" : incoming ? $"    {node} {arrow} {id}\n" : $"    {id} {arrow} {node}\n";
                 if (edges == 500 || graph.Length + label.Length + declaration.Length + edge.Length > maxLength)
                 {

@@ -1801,6 +1801,7 @@ public static partial class DocumentationMarkdownEmitter
                     var parts = cell.Arrows.Select(step =>
                         (step.Pattern is { } pattern ? $"`{EscapePipe(pattern)}` " : "")
                         + (step.Unchanged ? $"keeps `{step.To}`" : $"→ `{step.To}`")
+                        + string.Concat(step.Emits.Select(e => $", emits `{EscapePipe(e.Name)}`"))
                         + (step.When is { } when ? $" when `{EscapePipe(when)}`" : "")
                         + CheckSpans(step.Checks)
                         + (step.RequiresEvidence ? "" : " (plain arrow; no row owed)")

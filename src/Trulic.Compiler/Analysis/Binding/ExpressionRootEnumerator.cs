@@ -66,6 +66,7 @@ internal static class ExpressionRootEnumerator
             if (check.Condition is { } condition) yield return condition;
             if (check.RejectsExpr is { } rejectsExpr) yield return rejectsExpr;
         }
+        foreach (var value in arrow.Events) yield return value;
         foreach (var update in arrow.WithUpdates)
             if (update.Value is { } value)
                 yield return value;

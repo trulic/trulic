@@ -174,6 +174,11 @@ internal sealed record BoundFunctionDecl(
     ImmutableArray<string> Fulfills,
     string? Because) : BoundDecl(Syntax, Name, Visibility, Doc)
 {
+    public bool SamplesDecoratedCommand { get; init; }
+
+    /// <summary>A command claim takes the first matching arm, including an arm with no events.</summary>
+    public ImmutableArray<(BoundExpr When, ImmutableArray<BoundExpr> Events)> CommandEvents { get; init; } = [];
+
     private static readonly BoundTypeRef ExternFaultRef = new(
         Synthesis.NoSyntax,
         BoundType.Made("ExternFault", new BoundTypeIdentity.BuiltIn("ExternFault"), [], new SourceLocation(0, 0)))
@@ -752,6 +757,12 @@ internal sealed record BoundTransitions(
         return -1;
     }
 
+    public bool EmitsFor(BoundVerifyRow row)
+    {
+        var index = IndexCalledBy(row);
+        return index >= 0 && (Decorating ? Lent[index].Emits : Entries[index].Emits);
+    }
+
     /// <summary>The transition of this block the call <paramref name="row"/> makes names: the transition the call names,
     /// else one of that name; null when the row calls none.</summary>
     public BoundTransitionEntry? EntryCalledBy(BoundVerifyRow row)
@@ -868,6 +879,7 @@ internal sealed record BoundTransitions(
                     [.. from.Fulfills, .. addedFulfills],
                     from.Rationale, from.FromInit, from.FromAny)
                 {
+                    Events = [.. from.Events, .. lent.Clauses?.Events ?? []],
                     Inherited = from.Inherited,
                     ClauseCopy = from.ClauseCopy,
                 });
@@ -897,6 +909,9 @@ internal sealed record BoundLentTransition(
     BoundTransitionArrow? Clauses,
     bool Moves)
 {
+    public bool UnionEmits { get; init; }
+    public bool Emits => UnionEmits || Clauses is { Events.IsEmpty: false };
+
     public int LentFrom { get; init; } = -1;
 
     public string OverloadName { get; init; } = Name;
@@ -931,6 +946,8 @@ internal sealed record BoundTransitionEntry(
     string? Binding) : BoundNode(Syntax)
 {
     public bool IsCreation => Arrows.Length > 0 && Arrows.All(a => a.FromInit);
+
+    public bool Emits => Arrows.Any(a => !a.Events.IsEmpty) || Clauses is { Events.IsEmpty: false };
 
     /// <summary>Whether an earlier arrow of the transition already takes every state <paramref name="arrow"/> takes from
     /// <paramref name="source"/>.</summary>
@@ -970,6 +987,8 @@ internal sealed record BoundTransitionArrow(
     bool FromInit,
     bool FromAny) : BoundNode(Syntax)
 {
+    public ImmutableArray<BoundExpr> Events { get; init; } = [];
+    public IEnumerable<BoundExpr> WrittenValues => Updates.Select(u => u.Value).Concat(Events);
     public bool IsUnchanged => Target is null;
 
     /// <summary>The arrow is one of a union's that a decorating block took over, in a module bound after its

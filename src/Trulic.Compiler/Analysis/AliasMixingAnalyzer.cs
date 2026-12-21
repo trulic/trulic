@@ -844,8 +844,7 @@ public static class AliasMixingAnalyzer
         }
         if (!arrow.Inherited && arrow.Target is { } target)
             yield return target;
-        foreach (var update in arrow.Updates)
-            yield return update.Value;
+        foreach (var value in arrow.WrittenValues) yield return value;
     }
 
     private static IEnumerable<BoundNode> ForallRoots(BoundForall forall, bool wholeRecord)

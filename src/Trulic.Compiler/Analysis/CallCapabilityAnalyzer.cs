@@ -215,7 +215,7 @@ public static class CallCapabilityAnalyzer
                 Check(transitions, blockName, held, call, analysis, diagnostics, position);
             }
         }
-        foreach (var update in arrow.Updates)
+        foreach (var update in arrow.Updates.Cast<BoundNode>().Concat(arrow.Events))
             foreach (var call in Calls(update))
                 Check(transitions, blockName, held, call, analysis, diagnostics, position);
     }

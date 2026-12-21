@@ -292,6 +292,7 @@ public static partial class LogicHasher
                     Node(arrow.Guard);
                     Nodes(arrow.Checks);
                     Nodes(arrow.Updates);
+                    if (!arrow.Events.IsEmpty) Nodes(arrow.Events);
                     _out.Flag(arrow.FromInit);
                     _out.Flag(arrow.FromAny);
                     _out.Flag(arrow.Inherited);

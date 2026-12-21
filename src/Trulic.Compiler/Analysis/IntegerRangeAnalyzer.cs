@@ -319,8 +319,8 @@ public static class IntegerRangeAnalyzer
             yield return root;
         if (!arrow.Inherited && arrow.Target is { } target)
             yield return (target, null, false);
-        foreach (var update in arrow.Updates)
-            yield return (update.Value, null, false);
+        foreach (var value in arrow.WrittenValues)
+            yield return (value, null, false);
     }
 
     private static IEnumerable<(BoundNode Root, string? Label, bool IsCheck)> ForallRoots(

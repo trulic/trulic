@@ -5,12 +5,18 @@ namespace Trulic.Compiler.Docs;
 public sealed record DocEventSite(string Module, string Kind, string Name,
     [property: DocOptional]
     [property: Description("Declaration anchor. Absent for a referenced module without a page in this build.")]
-    string? Anchor);
+    string? Anchor)
+{
+    [DocOptional]
+    [Description("The command key when this machine emits the event.")]
+    public string? Command { get; init; }
+    internal string Label => $"{Module}.{Name}" + (Command is null ? "" : "." + Command);
+}
 
 public sealed record DocEventCase(string Module, string Union, string Case,
-    [property: Description("Functions that name this case in an emit, and their callers. A rejection can discard the event.")]
+    [property: Description("Commands and functions that name this case, including callers. A rejection can discard the event.")]
     IReadOnlyList<DocEventSite> Emitters,
-    [property: Description("Functions that emit a value of this union whose case is unknown, and their callers. Excludes functions already in emitters.")]
+    [property: Description("Commands and functions that emit a value of this union whose case is unknown, and their callers. Excludes functions already in emitters.")]
     IReadOnlyList<DocEventSite> PossibleEmitters,
     [property: Description("Machines with a fact group that takes this case, including unchanged arrows. The host supplies the facts.")]
     IReadOnlyList<DocEventSite> Handlers)

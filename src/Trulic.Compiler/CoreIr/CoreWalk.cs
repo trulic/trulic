@@ -123,6 +123,7 @@ internal static class CoreWalk
                 if (arm.Guard is not null) yield return arm.Guard;
                 foreach (var child in arm.Checks) yield return child;
                 yield return arm.NextState;
+                foreach (var value in arm.Events) yield return value;
                 break;
             case CoreFactDispatch dispatch:
                 foreach (var child in dispatch.Handlers) yield return child;

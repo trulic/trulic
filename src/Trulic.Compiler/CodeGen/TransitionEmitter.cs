@@ -151,15 +151,17 @@ internal sealed class TransitionEmitSession
             var callArgs = arguments.Select(argument => EntryArgumentReference(entry, capabilities, argument)).ToList();
             var paramStr = string.Join(", ", parameters);
             var callArgStr = string.Join(", ", callArgs);
-            var result = $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
+            var successType = OutcomeType(selfType, entry.Emits);
+            var result = $"{EmittedTypeNames.Result}<{successType}, {errorType}>";
             var access = decorated ? "internal" : "public";
             var target = $"{OwnerSpelling(selfType)}.__Transitions";
-            using (writer.Block($"{access} static {result} {entry.Name}{typeParamList}({paramStr})"))
+            EmitRunWrapper(writer, entry, access, result, typeParamList, paramStr, callArgStr);
+            using (writer.Block($"{(entry.Emits ? "internal" : access)} static {result} {RunName(entry)}{typeParamList}({WithFlag(entry, paramStr, "bool __emit")})"))
             {
                 if (!entry.IsCreation)
                     writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(self, nameof(self));");
                 Expressions.WriteHostArguments(writer, entry.Parameters, capabilities);
-                writer.WriteLine($"return {target}.{entry.Name}({callArgStr});");
+                writer.WriteLine($"return {target}.{RunName(entry)}({WithFlag(entry, callArgStr, "__emit")});");
             }
             EmitCan(writer, entry, typeParamList, paramStr, capabilities);
             writer.WriteLine();
@@ -202,7 +204,7 @@ internal sealed class TransitionEmitSession
             applyArgs.AddRange(capabilities.Select(CSharpSpelling.CapabilityReference));
             var target = $"{OwnerSpelling(declName)}.__Transitions";
             writer.WriteLine("/// <summary>Runs the transition <paramref name=\"command\"/> names on <paramref name=\"self\"/>.</summary>");
-            using (writer.Block($"public static {EmittedTypeNames.Result}<{declName}, {channel}> Apply({string.Join(", ", applyParams)})"))
+            using (writer.Block($"public static {EmittedTypeNames.Result}<{OutcomeType(declName, operations.Any(c => c.Entry.Emits))}, {channel}> Apply({string.Join(", ", applyParams)})"))
             {
                 writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(self, nameof(self));");
                 writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(command, nameof(command));");
@@ -298,7 +300,36 @@ internal sealed class TransitionEmitSession
         bool IsCreation,
         System.Collections.Immutable.ImmutableArray<BoundParameter> Parameters,
         System.Collections.Immutable.ImmutableArray<BoundTransitionArrow> Arrows,
-        BoundExpr? OtherwiseRejects);
+        BoundExpr? OtherwiseRejects)
+    {
+        public bool Emits => Key is BoundTransitionEntry { Emits: true } or BoundLentTransition { Emits: true };
+        public bool UnionEmits => Key is BoundLentTransition { UnionEmits: true };
+    }
+
+    internal static string OutcomeType(string state, bool emits) =>
+        emits ? $"{EmittedTypeNames.DomainOutcome}<{state}>" : state;
+
+    private static string StateOnly(bool emits) => emits ? ".Map(static __outcome => __outcome.Result)" : "";
+
+    private static string RunName(CommandEntry entry) => entry.Emits ? entry.Name + "__Run" : entry.Name;
+
+    private static string WithFlag(CommandEntry entry, string args, string flag) =>
+        !entry.Emits ? args : args.Length == 0 ? flag : flag + ", " + args;
+
+    private static void EmitRunWrapper(IndentedCodeWriter writer, CommandEntry entry, string access, string result,
+        string types, string parameters, string arguments)
+    {
+        if (entry.Emits)
+            writer.WriteLine($"{access} static {result} {entry.Name}{types}({parameters}) => {RunName(entry)}{types}({WithFlag(entry, arguments, "true")});");
+    }
+
+    private string WithEvents(CommandEntry entry, CoreTransitionArm arm, string success, string result)
+    {
+        if (!entry.Emits) return success;
+        var events = arm.Events.Select(Expressions.EventValue);
+        if (entry.UnionEmits) events = events.Prepend(".. __moved.Value.Intents");
+        return $"new {result}({success}, __emit ? [{string.Join(", ", events)}] : [])";
+    }
 
     private static List<CommandEntry> CommandEntries(BoundTransitions block) => block.Decorating
         ? [.. block.Lent.Select(lent => new CommandEntry(lent, lent.Name, false, lent.BoundParameters, [], null))]
@@ -622,7 +653,7 @@ internal sealed class TransitionEmitSession
             var commandType = declName + "." + CommandUnion;
             EmitApply(writer, declName, channel, commandType, operations, capabilities, state);
             if (seed is not null)
-                EmitReplay(writer, declName, channel, commandType, seed, capabilities);
+                EmitReplay(writer, declName, channel, commandType, seed, capabilities, operations.Any(c => c.Entry.Emits));
             else if (plan.CommandReplay)
                 EmitReplayFromCreation(writer, declName, channel, commandType, operations, capabilities);
         }
@@ -898,7 +929,7 @@ internal sealed class TransitionEmitSession
     {
         var args = TransitionSurface.EntryArguments(entry.IsCreation, entry.Parameters.Length, capabilities.Count)
             .Select(argument => EntryArgumentReference(entry, capabilities, argument));
-        writer.WriteLine($"public static bool {CanName(entry.Name)}{typeParamList}({paramStr}) => {entry.Name}{typeParamList}({string.Join(", ", args)}).IsOk;");
+        writer.WriteLine($"public static bool {CanName(entry.Name)}{typeParamList}({paramStr}) => {RunName(entry)}{typeParamList}({WithFlag(entry, string.Join(", ", args), "false")}).IsOk;");
         writer.WriteLine();
     }
 
@@ -994,6 +1025,8 @@ internal sealed class TransitionEmitSession
         if (commands.Count == 0) return;
         var parameters = new List<string> { $"{selfType} self", $"{commandType} command" };
         parameters.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
+        var emits = commands.Any(c => c.Entry.Emits);
+        var success = OutcomeType(selfType, emits);
         var capabilityArgs = capabilities.Select(CSharpSpelling.CapabilityReference).ToList();
         writer.WriteLine("/// <summary>Runs the transition <paramref name=\"command\"/> names on <paramref name=\"self\"/>.</summary>");
         var checks = _entryChecks;
@@ -1001,7 +1034,7 @@ internal sealed class TransitionEmitSession
         {
             var applyArgs = new List<string> { "self", "command" };
             applyArgs.AddRange(capabilityArgs);
-            using (writer.Block($"public static {EmittedTypeNames.Result}<{selfType}, {channel}> Apply({string.Join(", ", parameters)})"))
+            using (writer.Block($"public static {EmittedTypeNames.Result}<{success}, {channel}> Apply({string.Join(", ", parameters)})"))
             {
                 checks.WriteStateCheck(writer, Expressions, selfType, "self");
                 if (checks.Commands)
@@ -1014,13 +1047,13 @@ internal sealed class TransitionEmitSession
         }
         var applyName = checks is null ? "public static" : (_emittingInsideOwner ? "private static" : "internal static");
         var applyMethod = checks is null ? "Apply" : "Apply__Body";
-        using (writer.Block($"{applyName} {EmittedTypeNames.Result}<{selfType}, {channel}> {applyMethod}({string.Join(", ", parameters)}) => command switch", closingSuffix: ";"))
+        using (writer.Block($"{applyName} {EmittedTypeNames.Result}<{success}, {channel}> {applyMethod}({string.Join(", ", parameters)}) => command switch", closingSuffix: ";"))
         {
             foreach (var (operation, entry) in commands)
             {
                 if (operation.Kind == CoreOperationKind.Creation)
                 {
-                    writer.WriteLine($"{commandType}.{entry.Name} _ => {EmittedTypeNames.Result}.Error<{selfType}, {channel}>(new {channel}.NotAllowed({state.Read}, \"{entry.Name}\")),");
+                    writer.WriteLine($"{commandType}.{entry.Name} _ => {EmittedTypeNames.Result}.Error<{success}, {channel}>(new {channel}.NotAllowed({state.Read}, \"{entry.Name}\")),");
                     continue;
                 }
                 var args = new List<string> { "self" };
@@ -1028,7 +1061,9 @@ internal sealed class TransitionEmitSession
                 args.AddRange(capabilityArgs);
                 var binder = entry.Parameters.Length == 0 ? " _" : " __command";
                 var target = checks is null ? entry.Name : BodyName(entry.Name);
-                writer.WriteLine($"{commandType}.{entry.Name}{binder} => {target}({string.Join(", ", args)}),");
+                if (checks is not null && entry.Emits) args.Insert(0, "true");
+                var wrap = emits && !entry.Emits ? $".Map(static __state => new {success}(__state, []))" : "";
+                writer.WriteLine($"{commandType}.{entry.Name}{binder} => {target}({string.Join(", ", args)}){wrap},");
             }
             writer.WriteLine($"_ => throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a command of this block\", nameof(command)),");
         }
@@ -1056,7 +1091,7 @@ internal sealed class TransitionEmitSession
     }
 
     private void EmitReplay(
-        IndentedCodeWriter writer, string selfType, string channel, string commandType, string seed, IReadOnlyList<string> capabilities)
+        IndentedCodeWriter writer, string selfType, string channel, string commandType, string seed, IReadOnlyList<string> capabilities, bool emits)
     {
         var parameters = new List<string> { $"{EmittedFrameworkTypeNames.IEnumerable}<{commandType}> commands" };
         parameters.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
@@ -1076,7 +1111,7 @@ internal sealed class TransitionEmitSession
                 if (_entryChecks is { Commands: true })
                     writer.WriteLine("__VerifyCommand(__command);");
                 var apply = _entryChecks is null ? "Apply" : "Apply__Body";
-                writer.WriteLine($"{result} __next = {apply}({string.Join(", ", applyArgs)});");
+                writer.WriteLine($"{result} __next = {apply}({string.Join(", ", applyArgs)}){StateOnly(emits)};");
                 writer.WriteLine("if (!__next.IsOk) return __next;");
                 writer.WriteLine("__state = __next.Value;");
             }
@@ -1114,7 +1149,7 @@ internal sealed class TransitionEmitSession
                 writer.WriteLine($"{result} __next = __created");
                 using (writer.Indent())
                 {
-                    writer.WriteLine($"? {apply}({string.Join(", ", applyArgs)})");
+                    writer.WriteLine($"? {apply}({string.Join(", ", applyArgs)}){StateOnly(commands.Any(c => c.Entry.Emits))}");
                     writer.WriteLine(": __command switch");
                     using (writer.Block(closingSuffix: ";"))
                     {
@@ -1123,7 +1158,8 @@ internal sealed class TransitionEmitSession
                             var args = entry.Parameters.Select(p => $"__create.{TransitionSurface.CommandField(entry.Name, p.Name)}").Concat(capabilityArgs);
                             var binder = entry.Parameters.Length == 0 ? " _" : " __create";
                             var target = _entryChecks is null ? entry.Name : BodyName(entry.Name);
-                            writer.WriteLine($"{commandType}.{entry.Name}{binder} => {target}({string.Join(", ", args)}),");
+                            if (_entryChecks is not null && entry.Emits) args = args.Prepend("true");
+                            writer.WriteLine($"{commandType}.{entry.Name}{binder} => {target}({string.Join(", ", args)}){StateOnly(entry.Emits)},");
                         }
                         foreach (var (_, entry) in commands.Where(command => command.Operation.Kind != CoreOperationKind.Creation))
                             writer.WriteLine($"{commandType}.{entry.Name} _ => {NotAllowed($"\"{entry.Name}\"")},");
@@ -1301,38 +1337,42 @@ internal sealed class TransitionEmitSession
         }).ToList();
 
         var paramStr = string.Join(", ", parameters);
-        var result = $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
+        var successType = OutcomeType(selfType, entry.Emits);
+        var result = $"{EmittedTypeNames.Result}<{successType}, {errorType}>";
 
         var access = decorated ? "internal" : "public";
+        var callArgs = string.Join(", ", arguments.Select(argument => EntryArgumentReference(entry, capabilities, argument)));
+        EmitRunWrapper(writer, entry, access, result, typeParamList, paramStr, callArgs);
+        var runParams = WithFlag(entry, paramStr, "bool __emit");
+        if (entry.Emits) access = "internal";
         if (_entryChecks is { } checks)
         {
-            var args = arguments.Select(argument => EntryArgumentReference(entry, capabilities, argument));
-            using (writer.Block($"{access} static {result} {entry.Name}{typeParamList}({paramStr})"))
+            using (writer.Block($"{access} static {result} {RunName(entry)}{typeParamList}({runParams})"))
             {
                 if (!creation)
                     checks.WriteStateCheck(writer, Expressions, selfType, "self");
                 WriteParamChecks(writer, entry.Parameters);
-                writer.WriteLine($"return {BodyName(entry.Name)}{typeParamList}({string.Join(", ", args)});");
+                writer.WriteLine($"return {BodyName(entry.Name)}{typeParamList}({WithFlag(entry, callArgs, "__emit")});");
             }
             writer.WriteLine();
             access = _emittingInsideOwner ? "private" : "internal";
         }
-        var methodName = _entryChecks is null ? entry.Name : BodyName(entry.Name);
-        using (writer.Block($"{access} static {result} {methodName}{typeParamList}({paramStr})"))
+        var methodName = _entryChecks is null ? RunName(entry) : BodyName(entry.Name);
+        using (writer.Block($"{access} static {result} {methodName}{typeParamList}({runParams})"))
         {
             writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization(entry.Parameters, writer.CurrentIndent));
             writer.WriteRendered(CommonEmitter.EmitCapabilityInstantNormalization(capabilities, writer.CurrentIndent));
             EmitSubjectMark(writer, replay: false);
             var recorded = Enumerable.Repeat("self", creation ? 0 : 1).Concat(entry.Parameters.Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)));
-            WriteFramed(writer, result, recorded, $"{selfType}, {errorType}", () =>
+            WriteFramed(writer, result, recorded, $"{successType}, {errorType}", () =>
             {
                 using var body = OperationBody(writer, operation, operation);
                 if (creation)
-                    EmitCreationChain(writer, operation, entry, fields, state, selfType, errorType, stateUnion);
+                    EmitCreationChain(writer, operation, entry, fields, state, successType, errorType, stateUnion);
                 else if (operation.Delegation is { } delegation)
-                    EmitDelegatingEntry(writer, operation, delegation, entry, fields, state, selfType, errorType, stateUnion);
+                    EmitDelegatingEntry(writer, operation, delegation, entry, fields, state, successType, errorType, stateUnion);
                 else
-                    EmitArmSwitch(writer, operation, entry, fields, state, selfType, errorType, stateUnion);
+                    EmitArmSwitch(writer, operation, entry, fields, state, successType, errorType, stateUnion);
             });
         }
         writer.WriteLine();
@@ -1362,7 +1402,7 @@ internal sealed class TransitionEmitSession
                 // `_` (#744, a whole record's one state) leaves every state.
                 var any = arm.SourceCase == TransitionChains.Any;
                 var pattern = ArmPattern(state, operation, arm, stateUnion);
-                var success = shared ??= Success(arm, operation.State);
+                var success = shared ??= WithEvents(entry, arm, Success(arm, operation.State), selfType);
                 if (arm.Checks.Length > 0)
                 {
                     writer.WriteRenderedLine($"{pattern} =>");
@@ -1413,11 +1453,13 @@ internal sealed class TransitionEmitSession
         var passedOn = lends
             ? "__moved.Error"
             : $"new {errorType}.NotAllowed({state.Read}, \"{entry.Name}\")";
-        writer.WriteLine($"{EmittedTypeNames.Result}<{state.Type}, {unionChannel}> __moved = {unionTransitions}.{delegation.Call.Name}{instance}({string.Join(", ", args)});");
+        var run = delegation.Call.Name + (entry.UnionEmits ? "__Run" : "");
+        if (entry.UnionEmits) args = args.Prepend("__emit");
+        writer.WriteLine($"{EmittedTypeNames.Result}<{OutcomeType(state.Type, entry.UnionEmits)}, {unionChannel}> __moved = {unionTransitions}.{run}{instance}({string.Join(", ", args)});");
         writer.WriteLine($"if (!__moved.IsOk) return {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({passedOn});");
-        using var moved = Expressions.ReadingLocals([new KeyValuePair<CoreLocal, string>(delegation.Moved, "__moved.Value")]);
+        using var moved = Expressions.ReadingLocals([new KeyValuePair<CoreLocal, string>(delegation.Moved, entry.UnionEmits ? "__moved.Value.Result" : "__moved.Value")]);
         writer.Write("return ");
-        WriteOutcome(writer, operation.Arms[0], operation.Arms[0], Success(operation.Arms[0], operation.State), selfType, errorType);
+        WriteOutcome(writer, operation.Arms[0], operation.Arms[0], WithEvents(entry, operation.Arms[0], Success(operation.Arms[0], operation.State), selfType), selfType, errorType);
         writer.WriteLine(";");
     }
 
@@ -1430,7 +1472,7 @@ internal sealed class TransitionEmitSession
         foreach (var arm in operation.Arms)
         {
             var arrow = entry.Arrows[arm.ArrowIndex];
-            var success = Success(arm, operation.State);
+            var success = WithEvents(entry, arm, Success(arm, operation.State), selfType);
             if (arm.Guard is null)
             {
                 WriteOutcome(writer, arrow, arm, success, selfType, errorType);

@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.68",
+      "const": "0.69",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -114,6 +114,24 @@
             "$ref": "#/$defs/fieldEffect"
           },
           "description": "Per-field effect across every declared field of the record, in declaration order."
+        }
+      }
+    },
+    "arrowEvent": {
+      "type": "object",
+      "required": [
+        "name",
+        "expression"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The case the arrow names, or the union when the value selects its case at run time."
+        },
+        "expression": {
+          "type": "string",
+          "description": "The event expression with protected values hidden."
         }
       }
     },
@@ -693,6 +711,13 @@
         "text": {
           "type": "string",
           "description": "The arrow as written."
+        },
+        "emits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/arrowEvent"
+          },
+          "description": "The events on success, in order, including duplicates. Omitted when the arrow emits none."
         }
       }
     },
@@ -807,6 +832,13 @@
             "$ref": "#/$defs/check"
           },
           "description": "The checks of this arrow, in source order."
+        },
+        "emits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/arrowEvent"
+          },
+          "description": "The events on success, in order, including duplicates. Omitted when the arrow emits none."
         }
       }
     },
@@ -1220,14 +1252,14 @@
           "items": {
             "$ref": "#/$defs/eventSite"
           },
-          "description": "Functions that name this case in an emit, and their callers. A rejection can discard the event."
+          "description": "Commands and functions that name this case, including callers. A rejection can discard the event."
         },
         "possibleEmitters": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/eventSite"
           },
-          "description": "Functions that emit a value of this union whose case is unknown, and their callers. Excludes functions already in emitters."
+          "description": "Commands and functions that emit a value of this union whose case is unknown, and their callers. Excludes functions already in emitters."
         },
         "handlers": {
           "type": "array",
@@ -1265,6 +1297,10 @@
         "anchor": {
           "type": "string",
           "description": "Declaration anchor. Absent for a referenced module without a page in this build."
+        },
+        "command": {
+          "type": "string",
+          "description": "The command key when this machine emits the event."
         }
       }
     },
@@ -4189,6 +4225,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "emits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/arrowEvent"
+          },
+          "description": "The events on success, in order, including duplicates. Omitted when the arrow emits none."
         }
       }
     },

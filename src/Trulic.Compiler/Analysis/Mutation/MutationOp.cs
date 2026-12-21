@@ -30,6 +30,10 @@ internal enum MutationOp
 
     ArrowReorder,
 
+    EventDeletion,
+
+    EventReorder,
+
     ArgumentTransposition,
 
     ParameterTransposition,

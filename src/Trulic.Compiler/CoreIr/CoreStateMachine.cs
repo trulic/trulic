@@ -105,6 +105,7 @@ internal sealed record CoreTransitionArm(
     /// <summary>Where the arm's arrow is recorded: the arrow as written, or for an arrow a decorating block took over,
     /// where the decoration projects it. Null when no table records the arm.</summary>
     public CoreOrigin? ArrowSite { get; init; }
+    public ImmutableArray<CoreExpr> Events { get; init; } = [];
 }
 
 /// <summary>The facts of one <c>handles</c> group: <c>Apply(state, fact)</c> binds the fact to

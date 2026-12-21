@@ -162,6 +162,8 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
                     html.Append("<p data-from=\"").Append(Attribute(cell.State)).Append('"')
                         .Append(PassageAt(arrow.Route.Length == 0 ? null : (arrow.Route, "Arrow"))).Append("><strong>").Append(Text(arrow.Pattern ?? cell.State))
                         .Append(arrow.Unchanged ? " keeps " : " → ").Append(Text(arrow.To)).Append("</strong>");
+                    foreach (var e in arrow.Emits)
+                        html.Append(", emits <code>").Append(Text(e.Name)).Append("</code>");
                     if (arrow.When is { } when)
                         html.Append(" when <code>").Append(Text(when)).Append("</code>");
                     if (cell.Uncertified)

@@ -375,3 +375,17 @@ describe("unicode identifiers (#579)", () => {
     expect(fn).toContain("Twice");
   });
 });
+
+it("highlights each command event and the expected list", () => {
+  const tokens = tokenize([
+    "union State { Open, Shut",
+    "  transitions {",
+    "    Close: Open => Shut emits Notice.Closed",
+    "      emits Notice.Closed",
+    '    verify "close" { Close(Open) == Shut emits [Notice.Closed, Notice.Closed] }',
+    "  }",
+    "}",
+  ].join("\n"));
+  expect(tokens.flat().filter(t => t.text === "emits").map(t => t.scopes.at(-1)))
+    .toEqual(Array(3).fill("keyword.control.trulic"));
+});

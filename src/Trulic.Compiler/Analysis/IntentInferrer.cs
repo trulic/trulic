@@ -62,6 +62,20 @@ public static class IntentInferrer
         foreach (var function in module.Declarations.OfType<FunctionDeclarationSyntax>())
             if (function.Body is not null)
                 CollectEmits(function.Body, found);
+        foreach (var declaration in module.Declarations)
+        {
+            var block = declaration switch
+            {
+                RecordDeclarationSyntax r => r.Transitions,
+                UnionDeclarationSyntax u => u.Transitions,
+                _ => null,
+            };
+            if (block is null) continue;
+            foreach (var entry in block.Entries)
+                foreach (var arrow in entry.Clauses is { } clauses ? [clauses] : entry.Arrows)
+                    foreach (var emit in arrow.Node.ChildNodes(SyntaxKind.EmitStatement))
+                        found.Add(new EmitStatementSyntax(emit));
+        }
         return found;
     }
 

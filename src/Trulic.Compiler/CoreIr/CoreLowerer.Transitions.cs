@@ -178,7 +178,8 @@ internal sealed partial class CoreLowerer
         var target = arrow.Target is null ? null : LowerTarget(arrow.Target, shape);
         return new CoreTransitionArm(
             origin, index, source, test, bindings, guard, checks, NextState(origin, state, shape, target, updates),
-            arrow.IsUnchanged && updates.Count == 0, shadowed);
+            arrow.IsUnchanged && updates.Count == 0, shadowed)
+        { Events = [.. arrow.Events.Concat(clauses?.Events ?? []).Select(LowerExpr)] };
     }
 
     /// <summary>A bare case name as a target names a case of the state's union.</summary>
@@ -243,7 +244,8 @@ internal sealed partial class CoreLowerer
         var arm = new CoreTransitionArm(
             origin, 0, TransitionChains.Any, new CoreTrue(origin), [], null, checks,
             NextState(origin, state, shape, new CoreLocalRef(origin, moved.Type, moved), clauses?.Updates ?? []),
-            Unchanged: false, Shadowed: false);
+            Unchanged: false, Shadowed: false)
+        { Events = [.. (clauses?.Events ?? []).Select(LowerExpr)] };
         return new CoreOperation(
             origin, lent.Name, CoreOperationKind.Transition, state, parameters, transitions.CapabilitiesInForce,
             new CoreDelegation(origin, moved, call, lent.LentParameters), [arm], null, [], _scope.Locals);

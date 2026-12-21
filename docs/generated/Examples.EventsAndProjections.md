@@ -25,13 +25,13 @@ _Project: `examples`_
 - accumulates captures made after submission · `PaymentLedger` · verified
 - a capture before submission aborts the replay; the later submission never rescues it · `PaymentLedger` · verified
 
-**Evidence in this build** · source `3992cbf102ea`
+**Evidence in this build** · source `16d70ed40e39`
 
 - **Build:** passed
 - **Examples:** 6 passed ([DiscountedTotal](Examples.EventsAndProjections.md#/declarations/function/446973636f756e746564546f74616c) 1, [SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) 2, [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 1, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 2)
 - **Forall claims:** none
 - **Outcomes:** 8 of 10 with passing evidence (8 by examples: [SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) 2, [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 2, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 4) · 2 plain, no example owed: [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 1, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 1
-- **Mutations:** [7 variants](Examples.EventsAndProjections.md#/evidence) · 7 detected
+- **Mutations:** [8 variants](Examples.EventsAndProjections.md#/evidence) · 8 detected
 - **Trust:** none
 
 ## Functions
@@ -83,7 +83,7 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 2 variants · 1 by rows · 1 by analysis
 
 - `OrderStatus.Submitted -> OrderStatus.Paid` (occurrence 1) caught by `Examples.EventsAndProjections.SubmitOrder` ["Submit emits OrderSubmitted", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/1/row/1)
 
@@ -276,7 +276,7 @@ Total: 120.00
 
 **Evidence:** 10 outcomes · 8 by rows · 2 without evidence (2 plain; no row owed) · CC 6
 
-**Mutation:** 7 variants · 5 by rows · 2 by analysis
+**Mutation:** 8 variants · 5 by rows · 3 by analysis
 
 ## Trust
 

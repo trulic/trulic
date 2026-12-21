@@ -419,6 +419,7 @@ internal static class AstShape
                     ?? BoundDifference(l.Target, r.Target, $"{path}.Target")
                     ?? BoundDifference(l.Guard, r.Guard, $"{path}.Guard")
                     ?? ArrayDifference(l.Checks, r.Checks, $"{path}.Checks")
+                    ?? ArrayDifference(l.Events, r.Events, $"{path}.Events")
                     ?? ArrayDifference(l.Updates, r.Updates, $"{path}.Updates");
 
             case (BoundHandlesGroup l, BoundHandlesGroup r):
