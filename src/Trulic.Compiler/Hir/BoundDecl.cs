@@ -458,6 +458,7 @@ internal sealed record BoundExpectation(
     ImmutableArray<BoundExpr>? Emits) : BoundNode(Syntax)
 {
     public bool NeverRejects { get; init; }
+    public bool ObservesRejection => NeverRejects || Rejects is not null;
     public VerifyExpectationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as VerifyExpectationSyntax;
 
     /// <summary>The Boolean condition of an <c>assert</c> law, which applies the subject itself; null for every other

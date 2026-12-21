@@ -216,7 +216,9 @@ internal sealed partial class SmtEncoder
                         entryChecks = checks.Where((_, index) => root.InitialGuards.Any(guard =>
                             !guard.Negated && guard.Node.Location == Function.Checks[index].Condition.Location)).ToArray();
                     }
-                    outcomeChecks = claim is null ? [.. landingChecks, .. entryChecks] : null;
+                    // A rejection claim can reach a failed check. Only earlier checks gate that decision.
+                    outcomeChecks = claim is null || rows[row]!.Expectation.ObservesRejection
+                        ? [.. landingChecks, .. entryChecks] : null;
                     _exprEncoder.PushPathGuard(Conjoin(entryChecks.Select(c => c.Item1).ToList()), entryChecks.Select(c => c.Item2).ToArray());
                     _bodyDepth++;
                     try

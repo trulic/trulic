@@ -446,7 +446,7 @@ internal static class TransitionClaimFunctions
             SynthesizedForm = BoundBlockForm.Block,
         };
         var claimChecks = new List<BoundCheck>();
-        if (block.Rows.Any(row => row.Expectation.Rejects is not null || row.Expectation.NeverRejects))
+        if (block.Rows.Any(row => row.Expectation.ObservesRejection))
         {
             // The first selected arrow owns the rejection, even if a later guard also holds.
             BoundExpr selected = False();

@@ -1609,6 +1609,37 @@ public class TrulicCoverageTests : IDisposable
     ];
 
     [Fact]
+    public void ARejectionProofReachesTheFailedCheckWithoutAnExampleForThatBranch()
+    {
+        var run = RunSource("Check.trulic", """
+            module Test
+            error E { Invalid }
+            pure Check(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Invalid
+              check n <= 10 rejects E.Invalid
+            {
+              return n
+              verify "works" {
+                (-1) rejects E.Invalid
+                (0) == 0
+                (10) == 10
+              }
+              verify "large" forall (n) where n > 10 { (n) rejects E.Invalid }
+            }
+            """);
+        var fn = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal([
+            (5, 0, CoverageEvidence.ByExample),
+            (5, 1, CoverageEvidence.ByExample),
+            (6, 0, CoverageEvidence.ByProofOnly),
+            (6, 1, CoverageEvidence.ByExample),
+        ], fn.Outcomes.Select(o => (o.Key.Line, o.Key.OutcomeId, o.Evidence)));
+        Assert.Equal(0, Assert.Single(fn.Lines, line => line.Line == 8).ProofHits);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+    }
+
+    [Fact]
     public void ProvenForallClaim_CreditsTheOutcomeItsWhereReaches_ByProofOnly()
     {
         // The row takes the then side; Z3 finds an input of the claim's

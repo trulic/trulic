@@ -138,6 +138,35 @@ public sealed class DocsVerificationStatusTests
     }
 
     [Fact]
+    public void BareAndExplicitNullarySubjectCallsEachRestrictTheLawOnce()
+    {
+        var (input, output) = Workspace();
+        File.WriteAllText(Path.Combine(input, "Module.trulic"), """
+            module Test
+            error E { Invalid }
+            private pure One(): Integer
+              rejects E
+            {
+              reject E.Invalid
+              verify "demonstrates" { () rejects E.Invalid }
+              verify "bare" forall (b: Boolean) {
+                assert it == 1
+                assert it() == 1
+              }
+            }
+            """);
+        var (exit, text) = CliCommandHarness.RunIn<CompileCommand>(input, "compile", "-v");
+        Assert.Equal(1, exit);
+        Assert.Equal([
+            "row 1 excludes inputs that Test.One rejects (line 9, column 12)",
+            "row 2 excludes inputs that Test.One rejects (line 10, column 12)",
+        ], text.Split('\n').Select(l => l.Trim()).Where(l => l.Contains("excludes inputs", StringComparison.Ordinal)));
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
+        var claim = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("forallClaims")[0];
+        Assert.Equal([1, 2], claim.GetProperty("narrowedBy").EnumerateArray().Select(c => c.GetProperty("row").GetInt32()));
+    }
+
+    [Fact]
     public void ByDefault_RefusedForall_IsMarkedRefused_InMarkdownAndJson()
     {
         // The build runs every claim, and the refused claim is annotated in

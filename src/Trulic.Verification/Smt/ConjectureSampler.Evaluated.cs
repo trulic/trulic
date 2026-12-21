@@ -172,7 +172,7 @@ public sealed partial class ConjectureSampler
                     catch (SampleCheckRejectedException rejected) when (TransitionClaimFunctions.IsClaimFunction(rejected.Function.Declared))
                     {
                         var expected = _scope.Declared.Rows[row].Expectation;
-                        if (!expected.NeverRejects && expected.Rejects is null) continue;
+                        if (!expected.ObservesRejection) continue;
                         var actual = TransitionClaimFunctions.RejectionKindOf(rejected.Check.Rejects);
                         outcome = expected.Rejects is { } error && actual is not null
                             && actual == TransitionClaimFunctions.RejectionKindOf(error)

@@ -1,8 +1,19 @@
+using System.ComponentModel;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 
-namespace Trulic.Compiler.Analysis;
+namespace Trulic.Compiler.Docs;
 
-public sealed record ClaimDomainCall(string Target, int Row, int Line, int Column);
+[Description("A call that must return a value for the assertion to apply.")]
+public sealed record ClaimDomainCall(
+    [property: Description("The qualified name of the function or command.")]
+    string Target,
+    [property: DocRange(1), Description("The assertion number within the block, from one.")]
+    int Row,
+    [property: DocRange(1), Description("The source line of the call, from one.")]
+    int Line,
+    [property: DocRange(1), Description("The source column of the call, from one.")]
+    int Column);
 
 internal static class ClaimDomain
 {
@@ -40,7 +51,7 @@ internal static class ClaimDomain
             void Add(string target, BoundNode node) =>
                 calls.Add(new(target, index + 1, node.Location.Line, node.Location.Column));
 
-            if (!row.IsLaw && !row.Expectation.NeverRejects && row.Expectation.Rejects is null)
+            if (!row.IsLaw && !row.Expectation.ObservesRejection)
             {
                 if (function?.EffectiveRejects is not null) Add(owner, row);
                 else if (row.CalledTransition is { } command) Add($"{owner}.{command}", row);
@@ -49,12 +60,15 @@ internal static class ClaimDomain
             var nodes = HirWalk.EvaluatedDescendantsAndSelf(row).ToList();
             var handled = new HashSet<BoundExpr>(nodes.OfType<BoundMatch>().Where(m => m.Handled is not null)
                 .Select(m => HirBinder.Unwrap(m.Subject)), SameSyntax.Instance);
-            foreach (var call in nodes.OfType<BoundCall>())
+            foreach (var node in nodes.OfType<BoundExpr>())
             {
-                if (handled.Contains(call)) continue;
-                if (HirBinder.Unwrap(call.Callee) is BoundIt && function?.EffectiveRejects is not null)
-                    Add(owner, call);
-                else if (call.Target is BoundDeclarationSymbol target
+                if (node is BoundCall application && HirBinder.Unwrap(application.Callee) is BoundIt subject)
+                    handled.Add(subject);
+                if (handled.Contains(node)) continue;
+                if ((node is BoundIt || node is BoundCall { Callee: var head } && HirBinder.Unwrap(head) is BoundIt)
+                    && function?.EffectiveRejects is not null)
+                    Add(owner, node);
+                else if (node is BoundCall { Target: BoundDeclarationSymbol target } call
                     && module.Analysis.FunctionIn(target.Module, target.Name) is { } callee
                     && ExternContracts.GetEffectiveRejects(callee.Declaration) is not null)
                     Add($"{target.Module}.{target.Name}", call);

@@ -432,6 +432,7 @@
     },
     "claimDomainCall": {
       "type": "object",
+      "description": "A call that must return a value for the assertion to apply.",
       "required": [
         "target",
         "row",
@@ -441,19 +442,23 @@
       "additionalProperties": false,
       "properties": {
         "target": {
-          "type": "string"
+          "type": "string",
+          "description": "The qualified name of the function or command."
         },
         "row": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 1,
+          "description": "The assertion number within the block, from one."
         },
         "line": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 1,
+          "description": "The source line of the call, from one."
         },
         "column": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 1,
+          "description": "The source column of the call, from one."
         }
       }
     },
@@ -1540,7 +1545,7 @@
         },
         {
           "type": "object",
-          "description": "The expected outcome of a row.",
+          "description": "The subject must succeed for each input that reaches it.",
           "required": [
             "kind"
           ],
@@ -1785,7 +1790,8 @@
           }
         },
         "because": {
-          "type": "string"
+          "type": "string",
+          "description": "The author's reason for the block, from its `because` clause."
         },
         "narrowedBy": {
           "type": "array",
@@ -4793,7 +4799,8 @@
           }
         },
         "because": {
-          "type": "string"
+          "type": "string",
+          "description": "The author's reason for the block, from its `because` clause."
         }
       },
       "allOf": [

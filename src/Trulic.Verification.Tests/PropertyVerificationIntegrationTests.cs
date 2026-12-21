@@ -219,6 +219,41 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.NotNull(invalid.Defect);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACarriedAliasRejectionCountsForBothKindsOfAssertion(bool sampled)
+    {
+        var source = """
+            module Test
+            type Price: Integer
+              check value < 1000 rejects TooBig
+            pure Top(n: Integer): Price
+              rejects Price.TooBig
+            {
+              return n * 2
+              verify "rows" {
+                (1) == Price(2)
+                (500) rejects Price.TooBig
+              }
+              verify "wrong" forall (n) where n > 0 && n < 600 { (n) never rejects }
+              verify "large" forall (n) where n >= 500 && n < 600 { (n) rejects Price.TooBig }
+            }
+            """;
+        if (sampled)
+            source = source.Replace("module Test", "module Test\nshape Scope { Items: List<Integer> }", StringComparison.Ordinal)
+                .Replace("forall (n) where", "forall (n, s: Scope) where s.Items == s.Items &&", StringComparison.Ordinal);
+        WriteSource("Test.trulic", source);
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+        var claims = run.Results.Where(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal)).ToList();
+        Assert.Equal([
+            ("forall_Top_wrong", VerificationState.Failed),
+            ("forall_Top_large", VerificationState.Verified),
+        ], claims.Select(r => (r.EntryName, r.State)));
+        Assert.All(claims, claim => Assert.Equal(sampled, claim.SampledCases is not null));
+    }
+
     [Fact]
     public void ACarriedRecordRejectionIsAnOutcomeOfTheSubject()
     {
@@ -246,6 +281,48 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Equal([
             ("forall_Make_invalid", VerificationState.Verified),
             ("forall_Make_fails", VerificationState.Failed),
+        ], claims.Select(r => (r.EntryName, r.State)));
+        Assert.All(claims, claim => Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind));
+    }
+
+    [Fact]
+    public void ACallInThePayloadCanRejectBeforeTheOuterCheck()
+    {
+        WriteSource("Test.trulic", """
+            module Test
+            error E { Invalid(Value: Integer), Halt }
+            pure Stop(n: Integer): Integer
+              rejects E.Halt
+              check n != -1234567 rejects E.Halt
+            {
+              return n
+              verify "works" {
+                (0) == 0
+                (-1234567) rejects E.Halt
+              }
+            }
+            pure One(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Invalid(Stop(n))
+            {
+              return n
+              verify "works" {
+                (0) == 0
+                (-1) rejects E.Invalid
+                (-1234567) rejects E.Halt
+              }
+              verify "wrong" forall (n) where n < 0 { (n) rejects E.Invalid }
+              verify "outer" forall (n) where n < 0 && n != -1234567 { (n) rejects E.Invalid }
+              verify "inner" forall (n) where n == -1234567 { (n) rejects E.Halt }
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+        var claims = run.Results.Where(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal)).ToList();
+        Assert.Equal([
+            ("forall_One_wrong", VerificationState.Failed),
+            ("forall_One_outer", VerificationState.Verified),
+            ("forall_One_inner", VerificationState.Verified),
         ], claims.Select(r => (r.EntryName, r.State)));
         Assert.All(claims, claim => Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind));
     }

@@ -34,8 +34,10 @@ internal static class OutcomeReachability
         if (fn.Body is null) return null;
         using var encoder = new SmtEncoder(fn, hir);
         if (encoder.EncodeOutcomes(claim) is not { } encoding) return null;
-        if (!BodyReached(encoder, encoding)) return null;
+        var entered = BodyReached(encoder, encoding);
+        if (!entered && !encoding.Outcomes.Any(o => o.Checks is not null)) return null;
         var (reached, _, _) = Enumerate(encoder, encoding, Keys(encoding));
+        if (!entered && reached.Count == 0) return null;
         return [.. reached.OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId)];
     }
 

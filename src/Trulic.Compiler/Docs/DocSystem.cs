@@ -652,6 +652,7 @@ public sealed record DocVerification(
     IReadOnlyList<string> Fulfills)
 {
     [DocOptional]
+    [Description("The author's reason for the block, from its `because` clause.")]
     public string? Because { get; init; }
 }
 
@@ -675,6 +676,7 @@ public sealed record DocForallClaim(
     IReadOnlyList<string> Fulfills)
 {
     [DocOptional]
+    [Description("The author's reason for the block, from its `because` clause.")]
     public string? Because { get; init; }
 
     [Description("Calls whose rejection excludes an input from a value assertion. Row numbers start at one.")]
@@ -816,6 +818,7 @@ public abstract record DocExpected
     [Description("The row rejects with a value: `rejects value`.")]
     public sealed record Rejects(DocValue Value) : DocExpected;
 
+    [Description("The subject must succeed for each input that reaches it.")]
     public sealed record NeverRejects : DocExpected;
 
     [Description("An `assert` law of a forall claim: a Boolean condition that applies the subject itself, with `it(…)` or by its name. The assertion's `inputs` is empty.")]
