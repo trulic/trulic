@@ -137,7 +137,8 @@ function render(template) {
 }
 const html = render("index.template.html");
 const examples = render("examples.template.html");
-const site = join(root, "artifacts/site");
+// The workspace skips bin, so the downloads cannot become source files on the next build.
+const site = join(root, "bin/site");
 rmSync(site, { recursive: true, force: true });
 mkdirSync(join(site, "examples"), { recursive: true });
 for (const path of ["assets", "style.css", "page.js"]) {

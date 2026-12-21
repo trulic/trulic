@@ -107,10 +107,10 @@ jobs:
           TRULIC_CLI: ${{ runner.temp }}/cli/trulic
 
       - name: Package the generated site and documentation
-        working-directory: artifacts/site
+        working-directory: bin/site
         run: |
-          node ../../eng/website/standalone.mjs > "../release/trulic-docs-$GITHUB_REF_NAME.html"
-          zip -qr "../release/trulic-site-$GITHUB_REF_NAME.zip" .
+          node ../../eng/website/standalone.mjs > "$GITHUB_WORKSPACE/artifacts/release/trulic-docs-$GITHUB_REF_NAME.html"
+          zip -qr "$GITHUB_WORKSPACE/artifacts/release/trulic-site-$GITHUB_REF_NAME.zip" .
 
       - name: Package VS Code extension
         working-directory: vscode-extension

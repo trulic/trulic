@@ -340,6 +340,8 @@ The walkthrough shows the CLI output, the diagnostic and the Cobertura report fr
 Edit the example modules and regenerate the site to change the results.
 
 To preview from the repository root, use the .NET 11 SDK, Node.js 22 and Git.
+If you have a previous preview under `artifacts/site`, move it outside the repository first.
+The workspace treats its example downloads as source files.
 Skip the first command if you already have a Release build of this checkout.
 
 ```sh
@@ -349,7 +351,7 @@ export TRULIC_CLI="$PWD/src/Trulic.Cli/bin/Release/net11.0/trulic"
 node eng/website/generate.mjs
 ```
 
-Open `artifacts/site/index.html` from the repository root. Git ignores the generated site.
+Open `bin/site/index.html` from the repository root. Git and the Trulic workspace ignore the generated site.
 
 After the repository becomes public, select **GitHub Actions** in **Settings → Pages → Build and deployment → Source**.
 Allow release tags to deploy to the `github-pages` environment. The site includes the full generated documentation and the example modules.
