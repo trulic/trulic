@@ -181,10 +181,11 @@ public static partial class DocumentationMarkdownEmitter
             WriteIndexGroup(sb, IndexNode.Build(docs.Modules), level: startLevel, docs.Trackers, badgeMark, moduleErrors);
         }
 
-        if (hasRequirements || hasGovernance)
+        if (hasRequirements || hasGovernance || docs.Events.Count > 0)
         {
             sb.Append("\n## Derived views\n\n");
             if (hasRequirements) sb.Append("- [Requirements Coverage](REQUIREMENTS.md)\n");
+            if (docs.Events.Count > 0) sb.Append("- [Event flow](EVENT-FLOW.md)\n");
             if (hasGovernance) sb.Append("- [Tag Governance](GOVERNANCE.md)\n");
         }
 
@@ -413,17 +414,18 @@ public static partial class DocumentationMarkdownEmitter
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
         if (module is null) throw new ArgumentNullException(nameof(module));
-        return Emit(docs, module, new Page(docs, module, badgeMark, DocEvidenceLinks.Of(docs), null));
+        return Emit(docs, module, new Page(docs, module, badgeMark, DocEvidenceLinks.Of(docs), EventsByDeclaration(docs, module.Name), null));
     }
 
     public static IEnumerable<HtmlDocPage> ModulePages(DocSystem docs, string badgeMark, CancellationToken cancellationToken = default)
     {
         var links = DocEvidenceLinks.Of(docs);
+        var events = EventsByDeclaration(docs);
         foreach (var module in docs.Modules)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var reader = badgeMark.Length == 0 ? null : new ReaderPage("m-" + module.Name, links, badgeMark);
-            var text = Emit(docs, module, new Page(docs, module, badgeMark, links, reader));
+            var text = Emit(docs, module, new Page(docs, module, badgeMark, links, events, reader));
             yield return new HtmlDocPage("m-" + module.Name, module.Name, text, module.Name) { Reader = reader };
         }
     }
@@ -570,7 +572,8 @@ public static partial class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-    private sealed class Page(DocSystem docs, DocModule module, string badgeMark, DocEvidenceLinks evidenceLinks, ReaderPage? reader)
+    private sealed class Page(DocSystem docs, DocModule module, string badgeMark, DocEvidenceLinks evidenceLinks,
+        Dictionary<(string Module, string Kind, string Name), List<DocEventCase>> events, ReaderPage? reader)
     {
         public StringBuilder Builder { get; } = new();
 
@@ -648,6 +651,8 @@ public static partial class DocumentationMarkdownEmitter
             }
             Write("Calls", links.Calls);
             Write("Called by Trulic functions", links.CalledBy);
+            if (events.TryGetValue((Module, links.Target.Kind, links.Target.Name), out var rows))
+                WriteEventLinks(Builder, rows, links.Target);
             if (links.Reads.Count > 0)
                 Builder.Append("**Reads constants:** ").Append(string.Join(", ", links.Reads.Select(t =>
                     $"[{t.Module}.{t.Name}]({t.Module}.md#{t.Anchor})"

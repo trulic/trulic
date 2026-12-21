@@ -103,6 +103,7 @@ public static partial class DocSystemBuilder
             built.Add(BuildModule(context, module, diagnostics));
 
         built = Relationships(context, built, documented);
+        var events = EventCases(context.Hir, built, documented);
         var compiled = context.Hir;
         var pages = context.Hir;
         List<DocModule> linked = [];
@@ -143,6 +144,7 @@ public static partial class DocSystemBuilder
             context.Config.Trackers)
         {
             Build = context.Run.BuildStatus,
+            Events = events,
             Revision = revision,
             Explanations = DocExplanations.English(built),
         };
