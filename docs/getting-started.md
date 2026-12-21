@@ -184,7 +184,7 @@ The project holds no source file. The platform registers one test framework per 
 
 The props set `OutputType` only when they are imported before the SDK sets its `Library` default, as NuGet imports them. An import in the project body comes after that default, so the project states `Exe` itself. Without that line, or without the props, the build still succeeds and the run fails: `dotnet test` refuses a project whose `OutputType` is `Library`, and an `Exe` without the props stops with `The test framework adapter has not been registered`.
 
-**`dotnet test` must run in Microsoft.Testing.Platform mode.** The .NET 10 SDK runs `dotnet test` through VSTest unless `global.json` opts in to the platform. In VSTest mode, the `Trulic.Testing` project fails the run with `Testing with VSTest target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later`, while the VSTest projects beside it still run. Opt in with the `global.json` at the solution root:
+**`dotnet test` must run in Microsoft.Testing.Platform mode.** The .NET 11 SDK runs `dotnet test` through VSTest unless `global.json` opts in to the platform. In VSTest mode, the `Trulic.Testing` project fails the run with `Testing with VSTest target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later`, while the VSTest projects beside it still run. Opt in with the `global.json` at the solution root:
 
 ```json
 {
@@ -225,9 +225,11 @@ The VS Code extension provides language server support for `.trulic` files:
 
 ## Standalone CLI
 
-Trulic also provides a standalone CLI for compiling `.trulic` files outside of a .NET project. Consumers and the toolchain require the .NET 11 SDK and C# 15 (`net11.0`); `Trulic.Runtime`, `Trulic.SourceGenerator`, and `Trulic.Analyzers` still build as `netstandard2.0` for Roslyn host compatibility, while generated named unions and errors emit C# 15 `closed` hierarchies that require `.NET 11` / C# 15. Older .NET hosts are not supported for v0.4.
+Use the standalone CLI to compile `.trulic` files outside a .NET project.
+The toolchain and generated code require the .NET 11 SDK and C# 15. The runtime,
+source generator and analyzers target `netstandard2.0` for Roslyn host compatibility.
 
-The CLI is not published to NuGet. Pack it from a clone of this repository and install the package as a global tool from that folder:
+To install the CLI from source, pack it locally and install the package as a global tool.
 
 ```bash
 git clone https://github.com/trulic/trulic.git
@@ -390,7 +392,7 @@ The `trulic.json` that `trulic init` writes holds only the `$schema` link, so ev
 Every project must meet the [minimum evidence rule](language-reference.md#661-contract-verification-obligations).
 If you try to lower a required check, `TRULIC4006` identifies the ignored setting.
 
-`trulic.json` (per-repo configuration) marks the root of the system: every command walks up from the folder it runs in to the first one. Use its `trackers` map to declare issue-tracker URL templates (so the IDs in a `fulfills(...)` clause render as links in the generated docs; see [§6.8](language-reference.md#68-the-fulfills-keyword-requirement-traceability)), to adjust advice (`"diagnostics": { "TRULIC6006": "error" }` raises a row label warning to an error), and to set a project-wide `namespace_prefix` that prepends your org's namespace to every module's generated C# (e.g. `"namespace_prefix": "Acme.Billing"` makes module `Refunds` emit into `Acme.Billing.Refunds`). Its `exclude` list names the `.trulic` files under the root that are not part of the system, such as test fixtures: `"exclude": ["samples/bad/**", "tests/fixtures/**"]`. A glob is relative to the root with `/` separators; `**` matches any number of folders, `*` any characters within one name and `?` one character. Matching is case-sensitive on every operating system, and there is no negation. A glob that matches no file is an error (`TRULIC4010`), so a stale entry cannot hide. A second `trulic.json` below the root is an error (`TRULIC4013`) unless an `exclude` glob matches it or a workspace lists both (below); an excluded folder is then a project of its own, which a command run inside it acts on, and the outer project leaves every file in it alone. The `trulic_lang` field declares which Trulic toolchain version the source was authored against — informational pre-1.0, but it's the natural anchor for future compatibility tooling.
+`trulic.json` (per-repo configuration) marks the root of the system: every command walks up from the folder it runs in to the first one. Use its `trackers` map to declare issue-tracker URL templates (so the IDs in a `fulfills(...)` clause render as links in the generated docs; see [§6.8](language-reference.md#68-the-fulfills-keyword-requirement-traceability)), to adjust advice (`"diagnostics": { "TRULIC6006": "error" }` raises a row label warning to an error), and to set a project-wide `namespace_prefix` that prepends your org's namespace to every module's generated C# (e.g. `"namespace_prefix": "Acme.Billing"` makes module `Refunds` emit into `Acme.Billing.Refunds`). Its `exclude` list names the `.trulic` files under the root that are not part of the system, such as test fixtures: `"exclude": ["samples/bad/**", "tests/fixtures/**"]`. A glob is relative to the root with `/` separators; `**` matches any number of folders, `*` any characters within one name and `?` one character. Matching is case-sensitive on every operating system, and there is no negation. A glob that matches no file is an error (`TRULIC4010`), so a stale entry cannot hide. A second `trulic.json` below the root is an error (`TRULIC4013`) unless an `exclude` glob matches it or a workspace lists both (below); an excluded folder is then a project of its own, which a command run inside it acts on, and the outer project leaves every file in it alone. The optional `trulic_lang` field records the toolchain version used to write the source. It is informational.
 
 **Projects, references and workspaces** ([ADR-0050](adr/0050-projects-references-and-workspaces.md)). One `trulic.json` is one project: it compiles to one host unit, in .NET the assembly of the `.csproj` in its folder. A project that imports another project's modules lists that project's folder in `references`, and in .NET the `.csproj` has the matching `<ProjectReference>`:
 

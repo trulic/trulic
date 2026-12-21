@@ -9,7 +9,7 @@ date: 2026-12-12
 
 `trulic compile` and the language server compiled one system: every `.trulic` file under the first `trulic.json` at or above the folder they run in. `Trulic.SourceGenerator` compiled, in each `.csproj`, only the files under that project's folder. When a module in one folder imported a module in another folder, `trulic compile` accepted it and `dotnet build` failed. The two tools did not compile the same module set, and nothing in `trulic.json` said which modules belong together.
 
-The output of a Trulic compile is a host unit: today one .NET assembly. A later TypeScript, Rust or WebAssembly target has the same shape: an npm package, a crate, a wasm module. Each links to other units and reaches only what they export. The model must not depend on .NET.
+A Trulic project produces one host unit, a .NET assembly. References expose only what other units export. Project identity stays independent of the host format.
 
 ## Decision
 

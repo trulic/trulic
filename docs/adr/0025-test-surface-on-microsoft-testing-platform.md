@@ -5,10 +5,9 @@ date: 2026-08-13
 
 # The test surface is a Microsoft.Testing.Platform test framework
 
-ADR-0002's amendment dropped xUnit emission and deferred Test Explorer
-integration to its own follow-up. This ADR is that follow-up. It adds a third
-surface where `verify` rows appear: Visual Studio Test Explorer, `dotnet test`,
-and Rider. It adds nothing to `dotnet build`, so ADR-0016 stands.
+ADR-0002 dropped xUnit emission. Microsoft.Testing.Platform exposes
+`verify` rows in Visual Studio Test Explorer, `dotnet test` and Rider.
+The host build stays separate from verification (ADR-0016).
 
 VSTest is the obvious default. It auto-loads any `*.TestAdapter.dll` beside the
 test assembly, which needs no entry point and coexists with other frameworks.

@@ -255,7 +255,7 @@ private static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.Trans
 
 ## Try it
 
-Nothing is published to NuGet or the VS Code Marketplace yet. Build the toolchain from this repository. It needs the .NET 11 SDK (C# 15), and the first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
+Build the toolchain from this repository. It needs the .NET 11 SDK (C# 15), and the first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
 
 ```bash
 git clone https://github.com/trulic/trulic.git

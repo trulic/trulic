@@ -72,9 +72,6 @@ could leave in place.
   `finalStates` and a union's own `transitionGraph`.
 - The Mermaid diagram is a flowchart, because only a flowchart can style an
   edge, so a `never` edge is red and dashed (#790).
-- Guards (`when`), clause-only ownership, the command union, `Apply`,
-  `Replay`, `Can`, the coverage matrix and `handles` are later steps of #744.
-  Nothing in this step conflicts with them.
 
 ## Alternatives
 

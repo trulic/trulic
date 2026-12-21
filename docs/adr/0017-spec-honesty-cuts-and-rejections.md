@@ -4,29 +4,11 @@ date: 2026-07-15
 amended: 2026-12-18
 ---
 
-# Spec honesty: cut-by-default, the Planned appendix, and deliberate rejections
+# The language reference describes what ships
 
-> **Amendment 2026-09-02.** The "Planned constructs" appendix is removed. It was
-> the one surface for futures with no gate behind it: its `fold` example did
-> not parse for three weeks after #732 reported it, the body's §3.9 still
-> called map construction planned after ADR-0027 shipped it, and the tracker
-> held around thirty deferred language constructs the appendix never listed
-> while four of its six entries had no issue at all. Futures now live in the
-> issue tracker, one issue per construct under the `deferred` label. The
-> reference documents the shipping language and does not mention a deferred
-> construct, not even to say it is absent: an absence sentence goes stale the
-> day the construct lands, which is how the appendix drifted. The
-> dispositions below keep their issue numbers so nothing
-> the appendix held is lost: `foreach` #917, `Map.entries` #918, tuple
-> destructuring #919, `List.range` #920, the aggregates #750, physical units
-> #368, the pipe #921. ADR-0027's references to §A.2 and §A.3 name entries of
-> the removed appendix and now resolve to #918 and #919.
-
-The language reference documented multiple constructs as shipped that do not
-exist (#476, #477, #387) — several fail codegen after passing analysis,
-and the flagship examples were built on two of them. This ADR records the
-per-feature dispositions so they are not re-litigated ad hoc, and the standing
-policy for futures.
+Examples in the reference once passed analysis but failed code generation.
+A separate appendix also listed constructs after they shipped. Both problems
+made it hard to tell which examples an author could run.
 
 ## Policy
 
@@ -57,37 +39,19 @@ policy for futures.
   a `no-verify` flag and is enumerated in the gate, because an opt-out inferred
   from absence is the same silent skip in a different place; carrying no rows
   is not a reason to take it, since a block can always be given rows.
-- Futures live in exactly one place: the **issue tracker**, one issue per
-  construct under the `deferred` label (amended 2026-09-02; the original
-  policy was a "Planned constructs" appendix in the reference). The reference
-  documents what ships and says nothing about a deferred construct; a reader
-  who wants the futures reads the tracker. A word is reserved only when the
-  parser consumes it (#917), pinned by a test over `Token.Keywords`.
+- Keep proposals in the issue tracker. The reference describes supported
+  constructs and their limits. Reserve a word only when the parser uses it.
 
-## Dispositions
+## Decisions
 
-**Deferred (formerly the appendix; each now a tracked issue):**
-- `foreach` / `exists` — decided in #917 (2026-10-22): no loop statement
-  joins the language, and `foreach`, `in`, `and`, `or`, and `exists` are
-  released as ordinary identifiers (aggregates, `fold`, and `filter(...).head()`
-  / `any` cover the three loop jobs; a word is reserved only when the parser
-  consumes it).
-- Map literals and in-source map construction — maps are **boundary-supplied**
-  for now (host constructs; domain reads/transforms via the real intrinsic
-  set). One post-launch "map story" issue covers literals + constructors +
-  `keys`/`values`/`entries` coherently (landed by ADR-0027 except `entries`, #918).
-- Tuple destructuring in `let` (#919).
-- `List.range` — `fold` is the idiom meanwhile (#920). The convenience
-  aggregates `sum`, `count`, `min` and `max` were deferred here too; #750
-  shipped them as §3.12 members.
-- Physical units (§3.2) — design parked with #368; the dead codes
-  TRULIC2017/2018 are deleted. Examples rewrite to **constrained aliases**
-  (`type WeightKg: Decimal check value > 0.0`), which is the language's own
-  answer to domain-typed quantities and what units would desugar to anyway.
-- Pipe `|>` — returns only together with its lifting semantics, designed as
-  one piece (#921).
+- Collection operations cover iteration. `foreach`, `in`, `and`, `or` and
+  `exists` remain ordinary identifiers.
+- [ADR-0027](0027-map-construction-without-entries.md) records how a rule
+  constructs a map.
+- A constrained alias such as `type WeightKg: Decimal check value > 0.0`
+  gives a quantity a domain type and states its validity rule.
 
-**Rejected (recorded so they are not proposed again):**
+**Rejected alternatives**
 - **`average`** as a fifth aggregate (#750): a mean over `Integer` keys is
   not an `Integer` (§4.8.4), an empty sequence makes the divisor zero
   (§4.8.3), and an intrinsic would have to settle both silently. It is
@@ -102,21 +66,16 @@ policy for futures.
   call boundaries: a statement runs a rejecting operand in source order and
   returns its rejection (§4.3, [ADR-0072](0072-operands-run-once-in-source-order.md)).
   The decision against lifting does not rest on how that propagation is
-  generated. Revisit only inside an explicit
-  pipe design, where the lifting would have a visible marker.
-- **§3.9.8 constructor intrinsics** (`Option.some`, `Result.ok`, …): deleted,
-  not planned — `Some(x)`/`None` variant construction and list literals are
-  the real forms and adding method-style twins would create the dual-naming
-  problem above. `Result.ok/error` additionally contradicts TRULIC2044.
+  generated.
+- **Constructor intrinsics** (`Option.some`, `Result.ok`). Method-style
+  constructors would duplicate `Some(x)`, `None` and list literals.
+  `Result.ok/error` also conflicts with TRULIC2044.
 
 **Withdrawn:**
 - **The `Seed` capability.** Its only documented consumption API
   (`Seed.nextInteger()` via tuple destructuring) never existed; `Moment` and
   `CauseId` are plain values, but a seed is only useful through an API — and
-  ADR-0011 would force hosts to supply a value nothing can read. `Seed`
-  returns with the #369 design (split/derive API for seeded draws —
-  regulated lotteries, trial randomization — plus hash-based deterministic
-  bucketing for the A/B-style cases that don't need randomness at all).
+  ADR-0011 would force hosts to supply a value nothing can read.
 
 ## Typed .NET calls (amendment 2026-12-18)
 

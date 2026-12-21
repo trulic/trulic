@@ -16,10 +16,8 @@ build the compiler").
 
 Mature self-hosting compilers solve this with a **previous-version
 bootstrap**: Roslyn builds C# with the previously shipped Roslyn package.
-Trulic will do the same once released packages exist on a feed, but that
-path needs a published version to exist first, adds a network dependency to
-every build, and constrains compiler-internal modules to the *previous*
-release's language surface.
+For Trulic, that approach would require a published package, add a network
+dependency and restrict compiler modules to the previous release's language.
 
 ## Decision
 

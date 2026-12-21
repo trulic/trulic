@@ -116,8 +116,7 @@ which no feed has.
   - **Higher-order sequence operations** (`MkSeqMap`, `MkSeqMapi`,
     `MkSeqFoldLeft`, `MkSeqFoldLeftI`). A `List` already encodes as a Z3
     sequence, but over one opaque element (#729, ADR-0028), so a map or fold
-    over a list is not expressible. `SmtTypeMapping` already names "a sequence
-    carrying its real element type" as the follow-up these operations serve.
+    over a list is not expressible in that encoding.
   - **Simplifiers as a first-class stage** and **quantifier elimination**
     (`MkSimplifier`, `MkSolver(Solver, Simplifier)`, `QeLite`, `QeModelProject`).
     These reach the discharge path rather than the language: a `proof … forall`

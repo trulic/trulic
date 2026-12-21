@@ -4,8 +4,7 @@ date: 2026-10-27
 amended: 2026-10-27
 ---
 
-> **Amendment 2026-10-27 (#751, landing gate).** The later work in the
-> consequences below is decided in
+> **Amendment 2026-10-27 (#751, landing gate).** See
 > [ADR-0042](0042-an-unproven-landing-does-not-build.md). A constant that fails
 > its alias at a landing is TRULIC2173. A landing outside the clause builds
 > only when Z3 proves it valid (else TRULIC3020), and mutation judges the
@@ -103,9 +102,6 @@ tree, the emitter and the docs, but no source could write it.
 - An alias with inline names gains a nested `Rejection` type, and `Create`
   changes its return type. Host code that called `Create` and read the alias
   directly must read the `Result`.
-- A sure failure at a landing (a constant that fails the check), the Z3 proof
-  that a landing outside the clause cannot fail, and mutation per landing are
-  later work.
 
 ## Alternatives
 

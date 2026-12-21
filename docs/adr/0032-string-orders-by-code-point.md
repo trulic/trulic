@@ -93,22 +93,12 @@ were retrofitted under the BMP tail" cannot. The rendered surface carries it:
 `keys` is "ascending by code point", because the rule that decides a tie
 between two media belongs in the rule's own documentation.
 
-**The prover will read code points, and it is the second implementation.**
-`String` is an uninterpreted sort today (ADR-0028), so no proof depends on the
-order yet. The obvious widening is Z3's string sort, whose `str.len` counts
-code points and whose `str.<=` is code-point lexicographic — measured on
-Z3 5.1.0, the version #890 brought in.
-Choosing the runtime's unit now costs nothing; choosing it after that widening
-would mean a proof discharged against one unit and a runtime answering in the
-other, which is the #831 shape.
+**Proof and execution must agree on the unit of text.** A proof about
+code points cannot justify a runtime result based on UTF-16 code units.
+Z3's `str.len` counts code points and `str.<=` compares them lexicographically.
+This observation does not establish which operations Trulic can prove.
 
 ## What this decision does not claim
-
-**Not portability.** An argument that code-point order is forced because UTF-8
-byte order equals it was raised and **withdrawn**. There is no second backend,
-no emitter interface and no second code generator; `TypeMappingPolicy.trulic`
-hardcodes `"String" => "string"`. That argument was roadmap fiction.
-
 **Not that the other answer is illegitimate.** `string.CompareOrdinal` is
 precisely specified, deterministic and machine-independent, and it satisfies
 everything §3.1.2 asks of a comparison apart from the unit. Calling code-unit
@@ -116,12 +106,10 @@ order "an artifact" and concluding it is therefore not a real alternative
 dresses a preference as a necessity. This is a preference for the language's
 own model of text over the host's storage of it, and it is stated as one.
 
-**Not alphabetical order.** Neither unit puts Swedish `å` after `z`.
-`sort(p => p.Name)` is not name order under either answer (#909), and this
-decision does not improve that. Linguistic order can affect a business
-decision, but it needs explicit, versioned collation data. #932 records the
-planned contextual `sort(key, Collation)` operation with a host-supplied
-comparer; the current language does not ship it.
+**Linguistic order.** Neither unit puts Swedish `å` after `z`. A rule that
+depends on linguistic order declares `using [Collation]` and calls
+`sort(key, Collation)`. [ADR-0034](0034-collation-is-a-capability.md)
+explains why the host supplies the comparer.
 
 **Not `Bytes`.** A `Bytes` has no order and stays refused (TRULIC2117,
 ADR-0020). The seam answers `String` ordering only.

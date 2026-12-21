@@ -4,40 +4,18 @@ date: 2026-08-14
 amended: 2026-09-03
 ---
 
-# Maps get in-source construction; `entries` waits for a tuple type
+# Construct maps in source and read them in key order
 
-> **Amendment 2026-09-03.** "Why the key order is promised" said the store used
-> "an ordinal key comparer", which was true on 2026-08-14 and is not now: #944
-> routed every ordering through the runtime seam, and ADR-0032 moved that
-> seam's unit to the Unicode code point. The promise itself is unchanged —
-> ascending key order, not hash order — and #431 still owns the choice of a
-> sorted store. Only the comparer's name and unit moved.
-
-`Map<K, V>` was boundary-supplied and read-only — `get`, `contains`,
-`containsKey`. §A.2 deferred literals, constructors and `keys`/`values`/
-`entries` to one coherent map story.
-
-The practical effect was stronger than "deferred". A `fold` into a `Map` had no
-empty seed, so grouping and per-group aggregation had no expression in the
-language at all (#729). §3.13 makes the collection intrinsics the only
-iteration, so a missing one has no fallback.
+An empty `Map<K, V> { }` already worked as the initial value for a `fold`.
+The missing operations were a populated map literal and a way to read back
+the keys and values. Without them, a rule could not express common grouping
+operations using the collection operations in §3.13.
 
 ## Decision
 
-`Map<K, V> { … }` constructs a map in source, empty or populated. `.keys` and
-`.values` read it back as a `List`, in ascending key order. `entries` does not
-land.
-
-**Measured correction.** This ADR was written expecting the empty seed to be
-work. It was not: `Map<K, V> { }` already parsed, analysed, emitted and
-verified, because a constructor block with no fields is the constructor
-production and `new TrulicMap<K, V>()` is a valid empty map. So the gap #729
-reported as total — "a `fold` into a `Map` is not expressible, because there is
-no empty-map seed" — was narrower than reported at exactly one point.
-
-What was genuinely missing is the POPULATED form and the read-back. A map entry
-carries a key EXPRESSION, and a constructor field carries a name; the two are
-not one production, so `{ "a": 1 }` failed to parse where `{ }` succeeded.
+`Map<K, V> { … }` constructs an empty or populated map. `Keys` and `Values`
+each return a list in ascending key order. The order follows the key type.
+For strings, ADR-0032 specifies Unicode code point order.
 
 ## Why the constructor block, and not `Map.Empty<K, V>()`
 
@@ -47,30 +25,17 @@ Without a `{`, the `<` rewinds to a comparison — deliberately, per #512, so
 `Max2(Total < Cap, Reserve > D)` keeps parsing.
 
 `Type<Arg> { … }` is therefore the one production where generic arguments
-already commit. The empty form seeds a `fold`, and already did. The populated
-form is the map literal §A.2 deferred.
+already commit. An empty map seeds a `fold`. A populated map literal uses the same syntax.
 
-It did **not** arrive from that production free, as this ADR first claimed. A
-constructor field is `Identifier: value`; a map entry's key is an expression, so
-the entry needed its own slot on the assignment, its own edge on the shared AST
-walk, a lookahead that commits on a literal key, and a formatter branch — the
-formatter printed an entry as `{ : 2 }` until it learned the key, which deleted
-source. The claim that restricting to zero fields would be "extra work that buys
-a worse spec sentence" was the wrong way round.
+A constructor field has a name, but a map entry has a key expression.
+The parser and formatter must preserve that expression. The same constructor
+syntax handles an empty map and a populated one without changing how the
+parser distinguishes a comparison from a generic type.
 
-What the production did buy is that the two forms share a syntax, so the seed
-and the literal cannot drift apart, and no call-site generic spelling had to
-reopen the #512 ambiguity.
+## Why the map has no `entries` member
 
-This leaves an asymmetry: a list seeds with `List.Repeat(item, 0)`, a map with
-a constructor block. Uniformity would mean adding `List<T> { }` too, which is
-its own decision.
-
-## Why `entries` does not land
-
-Trulic has no tuple type. §A.3 defers tuple destructuring in `let`, and no pair
-type exists elsewhere. An entry is a key beside a value, so `entries` needs a
-type the language does not have. `keys` and `values` need none.
+An entry pairs a key with a value. Trulic has no tuple type to represent
+that pair. `Keys` and `Values` each return a list of an existing type.
 
 `groupBy` was considered instead of map construction and fails on the same
 point: a group is a key beside its members.
@@ -86,6 +51,4 @@ is written down.
 
 ## Consequences
 
-- §A.2 must be rewritten to defer only `entries`, naming the tuple type as its
-  blocker.
-- Proofs over `keys` and `values` refuse. See ADR-0028.
+- The proof tier refuses `Keys` and `Values`. See ADR-0028.

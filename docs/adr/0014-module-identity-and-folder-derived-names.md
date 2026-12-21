@@ -15,9 +15,7 @@ names duplicated what folder structure already said; and the config-set
 
 **1. Identity is the full dotted module name — nothing else.** The dotted name
 *is* the namespace system of the domain world. The emit namespace never
-participates in identity; TRULIC2060 as shipped is correct. Cross-package
-collisions (future package ecosystem, #66) are answered by vendor prefixes,
-mechanically supported below.
+participates in identity. Vendor prefixes keep names distinct across packages.
 
 **2. The `namespace` clause is removed from the language.** The emit namespace
 is configured only via `trulic.json` (`namespace_prefix`) — a host-binding
@@ -41,7 +39,7 @@ triggers.)
 - **Convention-free segments:** folder names are taken verbatim; the only
   mapping is `-` → `_`. No case normalization — casing conventions belong to
   emitters, not identity (the C# emitter PascalCases segments when forming
-  namespaces; a future Go/Rust/WASM backend maps to its own conventions).
+  namespaces).
   Unmappable segments are hard errors.
 - **Portable collision refusal:** sibling folders whose names differ only by
   case or separators are rejected on every OS, so case-insensitive

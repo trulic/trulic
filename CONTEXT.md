@@ -36,7 +36,7 @@ The verify-time check (ADR-0005, TRULIC3011) that an extern's host C# implementa
 _Avoid_: linter, style check.
 
 **Capability**:
-A named, host-supplied input passed implicitly to a contextual function — `Moment` (frozen now), `CauseId` (deterministic causality root), or `Collation` (linguistic text order). Capabilities are *parameters*, never globals or ambient context; at the host boundary they are required, non-nullable inputs (ADR-0011). `Seed` (deterministic randomness root) is withdrawn until its consumption API is designed (#369 — seeded draws for regulated-randomness domains plus hash-based deterministic bucketing).
+A named, host-supplied input passed implicitly to a contextual function — `Moment` (frozen now), `CauseId` (deterministic causality root), or `Collation` (linguistic text order). Capabilities are *parameters*, never globals or ambient context; at the host boundary they are required, non-nullable inputs (ADR-0011).
 _Avoid_: effect, side effect, dependency, service.
 
 **Explicit locale**:
@@ -248,10 +248,6 @@ _Avoid_: equivalent mutant.
 The semantic identity of a named top-level declaration (function, shape, entity, union, …) — a content hash over its declaration in the Typed IR (spans, comments, doc comments, `because` and rationale text stripped), folded across its transitive call-closure. Its `verify`, `forall` and `example` blocks enter only the specified hash, which mutation evidence keys. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition rows and rows of facts — which group under their owning shape / entity / union — not just function verifies. The proof cache and LSP affected-verify targeting use this hash ([§6.7](docs/language-reference.md#67-logic-hash)). Evidence measurements also track visibility and row dependencies.
 _Avoid_: checksum, fingerprint (reserve "trace fingerprint" for the distinct runtime-execution hash).
 
-**Consumed-symbol set** (also **consumed-proof set**):
-The precise set of symbols (and verified proofs) a single discharged verification condition actually depended on, each paired with its content hash — discovered by the encoder *during* discharge. Where a Logic Hash is one static over-approximation stamped at codegen, a consumed-symbol set is the exact, discharge-time dependency record that would invalidate a module VC's cached result. Proposed design: no discharge records either set yet ([ADR-0003](docs/adr/0003-whole-module-verification-conditions.md)).
-_Avoid_: dependency list, import set.
-
 **`fulfills`**:
 A clause linking a supported verification block, function, or transition to external specification references (issue IDs, URLs). Its owner restrictions are defined in [§6.8](docs/language-reference.md#68-the-fulfills-keyword-requirement-traceability).
 _Avoid_: traces, references, satisfies.
@@ -273,7 +269,7 @@ _Avoid_: annotation, sensitivity label, classification.
 ### Architecture vocabulary
 
 **Guarantee**:
-A property Trulic holds to for a program and for the tooling around it — termination, determinism, validity by construction, closed rejection sets, honest verdicts, correct emission, documentation that matches. The canonical list is "What Trulic Guarantees" in [README.md](README.md); it is the list a change is reviewed against, and a guarantee the toolchain does not yet meet is a bug rather than a scope decision.
+A property Trulic holds to for a program and for the tooling around it — termination, determinism, validity by construction, closed rejection sets, honest verdicts, correct emission, documentation that matches. The canonical list is "What Trulic Guarantees" in [README.md](README.md). Review each change against this list. A violation is a bug.
 _Avoid_: promise, pledge, commitment (as the noun for this concept). The plain verb is fine — "§3.7.5 promises ascending key order" states what the spec says.
 
 **Functional Core / Imperative Shell**:

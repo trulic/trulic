@@ -4,7 +4,7 @@ Wave 0 of [`adoption-wave`](SKILL.md): set up a host before any rule moves. Run 
 
 Wave 0 ports nothing. Its smoke build is already a test of Trulic: a host build that rejects generated code is the first finding of the adoption. It ends when one trivial module builds inside the host under the host's own rules, and the findings file holds a queue that came from measurement.
 
-How to wire Trulic into a .NET project is [getting started](../../../docs/getting-started.md#project-setup). This file covers the decisions that come before that, and what to look for when you do it.
+How to wire Trulic into a .NET project is [getting started](../../../docs/getting-started.md#standalone-domain-library-recommended). This file covers the decisions that come before that, and what to look for when you do it.
 
 ## Choose the adoption root
 

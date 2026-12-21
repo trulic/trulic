@@ -36,7 +36,7 @@ The scheduler's resource-lifetime contract is defined by `VerificationScheduler.
 
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
-> …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
+> …] { … }`. Z3 answers it first.
 > Only when Z3 refuses does the sampler answer it, and the refusal still warns
 > (`TRULIC3006`). Claim badges follow
 > [the language reference §6.9](../language-reference.md#69-universal-claims-verify--forall). Below, read "`proof`" as the Z3 tier of a `verify …
@@ -48,21 +48,6 @@ The scheduler's resource-lifetime contract is defined by `VerificationScheduler.
 > **Amendment 2026-09-21 (#716).** `IncrementalDriver` remains the long-lived
 > in-process coordinator. Native SMT checks run in the verification runtime's
 > reusable child-process pool, and cancellation terminates an active worker.
-
-> **Correction (2026-07-17).** Three consequences below name mechanisms the
-> shipped system does not (yet) provide, recorded so the ADR reads honestly
-> against HEAD:
-> - **`trulic why` does not exist.** #204 is an open, deferred proposal; no
->   `why` command is registered. The CodeLens click drives
->   `trulic.showObligationDetails`, not `trulic why`. Every "`#204 trulic why`"
->   reference below is aspirational.
-> - **The CI SLO numbers are not asserted.** The only benchmark CI touchpoint is
->   the `--smoke` gate (each `[Benchmark]` run once, failing only on throw); no
->   workflow or test asserts any percentile. The "asserts the SLO numbers"
->   consequence is unkept.
-> - **No `PublicAPI.*.txt` for `Trulic.Verification`.** `IncrementalDriver` and
->   `EntryDescriptor` do not ship with analyzer-guarded public-API baselines;
->   `PublicApiAnalyzers` is referenced only by `Trulic.Runtime`.
 
 ADR-0002 committed `Trulic.Verification` to a single verification runtime.
 ADR-0003 locked the whole-module VC claim catalog and the per-VC
@@ -84,10 +69,9 @@ defined, on the substrate ADR-0003 widened to module-level claims:
 - The cancellation policy on incoming edits.
 - The wire surface to VSCode: standard LSP primitives plus one custom
   notification.
-- The failure-rendering bandwidth path (virtual document + native diff
-  editor + shared pretty-printer with #204).
+- The virtual document and native editor diff for failed rows.
 - The worker pool sizing for cold SMT during live editing.
-- The benchmark shape that enforces the latency SLO.
+- The benchmark shape that measures latency.
 
 It does **not** re-decide the runtime substrate (ADR-0002), the claim
 catalog or tier metadata source (ADR-0003), the proof cache key (ADR-0002's
@@ -170,8 +154,7 @@ purpose-specific notification. The standard LSP primitives carry the
 structured state:
 
 - **CodeLens above each verification owner** — short state-word form: `verified`,
-  `1 failed`, `running…`, `verified · 1 proof refused`, etc. Clicking
-  drives `#204 trulic why`.
+  `1 failed`, `running…`, or `verified · 1 proof refused`. Select the lens to see obligation details.
 - **Hover on function name / assertion** — full obligation table on the
   function; per-assertion failure message inline on assertions.
 - **Diagnostics** — failures (`error`) and refusals (`warning`) only.
@@ -198,15 +181,6 @@ marker. A markdown command link in the hover opens a virtual document URI
 (`trulic-verify:/<entry>/expected?id=…` and `…/actual?id=…`) as a read-only
 VSCode diff editor — `Expected` on the left pane, `Actual` on the right.
 The URI carries only an id; the extension holds the values.
-
-A new `WitnessPrettyPrinter` in `Trulic.Verification` renders both the
-`Actual` / `Expected` strings on `VerificationResult` and the `Witness`
-tree from ADR-0003 into a stable line-based form. `#204 trulic why`
-reuses the same printer for terminal output with ANSI colouring, so the
-CLI's failure rendering and the IDE's diff editor agree byte-for-byte
-modulo colour codes. This resolves ADR-0003's deferred "WitnessModel
-rendering at the diagnostic surface" open question by giving it a
-concrete location and a second consumer.
 
 ### Worker pool — `min(8, ProcessorCount - 1)`, configurable, single pool
 
@@ -235,10 +209,7 @@ A timeout, cancellation, crash, or runtime disposal removes and drains the
 affected worker before another request can use it.
 
 `trulic.json` exposes `"verify": { "maxParallelSmt": <int> }` for adopters
-who want different sizing. The single-pool decision (rather than a
-tier-split Fast/Background pool) is sized for v0.2; tier-split pools
-remain a follow-up if measurements show Fast-tier starvation behind
-Background induction.
+who want different sizing. The fast and background tiers share the pool.
 
 ### Driver pool — one driver per import closure
 
@@ -265,9 +236,10 @@ drain) so a superseded discharge can't publish stale rows.
 
 ### Benchmark surface — `Trulic.Benchmarks/LspLiveVerificationBenchmarks.cs`
 
-The acceptance SLOs (P50 < 100 ms, P95 < 300 ms, P99 < 500 ms for the
-inline tier; sub-10 ms cache hits) are enforced by a BenchmarkDotNet
-benchmark that exercises the live path against `examples/` + `stdlib/`:
+The design targets for inline feedback are P50 below 100 ms, P95 below
+300 ms and P99 below 500 ms. The target for a cache hit is below 10 ms.
+The benchmarks measure latency. CI runs a smoke test with no percentile
+threshold.
 
 - Canonical `[Benchmark]` edit shapes, each mapping to an acceptance bullet —
   `EditFunctionBody_AffectsOneFunction` (affected-verify targeting, one edit
@@ -349,7 +321,7 @@ real workspace + scheduler for the harness.
 |---|---|---|
 | A | Hover only; truncate | Loses information on complex shapes. |
 | B | Custom webview panel | Reimplements affordances VSCode already has in diff editor. |
-| C ✓ | Virtual document + native VSCode diff editor + thresholded hover | Selected. Native primitives handle arbitrary size; shared `WitnessPrettyPrinter` with #204. |
+| C ✓ | Virtual document + native VS Code diff editor + bounded hover | The editor handles large values without a custom viewer. |
 | D | Output channel | Useful as secondary surface; bad as primary. |
 
 ### Worker pool sizing
@@ -364,47 +336,12 @@ real workspace + scheduler for the harness.
 
 ## Consequences
 
-- `Trulic.Verification` gains a public `IncrementalDriver` API and an
-  `EntryDescriptor` record on the public surface. Both ship with their
-  own analyzer-guarded `PublicAPI.Shipped.txt` entries.
-- `Trulic.Lsp` gains a `Verification/` directory hosting
-  `VerificationScheduler`, the `trulic/liveDecorations` notification type,
-  and the per-document live-state cache.
-- `vscode-extension/src/extension.ts` grows a subscription to the
-  notification and a `TextEditor.setDecorations` translation layer. The
-  `package.json`'s `displayName` and `description` are updated to
-  advertise live verification.
-- `Trulic.Benchmarks` gains a project reference to `Trulic.Lsp` and a new
-  `LspLiveVerificationBenchmarks` class. CI runs the benchmark on a
-  representative configuration and asserts the SLO numbers.
-- `WitnessPrettyPrinter` lands in `Trulic.Verification` and becomes the
-  single rendering of `WitnessModel` + `Actual` / `Expected` payloads.
-  #204's CLI obligation report consumes it directly; the IDE diff editor
-  consumes it via the virtual-document path.
-- `trulic.json` gains the `"verify": { "maxParallelSmt": <int> }` knob,
-  flowing through ADR-0002's `#194` severity-override config mechanism.
-- The issue body's two wording errors (the #42-vs-#207 conflation on
-  targeting, and the "no protocol extensions" line) are corrected in a
-  resolution comment on issue #276; this ADR is the authoritative source.
-- ADR-0003's deferred "`WitnessModel` rendering" question is decided here
-  (one `WitnessPrettyPrinter`, two consumers).
-
-## Open questions deferred to implementation
-
-- **`LogicHasher.ComputeTargetHashes` hot-path cost.** Recompute over the
-  full workspace on every debounced edit. If benchmarks show it exceeds
-  ~30 ms on a representative corpus, add per-declaration AST-hash
-  memoization. Decided at implementation by measurement.
-- **Debounce window.** Issue suggests 50–150 ms; the specific value is
-  decided at implementation against the benchmark.
-- **Gutter glyph set.** The four `verified` / `failed` / `running` /
-  `refused` states need concrete glyphs and theme colours; UX call
-  decided alongside the VSCode extension implementation.
-- **Stale-state colour during cancel-and-restart.** When the scheduler
-  cancels an in-flight discharge, does its assertion's dot revert to its
-  prior state or transition to `running…`? Decided at implementation
-  based on what feels stable in practice.
-
+- The language server publishes live state per document. The extension
+  renders that state and clears stale values when the document closes.
+- A diff requires two distinct values. The extension cannot reconstruct
+  values that the server withholds.
+- The worker limit applies to both tiers, so a busy pool can delay a fast
+  query.
 ## Related
 
 - **#276** — primary issue this ADR resolves.
@@ -416,15 +353,9 @@ real workspace + scheduler for the harness.
   short-circuit.
 - **#42** — trace fingerprinting; orthogonal to targeting (serves
   TRULIC3005, not affected-verify selection).
-- **#204** — `trulic why`; shares `WitnessPrettyPrinter` with this ADR's
-  failure-rendering path.
 - **#200** — `proof` / `conjecture`; provides the tier latency table
   the scheduler honours.
 - **#263** — diagnostic message quality; the hover and CodeLens text
   follow the same discipline.
 - **#268** — typed numeric SMT encoding (ADR-0044); unsupported evidence produces the `refused` state the live
   decoration renders as yellow.
-- **#293** — pre-1.0 schema freeze of `VerificationResult`; consumes the
-  final shape after `WitnessPrettyPrinter` and the live channel have
-  shipped.
-- **#294** — MSBuild build-time gating; orthogonal v0.2 follow-up.

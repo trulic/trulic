@@ -773,9 +773,7 @@ without claiming that the assumptions are clean (#899).
   emitted only when `kind == "moduleVc"`.
 - The runtime `VerificationResult` schema extensions for the witness
   shape (`Witness`, `Reason`, `ConsumedSymbols`, `ConsumedProofs`)
-  remain runtime-only per ADR-0002 §Result format and ADR-0003
-  §Counter-example payload. They are not part of the doc artifact until
-  #293 freezes the result schema.
+  belong to the runtime result. This version of the doc artifact omits them.
 
 ### 2026-05 — `function.proofs` / `function.conjectures` arrays (backwards-compatible addition)
 

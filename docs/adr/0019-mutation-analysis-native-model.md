@@ -109,7 +109,7 @@ amended: 2026-12-20
 
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
-> …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
+> …] { … }`. Z3 answers it first.
 > Only when Z3 refuses does the sampler answer it, and the refusal still warns
 > (`TRULIC3006`). Claim badges follow
 > [the language reference §6.9](../language-reference.md#69-universal-claims-verify--forall). Below, read "`proof`" as the Z3 tier of a `verify …
@@ -118,16 +118,10 @@ amended: 2026-12-20
 > distinguishes the variant. A sampled baseline is judged by the sampler under
 > the pinned seed.
 
-Issue #82 proposed native mutation testing: perturb the user's `.trulic` logic
-and check that their `verify` blocks notice, so a reviewer can tell whether
-AI-authored verifications actually defend the code. An eight-persona review and
-grilling (2026-08-05) established that the technique is genuinely native to
-Trulic — it is the missing third instrument beside the trace-count
-obligation (quantity, since replaced by the outcome obligation, #302) and
-TRULIC3005 trace distinctness (path coverage, now: every outcome taken), measuring
-semantic *sensitivity* — but that Stryker's model (binary oracle,
-killed/survived vocabulary, percentage threshold) cannot be transplanted onto
-the four-state verification model. This ADR records the native re-derivation.
+A verification row can reach a decision without checking its result.
+Mutation analysis changes the rule and checks whether the rows notice.
+This measures sensitivity in addition to outcome coverage. Stryker's binary
+oracle and percentage threshold cannot express the four verification states.
 
 > **Amendment 2026-10-21 (#922).** Mutation analysis is a step of
 > `trulic compile`, not a command of its own: `compile mutate`, its flags, its
@@ -230,9 +224,9 @@ the four-state verification model. This ADR records the native re-derivation.
 **Oracle: verify rows by default; proofs opt-in.** A variant run executes only
 verify rows. Proofs, conjectures, and module VCs do not run per variant by
 default; a flag re-discharges proofs per variant (vacuous-proof detection) at
-full SMT cost, and any future conjecture participation pins the sampler seed to
-the *original* program's hash — a variant-derived seed makes classification an
-artifact of seed drift. The report always names the excluded tiers: a result
+full SMT cost. Sampling needs a stable seed across variants. A seed derived
+from each variant could change the verdict by changing the inputs alone.
+The report names the excluded tiers. A result
 against a partial oracle is a different claim and must say so.
 
 Pipeline consequence: the per-variant stage is emit → compile → load → execute

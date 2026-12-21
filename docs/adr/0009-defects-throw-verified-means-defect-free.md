@@ -59,7 +59,7 @@ This decision supersedes the earlier treatment of the written filter as a type r
 >
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
-> …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
+> …] { … }`. Z3 answers it first.
 > Only when Z3 refuses does the sampler answer it, and the refusal still warns
 > (`TRULIC3006`). The claim carries `proven`, `sampled(N)`,
 > `failed`, `unverified` or `refused`; the language reference §6.9.3 defines

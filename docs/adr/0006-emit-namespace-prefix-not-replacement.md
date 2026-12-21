@@ -85,8 +85,6 @@ keyword-looking namespace segments.
 - A map-form config (`namespaces: { "Module": "Custom.Place" }`) was rejected:
   it duplicates what the file-level clause expresses better and separates the
   answer from the source.
-- LSP surfacing (hover showing the resolved emit namespace) is a follow-up,
-  not part of this decision.
 
 ## Interaction with refactoring (#267)
 

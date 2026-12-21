@@ -321,7 +321,7 @@ through v0.2 (ADR-0002 deferred the schema during the churn window). Covers the
 full record:
 
 - **Four-state model** — `State` is one of `Verified`, `Failed`, `Unverified`,
-  `Refused` (locked from #200's grilling). Severity rendering (exit codes,
+  `Refused`. Severity rendering (exit codes,
   warning vs error) happens at diagnostic emission, not in the record.
 - **Location + identity** — `EntryName`, `SourceFile`, `Line`, `Column`,
   `TargetFunction` (all always present).
@@ -333,7 +333,7 @@ full record:
 - **Module-VC metadata (ADR-0003)** — `Claim` (`moduleVcClaim`, `None` on
   verify / proof / conjecture rows), `Tier` (`vcTier`), `Witness`
   (`witnessModel` — the SAT-failure counter-example tree), and `ConsumedSymbols`
-  / `ConsumedProofs` (`consumedRef` multi-sets, #207 cache-key inputs).
+  / `ConsumedProofs` (`consumedRef` multi-sets).
 - **Trace data** — `TraceHashes` (#42 distinct-trace fingerprints), `BranchPath`
   (source-coverage branch steps), and `Trace` (#344 value-level execution trace;
   diagnostic-only, excluded from record equality).
@@ -342,10 +342,3 @@ Serialization contract: PascalCase property names (no naming policy) and
 string-valued enums. Enum spellings are the C# member names verbatim; the four non-`None`
 `moduleVcClaim` members intentionally match the doc-artifact schema's
 `moduleVcClaim` (there rendered camelCase for the documentation surface).
-
-**Deferred — provenance fields (#207).** The record does not yet carry the
-`@from-proof(run-id, encoder-version, solver-result)` provenance triple the
-proof-apply counter-example workflow needs. Those are not invented here: they
-will be added, with a `schemaVersion` bump and a changelog entry, when #207's
-proof-apply round-trip stabilizes. `ConsumedSymbols` / `ConsumedProofs` are the
-only #207 cache inputs present today.

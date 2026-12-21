@@ -44,15 +44,7 @@ not one of them:
    incrementality (the proof cache the language server shares keeps the
    build's verification incremental).
 
-An **opt-in** MSBuild target (`Trulic.Verification.Build`,
-`<TrulicVerifyOnBuild>true</TrulicVerifyOnBuild>`) remains future work, gated
-on demonstrated adopter demand — plausible constituency: regulated shops
-wanting a local-machine gate. It ships as an explicit opt-in package and is
-never enabled by install. Until someone asks, it does not exist.
-
 ## Consequences
 
-- #294 closes with this ADR; a fresh issue tracks the opt-in target if and
-  when demand materializes.
-- The getting-started guide and `init` scaffold present CI + LSP as the
-  complete enforcement story.
+The host build can succeed even when a verification fails. Run
+`trulic compile` explicitly in CI to enforce the rules.

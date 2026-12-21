@@ -39,7 +39,3 @@ by verification (frozen per verify row, arbitrary-but-fixed in proofs).
   `trulicVersion`.
 - A host adapter must pass each capability to the typed function
   ([ADR-0017](0017-spec-honesty-cuts-and-rejections.md#typed-net-calls-amendment-2026-12-18)).
-- Post-launch, additive option if boundary ceremony hurts: a generated
-  per-module capability-context record (one struct the host fills per
-  request), natural to pair with a host adapter (#352). Explicitly not a
-  launch item.

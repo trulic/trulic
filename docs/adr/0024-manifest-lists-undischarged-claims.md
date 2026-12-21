@@ -8,7 +8,7 @@ amended: 2026-10-21
 
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
-> …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
+> …] { … }`. Z3 answers it first.
 > Only when Z3 refuses does the sampler answer it, and the refusal still warns
 > (`TRULIC3006`). Claim badges follow
 > [the language reference §6.9](../language-reference.md#69-universal-claims-verify--forall). Below, read "`proof`" as the Z3 tier of a `verify …
@@ -49,10 +49,8 @@ The field is **additive**. `VerifyEntries` keeps its shape, and
 `ManifestLoader` tolerates the new field's absence, so an assembly built by an
 older generator still yields its verify rows.
 
-This revisits the 2026-05-27 grilling recorded at `ManifestLoader.cs:16-19`,
-which chose discovery by known type name and treats the manifest's static-class
-shape as a versioned ABI. That decision stands. This ADR widens the ABI
-deliberately rather than working around it.
+Discovery by known type name makes the manifest's static class part of
+the versioned ABI. The extra field preserves that discovery rule.
 
 ## Considered options
 

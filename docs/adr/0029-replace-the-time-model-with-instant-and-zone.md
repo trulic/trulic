@@ -31,11 +31,6 @@ follow from it.
 So this ADR does not add a calendar to the present type set. It replaces the
 type set.
 
-This ADR records a decision. It does not describe the current tree. The remedy
-lands in the pull requests that close #794 to #798. §3.1, §10.5,
-`docs/parse-codes.md`, `docs/architecture.md`, `CONTEXT.md` and ADR-0022 gain a
-marker here. This ADR rewrites none of them, because the types do not exist yet.
-
 ## Decision
 
 **Seven types carry the model. Each name says what the value denotes.**

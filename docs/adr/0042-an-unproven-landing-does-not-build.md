@@ -92,10 +92,9 @@ Exact fractional arithmetic and Rational evidence now follow
 
 ## Amendments
 
-- **ADR-0041.** The "later work" consequence is done: a sure failure, the Z3
-  proof of a landing, and mutation per landing are decided here. A landing
-  outside the clause no longer throws as before. It builds only when it is
-  proved.
+- **ADR-0041.** A landing outside the clause builds only when the solver
+  proves it valid. This decision covers immediate failures, proof and
+  mutation at each landing.
 - **ADR-0009.** A landing failure remains distinct from an arithmetic defect.
   ADR-0044 replaces the former host-rounding/refinement model with exact arithmetic.
 

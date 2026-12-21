@@ -105,7 +105,7 @@ ingested impl trees and rejects impurity as `TRULIC3011`. The model is a
 overridable via `trulic.json` (#194) — a severity knob would be suppression by
 another name, and under source-as-canonical it would ship to every consumer.
 There is no in-source suppression. The designed escape for genuine impurity is a
-**capability** (`Moment`, `Seed`, `CauseId`, per ADR-0001), not an extern.
+**capability** (`Moment`, `CauseId` or `Collation`), not an extern.
 
 **An extern result is a host entry.** A host can return an unchecked record
 or alias. The wrapper runs the [entry walk](../language-reference.md#36-shapes-domain-records)
@@ -114,16 +114,10 @@ before the caller reads the value.
 
 ## Boundaries
 
-- **Library = compilation unit, for now.** `internal` enforcement leans on C#
-  accessibility at the assembly boundary, which holds while one Trulic library
-  compiles to one C# assembly. A Trulic-level cross-library import check waits
-  for the package manager's per-package boundary (#66); until then the rule is
-  vacuously true at the Trulic layer and C# accessibility has teeth at the host
-  layer.
-- **Third-party-backed externs are out of scope.** `Argon2id`, `BCrypt`,
-  `MurmurHash3` need third-party NuGet dependencies; admitting blessed
-  third-party assemblies into the verify reference set is deferred to the stdlib
-  NuGet-dependency-policy follow-up. Until then they stay trimmed from stdlib.
+- **Assembly boundary.** C# enforces `internal` access at the assembly
+  boundary. This assumes one Trulic library per C# assembly.
+- **Third-party dependencies.** The verification reference set excludes
+  third-party assemblies.
 - **SMT proof discharge is unchanged.** The encoder still cannot see through any
   C# body, pure or not, so proof discharge across an extern still refuses
   (#280). The purity gate only makes the *runtime-execution* verify path
@@ -137,9 +131,6 @@ before the caller reads the value.
   the common legitimate shape the `readonly` allowance exists to permit.
   Mutating an ARGUMENT is a separate gap, and it is closed by the type rather
   than by the gate (ADR-0033): a domain value grants no write.
-- Third-party assembly trust is unreachable rather than verified — closed by the
-  reference set today, it becomes a live concern only when the blessed-dependency
-  path lands.
 
 ## Consequences
 

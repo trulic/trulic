@@ -24,7 +24,7 @@ Codes are grouped by category into numeric ranges:
 | `4xxx`        | Config         | `trulic.json` parse and validation errors |
 | `5xxx`        | Refactoring    | LSP refactoring refusals — rename / move / extract operations the engine declines to apply (never partial-applied) |
 | `6xxx`        | Refactoring suggestions | Advisory lints that point existing code at a cleaner form (e.g. `if`-reject → `check` precondition, #209). They do not gate the build by default: default severity is at most `warning`. Every code is overridable via `trulic.json`, so a project can silence one, or raise it to `error`, which then fails the build. |
-| `7xxx`        | *(reserved)*   | Unallocated. Held for future categories. |
+| `7xxx`        | *(reserved)*   | Unallocated. |
 | `8xxx`        | Tool-internal  | Encoder failures and other tool bugs; not user-actionable (see ADR-0003). |
 | `9xxx`        | Formatter / tooling | Canonical-formatting enforcement and lint-style suggestions (`trulic compile fix`, #220). |
 
@@ -37,7 +37,7 @@ reserved range until it is allocated here **and** added to the
 1. **Codes are append-only.** A code number is stable from the release that
    introduced it. New codes are added at the end of their range.
 2. **Codes are never renumbered.** A user who writes `"TRULIC2047": "warning"`
-   in `trulic.json` must keep getting the same rule on every future release.
+   in `trulic.json` must get the same rule across releases.
 3. **Codes are never reused.** When a diagnostic is removed, its number is
    retired — not recycled for an unrelated rule. Gaps in the numbering are
    expected and fine.

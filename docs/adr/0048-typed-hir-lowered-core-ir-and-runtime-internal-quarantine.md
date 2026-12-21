@@ -48,7 +48,7 @@ This amends [ADR-0030](0030-a-call-head-is-a-spelling-not-a-call.md), which desc
 ## Consequences
 
 - A pass reads one tree. `Ast/` holds written syntax, spans, and the small provenance marks of the decoration fold (`Decorating`, `Inherited`, `ClauseCopy`, `LentParameters`, `WrittenCapabilities`). A check owner is a `CheckOwner` record over the written declaration, not syntax (#1651).
-- The SMT encoder and the conjecture sampler read the Typed IR over the written module (`Smt/EngineModules`), not the Core IR. Migrating SMT encoding onto Core IR remains follow-up work.
+- The SMT encoder reads the typed IR over the written module. The sampler evaluates candidates on the Core IR.
 - `TransitionDecoration.Expand` still folds each decorating `transitions on` block into its host before typing. It is a fold of syntax, and it shares the written clause nodes.
-- Pipelines that build their own analyses, such as `CSharpEmitter` and `CodeGenPipeline`, still bind and type modules independently of `SemanticAnalyzer`; sharing `AnalysisResult.Hir` across those entry points remains follow-up work.
+- Pipelines that build their own analyses, such as `CSharpEmitter` and `CodeGenPipeline`, still bind and type modules independently of `SemanticAnalyzer`.
 - `LogicHasher` writes each declaration from its Typed IR, and a written node it is given alone from its syntax, with one explicit case per node kind and no reflection. A node kind with no case stops the hash (`LogicHasher.UnformedNodeException`) instead of dropping out of it. Moving to these forms changed every recorded Logic Hash once, and `mutation-baseline.json` was measured again.

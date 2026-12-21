@@ -45,14 +45,9 @@ template — each domain edits its own copy.
   domain-specific. The template documents the choice instead of making it.
 - Stdlib evolution is coupled to toolchain releases; a template is adapted
   without upgrading Trulic.
-- Template distribution needs no package infrastructure — it works before
-  #66 (package manager) exists.
-
-## Revisit trigger
-
-When #66 lands and separately-compiled packages need to *exchange* domain
-values, a shared type becomes valuable. The answer then is a versioned,
-opt-in **package**, still not core.
+- Templates need no package infrastructure. They work when each application
+  owns its domain types. Applications that exchange domain values need to
+  agree on a shared type and its version.
 
 ## Consequences
 
