@@ -1,100 +1,161 @@
 name: Publish
 
-# Publishes release artifacts to external registries when a GitHub Release is
-# published — i.e. a human reviewed the draft created by release.yml and
-# clicked "Publish release". The assets attached to the Release are downloaded
-# and pushed as-is; nothing is rebuilt, so what was reviewed is exactly what
-# ships.
-#
-#   *.nupkg -> NuGet.org             (requires NUGET_API_KEY; skipped if absent)
-#   *.vsix  -> VS Code Marketplace   (requires VSCE_PAT;      skipped if absent)
-#   site ZIP -> GitHub Pages for the latest stable release of a public repository
-#
-# See CONTRIBUTING.md "Releasing" for how to create the secrets. The workflow
-# can also be re-run manually for a given tag (Actions -> Publish -> Run
-# workflow), e.g. to retry after adding a missing secret.
-
 on:
   release:
     types: [published]
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Release tag to publish (e.g. v0.2.0)'
+      target:
+        description: 'Check both sign-ins, publish the release, or deploy just the website'
+        type: choice
         required: true
+        default: check-trust
+        options:
+          - check-trust
+          - publish
+          - pages-only
+      tag:
+        description: 'Published release tag (e.g. v0.4.0). Leave blank for check-trust.'
         type: string
-      pages_only:
-        description: 'Deploy only the website, without publishing packages or the extension'
-        type: boolean
-        default: false
+
+permissions:
+  contents: read
 
 env:
-  DOTNET_NOLOGO: true
-  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  TARGET: ${{ github.event_name == 'release' && 'publish' || inputs.target }}
 
 jobs:
-  publish:
-    if: inputs.pages_only != true
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      pages: ${{ steps.select.outputs.pages }}
+      packages: ${{ steps.select.outputs.packages }}
+    steps:
+      - name: Check the target and approved assets
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUGET_USER: ${{ vars.NUGET_USER }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          case "$TARGET" in
+            publish|check-trust) : "${NUGET_USER:?Set the NUGET_USER Actions variable to the profile name of the NuGet policy creator.}" ;;
+            pages-only) ;;
+            *) echo "::error::Unknown publishing target."; exit 1 ;;
+          esac
+          if [[ "$TARGET" == check-trust ]]; then
+            test -z "$TAG" || { echo "::error::Leave the tag blank to check trust."; exit 1; }
+            exit 0
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Specify a release tag such as v0.4.0."
+            exit 1
+          fi
+          if [[ "$TARGET" == publish ]]; then
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets > release.json
+            jq -e '.isDraft == false' release.json >/dev/null || { echo "::error::Publish the draft first."; exit 1; }
+            version=${TAG#v}
+            packages=(Trulic.{Cli,Runtime,SourceGenerator,Verification.Execution,Testing}."$version")
+            echo "packages=${packages[*]}" >> "$GITHUB_OUTPUT"
+            for asset in "${packages[@]/%/.nupkg}" "${packages[@]/%/.snupkg}" "trulic-$version.vsix"; do
+              if ! jq -e --arg name "$asset" 'any(.assets[]; .name == $name and .size > 0)' release.json >/dev/null; then
+                echo "::error::Missing or empty release asset $asset."
+                exit 1
+              fi
+            done
+          fi
+
+          visibility=$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)
+          if [[ "$visibility" == public && "$PRERELEASE" != true && "$TAG" != *-* ]]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            if [[ "$TAG" == "$latest" ]]; then
+              echo "pages=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          if [[ "$TARGET" == pages-only ]]; then
+            echo "::error::Pages requires the latest stable release of a public repository."
+            exit 1
+          fi
+
+  nuget:
+    needs: prepare
+    if: inputs.target != 'pages-only'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-
-    env:
-      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
-      TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
-
+      id-token: write
     steps:
-      - name: Download release assets
+      - uses: actions/setup-dotnet@v4
+        if: env.TARGET == 'publish'
+        with:
+          dotnet-version: '11.0.x'
+      - name: Download the reviewed packages
+        if: env.TARGET == 'publish'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p artifacts
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir artifacts
-          ls -l artifacts/
-
-      - name: Setup .NET 11
-        if: ${{ env.NUGET_API_KEY != '' }}
-        uses: actions/setup-dotnet@v4
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir artifacts \
+            --pattern '*.nupkg' --pattern '*.snupkg'
+      - name: Sign in to NuGet.org
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
-          dotnet-version: '11.0.x'
-
-      - name: Push NuGet packages to NuGet.org
-        if: ${{ env.NUGET_API_KEY != '' }}
-        # Push packages and their symbol packages explicitly. --no-symbols on
-        # the first push suppresses dotnet's implicit .snupkg auto-push so the
-        # second command is the single, obvious place symbols are published.
-        # --skip-duplicate makes re-runs idempotent.
+          user: ${{ vars.NUGET_USER }}
+      - name: Check the credential and push the requested packages
+        env:
+          PACKAGES: ${{ needs.prepare.outputs.packages }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
-          dotnet nuget push "artifacts/*.nupkg" \
-            --api-key "$NUGET_API_KEY" \
-            --source https://api.nuget.org/v3/index.json \
-            --skip-duplicate --no-symbols
-          dotnet nuget push "artifacts/*.snupkg" \
-            --api-key "$NUGET_API_KEY" \
-            --source https://api.nuget.org/v3/index.json \
-            --skip-duplicate
+          : "${NUGET_API_KEY:?NuGet did not issue a temporary API key.}"
+          if [[ "$TARGET" == check-trust ]]; then exit 0; fi
+          : "${PACKAGES:?No NuGet assets selected.}"
+          read -ra packages <<< "$PACKAGES"
+          cd artifacts
+          for package in "${packages[@]}"; do
+            test -s "$package.nupkg"
+            test -s "$package.snupkg"
+          done
+          # NuGet.org accepts the adjacent symbol package in the same push command.
+          for package in "${packages[@]}"; do
+            dotnet nuget push "$package.nupkg" --source https://api.nuget.org/v3/index.json
+          done
 
-      - name: NuGet publish skipped
-        if: ${{ env.NUGET_API_KEY == '' }}
-        run: echo "::notice::NUGET_API_KEY is not set — skipping NuGet.org publish. Add the secret and re-run this workflow for tag $TAG."
-
-      - name: Setup Node.js
-        if: ${{ env.VSCE_PAT != '' }}
-        uses: actions/setup-node@v4
+  marketplace:
+    needs: prepare
+    if: inputs.target != 'pages-only'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
-
-      - name: Publish VS Code extension to Marketplace
-        if: ${{ env.VSCE_PAT != '' }}
-        run: npx --yes @vscode/vsce publish --packagePath artifacts/*.vsix --pat "$VSCE_PAT"
-
-      - name: Marketplace publish skipped
-        if: ${{ env.VSCE_PAT == '' }}
-        run: echo "::notice::VSCE_PAT is not set — skipping VS Code Marketplace publish. Add the secret and re-run this workflow for tag $TAG."
+      - name: Install the Marketplace client
+        run: npm install --ignore-scripts --no-audit --no-fund @vscode/vsce@4.1.1
+      - name: Check Marketplace trust without an upload
+        if: env.TARGET == 'check-trust'
+        # The pinned client exposes the exchange used by publish. verify-pat lacks --oidc.
+        run: |
+          node --input-type=module <<'JS'
+          import { getOIDCCredential } from '@vscode/vsce/out/oidc.js';
+          await getOIDCCredential('trulic');
+          JS
+      - name: Publish the reviewed extension
+        if: env.TARGET == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          vsix="trulic-${TAG#v}.vsix"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$vsix"
+          test -s "$vsix"
+          node_modules/.bin/vsce publish --oidc --packagePath "$vsix"
 
   pages:
-    if: github.event.repository.visibility == 'public' && !github.event.release.prerelease
+    needs: prepare
+    if: needs.prepare.outputs.pages == 'true'
     runs-on: ubuntu-latest
     concurrency:
       group: github-pages
@@ -107,27 +168,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Select the latest public release
-        id: select
-        run: |
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::notice::Pages requires a stable release tag of the form vX.Y.Z."
-            exit 0
-          fi
-          visibility=$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)
-          if [[ "$visibility" != public ]]; then exit 0; fi
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          if [[ "$TAG" == "$latest" ]]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::Skipping Pages because this is not the latest published release."
-          fi
-
       - name: Unpack the approved website
-        if: steps.select.outputs.publish == 'true'
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "trulic-site-$TAG.zip"
           unzip -q "trulic-site-$TAG.zip" -d site
@@ -137,17 +180,37 @@ jobs:
           test -s site/examples/index.html
 
       - uses: actions/upload-pages-artifact@v4
-        if: steps.select.outputs.publish == 'true'
         with:
           path: site
 
       - name: Recheck visibility and latest tag before deployment
-        if: steps.select.outputs.publish == 'true'
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)" = public
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
 
       - name: Publish the verified site
         id: deploy
-        if: steps.select.outputs.publish == 'true'
         uses: actions/deploy-pages@v4
+
+  result:
+    if: always()
+    needs: [prepare, nuget, marketplace, pages]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require success at every selected destination
+        env:
+          PREPARE: ${{ needs.prepare.result }}
+          NUGET: ${{ needs.nuget.result }}
+          MARKETPLACE: ${{ needs.marketplace.result }}
+          PAGES: ${{ needs.pages.result }}
+          DEPLOY_SITE: ${{ needs.prepare.outputs.pages }}
+        run: |
+          test "$PREPARE" = success
+          if [[ "$TARGET" != pages-only ]]; then
+            test "$NUGET" = success
+            test "$MARKETPLACE" = success
+          fi
+          if [[ "$TARGET" == pages-only || "$DEPLOY_SITE" == true ]]; then
+            test "$PAGES" = success
+          fi

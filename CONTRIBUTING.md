@@ -308,7 +308,7 @@ npm ci
    The [workspace check](.github/actions/verify-workspace/action.yml) runs that CLI on all projects and checks the mutation baselines and generated docs.
    The site generator verifies the parcel fee example before and after the fix and builds the previews from the compiler output.
    A failed check blocks the draft.
-2. Review and publish the draft. [Publish](.github/workflows/publish.yml) sends the attached packages to NuGet.org and the extension to the VS Code Marketplace.
+2. [Check both sign-ins](#trusted-publishing). Review and publish the draft. [Publish](.github/workflows/publish.yml) sends the attached packages to NuGet.org and the extension to the VS Code Marketplace.
    GitHub Pages receives the approved website archive only for the latest stable release of a public repository. No job rebuilds the site at publication.
 
 **The git tag is the single source of truth for every built version number.**
@@ -355,20 +355,29 @@ Open `bin/site/index.html` from the repository root. Git and the Trulic workspac
 
 After the repository becomes public, select **GitHub Actions** in **Settings → Pages → Build and deployment → Source**.
 Allow release tags to deploy to the `github-pages` environment. The site includes the full generated documentation and the example modules.
-To deploy an existing release or retry a deployment, run **Publish** with the latest stable tag and select **pages_only**.
+To deploy an existing release or retry a deployment, run **Publish** with the latest stable tag and select **pages-only**.
 The release must include its verified site archive. A deployment never reads the current branch for website content.
 
-### Publishing secrets
+### Trusted publishing
 
-NuGet.org and the VS Code Marketplace each need a repository secret under **Settings → Secrets and
-variables → Actions**. If a secret is absent, that target is skipped with a
-notice — the rest of the pipeline is unaffected, and `publish.yml` can be re-run
-manually for the same tag after the secret is added.
+Publishing a GitHub release sends the packages and extension to public registries, even while the repository is private.
+Keep the release in draft until you approve distribution. A private repository never deploys the website.
 
-| Secret | Target | How to create |
-|--------|--------|---------------|
-| `NUGET_API_KEY` | NuGet.org | Key at <https://www.nuget.org/account/apikeys> scoped to the `Trulic.*` package glob |
-| `VSCE_PAT` | VS Code Marketplace | Azure DevOps personal access token with the **Marketplace → Manage** scope (see [vsce docs](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#get-a-personal-access-token)) |
+Set up both GitHub Actions policies with owner `trulic`, repository `trulic` and workflow filename `publish.yml`.
+Leave the environment blank. Each job exchanges its GitHub identity for a short-lived credential.
+
+1. In [NuGet.org trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing), choose the Trulic package owner.
+   Allow new packages and new versions for `Trulic.*`.
+   Set the GitHub Actions repository variable `NUGET_USER` to the NuGet.org profile name of the person who creates the policy.
+2. In [Marketplace publisher management](https://marketplace.visualstudio.com/manage/publishers/trulic), open **Trusted Publishing** for the `trulic` publisher and add the policy.
+3. Run **Actions → Publish → Run workflow** on `main` with **check-trust** and an empty tag.
+   This exchanges credentials with both registries without uploading any files.
+   For a private repository, [Marketplace requires the first exchange within 48 hours](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
+   Check the NuGet policy status before release. If activation is still pending, NuGet allows seven days and lets you restart that window.
+
+A full run requires all five packages, their symbols and the extension. A missing asset, failed sign-in or duplicate version fails the run.
+Use **Re-run failed jobs** to retry only the failed destinations. Check which versions reached a registry before retrying a partial upload.
+To start a new full run, select **publish** and supply the tag of a published release.
 
 ## Analyzer Suppressions
 
