@@ -65,9 +65,7 @@ public static class MermaidEmitter
             "\"" + SanitizeLabel(text).Replace("\"", "#quot;").Replace("|", "#124;") + "\"";
 
         static string EdgeLabel(string name, string? when) =>
-            when is null
-                ? Label(name)
-                : Label($"{name} when {when}").Replace("<", "#lt;").Replace(">", "#gt;");
+            Label(when is null ? name : $"{name} when {when}").Replace("<", "#lt;").Replace(">", "#gt;");
     }
 
     internal static string SanitizeLabel(string label)

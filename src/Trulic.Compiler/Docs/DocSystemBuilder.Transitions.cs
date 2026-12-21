@@ -61,12 +61,12 @@ public static partial class DocSystemBuilder
             transitions.WholeRecord,
             transitions.WholeRecord ? RecordCommands(scope, transitions, anchorBase) : [],
             transitions.CapabilitiesInForce.ToList(),
-            Edges(scope, drawn, transitions, states, anchorBase, entered),
+            Edges(scope, drawn, shown, transitions, states, anchorBase, entered),
             [.. shown.Entries
                 .Where(entry => entry.OtherwiseRejects is not null)
                 .SelectMany(entry => entry.OpenSources.Select(source => new DocOtherwise(
                     source == TransitionChains.Init ? TransitionGraph.Entry : source,
-                    entry.Name,
+                    TransitionCoverage.CommandKey(shown, entry),
                     scope.Rejection(entry.OtherwiseRejects!))))],
             [.. transitions.Never.Select(claim => new DocNeverClaim(
                 claim.FromInit ? claim.Sources.Prepend(TransitionGraph.Entry).ToList() : claim.Sources.ToList(),
@@ -78,27 +78,27 @@ public static partial class DocSystemBuilder
             transitions.HoldsLent ? unionName : null,
             states,
             entered.StartStateOf(transitions),
-            [.. (transitions.Decorating
-                ? transitions.Lent.Where(lent => lent.Doc is not null).Select(lent => new DocTransitionNote(lent.Name, DocCommentNormalizer.Normalize(lent.Doc!)))
-                : transitions.Entries.Where(entry => entry.Doc is not null).Select(entry => new DocTransitionNote(entry.Name, DocCommentNormalizer.Normalize(entry.Doc!))))],
+            [.. shown.Entries.Where(entry => entry.Doc is not null).Select(entry =>
+                new DocTransitionNote(TransitionCoverage.CommandKey(shown, entry), DocCommentNormalizer.Normalize(entry.Doc!)))],
             Rationale(scope, shown, entered),
             [.. shown.Entries.SelectMany(entry => entry.Arrows
                 .Where(arrow => arrow.Fulfills.Length > 0)
-                .Select(arrow => new DocTransitionRequirement(entry.Name, GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), arrow.Fulfills.ToList())))])
+                .Select(arrow => new DocTransitionRequirement(TransitionCoverage.CommandKey(shown, entry),
+                    GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), arrow.Fulfills.ToList())))])
         {
             Docs = Docs(transitions.WrittenSyntax?.Doc?.Text),
             StateCommands = transitions.WholeRecord ? [] : [.. shown.Entries.Select(entry =>
-                new DocCommandSignature(entry.Name, [.. entry.Parameters.Select(p => new DocParam(p.Name, p.Type.Spelling, TagUses(scope, p.Tags)))]))],
+                new DocCommandSignature(entry.Name, TransitionCoverage.CommandKey(shown, entry), [.. entry.Parameters.Select(p => new DocParam(p.Name, p.Type.Spelling, TagUses(scope, p.Tags)))]))],
         };
 
-        return (docGraph, transitions.WholeRecord ? null : Coverage(scope, shown, states, target, run, owner, anchorBase, entered));
+        return (docGraph, transitions.WholeRecord ? null : Coverage(scope, shown, docGraph.StateCommands, states, target, run, owner, anchorBase, entered));
     }
 
     private static DocPathValue PathValue(ModuleScope scope, BoundFieldInit assignment) =>
         new(string.Join(".", assignment.Path), scope.Disclose(assignment.Value));
 
     private static List<DocTransitionEdge> Edges(
-        ModuleScope scope, BoundTransitions drawn, BoundTransitions transitions, IReadOnlyList<string> states, string anchorBase,
+        ModuleScope scope, BoundTransitions drawn, BoundTransitions shown, BoundTransitions transitions, IReadOnlyList<string> states, string anchorBase,
         TransitionTargets.EnteredCases entered)
     {
         var edges = new List<DocTransitionEdge>();
@@ -114,7 +114,7 @@ public static partial class DocSystemBuilder
                         source,
                         to,
                         arrow.IsUnchanged,
-                        entry.Name,
+                        TransitionCoverage.CommandKey(entry.IsCreation ? drawn : shown, entry),
                         TransitionCoverage.SourcePattern(arrow, source),
                         arrow.Guard is { } guard ? scope.Disclose(guard) : null,
                         Docs(entry.Doc),
@@ -263,10 +263,10 @@ public static partial class DocSystemBuilder
         foreach (var entry in shown.Entries)
         {
             if (entry.Rationale is { } stated)
-                lines.Add(new DocTransitionRationale(entry.Name, null, stated));
+                lines.Add(new DocTransitionRationale(TransitionCoverage.CommandKey(shown, entry), null, stated));
             foreach (var arrow in entry.Arrows)
                 if (arrow.Rationale is { } why)
-                    lines.Add(new DocTransitionRationale(entry.Name, GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), why));
+                    lines.Add(new DocTransitionRationale(TransitionCoverage.CommandKey(shown, entry), GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), why));
         }
         foreach (var group in shown.Handles)
             foreach (var fact in group.Facts)
@@ -277,13 +277,14 @@ public static partial class DocSystemBuilder
     }
 
     private static DocTransitionCoverage? Coverage(
-        ModuleScope scope, BoundTransitions shown, IReadOnlyList<string> states, string target, DocRunFacts run,
+        ModuleScope scope, BoundTransitions shown, IReadOnlyList<DocCommandSignature> signatures,
+        IReadOnlyList<string> states, string target, DocRunFacts run,
         (BoundUnionDecl Decl, string Target)? owner, string anchorBase, TransitionTargets.EnteredCases entered)
     {
-        var commands = TransitionCoverage.Commands(shown);
+        var commands = signatures.Select(signature => signature.Key).ToList();
         if (commands.Count == 0 || states.Count == 0)
             return null;
-        var cells = TransitionCoverage.Cells(shown, states, target, entered, run.Claims?.UncertifiedArrows, owner, run.Evidence, scope.Rejection, scope.Disclose)
+        var cells = TransitionCoverage.Cells(shown, states, commands, target, entered, run.Claims?.UncertifiedArrows, owner, run.Evidence, scope.Rejection, scope.Disclose)
             .Select(cell => new DocCoverageCell(
                 cell.State,
                 cell.Command,

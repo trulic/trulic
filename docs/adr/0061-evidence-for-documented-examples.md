@@ -17,3 +17,9 @@ A trace can contain calls from the inputs, the subject and the expectation.
 Report the subject's result only when the trace identifies it.
 A written expectation cannot establish what ran, and diagnostic text can contain protected values.
 These limits can leave a row with an assertion and verdict but no displayed return value.
+
+Two [command overloads](../language-reference.md#361-declarative-state-transitions-transitions-block) can have identical arrows and different checks.
+Give each signature its own column and evidence.
+A column per name hides which overload lacks an example.
+Use parameter types to distinguish overloads because a parameter rename or a change in declaration order leaves the call intact.
+Keep creation distinct because its caller supplies no state.

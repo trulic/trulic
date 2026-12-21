@@ -64,6 +64,10 @@ internal static class TransitionChains
             .Where(source => Chain(entry, source).All(arrow => arrow.Guard is not null))
             .ToList();
 
+    // A written command such as Take_0 must never share an evidence target with an overload.
+    internal static string OverloadName(string name, int index) =>
+        name + "@" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     internal static string OverloadName(BoundTransitions block, BoundTransitionEntry entry)
     {
         if (block.Entries.Count(e => e.Name == entry.Name) <= 1)
@@ -77,7 +81,7 @@ internal static class TransitionChains
                 break;
             }
         }
-        return $"{entry.Name}_{index}";
+        return OverloadName(entry.Name, index);
     }
 
     internal static string OverloadName(TransitionsBlockSyntax block, TransitionSyntax entry)
@@ -94,7 +98,7 @@ internal static class TransitionChains
                 break;
             }
         }
-        return $"{name}_{index}";
+        return OverloadName(name, index);
     }
 
     internal static string ChainOwner(string owner, BoundTransitions block, BoundTransitionEntry entry) =>

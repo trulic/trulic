@@ -1642,7 +1642,7 @@ public static partial class DocumentationMarkdownEmitter
         {
             sb.Append("**State commands:**\n\n");
             foreach (var command in graph.StateCommands)
-                sb.Append("- ").Append(InlineCode(Signature(command.Name, command.Params))).Append('\n');
+                sb.Append("- ").Append(InlineCode(Signature(command))).Append('\n');
             sb.Append('\n');
         }
         page.Reader?.Commands(sb.Length, anchorBase, graph, coverage);
@@ -1664,7 +1664,7 @@ public static partial class DocumentationMarkdownEmitter
         {
             sb.Append("**Transition requirements:**\n\n");
             foreach (var requirement in graph.Requirements)
-                sb.Append("- **").Append(requirement.Command).Append(": ").Append(requirement.Arrow)
+                sb.Append("- **").Append(EscapeInline(requirement.Command)).Append(": ").Append(requirement.Arrow)
                   .Append("** — fulfills ").Append(page.References(requirement.Fulfills)).Append('\n');
             sb.Append('\n');
         }
@@ -1674,7 +1674,7 @@ public static partial class DocumentationMarkdownEmitter
             var start = sb.Length;
             sb.Append("**Transition rationale:**\n\n");
             foreach (var line in graph.Rationale)
-                sb.Append("- **").Append(line.Arrow is null ? line.Command : $"{line.Command}: {line.Arrow}")
+                sb.Append("- **").Append(EscapeInline(line.Command)).Append(line.Arrow is null ? "" : $": {line.Arrow}")
                   .Append("** — ").Append(FlattenWhitespace(line.Because)).Append('\n');
             sb.Append('\n');
             page.Reader?.Fold(start, sb.Length, "Author’s transition notes", passage: ($"{anchorBase}/rationale", "Transition rationale"));
@@ -1731,7 +1731,10 @@ public static partial class DocumentationMarkdownEmitter
         return delimiter + text + delimiter;
     }
 
-    internal static string Signature(string name, IReadOnlyList<DocParam> parameters) =>
+    internal static string Signature(DocCommandSignature command) =>
+        Signature(command.Key.StartsWith("init ", StringComparison.Ordinal) ? "init " + command.Name : command.Name, command.Params);
+
+    private static string Signature(string name, IReadOnlyList<DocParam> parameters) =>
         parameters.Count == 0 ? name : $"{name}({string.Join(", ", parameters.Select(p => $"{p.Name}: {p.Type}"))})";
 
     private static void WriteRecordCommands(Page page, IReadOnlyList<DocCommand> commands, string anchorBase)
@@ -1849,7 +1852,7 @@ public static partial class DocumentationMarkdownEmitter
             var start = sb.Length;
             sb.Append("**Transition notes:**\n\n");
             foreach (var note in graph.Notes)
-                sb.Append("- **").Append(note.Command).Append("** — ")
+                sb.Append("- **").Append(EscapeInline(note.Command)).Append("** — ")
                   .Append(EscapePipe(FlattenWhitespace(note.Docs))).Append('\n');
             sb.Append('\n');
             page.Reader?.Fold(start, sb.Length, "Author’s transition notes", passage: ($"{anchorBase}/notes", "Transition notes"));

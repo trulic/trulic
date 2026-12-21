@@ -187,9 +187,8 @@ public class MermaidEmitterTests
     }
 
     [Fact]
-    public void OverloadsOfANameOverOneArrow_DrawOneEdge()
+    public void OverloadsOfANameOverOneArrow_ShowBothSignatures()
     {
-        // `Go(x)` and `Go(x, y)` both take `Off => On`: one edge, not two.
         var module = TrulicParser.Parse("""
             module Test.Mermaid
 
@@ -198,8 +197,8 @@ public class MermaidEmitterTests
               On
 
               transitions {
-                Go(x: Integer): Off => On
-                Go(x: Integer, y: Integer): Off => On
+                Go(x: List<Integer>): Off => On
+                Go(x: List<String>): Off => On
                 Stop: On => Off
               }
             }
@@ -209,7 +208,8 @@ public class MermaidEmitterTests
             "flowchart LR\n" +
             "    Off\n" +
             "    On\n" +
-            "    Off -->|\"Go\"| On\n" +
+            "    Off -->|\"Go(List#lt;Integer#gt;)\"| On\n" +
+            "    Off -->|\"Go(List#lt;String#gt;)\"| On\n" +
             "    On -->|\"Stop\"| Off\n",
             Diagram(DocRender.Mermaid(module, union)));
     }
@@ -217,8 +217,6 @@ public class MermaidEmitterTests
     [Fact]
     public void GuardedOverloadsOverOneArrow_KeepTheirDistinctLabels()
     {
-        // One edge per source, target and label: the same guard twice is
-        // one edge, two guards are two.
         var module = TrulicParser.Parse("""
             module Test.Mermaid
 
@@ -244,12 +242,14 @@ public class MermaidEmitterTests
             }
             """);
         var union = module.Declarations.OfType<UnionDeclarationSyntax>().Single();
-        var edges = Diagram(DocRender.Mermaid(module, union)).Split('\n')
-            .Where(line => line.Contains("-->", StringComparison.Ordinal))
-            .ToList();
-        Assert.Equal(2, edges.Count);
-        Assert.Single(edges, edge => edge.Contains("Go when x #gt; 0", StringComparison.Ordinal));
-        Assert.Single(edges, edge => edge.Contains("Go when y #gt; x", StringComparison.Ordinal));
+        Assert.Equal(
+            "flowchart LR\n" +
+            "    Off\n" +
+            "    On\n" +
+            "    Off -->|\"Go(Integer) when x #gt; 0\"| On\n" +
+            "    Off -->|\"Go(Integer, Integer) when x #gt; 0\"| On\n" +
+            "    Off -->|\"Go(Integer, Integer) when y #gt; x\"| On\n",
+            Diagram(DocRender.Mermaid(module, union)));
     }
 
     [Fact]

@@ -92,14 +92,14 @@ internal static class DocEvidenceEntries
                     var declKey = module.Name + "." + rName;
                     targetFields[declKey] = rt.TargetField;
                     foreach (var entry in rt.Entries.Where(e => e.IsCreation && e.Name is not null))
-                        creationTargets.Add(declKey + "." + entry.Name);
+                        creationTargets.Add(TransitionOwners.CommandTarget(declKey, rt, entry));
                 }
                 else if (decl is UnionDeclarationSyntax { Name: { } uName, Transitions: { } ut })
                 {
                     var declKey = module.Name + "." + uName;
                     targetFields[declKey] = null;
                     foreach (var entry in ut.Entries.Where(e => e.IsCreation && e.Name is not null))
-                        creationTargets.Add(declKey + "." + entry.Name);
+                        creationTargets.Add(TransitionOwners.CommandTarget(declKey, ut, entry));
                 }
             }
         }
@@ -112,22 +112,8 @@ internal static class DocEvidenceEntries
                 continue;
             var ownerDecl = target.Substring(0, lastDot);
             if (!targetFields.TryGetValue(ownerDecl, out var targetField))
-            {
-                // Overloaded transitions include parameter types in target name ("Module.Decl.Cmd(Type)").
-                var paren = target.IndexOf('(');
-                if (paren > 0)
-                {
-                    var baseTarget = target.Substring(0, paren);
-                    var baseDot = baseTarget.LastIndexOf('.');
-                    if (baseDot > 0)
-                        ownerDecl = baseTarget.Substring(0, baseDot);
-                }
-                if (!targetFields.TryGetValue(ownerDecl, out targetField))
-                    continue;
-            }
-
-            var isCreation = creationTargets.Contains(target)
-                || (target.IndexOf('(') is var p && p > 0 && creationTargets.Contains(target.Substring(0, p)));
+                continue;
+            var isCreation = creationTargets.Contains(target);
 
             foreach (var (row, calls) in owner.Runs)
             {

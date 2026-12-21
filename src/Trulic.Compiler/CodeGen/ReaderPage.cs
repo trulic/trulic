@@ -136,12 +136,10 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
     {
         HostInputs(at, graph.Capabilities);
         if (graph.WholeRecord) return;
-        var signatures = graph.StateCommands.ToLookup(command => command.Name,
-            command => DocumentationMarkdownEmitter.Signature(command.Name, command.Params), StringComparer.Ordinal);
         if (coverage is null)
         {
-            foreach (var group in signatures)
-                Block(at, at, Heading(anchorBase, group.Key) + Contract(group));
+            foreach (var signature in graph.StateCommands)
+                Block(at, at, Heading(anchorBase, signature.Key) + Contract(signature));
             return;
         }
         if (coverage.Rows.Count > 1)
@@ -152,12 +150,11 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
             Block(at, at, states.Append("</select><span role=\"status\"></span></label>").ToString());
         }
         var cells = coverage.Cells.Where(c => c.Allowed).ToLookup(c => c.Command, StringComparer.Ordinal);
-        foreach (var command in coverage.Commands)
+        foreach (var signature in graph.StateCommands)
         {
+            var command = signature.Key;
             var html = new StringBuilder("<section class=\"route\">").Append(Heading(anchorBase, command))
-                .Append(Contract(signatures[command]));
-            if (signatures[command].Skip(1).Any())
-                html.Append("<p class=\"gap\">This command has multiple signatures. The state table groups them by name. Check each example for the arguments used.</p>");
+                .Append(Contract(signature));
             foreach (var cell in cells[command])
             {
                 foreach (var arrow in cell.Arrows)
@@ -198,7 +195,7 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
                 }
                 if (cell.Otherwise is { } rejects)
                     html.Append("<p data-from=\"").Append(Attribute(cell.State)).Append('"')
-                        .Append(PassageAt(($"{anchorBase}/transitions/{command}/{cell.State}/otherwise", "Rejection")))
+                        .Append(PassageAt(($"{anchorBase}/transitions/{CommandId(command)}/{cell.State}/otherwise", "Rejection")))
                         .Append(">From ").Append(Text(cell.State)).Append(" when no guard holds, rejects <code>")
                         .Append(Text(rejects)).Append("</code>.</p>");
             }
@@ -206,9 +203,11 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
         }
     }
 
-    private static string Contract(IEnumerable<string> signatures) =>
-        string.Concat(signatures.Select(s => $"<pre class=\"contract\">{Text(s)}</pre>"));
+    private static string Contract(DocCommandSignature signature) =>
+        $"<pre class=\"contract\">{Text(DocumentationMarkdownEmitter.Signature(signature))}</pre>";
+
+    private static string CommandId(string key) => key.Replace(' ', '-');
 
     private string Heading(string anchorBase, string name) =>
-        $"<h4 id=\"{Attribute(id + anchorBase + "/command/" + name)}\" data-command=\"{Attribute(name)}\">{Text(name)}</h4>";
+        $"<h4 id=\"{Attribute(id + anchorBase + "/command/" + CommandId(name))}\" data-command=\"{Attribute(name)}\">{Text(name)}</h4>";
 }

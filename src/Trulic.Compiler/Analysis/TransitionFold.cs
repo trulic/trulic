@@ -45,7 +45,7 @@ public sealed class TransitionFold
         /// <see cref="TransitionChains.OverloadName"/> spells the name of an overload.</summary>
         public string NameOf(LentTransition lent) =>
             Transitions.Count(other => other.Declared.Name == lent.Declared.Name) > 1
-                ? $"{lent.Declared.Name}_{lent.Index}"
+                ? TransitionChains.OverloadName(lent.Declared.Name ?? "", lent.Index)
                 : lent.Declared.Name ?? "";
 
         /// <summary>The lent transition called by <paramref name="call"/> in a verify or forall row.</summary>

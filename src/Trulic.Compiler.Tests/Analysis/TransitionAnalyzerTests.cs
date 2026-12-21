@@ -4656,6 +4656,70 @@ public class TransitionAnalyzerTests
             .Where(d => d.Severity == DiagnosticSeverity.Error)];
 
     [Theory]
+    [InlineData("Go(seed: Light): init => Off", true)]
+    [InlineData("Go: init => Off", false)]
+    [InlineData("Go(seed: Integer): init => Off", false)]
+    public void OnlyAnExistingStateAddsAReceiverToTheSignature(string creation, bool duplicate)
+    {
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.Light
+            union Light {
+              Off
+              On
+              transitions {
+                {{creation}}
+                Go: Off => On
+              }
+            }
+            """)]);
+        var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
+        if (!duplicate)
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal(("TRULIC2003", 7, 5), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal("Transition 'Go' on 'Light' already takes (Light). Change the name or parameter types.", error.Message);
+    }
+
+    [Fact]
+    public void OverloadsThatCoincideOnAnImportedUnionPointToTheDecoratingBlock()
+    {
+        var result = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("""
+                module Shop.Boxes
+                union Box<T> {
+                  Empty
+                  Full
+                  transitions {
+                    Fill(x: T): Empty => Full
+                    Fill(x: Integer): Empty => Full
+                  }
+                }
+                """),
+            TrulicParser.Parse("""
+                module Shop.Crates
+                import Shop.Boxes
+                shape Crate {
+                  Box: Box<Integer>
+                  transitions on Box { }
+                }
+                """)]);
+        var error = Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("TRULIC2003", 5, 3), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal("Transition 'Fill' on 'Crate' already takes (Crate, Integer). Change the name or parameter types.", error.Message);
+    }
+
+    [Fact]
+    public void DuplicateCommandSignatureReportsTheSecondDeclaration()
+    {
+        var error = Assert.Single(RowErrors("Go(Off, 1) == On", "Go(y: Integer): Off => Dim"));
+        Assert.Equal(("TRULIC2003", 11, 5), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal("Transition 'Go' on 'Light' already takes (Light, Integer). Change the name or parameter types.", error.Message);
+    }
+
+    [Theory]
     [InlineData("Go(Off, 1, 2) == On", "", "", "'Go' takes 2 arguments (the state and 1 parameter), and this row passes 3.")]
     [InlineData("Go(Off) == On", "", "", "'Go' takes 2 arguments (the state and 1 parameter), and this row passes 1.")]
     [InlineData("Go(Off, 1, 2, 3) == On", "Go(x: Integer, y: Integer): Off => Dim", "",

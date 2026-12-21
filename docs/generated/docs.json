@@ -1,5 +1,5 @@
 {
-  "version": "0.64",
+  "version": "0.65",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 913,
@@ -312362,14 +312362,17 @@
             "stateCommands": [
               {
                 "name": "MarkForReview",
+                "key": "MarkForReview",
                 "params": []
               },
               {
                 "name": "Succeed",
+                "key": "Succeed",
                 "params": []
               },
               {
                 "name": "Fail",
+                "key": "Fail",
                 "params": [
                   {
                     "name": "reason",
@@ -312383,6 +312386,7 @@
               },
               {
                 "name": "Retry",
+                "key": "Retry",
                 "params": [
                   {
                     "name": "attempts",
@@ -313803,6 +313807,7 @@
             "stateCommands": [
               {
                 "name": "AddItem",
+                "key": "AddItem",
                 "params": [
                   {
                     "name": "item",
@@ -313812,14 +313817,17 @@
               },
               {
                 "name": "MarkPriority",
+                "key": "MarkPriority",
                 "params": []
               },
               {
                 "name": "Confirm",
+                "key": "Confirm",
                 "params": []
               },
               {
                 "name": "Pay",
+                "key": "Pay",
                 "params": [
                   {
                     "name": "amount",
@@ -313829,10 +313837,12 @@
               },
               {
                 "name": "Ship",
+                "key": "Ship",
                 "params": []
               },
               {
                 "name": "Cancel",
+                "key": "Cancel",
                 "params": [
                   {
                     "name": "reason",
@@ -332246,6 +332256,7 @@
             "stateCommands": [
               {
                 "name": "Pay",
+                "key": "Pay",
                 "params": [
                   {
                     "name": "amount",
@@ -332255,10 +332266,12 @@
               },
               {
                 "name": "Ship",
+                "key": "Ship",
                 "params": []
               },
               {
                 "name": "Cancel",
+                "key": "Cancel",
                 "params": [
                   {
                     "name": "reason",

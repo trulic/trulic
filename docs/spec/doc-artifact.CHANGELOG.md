@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.65 — Evidence for each command signature (#1835)
+
+- Each entry in `stateCommands` has a `key`. A unique command keeps its name. Overloads include the parameter types, as in `Take(Integer)`. An overloaded creation command starts with `init `.
+- Command edges, notes, reasons, requirements, fallback rejections, and `transitionCoverage` use that key. Each overload has its own column, checks, citations, and certification status.
+- Evidence targets for overloads use `Name@position`. This keeps them distinct from written names such as `Take_0`.
+
 ## 0.64 — Named calculations before a result (#1678)
 
 - A formula, conditional, set of cases or decision table can have `steps` in source order. Each step has a `name`, its written `type` if present, and a disclosed or redacted `value`. The result keeps the names that it reads. A rule without steps omits the field. A `source` rule keeps the whole body.

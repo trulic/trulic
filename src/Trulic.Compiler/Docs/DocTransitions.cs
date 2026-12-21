@@ -68,7 +68,11 @@ public sealed record DocTransitionGraph(
     public IReadOnlyList<DocCommandSignature> StateCommands { get; init; } = [];
 }
 
-public sealed record DocCommandSignature(string Name, IReadOnlyList<DocParam> Params);
+public sealed record DocCommandSignature(
+    string Name,
+    [property: Description("The command key in the graph and coverage table. Overloads include parameter types and mark creation with init.")]
+    string Key,
+    IReadOnlyList<DocParam> Params);
 
 public sealed record DocHandlesGroup(
     [property: Description("The union, as written.")]
@@ -183,7 +187,7 @@ public sealed record DocTransitionEdge(
     [property: DocOptional]
     [property: Description("True for an arrow that names no state (`=> unchanged`).")]
     bool Unchanged,
-    [property: Description("The transition or fact the arrow belongs to.")]
+    [property: Description("The command key or fact name for this arrow.")]
     string Name,
     [property: DocOptional]
     [property: Description("The source as written, when it is a pattern that binds names.")]
@@ -208,7 +212,7 @@ public sealed record DocTransitionEdge(
 public sealed record DocOtherwise(
     [property: Description("A source the transition lists whose arrows all carry a `when` guard, or `init` for a guarded creation chain.")]
     string From,
-    [property: Description("Named transition (e.g. `Fail`).")]
+    [property: Description("The command key for this rejection.")]
     string Name,
     [property: Description("Rendered `otherwise rejects` value: what the transition rejects with when no guard of the chain holds. A rejection that reads a value is followed by the declared error it rejects with (`Kind.Bad: Fault`).")]
     string Rejects);
@@ -236,7 +240,7 @@ public sealed record DocTransitionRationale(
 public sealed record DocTransitionRequirement(string Command, string Arrow, IReadOnlyList<string> Fulfills);
 
 public sealed record DocTransitionCoverage(
-    [property: Description("The block's commands, in order of first declaration.")]
+    [property: Description("The command keys in declaration order.")]
     IReadOnlyList<string> Commands,
     [property: Description("`init` when a command enters from it, then the states in declaration order.")]
     IReadOnlyList<string> Rows,
@@ -246,7 +250,7 @@ public sealed record DocTransitionCoverage(
 public sealed record DocCoverageCell(
     [property: Description("A state of the governed union, or `init`.")]
     string State,
-    [property: Description("The transition's name.")]
+    [property: Description("The command key from stateCommands.")]
     string Command,
     [property: Description("False when no arrow of the command leaves the state.")]
     bool Allowed,

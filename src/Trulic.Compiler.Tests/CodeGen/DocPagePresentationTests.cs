@@ -95,7 +95,7 @@ public class DocPagePresentationTests
     private static readonly string[] PageOwners =
     [
         "check:Probe.Page.Rate", "check:Probe.Page.Order", "Probe.Page.Double",
-        "Probe.Page.Order.Pay_0", "Probe.Page.Order.Pay_1", "Probe.Page.Tally.handles:Event",
+        "Probe.Page.Order.Pay@0", "Probe.Page.Order.Pay@1", "Probe.Page.Tally.handles:Event",
     ];
 
     private static DocOutcomeEvidence Outcome(DocCoverageKind kind, int ordinal = 0, bool requiresEvidence = true,
@@ -125,8 +125,8 @@ public class DocPagePresentationTests
         ["check:Probe.Page.Order"] = Owner(2, [Outcome(DocCoverageKind.Dead)], null),
         ["Probe.Page.Double"] = Owner(1, [],
             [Variant("Probe.Page.Double", DocMutationVerdict.DistinguishedByRowFailure, 1), Variant("Probe.Page.Double", DocMutationVerdict.DistinguishedByAnalysis, 2)]),
-        ["Probe.Page.Order.Pay_0"] = Owner(1, [Outcome(DocCoverageKind.ByExample)], []),
-        ["Probe.Page.Order.Pay_1"] = Owner(1, [Outcome(DocCoverageKind.None, requiresEvidence: false)], []),
+        ["Probe.Page.Order.Pay@0"] = Owner(1, [Outcome(DocCoverageKind.ByExample)], []),
+        ["Probe.Page.Order.Pay@1"] = Owner(1, [Outcome(DocCoverageKind.None, requiresEvidence: false)], []),
         ["Probe.Page.Tally.handles:Event"] = Owner(1, [], [Variant("Probe.Page.Tally", DocMutationVerdict.Indistinguishable, 1)]),
     };
 
@@ -334,10 +334,10 @@ public class DocPagePresentationTests
 
             **Commands by state:**
 
-            | State | `Pay` |
-            | --- | --- |
-            | `Draft` | → `Paid` (plain arrow; no row owed) |
-            | `Paid` | keeps `Paid` (plain arrow; no row owed) |
+            | State | `Pay()` | `Pay(String)` |
+            | --- | --- | --- |
+            | `Draft` | → `Paid` (plain arrow; no row owed) | not allowed |
+            | `Paid` | not allowed | keeps `Paid` (plain arrow; no row owed) |
 
             **State transitions:**
 
@@ -345,7 +345,7 @@ public class DocPagePresentationTests
             flowchart LR
                 Draft
                 Paid
-                Draft -->|"Pay"| Paid
+                Draft -->|"Pay()"| Paid
             ```
 
             **Final states:** `Paid`
@@ -398,8 +398,8 @@ public class DocPagePresentationTests
             ("check:Probe.Page.Rate", "check", "Probe.Page.Rate", (string?)null),
             ("check:Probe.Page.Order", "check", "Probe.Page.Order", null),
             ("Probe.Page.Double", "function", "Probe.Page.Double", null),
-            ("Probe.Page.Order.Pay_0", "transition", "Probe.Page.Order", "Pay()"),
-            ("Probe.Page.Order.Pay_1", "transition", "Probe.Page.Order", "Pay(note: String)"),
+            ("Probe.Page.Order.Pay@0", "transition", "Probe.Page.Order", "Pay()"),
+            ("Probe.Page.Order.Pay@1", "transition", "Probe.Page.Order", "Pay(note: String)"),
             ("Probe.Page.Tally.handles:Event", "facts", "Probe.Page.Tally", "Event"),
         }, owners.Select(owner => (owner.GetProperty("target").GetString()!, owner.GetProperty("kind").GetString()!,
             owner.GetProperty("declaration").GetString()!, owner.TryGetProperty("name", out var name) ? name.GetString() : null)));
@@ -499,8 +499,8 @@ public class DocPagePresentationTests
         ("Probe.Owners.Code", "function", "Probe.Owners.Code", null),
         ("Probe.Owners.Phase.Go", "transition", "Probe.Owners.Phase", "Go"),
         ("Probe.Owners.Lamp.Flip", "transition", "Probe.Owners.Lamp", "Flip"),
-        ("Probe.Owners.Lamp.Dim_1", "transition", "Probe.Owners.Lamp", "Dim()"),
-        ("Probe.Owners.Lamp.Dim_2", "transition", "Probe.Owners.Lamp", "Dim(level: Integer)"),
+        ("Probe.Owners.Lamp.Dim@1", "transition", "Probe.Owners.Lamp", "Dim()"),
+        ("Probe.Owners.Lamp.Dim@2", "transition", "Probe.Owners.Lamp", "Dim(level: Integer)"),
         ("Probe.Owners.Door.Go", "transition", "Probe.Owners.Door", "Go"),
         ("Probe.Owners.Profile.Reset", "transition", "Probe.Owners.Profile", "Reset"),
         ("Probe.Owners.Profile.Rename", "transition", "Probe.Owners.Profile", "Rename"),
@@ -562,7 +562,7 @@ public class DocPagePresentationTests
             ["### `private type Code`"] = ["- checks: " + Line(2)],
             ["### `private pure Code`(n: `Integer`): `Integer`"] = ["**Evidence:** 1 outcomes · 1 by rows · CC 3", "**Mutation:** no variants"],
         }, sections);
-        foreach (var internalName in new[] { "check:", "handles:", "Dim_1", "Dim_2", "Outcome owner" })
+        foreach (var internalName in new[] { "check:", "handles:", "Dim@1", "Dim@2", "Outcome owner" })
             Assert.DoesNotContain(internalName, page, StringComparison.Ordinal);
 
         // The single page puts the same lines in the same declaration's block.

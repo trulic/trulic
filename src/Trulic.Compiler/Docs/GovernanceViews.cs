@@ -192,7 +192,7 @@ internal static class GovernanceViews
             foreach (var arrow in entry.Arrows)
             {
                 if (arrow.Fulfills.Length == 0) continue;
-                var label = $"{entry.Name}: {FormatArrow(arrow, entered, disclose)}";
+                var label = $"{TransitionCoverage.CommandKey(transitions, entry)}: {FormatArrow(arrow, entered, disclose)}";
                 foreach (var req in arrow.Fulfills)
                     Add(byId, req, new Anchor(module, "transition", string.Empty, null, owner, label));
             }

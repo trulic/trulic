@@ -1515,6 +1515,55 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
+    public void OverloadsOfEqualArityKeepTheirOwnChecksAndFallbacks()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Stock
+            error Refusal { Zero, Empty, Negative, Missing }
+            union State {
+              Open
+              Shut
+              transitions {
+                /// By count.
+                Take(n: Integer) {
+                  Open => Shut when n >= 0
+                    because "Count"
+                    check n != 0 rejects Refusal.Zero
+                    fulfills("REQ-1")
+                  otherwise rejects Refusal.Negative
+                }
+                /// By label.
+                Take(s: String) {
+                  Open => Shut when s != "?"
+                    because "Label"
+                    check s != "" rejects Refusal.Empty
+                    fulfills("REQ-2")
+                  otherwise rejects Refusal.Missing
+                }
+              }
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.Empty(analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        var system = DocSystemBuilder.Build([module], analysis).System;
+        var state = system.Modules.Single().Unions.Single();
+        var graph = state.TransitionGraph!;
+        var cells = state.TransitionCoverage!.Cells.Where(c => c.Allowed).ToList();
+        var expected = new[] { ("Take(Integer)", "Refusal.Zero", "Refusal.Negative"), ("Take(String)", "Refusal.Empty", "Refusal.Missing") };
+        Assert.Equal(expected, cells.Select(c => (c.Command, c.Arrows.Single().Checks.Single().Rejects, c.Otherwise!)));
+        Assert.Equal(expected, graph.Transitions.Select(t => (t.Name, t.Checks.Single().Rejects, graph.Otherwise.Single(o => o.Name == t.Name).Rejects)));
+        var keys = expected.Select(row => row.Item1).ToArray();
+        Assert.Equal(keys, graph.Notes.Select(note => note.Command));
+        Assert.Equal(keys, graph.Rationale.Select(reason => reason.Command));
+        Assert.Equal(keys, graph.Requirements.Select(requirement => requirement.Command));
+        Assert.Equal(new[] { "Take(Integer): Open -> Shut when n >= 0", "Take(String): Open -> Shut when s != \"?\"" },
+            system.Requirements.Select(requirement => requirement.FulfilledBy.Single().Transition));
+        var anchors = cells.Select(c => c.Arrows.Single().Checks.Single().Anchor).ToArray();
+        Assert.Equal(2, anchors.Distinct().Count());
+        Assert.Equal(anchors, graph.Transitions.Select(t => t.Checks.Single().Anchor));
+    }
+
+    [Fact]
     public void NeverClaims_AndFinalStates_AreInTheGraph()
     {
         var json = EmitJson("""
@@ -1542,7 +1591,7 @@ public class DocumentationJsonEmitterTests
             """{"finalStates":["Shipped"],"transitions":[{"from":"Draft","to":"Active","name":"Activate"},"""
             + """{"from":"Active","to":"Shipped","name":"Ship"}],"never":[{"from":["Shipped"],"to":"Draft","ever":false,"reason":"No revert"},"""
             + """{"from":["Shipped"],"to":"Active","ever":true}],"states":["Draft","Active","Shipped"],"stateCommands":["""
-            + """{"name":"Activate","params":[]},{"name":"Ship","params":[]}]}""",
+            + """{"name":"Activate","key":"Activate","params":[]},{"name":"Ship","key":"Ship","params":[]}]}""",
             JsonSerializer.Serialize(graph));
     }
 
@@ -1568,7 +1617,7 @@ public class DocumentationJsonEmitterTests
         Assert.Equal(
             """{"startStates":["Closed"],"finalStates":["Open"],"transitions":[{"from":"init","to":"Closed","name":"Build"},"""
             + """{"from":"Closed","to":"Open","name":"Toggle"},{"from":"Open","to":"Open","unchanged":true,"name":"Touch"}],"never":[],"states":["Open","Closed"],"stateCommands":["""
-            + """{"name":"Build","params":[]},{"name":"Toggle","params":[]},{"name":"Touch","params":[]}]}""",
+            + """{"name":"Build","key":"Build","params":[]},{"name":"Toggle","key":"Toggle","params":[]},{"name":"Touch","key":"Touch","params":[]}]}""",
             JsonSerializer.Serialize(union.GetProperty("transitionGraph")));
     }
 
