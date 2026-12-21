@@ -2,6 +2,21 @@
 
 [Source file](../../States.trulic)
 
+## Guarantees
+
+- proven claim · `Same` · proven
+- sampled claim · `Same` · sampled(40)
+- skipped claim · `Same` · skipped: rows failed
+
+## Scenarios
+
+- verified rows · `Same` · verified
+- failed rows · `Same` · failed
+- refused rows · `Same` · refused
+- unverified rows · `Same` · unverified
+- rows with no result · `Same` · no result
+- keys · `Differs` · verified
+
 **Evidence in this build** · source `4dbc0ba9b182`
 
 - **Examples:** 2 passed ([Same](Test.Docs.States.md#/declarations/function/53616d65) 1, [Differs](Test.Docs.States.md#/declarations/function/44696666657273) 1) · 1 failed: [Same “failed rows”, row 1](Test.Docs.States.md#/functions/Same/verify/2/row/1) · 1 unverified: [Same “unverified rows”, row 1](Test.Docs.States.md#/functions/Same/verify/4/row/1) · 1 refused: [Same “refused rows”, row 1](Test.Docs.States.md#/functions/Same/verify/3/row/1) · 1 without a result: [Same “rows with no result”, row 1](Test.Docs.States.md#/functions/Same/verify/5/row/1)

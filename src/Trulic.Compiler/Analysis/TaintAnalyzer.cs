@@ -1480,8 +1480,14 @@ public static partial class TaintAnalyzer
             return results.IsEmpty ? _ => false : results.FlowOf(module, []);
         }
 
+        internal sealed record ProtectedState(HashSet<string> Fields, bool Whole)
+        {
+            public bool Has(string field) => Whole || Fields.Contains(field);
+        }
+
         public Func<BoundExpr, bool> FlowOf(BoundModule module, IEnumerable<BoundParameter> parameters,
-            BoundRecordDecl? record = null, IReadOnlyDictionary<string, BoundExpr>? arguments = null)
+            BoundRecordDecl? record = null, IReadOnlyDictionary<string, BoundExpr>? arguments = null,
+            ProtectedState? carried = null)
         {
             var context = _modules[module.Name];
             var locals = new LocalScope();
@@ -1489,6 +1495,8 @@ public static partial class TaintAnalyzer
                 foreach (var field in record.Fields)
                 {
                     var tags = new HashSet<string>(field.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
+                    if (carried?.Has(field.Name) == true)
+                        tags.UnionWith(_protectedTags);
                     locals.Bind(field.Name, tags, tags, context.Bind(field.Type));
                 }
             foreach (var parameter in parameters)
@@ -1528,7 +1536,7 @@ public static partial class TaintAnalyzer
 
         public (HashSet<string> Fields, bool Whole) FactResult(
             BoundModule module, BoundRecordDecl? record, BoundTransitions block, BoundList sequence, BoundExpr? from,
-            Action<BoundTransitionArrow, Func<BoundExpr, bool>> visit)
+            ProtectedState? carried, Action<BoundTransitionArrow, Func<BoundExpr, bool>> visit)
         {
             var context = _modules[module.Name];
             var analysis = module.Analysis;
@@ -1540,8 +1548,14 @@ public static partial class TaintAnalyzer
             var fields = record?.Fields ?? [];
             var current = new HashSet<string>();
             var state = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            if (carried?.Whole == true)
+                current.UnionWith(_protectedTags);
             foreach (var field in fields)
+            {
                 state[field.Name] = new HashSet<string>(field.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
+                if (carried?.Has(field.Name) == true)
+                    state[field.Name].UnionWith(_protectedTags);
+            }
             if (from is not null)
                 AddState(from, new LocalScope(), current, state);
             if (block.TargetField is { } governed && state.TryGetValue(governed, out var initial))
@@ -1673,11 +1687,16 @@ public static partial class TaintAnalyzer
             _modules.TryGetValue(constant.Module, out var context)
             && ConstantTags(constant, context).Overlaps(_protectedTags);
 
+        private readonly HashSet<SyntaxNode> _protectedReceivers = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+
+        public void ProtectReceiver(BoundVerifyRow row) => _protectedReceivers.Add(row.Syntax);
+        public bool ProtectsReceiver(BoundVerifyRow row) => _protectedReceivers.Contains(row.Syntax);
+
         public HashSet<int>? Arguments(BoundFunctionDecl? function, BoundVerifyRow row)
         {
             if (function is null || !_contexts.TryGetValue(function, out var context))
                 return null;
-            HashSet<int>? hidden = null;
+            HashSet<int>? hidden = ProtectsReceiver(row) ? [0] : null;
             foreach (var input in row.Inputs)
             {
                 if (input.Slot is not { Kind: BoundRowSlotKind.Parameter } slot)

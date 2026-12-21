@@ -118,9 +118,11 @@ public sealed class VerifyRowSyntax : SyntaxView
     /// <summary>Whether a sequence of facts starts <c>from</c> a state.</summary>
     public bool StartsFromState => Child(SyntaxKind.VerifyFromClause) is not null;
 
-    public bool ContinuesHistory => Token(TokenKind.Identifier)?.Value is "then" or "and";
+    public bool ContinuesHistory => Token(TokenKind.Then) is not null || Token(TokenKind.And) is not null;
 
-    public string? Query => Token(TokenKind.Identifier)?.Value == "and" ? Token(TokenKind.TypeIdentifier)?.Value : null;
+    public SyntaxToken? QueryToken => Token(TokenKind.And) is not null ? Token(TokenKind.TypeIdentifier) : null;
+
+    public string? Query => QueryToken?.Value;
 
     public CallExpressionSyntax? TransitionHead() =>
         Inputs.Count > 0 && Inputs[0] is CallExpressionSyntax { Target: NameExpressionSyntax } call ? call : null;

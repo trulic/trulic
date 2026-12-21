@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Tree;
+using ProtectedState = Trulic.Compiler.Analysis.TaintAnalyzer.ProtectedResults.ProtectedState;
 
 namespace Trulic.Compiler.Docs;
 
@@ -102,25 +103,38 @@ internal sealed class DocRedaction
         }
 
         var rows = block.Verify.SelectMany(v => v.Rows).Concat(block.Forall.SelectMany(f => f.Rows));
+        ProtectedState? carried = null;
         foreach (var row in rows)
         {
+            if (!row.ContinuesHistory)
+                carried = null;
+            if (carried is not null)
+                Results.ProtectReceiver(row);
+            if (row.Query is not null)
+                continue;
+            var output = new WrittenResult(value => Fields.HideResult(row, value),
+                carried is null ? null : new(carried.Fields, StringComparer.Ordinal), carried?.Whole == true);
             var index = block.IndexCalledBy(row);
             if (index >= 0 && row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall call)
-                ProtectCommandRow(module, block, record, index, row, call);
+                ProtectCommandRow(module, block, record, index, row, call, carried, output);
             else if (TransitionFacts.SequenceOf(row) is { } sequence)
             {
-                var result = Results.FactResult(module, record, block, sequence, TransitionFacts.FromStateOf(row), (arrow, flows) =>
+                var result = Results.FactResult(module, record, block, sequence, TransitionFacts.FromStateOf(row), carried, (arrow, flows) =>
                 {
                     ProtectCalls(module, row, arrow, flows);
                     ProtectRejections([row], arrow.Checks.Select(check => check.Rejects), flows);
                 });
-                new WrittenResult(value => Fields.HideResult(row, value), result.Fields, result.Whole).Protect(row.Expectation);
+                output.Include(result.Fields, result.Whole);
             }
+            output.Protect(row.Expectation);
+            if (row.Expectation.Rejects is null)
+                carried = output.State;
         }
     }
 
     private void ProtectCommandRow(
-        BoundModule module, BoundTransitions block, BoundRecordDecl? record, int index, BoundVerifyRow row, BoundCall call)
+        BoundModule module, BoundTransitions block, BoundRecordDecl? record, int index, BoundVerifyRow row, BoundCall call,
+        ProtectedState? carried, WrittenResult output)
     {
         var parameters = block.Decorating ? block.Lent[index].BoundParameters : block.Entries[index].Parameters;
         var creation = !block.Decorating && block.Entries[index].IsCreation;
@@ -138,8 +152,7 @@ internal sealed class DocRedaction
             if (ShouldRedact(parameter.Tags, Tags))
                 Fields.HideValue(value);
         }
-        var flows = Results.FlowOf(module, parameters, record, arguments);
-        var output = new WrittenResult(value => Fields.HideResult(row, value));
+        var flows = Results.FlowOf(module, parameters, record, arguments, carried);
         var rejections = arrows.SelectMany(a => a.Checks).Select(check => check.Rejects);
         if (!block.Decorating && block.Entries[index].OtherwiseRejects is { } otherwise)
             rejections = rejections.Append(otherwise);
@@ -152,7 +165,6 @@ internal sealed class DocRedaction
                 output.Add(target, flows);
             ProtectCalls(module, row, arrow, flows);
         }
-        output.Protect(row.Expectation);
     }
 
     private void ProtectCalls(BoundModule module, BoundVerifyRow row, BoundTransitionArrow arrow, Func<BoundExpr, bool> flows)
@@ -190,6 +202,14 @@ internal sealed class DocRedaction
     {
         private readonly HashSet<string> _names = names ?? new(StringComparer.Ordinal);
         private bool _whole = whole;
+
+        public ProtectedState? State => _whole || _names.Count > 0 ? new(_names, _whole) : null;
+
+        public void Include(HashSet<string> fields, bool all)
+        {
+            _names.UnionWith(fields);
+            _whole |= all;
+        }
 
         public void AddWrite(BoundFieldInit field, Func<BoundExpr, bool> flows)
         {

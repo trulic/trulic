@@ -78,9 +78,9 @@ public static class DocClaimStatusMap
         };
     }
 
-    internal static bool SubjectRejected(VerificationResult row) => SubjectCall(row)?.Exit == CallExit.Rejected;
+    internal static bool SubjectRejected(VerificationResult row, IReadOnlyList<BoundModule> bound) => SubjectCall(row, bound)?.Exit == CallExit.Rejected;
 
-    private static CallRecord? SubjectCall(VerificationResult row, IReadOnlyList<BoundModule>? bound = null)
+    private static CallRecord? SubjectCall(VerificationResult row, IReadOnlyList<BoundModule>? bound)
     {
         if (row.Subject is not { } span || row.Calls is not { } calls
             || span.From < 0 || span.From >= span.To || span.To > calls.Count)

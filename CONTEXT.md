@@ -282,6 +282,7 @@ _Avoid_: annotation, sensitivity label, classification.
 
 **Guarantee**:
 A property Trulic holds to for a program and for the tooling around it — termination, determinism, validity by construction, closed rejection sets, honest verdicts, correct emission, documentation that matches. The canonical list is "What Trulic Guarantees" in [README.md](README.md). Review each change against this list. A violation is a bug.
+On a generated module page, **Guarantees** lists the author's universal claims. Read the verdict beside each claim to see whether the build proved it, sampled it, or found a failure.
 _Avoid_: promise, pledge, commitment (as the noun for this concept). The plain verb is fine — "§3.7.5 promises ascending key order" states what the spec says.
 
 **Functional Core / Imperative Shell**:

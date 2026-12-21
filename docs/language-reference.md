@@ -855,7 +855,7 @@ Every other keyword in the grammar — including clause words (`as`, `check`,
 `rejects`, `emits`, `with`, `using`, `because`, `when`, `where`, `on`, `to`,
 `by`, `rounded`, `fulfills`, `impl`, `implement`, `transitions`, `init`,
 `handles`, `never`, `propagates`, `redacts`, `verify`, `example`, `tag`,
-`rationale`, `is`, `not`, `tagged`, `forall`, `it`) and the seven rounding
+`rationale`, `is`, `not`, `tagged`, `forall`, `it`, `then`, `and`) and the seven rounding
 modes (`Ceiling`, `Floor`, `HalfUp`, `HalfDown`, `HalfEven`, `Truncate`,
 `Away`) — is **contextual**. Outside its grammatical slot, a contextual word is
 an ordinary identifier: shapes may declare fields named `Floor` or `Ceiling`,
@@ -4100,6 +4100,9 @@ union DeletionStatus {
     - `and Query(args)` checks a pure or contextual function in the module. Its first parameter takes the machine. The query leaves the state unchanged.
     - Write an expectation after each step. An expected rejection keeps the state from before the command or the whole list of facts. A rejected creation must end the history.
     - Name capabilities on the step that uses them. Each step has its own verification defaults.
+
+    `TRULIC2002` identifies a missing query or one that cannot take the machine. `TRULIC2128` identifies a creation that cannot take or supply the carried state.
+    If a command or fact list succeeds instead of the expected rejection, or rejects instead of success, later steps stay unverified.
 
     The guide numbers the steps and shows the verdict of each one. On failure, the CLI lists the steps through the failed assertion.
     A history gives evidence for one example. It cannot establish a guarantee for every reachable state.
@@ -10136,7 +10139,7 @@ An example at the threshold can distinguish an edit that examples on either side
 
 **Green baseline rule.** A `Failed` or `Unverified` verify row fails the build even with `verify.failOn` set to `[]`. The build reports the row and skips mutation analysis of its declaration. It discards any earlier measurement for that declaration. It still reports survivors on other declarations. An untaken outcome fails the build but leaves other variants eligible for measurement. The build skips variants that require that outcome. Other error diagnostics stop mutation analysis. `Refused` rows are permitted but excluded from every oracle; the reported **effective oracle** counts only `Verified` verify rows — honesty applies to the denominator too.
 
-**Oracle closure.** In a [history](#361-declarative-state-transitions-transitions-block), each step can judge a variant. A disqualified command or list of facts also disqualifies later steps in that history. A disqualified query leaves those steps independent. A row whose input construction or expected side references the edited declaration is disqualified from that variant's oracle (it would judge the edit with the edit); rows whose *subject* is the edited declaration remain — they are the test, not entanglement. A variant whose every candidate row is disqualified reports **no independent oracle**: the mirroring tautology made visible.
+**Oracle closure.** In a [history](#361-declarative-state-transitions-transitions-block), each step can judge a variant. A disqualified command or list of facts also disqualifies later steps in that history. A disqualified query leaves those steps independent. An observation can detect a change inside a branch that produced its state. A receiver fixture depends on its type checks. A command in the fixture also depends on the transitions it calls. A row whose input construction or expected side references the edited declaration is disqualified from that variant's oracle (it would judge the edit with the edit); rows whose *subject* is the edited declaration remain — they are the test, not entanglement. A variant whose every candidate row is disqualified reports **no independent oracle**: the mirroring tautology made visible.
 
 **Outcomes.** Each variant classifies to one native outcome (`MutationPolicy.trulic` owns the fold):
 

@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 9,
+  "Catalog": 10,
   "Declarations": {
     "Commerce.Orders.AmountDue": {
       "Logic": "ba05225102a5388e",
@@ -391,8 +391,8 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 1,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
           "InDenominator": false
@@ -412,9 +412,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 1,
-          "ExecutedRows": 5,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -433,8 +433,8 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 1,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
           "InDenominator": false
@@ -454,8 +454,8 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 1,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
           "InDenominator": false
@@ -475,9 +475,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 1,
-          "ExecutedRows": 4,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -496,8 +496,8 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 1,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
           "ExecutedRows": 0,
           "SiteReached": false,
           "InDenominator": false

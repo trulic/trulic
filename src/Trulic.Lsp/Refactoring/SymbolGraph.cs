@@ -972,6 +972,8 @@ internal sealed class DocumentSymbolWalker
     private void WalkAssertion(
         BoundVerifyRow assertion, string? subjectTypeName, ChannelSet? rejectionChannels = null)
     {
+        if (assertion.ObservationIn(_hir) is { } query && assertion.WrittenSyntax?.QueryToken is { } token)
+            AddRefAt(new SymbolKey(SymbolKind.Function, _hir.Name, "", query.Name), token.Location, query.Name, UsageKind.InVerify);
         if (assertion.SubjectExplicit && !string.IsNullOrEmpty(_containerFunction))
         {
             var key = new SymbolKey(SymbolKind.Function, _hir.Name, "", _containerFunction);

@@ -191,7 +191,9 @@ describe("lexer keywords", () => {
     const keywords = lexerKeywords();
     expect(keywords.has("verify")).toBe(true);
     expect(keywords.has("from")).toBe(false);
-    for (const released of ["foreach", "in", "and", "or", "exists"]) {
+    expect(keywords.has("then")).toBe(true);
+    expect(keywords.has("and")).toBe(true);
+    for (const released of ["foreach", "in", "or", "exists"]) {
       expect(keywords.has(released)).toBe(false);
     }
     expect(keywords.size).toBeGreaterThan(65);

@@ -1196,7 +1196,7 @@ internal sealed class ManifestEmitSession
         var declName = host.Name;
         var target = $"{_hir.Name}.{declName}";
         var logicHash = HashFor(targetHashes, target);
-        void Write(BoundVerifyRow item, CoreVerifyRow core, string? state, bool carry)
+        void Write(BoundVerifyRow item, CoreVerifyRow core, string? state, int carry)
         {
             InRow(core, () =>
             {
@@ -1224,15 +1224,15 @@ internal sealed class ManifestEmitSession
                         string? state = null;
                         var step = 0;
                         if (written.ContinuesHistory)
-                            foreach (var prior in block.StateStepsBefore(i))
+                            foreach (var (prior, number) in block.StateStepsBefore(i))
                             {
                                 var next = $"__state{step++}";
                                 Line($"var {next} = {Vc}.Unrecorded(() =>");
                                 using (_w.Block(closingSuffix: ");"))
-                                    Write(prior, RowOf(prior), state, carry: true);
+                                    Write(prior, RowOf(prior), state, carry: number);
                                 state = next;
                             }
-                        Write(written, row, state, carry: false);
+                        Write(written, row, state, carry: 0);
                     });
             }
         }
@@ -1250,7 +1250,7 @@ internal sealed class ManifestEmitSession
     /// union.</remarks>
     private void EmitFactSequenceRunBody(
         BoundDecl host, BoundTransitions transitions, BoundVerifyRow written, CoreVerifyRow row,
-        ParsedModule module, IReadOnlyList<ParsedModule> importedModules, string? state, bool carry)
+        ParsedModule module, IReadOnlyList<ParsedModule> importedModules, string? state, int carry)
     {
         var declName = host.Name;
         var group = transitions.FactGroupOf(written, _analysis, module, importedModules)
@@ -1263,16 +1263,22 @@ internal sealed class ManifestEmitSession
             state = transitions.TargetField is { } governed
                 ? $"{transitionsType}.Initial.__VerifyWith({EmittedTypeNames.VerificationContext}.RequireToken(), {CSharpSpelling.EscapeCSharpIdentifier(governed)}: {Value(row.Inputs[1].Value)})"
                 : Value(row.Inputs[1].Value);
-        if (carry && written.Expectation.Rejects is not null)
+        if (carry > 0 && written.Expectation.Rejects is not null)
         {
-            Line($"return {state ?? $"{transitionsType}.Initial"};");
+            var initial = transitions.InitRecord is null && transitions.StartState is { } seed
+                ? $"{stateCs}.{seed}" : $"{transitionsType}.Initial";
+            Line($"{stateCs} __before = {state ?? initial};");
+            CarryResult($"{transitionsType}.Replay(__before, {eventArray})", written, carry);
             return;
         }
         var replay = state is null ? $"{transitionsType}.Replay({eventArray})" : $"{transitionsType}.Replay({state}, {eventArray})";
         var error = group.ErrorIn(_analysis);
-        if (carry)
+        if (carry > 0)
         {
-            Line($"return {replay}{(error is null ? "" : ".Value")};");
+            if (error is null)
+                Line($"return {replay};");
+            else
+                CarryResult(replay, written, carry);
             return;
         }
         var errorType = error is null ? null : Transitions.ErrorTypeName(error, _analysis);
@@ -1316,8 +1322,17 @@ internal sealed class ManifestEmitSession
         EmitComparisonCheck(op, castType: null, actual, "__expected");
     }
 
+    private void CarryResult(string call, BoundVerifyRow written, int step)
+    {
+        var rejects = written.Expectation.Rejects is not null;
+        var mismatch = rejects ? "IsOk" : "IsError";
+        Line($"var __prior = {call};");
+        Line($"if (__prior.{mismatch}) throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"{BoundVerify.UnexpectedOutcome(written, step)}\");");
+        Line(rejects ? "return __before;" : "return __prior.Value;");
+    }
+
     private void EmitTransitionRunBody(
-        BoundDecl host, BoundTransitions transitions, BoundVerifyRow written, CoreVerifyRow row, bool carry)
+        BoundDecl host, BoundTransitions transitions, BoundVerifyRow written, CoreVerifyRow row, int carry)
     {
         var declName = host.Name;
         var transitionName = written.CalledTransition
@@ -1368,18 +1383,20 @@ internal sealed class ManifestEmitSession
         var ownerCs = lowered.Type is { } typed ? Common.ResolveType(typed) : Common.ResolveTypeName(declName);
         var stateCs = Transitions.StateTypeOf(ownerCs, host is BoundRecordDecl record ? record.Fields : [], transitions.TargetField);
         var typeArguments = UnionTypeArguments(lowered.Type) is { Count: > 0 } pinned ? $"<{string.Join(", ", pinned)}>" : "";
+        if (carry > 0 && written.Expectation.Rejects is not null)
+        {
+            Line($"{ownerCs} __before = {arguments[0]};");
+            arguments[0] = "__before";
+        }
         var call = SubjectCall(new RowCall(
             $"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", arguments)})",
             $"{EmittedTypeNames.Result}<{ownerCs}, {Transitions.ChannelTypeOf(transitions, stateCs)}>"), function: null);
 
         var expected = written.Expectation;
         var core = row.Expectation;
-        if (carry)
+        if (carry > 0)
         {
-            if (expected.Rejects is not null)
-                Line($"return ({ownerCs})({arguments[0]});");
-            else
-                Line($"return {call.Expression}.Value;");
+            CarryResult(call.Expression, written, carry);
             return;
         }
         if (expected.RejectsNotAllowed)

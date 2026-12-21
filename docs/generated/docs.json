@@ -53162,11 +53162,6 @@
             "target": "Commerce.Orders.Order",
             "entry": "Order_lifecycle_Case2",
             "kind": "row"
-          },
-          {
-            "target": "Commerce.Orders.Order",
-            "entry": "Order_lifecycle_Case3",
-            "kind": "row"
           }
         ]
       },
@@ -53185,8 +53180,8 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 5,
-        "disqualifiedRows": 1,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
         "inDenominator": false
@@ -53206,9 +53201,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 5,
-        "disqualifiedRows": 1,
-        "executedRows": 5,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
         "siteReached": true,
         "inDenominator": true,
         "caughtBy": [
@@ -53234,8 +53229,8 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 5,
-        "disqualifiedRows": 1,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
         "inDenominator": false
@@ -53255,8 +53250,8 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 5,
-        "disqualifiedRows": 1,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
         "inDenominator": false
@@ -53276,9 +53271,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 5,
-        "disqualifiedRows": 1,
-        "executedRows": 4,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
         "siteReached": true,
         "inDenominator": true
       },
@@ -53297,8 +53292,8 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 5,
-        "disqualifiedRows": 1,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
         "inDenominator": false
@@ -330436,11 +330431,6 @@
                 "target": "Commerce.Orders.Order",
                 "entry": "Order_lifecycle_Case2",
                 "kind": "row"
-              },
-              {
-                "target": "Commerce.Orders.Order",
-                "entry": "Order_lifecycle_Case3",
-                "kind": "row"
               }
             ]
           },
@@ -330459,8 +330449,8 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 5,
-            "disqualifiedRows": 1,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
             "inDenominator": false
@@ -330480,9 +330470,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 5,
-            "disqualifiedRows": 1,
-            "executedRows": 5,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
             "siteReached": true,
             "inDenominator": true,
             "caughtBy": [
@@ -330508,8 +330498,8 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 5,
-            "disqualifiedRows": 1,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
             "inDenominator": false
@@ -330529,8 +330519,8 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 5,
-            "disqualifiedRows": 1,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
             "inDenominator": false
@@ -330550,9 +330540,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 5,
-            "disqualifiedRows": 1,
-            "executedRows": 4,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
             "siteReached": true,
             "inDenominator": true
           },
@@ -330571,8 +330561,8 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 5,
-            "disqualifiedRows": 1,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
             "inDenominator": false
@@ -330864,8 +330854,8 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 5,
-                "disqualifiedRows": 1,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
                 "inDenominator": false
@@ -330885,9 +330875,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 5,
-                "disqualifiedRows": 1,
-                "executedRows": 5,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
                 "siteReached": true,
                 "inDenominator": true,
                 "caughtBy": [
@@ -330913,8 +330903,8 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 5,
-                "disqualifiedRows": 1,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
                 "inDenominator": false
@@ -330934,8 +330924,8 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 5,
-                "disqualifiedRows": 1,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
                 "inDenominator": false
@@ -330955,9 +330945,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 5,
-                "disqualifiedRows": 1,
-                "executedRows": 4,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -330976,8 +330966,8 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 5,
-                "disqualifiedRows": 1,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
                 "inDenominator": false
@@ -331454,11 +331444,6 @@
                   {
                     "target": "Commerce.Orders.Order",
                     "entry": "Order_lifecycle_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Commerce.Orders.Order",
-                    "entry": "Order_lifecycle_Case3",
                     "kind": "row"
                   }
                 ]
@@ -332338,7 +332323,6 @@
                       "kind": "query",
                       "name": "IsOverdue"
                     },
-                    "startKind": "demonstrated",
                     "example": {
                       "reference": {
                         "target": "Commerce.Orders.Order",
@@ -332402,7 +332386,6 @@
                       "kind": "query",
                       "name": "AmountDue"
                     },
-                    "startKind": "demonstrated",
                     "example": {
                       "reference": {
                         "target": "Commerce.Orders.Order",

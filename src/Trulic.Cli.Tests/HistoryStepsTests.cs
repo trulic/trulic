@@ -121,6 +121,182 @@ public sealed class HistoryStepsTests : IDisposable
         foreach (var input in displayed) Assert.Contains(input, html);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AQueryCannotRevealAProtectedWrite(bool passes)
+    {
+        const string source = """
+        module Secrets
+        tag Secret propagates redacts
+        shape Log {
+          Count: Integer
+          Tag: Integer
+          transitions {
+            init { Count: 0, Tag: 1 }
+            Put(n: @Secret Integer): _ => with { Count: n }
+            verify "secret" {
+              Put(Log { Count: 0, Tag: 1 }, 987654321) is { Count: 987654321 }
+              and Read() == 987654321
+            }
+          }
+        }
+
+        pure Read(log: Log): Integer {
+          if (log.Count > 0) { return log.Count }
+          return 0
+          verify "empty" { (Log { Count: 0, Tag: 1 }) == 0 }
+        }
+        """;
+        var (exit, output) = Compile(passes ? source : source.Replace("and Read() == 987654321", "and Read() == 123876549", StringComparison.Ordinal));
+        Assert.Equal(passes ? 0 : 1, exit);
+        foreach (var text in new[] { output, Page("Secrets.md"), Page("docs.json"), Page("index.html") })
+        {
+            Assert.DoesNotContain("987654321", text);
+            Assert.DoesNotContain("123876549", text);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnUnexpectedSuccessWithholdsLaterEvidence(bool facts)
+    {
+        var source = facts
+            ? Facts.Replace("then [Notice.Tick] is { Count: 2 }", "then [Notice.Tick] rejects Limit.Full", StringComparison.Ordinal)
+            : Commands.Replace("Ship(Order.Draft)", "Pay(Order.Draft)", StringComparison.Ordinal);
+        var (exit, output) = Compile(source);
+        Assert.Equal(1, exit);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var owner = docs.RootElement.GetProperty("modules")[0].GetProperty(facts ? "shapes" : "unions")[0];
+        var rows = owner.GetProperty("transitionGraph").GetProperty("verifications")[0].GetProperty("assertions");
+        var results = rows.EnumerateArray().Select(row => row.GetProperty("example").GetProperty("result").GetProperty("kind").GetString()).ToArray();
+        Assert.Equal(facts ? ["verified", "failed", "unverified", "unverified", "unverified"]
+            : new[] { "failed", "unverified", "unverified", "unverified", "unverified" }, results);
+        Assert.Contains("expected a rejection", output);
+    }
+
+    [Fact]
+    public void AQueryCanRejectOrCheckItsOwnScalarResult()
+    {
+        const string source = """
+        module Shop
+        error E { Nope }
+        union Order {
+          Draft
+          Paid
+          transitions {
+            init Draft
+            Pay: Draft => Paid
+            verify "paid" {
+              Pay(Order.Draft) == Order.Paid
+              and Total(0) rejects E.Nope
+              and Total(2) is { value > 0 }
+              then Pay rejects NotAllowed
+            }
+          }
+        }
+        pure Total(_order: Order, n: Integer): Integer
+          rejects E
+          check n > 0 rejects E.Nope
+        {
+          return n
+          verify "two" {
+            (Order.Draft, 2) == 2
+            (Order.Draft, 0) rejects E.Nope
+          }
+        }
+        """;
+        var (exit, output) = Compile(source);
+        Assert.True(exit == 0, output);
+        var lines = Page("Shop.md").Split('\n').Where(line => line.Contains("and Total(", StringComparison.Ordinal));
+        Assert.Equal(["and Total(0)` rejects E.Nope _[verified]_ — rejected", "and Total(2)` is { value > 0 } _[verified]_ — returned a value"],
+            lines.Select(line => line[line.IndexOf("and Total(", StringComparison.Ordinal)..]));
+    }
+
+    [Fact]
+    public void AHistoryKeepsItsAssumedStartAcrossAQuery()
+    {
+        var source = Commands.Replace("Ship(Order.Draft) rejects NotAllowed", "Pay(Order.Paid) rejects NotAllowed", StringComparison.Ordinal)
+            .Replace("then Pay == Order.Paid", "then Pay rejects NotAllowed", StringComparison.Ordinal);
+        Compile(source);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var rows = docs.RootElement.GetProperty("modules")[0].GetProperty("unions")[0]
+            .GetProperty("transitionGraph").GetProperty("verifications")[0].GetProperty("assertions");
+        Assert.Equal(["assumed", "assumed", null, "assumed", null],
+            rows.EnumerateArray().Select(row => row.TryGetProperty("startKind", out var kind) ? kind.GetString() : null));
+    }
+
+    [Fact]
+    public void ARejectedFactListRestoresTheInitialUnionCase()
+    {
+        var (exit, output) = Compile("""
+        module Test
+        error Err { Invalid }
+        union Event { Bad(N: Integer), Good }
+        union State {
+          Idle
+          Done
+          transitions {
+            init Idle
+            Event {
+              Bad(n): _ => Done
+                check n > 0 rejects Err.Invalid
+              Good: _ => Done
+            }
+            verify "recover" {
+              [Event.Bad(1)] == State.Done
+              [Event.Bad(0)] rejects Err.Invalid
+              then [Event.Good] == State.Done
+            }
+          }
+        }
+        """);
+        Assert.True(exit == 0, output);
+    }
+
+    [Fact]
+    public void AnUnexpectedRejectionIdentifiesTheStepThatLeftNoState()
+    {
+        var (exit, output) = Compile(Commands.Replace("Ship(Order.Draft) rejects NotAllowed", "Ship(Order.Draft) == Order.Shipped", StringComparison.Ordinal));
+        Assert.Equal(1, exit);
+        Assert.Contains("Step 1 (line 12) rejected", output);
+        Assert.DoesNotContain("Cannot access Value", output);
+    }
+
+    [Fact]
+    public void TheFirstCommandPinsTheGenericState()
+    {
+        const string source = """
+        module Stock
+        union Box<T> {
+          Empty
+          Full(V: T)
+          transitions {
+            init Empty
+            Fill(v: T): Empty => Full(v)
+            Reset: Full => Empty
+            verify "test" {
+              Fill(Empty, 1) == Full(1)
+              then Reset == Empty
+            }
+          }
+        }
+        """;
+        var (exit, output) = Compile(source);
+        Assert.True(exit == 0, output);
+        Assert.Contains("Step 2 · `then Reset()` == Empty", Page("Stock.md"));
+        var (failed, diagnostic) = Compile(source.Replace("then Reset == Empty", "and ReadText() == true", StringComparison.Ordinal) + "\n" + """
+            pure ReadText(b: Box<String>): Boolean {
+              return b == Box.Empty
+              verify "empty" { (Box.Empty) == true }
+            }
+            """);
+        Assert.Equal(1, failed);
+        Assert.Contains("TRULIC2146 Test.trulic(11,20)", diagnostic);
+        Assert.DoesNotContain("TRULIC0001", diagnostic);
+    }
+
     [Fact]
     public void ACreationSuppliesStateOnlyAfterSuccess()
     {

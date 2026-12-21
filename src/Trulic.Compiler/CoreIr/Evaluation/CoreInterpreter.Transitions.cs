@@ -505,7 +505,7 @@ internal sealed partial class CoreInterpreter
     /// <summary>A row of a <c>transitions</c> block, as the emitted entry runs it: a row of facts folds them, any other
     /// row calls the transition it names.</summary>
     private void TransitionRow(
-        IVerificationRunContext ctx, CoreProgramModule module, string declName, BoundVerifyRow written, CoreVerifyRow row, Frame frame, bool carry = false)
+        IVerificationRunContext ctx, CoreProgramModule module, string declName, BoundVerifyRow written, CoreVerifyRow row, Frame frame, int carry = 0)
     {
         var machine = MachineOf(module, declName, row);
         if (written.IsFactSequence)
@@ -521,7 +521,7 @@ internal sealed partial class CoreInterpreter
         _ => value,
     };
 
-    private void CommandRow(IVerificationRunContext ctx, MachineInfo machine, BoundVerifyRow written, CoreVerifyRow row, Frame frame, bool carry)
+    private void CommandRow(IVerificationRunContext ctx, MachineInfo machine, BoundVerifyRow written, CoreVerifyRow row, Frame frame, int carry)
     {
         var block = machine.Block;
         if (written.CalledTransition is not { } name)
@@ -538,6 +538,7 @@ internal sealed partial class CoreInterpreter
             throw Refuse(row, "a row that pins the type arguments of a transition");
 
         using var inputs = new RowValues();
+        object? before = null;
         object? Call()
         {
             var begun = VerificationContext.BeginSubject(null);
@@ -572,15 +573,19 @@ internal sealed partial class CoreInterpreter
             if (positional.Count != operation.Parameters.Length + (creation ? 0 : 1))
                 throw Refuse(row, $"the row calls {operation.Name} with {positional.Count} arguments");
             var self = creation ? null : positional[0];
+            before = self;
             var parameters = creation ? positional.ToArray() : positional.Skip(1).ToArray();
             return VerificationContext.EndSubject(begun, InvokeTransition(machine, index, self, parameters, capabilities, row));
         }
 
         var expected = written.Expectation;
         var core = row.Expectation;
-        if (carry)
+        if (carry > 0)
         {
-            frame.It = expected.Rejects is not null ? Eval(lowered.Arguments[0], frame) : ResultOf(Call(), row).Value;
+            var result = ResultOf(Call(), row);
+            if ((expected.Rejects is not null) == result.IsOk)
+                throw new InvalidOperationException(BoundVerify.UnexpectedOutcome(written, carry));
+            frame.It = expected.Rejects is not null ? before : result.Value;
             return;
         }
         if (expected.RejectsNotAllowed)
@@ -655,7 +660,7 @@ internal sealed partial class CoreInterpreter
     }
 
     private void FactSequenceRow(
-        IVerificationRunContext ctx, MachineInfo machine, BoundVerifyRow written, CoreVerifyRow row, Frame frame, bool carry)
+        IVerificationRunContext ctx, MachineInfo machine, BoundVerifyRow written, CoreVerifyRow row, Frame frame, int carry)
     {
         var module = machine.Module;
         var block = machine.Block;
@@ -666,6 +671,7 @@ internal sealed partial class CoreInterpreter
         var facts = row.Inputs.Length > 0 && Unconverted(row.Inputs[0].Value) is CoreListLiteral list ? list.Elements : [];
         var from = row.Inputs.Length > 1 && written.HasFromState ? row.Inputs[1].Value : null;
 
+        object? before = null;
         object? Call()
         {
             var begun = VerificationContext.BeginSubject(null);
@@ -692,16 +698,18 @@ internal sealed partial class CoreInterpreter
                 values = [.. facts.Select(fact => Eval(fact, frame))];
                 state = written.ContinuesHistory ? frame.It : Seed(machine, row);
             }
-            if (carry && written.Expectation.Rejects is not null) return state;
+            before = state;
             return VerificationContext.EndSubject(begun, ReplayFacts(machine, index, state, values, row));
         }
 
         var expected = written.Expectation;
         var core = row.Expectation;
-        if (carry)
+        if (carry > 0)
         {
             var result = Call();
-            frame.It = error is null || expected.Rejects is not null ? result : ResultOf(result, row).Value;
+            if (error is not null && (expected.Rejects is not null) == ResultOf(result, row).IsOk)
+                throw new InvalidOperationException(BoundVerify.UnexpectedOutcome(written, carry));
+            frame.It = expected.Rejects is not null ? before : error is null ? result : ResultOf(result, row).Value;
             return;
         }
         object? folded;

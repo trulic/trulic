@@ -131,14 +131,14 @@ internal sealed partial class CoreInterpreter
                                 frame.It = VerificationContext.Unrecorded(() =>
                                 {
                                     object? state = null;
-                                    foreach (var prior in block.StateStepsBefore(index))
+                                    foreach (var (prior, step) in block.StateStepsBefore(index))
                                     {
                                         var core = RowOf(prior) ?? throw Refuse(row!, "a history step has no core IR");
                                         var earlier = new Frame(module, CoreProgram.FrameSizeOf(core.Locals))
                                         {
                                             InRow = true, HasIt = prior.ContinuesHistory, It = state,
                                         };
-                                        TransitionRow(ctx, module, host.Name, prior, core, earlier, carry: true);
+                                        TransitionRow(ctx, module, host.Name, prior, core, earlier, carry: step);
                                         state = earlier.It;
                                     }
                                     return state;

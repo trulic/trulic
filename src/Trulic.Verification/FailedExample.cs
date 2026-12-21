@@ -41,7 +41,7 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
             var located = CallerRows.Locate(bound, row);
             var hide = located is null || redaction.ProtectsResult(located.Value.Module.Name,
                 new SourceLocation(row.Line, row.Column), row.Message, row.Actual, row.Expected,
-                DocClaimStatusMap.SubjectRejected(row));
+                DocClaimStatusMap.SubjectRejected(row, bound));
             var title = Label(bound, row);
             var selected = new List<(string Name, string What, SourceLocation At)>();
             var calls = row.Calls ?? [];

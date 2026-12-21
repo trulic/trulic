@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
@@ -45,7 +46,8 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
     public void Project(VerifyRun run, IReadOnlyList<AttributedDiagnostic> errors, string configFile,
         IReadOnlySet<VerificationState>? failOn = null, bool failOnSampled = false)
     {
-        var redaction = new DocDiagnosticRedaction(run.Modules);
+        var bound = HirBinder.Bind(run.Modules);
+        var redaction = DocDiagnosticRedaction.ForBoundModules(bound);
         var names = run.ModuleFiles.ToLookup(p => p.Value, p => p.Key, ProjectFolders.Comparer);
         var claims = new HashSet<VerificationResult>(ReferenceEqualityComparer.Instance);
         foreach (var item in errors)
@@ -72,7 +74,7 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
                 continue;
             var module = names[row.SourceFile].FirstOrDefault();
             var hide = redaction.ProtectsResult(module, new SourceLocation(row.Line, row.Column),
-                row.Message, row.Actual, row.Expected, DocClaimStatusMap.SubjectRejected(row));
+                row.Message, row.Actual, row.Expected, DocClaimStatusMap.SubjectRejected(row, bound));
             var message = hide ? DocRedaction.Placeholder : row.Message;
             if (row.State is VerificationState.Failed or VerificationState.Unverified
                 && VerificationStatePolicy.ClaimKindOf(row) != ClaimKind.Verify)

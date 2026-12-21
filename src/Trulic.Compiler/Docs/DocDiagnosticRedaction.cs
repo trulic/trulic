@@ -38,7 +38,7 @@ public sealed class DocDiagnosticRedaction
                     foreach (var row in declaration.VerificationRows())
                     {
                         var query = row.ObservationIn(module);
-                        if (query is not null && redaction.ProtectsEvidence(module, query))
+                        if (redaction.Results.ProtectsReceiver(row) || query is not null && redaction.ProtectsEvidence(module, query))
                             _protectedRows.Add((module.Name, row.Location));
                         var hidden = redaction.Results.HiddenPayload(query ?? declaration as BoundFunctionDecl, row, PayloadKind.Rejection);
                         if (hidden is not null)

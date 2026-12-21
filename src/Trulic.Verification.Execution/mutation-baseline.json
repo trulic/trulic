@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 9,
+  "Catalog": 10,
   "Declarations": {
     "Trulic.Verification.VerificationPolicy.BuildOutcome": {
       "Logic": "644862efa706efb7",

@@ -67,6 +67,8 @@ public enum TokenKind
     Public,
     It,
     Assert,
+    Then,
+    And,
 
     // Rounding modes
     Ceiling,
@@ -219,6 +221,8 @@ public sealed record Token(
         ["impl"] = TokenKind.ImplKeyword,
         ["it"] = TokenKind.It,
         ["assert"] = TokenKind.Assert,
+        ["then"] = TokenKind.Then,
+        ["and"] = TokenKind.And,
 
         // Rounding modes (contextual after `rounded`)
         ["Ceiling"] = TokenKind.Ceiling,

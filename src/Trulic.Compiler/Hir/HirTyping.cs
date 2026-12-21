@@ -37,6 +37,7 @@ internal sealed partial class HirTyping
     private readonly HashSet<SyntaxView> _unpinnedRowValues = [];
     private readonly Dictionary<SyntaxView, FunctionDeclarationSyntax> _rowOwners = new();
     private readonly Dictionary<SyntaxView, TransitionHead> _transitionHeads = new();
+    private readonly Dictionary<SyntaxView, WrittenType> _queryPredicates = new();
     private readonly HashSet<SyntaxView> _opaqueRejections = [];
     private readonly HashSet<SyntaxView> _ownedRejectionLeaves = [];
     private readonly HashSet<SyntaxView> _functionCheckHeads = [];
@@ -57,6 +58,7 @@ internal sealed partial class HirTyping
 
     private readonly Dictionary<SyntaxView, string> _conditions = new();
 
+    private readonly Dictionary<SyntaxView, CallExpressionSyntax> _historyReceivers = new();
     private readonly Dictionary<SyntaxView, Dictionary<string, BoundType?>> _rootNames = new();
 
     private readonly Dictionary<SyntaxView, (FunctionDeclarationSyntax Function, ForallBlockSyntax Block)> _forallRoots = new();
@@ -79,6 +81,7 @@ internal sealed partial class HirTyping
         BoundType? Owner, string Entry, Dictionary<SyntaxView, BoundType?> Slots, IReadOnlyList<string> Entries)
     {
         public BoundType? Generic { get; init; }
+        public CallExpressionSyntax? Previous { get; init; }
 
         public VerifyExpectationSyntax? Expected { get; init; }
     }
@@ -664,15 +667,25 @@ internal sealed partial class HirTyping
             .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions));
         var claimRows = new HashSet<VerifyRowSyntax>(
             transitions.ForallBlocks.SelectMany(block => block.Assertions));
+        CallExpressionSyntax? previous = null;
         foreach (var assertion in rows)
         {
+            if (!assertion.ContinuesHistory) previous = null;
             if (assertion.ContinuesHistory && assertion.Inputs.Count > 0)
                 _rootNames[assertion.Inputs[0]] = new(StringComparer.Ordinal) { [NameExpressionSyntax.HistoryName] = owner };
             if (assertion.Query is { } query)
             {
+                if (previous is not null && assertion.Inputs.Count > 0)
+                    _historyReceivers[assertion.Inputs[0]] = previous;
                 if (_analysis.FunctionsByName.TryGetValue(query, out var function))
+                {
                     FunctionRows([assertion], function, _analysis.BindType(ExternContracts.GetSuccessType(function)),
                         function.Rejects is null ? null : _analysis.BindType(function.Rejects));
+                    if (function.ReturnType is { } result)
+                        foreach (var item in assertion.Expected?.PatternItems ?? [])
+                            if (item.Predicate is { } predicate)
+                                _queryPredicates[predicate] = WrittenType.Of(result);
+                }
                 continue;
             }
             if (assertion.TransitionHead() is { Target: NameExpressionSyntax { Name: { } targetName } } head)
@@ -700,8 +713,10 @@ internal sealed partial class HirTyping
                     owner, targetName, slots, transitionNames)
                 {
                     Generic = generic,
+                    Previous = previous,
                     Expected = assertion.Expected,
                 };
+                previous = head;
             }
             else if (TransitionFacts.SequenceOf(assertion) is { } sequence)
             {
@@ -1119,6 +1134,8 @@ internal sealed partial class HirTyping
 
     private void TypeRootCore(ExpressionRoot root)
     {
+        if (root.PredicateSubject is not null && _queryPredicates.TryGetValue(root.Node, out var queryResult))
+            root = root with { PredicateSubject = queryResult };
         var sites = new SiteIndex(root, _analysis);
         var env = ImmutableDictionary.Create<string, Symbol>(StringComparer.Ordinal);
         var subjectFields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, _analysis);
@@ -1138,6 +1155,8 @@ internal sealed partial class HirTyping
             : _returnSlots.TryGetValue(root.Node, out var handlerResult) ? handlerResult : null;
         var rowOwner = _rowOwners.TryGetValue(root.Node, out var owner) ? owner : null;
         var names = _rootNames.TryGetValue(root.Node, out var declared) ? declared : null;
+        if (names is not null && _historyReceivers.TryGetValue(root.Node, out var prior) && _typed.TypeOf(prior) is { } carried)
+            names[NameExpressionSyntax.HistoryName] = carried;
         if (names is not null)
             foreach (var name in names.Keys)
                 if (!env.ContainsKey(name))
@@ -5457,6 +5476,9 @@ internal sealed partial class HirTyping
 
             SyntaxView? receiver = null;
             var refused = false;
+            if (head.Previous is { } prior && _typed.TypeOf(prior) is { } carried && SameDeclaration(carried, generic)
+                && !MentionsTypeParameter(carried))
+                BindEvidence(generic, carried, module, declaration, bindings, call);
             foreach (var argument in call.Arguments)
             {
                 var slot = head.Slots.TryGetValue(argument, out var declared) ? declared : null;

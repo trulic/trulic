@@ -45,8 +45,10 @@ public static partial class DocSystemBuilder
         BoundVerify block,
         RowHost host,
         BoundFunctionDecl? function,
-        Func<DisclosedRow, DocNotAllowed?>? notAllowed) =>
-        new(block.Name,
+        Func<DisclosedRow, DocNotAllowed?>? notAllowed)
+    {
+        string? start = null;
+        return new(block.Name,
             Docs(block.Doc),
             ResultOf(scope, host.Target, DocVerificationStatus.Verify, block.Location),
             [.. block.Rows.Select((row, index) =>
@@ -56,6 +58,10 @@ public static partial class DocSystemBuilder
                 var query = row.ObservationIn(scope.Hir);
                 var assertion = Assertion(scope, row, query ?? function, row.ContinuesHistory ? null : notAllowed,
                     Taken(scope, reference), host.TransitionRows && query is null, host.TransitionHost, host.Transitions);
+                if (!row.ContinuesHistory)
+                    start = assertion.StartKind;
+                else if (query is null)
+                    assertion = assertion with { StartKind = start == "assumed" ? start : "demonstrated" };
                 var location = row.Location;
                 var claims = scope.Context.Run.Claims;
                 var run = claims?.Rows.TryGetValue((reference, location.Line, location.Column), out var recorded) == true
@@ -71,6 +77,7 @@ public static partial class DocSystemBuilder
                 };
             })],
             block.Fulfills.ToList()) { Because = block.Because };
+    }
 
     private static DocHistory? HistoryOf(BoundVerify block, int index)
     {
@@ -196,7 +203,7 @@ public static partial class DocSystemBuilder
             notAllowed?.Invoke(shown),
             taken)
         {
-            StartKind = row.ContinuesHistory ? "demonstrated" : transitionRows && transitions is not null
+            StartKind = !row.ContinuesHistory && transitionRows && transitions is not null
                 ? ClassifyStartKind(row, shown.From, transitionHost, transitions)
                 : null,
             Checks = DocRowChecks.Of(row, function, scope.Hir),

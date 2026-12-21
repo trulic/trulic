@@ -256,7 +256,7 @@ flowchart LR
 
 - `Draft => Paid -> Draft => Shipped` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), `Commerce.Orders.Order` ["lifecycle", row 3](Commerce.Orders.md#/entities/Order/verify/1/row/3), `Commerce.Orders.Order` ["lifecycle", row 6](Commerce.Orders.md#/entities/Order/verify/1/row/6)
 - `amount == Total -> true` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)
-- `== -> !=` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), `Commerce.Orders.Order` ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2), `Commerce.Orders.Order` ["lifecycle", row 3](Commerce.Orders.md#/entities/Order/verify/1/row/3)
+- `== -> !=` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), `Commerce.Orders.Order` ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)
 
 <a id="/evidence"></a>
 

@@ -7,6 +7,28 @@ namespace Trulic.Compiler.Tests.Syntax;
 public class NegativeParserTests
 {
     [Theory]
+    [InlineData("Go(Open) is { A and B }", "Use `&&` in place of `and`.")]
+    [InlineData("then Go == Open", "Start a history with a command or a list of facts.")]
+    [InlineData("and Check() == true", "Start a history with a command or a list of facts.")]
+    public void HistoryKeywordsGiveContextualAdvice(string row, string message)
+    {
+        var (_, diagnostics) = TrulicParser.TryParse($$"""
+            module Test
+            union Door {
+              Open
+              transitions {
+                Go: Open => Open
+                verify "test" {
+                  {{row}}
+                }
+              }
+            }
+            """);
+        var error = Assert.Single(diagnostics);
+        Assert.Equal(("TRULIC1001", message, 7), (error.Code, error.Message, error.Location.Line));
+    }
+
+    [Theory]
     [InlineData(" ", 8, 72)]
     [InlineData("\n    ", 9, 5)]
     public void TransitionRejectsASecondUpdateAfterACheck(string separator, int line, int column)

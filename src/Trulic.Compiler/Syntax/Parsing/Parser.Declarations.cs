@@ -2753,6 +2753,8 @@ public sealed partial class Parser
 
         InVerifyBlock(() =>
         {
+            if (IsContextual("then") || IsContextual("and"))
+                throw Error("Start a history with a command or a list of facts.", Current);
             while (Kind is TokenKind.TypeIdentifier or TokenKind.LBracket)
             {
                 // A row of facts (#744) is a sequence the block folds from its seed.
@@ -2792,7 +2794,7 @@ public sealed partial class Parser
         using var node = Node(SyntaxKind.VerifyRow);
         if (continuation)
         {
-            Advance();
+            AdvanceContextual(TokenKind.Then);
             SkipNewlines();
         }
         using (Node(SyntaxKind.VerifyFactSequence))
@@ -2817,13 +2819,13 @@ public sealed partial class Parser
         ParseStepExpectation(VerifyExpectationSet.Transition);
     }
 
-    private bool _inStepExpectation;
+    private int? _stepExpressionDepth;
 
     private void ParseStepExpectation(VerifyExpectationSet set)
     {
-        _inStepExpectation = true;
+        _stepExpressionDepth = TreeDepth + 1;
         try { ParseVerifyExpectation(set); }
-        finally { _inStepExpectation = false; }
+        finally { _stepExpressionDepth = null; }
     }
 
     private void ParseTransitionVerifyAssertion(bool forall = false, bool continuation = false)
@@ -2832,7 +2834,7 @@ public sealed partial class Parser
         var query = continuation && IsContextual("and");
         if (continuation)
         {
-            Advance();
+            AdvanceContextual(query ? TokenKind.And : TokenKind.Then);
             SkipNewlines();
         }
 

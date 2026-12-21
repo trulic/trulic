@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 9,
+  "Catalog": 10,
   "Declarations": {
     "Patterns.Money.Add": {
       "Logic": "a8cbe279b8a20b27",

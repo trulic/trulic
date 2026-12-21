@@ -223,9 +223,9 @@ internal sealed partial class TreeDocBuilder
             }
         }
 
-        if (row.ChildToken(TokenKind.Identifier)?.Value is "then" or "and" && row.FirstToken() is { } step)
+        if (row.FirstToken() is { Kind: TokenKind.Then or TokenKind.And } step)
         {
-            var prefix = step.Value == "and" ? "and " + row.ChildToken(TokenKind.TypeIdentifier)!.Value : "then ";
+            var prefix = step.Kind == TokenKind.And ? "and " + row.ChildToken(TokenKind.TypeIdentifier)!.Value : "then ";
             inputs = Doc.Concat(T(prefix), inputs);
         }
         return Doc.Concat(inputs, T(" "), BuildExpectation(row.ChildNodes().Last()));

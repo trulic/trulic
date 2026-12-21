@@ -362,14 +362,19 @@ internal sealed record BoundExample(SyntaxNode Syntax, string Name, BoundTypeRef
 internal sealed record BoundVerify(SyntaxNode Syntax, string Name, ImmutableArray<BoundVerifyRow> Rows, ImmutableArray<string> Fulfills, string? Doc, string? Because = null)
     : BoundNode(Syntax)
 {
+    public static string UnexpectedOutcome(BoundVerifyRow row, int step) =>
+        $"Step {step} (line {row.Location.Line}) " + (row.Expectation.Rejects is not null
+            ? "expected a rejection but succeeded."
+            : "rejected, so the next step has no state.");
+
     /// <summary>Independent entries reconstruct their state without replaying observations or expectations.</summary>
-    public IEnumerable<BoundVerifyRow> StateStepsBefore(int index)
+    public IEnumerable<(BoundVerifyRow Row, int Step)> StateStepsBefore(int index)
     {
         var start = index;
         while (start > 0 && Rows[start].ContinuesHistory) start--;
         for (var i = start; i < index; i++)
             if (Rows[i].Query is null)
-                yield return Rows[i];
+                yield return (Rows[i], i - start + 1);
     }
 }
 

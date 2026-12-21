@@ -118,6 +118,42 @@ public sealed class MutationRunnerTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnObservationDetectsAChangeToTheFunctionThatProducedItsState(bool fact)
+    {
+        var command = "Tick: _ => with { Count: Advance(Count) }";
+        var source = $$"""
+            module Shop
+            union Notice { Tick }
+            private pure Advance(n: Integer): Integer {
+              if (n == 0) { return n + 1 }
+              return n
+            }
+            shape Log {
+              Count: Integer
+              Tag: Integer
+              transitions {
+                init { Count: 0, Tag: 1 }
+                {{(fact ? "Notice { " + command + " }" : command)}}
+                verify "changed" {
+                  {{(fact ? "[Notice.Tick]" : "Tick(Log { Count: 0, Tag: 1 })")}} is { Tag: 1 }
+                  and Read() == 1
+                }
+              }
+            }
+
+            private pure Read(log: Log): Integer {
+              return log.Count
+            }
+            """;
+        using var runner = new MutationRunner();
+        var variant = Assert.Single(runner.Run(Baseline(source)).Variants, v => v.Variant.Op == MutationOp.ArithmeticSwap);
+        Assert.Equal((MutationVariantOutcome.DistinguishedByRowFailure, 2, 2, 0),
+            (variant.Outcome, variant.OracleRowCount, variant.ExecutedRowCount, variant.DisqualifiedRowCount));
+    }
+
     [Fact]
     public void OnlyStateChangesCarryAnEntangledInputToLaterSteps()
     {
