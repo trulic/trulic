@@ -317,14 +317,22 @@ internal sealed class TransitionEmitSession
 
     private static string EmitParameter(string state) => $"global::System.Func<{state}, bool> __emit";
 
-    private static string WithEmitter(CommandEntry entry, string args, string emitter) =>
+    private static string WithEmitter(CommandEntry entry, string args, string emitter = "static _ => true") =>
         !entry.Emits ? args : args.Length == 0 ? emitter : emitter + ", " + args;
+
+    private string CommandCall(CommandEntry entry, IEnumerable<string> arguments)
+    {
+        var args = string.Join(", ", arguments);
+        return _entryChecks is null
+            ? $"{entry.Name}({args})"
+            : $"{BodyName(entry.Name)}({WithEmitter(entry, args)})";
+    }
 
     private static void EmitRunWrapper(IndentedCodeWriter writer, CommandEntry entry, string access, string result,
         string types, string parameters, string arguments)
     {
         if (entry.Emits)
-            writer.WriteLine($"{access} static {result} {entry.Name}{types}({parameters}) => {RunName(entry)}{types}({WithEmitter(entry, arguments, "static _ => true")});");
+            writer.WriteLine($"{access} static {result} {entry.Name}{types}({parameters}) => {RunName(entry)}{types}({WithEmitter(entry, arguments)});");
     }
 
     private string WithEvents(CommandEntry entry, CoreTransitionArm arm, string success, string result)
@@ -1065,10 +1073,8 @@ internal sealed class TransitionEmitSession
                 args.AddRange(entry.Parameters.Select(p => $"__command.{TransitionSurface.CommandField(entry.Name, p.Name)}"));
                 args.AddRange(capabilityArgs);
                 var binder = entry.Parameters.Length == 0 ? " _" : " __command";
-                var target = checks is null ? entry.Name : BodyName(entry.Name);
-                if (checks is not null && entry.Emits) args.Insert(0, "true");
                 var wrap = emits && !entry.Emits ? $".Map(static __state => new {success}(__state, []))" : "";
-                writer.WriteLine($"{commandType}.{entry.Name}{binder} => {target}({string.Join(", ", args)}){wrap},");
+                writer.WriteLine($"{commandType}.{entry.Name}{binder} => {CommandCall(entry, args)}{wrap},");
             }
             writer.WriteLine($"_ => throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a command of this block\", nameof(command)),");
         }
@@ -1162,9 +1168,7 @@ internal sealed class TransitionEmitSession
                         {
                             var args = entry.Parameters.Select(p => $"__create.{TransitionSurface.CommandField(entry.Name, p.Name)}").Concat(capabilityArgs);
                             var binder = entry.Parameters.Length == 0 ? " _" : " __create";
-                            var target = _entryChecks is null ? entry.Name : BodyName(entry.Name);
-                            if (_entryChecks is not null && entry.Emits) args = args.Prepend("true");
-                            writer.WriteLine($"{commandType}.{entry.Name}{binder} => {target}({string.Join(", ", args)}){StateOnly(entry.Emits)},");
+                            writer.WriteLine($"{commandType}.{entry.Name}{binder} => {CommandCall(entry, args)}{StateOnly(entry.Emits)},");
                         }
                         foreach (var (_, entry) in commands.Where(command => command.Operation.Kind != CoreOperationKind.Creation))
                             writer.WriteLine($"{commandType}.{entry.Name} _ => {NotAllowed($"\"{entry.Name}\"")},");

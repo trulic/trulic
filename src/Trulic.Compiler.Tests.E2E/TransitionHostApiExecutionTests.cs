@@ -90,6 +90,33 @@ public class TransitionHostApiExecutionTests
     }
 
     [Fact]
+    public void CheckedCommandsApplyAndReplayFromCreationWithEvents()
+    {
+        var assembly = Compile("""
+            module Test.CheckedEvents
+            error E { Invalid }
+            type Positive: Integer
+              check value > 0 rejects E.Invalid
+            union Notice { Added, Closed }
+            union State {
+              Open, Shut
+              transitions {
+                Start(n: Positive): init => Open emits Notice.Added
+                Close(n: Positive): Open => Shut emits Notice.Closed
+              }
+            }
+            """);
+        var machine = new Machine(assembly, "Test.CheckedEvents", "State");
+        var one = Machine.Restore(assembly.GetType("Test.CheckedEvents.Positive")!, 1L);
+        var close = machine.Command("Close", one);
+        var outcome = Property(machine.Call("Apply", machine.State("Open"), close), "Value");
+        Assert.Equal(machine.State("Shut"), Property(outcome, "Result"));
+        Assert.Equal(["Closed"], ((IEnumerable<IDomainEvent>)Property(outcome, "Events")).Select(e => e.GetType().Name));
+        var replay = ReplayOf(machine, machine.Command("Start", one), close);
+        Assert.Equal(machine.State("Shut"), Property(replay, "Value"));
+    }
+
+    [Fact]
     public void DecoratedChecksUseTheArithmeticOfEachOverload()
     {
         const string source = """
