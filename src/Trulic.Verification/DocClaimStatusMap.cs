@@ -36,7 +36,8 @@ public static class DocClaimStatusMap
             .GroupBy(r => DocVerificationStatus.KeyFor(r.TargetFunction, DocVerificationStatus.Forall, r.Line, r.Column), StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Last().Message ?? "unsat-core assumption evidence is available", StringComparer.Ordinal);
 
-        foreach (var claim in EnumerateClaims(modules, results))
+        var bound = HirBinder.Bind(modules);
+        foreach (var claim in EnumerateClaims(bound, results))
         {
             if (claim.State is not { } state) continue;
             var key = DocVerificationStatus.KeyFor(claim.Target, claim.Kind, claim.Line, claim.Column);
@@ -59,16 +60,16 @@ public static class DocClaimStatusMap
                 continue;
             var reference = new DocEvidenceReference(row.TargetFunction, row.EntryName, DocEvidenceReferenceKind.Row);
             var key = (reference, row.Line, row.Column);
-            if (!rows.TryAdd(key, Example(row)))
+            if (!rows.TryAdd(key, Example(row, bound)))
                 rows[key] = new DocRowRun(new ClaimResult.NoResult(), DocExecution.Unknown, null);
         }
         return new DocClaimRun(map, uncertified, rows);
     }
 
-    private static DocRowRun Example(VerificationResult row)
+    private static DocRowRun Example(VerificationResult row, IReadOnlyList<BoundModule> bound)
     {
         var result = Result(row.State.ToPolicy().DocBadge(), cases: null, assumptions: null);
-        return SubjectCall(row) switch
+        return SubjectCall(row, bound) switch
         {
             { Exit: CallExit.Returned } call => new(result, DocExecution.Returned, call.Capabilities.Count == 0 ? call.Result : null),
             { Exit: CallExit.Rejected } => new(result, DocExecution.Rejected, null),
@@ -77,23 +78,30 @@ public static class DocClaimStatusMap
         };
     }
 
-    internal static bool SubjectRejected(VerificationResult row) => SubjectCall(row)?.Exit == CallExit.Rejected;
+    internal static bool SubjectRejected(VerificationResult row, IReadOnlyList<BoundModule> bound) => SubjectCall(row, bound)?.Exit == CallExit.Rejected;
 
-    private static CallRecord? SubjectCall(VerificationResult row)
+    private static CallRecord? SubjectCall(VerificationResult row, IReadOnlyList<BoundModule>? bound)
     {
         if (row.Subject is not { } span || row.Calls is not { } calls
             || span.From < 0 || span.From >= span.To || span.To > calls.Count)
             return null;
-        // Nested calls belong to the subject. A second root makes the result ambiguous.
-        for (var i = span.From + 1; i < span.To; i++)
-            if (calls[i].Parent < span.From || calls[i].Parent >= i)
-                return null;
+        // A replay can have a root for each fact. The final fact determines its outcome.
         var root = calls[span.From];
+        for (var i = span.From + 1; i < span.To; i++)
+        {
+            if (calls[i].Parent >= span.From && calls[i].Parent < i) continue;
+            if (calls[i].Parent >= 0 || calls[i].Function != root.Function
+                || !root.Function.StartsWith(row.TargetFunction + ".handles:", StringComparison.Ordinal))
+                return null;
+            root = calls[i];
+        }
         // A check returns a Boolean even when the alias conversion rejects.
         if (root.CheckClause is not null || root.Parent >= 0) return null;
         // Transition rows name the host, while the call names the command on that host.
         var matches = root.Function == row.TargetFunction
             || root.Function.StartsWith(row.TargetFunction + ".", StringComparison.Ordinal);
+        if (!matches && bound is not null && Coverage.CallerRows.Locate(bound, row) is { } at && at.Row.Query is { } query)
+            matches = root.Function == $"{at.Module.Name}.{query}";
         return matches ? root : null;
     }
 
@@ -127,7 +135,7 @@ public static class DocClaimStatusMap
         var answered = new Dictionary<string, VerificationState?>(StringComparer.Ordinal);
         var unanswered = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var claim in EnumerateClaims(modules, results))
+        foreach (var claim in EnumerateClaims(HirBinder.Bind(modules), results))
         {
             if (!answered.ContainsKey(claim.Module))
                 answered[claim.Module] = null;
@@ -147,13 +155,13 @@ public static class DocClaimStatusMap
     }
 
     private static IEnumerable<Claim> EnumerateClaims(
-        IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results)
+        IReadOnlyList<BoundModule> modules, IReadOnlyList<VerificationResult> results)
     {
         var byTarget = results
             .Where(r => r.Claim == ModuleVcClaim.None)
             .ToLookup(r => r.TargetFunction, StringComparer.Ordinal);
 
-        foreach (var module in HirBinder.Bind(modules))
+        foreach (var module in modules)
         {
             foreach (var decl in module.Declarations)
             {

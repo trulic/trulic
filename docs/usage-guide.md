@@ -482,6 +482,10 @@ shape Order {
 }
 ```
 
+The [Orders example](../examples/Orders.trulic) checks a failed payment, a second payment and shipment in one history.
+Use `then` to act on the state that the previous step returned. Use `and` to observe it.
+After a rejection, the next step sees the state from before the failed attempt.
+
 - Each transition becomes a method of the generated `{Type}Transitions` class, which also has `IsTerminal(state)`
 - `Name: From => To` is one arrow; `Name(params) { ... }` holds several
 - `init` is the entry: `init State`, or the source of a creation arrow (`Create: init => Draft`)

@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 9,
+  "Catalog": 10,
   "Declarations": {
     "Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice": {
       "Logic": "143da25864cf1b8d",

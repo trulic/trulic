@@ -45,16 +45,23 @@ public static partial class DocSystemBuilder
         BoundVerify block,
         RowHost host,
         BoundFunctionDecl? function,
-        Func<DisclosedRow, DocNotAllowed?>? notAllowed) =>
-        new(block.Name,
+        Func<DisclosedRow, DocNotAllowed?>? notAllowed)
+    {
+        string? start = null;
+        return new(block.Name,
             Docs(block.Doc),
             ResultOf(scope, host.Target, DocVerificationStatus.Verify, block.Location),
             [.. block.Rows.Select((row, index) =>
             {
                 var reference = new DocEvidenceReference(host.Target,
                     host.EntryName(host.Owner, block.Name, index, block.Rows.Length), DocEvidenceReferenceKind.Row);
-                var assertion = Assertion(scope, row, function, notAllowed, Taken(scope, reference),
-                    host.TransitionRows, host.TransitionHost, host.Transitions);
+                var query = row.ObservationIn(scope.Hir);
+                var assertion = Assertion(scope, row, query ?? function, row.ContinuesHistory ? null : notAllowed,
+                    Taken(scope, reference), host.TransitionRows && query is null, host.TransitionHost, host.Transitions);
+                if (!row.ContinuesHistory)
+                    start = assertion.StartKind;
+                else if (query is null)
+                    assertion = assertion with { StartKind = start == "assumed" ? start : "demonstrated" };
                 var location = row.Location;
                 var claims = scope.Context.Run.Claims;
                 var run = claims?.Rows.TryGetValue((reference, location.Line, location.Column), out var recorded) == true
@@ -62,13 +69,27 @@ public static partial class DocSystemBuilder
                 ClaimResult result = run?.Result ?? (claims is null ? new ClaimResult.NotRun() : new ClaimResult.NoResult());
                 return assertion with
                 {
-                    Capabilities = ExampleCapabilities(row, host, run is { Execution: not DocExecution.Unknown }
+                    History = HistoryOf(block, index),
+                    Capabilities = ExampleCapabilities(row, query is null ? host : host with { Capabilities = query.Capabilities }, run is { Execution: not DocExecution.Unknown }
                         ? scope.Context.Run.VerificationDefaults : null),
                     Example = new DocExampleEvidence(reference, location.Line, location.Column, result,
                         run?.Execution ?? DocExecution.Unknown, Observed(host, assertion, run)),
                 };
             })],
             block.Fulfills.ToList()) { Because = block.Because };
+    }
+
+    private static DocHistory? HistoryOf(BoundVerify block, int index)
+    {
+        var row = block.Rows[index];
+        if (!row.ContinuesHistory && (index + 1 == block.Rows.Length || !block.Rows[index + 1].ContinuesHistory))
+            return null;
+        var first = index;
+        while (first > 0 && block.Rows[first].ContinuesHistory) first--;
+        var kind = row.Query is not null ? DocHistoryKind.Query
+            : row.IsFactSequence ? DocHistoryKind.Facts : DocHistoryKind.Command;
+        return new DocHistory(first + 1, index - first + 1, kind, row.Query ?? row.CalledTransition);
+    }
 
     private static DocExampleCapability[] ExampleCapabilities(
         BoundVerifyRow row, RowHost host, IReadOnlyDictionary<string, string>? defaults)
@@ -78,7 +99,7 @@ public static partial class DocSystemBuilder
         {
             for (var i = 0; i < row.Inputs.Length; i++)
                 if (row.Inputs[i].Slot is { Kind: BoundRowSlotKind.Capability } slot && slot.Name == name)
-                    return new DocExampleCapability(name, i, null);
+                    return new DocExampleCapability(name, row.Query is null ? i : i - 1, null);
             return new DocExampleCapability(name, null,
                 defaults?.TryGetValue(name, out var value) == true ? value : null);
         }).ToArray();
@@ -156,7 +177,12 @@ public static partial class DocSystemBuilder
         }).ToList();
         var inputTypes = inputs.Select(input => scope.TypeOf(input.Shown.Bound)).ToList();
 
-        var inferred = shown.Inputs.Select(input => input.Value)
+        if (row.Query is not null)
+        {
+            written.RemoveAt(0);
+            inputTypes.RemoveAt(0);
+        }
+        var inferred = shown.Inputs.Skip(row.Query is null ? 0 : 1).Select(input => input.Value)
             .Append(shown.Equality)
             .Append(shown.Rejects)
             .OfType<DisclosedValue>()
@@ -177,7 +203,7 @@ public static partial class DocSystemBuilder
             notAllowed?.Invoke(shown),
             taken)
         {
-            StartKind = transitionRows && transitions is not null
+            StartKind = !row.ContinuesHistory && transitionRows && transitions is not null
                 ? ClassifyStartKind(row, shown.From, transitionHost, transitions)
                 : null,
             Checks = DocRowChecks.Of(row, function, scope.Hir),

@@ -4,7 +4,14 @@
 
 _Project: `src/Trulic.Compiler`_
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- import visibility · `IsImportable` · verified
+- host visibility · `EmitsPublic` · verified
+- emitted accessibility · `CSharpAccessibility` · verified
+- documented visibility · `DocName` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 12 passed ([IsImportable](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/4973496d706f727461626c65) 3, [EmitsPublic](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/456d6974735075626c6963) 3, [CSharpAccessibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/4353686172704163636573736962696c697479) 3, [DocName](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/446f634e616d65) 3)

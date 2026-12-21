@@ -19,7 +19,23 @@ _Project: `examples`_
 > with a culture-sensitive ToLower. Here the locale is named, so the merge
 > means the same thing on every machine.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- carries its media and impressions · `Row` · verified
+- two spellings of one channel share a key · `GroupingKey` · verified
+- a zero-impression row does not count · `Counts` · verified
+- the placeholder does not count, whatever its case · `Counts` · verified
+- an ordinary row counts · `Counts` · verified
+- an absent key totals zero · `TotalFor` · verified
+- a present key reads its total · `TotalFor` · verified
+- adds to the key's running total · `Accumulate` · verified
+- sums the two spellings into one entry · `Totals` · verified
+- drops the rows that do not count · `Totals` · verified
+- ranks descending and cuts to the top n · `TopMedia` · verified
+- a cut past the end keeps everything · `TopMedia` · verified
+- a cut at zero keeps nothing · `TopMedia` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 14 passed ([Row](Examples.GroupAndRank.md#/declarations/function/526f77) 1, [GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579) 2, [Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473) 3, [TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72) 2, [Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465) 1, [Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73) 2, [TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961) 3)

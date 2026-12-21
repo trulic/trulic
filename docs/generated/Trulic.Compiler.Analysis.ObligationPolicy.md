@@ -18,7 +18,16 @@ _Project: `src/Trulic.Compiler`_
 > judgement lives here. This module also judges whether a function's row
 > names an alias or record rejection outside its clause.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- Own rows per visibility · `OwnRowsOwed` · verified
+- Own rows before the run · `JudgeOwnRows` · verified
+- Obligation after the rows ran · `JudgeRun` · verified
+- Row owner boundary · `RefuseForeignOwnedRow` · verified
+- Value rejection boundary · `CarriesRejectionValue` · verified
+- Function check member values · `FunctionCheckReadsMemberValue` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 26 passed ([OwnRowsOwed](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4f776e526f77734f776564) 2, [JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773) 5, [JudgeRun](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a7564676552756e) 3, [RefuseForeignOwnedRow](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/526566757365466f726569676e4f776e6564526f77) 8, [CarriesRejectionValue](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4361727269657352656a656374696f6e56616c7565) 4, [FunctionCheckReadsMemberValue](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565) 4)

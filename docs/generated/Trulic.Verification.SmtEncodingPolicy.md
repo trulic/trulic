@@ -20,7 +20,26 @@ _Project: `src/Trulic.Verification`_
 > the mapping (datatype encodings for unions, an element-typed sequence)
 > means changing this file.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- Sort classification · `SortFamily` · verified
+- The timeline names count, so they reach the Int sort · `SortFamily` · verified
+- Calendar, zone and datetime work is not linear, so it refuses · `SortFamily` · verified
+- Declared equality by declaration kind · `EqualityEncodingFor` · verified
+- A declared name never reaches the built-in scalar table · `EqualityEncodingFor` · verified
+- Opaque scalars compare by value · `UndeclaredEquality` · verified
+- Numeric and boolean names reach a primitive sort · `UndeclaredEquality` · verified
+- Containers, envelopes, unions and type parameters refuse · `UndeclaredEquality` · verified
+- Primitive sorts compare by value · `PrimitiveEquality` · verified
+- An integer slot records its obligation only against a whole number · `CanCarrySlotObligation` · verified
+- Every other slot family carries no width obligation to lose · `CanCarrySlotObligation` · verified
+- A missing expression case is the encoder's · `RefusalOwnershipOf` · verified
+- A missing collection or string encoding is the encoder's · `RefusalOwnershipOf` · verified
+- The language intends an answer a wider encoder would make wrong · `RefusalOwnershipOf` · verified
+- representation bounds · `HasDecimalDomain` · verified
+- size projection ownership · `SizeHasHostWidth` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 86 passed ([SortFamily](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/536f727446616d696c79) 17, [EqualityEncodingFor](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/457175616c697479456e636f64696e67466f72) 7, [UndeclaredEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/556e6465636c61726564457175616c697479) 21, [PrimitiveEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5072696d6974697665457175616c697479) 5, [CanCarrySlotObligation](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/43616e4361727279536c6f744f626c69676174696f6e) 10, [RefusalOwnershipOf](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5265667573616c4f776e6572736869704f66) 15, [HasDecimalDomain](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/486173446563696d616c446f6d61696e) 3, [SizeHasHostWidth](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/53697a65486173486f73745769647468) 8)

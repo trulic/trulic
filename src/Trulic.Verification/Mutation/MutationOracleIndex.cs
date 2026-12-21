@@ -21,6 +21,8 @@ internal sealed class MutationOracleIndex
     private readonly Dictionary<string, HashSet<string>> _refs;
     private readonly Dictionary<string, HashSet<string>> _subjectClosure = new(StringComparer.Ordinal);
     private readonly Dictionary<RowKey, HashSet<string>?> _rowClosure = new();
+    private readonly Dictionary<RowKey, List<VerificationResult>> _prefixes = new();
+    private readonly Dictionary<RowKey, string> _queries = new();
     private readonly Dictionary<RowKey, MutationSubjectKind> _rowKinds = new();
     private readonly HashSet<MutationSubject> _failedOwners = new();
     public IReadOnlySet<MutationSubject> FailedOwners => _failedOwners;
@@ -48,14 +50,29 @@ internal sealed class MutationOracleIndex
             var kind = assertions.TryGetValue(key, out var indexed) ? indexed.SubjectKind : MutationSubjectKind.Unknown;
             _failedOwners.Add(new(CheckOwners.DeclarationTarget(row.TargetFunction), kind));
         }
+        static RowKey Key(VerificationResult row) => new(row.TargetFunction, row.Line, row.Column);
+        var executed = baseline.OracleRows.ToLookup(Key);
         foreach (var row in baseline.OracleRows)
         {
-            var key = new RowKey(row.TargetFunction, row.Line, row.Column);
+            var key = Key(row);
             if (_rowClosure.ContainsKey(key)) continue;
-            _rowClosure[key] = assertions.TryGetValue(key, out var indexed)
-                ? ClosureOf(LogicHasher.BoundReferences(indexed.Assertion, indexed.Analysis))
-                : null;
-            if (indexed is not null) _rowKinds[key] = indexed.SubjectKind;
+            if (!assertions.TryGetValue(key, out var indexed)) continue;
+            var assertion = indexed.Block.Rows[indexed.Index];
+            _rowKinds[key] = indexed.SubjectKind;
+            if (assertion.Query is { } name)
+                _queries[key] = $"{indexed.Analysis.Module.Name}.{name}";
+            var references = indexed.OracleReferences(assertion, row.TargetFunction);
+            if (assertion.ContinuesHistory)
+            {
+                var prefix = _prefixes[key] = [];
+                foreach (var (prior, _) in indexed.Block.StateStepsBefore(indexed.Index))
+                {
+                    references.UnionWith(indexed.OracleReferences(prior, row.TargetFunction));
+                    if (prior.Expectation.Rejects is null)
+                        prefix.AddRange(executed[new(row.TargetFunction, prior.Location.Line, prior.Location.Column)]);
+                }
+            }
+            _rowClosure[key] = ClosureOf(references);
         }
     }
 
@@ -65,6 +82,10 @@ internal sealed class MutationOracleIndex
 
     public bool SubjectReaches(VerificationResult row, MutationVariant variant)
     {
+        if (_queries.TryGetValue(new RowKey(row.TargetFunction, row.Line, row.Column), out var query)
+            && (query == variant.TargetFqn && variant.SubjectKind == MutationSubjectKind.Function
+                || _subjectClosure.TryGetValue(query, out var called) && called.Contains(variant.TargetFqn)))
+            return true;
         if (string.Equals(CheckOwners.DeclarationTarget(row.TargetFunction), variant.TargetFqn, StringComparison.Ordinal))
         {
             if (!_rowKinds.TryGetValue(
@@ -150,6 +171,13 @@ internal sealed class MutationOracleIndex
         if (requiredSteps.Count == 0)
             return SubjectReaches(row, variant);
 
+        return Covers(row, requiredSteps)
+            || _prefixes.TryGetValue(new(row.TargetFunction, row.Line, row.Column), out var prefix)
+                && prefix.Any(prior => Covers(prior, requiredSteps));
+    }
+
+    private static bool Covers(VerificationResult row, IReadOnlyList<(int BranchId, int OutcomeId)> requiredSteps)
+    {
         if (row.BranchPath is not { Count: > 0 } path) return false;
         foreach (var (branchId, outcomeId) in requiredSteps)
         {
@@ -350,7 +378,26 @@ internal sealed class MutationOracleIndex
         return closure;
     }
 
-    private sealed record IndexedAssertion(BoundVerifyRow Assertion, MutationSubjectKind SubjectKind, ModuleAnalysis Analysis);
+    private sealed record IndexedAssertion(
+        BoundVerify Block, int Index, MutationSubjectKind SubjectKind, ModuleAnalysis Analysis, HashSet<string>? StateReferences)
+    {
+        public HashSet<string> OracleReferences(BoundVerifyRow row, string owner)
+        {
+            var references = LogicHasher.BoundReferences(row, Analysis);
+            if (StateReferences is null || !references.Contains(owner))
+                return references;
+
+            // Constructing the receiver can run its checks. Only a separate, written command call
+            // in the oracle also depends on the machine's transitions.
+            var subject = row.CalledTransition is not null ? HirBinder.Unwrap(row.Inputs[0].Value) : null;
+            if (HirWalk.DescendantsAndSelf(row).OfType<BoundCall>()
+                .Any(call => call.Target is BoundTransitionSymbol && !ReferenceEquals(call, subject)))
+                return references;
+            references.Remove(owner);
+            references.UnionWith(StateReferences);
+            return references;
+        }
+    }
 
     private static Dictionary<RowKey, IndexedAssertion> IndexAssertions(IReadOnlyList<ParsedModule> modules)
     {
@@ -371,13 +418,13 @@ internal sealed class MutationOracleIndex
                         Add(index, CheckOwners.CheckTarget(hir.Name, alias.Name), alias.Verify, MutationSubjectKind.TypeAlias, analysis);
                         break;
                     case BoundShapeDecl shape when shape.Transitions is not null:
-                        Add(index, $"{hir.Name}.{shape.Name}", shape.Transitions.Verify, MutationSubjectKind.Shape, analysis);
+                        Add(index, $"{hir.Name}.{shape.Name}", shape.Transitions.Verify, MutationSubjectKind.Shape, analysis, shape with { Transitions = null });
                         break;
                     case BoundEntityDecl entity when entity.Transitions is not null:
-                        Add(index, $"{hir.Name}.{entity.Name}", entity.Transitions.Verify, MutationSubjectKind.Entity, analysis);
+                        Add(index, $"{hir.Name}.{entity.Name}", entity.Transitions.Verify, MutationSubjectKind.Entity, analysis, entity with { Transitions = null });
                         break;
                     case BoundUnionDecl union when union.Transitions is not null:
-                        Add(index, $"{hir.Name}.{union.Name}", union.Transitions.Verify, MutationSubjectKind.Union, analysis);
+                        Add(index, $"{hir.Name}.{union.Name}", union.Transitions.Verify, MutationSubjectKind.Union, analysis, union with { Transitions = null });
                         break;
                 }
             }
@@ -387,12 +434,16 @@ internal sealed class MutationOracleIndex
 
     private static void Add(
         Dictionary<RowKey, IndexedAssertion> index, string target, ImmutableArray<BoundVerify> blocks,
-        MutationSubjectKind subjectKind, ModuleAnalysis analysis)
+        MutationSubjectKind subjectKind, ModuleAnalysis analysis, BoundDecl? state = null)
     {
+        var stateReferences = state is null ? null : LogicHasher.BoundReferences(state, analysis);
         foreach (var block in blocks)
-            foreach (var assertion in block.Rows)
+            for (var i = 0; i < block.Rows.Length; i++)
+            {
+                var assertion = block.Rows[i];
                 index[new RowKey(target, assertion.Location.Line, assertion.Location.Column)] =
-                    new IndexedAssertion(assertion, subjectKind, analysis);
+                    new IndexedAssertion(block, i, subjectKind, analysis, stateReferences);
+            }
     }
 
     private static void RecordTokens(Dictionary<string, HashSet<string>> map, string name, SyntaxNode node)

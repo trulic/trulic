@@ -16,7 +16,16 @@ _Project: `examples`_
 > Examples.Core's Billable trait, so Core's trait-typed functions accept
 > it directly.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- 10% off a draft order · `DiscountedTotal` · verified
+- Submit emits OrderSubmitted · `SubmitOrder` · verified
+- Submitting an order that is not a draft is refused · `SubmitOrder` · verified
+- counts submissions and accumulates payments · `CustomerDashboard` · verified
+- accumulates captures made after submission · `PaymentLedger` · verified
+- a capture before submission aborts the replay; the later submission never rescues it · `PaymentLedger` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 6 passed ([DiscountedTotal](Examples.EventsAndProjections.md#/declarations/function/446973636f756e746564546f74616c) 1, [SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) 2, [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 1, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 2)

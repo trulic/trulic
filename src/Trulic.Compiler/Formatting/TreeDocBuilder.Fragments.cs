@@ -55,7 +55,7 @@ internal sealed partial class TreeDocBuilder
             FragmentKind.FunctionVerifyRow => $"{head} {{\n  return 0\n\n  verify \"v\" {{\n    {text}\n  }}\n}}\n",
             FragmentKind.TypeAliasVerifyRow => $"module Fragment\n\ntype T: Integer\n  verify \"v\" {{\n    {text}\n  }}\n",
             FragmentKind.TransitionVerifyRow =>
-                $"module Fragment\n\nentity E {{\n  S: Integer\n\n  transitions on S {{\n    verify \"v\" {{\n      {text}\n    }}\n  }}\n}}\n",
+                $"module Fragment\n\nentity E {{\n  S: Integer\n\n  transitions on S {{\n    verify \"v\" {{\n      Start(0) == 0\n      {text}\n    }}\n  }}\n}}\n",
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }
@@ -77,6 +77,7 @@ internal sealed partial class TreeDocBuilder
             FragmentKind.ArmBody => In(SyntaxKind.MatchExpression, SyntaxKind.MatchArm)?.ChildNodes().LastOrDefault(),
             FragmentKind.MatchArm => In(SyntaxKind.MatchExpression, SyntaxKind.MatchArm),
             FragmentKind.TableRow => In(SyntaxKind.TableExpression, SyntaxKind.TableRow),
+            FragmentKind.TransitionVerifyRow => Only(nodes.Where(n => n.Kind == SyntaxKind.VerifyRow).Skip(1)),
             _ => In(SyntaxKind.VerifyBlock, SyntaxKind.VerifyRow),
         };
     }

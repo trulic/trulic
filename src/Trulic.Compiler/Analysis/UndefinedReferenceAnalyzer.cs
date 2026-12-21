@@ -446,7 +446,7 @@ public static class UndefinedReferenceAnalyzer
                         var recordSubject = SynthesizedSubject(hir.Name, record.Name, record.Location);
                         foreach (var verify in recordTransitions.Verify)
                             foreach (var root in RowValueRoots(
-                                verify.Rows, [], transitionRows: true, wholeRecord: recordTransitions.WholeRecord, predicateSubject: recordSubject))
+                                verify.Rows, [], transitionRows: true, wholeRecord: recordTransitions.WholeRecord, predicateSubject: recordSubject, hir))
                                 yield return root;
                     }
                     foreach (var example in record.Examples)
@@ -458,7 +458,7 @@ public static class UndefinedReferenceAnalyzer
                     var unionSubject = SynthesizedSubject(hir.Name, union.Name, union.Location);
                     foreach (var verify in unionTransitions.Verify)
                         foreach (var root in RowValueRoots(
-                            verify.Rows, [], transitionRows: true, wholeRecord: unionTransitions.WholeRecord, predicateSubject: unionSubject))
+                            verify.Rows, [], transitionRows: true, wholeRecord: unionTransitions.WholeRecord, predicateSubject: unionSubject, hir))
                             yield return root;
                     break;
             }
@@ -505,7 +505,7 @@ public static class UndefinedReferenceAnalyzer
         IReadOnlyList<string> scopeNames,
         bool transitionRows,
         bool wholeRecord,
-        BoundTypeRef? predicateSubject)
+        BoundTypeRef? predicateSubject, BoundModule? module = null)
     {
         foreach (var row in rows)
         {
@@ -541,7 +541,8 @@ public static class UndefinedReferenceAnalyzer
                     if (item.Field is { } field)
                         yield return new ValueRoot(field, scopeNames);
                     if (item.Predicate is { } predicate)
-                        yield return new ValueRoot(predicate, scopeNames, predicateSubject);
+                        yield return new ValueRoot(predicate, scopeNames,
+                            module is null ? predicateSubject : row.ObservationIn(module)?.SuccessType ?? predicateSubject);
                 }
             }
             foreach (var payload in expected.ExpectedPayloads)
@@ -1905,7 +1906,7 @@ public static class UndefinedReferenceAnalyzer
             context.Diagnostics.Add(SuggestedRowBlank(reference.Location));
             return;
         }
-        if (name == "_" || scope.Contains(name))
+        if (name is "_" or NameExpressionSyntax.HistoryName || scope.Contains(name))
             return;
         if (context.IsFunction(name) || context.VariantNames.Contains(name) || context.IsTypeName(name))
             return;

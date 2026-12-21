@@ -9,10 +9,22 @@ _Project: `examples`_
 > An order's amount due is its total less a discount, and an unpaid draft
 > is overdue once the supplied clock passes its due date.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Guarantees
+
+- no discount leaves the total unchanged · `AmountDue` · proven
+
+## Scenarios
+
+- discount applies to the total · `AmountDue` · verified
+- overdue is judged against the supplied clock · `IsOverdue` · verified
+- zero is money · `Money` · verified
+- a rate is a share of the whole · `Rate` · verified
+- lifecycle · `Order` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
-- **Examples:** 16 passed ([AmountDue](Commerce.Orders.md#/declarations/function/416d6f756e74447565) 2, [IsOverdue](Commerce.Orders.md#/declarations/function/49734f766572647565) 4, [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) 2, [Rate](Commerce.Orders.md#/declarations/alias/52617465) 3, [Order](Commerce.Orders.md#/declarations/entity/4f72646572) 5)
+- **Examples:** 19 passed ([AmountDue](Commerce.Orders.md#/declarations/function/416d6f756e74447565) 2, [IsOverdue](Commerce.Orders.md#/declarations/function/49734f766572647565) 4, [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) 2, [Rate](Commerce.Orders.md#/declarations/alias/52617465) 3, [Order](Commerce.Orders.md#/declarations/entity/4f72646572) 8)
 - **Forall claims:** 1 proven: [AmountDue “no discount leaves the total unchanged”](Commerce.Orders.md#/functions/AmountDue/forall/1) `forall (order)`
 - **Outcomes:** 11 of 11 with passing evidence (11 by examples: [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) 2, [Rate](Commerce.Orders.md#/declarations/alias/52617465) 4, [Order](Commerce.Orders.md#/declarations/entity/4f72646572) 5)
 - **Mutations:** [18 variants](Commerce.Orders.md#/evidence) · 18 detected
@@ -41,7 +53,7 @@ _Project: `examples`_
 
 **Mutation:** 2 variants · 1 by rows · 1 by analysis
 
-- `- -> +` (occurrence 1) caught by `Commerce.Orders.AmountDue` ["discount applies to the total", row 1](Commerce.Orders.md#/functions/AmountDue/verify/1/row/1)
+- `- -> +` (occurrence 1) caught by `Commerce.Orders.AmountDue` ["discount applies to the total", row 1](Commerce.Orders.md#/functions/AmountDue/verify/1/row/1), `Commerce.Orders.Order` ["lifecycle", row 5](Commerce.Orders.md#/entities/Order/verify/1/row/5)
 
 <a id="/declarations/function/49734f766572647565"></a>
 
@@ -63,9 +75,9 @@ _Project: `examples`_
 
 **Mutation:** 4 variants · 4 by rows
 
-- `&& -> ||` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 2](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/2), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 3](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/3), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 4](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/4)
-- `== -> !=` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 1](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/1), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 4](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/4)
-- `OrderStatus.Draft -> OrderStatus.Paid` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 1](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/1), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 4](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/4)
+- `&& -> ||` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 2](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/2), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 3](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/3), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 4](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/4), `Commerce.Orders.Order` ["lifecycle", row 4](Commerce.Orders.md#/entities/Order/verify/1/row/4)
+- `== -> !=` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 1](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/1), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 4](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/4), `Commerce.Orders.Order` ["lifecycle", row 4](Commerce.Orders.md#/entities/Order/verify/1/row/4)
+- `OrderStatus.Draft -> OrderStatus.Paid` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 1](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/1), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 4](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/4), `Commerce.Orders.Order` ["lifecycle", row 4](Commerce.Orders.md#/entities/Order/verify/1/row/4)
 - `> -> >=` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 2](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/2)
 
 ## Types
@@ -189,8 +201,8 @@ Status: OrderStatus.Draft
 
 | State | `Pay` | `Ship` | `Cancel` |
 | --- | --- | --- | --- |
-| `Draft` | → `Paid` `check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }` \[["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)\] | not allowed | → `Cancelled` \[["lifecycle", row 5](Commerce.Orders.md#/entities/Order/verify/1/row/5)\] |
-| `Paid` | not allowed | → `Shipped` (plain arrow; no row owed) \[["lifecycle", row 3](Commerce.Orders.md#/entities/Order/verify/1/row/3)\] | → `Cancelled` |
+| `Draft` | → `Paid` `check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }` \[["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2), ["lifecycle", row 3](Commerce.Orders.md#/entities/Order/verify/1/row/3)\] | not allowed | → `Cancelled` \[["lifecycle", row 8](Commerce.Orders.md#/entities/Order/verify/1/row/8)\] |
+| `Paid` | not allowed | → `Shipped` (plain arrow; no row owed) \[["lifecycle", row 6](Commerce.Orders.md#/entities/Order/verify/1/row/6)\] | → `Cancelled` |
 | `Shipped` | not allowed | not allowed | not allowed |
 | `Cancelled` | not allowed | not allowed | not allowed |
 
@@ -225,11 +237,15 @@ flowchart LR
 - **lifecycle** _[verified]_ — listed examples checked
   - <a id="/entities/Order/verify/1/row/1"></a>`Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order` _(starts in `init`)_ _[verified]_ — returned a value
     - checks `result.Status`
-  - <a id="/entities/Order/verify/1/row/2"></a>`Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order` _(starts in `init`)_ _[verified]_ — rejected
-  - <a id="/entities/Order/verify/1/row/3"></a>`Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order` _(assumed start)_ _[verified]_ — returned a value
+  - <a id="/entities/Order/verify/1/row/2"></a>Step 1 · `Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order` _(starts in `init`)_ _[verified]_ — rejected
+  - <a id="/entities/Order/verify/1/row/3"></a>Step 2 · `then Pay(20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(20.00): Order` _[verified]_ — returned a value
+    - checks `result.Status`
+  - <a id="/entities/Order/verify/1/row/4"></a>Step 3 · `and IsOverdue(Moment: "2026-03-02T00:00:00Z")` == false _[verified]_ — returned a value
+  - <a id="/entities/Order/verify/1/row/5"></a>Step 4 · `and AmountDue(0.10)` == 18.00 _[verified]_ — returned a value
+  - <a id="/entities/Order/verify/1/row/6"></a>Step 5 · `then Ship()` is { Status: OrderStatus.Shipped } — inferred: `Ship(): Order` _[verified]_ — returned a value
     - checks `result.Status`
   - `Ship(Order.Draft)` is not allowed on `Order.Draft` _(starts in `init`)_ _[verified]_ — rejected
-  - <a id="/entities/Order/verify/1/row/5"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_ _[verified]_ — returned a value
+  - <a id="/entities/Order/verify/1/row/8"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_ _[verified]_ — returned a value
     - checks `result.Status`
 
 **Evidence:**
@@ -238,7 +254,7 @@ flowchart LR
 - `Ship`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
 - `Cancel`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
 
-- `Draft => Paid -> Draft => Shipped` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1)
+- `Draft => Paid -> Draft => Shipped` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), `Commerce.Orders.Order` ["lifecycle", row 3](Commerce.Orders.md#/entities/Order/verify/1/row/3), `Commerce.Orders.Order` ["lifecycle", row 6](Commerce.Orders.md#/entities/Order/verify/1/row/6)
 - `amount == Total -> true` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)
 - `== -> !=` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), `Commerce.Orders.Order` ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)
 

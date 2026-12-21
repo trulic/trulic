@@ -27,7 +27,7 @@ internal static class EntityExpectationAnalyzer
             {
                 if (row.Synthesized)
                     continue;
-                foreach (var diagnostic in RowDiagnostics(row, subject, analysis))
+                foreach (var diagnostic in RowDiagnostics(row, subject ?? row.ObservationIn(hir), analysis))
                     yield return diagnostic;
             }
         }

@@ -71,6 +71,7 @@ public enum SyntaxKind
     ForallBinding,
     WhereClause,
     VerifyRow,
+    HistoryState,
     VerifyInputList,
     VerifyLabeledInput,
     VerifyFactSequence,

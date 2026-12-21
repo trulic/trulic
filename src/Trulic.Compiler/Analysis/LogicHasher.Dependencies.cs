@@ -78,15 +78,22 @@ public static partial class LogicHasher
         if (node is null) throw new ArgumentNullException(nameof(node));
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));
         var references = new HashSet<string>(StringComparer.Ordinal);
-        CollectBoundReferences(node, analysis, references);
+        if (node is BoundVerifyRow { Query: not null } row)
+        {
+            // Mutation checks need the dependencies of the oracle apart from the query it judges.
+            foreach (var input in row.Inputs.Skip(1)) CollectBoundReferences(input.Value, analysis, references, includeSlotLandings: false);
+            CollectBoundReferences(row.Expectation, analysis, references, includeSlotLandings: false);
+        }
+        else
+            CollectBoundReferences(node, analysis, references);
         return references;
     }
 
     /// <summary>Adds the declarations <paramref name="root"/> and every node below it refer to, specification
     /// blocks included, as the typing of <paramref name="analysis"/> resolves them.</summary>
-    private static void CollectBoundReferences(BoundNode root, ModuleAnalysis analysis, HashSet<string> references)
+    private static void CollectBoundReferences(BoundNode root, ModuleAnalysis analysis, HashSet<string> references, bool includeSlotLandings = true)
     {
-        var form = new HirForm(analysis, new StringBuilder(256), references, includeSlotLandings: root is not BoundVerifyRow);
+        var form = new HirForm(analysis, new StringBuilder(256), references, includeSlotLandings: includeSlotLandings && root is not BoundVerifyRow);
         form.Node(root);
         if (root is BoundDecl declaration)
         {

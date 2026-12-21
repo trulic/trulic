@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.67",
+      "const": "0.68",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -165,9 +165,13 @@
           },
           "description": "The outcomes the row's subject took when the build ran it, each with the owner whose body holds it, sorted: the outcomes coverage credits to the row. A call the row's inputs or expected value make takes none. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row."
         },
+        "history": {
+          "$ref": "#/$defs/history",
+          "description": "The step of a multi-step example. An independent row has no history."
+        },
         "startKind": {
           "type": "string",
-          "description": "For a transition verification row: `initial` (starts in declared `init`), `demonstrated` (chained through prior transitions or `Replay`), or `assumed` (starts directly from a non-initial example, `with` copy, or literal without exercising prior transitions) (#1767)."
+          "description": "A command or fact list starts at `initial` for the declared initial state, `assumed` for a non-initial fixture, or `demonstrated` for a state reached through prior steps or replay. Later steps retain an assumed start. Queries omit this field."
         },
         "example": {
           "$ref": "#/$defs/exampleEvidence",
@@ -2067,6 +2071,40 @@
             "$ref": "#/$defs/fact"
           },
           "description": "The group's members in source order (#744), each fact with what it does, as the Markdown page's fact rows show them."
+        }
+      }
+    },
+    "history": {
+      "type": "object",
+      "description": "The position and subject of an example step that shares state with other steps.",
+      "required": [
+        "firstRow",
+        "step",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "firstRow": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The first assertion of this history in its verify block, from one."
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The position in the history, from one."
+        },
+        "kind": {
+          "enum": [
+            "command",
+            "facts",
+            "query"
+          ],
+          "description": "A command or fact sequence can advance the state. A query observes it."
+        },
+        "name": {
+          "type": "string",
+          "description": "The command or query name. A fact sequence has no call name."
         }
       }
     },

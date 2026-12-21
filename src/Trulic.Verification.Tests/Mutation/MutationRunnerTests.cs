@@ -118,6 +118,75 @@ public sealed class MutationRunnerTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnObservationDetectsAChangeToTheFunctionThatProducedItsState(bool fact)
+    {
+        var command = "Tick: _ => with { Count: Advance(Count) }";
+        var source = $$"""
+            module Shop
+            union Notice { Tick }
+            private pure Advance(n: Integer): Integer {
+              if (n == 0) { return n + 1 }
+              return n
+            }
+            shape Log {
+              Count: Integer
+              Tag: Integer
+              transitions {
+                init { Count: 0, Tag: 1 }
+                {{(fact ? "Notice { " + command + " }" : command)}}
+                verify "changed" {
+                  {{(fact ? "[Notice.Tick]" : "Tick(Log { Count: 0, Tag: 1 })")}} is { Tag: 1 }
+                  and Read() == 1
+                }
+              }
+            }
+
+            private pure Read(log: Log): Integer {
+              return log.Count
+            }
+            """;
+        using var runner = new MutationRunner();
+        var variant = Assert.Single(runner.Run(Baseline(source)).Variants, v => v.Variant.Op == MutationOp.ArithmeticSwap);
+        Assert.Equal((MutationVariantOutcome.DistinguishedByRowFailure, 2, 2, 0),
+            (variant.Outcome, variant.OracleRowCount, variant.ExecutedRowCount, variant.DisqualifiedRowCount));
+    }
+
+    [Fact]
+    public void OnlyStateChangesCarryAnEntangledInputToLaterSteps()
+    {
+        var baseline = Baseline("""
+            module Shop
+
+            private pure Read(order: Order, n: Integer): Integer {
+              return n + 1
+            }
+
+            union Order {
+              Draft
+              Paid
+
+              transitions {
+                init Draft
+                Pay(n: Integer): Draft => Paid
+                verify "two orders" {
+                  Pay(Order.Draft, 1) == Order.Paid
+                  and Read(Read(Order.Draft, 0)) == 2
+                  and Read(2) == 3
+                  Pay(Order.Draft, Read(Order.Draft, 0)) == Order.Paid
+                  and Read(4) == 5
+                }
+              }
+            }
+            """);
+        using var runner = new MutationRunner();
+        var variant = Assert.Single(runner.Run(baseline).Variants, v => v.Variant.Op == MutationOp.ArithmeticSwap);
+        Assert.Equal((MutationVariantOutcome.DistinguishedByRowFailure, 1, 1, 2),
+            (variant.Outcome, variant.OracleRowCount, variant.ExecutedRowCount, variant.DisqualifiedRowCount));
+    }
+
     [Fact]
     public void PrivateHelper_IsMutatedAndKilledOnlyThroughCallerRows()
     {

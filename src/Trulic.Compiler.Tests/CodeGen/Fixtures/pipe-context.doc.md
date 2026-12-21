@@ -1,5 +1,12 @@
 # Module: Probe.Pipes
 
+## Scenarios
+
+- values · `Formula` · not run
+- arms · `Cases` · not run
+- literal · `Literal` · not run
+- gate · `Gate` · not run
+
 ## Functions
 
 <a id="/declarations/function/466f726d756c61"></a>

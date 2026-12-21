@@ -1175,7 +1175,11 @@ internal static class SurfaceRulesAnalyzer
             .OfType<BoundTransitions>())
         {
             foreach (var row in t.Verify.SelectMany(b => b.Rows).Concat(t.Forall.SelectMany(b => b.Rows)))
-                if (row.CalledTransition is not null && row.Inputs.Length > 0
+                if (row.ObservationIn(module) is { } query)
+                {
+                    foreach (var d in AnalyzeVerifyRow(query, row, () => hidden?.Of(module.Syntax))) yield return d;
+                }
+                else if (row.CalledTransition is not null && row.Inputs.Length > 0
                     && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall headCall)
                 {
                     var index = t.IndexCalledBy(row, fallback: false);

@@ -4,7 +4,12 @@
 
 _Project: `src/Trulic.Compiler`_
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- Constructors that rule out rejection · `RulesOutRejection` · verified
+- Arguments that keep the declared channel · `RulesOutRejection` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 10 passed ([RulesOutRejection](Trulic.Compiler.TemporalRejectionPolicy.md#/declarations/function/52756c65734f757452656a656374696f6e) 10)

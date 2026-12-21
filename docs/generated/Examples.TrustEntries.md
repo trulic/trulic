@@ -12,7 +12,12 @@ _Project: `examples`_
 > survivors in the policy modules, and the stdlib externs in the HTML
 > page's extern justifications.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- against the run's clock · `IsPastDeadline` · verified
+- the deadline itself is not past · `IsPastDeadline` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 2 passed ([IsPastDeadline](Examples.TrustEntries.md#/declarations/function/497350617374446561646c696e65) 2)

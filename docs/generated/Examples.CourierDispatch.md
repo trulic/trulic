@@ -14,7 +14,29 @@ _Project: `examples`_
 > is loaded from the parcel list in order, and a parcel that does not fit in
 > the room left stays behind.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- a free courier outside the radius does not qualify · `Nearest` · verified
+- a busy courier does not qualify, however near · `Nearest` · verified
+- the nearer of two that qualify · `Nearest` · verified
+- a tie goes to the courier listed first · `Nearest` · verified
+- a courier on the radius qualifies · `Nearest` · verified
+- a busy courier ahead in the queue is passed over · `FirstInQueue` · verified
+- queue order wins over distance · `FirstInQueue` · verified
+- nobody free · `FirstInQueue` · verified
+- nearest first · `ByDistance` · verified
+- every parcel fits · `RoomLeftKg` · verified
+- a parcel too heavy for the room left stays behind · `RoomLeftKg` · verified
+- a parcel that fills the room exactly fits · `RoomLeftKg` · verified
+- no parcels leave the van empty · `RoomLeftKg` · verified
+- a free courier, everyone inside · `Staffed` · verified
+- everyone inside, nobody free · `Staffed` · verified
+- a courier on the radius is inside · `Staffed` · verified
+- a free courier, one outside · `Staffed` · verified
+- two of three free · `MostlyFree` · verified
+- exactly half is not more than half · `MostlyFree` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 19 passed ([Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 5, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 3, [ByDistance](Examples.CourierDispatch.md#/declarations/function/427944697374616e6365) 1, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 4, [Staffed](Examples.CourierDispatch.md#/declarations/function/53746166666564) 4, [MostlyFree](Examples.CourierDispatch.md#/declarations/function/4d6f73746c7946726565) 2)

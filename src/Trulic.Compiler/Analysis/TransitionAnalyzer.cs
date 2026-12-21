@@ -240,12 +240,31 @@ public static class TransitionAnalyzer
         }
     }
 
-    private static IEnumerable<Diagnostic> VerifyRowCalls(BoundTransitions transitions)
+    private static IEnumerable<Diagnostic> VerifyRowCalls(BoundModule hir, string owner, BoundTransitions transitions)
     {
         foreach (var block in transitions.Verify)
         {
+            BoundVerifyRow? previous = null;
             foreach (var row in block.Rows)
             {
+                if (row.ContinuesHistory && previous is { Expectation.Rejects: not null }
+                    && transitions.EntryCalledBy(previous) is { IsCreation: true })
+                    yield return new Diagnostic(DiagnosticCodes.FunctionCallArity,
+                        "A rejected creation leaves no state for this step.", DiagnosticSeverity.Error, row.Location);
+                previous = row;
+                if (row.Query is { } query)
+                {
+                    var fn = row.ObservationIn(hir);
+                    if (fn is null || fn.Kind == FunctionKind.Extern || fn.Parameters.Length == 0
+                        || fn.Parameters[0].Type.Head != owner)
+                        yield return new Diagnostic(DiagnosticCodes.UndefinedSymbol,
+                            $"Use a pure or contextual query that takes '{owner}' first after `and`. Check '{query}'.",
+                            DiagnosticSeverity.Error, row.Location);
+                    continue;
+                }
+                if (row.ContinuesHistory && transitions.EntryCalledBy(row) is { IsCreation: true })
+                    yield return new Diagnostic(DiagnosticCodes.FunctionCallArity,
+                        "A creation command cannot take the state from a previous step.", DiagnosticSeverity.Error, row.Location);
                 if (row.CalledTransition is not { } name
                     || row.Inputs.Length == 0
                     || HirBinder.Unwrap(row.Inputs[0].Value) is not BoundCall call)
@@ -416,7 +435,7 @@ public static class TransitionAnalyzer
         }
 
         diagnostics.AddRange(UnresolvedRejectionTargets(declKind, declName, transitions, symbols, analysis));
-        diagnostics.AddRange(VerifyRowCalls(transitions));
+        diagnostics.AddRange(VerifyRowCalls(hir, declName, transitions));
 
         foreach (var unionName in TransitionRejections.WrittenOwnerNames(transitions, analysis))
         {

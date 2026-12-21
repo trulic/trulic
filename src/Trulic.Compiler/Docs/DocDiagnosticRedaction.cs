@@ -37,7 +37,10 @@ public sealed class DocDiagnosticRedaction
                 else if (flows is not null)
                     foreach (var row in declaration.VerificationRows())
                     {
-                        var hidden = redaction.Results.HiddenPayload(declaration as BoundFunctionDecl, row, PayloadKind.Rejection);
+                        var query = row.ObservationIn(module);
+                        if (redaction.Results.ProtectsReceiver(row) || query is not null && redaction.ProtectsEvidence(module, query))
+                            _protectedRows.Add((module.Name, row.Location));
+                        var hidden = redaction.Results.HiddenPayload(query ?? declaration as BoundFunctionDecl, row, PayloadKind.Rejection);
                         if (hidden is not null)
                             _protectedRejections.Add((module.Name, row.Location));
                         if (redaction.Fields.HasHiddenResult(row)

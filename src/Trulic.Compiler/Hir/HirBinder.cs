@@ -432,6 +432,8 @@ internal sealed partial class HirBinder
     {
         var inputs = row.Inputs.Select(input => Register(new BoundRowInput(
             input.Node, BindExpr(input), _facts.RowSlotOf(row, input) is { } slot ? Slot(slot) : null))).ToImmutableArray();
+        using Restore? observation = row.Query is { } name && _analysis.FunctionsByName.TryGetValue(name, out var query)
+            ? WithPredicateSubject(_analysis.BindType(ExternContracts.GetSuccessType(query))) : null;
         var expectation = row.Expected is { } expected
             ? BindExpectation(expected)
             : new BoundExpectation(Synthesis.NoSyntax, null, "==", null, null, null)

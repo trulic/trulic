@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Tree;
+using ProtectedState = Trulic.Compiler.Analysis.TaintAnalyzer.ProtectedResults.ProtectedState;
 
 namespace Trulic.Compiler.Docs;
 
@@ -49,12 +50,12 @@ internal sealed class DocRedaction
     /// the row (<see cref="Disclose"/>). Text that quotes the row hides the same values.</summary>
     public HashSet<SyntaxNode>? HiddenIn(BoundModule module, BoundDecl host, BoundVerifyRow row)
     {
-        var function = host as BoundFunctionDecl;
+        var function = row.ObservationIn(module) ?? host as BoundFunctionDecl;
         return DocRowDisclosure.Hidden(row, DocRowDisclosure.RedactedInputs(function, Tags, row),
             Results.HidesExpectation(function, row),
             Results.HiddenPayload(function, row, PayloadKind.Event),
             Results.HiddenPayload(function, row, PayloadKind.Rejection),
-            transitionRows: host is BoundRecordDecl or BoundUnionDecl, module, Tags, Fields).All;
+            transitionRows: function is null && host is BoundRecordDecl or BoundUnionDecl, module, Tags, Fields).All;
     }
 
     private readonly Dictionary<(SyntaxNode Row, SyntaxNode Function), HashSet<int>> _commandArguments = [];
@@ -101,26 +102,58 @@ internal sealed class DocRedaction
                 ProtectArrow(clauses, parameters);
         }
 
+        var inputs = Results.FlowOf(module, []);
+        ProtectedState? Seed(BoundVerifyRow row)
+        {
+            var seed = new WrittenResult(Fields.HideValue);
+            if (row.IsFactSequence)
+            {
+                var from = TransitionFacts.FromStateOf(row);
+                if (block.InitRecord is { } initial)
+                    foreach (var field in initial)
+                        if (from is null || field.Path.FirstOrDefault() != block.TargetField)
+                            seed.AddWrite(field, inputs);
+                if (from is not null)
+                    seed.Add(from, inputs, block.TargetField);
+            }
+            else if (block.EntryCalledBy(row) is not { IsCreation: true }
+                && row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall { Arguments.Length: > 0 } call)
+                seed.Add(call.Arguments[0], inputs);
+            return seed.State;
+        }
+
         var rows = block.Verify.SelectMany(v => v.Rows).Concat(block.Forall.SelectMany(f => f.Rows));
+        ProtectedState? carried = null;
         foreach (var row in rows)
         {
+            if (!row.ContinuesHistory)
+                carried = Seed(row);
+            if (carried is not null)
+                Results.ProtectReceiver(row);
+            if (row.Query is not null)
+                continue;
+            var output = new WrittenResult(value => Fields.HideResult(row, value));
             var index = block.IndexCalledBy(row);
             if (index >= 0 && row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall call)
-                ProtectCommandRow(module, block, record, index, row, call);
+                ProtectCommandRow(module, block, record, index, row, call, carried, output);
             else if (TransitionFacts.SequenceOf(row) is { } sequence)
             {
-                var result = Results.FactResult(module, record, block, sequence, TransitionFacts.FromStateOf(row), (arrow, flows) =>
+                var result = Results.FactResult(module, record, block, sequence, TransitionFacts.FromStateOf(row), carried, (arrow, flows) =>
                 {
                     ProtectCalls(module, row, arrow, flows);
                     ProtectRejections([row], arrow.Checks.Select(check => check.Rejects), flows);
                 });
-                new WrittenResult(value => Fields.HideResult(row, value), result.Fields, result.Whole).Protect(row.Expectation);
+                output.Include(result.Fields, result.Whole);
             }
+            output.Protect(row.Expectation);
+            if (row.Expectation.Rejects is null)
+                carried = output.State;
         }
     }
 
     private void ProtectCommandRow(
-        BoundModule module, BoundTransitions block, BoundRecordDecl? record, int index, BoundVerifyRow row, BoundCall call)
+        BoundModule module, BoundTransitions block, BoundRecordDecl? record, int index, BoundVerifyRow row, BoundCall call,
+        ProtectedState? carried, WrittenResult output)
     {
         var parameters = block.Decorating ? block.Lent[index].BoundParameters : block.Entries[index].Parameters;
         var creation = !block.Decorating && block.Entries[index].IsCreation;
@@ -138,21 +171,21 @@ internal sealed class DocRedaction
             if (ShouldRedact(parameter.Tags, Tags))
                 Fields.HideValue(value);
         }
-        var flows = Results.FlowOf(module, parameters, record, arguments);
-        var output = new WrittenResult(value => Fields.HideResult(row, value));
-        var rejections = arrows.SelectMany(a => a.Checks).Select(check => check.Rejects);
         if (!block.Decorating && block.Entries[index].OtherwiseRejects is { } otherwise)
-            rejections = rejections.Append(otherwise);
-        ProtectRejections([row], rejections, flows);
+            ProtectRejections([row], [otherwise], Results.FlowOf(module, parameters, record, arguments, carried));
+        if (arrows.Length == 0 && carried is not null)
+            output.Include(carried.Fields, carried.Whole);
         foreach (var arrow in arrows)
         {
+            output.Retain(carried, arrow, block.TargetField);
+            var flows = Results.FlowOf(module, parameters, record, arguments, carried, arrow);
+            ProtectRejections([row], arrow.Checks.Select(check => check.Rejects), flows);
             foreach (var update in arrow.Updates)
                 output.AddWrite(update, flows);
             if (arrow.Target is { } target)
-                output.Add(target, flows);
+                output.Add(target, flows, block.TargetField);
             ProtectCalls(module, row, arrow, flows);
         }
-        output.Protect(row.Expectation);
     }
 
     private void ProtectCalls(BoundModule module, BoundVerifyRow row, BoundTransitionArrow arrow, Func<BoundExpr, bool> flows)
@@ -186,10 +219,32 @@ internal sealed class DocRedaction
         }
     }
 
-    private sealed class WrittenResult(Action<BoundExpr> hide, HashSet<string>? names = null, bool whole = false)
+    private sealed class WrittenResult(Action<BoundExpr> hide)
     {
-        private readonly HashSet<string> _names = names ?? new(StringComparer.Ordinal);
-        private bool _whole = whole;
+        private readonly HashSet<string> _names = new(StringComparer.Ordinal);
+        private bool _whole;
+
+        public void Retain(ProtectedState? input, BoundTransitionArrow arrow, string? governed)
+        {
+            if (input is null || arrow.Target is not null && governed is null)
+                return;
+            _whole |= input.Whole;
+            foreach (var name in input.Fields)
+            {
+                if (arrow.Target is not null && name == governed)
+                    continue;
+                if (!arrow.Updates.Any(update => update.Path is [var field] && field == name))
+                    _names.Add(name);
+            }
+        }
+
+        public ProtectedState? State => _whole || _names.Count > 0 ? new(_names, _whole) : null;
+
+        public void Include(HashSet<string> fields, bool all)
+        {
+            _names.UnionWith(fields);
+            _whole |= all;
+        }
 
         public void AddWrite(BoundFieldInit field, Func<BoundExpr, bool> flows)
         {
@@ -197,9 +252,14 @@ internal sealed class DocRedaction
                 _names.Add(field.Path[0]);
         }
 
-        public void Add(BoundExpr value, Func<BoundExpr, bool> flows)
+        public void Add(BoundExpr value, Func<BoundExpr, bool> flows, string? governed = null)
         {
-            if (HirBinder.Unwrap(value) is BoundRecord record)
+            if (governed is not null)
+            {
+                if (flows(value))
+                    _names.Add(governed);
+            }
+            else if (HirBinder.Unwrap(value) is BoundRecord record)
             {
                 foreach (var field in record.Fields)
                     AddWrite(field, flows);

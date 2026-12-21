@@ -105,6 +105,8 @@ internal sealed partial class CoreLowerer
         var type = reference.Type;
         switch (reference)
         {
+            case { Name: NameExpressionSyntax.HistoryName }:
+                return new CoreIt(origin, type);
             case BoundParameterReference or BoundLocalReference or BoundBinderReference:
                 return ResolveLocal(reference) is { } local
                     ? new CoreLocalRef(origin, type ?? local.Type, local)

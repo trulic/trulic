@@ -360,7 +360,23 @@ internal sealed record BoundExample(SyntaxNode Syntax, string Name, BoundTypeRef
 
 /// <summary>A <c>verify</c> block: its rows, the requirements it <c>fulfills</c>, and its doc comment.</summary>
 internal sealed record BoundVerify(SyntaxNode Syntax, string Name, ImmutableArray<BoundVerifyRow> Rows, ImmutableArray<string> Fulfills, string? Doc, string? Because = null)
-    : BoundNode(Syntax);
+    : BoundNode(Syntax)
+{
+    public static string UnexpectedOutcome(BoundVerifyRow row, int step) =>
+        $"Step {step} (line {row.Location.Line}) " + (row.Expectation.Rejects is not null
+            ? "expected a rejection but succeeded."
+            : "rejected, so the next step has no state.");
+
+    /// <summary>Independent entries reconstruct their state without replaying observations or expectations.</summary>
+    public IEnumerable<(BoundVerifyRow Row, int Step)> StateStepsBefore(int index)
+    {
+        var start = index;
+        while (start > 0 && Rows[start].ContinuesHistory) start--;
+        for (var i = start; i < index; i++)
+            if (Rows[i].Query is null)
+                yield return (Rows[i], i - start + 1);
+    }
+}
 
 /// <summary>One row of a <c>verify</c> or <c>forall</c> block: the inputs, each with the slot it binds into, and the
 /// expectation; an <c>assert</c> law has no inputs and keeps its condition in <see cref="BoundExpectation.Law"/>. <see cref="Slots"/> lists every slot the row fills in declaration order, including the arguments of a
@@ -374,6 +390,14 @@ internal sealed record BoundVerifyRow(
     bool StartsFromState)
     : BoundNode(Syntax)
 {
+    public bool ContinuesHistory => WrittenSyntax?.ContinuesHistory == true;
+
+    public string? Query => WrittenSyntax?.Query;
+
+    public BoundFunctionDecl? ObservationIn(BoundModule module) => Query is { } name
+        ? module.DeclarationsOf<BoundFunctionDecl>().FirstOrDefault(f => f.Name == name)
+        : null;
+
     public VerifyRowSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as VerifyRowSyntax;
 
     /// <summary>The row is an <c>assert</c> law.</summary>

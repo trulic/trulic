@@ -452,12 +452,12 @@ public static class RejectionRowAnalyzer
                 }
 
                 case BoundRecordDecl { Transitions: { } recordTransitions } record:
-                    foreach (var row in TransitionRows(recordTransitions, record.Name, module, scopeModules, analysis))
+                    foreach (var row in TransitionRows(hir, recordTransitions, record.Name, module, scopeModules, analysis))
                         yield return row;
                     break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions } union:
-                    foreach (var row in TransitionRows(unionTransitions, union.Name, module, scopeModules, analysis))
+                    foreach (var row in TransitionRows(hir, unionTransitions, union.Name, module, scopeModules, analysis))
                         yield return row;
                     break;
             }
@@ -493,12 +493,19 @@ public static class RejectionRowAnalyzer
     }
 
     private static IEnumerable<Row> TransitionRows(
-        BoundTransitions block, string ownerName, ParsedModule module, IReadOnlyList<ParsedModule> scopeModules, ModuleAnalysis analysis)
+        BoundModule hir, BoundTransitions block, string ownerName, ParsedModule module, IReadOnlyList<ParsedModule> scopeModules, ModuleAnalysis analysis)
     {
         foreach (var verifyRow in TransitionAssertions(block))
         {
             if (verifyRow.Expectation.Rejects is not { } value)
                 continue;
+            if (verifyRow.ObservationIn(hir) is { } query)
+            {
+                var channels = query.ChannelsIn(RejectionScope.For(module, scopeModules).Domains);
+                yield return new Row(value, verifyRow.Expectation, channels.IsEmpty ? null : channels.Spelling,
+                    $"function '{query.Name}'", Channels: channels.IsEmpty ? null : channels, IsFunction: true);
+                continue;
+            }
             // A row of facts (#744) rejects into its group's channel.
             if (verifyRow.IsFactSequence)
             {

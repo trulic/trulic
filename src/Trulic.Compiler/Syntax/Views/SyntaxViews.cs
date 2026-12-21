@@ -64,7 +64,7 @@ internal static class SyntaxViews
         SyntaxKind.IfStatement => new IfStatementSyntax(node),
 
         SyntaxKind.LiteralExpression => new LiteralExpressionSyntax(node),
-        SyntaxKind.NameExpression => new NameExpressionSyntax(node),
+        SyntaxKind.NameExpression or SyntaxKind.HistoryState => new NameExpressionSyntax(node),
         SyntaxKind.QualifiedNameExpression => new QualifiedNameExpressionSyntax(node),
         SyntaxKind.ItExpression => new ItExpressionSyntax(node),
         SyntaxKind.ParenthesizedExpression => new ParenthesizedExpressionSyntax(node),
@@ -112,7 +112,7 @@ internal static class SyntaxViews
     /// <summary>Whether a node of <paramref name="kind"/> is an expression or a pattern.</summary>
     public static bool IsValue(SyntaxKind kind) => kind switch
     {
-        SyntaxKind.LiteralExpression or SyntaxKind.NameExpression or SyntaxKind.QualifiedNameExpression
+        SyntaxKind.LiteralExpression or SyntaxKind.NameExpression or SyntaxKind.HistoryState or SyntaxKind.QualifiedNameExpression
             or SyntaxKind.ItExpression or SyntaxKind.ParenthesizedExpression or SyntaxKind.UnaryExpression
             or SyntaxKind.BinaryExpression or SyntaxKind.RoundedExpression or SyntaxKind.WithExpression
             or SyntaxKind.MemberAccessExpression or SyntaxKind.IndexExpression or SyntaxKind.CallExpression

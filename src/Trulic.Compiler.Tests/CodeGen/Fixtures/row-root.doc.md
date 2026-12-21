@@ -1,5 +1,10 @@
 # Module: Probe.Entry
 
+## Scenarios
+
+- own · `Take` · not run
+- rows · `Seat` · not run
+
 ## Functions
 
 <a id="/declarations/function/54616b65"></a>

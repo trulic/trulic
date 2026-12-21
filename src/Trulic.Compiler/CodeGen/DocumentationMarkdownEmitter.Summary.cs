@@ -8,6 +8,38 @@ public static partial class DocumentationMarkdownEmitter
     internal const string EvidenceAnchor = "/evidence";
     internal const string TrustAnchor = "/trust";
 
+    private static void WriteClaimOverview(Page page, DocModule module)
+    {
+        var sb = page.Builder;
+        var hosts = DocVerifyHost.Of(module).ToList();
+        var guarantees = hosts.SelectMany(h => h.ForallClaims.Select(c => (h.Name, Claim: c))).ToList();
+        var scenarios = hosts.SelectMany(h => h.Verifications.Select(v => (h.Name, Example: v))).ToList();
+        if (guarantees.Count == 0 && scenarios.Count == 0) return;
+
+        void Summary(string name, string title, string? reason, ClaimResult result)
+        {
+            sb.Append("- ").Append(EscapeInline(title)).Append(" · ").Append(InlineCode(name))
+                .Append(" · ").Append(result.Label());
+            if (reason is not null) sb.Append(" — ").Append(EscapeInline(reason));
+            sb.Append('\n');
+        }
+
+        if (guarantees.Count > 0)
+        {
+            sb.Append("## Guarantees\n\n");
+            foreach (var (name, claim) in guarantees)
+                Summary(name, claim.Name, claim.Because, claim.Result);
+            sb.Append('\n');
+        }
+        if (scenarios.Count > 0)
+        {
+            sb.Append("## Scenarios\n\n");
+            foreach (var (name, example) in scenarios)
+                Summary(name, example.Name, example.Because, example.Result);
+            sb.Append('\n');
+        }
+    }
+
     /// <summary>What the build establishes for the module, before its first rule (ADR-0076). Every count is the
     /// size of a list the model holds, and no line combines two kinds of evidence into one figure.</summary>
     private static void WriteSummary(Page page, DocSystem docs, DocModule module)

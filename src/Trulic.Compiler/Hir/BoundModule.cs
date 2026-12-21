@@ -122,6 +122,17 @@ internal sealed partial class BoundModule
 
     public string Name => Syntax.Name;
 
+    internal IEnumerable<(BoundVerifyRow Row, BoundFunctionDecl Query)> Observations()
+    {
+        foreach (var declaration in Declarations)
+        {
+            if (declaration is not (BoundRecordDecl or BoundUnionDecl)) continue;
+            foreach (var row in declaration.VerificationRows())
+                if (row.ObservationIn(this) is { } query)
+                    yield return (row, query);
+        }
+    }
+
     public bool IsExtern => Syntax.IsExtern;
 
     public string? Rationale => Syntax.Rationale?.Text;

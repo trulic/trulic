@@ -57,6 +57,9 @@ public static class ScalarEqualityAnalyzer
                 CheckAssertions(block.Rows, successType, forall: true, hir, diagnostics);
         }
 
+        foreach (var (row, query) in hir.Observations())
+            CheckAssertions([row], hir.SuccessTypeOf(query), forall: false, hir, diagnostics, functionResult: true);
+
         foreach (var alias in hir.DeclarationsOf<BoundTypeAliasDecl>())
         {
             var baseType = alias.Base.Type;

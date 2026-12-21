@@ -189,6 +189,16 @@ public static partial class LogicHasher
                     break;
                 case BoundVerifyRow row:
                     _out.Open("row");
+                    if (row.ContinuesHistory)
+                    {
+                        _out.Text(row.Query is null ? "then" : "and");
+                        if (row.Query is { } query)
+                        {
+                            _out.Text(query);
+                            if (_analysis is not null)
+                                _references?.Add($"{_analysis.Module.Name}.{query}");
+                        }
+                    }
                     Nodes(row.Inputs);
                     if (!_structural && _includeSlotLandings)
                     {

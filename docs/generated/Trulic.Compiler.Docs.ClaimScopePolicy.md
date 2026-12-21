@@ -11,7 +11,13 @@ _Project: `src/Trulic.Compiler`_
 > The HTML page gives each recorded result one badge class, so a sampled
 > claim never takes the colour of a proven one.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- Recorded evidence · `Describe` · verified
+- One class for each claim result and module badge · `BadgeClass` · verified
+- Other bracketed text is not a badge · `BadgeClass` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 22 passed ([Describe](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4465736372696265) 10, [BadgeClass](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4261646765436c617373) 12)

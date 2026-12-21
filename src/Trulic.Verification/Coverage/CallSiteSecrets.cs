@@ -45,8 +45,8 @@ internal sealed class CallSiteSecrets
             var parent = calls[j].Parent;
             if (parent < 0 || parent >= j)
             {
-                if (source is not null && calls[j].Function == row.TargetFunction
-                    && Results.Arguments(FunctionOf(row.TargetFunction), source) is { } hidden)
+                if (source is not null && (calls[j].Function == row.TargetFunction || source.Query is not null && source.Query == function?.Name)
+                    && Results.Arguments(function, source) is { } hidden)
                     declared.UnionWith(hidden);
                 secret.Add(declared);
                 continue;

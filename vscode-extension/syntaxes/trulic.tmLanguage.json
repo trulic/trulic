@@ -696,6 +696,10 @@
           "include": "#comments"
         },
         {
+          "name": "keyword.control.history.trulic",
+          "match": "\\b(?:then(?=\\s+(?:[A-Z]|\\[))|and(?=\\s+[A-Z]))"
+        },
+        {
           "include": "#factRowFrom"
         },
         {

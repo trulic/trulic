@@ -8,6 +8,9 @@ date: 2026-12-18
 A price claim can change from a proof to 200 successful samples while the overall state remains `verified`.
 A single score could also hide an uncovered outcome behind hundreds of successful examples.
 
+Lead with the author's guarantees and scenarios, including each verdict and reason.
+A reader can check the claim before the counts. Keep a build failure visible above both.
+
 Give the [module summary](../language-reference.md#225-what-the-rendered-pages-add) separate results for examples, universal claims, outcomes, mutations and trust.
 Keep the verdict of each claim when a build policy rejects it.
 For example, a project can reject sampled evidence without turning it into a counterexample.

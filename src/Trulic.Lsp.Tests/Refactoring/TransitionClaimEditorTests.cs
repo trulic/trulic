@@ -58,6 +58,36 @@ public class TransitionClaimEditorTests
     }
 
     [Fact]
+    public void RenameReachesAHistoryQuery()
+    {
+        const string source = """
+            module Edit
+            union Door {
+              Open
+              Shut
+              transitions {
+                init Open
+                Close: Open => Shut
+                verify "closed" {
+                  Close(Door.Open) == Door.Shut
+                  and IsOpen() == false
+                }
+              }
+            }
+            pure IsOpen(d: Door): Boolean {
+              return d == Door.Open
+              verify "open" { (Door.Open) == true }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///history.trulic", source);
+        var outcome = RenameEngine.Rename(workspace, "file:///history.trulic", 14, 6, "StillOpen");
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.Equal(source.Replace("IsOpen", "StillOpen", StringComparison.Ordinal), Apply(source, outcome.Edits));
+    }
+
+    [Fact]
     public void RenamingAFieldTheClaimReads_RewritesTheClaimsRow()
     {
         var workspace = new TrulicWorkspace();

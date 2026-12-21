@@ -210,7 +210,7 @@ internal sealed partial class CoreLowerer
     private ImmutableArray<CoreVerifyBlock> LowerVerifyBlocks(ImmutableArray<BoundVerify> blocks, BoundType? subject) => [.. blocks.Select(block =>
         new CoreVerifyBlock(CoreOrigin.Of(block), block.Name, [.. block.Rows.Select(row =>
         {
-            using var body = Enter(RowScope(subject));
+            using var body = Enter(RowScope(row.ObservationIn(_module) is { } query ? _module.SuccessTypeOf(query) : subject));
             return LowerRow(row);
         })], block.Fulfills))];
 

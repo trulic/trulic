@@ -6,6 +6,14 @@
 > Every construct declared below should round-trip through the emitter
 > with its docs, fields, and verify assertions intact.
 
+## Scenarios
+
+- Draft and Confirmed are cancellable · `CanCancel` · not run
+- declassified output · `AnonymizeEmail` · not run
+- positive quantity · `Quantity` · not run
+- counts placements · `OrderCount` · not run
+- lifecycle · `Order` · not run
+
 ## Functions
 
 <a id="/declarations/function/43616e43616e63656c"></a>

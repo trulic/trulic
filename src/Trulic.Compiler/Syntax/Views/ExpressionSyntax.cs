@@ -23,7 +23,9 @@ public sealed class NameExpressionSyntax : ExpressionSyntax
     public SyntaxToken? NameToken => AsName(Node.FirstToken());
 
     /// <summary>The name in canonical form.</summary>
-    public string? Name => NameToken?.Value;
+    public string? Name => Kind == SyntaxKind.HistoryState ? HistoryName : NameToken?.Value;
+
+    internal const string HistoryName = "$state";
 }
 
 /// <summary>A dotted name such as <c>Status.Open</c> or <c>Option&lt;Money&gt;.Some</c>.</summary>

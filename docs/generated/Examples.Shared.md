@@ -11,7 +11,21 @@ _Project: `examples`_
 > Shared aliases used across examples to demonstrate module imports
 > and avoid repeating core primitives in every file.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- below minimum is clamped up · `Clamp` · verified
+- above maximum is clamped down · `Clamp` · verified
+- value in range is unchanged · `Clamp` · verified
+- equal bounds give that bound · `Clamp` · verified
+- crossed bounds are rejected · `Clamp` · verified
+- money admits zero and refuses debt · `Money` · verified
+- positive · `Quantity` · verified
+- not empty · `Sku` · verified
+- an address needs its separator · `Email` · verified
+- a zip code has five characters · `ZipCode` · verified
+- both bounds belong to the range · `Rate` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 19 passed ([Clamp](Examples.Shared.md#/declarations/function/436c616d70) 5, [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) 2, [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479) 2, [Sku](Examples.Shared.md#/declarations/alias/536b75) 2, [Email](Examples.Shared.md#/declarations/alias/456d61696c) 2, [ZipCode](Examples.Shared.md#/declarations/alias/5a6970436f6465) 2, [Rate](Examples.Shared.md#/declarations/alias/52617465) 4)

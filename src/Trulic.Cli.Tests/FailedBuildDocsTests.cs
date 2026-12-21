@@ -579,9 +579,9 @@ public sealed class FailedBuildDocsTests : IDisposable
         var ordersText = File.ReadAllText(RepoFile("examples", "Orders.trulic"));
         var ordersPath = Path.Combine(root, "Orders.trulic");
 
-        // Path 2 from #939: remove only the 19.99 Pay row.
+        // Continue from the first payment when the rejection and its retry are absent.
         var without1999 = string.Join("\n", ordersText.ReplaceLineEndings("\n").Split('\n')
-            .Where(line => !line.Contains("19.99", StringComparison.Ordinal))) + "\n";
+            .Where(line => !line.Contains("19.99", StringComparison.Ordinal) && !line.Contains("then Pay(", StringComparison.Ordinal))) + "\n";
         Assert.NotEqual(ordersText.ReplaceLineEndings("\n"), without1999);
         File.WriteAllText(ordersPath, without1999);
 
@@ -613,13 +613,13 @@ public sealed class FailedBuildDocsTests : IDisposable
         Assert.Equal("verified", module.GetProperty("badge").GetString());
         var rows = module.GetProperty("entities")[0].GetProperty("transitionGraph")
             .GetProperty("verifications")[0].GetProperty("assertions").EnumerateArray().ToList();
-        Assert.Equal(4, rows.Count);
+        Assert.Equal(6, rows.Count);
         Assert.All(rows, row => Assert.Equal("verified", row.GetProperty("example").GetProperty("result").GetProperty("kind").GetString()));
         var aliases = module.GetProperty("types").EnumerateArray()
             .SelectMany(t => t.GetProperty("verifications")[0].GetProperty("assertions").EnumerateArray()).ToArray();
         Assert.Equal(5, aliases.Length);
         Assert.All(aliases, row => Assert.Equal("unknown", row.GetProperty("example").GetProperty("execution").GetString()));
-        Assert.Equal(["returned", "returned", "rejected", "returned"],
+        Assert.Equal(["returned", "returned", "returned", "returned", "rejected", "returned"],
             rows.Select(row => row.GetProperty("example").GetProperty("execution").GetString()));
 
         var readme = ReadGenerated(root, "README.md");
@@ -638,7 +638,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         Assert.Equal(new[]
         {
             "- **Build:** failed in this module (`TRULIC3005`, `TRULIC3017`)",
-            "- **Examples:** 15 passed ([AmountDue] 2, [IsOverdue] 4, [Money] 2, [Rate] 3, [Order] 4)",
+            "- **Examples:** 17 passed ([AmountDue] 2, [IsOverdue] 4, [Money] 2, [Rate] 3, [Order] 6)",
             "- **Forall claims:** 1 proven: [AmountDue “no discount leaves the total unchanged”] `forall (order)`",
             "- **Outcomes:** 10 of 11 with passing evidence (10 by examples: [Money] 2, [Rate] 4, [Order] 4) · 1 reached by no example: [Order] line 46",
             "- **Mutations:** [18 variants] · 17 detected · 1 unresolved (1 survivor): [Order]",

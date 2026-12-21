@@ -9,7 +9,11 @@ _Project: `examples`_
 > An order ships for a flat fee and ships free from a threshold on the
 > amount due after its discount. A cancelled order does not ship.
 
-**Evidence in this build** · source `cc38ff5df119`
+## Scenarios
+
+- the fee follows the amount due · `ShippingFee` · verified
+
+**Evidence in this build** · source `3992cbf102ea`
 
 - **Build:** passed
 - **Examples:** 4 passed ([ShippingFee](Commerce.Shipping.md#/declarations/function/5368697070696e67466565) 4)

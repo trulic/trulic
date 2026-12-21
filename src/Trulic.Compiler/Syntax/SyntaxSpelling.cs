@@ -605,9 +605,10 @@ internal static class SyntaxSpelling
 
         private void Items(IReadOnlyList<SyntaxView> items)
         {
-            for (var i = 0; i < items.Count; i++)
+            var first = items.Count > 0 && items[0].Kind == SyntaxKind.HistoryState ? 1 : 0;
+            for (var i = first; i < items.Count; i++)
             {
-                if (i > 0)
+                if (i > first)
                     Add(", ");
                 Add(items[i]);
             }

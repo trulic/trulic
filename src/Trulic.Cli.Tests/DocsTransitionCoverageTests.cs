@@ -163,7 +163,7 @@ public sealed class DocsTransitionCoverageTests
         Assert.Equal("""- `+ -> -` (occurrence 1) caught by `Test.Docs.Decorated.Office` ["counts", row 1](Test.Docs.Decorated.md#/shapes/Office/verify/1/row/1)""",
             Assert.Single(md.Split('\n'), line => line.StartsWith("- `+ -> -`", StringComparison.Ordinal)));
         // Below the module summary, which links each declaration that holds examples.
-        Assert.Equal(1, Regex.Count(md[md.IndexOf("\n## ", StringComparison.Ordinal)..], Regex.Escape("[Door](Test.Docs.Decorated.md#/declarations/union/446f6f72)")));
+        Assert.Equal(1, Regex.Count(md[md.IndexOf("\n## Unions", StringComparison.Ordinal)..], Regex.Escape("[Door](Test.Docs.Decorated.md#/declarations/union/446f6f72)")));
         Assert.True(CellOf(module.GetProperty("unions")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());
         Assert.True(CellOf(module.GetProperty("shapes")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());
     }
