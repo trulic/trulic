@@ -90,6 +90,7 @@ function preview(file, moduleName, name, transitions = false) {
   const base = crossLinks ? '<base href="docs/index.html" target="_parent">' : "";
   previews.set(file, `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${name} · Generated HTML excerpt</title>
+<meta name="robots" content="noindex">
 ${base}${styles}
 </head><body><main>${declaration}</main>${script}</body></html>
 `);
@@ -130,14 +131,58 @@ const fields = {
   integrationDocs: preview("amount-due.html", orders.name, "AmountDue"),
 };
 
-function render(template) {
+function renderTemplate(template, metadata) {
+  const values = { ...fields, metadata };
   return read("website/" + template).replace(/{{(\w+)}}/g, (_, key) => {
-    assert.ok(Object.hasOwn(fields, key), "Unknown website field: " + key);
-    return fields[key];
+    assert.ok(Object.hasOwn(values, key), "Unknown website field: " + key);
+    return values[key];
   });
 }
-const html = render("index.template.html");
-const examples = render("examples.template.html");
+
+const origin = "https://trulic.io/";
+const pages = [
+  {
+    directory: "",
+    title: "Trulic — Verify business rules for .NET",
+    description: "Write business rules in Trulic. Check state transitions, prove claims and find gaps in your tests. Generate C# and documentation from the same rules.",
+    render: metadata => renderTemplate("index.template.html", metadata),
+  },
+  {
+    directory: "examples/",
+    title: `Example modules · Trulic ${tag}`,
+    description: "Download Trulic examples for parcel fees, order states, payment allocation and shipping eligibility. See how one boundary case catches a missed rule change.",
+    render: metadata => renderTemplate("examples.template.html", metadata),
+  },
+  {
+    directory: "docs/",
+    title: "Living documentation for Trulic examples",
+    description: "Explore the rules, state diagrams and verification results that Trulic generates from the example modules.",
+    render: metadata => publishedDocs(documentation, fields.source).replace(/<title>[^<]*<\/title>/, () => metadata),
+  },
+];
+
+function metadata({ directory, title, description }) {
+  const url = origin + directory;
+  const data = {
+    "@context": "https://schema.org",
+    "@type": directory ? "WebPage" : "WebSite",
+    name: directory ? title : "Trulic",
+    url, description,
+  };
+  return `<title>${escape(title)}</title>
+  <meta name="description" content="${escape(description)}">
+  <link rel="canonical" href="${url}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Trulic">
+  <meta property="og:url" content="${url}">
+  <meta property="og:title" content="${escape(title)}">
+  <meta property="og:description" content="${escape(description)}">
+  <meta property="og:image" content="${origin}assets/logo.png">
+  <meta property="og:image:alt" content="Trulic logo">
+  <meta name="twitter:card" content="summary">
+  <script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`;
+}
+
 // The workspace skips bin, so the downloads cannot become source files on the next build.
 const site = join(root, "bin/site");
 rmSync(site, { recursive: true, force: true });
@@ -146,10 +191,24 @@ for (const path of ["assets", "style.css", "page.js"]) {
   cpSync(join(root, "website", path), join(site, path), { recursive: true });
 }
 cpSync(join(root, "docs/generated/docs.json"), join(site, "docs/docs.json"));
-writeFileSync(join(site, "docs/index.html"), publishedDocs(documentation, fields.source));
+cpSync(join(root, "logo.png"), join(site, "assets/logo.png"));
+for (const page of pages) {
+  const tags = metadata(page);
+  const html = page.render(tags);
+  const head = html.slice(0, html.indexOf("</head>"));
+  assert.ok(head.includes(tags), "Missing metadata for /" + page.directory);
+  writeFileSync(join(site, page.directory, "index.html"), html);
+}
+writeFileSync(join(site, "robots.txt"), `User-agent: *
+Allow: /
+Sitemap: ${origin}sitemap.xml
+`);
+writeFileSync(join(site, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${pages.map(page => `  <url><loc>${origin}${page.directory}</loc></url>`).join("\n")}
+</urlset>
+`);
 for (const [file, source] of downloads) writeFileSync(join(site, "examples", file), source);
-writeFileSync(join(site, "index.html"), html);
 for (const [file, contents] of previews) writeFileSync(join(site, file), contents);
-writeFileSync(join(site, "examples/index.html"), examples);
 writeFileSync(join(site, "version.txt"), tag + "\n");
 console.log("Generated %s with Trulic %s", site, tag);
